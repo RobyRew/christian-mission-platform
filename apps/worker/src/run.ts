@@ -47,7 +47,9 @@ const NEVER = new Promise<void>(() => undefined);
  * With the database address the job queue runs from the start (docs/slices/P0-09.md); with the private
  * directory too, so does its `media-processing` job, which processes pending images
  * (docs/slices/P1-03.md), and with the organisation's name, the two origins and the mail settings its two
- * staff notices, which the worker says once are off otherwise (docs/slices/P1-14.md, ruling 16). Without the
+ * staff notices, which the worker says once are off otherwise (docs/slices/P1-14.md, ruling 16). With both
+ * directories, the organisation's name and the public site's origin it draws the pictures people share
+ * (docs/slices/P1-21.md), and says once otherwise that they are off. Without the
  * address the worker says once that the queue is off. At a stop signal the job in progress ends before
  * `stopped` is logged, and the exit code is 0. With the mail settings the lane sends from the outbox from the
  * start (docs/slices/P0-08.md), and at a stop signal the message in flight ends before `stopped`. With a
@@ -75,9 +77,13 @@ export async function run(options: RunOptions): Promise<number> {
   }
 
   const log = createLogger({ service: 'worker', level: config.logLevel, ...write });
-  const { media } = config;
+  const { media, pictures } = config;
   if (media !== undefined && !isDirectory(media.privateDir)) {
     log.error('invalid settings', { settings: 'FILES_PRIVATE_DIR' });
+    return 1;
+  }
+  if (pictures !== undefined && !isDirectory(pictures.publicDir)) {
+    log.error('invalid settings', { settings: 'FILES_PUBLIC_DIR' });
     return 1;
   }
 
@@ -101,6 +107,7 @@ export async function run(options: RunOptions): Promise<number> {
       push: config.push,
       chat: config.chat,
       rates: config.rates,
+      pictures,
     });
     startLane({ handlers, schedules: schedulesFor(handlers) });
     const slow = slowHandlersFor({ privateDir: media?.privateDir, reader: config.reader });
@@ -108,6 +115,7 @@ export async function run(options: RunOptions): Promise<number> {
   }
   if (media === undefined) log.info('media processing off');
   if (config.notices === undefined) log.info('notices off');
+  if (pictures === undefined) log.info('season pictures off');
   const mail = config.mail === undefined ? undefined : startMail(config.mail, log);
   if (mail === undefined) log.warn('mail lane off');
 

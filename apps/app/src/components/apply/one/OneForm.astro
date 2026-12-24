@@ -18,8 +18,7 @@ import { textIn } from '@platform/forms/definition';
 import Button from '@platform/ui/components/Button.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
-import { APPLICATIONS_PATH } from '../../application/paths.ts';
-import { withQuery } from '../../staff/paths.ts';
+import { applicationsAddress } from '../../application/paths.ts';
 import {
   ACTION,
   BOT_CHECK_ACTION,
@@ -186,9 +185,9 @@ const moreOpen =
         ? season.name
         : page.who === 'new' && (
             <>
-              {t('applyOne.lead')}{' '}
-              <a href={withQuery(APPLICATIONS_PATH, Astro.url)} class="one-link">
-                {t('applyOne.back')}
+              {t('applyOne.lead')} {t('applyOne.back')}{' '}
+              <a href={applicationsAddress(Astro.url, season.slug)} class="one-link">
+                {t('applyOne.enter.title')}
               </a>
             </>
           )}

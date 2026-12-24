@@ -156,6 +156,8 @@
   --rw-r-ctl: 12px;
   --rw-r-card: 20px;
   --mp-radius-media: 32px;
+  /* The white sheet a record lies on, and the bar of its decision on a phone (docs/slices/P1-22.md, 3.1). */
+  --mp-radius-sheet: 28px;
 
   /*
    * The button and the field are 44 px high whatever points at them, where the design system gives 44 px
@@ -212,9 +214,9 @@
 /*
  * Boxes and radio buttons. The design system draws neither, and the browser's own outline of one is fainter
  * than 3:1 on the panel (WCAG 1.4.11). Each is drawn here, for every form of the platform
- * (docs/slices/P1-12.md, ruling 35): a border of the control line on the panel; once chosen, filled with ink
- * around a mark of the panel drawn by an inset shadow (a square in a box, a dot in a radio button), so that
- * the state does not rest on colour alone. The rules weigh nothing
+ * (docs/slices/P1-12.md, ruling 35; P1-22, repair 37): a border of the control line on the panel; once chosen,
+ * filled with ink around a mark of the panel, a tick in a box and a dot in a radio button, so that the state
+ * does not rest on colour alone. The rules weigh nothing
  * (`:where`), so a sheet of a page can change one; a utility class cannot, as its layer comes first.
  */
 :where(input[type='checkbox'], input[type='radio']) {
@@ -247,7 +249,29 @@
 :where(input[type='checkbox'], input[type='radio']):where(:checked) {
   border-color: var(--ink);
   background: var(--ink);
+}
+
+:where(input[type='radio']):where(:checked) {
   box-shadow: inset 0 0 0 0.25rem var(--panel);
+}
+
+/* The tick: two strokes, the lower and the farther edge of a small box turned by an eighth. It lies over the box and
+   not in it: with something in it the box would stand on its line another way than an empty one, and the words
+   beside it would move at the press. */
+:where(input[type='checkbox']):where(:checked) {
+  position: relative;
+}
+
+:where(input[type='checkbox']):where(:checked)::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0.125rem;
+  width: 0.375rem;
+  height: 0.6875rem;
+  margin: auto;
+  border: solid var(--panel);
+  border-width: 0 0.15625rem 0.15625rem 0;
+  transform: rotate(45deg);
 }
 
 /* Under forced colours the system draws the control itself, in its own colours. */
@@ -257,6 +281,10 @@
     background: revert;
     box-shadow: none;
     appearance: auto;
+  }
+
+  :where(input[type='checkbox']):where(:checked)::before {
+    content: none;
   }
 }
 

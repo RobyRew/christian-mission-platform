@@ -1,0 +1,98 @@
+/*
+ * The list of the languages as a row of another menu opens it (LanguageMenu.astro, `at="menu"`): a popover over that
+ * menu, beside its row on a wide screen and a sheet from the bottom of the window on a phone, as every list a button
+ * opens in the panel and the portal. What the button and the rows look like is in layouts/frame.css.
+ */
+
+.app-language-menu--menu > .app-language-button {
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: start;
+}
+
+/* At large text the row is full, and the globe gave its width away. */
+.app-language-menu--menu > .app-language-button .rw-icon {
+  flex: none;
+}
+
+.app-language-menu--menu .app-language-chevron {
+  color: var(--ink-3);
+}
+
+.app-language-menu--menu:has(:popover-open) .app-language-chevron {
+  transform: none;
+}
+
+.app-languages[popover] {
+  box-sizing: border-box;
+  padding: 0.375rem;
+  border: 0.0625rem solid var(--hair);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.app-languages[popover] form {
+  margin: 0;
+}
+
+.app-language-menu--menu .app-languages[popover] ul {
+  padding: 0;
+}
+
+.app-languages button.app-language {
+  box-sizing: border-box;
+  width: 100%;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.app-language:focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: -0.125rem;
+}
+
+@media (hover: hover) {
+  .app-languages button.app-language:hover {
+    background: var(--ground-2);
+  }
+}
+
+@media (max-width: 47.999rem) {
+  .app-languages[popover] {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 1.25rem 0.75rem max(1rem, env(safe-area-inset-bottom));
+    border-width: 0.0625rem 0 0;
+    border-radius: var(--mp-radius-sheet) var(--mp-radius-sheet) 0 0;
+  }
+
+  .app-languages[popover]::backdrop {
+    background: color-mix(in srgb, var(--ink) 25%, transparent);
+  }
+}
+
+@media (min-width: 48rem) {
+  .app-languages[popover] {
+    min-width: 12rem;
+    border-radius: var(--rw-r-card);
+    box-shadow: var(--pn-shadow);
+  }
+
+  /* Beside its row, its last language level with it; to the other side where the window ends. */
+  @supports (position-area: inline-end) {
+    .app-languages[popover] {
+      position-area: inline-end span-block-start;
+      position-try-fallbacks:
+        flip-inline,
+        flip-block,
+        flip-inline flip-block;
+      margin: 0 0.5rem;
+    }
+  }
+}

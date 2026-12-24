@@ -8,6 +8,10 @@
  * apply address (registration is not open), a donate action on a site without one, a link whose address
  * or label is blank, or a blank line. A text with a variable that has no value in `values` is missing
  * (docs/slices/P1-01.md, decision 13), so a line or a link label that does not resolve leaves the block out.
+ *
+ * The default slot is a second, quiet action on the row of the first, which wraps where both do not fit: the home
+ * page's Share (docs/slices/P1-21.md). It is drawn alone when the block is not. A page that gives none gets the
+ * markup without the row.
  */
 import { translator, type Locale } from '@platform/i18n';
 import type { CallToActionBlock } from '../blocks.ts';
@@ -64,6 +68,7 @@ function drawnAction(): Drawn | undefined {
 }
 
 const drawn = drawnAction();
+const beside = Astro.slots.has('default');
 // Apply and a link take the primary style; donate keeps the secondary style it has everywhere (05 §2), at
 // the large height of the main action.
 const primary = 'rw-btn rw-btn--primary rw-btn--lg rounded-full px-7 text-body shadow-none';
@@ -71,13 +76,28 @@ const secondary =
   'rw-btn rw-btn--lg rounded-full border-ink bg-transparent px-7 text-body hover:bg-fill';
 ---
 
-{line !== '' && drawn !== undefined && (
+{line !== '' && drawn !== undefined ? (
   <section id={block.key} class:list={[classes, 'flex flex-col items-start gap-8']}>
     <h2 lang={fallbackLang(block.line, locale)} class="max-w-measure text-title text-ink">
       {line}
     </h2>
-    <a href={drawn.href} lang={drawn.lang} class={drawn.quiet === true ? secondary : primary}>
-      {drawn.label}
-    </a>
+    {beside ? (
+      <div class="flex flex-wrap items-center gap-3">
+        <a href={drawn.href} lang={drawn.lang} class={drawn.quiet === true ? secondary : primary}>
+          {drawn.label}
+        </a>
+        <slot />
+      </div>
+    ) : (
+      <a href={drawn.href} lang={drawn.lang} class={drawn.quiet === true ? secondary : primary}>
+        {drawn.label}
+      </a>
+    )}
   </section>
+) : (
+  beside && (
+    <div class={classes}>
+      <slot />
+    </div>
+  )
 )}

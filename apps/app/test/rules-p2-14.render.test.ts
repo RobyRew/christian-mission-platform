@@ -51,6 +51,21 @@ vi.mock('@platform/season/chat/store', async (importOriginal) => {
   return { ...actual, issueTicket: vi.fn(), ownGates: vi.fn(), ownUnread: vi.fn() };
 });
 
+/** The frame chooses its places by who the person is (src/portal/person.ts): here, by the actor of the request. */
+vi.mock('../src/portal/person.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return {
+    ...actual,
+    portalPerson: (locals: App.Locals) =>
+      Promise.resolve({
+        name: undefined,
+        roles: locals.access.actor,
+        team: false,
+        leads: [],
+      }),
+  };
+});
+
 const APP_ORIGIN = 'https://app.example.org';
 const CHAT_ORIGIN = 'https://chat.example.org';
 const SECRET = 'S'.repeat(40);

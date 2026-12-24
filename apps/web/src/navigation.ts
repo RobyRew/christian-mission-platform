@@ -68,13 +68,15 @@ export function navigation(
 /**
  * The address a page file answers, from its place under `pages`: `./pages/about.astro` is `/about` and
  * `./pages/mission/index.astro` is `/mission`. A file that answers no fixed address of the site gives
- * nothing: the error pages, a page with a parameter in its name, and the preview pages.
+ * nothing: the error pages, a page with a parameter in its name, the preview pages, and the Share popup as a page,
+ * which stands in no menu and not in the sitemap (docs/slices/P1-21.md).
  */
 export function pathOfPageFile(file: string): string | undefined {
   const match = /^\.\/pages\/(.*)\.astro$/.exec(file);
   if (match?.[1] === undefined) return undefined;
   const route = match[1].replace(/(^|\/)index$/, '');
-  if (route === '404' || route === '500') return undefined;
+  if (route === '404' || route === '500' || route === 'share' || route === 'share/panel')
+    return undefined;
   if (route.includes('[') || route.split('/').some((part) => part.startsWith('_')))
     return undefined;
   if (route === 'preview' || route.startsWith('preview/')) return undefined;

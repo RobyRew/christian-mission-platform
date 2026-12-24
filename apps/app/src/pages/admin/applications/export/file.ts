@@ -14,7 +14,7 @@ import type { APIRoute } from 'astro';
 import { isStaffError } from '@platform/apply/staff/errors';
 import { strictViewOf } from '@platform/apply/staff/view';
 import { createLogger } from '@platform/core/log';
-import { LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
+import { translator } from '@platform/i18n';
 
 import {
   EXPORT_BUCKET,
@@ -24,7 +24,7 @@ import {
 import { EXPORT_PATH, viewAddress } from '../../../../components/applications/paths.ts';
 import { FieldFaults } from '../../../../components/staff/form.ts';
 import { failureFields } from '../../../../database.ts';
-import { FormRefusal, readForm, seeOther } from '../../../../staff.ts';
+import { FormRefusal, readForm, seeOther, staffLocale } from '../../../../staff.ts';
 import { plainRefusal } from '../../../../upload.ts';
 
 export const prerender = false;
@@ -45,11 +45,7 @@ export const POST = (async (context) => {
   if (view === undefined) return bare(400);
   const taken = EXPORT_BUCKET.take(actor.person);
   if (!taken.allowed) return plainRefusal(429, taken.retryAfterSeconds);
-  const locale = resolveLocale({
-    parameter: context.url.searchParams.get('lang'),
-    cookie: context.cookies.get(LANGUAGE_COOKIE)?.value,
-    acceptLanguage: context.request.headers.get('accept-language'),
-  });
+  const locale = staffLocale(context);
   const back = (error: string): Response => {
     const path = viewAddress(EXPORT_PATH, view, context.url, { error });
     context.locals.seeOther = path;

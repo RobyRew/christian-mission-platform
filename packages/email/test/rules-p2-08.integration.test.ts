@@ -14,7 +14,7 @@ import { withClient } from '@platform/db/client';
 import { seed } from '../../db/src/seed/seed.ts';
 import { type MigratedDatabase, migratedDatabase } from '../../db/test/support/database.ts';
 
-import { writeAnnouncement } from '../src/campaigns/announcements.ts';
+import { announcementReach, writeAnnouncement } from '../src/campaigns/announcements.ts';
 import {
   readAudienceMembers,
   readPickable,
@@ -24,7 +24,7 @@ import {
 } from '../src/campaigns/campaigns.ts';
 import { DELIVERY_BATCH, deliverCampaigns } from '../src/campaigns/delivery.ts';
 import { CampaignError } from '../src/campaigns/errors.ts';
-import { listSubscribers } from '../src/campaigns/newsletter.ts';
+import { countSubscribers, listSubscribers } from '../src/campaigns/newsletter.ts';
 import { tokenHash } from '../src/campaigns/unsubscribe.ts';
 
 const LONG_TIMEOUT = 120_000;
@@ -827,6 +827,110 @@ describe('P2-08: the email of an announcement goes to the members of the season 
     },
     LONG_TIMEOUT,
   );
+
+  test(
+    'the question counts the people the email then goes to, and those without a verified address',
+    async () => {
+      const results = await inContext(
+        WRITER,
+        async (client) => {
+          const reach = await announcementReach(client, SUMMER);
+          const written = await write(client, true);
+          return { reach, written };
+        },
+        {
+          setup: async (client) => {
+            await client.query(
+              `update person_contact set verified_at = null where person_id = $1`,
+              ['5eed0001-0000-4000-8000-00000000000a'],
+            );
+          },
+        },
+      );
+      expect(results.reach.email).toBeGreaterThan(0);
+      expect(results.reach).toMatchObject({
+        email: results.written.emailed,
+        unreachable: results.written.unreachable,
+      });
+      expect(results.written.unreachable).toBe(1);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'the same words sent twice from one question are written and emailed once, other words are stale',
+    async () => {
+      const results = await inContext(WRITER, async (client) => {
+        const { after } = await announcementReach(client, SUMMER);
+        const given = {
+          season: SUMMER,
+          title: { en: 'Example title', ro: 'Titlu exemplu' },
+          body: { en: 'Example text.' },
+          email: true,
+          after,
+          href: 'https://app.example.org/',
+          settings: SETTINGS,
+        };
+        const counts = () =>
+          asSuperuser<{ announcements: number; emails: number }>(
+            client,
+            'app_rw',
+            `select (select count(*)::int from announcement where season_id = '${SUMMER}') as announcements,
+                    (select count(*)::int from email_outbox where kind = 'season.announcement') as emails`,
+          );
+        const first = await writeAnnouncement(client, given);
+        // Two presses are two transactions, the second a moment later.
+        await asSuperuser(
+          client,
+          'app_rw',
+          `update announcement set created_at = created_at + interval '1 second' where id = '${first.id}'`,
+        );
+        const once = await counts();
+        const again = await writeAnnouncement(client, given);
+        const other = await codeOf(() =>
+          writeAnnouncement(client, { ...given, body: { en: 'Another text.' } }),
+        );
+        return { first, once, again, other, twice: await counts() };
+      });
+      expect(results.first.emailed).toBeGreaterThan(0);
+      expect(results.again).toMatchObject({ id: results.first.id, emailed: 0 });
+      expect(results.again.repeated?.id).toBe(results.first.id);
+      expect(results.other).toBe('stale');
+      expect(results.twice).toEqual(results.once);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'words that went out without an email are not told as emailed when the box is ticked on the same question',
+    async () => {
+      const results = await inContext(WRITER, async (client) => {
+        const { after } = await announcementReach(client, SUMMER);
+        const given = {
+          season: SUMMER,
+          title: { en: 'Example title' },
+          body: { en: 'Example text.' },
+          after,
+          href: 'https://app.example.org/',
+          settings: SETTINGS,
+        };
+        const first = await writeAnnouncement(client, { ...given, email: false });
+        await asSuperuser(
+          client,
+          'app_rw',
+          `update announcement set created_at = created_at + interval '1 second' where id = '${first.id}'`,
+        );
+        return {
+          again: await writeAnnouncement(client, { ...given, email: false }),
+          first,
+          ticked: await codeOf(() => writeAnnouncement(client, { ...given, email: true })),
+        };
+      });
+      expect(results.again.repeated?.id).toBe(results.first.id);
+      expect(results.ticked).toBe('stale');
+    },
+    LONG_TIMEOUT,
+  );
 });
 
 describe('P2-08: the detail reads are recorded', () => {
@@ -882,11 +986,15 @@ describe('P2-08: the detail reads are recorded', () => {
           const subscribers = await listSubscribers(client);
           return {
             live: subscribers.live.length,
+            confirmed: subscribers.live.filter((each) => each.confirmedAt !== null).length,
+            // The number the question before a notice says: no address is read, so nothing is recorded.
+            counted: await countSubscribers(client),
             recorded: await recorded(client, 'newsletter_subscription'),
           };
         },
       );
       expect(results.live).toBeGreaterThan(0);
+      expect(results.counted).toBe(results.confirmed);
       expect(results.recorded).toEqual([
         { kind: 'read', filter: { live: true }, row_count: results.live, actor_person: SAM },
       ]);

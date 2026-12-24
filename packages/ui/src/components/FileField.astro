@@ -1,0 +1,277 @@
+---
+/**
+ * One field for a file: a tile in the page's words, in place of the browser's own button in the browser's language.
+ *
+ *     <FileField id="receipt" name="file" words="Choose the receipt" drop="or drop it here"
+ *       accept="image/*,application/pdf" note="A photograph or a PDF, up to 10 MB" />
+ *
+ * - `words` is the act, and the name a screen reader gets. `drop` is added for whoever has a mouse.
+ * - `capture`: a phone opens its camera at once. A phone that should also offer its files gets a second FileField,
+ *   `quiet`, without it.
+ * - `note` is always drawn: what may be sent and how large. `held` names the file that is there already.
+ * - `quiet`: one line in place of the tile, for a second way or a row that has a file already.
+ * - `multiple`, `required`, `invalid`, `describedby` and `form` are the input's.
+ *
+ * Without a script the label opens the browser's chooser and the browser writes the file's name in the tile. With
+ * it the field lies over the whole tile, so that a file may be dropped anywhere on it, and the names chosen are said
+ * in a status line. It sends nothing: the form's button does.
+ */
+import type { HTMLAttributes } from 'astro/types';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import PlaceIcon from './PlaceIcon.astro';
+
+interface Props {
+  id: string;
+  name: string;
+  words: string;
+  drop?: string | undefined;
+  accept?: string | undefined;
+  capture?: HTMLAttributes<'input'>['capture'];
+  note?: string | undefined;
+  held?: string | undefined;
+  quiet?: boolean;
+  multiple?: boolean | undefined;
+  required?: boolean | undefined;
+  invalid?: boolean | undefined;
+  describedby?: string | undefined;
+  form?: string | undefined;
+}
+
+const {
+  id,
+  name,
+  words,
+  drop,
+  accept,
+  capture,
+  note,
+  held,
+  quiet = false,
+  multiple = false,
+  required = false,
+  invalid = false,
+  describedby,
+  form,
+} = Astro.props;
+// `multiple` is left out unless it is asked for: Astro writes `multiple={false}` as `multiple="false"`, which a
+// browser reads as true.
+const described = [
+  held === undefined ? undefined : `${id}-held`,
+  note === undefined ? undefined : `${id}-note`,
+  describedby,
+  `${id}-chosen`,
+]
+  .filter((one) => one !== undefined)
+  .join(' ');
+---
+
+<div class:list={['mp-file', quiet && 'mp-file--quiet']} data-file-field>
+  <label class="mp-file-tile" for={id}>
+    {capture === undefined ? (
+      <Icon name="upload" size={22} />
+    ) : (
+      <PlaceIcon place="receipt" size={24} />
+    )}
+    <span class="mp-file-words">
+      <span class="mp-file-act" id={`${id}-words`}>
+        {words}
+      </span>
+      {drop !== undefined && <span class="mp-file-drop">{drop}</span>}
+      {held !== undefined && (
+        <span class="mp-file-held" id={`${id}-held`}>
+          {held}
+        </span>
+      )}
+    </span>
+    <input
+      type="file"
+      id={id}
+      name={name}
+      accept={accept}
+      capture={capture}
+      multiple={multiple ? true : undefined}
+      required={required}
+      form={form}
+      aria-labelledby={`${id}-words`}
+      aria-describedby={described}
+      aria-invalid={invalid ? 'true' : undefined}
+    />
+    <span class="mp-file-chosen" id={`${id}-chosen`} role="status" data-file-chosen></span>
+  </label>
+  {note !== undefined && (
+    <p class="mp-file-note" id={`${id}-note`}>
+      {note}
+    </p>
+  )}
+</div>
+
+<style>
+  .mp-file {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .mp-file-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    box-sizing: border-box;
+    min-height: 8.5rem;
+    padding: 1.25rem 1rem;
+    border: 0.0625rem dashed var(--mp-control-line);
+    border-radius: var(--rw-r-card);
+    background: var(--ground);
+    color: var(--ink);
+    text-align: center;
+    cursor: pointer;
+    transition: background-color var(--rw-dur-1) var(--rw-ease);
+  }
+
+  .mp-file-tile :global(.rw-icon) {
+    display: block;
+    flex: none;
+  }
+
+  .mp-file-words {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  .mp-file-act {
+    font-weight: var(--mp-weight-heading);
+  }
+
+  .mp-file-drop,
+  .mp-file-held,
+  .mp-file-note {
+    color: var(--ink-2);
+    font-size: var(--mp-text-small);
+    line-height: 1.35;
+  }
+
+  .mp-file-note {
+    margin: 0;
+  }
+
+  /* A finger has nothing to drop. */
+  @media (hover: none), (pointer: coarse) {
+    .mp-file-drop {
+      display: none;
+    }
+  }
+
+  /* The browser's own field without its button: what is left is the name of the file it holds. */
+  .mp-file input {
+    box-sizing: border-box;
+    /* As wide as the name it holds, where the browser can: it stands in the middle of the tile. */
+    field-sizing: content;
+    max-width: 100%;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--mp-text-small);
+    text-align: center;
+    cursor: pointer;
+  }
+
+  .mp-file input::file-selector-button {
+    display: none;
+  }
+
+  /* With the script the field lies unseen over the whole tile and takes the finger, the key, the file dropped on it. */
+  .mp-file[data-live] input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+  }
+
+  .mp-file-chosen {
+    max-width: 100%;
+    font-size: var(--mp-text-small);
+    font-weight: 590;
+    overflow-wrap: anywhere;
+  }
+
+  .mp-file-chosen:empty {
+    display: none;
+  }
+
+  /* A file is chosen: the tile is a kept answer and no longer an empty place. */
+  .mp-file[data-chosen] .mp-file-tile {
+    border-style: solid;
+    border-color: var(--ink);
+    background: var(--panel);
+  }
+
+  .mp-file:has(input[aria-invalid='true']) .mp-file-tile {
+    border-color: var(--rw-danger);
+  }
+
+  .mp-file-tile:has(input:focus-visible) {
+    outline: var(--rw-focus-w) solid var(--rw-focus);
+    outline-offset: var(--rw-focus-o);
+  }
+
+  .mp-file-tile input:focus-visible {
+    outline: none;
+  }
+
+  @media (hover: hover) {
+    .mp-file-tile:hover {
+      background: var(--ground-2);
+    }
+  }
+
+  .mp-file--quiet .mp-file-tile {
+    flex-flow: row wrap;
+    justify-content: flex-start;
+    gap: 0.25rem 0.625rem;
+    min-height: var(--mp-target);
+    padding: 0.375rem 1rem 0.375rem 0.75rem;
+    border-radius: var(--rw-r-ctl);
+    text-align: start;
+  }
+
+  .mp-file--quiet input {
+    text-align: start;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mp-file-tile {
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+  // The names of the files a field holds, said in the page's own line: the field itself lies unseen over its tile.
+  function setUp(field: HTMLElement): void {
+    const input = field.querySelector<HTMLInputElement>('input[type="file"]');
+    const chosen = field.querySelector<HTMLElement>('[data-file-chosen]');
+    if (input === null || chosen === null) return;
+    const say = (): void => {
+      const names = [...(input.files ?? [])].map((file) => file.name);
+      chosen.textContent = names.join(', ');
+      field.toggleAttribute('data-chosen', names.length > 0);
+    };
+    field.dataset['live'] = '';
+    input.addEventListener('change', say);
+    // A form that is emptied, and a page the browser kept and shows again with its files.
+    input.form?.addEventListener('reset', () => setTimeout(say));
+    window.addEventListener('pageshow', say);
+    say();
+  }
+
+  for (const field of document.querySelectorAll<HTMLElement>('[data-file-field]')) setUp(field);
+</script>

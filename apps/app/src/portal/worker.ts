@@ -31,10 +31,11 @@
  *   connection; a navigation the network cannot answer to one of them, to "My tasks", to a task, to the
  *   checklists or to a team's new expense is answered with its kept page. `/portal/sync` itself is answered with the device's
  *   writes drawn into its list, from the rows of its `<template>`s, the held ones first.
- * - a line at the top of a page of the portal, only when there is something to say (docs/plan/05-design.md §7):
- *   on a page answered from a cache, that the device is offline, and how many writes wait or the way to what
- *   works; on a page of the network, that a write of the person signed in was held. It leads to `/portal/sync`. The line is written into
- *   the answer and kept nowhere, so a kept copy still says nothing of anybody.
+ * - one mark under the title of a page of the portal, only when there is something to say (docs/slices/P1-22.md,
+ *   3.11): on a page answered from a cache, that the device is offline and how many writes wait ("Offline, 2 to
+ *   send"); on a page of the network, that a write of the person signed in was held. A press on it opens
+ *   `/portal/sync`, at what waits, which can be taken back there, or at the pages the device holds. The mark is
+ *   written into the answer and kept nowhere, so a kept copy still says nothing of anybody.
  *
  * The reading copies are drawn without the account's name or handle; the pages kept for writing hold what is
  * the person's own and nothing of another person (docs/slices/P3-06.md, choice 7). No other page behind the
@@ -74,8 +75,6 @@ import {
   SYNC_REPLAY_HEADER,
 } from '../components/sync/paths.ts';
 
-import { PORTAL_PAGES } from './nav.ts';
-
 /**
  * The value of the field `action` of the sessions page's post that signs out on every device
  * (src/pages/account/sessions.astro); the worker forgets its caches and its queue at that post.
@@ -108,10 +107,32 @@ export const SYNC_TAG = 'portal-writes';
 export const READING_EVERY_MS = 15 * 60 * 1000;
 
 /**
- * The paths whose navigations the worker answers when the network cannot: the pages of the portal's
- * manifest, and what lies under them.
+ * The paths whose navigations the worker answers when the network cannot, each with what lies under it: the pages
+ * of the portal. The list is the worker's own: it was read from the menu, so that a page taken out of the menu was
+ * no longer the worker's (docs/slices/P1-22.md, parcel 1B). A page of the portal's manifest is under one of these
+ * (test/worker.test.ts); `/more` leads on to the account and stays, for the links that name it.
  */
-export const OFFLINE_PATHS: readonly string[] = Object.keys(PORTAL_PAGES);
+export const OFFLINE_PATHS: readonly string[] = [
+  '/home',
+  '/more',
+  '/trip',
+  '/calendar',
+  '/checklists',
+  '/travel',
+  '/applications',
+  '/surveys',
+  '/notifications',
+  '/chat',
+  '/account',
+  '/settings/notifications',
+  '/portal/team',
+  '/portal/tasks',
+  '/portal/money',
+  '/portal/resources',
+  '/portal/testimonials',
+  '/portal/seasons',
+  SYNC_PATH,
+];
 
 /** The picture a push is shown with: the mark, as the installed portal's icon. */
 export const PUSH_ICON = '/icons/icon-192.png';
@@ -119,7 +140,7 @@ export const PUSH_ICON = '/icons/icon-192.png';
 /** Where a push leads when its payload names no address of a notification. */
 export const PUSH_FALLBACK = '/notifications';
 
-/** The sentences of the line the worker draws at the top of a page, in each language. */
+/** The words of the mark the worker draws under a page's title, in each language. */
 const LINE_WORDS = {
   offline: 'sync.line.offline',
   open: 'sync.line.open',
@@ -131,7 +152,7 @@ const LINE_WORDS = {
   held: { one: 'sync.line.held.one', few: 'sync.line.held.few', other: 'sync.line.held.other' },
 } as const satisfies Record<string, MessageKey | Record<string, MessageKey>>;
 
-/** The line's words by language, as the script holds them; a count stands where `{count}` does. */
+/** The mark's words by language, as the script holds them; a count stands where `{count}` does. */
 export function lineWords(): Record<string, unknown> {
   return Object.fromEntries(
     LOCALES.map((locale) => {
@@ -182,8 +203,12 @@ const RECORDED = ${JSON.stringify(SYNC_RECORDED_HEADER)};
 const WORDS = ${JSON.stringify(lineWords())};
 const ZONE = ${JSON.stringify(DEFAULT_TIME_ZONE)};
 const DATES = ${JSON.stringify(Object.fromEntries(LOCALES.map((locale) => [locale, siteDateLocale(locale)])))};
-// Where a page of the portal's frame begins (src/layouts/Portal.astro): the line stands before all it holds.
+// Where a page of the portal's frame begins (src/layouts/Portal.astro): the mark stands before all it holds.
 const PAGE_START = '<div class="pn-page">';
+// The drawing of the mark: a cloud, as the icons of the page are drawn.
+const CLOUD = '<svg class="rw-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+  'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+  '<path d="M7 18.5a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.6 3.8 3.8 0 0 1-.4 7.4z"/></svg>';
 // The moment the list was last read, kept as an entry of the reading cache under an address no page has.
 const STAMP = LIST + '/read-at';
 const RESOURCES = '/portal/resources';
@@ -611,20 +636,22 @@ function sendFirst() {
   return Promise.race([flush(), new Promise((done) => setTimeout(done, 8000))]);
 }
 
-// A page with one line written at its top; a page of another frame as it is. A line is a sentence, and the way to
-// /portal/sync: a link of its own words, or the sentence itself.
-async function withLine(page, lineOf) {
+// A page with one mark written under its title; a page of another frame as it is. A mark is a word or two, and the
+// way to /portal/sync, which a page that is already there does without; "more" is read and not drawn.
+async function withMark(page, markOf) {
   const text = await page.clone().text();
   const at = text.indexOf(PAGE_START);
   if (at < 0) return page;
   const lang = langOf(text);
-  const line = lineOf(WORDS[lang] || WORDS.en, (forms, count) =>
+  const mark = markOf(WORDS[lang] || WORDS.en, (forms, count) =>
     (forms[new Intl.PluralRules(lang).select(count)] || forms.other).split('{count}').join(String(count)));
   const start = at + PAGE_START.length;
-  const said = line.to ? '<a href="' + SYNC + line.to + '">' + escapeHtml(line.link) + '</a>' : '';
-  const body = text.slice(0, start) + '<p class="pk-notice pk-notice--info" role="status"><span>' +
-    [line.text ? escapeHtml(line.text) : '', said].filter((part) => part !== '').join(' ') +
-    '</span></p>' + text.slice(start);
+  const pill = 'class="pt-pill' + (mark.held ? ' pt-pill--held' : '') + '"';
+  const more = mark.more ? '<span class="pn-hidden">. ' + escapeHtml(mark.more) + '</span>' : '';
+  const said = CLOUD + '<span>' + escapeHtml(mark.text) + more + '</span>';
+  const body = text.slice(0, start) + '<p class="pt-mark" role="status">' +
+    (mark.to ? '<a ' + pill + ' href="' + SYNC + mark.to + '">' + said + '</a>' : '<span ' + pill + '>' + said + '</span>') +
+    '</p>' + text.slice(start);
   const headers = new Headers(page.headers);
   headers.delete('content-length');
   return new Response(body, { status: page.status, statusText: page.statusText, headers });
@@ -673,22 +700,23 @@ async function withTicks(page, waiting) {
   return new Response(body, { status: page.status, statusText: page.statusText, headers });
 }
 
-// A page answered from a cache says that the device is offline, and how much waits, or the way to what works now.
-async function offlineLine(page) {
+// A page answered from a cache says that the device is offline, and how much waits; its mark opens that, or the pages
+// that work now.
+async function offlineMark(page) {
   const waiting = await ownWrites('waiting');
   const count = waiting.length;
   const more = count === 0 && (await keptRows(await syncKept())).length > 0;
-  return withLine(await withTicks(page, waiting), (words, plural) => count > 0
-    ? { link: plural(words.waiting, count), to: '#sync-device' }
-    : { text: words.offline, ...(more ? { link: words.open, to: '#sync-kept' } : {}) });
+  return withMark(await withTicks(page, waiting), (words, plural) => count > 0
+    ? { text: plural(words.waiting, count), to: '#sync-device' }
+    : { text: words.offline, ...(more ? { more: words.open, to: '#sync-kept' } : {}) });
 }
 
 // A page of the network says only that a write was held: one that waits is on its way as the page opens.
-async function heldLine(page) {
+async function heldMark(page) {
   if (!page.ok || !(page.headers.get('content-type') || '').startsWith('text/html')) return page;
   const count = (await ownWrites('held')).length;
   return count > 0
-    ? withLine(page, (words, plural) => ({ link: plural(words.held, count), to: '#sync-device' }))
+    ? withMark(page, (words, plural) => ({ held: true, text: plural(words.held, count), to: '#sync-device' }))
     : page;
 }
 
@@ -749,7 +777,7 @@ async function syncPage(request) {
     const cache = await caches.open(WRITING);
     page = await cache.match(SYNC);
     if (!page) return offlinePage();
-    return withLine(await withKept(await withDevice(page)), (words) => ({ text: words.offline }));
+    return withMark(await withKept(await withDevice(page)), (words) => ({ text: words.offline }));
   }
   if (gone(page)) await forgetSession();
   return page.ok ? withDevice(page) : page;
@@ -947,11 +975,11 @@ self.addEventListener('fetch', (event) => {
     const before = TASK_PAGES.test(url.pathname)
       ? ownWrites('waiting').then((waiting) => (waiting.length > 0 ? sendFirst() : undefined))
       : Promise.resolve();
-    event.respondWith(before.then(() => fetch(request)).then(heldLine, async () => {
+    event.respondWith(before.then(() => fetch(request)).then(heldMark, async () => {
       const writing = await keptForWriting(url);
-      if (writing) return offlineLine(writing);
+      if (writing) return offlineMark(writing);
       const copy = await kept(url);
-      if (copy) return offlineLine(copy);
+      if (copy) return offlineMark(copy);
       return offlinePage();
     }));
     return;

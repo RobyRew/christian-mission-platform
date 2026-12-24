@@ -813,6 +813,17 @@ async function fillEveryTable(url: string): Promise<{ person: string; season: st
        VALUES (sha256('example'), sha256('address'), 's…@example.org', 'coordinator', 'season', $1, $2, now() + interval '7 days')`,
       [seasonId, personId],
     );
+    // A photograph chosen for the season's pictures, and a picture drawn (0084_season_pictures.sql).
+    await client.query(
+      `INSERT INTO season_photo (season_id, asset_id, position)
+       SELECT $1, id, 1 FROM media_asset ORDER BY created_at, id LIMIT 1`,
+      [seasonId],
+    );
+    await client.query(
+      `INSERT INTO season_picture (season_id, style, language, format, name, width, height, bytes, recipe)
+       VALUES ($1, 'waves', 'en', 'link', repeat('5a', 16) || '.jpg', 1200, 630, 1000, repeat('5a', 32))`,
+      [seasonId],
+    );
     return { person: personId, season: seasonId };
   });
 }

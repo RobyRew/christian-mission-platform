@@ -2,12 +2,13 @@
 /**
  * Where each team's reconciliation of a season stands (docs/slices/P3-04.md; FIN-11), behind `money.view`
  * in any place: per team, its state, what still waits in its ledger and its balance per currency, each
- * leading to the team's page. Below, the close of the season's money: who closed it, or what still keeps it
- * open, and for whoever closes reconciliations the form, which posts here under `reconciliation.close`
+ * leading to the team's page. While something waits the balance is a condition ("If confirmed: ..."), not a verdict.
+ * Below, the close of the season's money: who closed it, or what still keeps it open, and for whoever closes
+ * reconciliations the form, which posts here under `reconciliation.close`
  * (components/finance/closing/actions.ts) and comes back with `?done=season.close`. No script.
  */
 import { leadersOf } from '@platform/season/finance/money';
-import { RECONCILIATION_NOTE_MOST, shownFigures } from '@platform/season/finance/reconciliation';
+import { balancesOf, RECONCILIATION_NOTE_MOST } from '@platform/season/finance/reconciliation';
 
 import Action from '../../../../components/panel/Action.astro';
 import Badge from '../../../../components/panel/Badge.astro';
@@ -30,7 +31,7 @@ import {
   teamReconciliationPath,
 } from '../../../../components/finance/closing/paths.ts';
 import {
-  balanceText,
+  balanceLines,
   reconciliationStateText,
   reconciliationTone,
 } from '../../../../components/finance/closing/words.ts';
@@ -106,7 +107,7 @@ const closing = page?.closing;
           >
             {page.teams.map((team, index) => {
               const ledger = page?.ledgers[index];
-              const lines = ledger === undefined ? [] : shownFigures(ledger);
+              const balances = ledger === undefined ? [] : balancesOf(ledger);
               const leaders = page === undefined ? [] : leadersOf(page.names, team.id);
               return (
                 <Row>
@@ -124,14 +125,12 @@ const closing = page?.closing;
                     </Badge>
                   </Cell>
                   <Cell label={t('finance.reconcile.balance')} numeric>
-                    {lines.length === 0 ? (
+                    {balances.length === 0 ? (
                       <span class="fi-sub">{t('finance.reconcile.empty')}</span>
                     ) : (
-                      lines.map((line) => (
-                        <span class="fi-sub fi-figure">
-                          {balanceText(t, locale, line.balance, line.currency)}
-                        </span>
-                      ))
+                      balances
+                        .flatMap((balance) => balanceLines(t, locale, balance))
+                        .map((line) => <span class="fi-sub">{line}</span>)
                     )}
                   </Cell>
                 </Row>

@@ -32,6 +32,7 @@ export function seasonValues(season: Season): Values {
   return {
     slug: season.slug,
     ...translatedValues('name', season.name),
+    ...translatedValues('place', season.place),
     time_zone: season.timeZone,
     registration_opens_on: season.registrationOpensOn ?? '',
     registration_closes_on: season.registrationClosesOn ?? '',

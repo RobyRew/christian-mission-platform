@@ -27,11 +27,9 @@ interface Props {
   readOnly: boolean;
   /** The person, whose ticks a device may keep (docs/slices/P3-06.md). */
   owner?: string | undefined;
-  /** The page the lists are drawn on is /checklists, and a tick comes back there. */
-  listed?: boolean;
 }
 
-const { card, locale, ticked, action, readOnly, owner, listed = false } = Astro.props;
+const { card, locale, ticked, action, readOnly, owner } = Astro.props;
 const items = [
   ...card.items.filter((item) => !ticked.has(item.key)),
   ...card.items.filter((item) => ticked.has(item.key)),
@@ -75,7 +73,6 @@ const titleId = `${card.id}-title`;
               <input type="hidden" name="action" value="item" />
               <input type="hidden" name="item" value={item.key} />
               <input type="hidden" name="done" value={done ? '0' : '1'} />
-              {listed && <input type="hidden" name="from" value="list" />}
               <SyncFields owner={owner} label={checklistLabel(t, item.text)} />
               <button
                 type="submit"

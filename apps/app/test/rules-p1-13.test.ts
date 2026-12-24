@@ -34,7 +34,9 @@ import {
   actOnNote,
   changeSelection,
   type ExportPost,
+  leftRows,
   makeExport,
+  parseOne,
   parseSelection,
   tickedRows,
 } from '../src/components/applications/actions.ts';
@@ -46,7 +48,7 @@ import {
   mayUse,
   readGroups,
 } from '../src/components/applications/load.ts';
-import { movesOf, nextMove } from '../src/components/applications/moves.ts';
+import { asksFirst, movesOf, nextMove } from '../src/components/applications/moves.ts';
 import { tableAddress, viewAddress, viewOfUrl } from '../src/components/applications/paths.ts';
 import { refusalOf } from '../src/components/applications/refusal.ts';
 import { FieldFaults } from '../src/components/staff/form.ts';
@@ -190,6 +192,29 @@ describe('the selection of a table', () => {
     expect(faultOf(() => parseSelection(form(...rows, ['to', 'accepted'])))).toBe(fault);
   });
 
+  test('the rows the question left as they are come back beside the others, one out of form left out', () => {
+    const posted = form(
+      ['item', `${APPLICATION}:3`],
+      ['left', `${OTHER}:1`],
+      ['left', 'not-an-id:1'],
+      ['to', 'declined'],
+    );
+    expect(leftRows(posted)).toEqual([{ id: OTHER, expected: 1 }]);
+    // They are no part of the change.
+    expect(parseSelection(posted).rows).toEqual([{ id: APPLICATION, expected: 3 }]);
+  });
+
+  test('the change of a detail is the one application, at the version its page was drawn with', () => {
+    expect(
+      parseOne(APPLICATION, form(['to', 'declined'], ['expected', '4'], ['email', 'on'])),
+    ).toEqual({ rows: [{ id: APPLICATION, expected: 4 }], to: 'declined', email: true });
+    expect(parseOne(APPLICATION, form(['to', 'declined'], ['expected', '4'])).email).toBe(false);
+    expect(faultOf(() => parseOne(APPLICATION, form(['to', 'declined'])))).toBe(
+      'expected:required',
+    );
+    expect(faultOf(() => parseOne(APPLICATION, form(['expected', '4'])))).toBe('to:required');
+  });
+
   test('refuses 51 rows, and a target that is no status', () => {
     const fiftyOne = Array.from({ length: 51 }, (_, index): [string, string] => [
       'item',
@@ -257,6 +282,17 @@ describe('the moves of an application', () => {
     const without = movesOf({ ...free, status: 'submitted', consentMissing: true });
     expect(without).not.toContain('accepted');
     expect(without).toContain('in_review');
+  });
+
+  test('those that end the application come last, from every status', () => {
+    expect(movesOf({ ...free, status: 'accepted' })).toEqual(['in_review', 'withdrawn']);
+    expect(movesOf({ ...free, status: 'waitlisted' }).slice(-2)).toEqual(['declined', 'withdrawn']);
+  });
+
+  test('a refusal, a withdrawal and a change of several are asked about, any other is one press', () => {
+    const one = ['in_review', 'accepted', 'waitlisted', 'declined', 'withdrawn'] as const;
+    expect(one.filter((to) => asksFirst({ to, rows: 1 }))).toEqual(['declined', 'withdrawn']);
+    expect(one.filter((to) => asksFirst({ to, rows: 2 }))).toEqual([...one]);
   });
 
   test.each([

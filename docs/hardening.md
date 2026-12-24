@@ -58,6 +58,7 @@ types, and every unit, integration and browser test that exists.
 | P4-07 — more gaps the builders named                                                                        | Tests of the rules below, the app's integration and browser tests on the merged tree (not run before the push), browser specs, readings.                                                                                                                                                                                                                                                         |
 | P4-08 — the owed notices                                                                                    | Tests of the rules below, the app's integration and browser tests on the merged tree (not run before the push), browser specs, readings.                                                                                                                                                                                                                                                         |
 | P4-09 — Romanian letters in the PDF, the export pack as a job                                               | Tests of the rules below, the PDF read back in each language, a pack made from a season with many photographs, the app's integration and browser tests on the merged tree, readings.                                                                                                                                                                                                             |
+| P1-21 — link previews, the season's pictures, Share                                                         | A restore tried with drawn pictures. A row whose file is not in the store goes in the worker's first round and is drawn again. A file drawn after the dump comes back without a row: `/files` answers 404 and nothing removes it. A photograph withdrawn since the copy is shown again, with its pictures: step 7 of the restore names erasures alone.                                           |
 
 ## The rules their builders named
 
@@ -182,9 +183,9 @@ tests are written later by someone who has not read the code.
 - readDashboard leaves out archived seasons and counts them as earlier, orders by start date, and records the read: dashboard.ts
 - comingDates keeps dates from today on, in the season's zone, in calendar order: dashboard.ts
 - portalSees: session and public routes are open to every signed-in person; any other guard needs the actor; an unknown pattern is never seen: apps/app/src/portal/nav.ts
-- opensPanel is true only for an actor whose roles open /admin once a second factor is assumed: portal/nav.ts
-- The tab bar draws only tabs whose root page is in the manifest and seen, More always; side bar groups with no items are not drawn: portal/nav.ts
-- Back link: a side-bar page whose parent is /home goes back to /more on a phone; tab roots have none: portal/nav.ts portalBackOf
+- opensPanel is true only for an actor whose roles open /admin once a second factor is assumed, and not for a person whose only staff role is Team Leader (P1-22, repair 44): portal/nav.ts
+- The bars hold the places of who the person is (P1-22, section 2): none for whoever applied and waits, at most five on a phone, Money in the place of My trip for a leader: portal/nav.ts portalPlaces, portal/person.ts
+- Back link: a page leads to the page above it by its name; a place of the person's own bar has none: portal/nav.ts portalBackOf
 - /icons/[icon] serves only the listed names, anything else is 404; the mark stays inside the 0.4 safe zone: apps/app/src/portal/install.ts
 - The manifest takes its name from ORG_NAME, falls back to 'Your portal' as short name past 12 graphemes, and its colours from the tokens: install.ts manifestOf
 - The service worker answers only portal navigations offline and caches only /offline and its CSS, never a session page: apps/app/src/portal/worker.ts
@@ -1409,3 +1410,19 @@ page, which refuses who may not set it. The figures stay for them, without the l
 
 Not held by these: the panel's language menu on a phone, and the job that publishes a scheduled page seen from a
 browser.
+
+### The season's pictures and the new frames, what their second readers left open (2026-12-24)
+
+- A photograph chosen for the pictures people share is not tied to the consent of who is in it: a consent withdrawn
+  later does not take the photograph out. Staff take it out by hand (docs/handbook.md).
+- A restore from a copy brings back photographs that were withdrawn after the copy was made.
+- 0084 locks `season` while it adds its columns, without a `lock_timeout`.
+- The drawing of a round was measured on macOS alone (peak resident size 259 to 348 MB). The worker's container has a
+  limit of 256 MB; the first round on a server is to be watched.
+- Two people adding a photograph at the same moment: about one in twelve gets the answer that the page is out of
+  date, and the page sends it again.
+- These places still have the older question, or none, before an act: a page's draft, the resource editor, surveys,
+  email templates, the form builder, the inbox's routes, songs.
+- The panel's frame adds one transaction and up to nine counts to each page. It was not measured under load.
+- The panel is in English for a person made by the first-admin command, or imported without a language, until that
+  person chooses one: the column's default is English.

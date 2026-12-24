@@ -175,7 +175,7 @@ beforeEach(() => {
     context: unknown,
     work: (client: unknown) => Promise<unknown>,
   ) => {
-    // The layout's bell reads its count in the person's own context: none here.
+    // The layout reads the season of the frame and the person's name in their own context: none here.
     if ((context as { actor?: { purpose?: string } }).actor?.purpose === '')
       return Promise.resolve(0);
     return work(standIn.client);
@@ -339,6 +339,7 @@ function season(): Season {
     id: SEASON,
     slug: 'example-season',
     name: { en: 'Example Season', ro: 'Sezonul Exemplu', es: 'Temporada Ejemplo' },
+    place: null,
     kind: 'mission',
     timeZone: 'Europe/Madrid',
     featured: false,
@@ -429,7 +430,8 @@ describe('the preview of a version of the questions', () => {
     expect(backOf(none.body)).toBe(`${QUESTIONS}/1`);
   });
 
-  test('the trail names the season and the version', async () => {
+  // The season stands in the frame (docs/slices/P1-22.md, section 2): the trail begins at the section it is set in.
+  test('the trail names the version, under the questions of Settings', async () => {
     questionsHold();
     const drawn = await draw(
       QuestionsPreview,
@@ -439,8 +441,9 @@ describe('the preview of a version of the questions', () => {
     );
     expect(drawn.status).toBe(200);
     const crumbs = trailOf(drawn.body);
-    expect(crumbs).toContain('Example Season');
+    expect(crumbs.slice(0, 2)).toEqual([t('panel.place.settings'), t('panel.page.questions')]);
     expect(crumbs).toContain(t('questions.versions.number', { number: '1' }));
+    expect(crumbs).not.toContain('Example Season');
   });
 });
 

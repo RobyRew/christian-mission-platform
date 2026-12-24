@@ -51,6 +51,19 @@ export async function asOwn<T>(
 }
 
 /**
+ * The language the person saved (their account's, docs/slices/P1-18.md), read in their own context: what a page
+ * is drawn in when its address names none. `undefined` when it cannot be read, so that a page falls back on the
+ * browser's: what the page reads next says whether the database answers.
+ */
+export async function savedLocale(pool: pg.Pool, person: string): Promise<Locale | undefined> {
+  try {
+    return await asOwn(pool, person, (client) => personLocale(client, person));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * The session, the person, the verified address and the language of a request to a page of an applicant,
  * which the guard passed with a session; the answer is marked not to be stored or indexed. The language is
  * that of `?lang=`, then the person's own (decision 30), then the one the browser asks for, which is also
@@ -104,16 +117,11 @@ async function dressed(
     cookie: astro.cookies.get(LANGUAGE_COOKIE)?.value,
     acceptLanguage: astro.request.headers.get('accept-language'),
   });
-  let locale = asked;
-  if (person !== undefined && !isLocale(parameter)) {
-    try {
-      locale = await asOwn(astro.locals.services().pool, person, (client) =>
-        personLocale(client, person),
-      );
-    } catch {
-      locale = asked;
-    }
-  }
+  const saved =
+    person === undefined || isLocale(parameter)
+      ? undefined
+      : await savedLocale(astro.locals.services().pool, person);
+  const locale = saved ?? asked;
   return { locale, t: translator(locale) };
 }
 

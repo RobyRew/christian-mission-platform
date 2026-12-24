@@ -19,7 +19,7 @@ import { TeamError, teamRefusalOf } from '../src/teams/errors.ts';
 import { readAgeGroups, readTeam as readTeamValues } from '../src/teams/input.ts';
 import { addLocation, saveLocation } from '../src/teams/locations.ts';
 import { readOwnTeams } from '../src/teams/portal.ts';
-import { publishAssignments } from '../src/teams/publish.ts';
+import { publishAssignments, readUntold } from '../src/teams/publish.ts';
 import { addTeam, readTeam, removeTeam, saveTeam } from '../src/teams/teams.ts';
 
 const LONG_TIMEOUT = 90_000;
@@ -693,6 +693,79 @@ describe('publishAssignments (publish.ts)', () => {
     expect(result.second.first).toBe(false);
     expect(result.second.told + result.second.unreachable).toBe(1);
     expect(result.announced).toEqual([{ moved: true, same: true, untold: 0 }]);
+  });
+
+  test('the question says whom the publication then tells, and its answer is taken once', async () => {
+    const result = await inContext(manage([season]), unpublish, async (client) => {
+      const emails = async () =>
+        asSuperuser(
+          client,
+          async () =>
+            (
+              await rowsIn<{ n: number }>(client, 'select count(*)::integer as n from email_outbox')
+            )[0]?.n ?? 0,
+        );
+      const asked = await readUntold(client, season);
+      const send = () =>
+        publishAssignments(client, { season, href, settings: SETTINGS, asked: asked.stamp });
+      const first = await send();
+      const once = await emails();
+      const again = await refusedWith(send());
+      const twice = await emails();
+      // One more member after the question was drawn: the number it said no longer holds.
+      const later = await readUntold(client, season);
+      await asSuperuser(client, async () => {
+        await client.query(
+          `insert into team_member (team_id, season_id, person_id, function) values ($1, $2, $3, 'helper')`,
+          [hill, season, unplacedPerson(0)],
+        );
+        await client.query(`update person_contact set verified_at = null where person_id = $1`, [
+          unplacedPerson(0),
+        ]);
+      });
+      const changed = await refusedWith(
+        publishAssignments(client, { season, href, settings: SETTINGS, asked: later.stamp }),
+      );
+      const now = await readUntold(client, season);
+      return { asked, first, once, again, twice, later, changed, now, emails: await emails() };
+    });
+    expect(result.asked).toMatchObject({ first: true, unreachable: undefined });
+    expect(result.asked.members).toHaveLength(result.first.told + result.first.unreachable);
+    expect(result.again?.code).toBe('stale');
+    expect(result.twice).toBe(result.once);
+    expect(result.later).toMatchObject({ first: false, members: [], unreachable: [] });
+    expect(result.changed?.code).toBe('stale');
+    expect(result.now.members).toHaveLength(1);
+    expect(result.now.unreachable).toEqual(result.now.members);
+    expect(result.emails).toBe(result.once);
+  });
+
+  test('a suspended member is told nothing, so the question of a later announcement does not count them', async () => {
+    const change = async (client: pg.Client): Promise<void> => {
+      await client.query(`update team_member set notified_at = null where season_id = $1`, [
+        season,
+      ]);
+      await client.query(
+        `update person set suspended_at = now(), suspended_by = $2 where id = $1`,
+        [toldPerson, actor],
+      );
+    };
+    const result = await inContext(manage([season]), change, async (client) => {
+      const asked = await readUntold(client, season);
+      const told = await publishAssignments(client, {
+        season,
+        href,
+        settings: SETTINGS,
+        asked: asked.stamp,
+      });
+      return { asked, told, later: await readUntold(client, season) };
+    });
+    expect(result.asked.first).toBe(false);
+    expect(result.asked.members.length).toBeGreaterThan(1);
+    expect(result.asked.members).toHaveLength(result.told.told + result.told.unreachable);
+    expect(result.asked.members).not.toContain(toldMember);
+    // They stay untold, for the day the suspension ends; until then the question says that nobody is told.
+    expect(result.later).toMatchObject({ first: false, members: [], unreachable: [] });
   });
 
   test('an archived season is refused before anything is written', async () => {

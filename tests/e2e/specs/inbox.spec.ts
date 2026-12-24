@@ -362,8 +362,10 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       await enrolSam(page);
       await signIn(page, SAM, LIST_PATH);
 
-      // The list: the newest first, the proposal unassigned and new, and no sender's address.
-      await expect(page.getByRole('heading', { level: 1, name: en['inbox.title'] })).toBeVisible();
+      // The list, first of the place Messages: the newest first, the proposal unassigned and new, and no sender's address.
+      await expect(
+        page.getByRole('heading', { level: 1, name: en['panel.place.messages'] }),
+      ).toBeVisible();
       await expectNoScript(page);
       expect((await senders(page)).slice(0, 2)).toEqual([UNWANTED.name, PROPOSAL.name]);
       await expect(page.locator('main')).not.toContainText('@');
@@ -451,7 +453,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       // Back on the list, which shows it open, assigned and answered once, and no longer among the new.
       await follow(
         page,
-        page.getByRole('main').getByRole('link', { name: en['panel.page.inbox'], exact: true }),
+        page.getByRole('main').getByRole('link', { name: en['panel.place.messages'], exact: true }),
         LIST_PATH,
       );
       const answered = row(page, PROPOSAL.name);
@@ -475,7 +477,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       // It left the list and the closed messages, and the spam filter alone shows it.
       await follow(
         page,
-        page.getByRole('main').getByRole('link', { name: en['panel.page.inbox'], exact: true }),
+        page.getByRole('main').getByRole('link', { name: en['panel.place.messages'], exact: true }),
         LIST_PATH,
       );
       await expect(sender(page, PROPOSAL.name)).toHaveCount(1);

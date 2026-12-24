@@ -9,13 +9,14 @@ import type { APIRoute } from 'astro';
 import type { ChildSize, TshirtSize } from '@platform/apply/options';
 import { orderSheet } from '@platform/apply/trip/tshirts';
 import { normalId } from '@platform/core/access/scopes';
-import { LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
+import { translator } from '@platform/i18n';
 import { writeCsv } from '@platform/sheet/csv';
 import { writeXlsx } from '@platform/sheet/xlsx';
 
 import { loadTshirtsPage } from '../../../../../components/trip/load.ts';
 import { refusalOf } from '../../../../../components/trip/refusal.ts';
 import { fitText, sizeText } from '../../../../../components/trip/words.ts';
+import { staffLocale } from '../../../../../staff.ts';
 
 export const prerender = false;
 
@@ -33,11 +34,7 @@ export const GET = (async (context) => {
   if (season === undefined) return bare(404);
   const asked = context.url.searchParams.get('format') ?? 'xlsx';
   if (asked !== 'xlsx' && asked !== 'csv') return bare(400);
-  const locale = resolveLocale({
-    parameter: context.url.searchParams.get('lang'),
-    cookie: context.cookies.get(LANGUAGE_COOKIE)?.value,
-    acceptLanguage: context.request.headers.get('accept-language'),
-  });
+  const locale = staffLocale(context);
   const t = translator(locale);
   try {
     const page = await loadTshirtsPage(context.locals.services().pool, actor, season);

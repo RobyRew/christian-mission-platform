@@ -1,5 +1,6 @@
-// The line the service worker writes at the top of a page (src/portal/worker.ts): offline, how much waits; online,
-// that a write was held; nothing otherwise, and never into what is kept. And the kept tasks drawn with what
+// The mark the service worker writes under a page's title (src/portal/worker.ts; docs/slices/P1-22.md, 3.1): offline,
+// that there is no signal and how much waits; online, that a write was held; nothing otherwise, and never into what is
+// kept. And the kept tasks drawn with what
 // waits. The script runs in a context of its own with stand-ins of what a browser gives a worker.
 import { runInNewContext } from 'node:vm';
 
@@ -120,33 +121,35 @@ async function open(
 const html = (body: string): Response =>
   new Response(body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
 
-describe('the line at the top of a page', () => {
+describe('the mark under the title of a page', () => {
   const kept = { '/portal/tasks/offline': page('<p>tasks</p>') };
 
   test('offline, a kept page says so, and how many writes wait, in the language of the page', async () => {
-    // Nothing else is kept: the line is a word, and leads nowhere.
+    // Nothing else is kept: the mark is a word, and leads nowhere.
     const alone = (await open('/portal/tasks', { kept })).text;
-    expect(alone).toContain('<span>Offline.</span>');
+    expect(alone).toMatch(
+      /<p class="pt-mark" role="status"><span class="pt-pill">.*<span>Offline<\/span><\/span><\/p>/,
+    );
     expect(alone).not.toContain('href="/portal/sync');
     const one = await open('/portal/tasks', { kept, writes: [write('a')] });
-    expect(one.text).toContain('Offline. 1 thing will be sent when you are back.');
-    expect(one.text).toContain('href="/portal/sync#sync-device"');
+    expect(one.text).toContain('<span>Offline, 1 to send</span>');
+    expect(one.text).toContain('<a class="pt-pill" href="/portal/sync#sync-device">');
     const romanian = { '/portal/tasks/offline': page('<p>sarcini</p>', 'ro') };
     const many = Array.from({ length: 3 }, (_, index) => write(String(index)));
     expect((await open('/portal/tasks', { kept: romanian, writes: many })).text).toContain(
-      'Fără conexiune. 3 lucruri se trimit când revine conexiunea.',
+      '<span>Fără semnal, 3 de trimis</span>',
     );
   });
 
   test('it stands before all the page holds and is not written into the kept copy', async () => {
     const opened = await open('/portal/tasks', { kept, writes: [write('a')] });
-    expect(opened.text.indexOf('Offline.')).toBeLessThan(opened.text.indexOf('<p>tasks</p>'));
+    expect(opened.text.indexOf('Offline')).toBeLessThan(opened.text.indexOf('<p>tasks</p>'));
     expect(opened.kept).toBe(kept['/portal/tasks/offline']);
   });
 
   test('the writes of another person are not counted', async () => {
     const opened = await open('/portal/tasks', { kept, writes: [write('a', { owner: OTHER })] });
-    expect(opened.text).toContain('<span>Offline.</span>');
+    expect(opened.text).toContain('<span>Offline</span>');
   });
 
   test('with nothing waiting it leads to the pages the device holds', async () => {
@@ -157,8 +160,10 @@ describe('the line at the top of a page', () => {
       ),
     };
     const opened = await open('/portal/tasks', { kept: both });
+    expect(opened.text).toContain('<a class="pt-pill" href="/portal/sync#sync-kept">');
+    // What the press opens is read out and not drawn.
     expect(opened.text).toContain(
-      '<span>Offline. <a href="/portal/sync#sync-kept">What works now</a></span>',
+      '<span>Offline<span class="pn-hidden">. What works now</span></span>',
     );
   });
 
@@ -167,7 +172,10 @@ describe('the line at the top of a page', () => {
     expect((await open('/home', { network })).text).toBe(page('<p>home</p>'));
     expect((await open('/home', { network, writes: [write('a')] })).text).toBe(page('<p>home</p>'));
     const held = await open('/home', { network, writes: [write('a', { state: 'held' })] });
-    expect(held.text).toContain('1 thing was not sent. See why.');
+    expect(held.text).toContain(
+      '<a class="pt-pill pt-pill--held" href="/portal/sync#sync-device">',
+    );
+    expect(held.text).toContain('1 not sent');
   });
 
   test('an answer that is no page is left as it is', async () => {
@@ -258,6 +266,13 @@ describe('without a connection the pages the device holds are found', () => {
   test('/portal/sync lists them once', async () => {
     const { text } = await open('/portal/sync', { kept });
     expect(text).toContain('<ul><li>Sarcinile mele</li><li>Listă de verificare</li></ul>');
+  });
+
+  test('/portal/sync has the mark without a way to itself', async () => {
+    const { text } = await open('/portal/sync', { kept });
+    expect(text).toContain('<span class="pt-pill">');
+    expect(text).toContain('<span>Fără semnal</span>');
+    expect(text).not.toContain('<a class="pt-pill"');
   });
 });
 

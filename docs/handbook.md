@@ -108,6 +108,43 @@ sign-in, step by step, its first System Admin included:
 2. **Preview**, then publish now or at a chosen moment.
 3. Look at the public page. Earlier versions are in the page's **History**.
 
+### A photograph in the pictures people share
+
+The Share button of the site offers pictures of the season on the home page, drawn from its name, dates and
+place. Without a photograph they are waves, a colour and night. To use photographs, up to three:
+
+1. The photograph is on the site already: the season's hero picture, or a picture somebody uploaded and published in
+   the **Gallery**. No other is offered.
+2. Everyone in it agreed to photographs on social networks, which the consent names since 2026-12-24, and a child's
+   parents did in writing. The platform does not ask or keep this: the person who chooses knows it. Whoever answered
+   the earlier words agreed to the website and our communications only.
+3. Panel → **Seasons** → the season → **Pictures to share** → **Choose a photograph** → **Use**. The first one chosen is
+   also the picture of the link previews. The worker draws them over the next minutes; the row says how many are there.
+4. To take one back: **Remove** there, or withdraw it from the gallery. The site stops showing its pictures at once; an
+   edge cache may hold a file for up to an hour. A copy somebody already sent stays where it was sent.
+
+The season's **Place**, beside its name, is written in those pictures: a town or a region, never a camp's address.
+
+### What a link shows when somebody pastes it
+
+A chat or a network shows a title, a line and a picture for a link of the site. Its language is the link's:
+
+| The link                                                                      | Its preview                                       |
+| ----------------------------------------------------------------------------- | ------------------------------------------------- |
+| Taken from **Share**, or with `?lang=ro`, `?lang=es` or `?lang=en` at its end | In that language                                  |
+| Copied from the address bar without `?lang=`                                  | Mostly in English, whatever the reader was seeing |
+
+To send a page in one language, take the link from Share, or change the language on the page first and copy the
+address it gives.
+
+A network keeps what it read for a while: half an hour at Discord, about a week at X, for WhatsApp it is not
+published. After a change of the name, the dates or the pictures, ask it to read the page again with its maker's own tool:
+
+- **Facebook**: Sharing Debugger, "Scrape Again".
+- **LinkedIn**: Post Inspector.
+- **Telegram**: send the link to `@WebpageBot`.
+- **Discord**: Embed Debugger, in its developer portal.
+
 ### Code
 
 | Step          | What happens                                                                                                                                                  | Stops when                         |
@@ -153,7 +190,7 @@ The worker's jobs ([kinds.ts](../apps/worker/src/queue/kinds.ts)). Times are UTC
 | When         | Job                                                                                                                                                                  |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Every 5 s    | Sends waiting mail (M)                                                                                                                                               |
-| Every 30 s   | Prepares pictures; sends newsletter confirmations (M); sends push notifications (*)                                                                                  |
+| Every 30 s   | Prepares pictures; draws the season's pictures to share; sends newsletter confirmations (M); sends push notifications (*)                                            |
 | Every minute | Publishes scheduled pages; carries out erasures; alerts staff of contact messages (M); sends campaigns (M); sends delegation notices (M); keeps the chat's lists (*) |
 | Every 5 min  | Moves seasons whose dates have come; tests both addresses and their certificates (M)                                                                                 |
 | Every 15 min | Reminds of tasks and of events                                                                                                                                       |

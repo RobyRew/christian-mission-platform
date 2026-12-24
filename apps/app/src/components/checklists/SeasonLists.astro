@@ -1,7 +1,7 @@
 ---
 /**
- * The checklists of one season (docs/slices/P2-06.md, choices 5, 6 and 8), as /checklists and
- * /checklists/[season] draw them: how much is ready as one slim bar, the rules as the first row, then the
+ * The checklists of one season (docs/slices/P2-06.md, choices 5, 6 and 8), as /checklists draws them, and the copy
+ * of them a device keeps: how much is ready as one slim bar, the rules as the first row, then the
  * preparation and packing cards, what is not done above what is. Who sees the count is said under the lists. In
  * an archived season the items are read and not changed.
  */
@@ -24,11 +24,9 @@ interface Props {
   action: string;
   /** The person, whose ticks a device may keep (docs/slices/P3-06.md). */
   owner: string;
-  /** Drawn on /checklists, where a tick comes back. */
-  listed?: boolean;
 }
 
-const { page, locale, action, owner, listed = false } = Astro.props;
+const { page, locale, action, owner } = Astro.props;
 const t = translator(locale);
 const ticked = new Set(page.ticked);
 const all = page.cards.reduce((sum, card) => sum + card.items.length, 0);
@@ -57,7 +55,6 @@ const archived = page.season.state === 'archived';
           action={action}
           readOnly={archived}
           owner={owner}
-          listed={listed}
         />
       ))}
     </div>

@@ -12,7 +12,7 @@ import type { AstroGlobal } from 'astro';
 import { type Actor, contextsFor, plainContext } from '@platform/core/access/authorize';
 import type { Condition, PermissionKey } from '@platform/core/access/catalogue';
 import { type Context, withContext } from '@platform/db/context';
-import { LANGUAGE_COOKIE, type Locale, resolveLocale, translator } from '@platform/i18n';
+import { isLocale, LANGUAGE_COOKIE, type Locale, resolveLocale, translator } from '@platform/i18n';
 import type pg from 'pg';
 
 import type { Session } from './guard.ts';
@@ -29,6 +29,25 @@ export interface StaffRequest {
 }
 
 /**
+ * The language of a request to a staff page: the one `?lang=` asks for, then the one the person saved, which
+ * the middleware read (`locals.savedLocale`), then the browser's. The panel came in the browser's language to
+ * someone whose account said another, while the pages of their account came in theirs (docs/panel.md).
+ */
+export function staffLocale(
+  astro: Pick<AstroGlobal, 'locals' | 'url' | 'cookies' | 'request'>,
+): Locale {
+  const parameter = astro.url.searchParams.get('lang');
+  const { savedLocale } = astro.locals;
+  return savedLocale !== undefined && !isLocale(parameter)
+    ? savedLocale
+    : resolveLocale({
+        parameter,
+        cookie: astro.cookies.get(LANGUAGE_COOKIE)?.value,
+        acceptLanguage: astro.request.headers.get('accept-language'),
+      });
+}
+
+/**
  * The session, the actor and the language of a request to a staff page, which the guard passed with a
  * permission and so with both; the answer is marked not to be stored or indexed. A page reached without
  * them is a fault of the manifest, and is thrown as one.
@@ -40,11 +59,7 @@ export function staffRequest(
   if (session === undefined || actor === undefined) {
     throw new Error('A staff page was reached without a session and an actor');
   }
-  const locale = resolveLocale({
-    parameter: astro.url.searchParams.get('lang'),
-    cookie: astro.cookies.get(LANGUAGE_COOKIE)?.value,
-    acceptLanguage: astro.request.headers.get('accept-language'),
-  });
+  const locale = staffLocale(astro);
   astro.response.headers.set('Cache-Control', 'no-store');
   astro.response.headers.set('X-Robots-Tag', 'noindex');
   return { session, actor, locale, t: translator(locale) };

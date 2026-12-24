@@ -1,0 +1,137 @@
+---
+/**
+ * The question before an application is declined, withdrawn or reopened from accepted, or several change at once
+ * (docs/slices/P1-13.md, decision 28), drawn by the server as the second step of the same form
+ * (components/panel/Question.astro): who it is about, whom the email reaches, that an email cannot be called
+ * back and a status can be changed again. The box of the email stands here as the person left it, and the email
+ * itself is read before it goes, as the first person who gets it reads it.
+ *
+ * Someone who cannot make the move is named with the reason and stays as they are. Without a verified address
+ * no email goes out: for one person the box is not drawn, and the change is made without it. Among several they
+ * are named, as `changeStatus` leaves them unchanged while the box is ticked. More than five are a number, and
+ * their names fold under it. Someone who was accepted loses their team by the change, which the question says,
+ * as changing the status again does not place them again.
+ */
+import type { Asked } from '@platform/apply/staff/ask';
+import type { Status } from '@platform/apply/staff/view';
+import { type Locale, plural, translator } from '@platform/i18n';
+
+import Fold from '../makers/Fold.astro';
+import { type Kept, NAMES, whoText } from '../panel/question.ts';
+import Question from '../panel/Question.astro';
+import { leaves } from './moves.ts';
+import { countText, itemRefusalText, moveName, statusName } from './words.ts';
+
+interface Props {
+  asked: Asked;
+  to: Status;
+  /** Whether the box of the email was ticked. */
+  email: boolean;
+  /** Where the form posts, and the fields of the first press. */
+  action: string;
+  fields: readonly Kept[];
+  locale: Locale;
+}
+
+const { asked, to, email, action, fields, locale } = Astro.props;
+const t = translator(locale);
+const nameOf = (person: { givenName: string; familyName: string }): string =>
+  [person.givenName, person.familyName].filter((part) => part !== '').join(' ');
+
+const changing = asked.people.filter((person) => person.reason === null);
+const left = asked.people.filter((person) => person.reason !== null);
+const reached = changing.filter((person) => person.reachable);
+const unreached = changing.filter((person) => !person.reachable);
+const [only] = asked.people.length === 1 ? changing : [];
+const first = changing.find((person) => person.id === asked.message?.application);
+
+const title =
+  only !== undefined && (to === 'declined' || to === 'withdrawn' || to === 'in_review')
+    ? t(`applications.ask.one.${to}`, { name: nameOf(only) })
+    : t(plural(locale, 'applications.ask.many', changing.length), {
+        count: countText(locale, changing.length),
+        status: statusName(t, to),
+      });
+const lines = [
+  ...(only === undefined && changing.length <= NAMES
+    ? [`${whoText(locale, changing.map(nameOf))}.`]
+    : []),
+  ...(reached.length === 0
+    ? [t('applications.ask.noAddress')]
+    : unreached.length === 0
+      ? []
+      : [t('applications.ask.unreachable', { names: whoText(locale, unreached.map(nameOf)) })]),
+  ...(reached.length === 0 ? [] : [t('panel.question.sent')]),
+  t('applications.ask.again'),
+  ...(changing.some((person) => person.accepted) ? [t('applications.ask.team')] : []),
+];
+/** An application left as it is, with why. */
+const leftText = (person: Asked['people'][number]): string =>
+  person.reason === null || person.reason === 'not_found'
+    ? t('applications.item.unseen')
+    : `${nameOf(person)}: ${itemRefusalText(t, person.reason)}`;
+---
+
+<Question
+  title={title}
+  lines={lines}
+  does={only === undefined ? t('applications.selection.change') : moveName(t, 'in_review', to)}
+  kind={leaves(to) ? 'danger' : 'primary'}
+  action={action}
+  fields={fields}
+  locale={locale}
+>
+  {only === undefined && changing.length > NAMES && (
+    <Fold title={t('applications.ask.people')} value={countText(locale, changing.length)}>
+      <ul class="ap-ask-people">
+        {changing.map((person) => (
+          <li>
+            {person.reachable || reached.length === 0
+              ? nameOf(person)
+              : `${nameOf(person)}: ${t('panel.question.without')}`}
+          </li>
+        ))}
+      </ul>
+    </Fold>
+  )}
+  {left.length > NAMES ? (
+    <Fold title={t('applications.ask.left')} value={countText(locale, left.length)}>
+      <ul class="ap-ask-people">
+        {left.map((person) => (
+          <li>{leftText(person)}</li>
+        ))}
+      </ul>
+    </Fold>
+  ) : left.length > 0 ? (
+    <div class="ap-ask-left">
+      <p>{t('applications.ask.left')}</p>
+      <ul class="ap-ask-people">
+        {left.map((person) => (
+          <li>{leftText(person)}</li>
+        ))}
+      </ul>
+    </div>
+  ) : null}
+  {asked.message !== null && first !== undefined && (
+    <Fold title={t('applications.ask.message', { name: nameOf(first) })}>
+      <div class="ap-ask-mail" lang={asked.message.locale}>
+        <p>
+          <strong>{asked.message.subject}</strong>
+        </p>
+        <p>{asked.message.text}</p>
+      </div>
+    </Fold>
+  )}
+  {reached.length > 0 && (
+    <label class="ap-check">
+      <input type="checkbox" name="email" checked={email} />
+      <span>
+        {only === undefined
+          ? t(plural(locale, 'applications.ask.email', reached.length), {
+              count: countText(locale, reached.length),
+            })
+          : t('applications.move.email')}
+      </span>
+    </label>
+  )}
+</Question>

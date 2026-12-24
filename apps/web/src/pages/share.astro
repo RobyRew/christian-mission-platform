@@ -1,0 +1,94 @@
+---
+/**
+ * Share as a page (docs/slices/P1-21.md, "Without a script, and /share"): the choices of the popup as links, the
+ * picture inside a link to its file, the download, the address in a field and the networks.
+ *
+ * `format`, `style` and `in` name the choice; it is looked up in what there is, and a value that is not there is the
+ * default. `in` is the language of the picture and of the link: `lang` would change the visitor's own for a year.
+ * Without a featured season the page offers the organisation's link. It asks not to be indexed, and stands in no
+ * menu and not in the sitemap.
+ */
+import type { HeroBlock } from '@platform/content/blocks';
+import { translator } from '@platform/i18n';
+import type { PublicSeason } from '@platform/season/public';
+
+import ErrorMessage from '../components/ErrorMessage.astro';
+import PageHeader from '../components/PageHeader.astro';
+import SharePanel from '../components/SharePanel.astro';
+import { ContentReadError, pageContent } from '../content.ts';
+import { featuredFor } from '../home.ts';
+import Site from '../layouts/Site.astro';
+import { homeDescription } from '../link-preview.ts';
+import { picturesFor } from '../pictures.ts';
+import { SeasonReadError } from '../season.ts';
+import { choiceOf, shareOf } from '../share.ts';
+
+export const prerender = false;
+
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+
+interface Read {
+  season: PublicSeason | null;
+  /** The home page's hero, whose sentence describes the link without a season. */
+  hero: HeroBlock | undefined;
+}
+
+/** What the page reads, or null when a reading failed and the error page answers. */
+async function read(): Promise<Read | null> {
+  try {
+    const season = await featuredFor(Astro.locals);
+    const home = season === null ? await pageContent('home') : null;
+    return {
+      season,
+      hero: home?.blocks.find((block): block is HeroBlock => block.type === 'hero'),
+    };
+  } catch (failure) {
+    if (failure instanceof ContentReadError || failure instanceof SeasonReadError) return null;
+    throw failure;
+  }
+}
+
+const found = await read();
+if (found === null) {
+  Astro.response.status = 500;
+  Astro.response.statusText = 'Internal Server Error';
+}
+const share =
+  found === null
+    ? null
+    : shareOf(found.season, await picturesFor(Astro.locals), {
+        organisation: settings.organisation,
+        origin: settings.origin,
+        hero: found.hero,
+      });
+---
+
+{found === null || share === null ? (
+  <Site title={t('error.server.title')} error>
+    <ErrorMessage kind="server" />
+  </Site>
+) : (
+  <Site
+    title={t('share.action')}
+    description={homeDescription(found.season, found.hero, locale)}
+    indexed={false}
+  >
+    <PageHeader title={t('share.action')} />
+    <div class="frame pt-8 md:pt-10">
+      <div class="max-w-[34rem] lg:max-w-none">
+        <SharePanel
+          at="page"
+          share={share}
+          choice={choiceOf(Astro.url.searchParams, share.offer, locale)}
+        />
+      </div>
+    </div>
+  </Site>
+)}
+
+<script>
+  import { start } from '../scripts/share.ts';
+
+  for (const panel of document.querySelectorAll<HTMLElement>('[data-share]')) start(panel);
+</script>

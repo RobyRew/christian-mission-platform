@@ -56,7 +56,6 @@ const t = translator(locale);
 const now = new Date();
 const page = await loadCalendarPage({
   locale,
-  origin: settings.origin,
   organisation: settings.organisation,
   now,
   readers: calendarReadersFor(Astro.locals),
@@ -130,7 +129,7 @@ const description = shown === null || shown.description === '' ? undefined : sho
 ) : shown === null ? (
   <ContentPage result={page.result} name="nav.calendar" />
 ) : (
-  <Site title={t('nav.calendar')} description={description} image={shown.image}>
+  <Site title={t('nav.calendar')} description={description}>
     <div>
       {shown.heading === null ? (
         <Blocks blocks={heroes} {...drawn} />

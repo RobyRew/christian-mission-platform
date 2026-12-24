@@ -37,6 +37,12 @@ import Help from '../../../../components/panel/Help.astro';
 import SaveBar from '../../../../components/panel/SaveBar.astro';
 import Part from '../../../../components/makers/Part.astro';
 import Parts from '../../../../components/makers/Parts.astro';
+import {
+  loadSeasonPictures,
+  type SeasonPictures as Pictures,
+} from '../../../../components/season-pictures/load.ts';
+import SeasonPictures from '../../../../components/season-pictures/SeasonPictures.astro';
+import { GALLERY_PATH } from '../../../../components/showcase/paths.ts';
 import Field from '../../../../components/staff/Field.astro';
 import { type Faults, NO_FAULTS } from '../../../../components/season-editor/form.ts';
 import { loadSeasonPage, type SeasonPage } from '../../../../components/season-editor/load.ts';
@@ -78,6 +84,7 @@ import {
   stateName,
 } from '../../../../components/season-editor/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
+import { sees } from '../../../../panel/nav.ts';
 import { listBack } from '../../../../components/form-builder/empty-back.ts';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
 import '../../../../components/staff/editor.css';
@@ -123,16 +130,26 @@ if (Astro.request.method === 'POST') {
 }
 
 let page: SeasonPage | null = null;
+let pictures: Pictures | null = null;
 if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed' && id !== undefined) {
   try {
     const { pool } = Astro.locals.services();
-    page = await asStaff(pool, actor, 'seasons.manage', (client: PoolClient) =>
-      loadSeasonPage(client, {
+    const read = await asStaff(pool, actor, 'seasons.manage', async (client: PoolClient) => {
+      const found = await loadSeasonPage(client, {
         id,
         person: actor.person,
         asset: Astro.url.searchParams.get('asset'),
-      }),
-    );
+      });
+      return {
+        page: found,
+        pictures:
+          found === null
+            ? null
+            : await loadSeasonPictures(client, { season: found.season, url: Astro.url, locale }),
+      };
+    });
+    page = read.page;
+    pictures = read.pictures;
   } catch (error) {
     refusal = refusalOf(error, where);
   }
@@ -163,7 +180,7 @@ function faultsOf(actions: readonly string[], key: string): Faults {
 function fieldId(name: string): string | undefined {
   if (posted === undefined) return undefined;
   const field = name.includes('.') ? name : `${name}.en`;
-  const translated = ['name', 'note', 'headline', 'sentence', 'hero_alt'];
+  const translated = ['name', 'place', 'note', 'headline', 'sentence', 'hero_alt'];
   const control = translated.includes(name) ? field : name;
   const dashed = control.replace('.', '-');
   switch (posted.action) {
@@ -736,6 +753,18 @@ const preview = (() => {
               </div>
             )}
           </Part>
+
+          {pictures !== null && (
+            <SeasonPictures
+              season={season}
+              pictures={pictures}
+              locale={locale}
+              url={Astro.url}
+              organisation={Astro.locals.settings.organisation}
+              host={new URL(Astro.locals.settings.webOrigin).host}
+              gallery={sees(actor, GALLERY_PATH, {}) ? GALLERY_PATH : undefined}
+            />
+          )}
 
           {/* An archived season has no next state, so its dates no longer move it. */}
           {season.state !== 'archived' && (

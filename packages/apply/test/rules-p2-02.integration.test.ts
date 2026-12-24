@@ -12,9 +12,20 @@ import { withClient } from '../../db/src/client.ts';
 import { type Context, withContext } from '../../db/src/context.ts';
 import type { ApplicationStatus } from '../src/application.ts';
 import { comingDates, type NextStep, nextStepOf, readDashboard } from '../src/portal/dashboard.ts';
-import { isPortalError, type PortalErrorCode } from '../src/portal/errors.ts';
+import {
+  isPortalError,
+  isRequestUndone,
+  type PortalErrorCode,
+  type RequestWork,
+} from '../src/portal/errors.ts';
 import { setLanguage } from '../src/portal/profile.ts';
-import { askRequest, closeRequest, withdrawRequest } from '../src/portal/requests.ts';
+import {
+  askRequest,
+  closeRequest,
+  listRequests,
+  type RequestKind,
+  withdrawRequest,
+} from '../src/portal/requests.ts';
 import {
   adminRow,
   adminRows,
@@ -146,18 +157,108 @@ describe('withdrawRequest (requests.ts)', () => {
 });
 
 describe('closeRequest (requests.ts)', () => {
+  /** An export of the person's data kept until `until`, for the request. */
+  const exportFor = (person: string, request: string | null, by: string, until: string) =>
+    adminRows(
+      world,
+      `insert into data_export (person_id, request_id, made_by, expires_at, file, entries)
+       values ($1, $2, $3, now() + $4::interval, decode(repeat('00', 22), 'hex'), 1)`,
+      [person, request, by, until],
+    );
+  /** What is still to do, by the refusal of the closing: `done` when it does not refuse. */
+  const undoneOf = async (promise: Promise<unknown>): Promise<RequestWork | 'done'> => {
+    try {
+      await promise;
+      return 'done';
+    } catch (error) {
+      if (isRequestUndone(error)) return error.work;
+      throw error;
+    }
+  };
+  const asked = (person: string, kind: RequestKind): Promise<string> =>
+    asApp(world, own(person), async (client) => (await askRequest(client, person, { kind })).id);
+  const close = (boss: string, id: string) =>
+    asApp(world, exporter(boss), (client) => closeRequest(client, boss, { id }));
+  const work = async (boss: string, id: string) =>
+    (await asApp(world, exporter(boss), listRequests)).find((each) => each.id === id)?.work;
+
   test('refuses the staff member’s own request as own, and closes another person’s', async () => {
     const boss = await seedPerson(world, { givenName: 'Boss' });
     const asker = await seedPerson(world);
     const mine = await openRequestOf(boss);
     const theirs = await openRequestOf(asker);
-    const close = (id: string) =>
-      asApp(world, exporter(boss), (client) => closeRequest(client, boss, { id }));
-    expect(await codeOf(close(mine))).toBe('own');
-    const closed = await close(theirs);
+    await exportFor(asker, theirs, boss, '7 days');
+    expect(await codeOf(close(boss, mine))).toBe('own');
+    const closed = await close(boss, theirs);
     expect(closed).toMatchObject({ id: theirs, state: 'done' });
     expect(closed.closedAt).not.toBeNull();
-    expect(await codeOf(close(theirs))).toBe('closed');
+    expect(await codeOf(close(boss, theirs))).toBe('closed');
+  });
+
+  // docs/slices/P1-22.md, repair 5: the request closes when the work is done, not by a tick.
+  test('a request to export waits for a file that answers it and is still kept', async () => {
+    const boss = await seedPerson(world, { givenName: 'Boss' });
+    const asker = await seedPerson(world);
+    const request = await asked(asker, 'export');
+    expect(await undoneOf(close(boss, request))).toBe('copy');
+    expect(await work(boss, request)).toBe('copy');
+    // A file made for no request, and one no longer kept, answer nothing.
+    await exportFor(asker, null, boss, '7 days');
+    await exportFor(asker, request, boss, '-1 minute');
+    expect(await undoneOf(close(boss, request))).toBe('copy');
+    await exportFor(asker, request, boss, '7 days');
+    expect(await work(boss, request)).toBeNull();
+    expect(await undoneOf(close(boss, request))).toBe('done');
+    const [kept] = await adminRows<{ state: string }>(
+      world,
+      `select state from data_request where id = $1`,
+      [request],
+    );
+    expect(kept?.state).toBe('done');
+  });
+
+  test('a request to erase waits for the erasure to be decided, then carried out', async () => {
+    const boss = await seedPerson(world, { givenName: 'Boss' });
+    const asker = await seedPerson(world);
+    const request = await asked(asker, 'erasure');
+    expect(await undoneOf(close(boss, request))).toBe('erase');
+    // A copy answers no request to erase.
+    await exportFor(asker, null, boss, '7 days');
+    expect(await work(boss, request)).toBe('erase');
+    await adminRows(world, `insert into erasure (person_id, decided_by) values ($1, $2)`, [
+      asker,
+      boss,
+    ]);
+    expect(await work(boss, request)).toBe('erasing');
+    expect(
+      (await asApp(world, exporter(boss), listRequests)).find((each) => each.id === request)
+        ?.erased,
+    ).toBe(false);
+    expect(await undoneOf(close(boss, request))).toBe('erasing');
+    const [open] = await adminRows<{ state: string; recorded: number }>(
+      world,
+      `select r.state,
+              (select count(*)::int from audit_event e
+                where e.action = 'data_request.close' and e.entity_id = r.id::text) as recorded
+         from data_request r where r.id = $1`,
+      [request],
+    );
+    expect(open).toEqual({ state: 'open', recorded: 0 });
+    // Of a person already erased there is nothing left to do, whatever they asked for.
+    const erased = await seedPerson(world);
+    const both = [await asked(erased, 'erasure'), await asked(erased, 'export')];
+    await adminRows(
+      world,
+      `insert into erasure (person_id, decided_by, state, done_at) values ($1, $2, 'done', now())`,
+      [erased, boss],
+    );
+    const list = await asApp(world, exporter(boss), listRequests);
+    for (const id of both) {
+      expect(await work(boss, id)).toBeNull();
+      // The list says so: the copy they asked for is not one that is ready.
+      expect(list.find((each) => each.id === id)?.erased).toBe(true);
+      expect(await undoneOf(close(boss, id))).toBe('done');
+    }
   });
 
   test('a region-scoped holder reaches no request: not_found', async () => {

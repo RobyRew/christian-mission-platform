@@ -1,11 +1,12 @@
 // Rules of P2-02 (docs/hardening.md, "The rules their builders named", "P2-02 — the portal's shell") that
-// live in apps/app: the navigation of the portal as data (src/portal/nav.ts), what installs it
+// live in apps/app: what the portal's navigation shows (src/portal/nav.ts; its places are in
+// portal-places.test.ts), what installs it
 // (src/portal/install.ts), its service worker (src/portal/worker.ts), the sign-out on every device and the
 // guard of /admin/requests. Each refusal has its control beside it, the same call for someone the rule lets
 // through. Every name is invented.
 import { runInNewContext } from 'node:vm';
 
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
 import type { Actor } from '@platform/core/access/authorize';
 import { actorOf, PERSONAS } from '@platform/core/access/harness';
@@ -24,33 +25,9 @@ import {
   SPLASH_SCREENS,
   splashName,
 } from '../src/portal/install.ts';
-import {
-  opensPanel,
-  PORTAL_PAGES,
-  type PortalNavContext,
-  portalBackOf,
-  portalSees,
-  portalSideBar,
-  portalTabBar,
-} from '../src/portal/nav.ts';
+import { opensPanel, type PortalNavContext, portalBackOf, portalSees } from '../src/portal/nav.ts';
 import { OFFLINE_CACHE, serviceWorkerScript } from '../src/portal/worker.ts';
-import type * as Routes from '../src/routes.ts';
 import { type Guard, organisation, routeOf } from '../src/routes.ts';
-
-// Patterns whose GET answers with the staff guard while they are listed: a way to draw a page the person
-// does not see without naming a permission.
-const closed = vi.hoisted(() => new Set<string>());
-
-vi.mock('../src/routes.ts', async (importOriginal) => {
-  const actual = await importOriginal<typeof Routes>();
-  return {
-    ...actual,
-    routeOf: (pattern: string) =>
-      closed.has(pattern)
-        ? { methods: { GET: actual.STAFF }, page: true }
-        : actual.routeOf(pattern),
-  };
-});
 
 const t = translator('en');
 
@@ -68,6 +45,8 @@ const NO_FACTOR = persona('coordinator without a second factor');
 function contextOf(actor: Actor | undefined, pattern: string): PortalNavContext {
   return {
     actor,
+    who: undefined,
+    chat: false,
     place: { pattern, params: {} },
     t,
     url: new URL('https://app.example.org/home'),
@@ -104,62 +83,21 @@ describe('opensPanel (nav.ts)', () => {
   });
 });
 
-describe('portalTabBar and portalSideBar (nav.ts)', () => {
-  const patterns = (links: { pattern: string }[]) => links.map((link) => link.pattern);
-
-  test('the tab bar draws a tab whose root page is in the manifest and seen, and More always', () => {
-    closed.clear();
-    const open = patterns(portalTabBar(contextOf(NO_ROLE, '/home')));
-    expect(open).toContain('/portal/team');
-    expect(open).toContain('/more');
-    // A tab with no root in the manifest, or one the person does not see, is not drawn.
-    expect(open).not.toContain('/chat');
-    expect(patterns(portalTabBar(contextOf(DIRECTOR, '/home')))).toContain('/chat');
-    closed.add('/portal/team');
-    closed.add('/more');
-    try {
-      const shut = patterns(portalTabBar(contextOf(NO_ROLE, '/home')));
-      expect(shut).not.toContain('/portal/team');
-      expect(shut).toContain('/more');
-      expect(shut).toContain('/home');
-    } finally {
-      closed.clear();
-    }
-  });
-
-  test('a side bar group with no items is not drawn', () => {
-    closed.clear();
-    const groupsOf = (actor: Actor) =>
-      portalSideBar(contextOf(actor, '/home')).map((group) => group.group);
-    expect(groupsOf(NO_ROLE)).toContain('yours');
-    for (const [pattern, page] of Object.entries(PORTAL_PAGES)) {
-      if (page.group === 'yours') closed.add(pattern);
-    }
-    try {
-      const groups = groupsOf(NO_ROLE);
-      expect(groups).not.toContain('yours');
-      expect(groups).toContain('season');
-    } finally {
-      closed.clear();
-    }
-  });
-});
-
 describe('portalBackOf (nav.ts)', () => {
-  test('a page of the lists of More whose parent is /home goes back to /more on a phone', () => {
-    const back = portalBackOf(contextOf(NO_ROLE, '/account'));
-    expect(back?.href).toBe('/more');
-    expect(back?.label).toBe(t('panel.page.more'));
-    // The notifications open from the bell of every page, and are in no list: they lead back home.
+  test('the account and the notifications, opened from every page, lead back to Today', () => {
+    expect(portalBackOf(contextOf(NO_ROLE, '/account'))).toEqual({
+      label: t('portal.page.home'),
+      href: '/home',
+    });
     expect(portalBackOf(contextOf(NO_ROLE, '/notifications'))?.href).toBe('/home');
   });
 
-  test('a page whose parent is another page goes back to it, and a tab root has no link back', () => {
+  test('a page whose parent is another page goes back to it, and a place of the bar has no link back', () => {
     expect(portalBackOf(contextOf(NO_ROLE, '/account/sessions'))?.href).toBe('/account');
     expect(portalBackOf(contextOf(NO_ROLE, '/notifications/settings'))?.href).toBe(
       '/notifications',
     );
-    for (const pattern of ['/home', '/more', '/portal/team']) {
+    for (const pattern of ['/home', '/trip', '/portal/team']) {
       expect([pattern, portalBackOf(contextOf(NO_ROLE, pattern))]).toEqual([pattern, undefined]);
     }
   });
@@ -404,7 +342,7 @@ describe('signOutEverywhere (components/portal/actions.ts)', () => {
 });
 
 describe('the guard of /admin/requests (routes.ts)', () => {
-  test('GET and POST hold exports.people for the organisation, with no condition and no recent sign-in asked of the list', () => {
+  test('GET and POST hold exports.people for the organisation, with no condition; the post asks a recent sign-in, as the request’s own page does', () => {
     const methods = routeOf('/admin/requests')?.methods as
       Record<string, Guard | undefined> | undefined;
     for (const method of ['GET', 'POST']) {
@@ -416,6 +354,13 @@ describe('the guard of /admin/requests (routes.ts)', () => {
       for (const params of [{}, { request: 'x' }]) {
         expect([method, guard.target(params)]).toEqual([method, organisation()]);
       }
+      // docs/slices/P1-22.md, repair 5: the list was a way round the sign-in the request's own page asks.
+      expect([method, guard.recent === true]).toEqual([method, method === 'POST']);
+      const own = routeOf('/admin/requests/[request]')?.methods as
+        Record<string, Guard | undefined> | undefined;
+      const its = own?.[method];
+      if (its?.kind !== 'permission') throw new Error(`${method} holds no permission guard`);
+      expect([method, guard.recent === true]).toEqual([method, its.recent === true]);
     }
   });
 });

@@ -1,7 +1,8 @@
 ---
 /**
  * The screen of the table of applications (docs/slices/P1-13.md, decisions 6 to 10 and 28), drawn by the
- * table's page and again by the selection's route when some of a selection were left as they were. The
+ * table's page and again by the selection's route when some of a selection were left as they were, or when the
+ * person went back from its question, with the same rows ticked. The
  * centre of the panel: the statuses as chips that filter, one row with the search and the filters (on a phone
  * two icons beside the field: the filters' sheet and the columns), how many there are with the link that ticks
  * them all, the table, its pages, and the selection's bar.
@@ -20,6 +21,7 @@ import Toolbar from '../panel/Toolbar.astro';
 import Panel from '../../layouts/Panel.astro';
 import { panelPageOf } from '../../panel/nav.ts';
 import { withQuery } from '../staff/paths.ts';
+import type { SelectionChange } from './actions.ts';
 import Columns from './Columns.astro';
 import Filters from './Filters.astro';
 import type { TablePage, TableRights } from './load.ts';
@@ -43,11 +45,15 @@ interface Props {
   fault?: 'selection' | 'search' | undefined;
   /** The text of a refused search, kept in its field. */
   searchText?: string | undefined;
+  /** The selection the person went back to from its question: its rows, its status and its box. */
+  kept?: SelectionChange | undefined;
 }
 
-const { page, rights, url, locale, partial, fault, searchText } = Astro.props;
+const { page, rights, url, locale, partial, fault, searchText, kept } = Astro.props;
 const t = translator(locale);
-const ticked = url.searchParams.get('select') === 'page';
+const ticked = kept === undefined && url.searchParams.get('select') === 'page';
+const boxes: boolean | ReadonlySet<string> =
+  kept === undefined ? ticked : new Set(kept.rows.map((row) => row.id));
 const done = url.searchParams.get('done');
 const count = Number(url.searchParams.get('count') ?? '');
 const pages = page === undefined ? 1 : Math.max(1, Math.ceil(page.total / PAGE_SIZE));
@@ -202,7 +208,7 @@ const filtered = view !== undefined && isNarrowed({ ...view, status: [] });
             )}
             <Columns view={view} url={url} locale={locale} place="wide" />
           </div>
-          <Table page={page} rights={rights} url={url} locale={locale} ticked={ticked} />
+          <Table page={page} rights={rights} url={url} locale={locale} ticked={boxes} />
           {page.search === null && pages > 1 && (
             <nav class="ap-pager" aria-label={t('applications.pages.label')}>
               {view.page > 1 ? (
@@ -234,7 +240,14 @@ const filtered = view !== undefined && isNarrowed({ ...view, status: [] });
             </nav>
           )}
           {(rights.decide || rights.export) && (
-            <SelectionBar view={view} rights={rights} url={url} locale={locale} ticked={ticked} />
+            <SelectionBar
+              view={view}
+              rights={rights}
+              url={url}
+              locale={locale}
+              ticked={ticked || kept !== undefined}
+              kept={kept}
+            />
           )}
         </>
       )}

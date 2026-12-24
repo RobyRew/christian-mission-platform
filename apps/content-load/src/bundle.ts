@@ -203,6 +203,8 @@ const seasonItem = z.strictObject({
   key: itemKey,
   state: z.enum(['draft', 'archived']),
   name: translated,
+  /** Left out, a season keeps the place it has; `null` clears it (docs/slices/P1-21.md). */
+  place: translated.nullable().optional(),
   kind: z.string().optional(),
   timeZone: z.string(),
   registrationOpensOn: optionalValue,

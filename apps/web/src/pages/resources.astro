@@ -106,16 +106,14 @@ const actions = {
   from: visitFrom(Astro.request, settings.origin),
 };
 
-/** The hero's sentence in the page's language, for the head; none when the first block gives none. */
+/** The hero's sentence in the page's language; none when the first block gives none. */
 function description(): string | undefined {
   const first = blocks[0];
   if (first?.type !== 'hero' || first.sentence === undefined) return undefined;
   const sentence = resolvedText(first.sentence, locale, values);
   return sentence === null || sentence === '' ? undefined : sentence;
 }
-const sentence = description();
-// The frame takes no description rather than an empty one.
-const describedBy = sentence === undefined ? {} : { description: sentence };
+const described = description() ?? t('preview.resources');
 ---
 
 {found === null ? (
@@ -123,7 +121,7 @@ const describedBy = sentence === undefined ? {} : { description: sentence };
     <ErrorMessage kind="server" />
   </Site>
 ) : (
-  <Site title={name} {...describedBy}>
+  <Site title={name} description={described}>
     <div>
       {heading === null ? (
         <Blocks

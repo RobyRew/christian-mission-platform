@@ -1,0 +1,43 @@
+---
+/**
+ * The rows of one kind under their name, and the way to all of them (docs/panel.md, "A record and its decision").
+ *
+ *     <PersonList title="Applications" id="applications" all={{ href: '…', label: 'All 7' }}>
+ *       <PersonRow … />
+ *     </PersonList>
+ *
+ * Without `title` it is the rows alone, named for a screen reader by `label`.
+ */
+import './person-row.css';
+
+interface Props {
+  title?: string | undefined;
+  /** The id of the title; needed with it. */
+  id?: string | undefined;
+  /** The name of a list drawn without a title. */
+  label?: string | undefined;
+  level?: 2 | 3;
+  all?: { href: string; label: string } | undefined;
+}
+
+const { title, id, label, level = 2, all } = Astro.props;
+const Heading = `h${String(level)}` as 'h2' | 'h3';
+---
+
+<div class="pk-people">
+  {title !== undefined && (
+    <div class="pk-people-head">
+      <Heading class="pk-people-title" id={id}>
+        {title}
+      </Heading>
+      {all !== undefined && (
+        <a class="pk-people-all" href={all.href} aria-describedby={id}>
+          <span>{all.label}</span>
+        </a>
+      )}
+    </div>
+  )}
+  <ul role="list" aria-labelledby={title === undefined ? undefined : id} aria-label={label}>
+    <slot />
+  </ul>
+</div>

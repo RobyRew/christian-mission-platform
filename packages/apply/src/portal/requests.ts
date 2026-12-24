@@ -1,8 +1,9 @@
 /**
  * A person's requests to export or erase their data (docs/slices/P2-02.md, decision 8; POR-06; 03 §2
  * `data_request`). The person asks and withdraws in their own context; staff who hold `exports.people` for
- * the organisation list every request and mark one done in a context made for that permission. The table's
- * policies hold the same whoever wrote the statements (0034_portal.sql): these functions name the refusals.
+ * the organisation list every request and mark one done in a context made for that permission, once what it asks for
+ * was done (docs/slices/P1-22.md, repair 5). The table's policies hold who may, whoever wrote the statements
+ * (0034_portal.sql): these functions name the refusals.
  *
  * Every change is recorded by its action and the names of its fields; every list read is recorded with its
  * count.
@@ -11,7 +12,7 @@ import { isId, normalId } from '@platform/core/access/scopes';
 import { recordAccess, recordChange } from '@platform/db/records';
 
 import type { Client } from '../application.ts';
-import { PortalError } from './errors.ts';
+import { PortalError, RequestUndone, type RequestWork } from './errors.ts';
 
 export const REQUEST_KINDS = ['export', 'erasure'] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];
@@ -39,6 +40,10 @@ export interface StaffRequest extends OwnRequest {
   personName: string;
   /** The name of whoever closed it; null while it is open. */
   closedByName: string | null;
+  /** What is still to do before it can be marked done; null when nothing is, and for a closed request. */
+  work: RequestWork | null;
+  /** Whether the person's data was erased: then nothing is left to copy, whatever they asked for. */
+  erased: boolean;
 }
 
 interface Row {
@@ -163,6 +168,31 @@ export async function withdrawRequest(
 export const STAFF_LIST_LIMIT = 200;
 
 /**
+ * What is still to do of the request `r` of a statement, for a context made for `exports.people`: a request to export
+ * waits for a file that is still kept, a request to erase for the erasure to be carried out. Of a person already
+ * erased there is nothing left to copy.
+ */
+const WORK = `case
+         when exists (select from erasure x where x.person_id = r.person_id and x.state = 'done') then null
+         when r.kind = 'export' then
+           case when exists (
+             select from data_export e where e.request_id = r.id and e.expires_at > now()
+           ) then null else 'copy' end
+         when exists (select from erasure x where x.person_id = r.person_id) then 'erasing'
+         else 'erase'
+       end`;
+
+/** What is still to do of the request `id` before it can be marked done; null when nothing is. */
+export async function requestWork(client: Client, id: string): Promise<RequestWork | null> {
+  const { rows } = await client.query(
+    `select ${WORK} as work from data_request r where r.id = $1`,
+    [id],
+  );
+  const [row] = rows as { work: RequestWork | null }[];
+  return row?.work ?? null;
+}
+
+/**
  * Every request the context reaches, the open ones first, the newest first, with the names of their people
  * and of whoever closed them; at most `STAFF_LIST_LIMIT`.
  */
@@ -170,7 +200,9 @@ export async function listRequests(client: Client): Promise<StaffRequest[]> {
   const { rows } = await client.query(
     `select r.id::text as id, r.kind, r.state, r.created_at, r.closed_at, r.person_id::text as person,
             p.given_name || ' ' || p.family_name as person_name,
-            c.given_name || ' ' || c.family_name as closed_by_name
+            c.given_name || ' ' || c.family_name as closed_by_name,
+            case when r.state = 'open' then ${WORK} end as work,
+            exists (select from erasure x where x.person_id = r.person_id and x.state = 'done') as erased
        from data_request r
        join person p on p.id = r.person_id
        left join person c on c.id = r.closed_by
@@ -179,12 +211,20 @@ export async function listRequests(client: Client): Promise<StaffRequest[]> {
     [STAFF_LIST_LIMIT],
   );
   const list = (
-    rows as (Row & { person: string; person_name: string; closed_by_name: string | null })[]
+    rows as (Row & {
+      person: string;
+      person_name: string;
+      closed_by_name: string | null;
+      work: RequestWork | null;
+      erased: boolean;
+    })[]
   ).map((row) => ({
     ...ownOf(row),
     person: row.person,
     personName: row.person_name,
     closedByName: row.closed_by_name,
+    work: row.work,
+    erased: row.erased,
   }));
   await recordAccess(client, {
     kind: 'read',
@@ -196,9 +236,10 @@ export async function listRequests(client: Client): Promise<StaffRequest[]> {
 }
 
 /**
- * Marks the open request `input.id` done by `actor`, the staff member who sent the export or erased the
- * data. Refused: `invalid` for a text that is no id, `not_found` for a request the context does not reach,
- * `own` for the actor's own request, `closed` for one closed already.
+ * Marks the open request `input.id` done by `actor`. Refused: `invalid` for a text that is no id, `not_found` for a
+ * request the context does not reach, `own` for the actor's own request, `closed` for one closed already, and
+ * `RequestUndone`, which says what is still to do, while the copy is not made or the data not erased: the person is
+ * told that a closed request was answered.
  */
 export async function closeRequest(
   client: Client,
@@ -215,6 +256,8 @@ export async function closeRequest(
   if (request === undefined) throw new PortalError('not_found');
   if (request.person === actor) throw new PortalError('own');
   if (request.state !== 'open') throw new PortalError('closed');
+  const work = await requestWork(client, id);
+  if (work !== null) throw new RequestUndone(work);
   const { rows } = await client.query(
     `update data_request set state = 'done', closed_by = $2
       where id = $1 and state = 'open'

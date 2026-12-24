@@ -85,9 +85,27 @@ export function sitemap(origin: string, paths: readonly string[]): string {
   ].join('\n');
 }
 
-/** The robots file: everything and the sitemap when the site may be indexed, nothing otherwise. */
+/**
+ * The readers of link previews that obey a robots file, by the names their makers give them. They index
+ * nothing: each reads an address somebody posted.
+ */
+const PREVIEW_READERS: readonly string[] = [
+  'Twitterbot',
+  'facebookexternalhit',
+  'LinkedInBot',
+  'redditbot',
+  'Discordbot',
+  'TelegramBot',
+  'WhatsApp',
+];
+
+/**
+ * The robots file: everything and the sitemap when the site may be indexed. Otherwise nothing, but for the
+ * readers of link previews (docs/slices/P1-21.md, "Robots"): refused with the rest, a deployment under test
+ * showed no preview at X, which obeys. Its pages ask not to be indexed all the same.
+ */
 export function robots(origin: string, indexed: boolean): string {
-  return indexed
-    ? `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`
-    : 'User-agent: *\nDisallow: /\n';
+  if (indexed) return `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`;
+  const readers = PREVIEW_READERS.map((name) => `User-agent: ${name}\n`).join('');
+  return `${readers}Allow: /\n\nUser-agent: *\nDisallow: /\n`;
 }

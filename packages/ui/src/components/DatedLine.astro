@@ -1,0 +1,64 @@
+---
+/**
+ * The dated line: a row of steps with a mark each, the one drawing of a course of days or of steps on the panel, the
+ * portal and the site (docs/plan/05-design.md §2, "The dated line"). The season, a person's way to the camp, a
+ * team's money, a leader's day.
+ *
+ *     <DatedLine label={t('season.line')} t={t} steps={[
+ *       { name: 'Announced', when: '1 February', state: 'done' },
+ *       { name: 'Registration', when: 'Until 31 May', note: '13 days left', state: 'now', today: 0.8 },
+ *       { name: 'Preparation', when: 'Training 10 July', state: 'next' },
+ *     ]} />
+ *
+ * - `label` names the list for a screen reader: whose steps these are.
+ * - `steps` are the steps in words. A line whose steps hold more has its `LineStep`s in the slot instead.
+ * - `t` is the page's translator; the line reads its own five words through it.
+ * - `direction`: `auto` (the default) lies across where the line has 34 rem and stands down where it has less, by
+ *   the room it is given and the size of the text, not by the window; `down` always stands. Up to six steps lie
+ *   across; a longer line, and one whose steps hold something, is given `down`.
+ * - `hours`: a day in hours. Each step's `when` is an hour, drawn before the name in a column of its own, the step of
+ *   now is set large on a card, and the sun stands at the present hour with the word "Now". It stands down. A
+ *   `LineStep` in the slot of such a line is given `hours` too.
+ * - `small`: the marks alone, for the end of a row whose own words say the step ("Sofía confirms the cash"). The
+ *   names are read, not drawn.
+ *
+ * The sun is today, and nothing else on the page is drawn as one. It stands on a line of real days or hours only:
+ * give one step its `today` (`placeToday` of @platform/ui/dated-line counts it from the days). The ink runs as far as
+ * the sun. Across, the sun stands at its share of the way; down, between the two steps, where a distance would say
+ * nothing.
+ */
+import type { LineWords, Step } from '../dated-line.ts';
+import LineStep from './LineStep.astro';
+import './dated-line.css';
+
+interface Props {
+  label: string;
+  t: LineWords;
+  steps?: readonly Step[];
+  direction?: 'auto' | 'down';
+  hours?: boolean;
+  small?: boolean;
+  class?: string | undefined;
+}
+
+const {
+  label,
+  t,
+  steps = [],
+  direction = 'auto',
+  hours = false,
+  small = false,
+  class: extra,
+} = Astro.props;
+const way = small ? 'small' : hours || direction === 'down' ? 'down' : 'auto';
+---
+
+<div class:list={['mp-line', `mp-line--${way}`, hours && 'mp-line--hours', extra]}>
+  {/* Safari leaves a list drawn without its markers out of the lists it reads; the role says it is one. */}
+  <ol role="list" aria-label={label}>
+    {steps.map((step) => (
+      <LineStep {...step} t={t} hours={hours} />
+    ))}
+    <slot />
+  </ol>
+</div>

@@ -1,0 +1,55 @@
+---
+/**
+ * The sign of a network in the Share popup (docs/slices/P1-21.md, "The networks"), drawn here in one colour: no file
+ * of theirs is loaded. The link around it says the name.
+ */
+import type { Network } from '../share-networks.ts';
+
+interface Props {
+  network: Network;
+}
+
+const { network } = Astro.props;
+---
+
+<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" class="size-6">
+  {network === 'whatsapp' && (
+    <>
+      <path
+        d="M3.6 20.6 4.8 16.2A8.4 8.4 0 1 1 8 19.4z"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linejoin="round"
+      />
+      <path d="M9.2 7.4c-.5 0-1.4.7-1.4 2 0 2.9 3.9 6.7 6.9 6.7 1.3 0 2-.9 2-1.5 0-.3 0-.5-.3-.6l-1.9-.9c-.3-.1-.5 0-.7.2l-.7.9c-1.3-.5-2.5-1.7-3.1-3l.8-.8c.2-.2.2-.4.1-.7l-.8-1.9c-.1-.3-.4-.4-.9-.4z" />
+    </>
+  )}
+  {network === 'telegram' && (
+    <path d="M20.7 3.9 3.2 10.7c-1 .4-1 1-.2 1.3l4.5 1.4 1.7 5.3c.2.6.4.8.8.8s.6-.2.8-.4l2.2-2.1 4.5 3.3c.8.5 1.4.2 1.6-.8L22 5c.3-1.2-.4-1.6-1.3-1.1zM8.6 13.1l9-5.7c.4-.3.8-.1.5.2l-7.5 6.8-.3 3.1z" />
+  )}
+  {network === 'x' && (
+    <path d="M17.7 3.5h2.9l-6.4 7.3 7.5 9.9h-5.9l-4.6-6-5.3 6H3l6.8-7.8L2.6 3.5h6l4.2 5.5zm-1 15.5h1.6L7.7 5.1H6z" />
+  )}
+  {network === 'reddit' && (
+    <>
+      <g
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <ellipse cx="12" cy="14.2" rx="7.6" ry="5.3" />
+        <path d="m12 8.9 1-4.7 3.7.8M9.2 16.4c1.7 1.1 3.9 1.1 5.6 0" />
+        <path d="M5 11.5a1.9 1.9 0 1 1 2.2-2.2M19 11.5a1.9 1.9 0 1 0-2.2-2.2" />
+      </g>
+      <circle cx="17.9" cy="5.2" r="1.5" />
+      <circle cx="9.2" cy="13" r="1.2" />
+      <circle cx="14.8" cy="13" r="1.2" />
+    </>
+  )}
+  {network === 'facebook' && (
+    <path d="M13.6 21v-7.6h2.6l.4-3h-3V8.5c0-.9.3-1.5 1.5-1.5h1.6V4.3c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.9v3h2.6V21z" />
+  )}
+</svg>

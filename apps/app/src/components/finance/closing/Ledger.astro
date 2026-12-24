@@ -3,11 +3,12 @@
  * A team's ledger as its reconciliation counts it (docs/slices/P3-04.md; FIN-11), in the control panel:
  * per currency, the cash handed and confirmed, the accepted expenses paid from it and
  * from the leader's own money, and the balance, with a sentence for each: cash to return, owed to the
- * leader, or even. The figures are the ones confirmed while the ledger is held, else the ones counted now.
- * Who confirmed, reviewed, sent back and closed it, and the note, follow. No script.
+ * leader, or even. While something waits there is no balance: the sentences say what is not counted yet, and
+ * what the balance is once it counts (`balanceLines`). The figures are the ones confirmed while the ledger is held,
+ * else the ones counted now. Who confirmed, reviewed, sent back and closed it, and the note, follow. No script.
  */
 import { type MoneyPerson } from '@platform/season/finance/money';
-import { isHeld, shownFigures, type TeamLedger } from '@platform/season/finance/reconciliation';
+import { balancesOf, isHeld, type TeamLedger } from '@platform/season/finance/reconciliation';
 import { type Locale, translator } from '@platform/i18n';
 
 import Badge from '../../panel/Badge.astro';
@@ -17,7 +18,7 @@ import Table from '../../panel/Table.astro';
 import { moneyText } from '../words.ts';
 
 import Steps from './Steps.astro';
-import { balanceText, reconciliationStateText, reconciliationTone } from './words.ts';
+import { balanceLines, reconciliationStateText, reconciliationTone } from './words.ts';
 
 interface Props {
   ledger: TeamLedger;
@@ -29,7 +30,7 @@ interface Props {
 
 const { ledger, names, locale, caption } = Astro.props;
 const t = translator(locale);
-const lines = shownFigures(ledger);
+const balances = balancesOf(ledger);
 const held = ledger.reconciliation;
 ---
 
@@ -39,7 +40,7 @@ const held = ledger.reconciliation;
     {isHeld(held) ? t('finance.reconcile.heldNote') : t('finance.reconcile.liveNote')}
   </span>
 </p>
-{lines.length === 0 ? (
+{balances.length === 0 ? (
   <p class="fi-note">{t('finance.reconcile.empty')}</p>
 ) : (
   <Table
@@ -53,41 +54,50 @@ const held = ledger.reconciliation;
       { label: t('finance.reconcile.balance'), numeric: true },
     ]}
   >
-    {lines.map((line) => (
-      <Row>
-        <Cell label={t('finance.export.column.currency')} head>
-          {line.currency}
-          <span class="fi-sub">{balanceText(t, locale, line.balance, line.currency)}</span>
-        </Cell>
-        <Cell label={t('finance.reconcile.handed')} numeric>
-          <span class="fi-figure">
-            {moneyText(locale, { amountMinor: line.handed, currency: line.currency })}
-          </span>
-        </Cell>
-        <Cell label={t('finance.reconcile.fromAdvance')} numeric>
-          <span class="fi-figure">
-            {moneyText(locale, { amountMinor: line.advance, currency: line.currency })}
-          </span>
-        </Cell>
-        <Cell label={t('finance.reconcile.fromOwn')} numeric>
-          <span class="fi-figure">
-            {moneyText(locale, { amountMinor: line.own, currency: line.currency })}
-          </span>
-          {line.other !== 0 && (
-            <span class="fi-sub">
-              {t('finance.reconcile.other', {
-                amount: moneyText(locale, { amountMinor: line.other, currency: line.currency }),
-              })}
+    {balances.map((balance) => {
+      const { line } = balance;
+      return (
+        <Row>
+          <Cell label={t('finance.export.column.currency')} head>
+            {line.currency}
+            {balanceLines(t, locale, balance).map((text) => (
+              <span class="fi-sub">{text}</span>
+            ))}
+          </Cell>
+          <Cell label={t('finance.reconcile.handed')} numeric>
+            <span class="fi-figure">
+              {moneyText(locale, { amountMinor: line.handed, currency: line.currency })}
             </span>
-          )}
-        </Cell>
-        <Cell label={t('finance.reconcile.balance')} numeric>
-          <strong class="fi-figure">
-            {moneyText(locale, { amountMinor: line.balance, currency: line.currency })}
-          </strong>
-        </Cell>
-      </Row>
-    ))}
+          </Cell>
+          <Cell label={t('finance.reconcile.fromAdvance')} numeric>
+            <span class="fi-figure">
+              {moneyText(locale, { amountMinor: line.advance, currency: line.currency })}
+            </span>
+          </Cell>
+          <Cell label={t('finance.reconcile.fromOwn')} numeric>
+            <span class="fi-figure">
+              {moneyText(locale, { amountMinor: line.own, currency: line.currency })}
+            </span>
+            {line.other !== 0 && (
+              <span class="fi-sub">
+                {t('finance.reconcile.other', {
+                  amount: moneyText(locale, { amountMinor: line.other, currency: line.currency }),
+                })}
+              </span>
+            )}
+          </Cell>
+          <Cell label={t('finance.reconcile.balance')} numeric>
+            {balance.waiting === null ? (
+              <strong class="fi-figure">
+                {moneyText(locale, { amountMinor: line.balance, currency: line.currency })}
+              </strong>
+            ) : (
+              '—'
+            )}
+          </Cell>
+        </Row>
+      );
+    })}
   </Table>
 )}
 <Steps reconciliation={held} names={names} locale={locale} />

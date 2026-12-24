@@ -538,7 +538,7 @@ describe('test 26: the frame of app', () => {
 
 describe('ruling 37: the frame through every hand that draws it', () => {
   // docs/slices/P2-02.md: the account's page is drawn in the portal (Portal.astro), whose mark is the
-  // control panel's, with the portal's name under the organisation's, and whose footer is the frame's.
+  // organisation's name alone and whose footer is the frame's.
   test.each(LOCALES)('through /account in %s: the portal (P2-02)', async (locale) => {
     const drawn = await drawAccount(`/account?lang=${locale}`);
     expect(drawn.status).toBe(200);
@@ -604,23 +604,26 @@ describe('ruling 37: the frame through every hand that draws it', () => {
       ]);
       // The mark names the organisation and leads to the public site in the page's language.
       const [mark] = elements(drawn.body, 'a').filter(
-        (link) => link.attributes.get('class') === 'pn-mark',
+        (link) => link.attributes.get('class') === 'pf-name',
       );
-      expect(mark?.text).toContain(ORG_NAME);
+      expect(mark?.text).toBe(ORG_NAME);
       const home = mark === undefined ? undefined : targetOf(mark, drawn.page);
       expect(home?.origin).toBe(WEB_ORIGIN);
       expect(home?.searchParams.get('lang')).toBe(locale);
-      // One language control, each language a link to this page in it, the one in use marked.
+      // One language control in the menu of the person's picture (docs/slices/P1-22.md, section 3.0), each language
+      // a button of the form that saves it on the person, the one in use marked.
       const [languages, ...others] = languageSwitches(drawn.body);
       expect(others).toEqual([]);
-      const links = elements(languages?.inner ?? '', 'a');
-      expect(links.map((link) => link.attributes.get('hreflang')).sort()).toEqual(
-        [...LOCALES].sort(),
-      );
+      const [save] = elements(languages?.inner ?? '', 'form');
+      expect(save?.attributes.get('action')).toBe('/admin/settings/language');
+      expect(save?.attributes.get('method')).toBe('post');
+      const rows = elements(languages?.inner ?? '', 'button');
+      expect(rows.map((row) => row.attributes.get('name'))).toEqual(rows.map(() => 'locale'));
+      expect(rows.map((row) => row.attributes.get('value')).sort()).toEqual([...LOCALES].sort());
       expect(
-        links
-          .filter((link) => link.attributes.get('aria-current') === 'true')
-          .map((link) => link.attributes.get('hreflang')),
+        rows
+          .filter((row) => row.attributes.get('aria-current') === 'true')
+          .map((row) => row.attributes.get('value')),
       ).toEqual([locale]);
       // The sign-out is a form that posts to the sign-out route.
       const signOut = elements(drawn.body, 'form').filter(
@@ -674,9 +677,9 @@ describe('ruling 37: the frame through every hand that draws it', () => {
       await drawPage(AdminPage, '/admin?lang=en', env),
       await drawRefusal('en', env),
     ]) {
-      // The frame's mark, or the control panel's, which says under the name that it is the panel.
+      // The frame's mark, the portal's, or the name over the control panel's side bar.
       const [mark] = elements(drawn.body, 'a').filter((link) =>
-        ['app-mark', 'pn-mark'].includes(link.attributes.get('class') ?? ''),
+        ['app-mark', 'pn-mark', 'pf-name'].includes(link.attributes.get('class') ?? ''),
       );
       const [markName] = elements(mark?.inner ?? '', 'span');
       expect(markName?.text ?? mark?.text).toBe(name);

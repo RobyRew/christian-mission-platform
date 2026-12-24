@@ -40,7 +40,8 @@ test(
     await keptTasks(page);
 
     await context.setOffline(true);
-    await page.goto(`${APP_ORIGIN}/more`);
+    // A page the device keeps no copy of lists the ones it has, from the phone's own list and not from a menu.
+    await page.goto(`${APP_ORIGIN}/trip`);
     await page.locator('.pk-list a[href^="/portal/tasks"]').click();
     await expect(page).toHaveURL((url) => url.pathname === '/portal/tasks');
     const kept = page.locator('.tk-kept', { hasText: TASK });
@@ -48,7 +49,10 @@ test(
     await kept.getByRole('button', { name: DONE }).click();
     await expect(waits.first()).toBeVisible();
     await expect(page).toHaveURL((url) => url.pathname === '/portal/tasks');
-    await expect(page.getByRole('status')).toContainText('1');
+    // One mark says that there is no signal and how much waits, and leads to it.
+    const mark = page.locator('.pt-mark');
+    await expect(mark).toHaveText(/^(Offline, 1 to send|Fără semnal, 1 de trimis)/);
+    await expect(mark.locator('a')).toHaveAttribute('href', '/portal/sync#sync-device');
 
     await waits.first().getByRole('button').click();
     await expect(waits).toHaveCount(0);

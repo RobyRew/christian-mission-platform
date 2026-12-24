@@ -21,7 +21,7 @@ import {
   sealGuardianEvidence,
 } from '../../db/src/c3/guardian.ts';
 import { openSealed } from '../../db/src/c3/sealing.ts';
-import { messageRef } from '../src/application.ts';
+import { GUARDIAN_REQUESTS, messageRef, readOwnApplication } from '../src/application.ts';
 import { GUARDIAN_CONSENTS, type GuardianConsent } from '../src/consents.ts';
 import {
   confirmGuardianConsent,
@@ -29,6 +29,7 @@ import {
   requestGuardianConsent,
   viewGuardianRequest,
 } from '../src/guardian.ts';
+import { type GuardianWait, readDashboard } from '../src/portal/dashboard.ts';
 import { newGuardianToken } from '../src/token.ts';
 import {
   INSUFFICIENT_PRIVILEGE,
@@ -39,6 +40,7 @@ import {
   adminRow,
   adminRows,
   applyErrorOf,
+  asAdmin,
   asApp,
   asAppWithoutContext,
   databaseRefusalOf,
@@ -1491,4 +1493,100 @@ describe("21: staff's record of a guardian's consent", () => {
     },
     LONG_TIMEOUT,
   );
+});
+
+describe('the dashboard says that the consent of a guardian is missing (docs/slices/P2-15.md)', () => {
+  /**
+   * What the dashboard of the person says of the application's guardian, held against the state the application's own
+   * page reads: the dashboard says something while the consent is neither given nor refused.
+   */
+  async function saidTo(minor: MinorApplication): Promise<GuardianWait | null> {
+    const { person, application } = minor;
+    const [season] = (
+      await asApp(world, own(person), (client) => readDashboard(client, person, new Date()))
+    ).seasons;
+    if (season === undefined) throw new Error('The dashboard has no season');
+    const { guardian } = await asApp(world, own(person), (client) =>
+      readOwnApplication(client, world.ring, { person, application }),
+    );
+    expect(season.guardian === null).toBe(guardian.consentGiven || guardian.refused);
+    // "Ask again" is said while the application's page draws its button, and not past a limit of decision 22.
+    if (season.guardian !== null) {
+      expect(season.guardian === 'again').toBe(guardian.canAsk && guardian.request !== null);
+    }
+    return season.guardian;
+  }
+
+  test('from the day the application is sent, asked or not, until the guardian answers', async () => {
+    const minor = await minorApplication();
+    expect(await saidTo(minor)).toBe('unasked');
+    const first = await issued(minor);
+    expect(await saidTo(minor)).toBe('again');
+    // A refusal is an answer: nothing is waited for until the person asks once more.
+    expect(await confirmUnder(GUARDIAN_CONSENT, first, 'declined', confirmAnswers(ALL_GIVEN))).toBe(
+      'recorded',
+    );
+    expect(await saidTo(minor)).toBeNull();
+    const second = await issued(minor);
+    expect(await saidTo(minor)).toBe('again');
+    expect(await confirmUnder(GUARDIAN_CONSENT, second, 'given', confirmAnswers(ALL_GIVEN))).toBe(
+      'recorded',
+    );
+    expect(await saidTo(minor)).toBeNull();
+  });
+
+  test('without the way to ask again while a limit of the requests is reached', async () => {
+    const minor = await minorApplication();
+    for (let made = 1; made < GUARDIAN_REQUESTS.day; made += 1) {
+      await issued(minor);
+      expect(await saidTo(minor), `after ${String(made)}`).toBe('again');
+    }
+    await issued(minor);
+    expect(await saidTo(minor)).toBe('asked');
+    // A day later they are asked again, until all of them were used.
+    const dayLater = async (): Promise<void> => {
+      await asAdmin(world, async (client) => {
+        await client.query('begin');
+        await client.query('alter table guardian_consent_request disable trigger user');
+        await client.query(
+          `update guardian_consent_request set created_at = created_at - interval '25 hours'
+            where application_id = $1`,
+          [minor.application],
+        );
+        await client.query('alter table guardian_consent_request enable trigger user');
+        await client.query('commit');
+      });
+    };
+    await dayLater();
+    expect(await saidTo(minor)).toBe('again');
+    for (let made: number = GUARDIAN_REQUESTS.day; made < GUARDIAN_REQUESTS.all; made += 1) {
+      await issued(minor);
+      await dayLater();
+    }
+    expect(await saidTo(minor)).toBe('asked');
+  });
+
+  test('to nobody of age, and to nobody whose application is a draft', async () => {
+    for (const [years, sent] of [
+      [30, true],
+      [15, false],
+    ] as const) {
+      const person = await seedPerson(world);
+      const application = await insertApplication(world, {
+        season: season.id,
+        person,
+        definition: season.definition,
+        core: {
+          givenName: 'Ana',
+          familyName: 'Example',
+          birthDate: await yearsBefore(world, season.startsOn, years),
+        },
+      });
+      if (sent) await markSubmitted(world, application);
+      const { seasons } = await asApp(world, own(person), (client) =>
+        readDashboard(client, person, new Date()),
+      );
+      expect(seasons.map((each) => each.guardian)).toEqual([null]);
+    }
+  });
 });

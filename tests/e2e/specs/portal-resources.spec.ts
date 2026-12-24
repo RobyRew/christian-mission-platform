@@ -224,8 +224,13 @@ test.describe('the resources of the portal', { tag: HOME_TAG }, () => {
     await expect(body).not.toContainText(MORNING_SONG.title);
 
     await context.setOffline(false);
-    await page.goto(`${APP_ORIGIN}/more?lang=en`);
-    await page.getByRole('button', { name: en['account.signOut'], exact: true }).click();
+    // The sign-out is in the menu of the person's picture, on every page.
+    await page.goto(`${APP_ORIGIN}/home?lang=en`);
+    await page.locator('.pt-me > summary').click();
+    await page
+      .locator('.pt-menu')
+      .getByRole('button', { name: en['account.signOut'], exact: true })
+      .click();
     await page.waitForURL((url) => url.origin !== APP_ORIGIN);
 
     await context.setOffline(true);

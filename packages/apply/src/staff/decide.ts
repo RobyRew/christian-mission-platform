@@ -48,8 +48,8 @@ interface Facts {
  * `expected`, the status written, the message of the new status queued to the applicant's verified address
  * in their language with the season's override, one event with who, from, to and what became of the email,
  * and one audit entry (`application.status`). With `email` false nothing is queued and the event says that
- * the sender held it back. The button of the message leads to the applicant's page of the season, at
- * `link(slug)` when given, else at `/apply/<slug>` of `settings.appOrigin`.
+ * the sender held it back. The button of the message leads to the application (`applicationLink`), or to
+ * `link(slug)` when given.
  *
  * Refused, in this order: `not_found` for an application the context does not reach; `own`; `stale`;
  * `archived`; `move` for a move outside `STAFF_MOVES`, and for what the database still refuses; `consent` for
@@ -139,9 +139,8 @@ async function tell(
 ): Promise<string> {
   // Nothing moves to `submitted` (`STAFF_MOVES`), whose message is the one a sending queues.
   if (to === 'submitted') throw new StaffError('move');
-  const href = a.link?.(slug) ?? new URL(`/apply/${slug}`, a.settings.appOrigin).href;
   try {
-    return await sendToApplicant(client, row, `application.${to}`, a.settings, href);
+    return await sendToApplicant(client, row, `application.${to}`, a.settings, a.link?.(slug));
   } catch (error) {
     if (isApplyError(error, 'not-found')) throw new StaffError('address');
     throw error;

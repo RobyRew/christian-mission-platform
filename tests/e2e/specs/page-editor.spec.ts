@@ -361,9 +361,9 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
     await enrolSam(page);
     await signIn(page, SAM, PAGES_PATH);
 
-    // The list of pages, and the way to the page's editor.
+    // The list of pages, first of the place Website, and the way to the page's editor.
     await expect(
-      page.getByRole('heading', { level: 1, name: en['content.list.title'] }),
+      page.getByRole('heading', { level: 1, name: en['panel.place.website'] }),
     ).toBeVisible();
     await expectNoScript(page);
     await follow(

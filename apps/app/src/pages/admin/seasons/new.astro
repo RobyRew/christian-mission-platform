@@ -53,7 +53,7 @@ if (Astro.request.method === 'POST') {
 const faults = refusal?.kind === 'invalid' ? refusal.faults : NO_FAULTS;
 /** The id of the control of a field at fault: the English text for the name as a whole. */
 const fieldId = (name: string): string =>
-  `season-${(name === 'name' ? 'name.en' : name).replace('.', '-')}`;
+  `season-${(['name', 'place'].includes(name) ? `${name}.en` : name).replace('.', '-')}`;
 ---
 
 {Astro.locals.seeOther === undefined && (

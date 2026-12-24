@@ -297,12 +297,15 @@ export function spendingByCategory(
   );
 }
 
-/** What a category's accepted and waiting expenses of a season come to in one base currency. */
+/** What a category's expenses of a season come to in one base currency, by their state. */
 export interface CategorySpending {
   category: string;
   currency: Currency;
   acceptedMinor: number;
-  waitingMinor: number;
+  /** Sent, and waiting for a reviewer. */
+  submittedMinor: number;
+  /** With a question open, and waiting for the author. */
+  queriedMinor: number;
   count: number;
   /** Expenses of the category not yet rated, not counted above. */
   unrated: number;
@@ -321,15 +324,16 @@ export async function readCategorySpending(
     category: string;
     currency: Currency;
     accepted_minor: string;
-    waiting_minor: string;
+    submitted_minor: string;
+    queried_minor: string;
     count: number;
     unrated: number;
   }>(
     await client.query(
       `select r.category_id::text as category, coalesce(k.base_currency, r.currency) as currency,
               coalesce(sum(k.base_minor) filter (where e.state = 'accepted'), 0)::text as accepted_minor,
-              coalesce(sum(k.base_minor) filter (where e.state in ('submitted', 'queried')), 0)::text
-                as waiting_minor,
+              coalesce(sum(k.base_minor) filter (where e.state = 'submitted'), 0)::text as submitted_minor,
+              coalesce(sum(k.base_minor) filter (where e.state = 'queried'), 0)::text as queried_minor,
               count(*)::integer as count,
               count(*) filter (where k.base_minor is null)::integer as unrated
          from expense e
@@ -347,7 +351,8 @@ export async function readCategorySpending(
     category: row.category,
     currency: row.currency,
     acceptedMinor: Number(row.accepted_minor),
-    waitingMinor: Number(row.waiting_minor),
+    submittedMinor: Number(row.submitted_minor),
+    queriedMinor: Number(row.queried_minor),
     count: row.count,
     unrated: row.unrated,
   }));

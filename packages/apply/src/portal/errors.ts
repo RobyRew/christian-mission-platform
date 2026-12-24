@@ -34,3 +34,31 @@ export class PortalError extends Error {
 export function isPortalError(error: unknown, code?: PortalErrorCode): error is PortalError {
   return error instanceof PortalError && (code === undefined || error.code === code);
 }
+
+/**
+ * What is still to do of a request about personal data before it can be marked done (docs/slices/P1-22.md, repair 5):
+ *
+ * - `copy`: no file of the export is kept for a request to export;
+ * - `erase`: nobody has decided the erasure asked for;
+ * - `erasing`: the erasure is decided and the job has not carried it out.
+ */
+export type RequestWork = 'copy' | 'erase' | 'erasing';
+
+/**
+ * A request about personal data was to be marked done while its work was not. A refusal of its own and not a code of
+ * `PortalError`: it says what is still to do, and only the pages of staff can meet it.
+ */
+export class RequestUndone extends Error {
+  readonly work: RequestWork;
+
+  constructor(work: RequestWork) {
+    super(`Request undone ${work}`);
+    this.name = 'RequestUndone';
+    this.work = work;
+  }
+}
+
+/** True when `error` is a `RequestUndone`. */
+export function isRequestUndone(error: unknown): error is RequestUndone {
+  return error instanceof RequestUndone;
+}

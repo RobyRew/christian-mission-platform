@@ -26,6 +26,11 @@ declare global {
        */
       seeOther?: string;
       /**
+       * The language the person of a staff page, or of a refusal, saved, read by the middleware when the address
+       * names none (src/staff.ts, `staffLocale`); absent when it could not be read.
+       */
+      savedLocale?: Locale;
+      /**
        * The language of the page, left by its layout (layouts/Panel.astro, Portal.astro) for the components of
        * the kit drawn inside it (components/panel/locale.ts).
        */

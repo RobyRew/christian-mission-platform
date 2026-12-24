@@ -52,6 +52,7 @@ const SUMMER: PublicSeason = {
   id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   slug: 'larkspur-summer-2027',
   name: { en: 'Larkspur Summer Season', ro: 'Sezonul de vară Larkspur' },
+  place: null,
   kind: 'mission',
   state: 'preparation',
   featured: true,

@@ -1,0 +1,162 @@
+---
+/**
+ * A list and, beside it, the record opened from it (docs/panel.md, "A record and its decision"; docs/slices/P1-22.md,
+ * 3.1). The one child of `Panel` on such a page; the server draws both parts, and no script is needed.
+ *
+ *     <Panel title={t('…today')} locale={locale}>
+ *       <Beside listName={t('…whatWaits')} record={{ name: 'Nadia Example', about: '19, from Moldova.',
+ *           back: { href: '/admin', label: t('…today') }, place: { at: 1, total: 7 }, next: '…?from=today' }}>
+ *         <Fragment slot="list">…PersonList…</Fragment>
+ *         <Fragment slot="tools">…Call, Write, the three dots…</Fragment>
+ *         …the record…
+ *         <DoneLine slot="done" … />
+ *         <Strip slot="strip" … />
+ *       </Beside>
+ *     </Panel>
+ *
+ * - From 80 rem: the page's title and tabs stand over the list, 23.5 rem wide, and the record lies on a white sheet
+ *   beside them. The sheet stays in sight and scrolls by itself; its name and its strip do not scroll.
+ * - Below 80 rem, `record` given: the record is the page. The list, the page's title and its tabs are not drawn; at
+ *   the top stand the way back, Previous, "3 of 12", Next.
+ * - `record` left out: nothing is open. The default slot is then what the place shows until a row is pressed (on
+ *   Today, the season), named by `sheetName`; below 80 rem it stands under the list. `lead` is its first part, which a
+ *   phone draws over the list: the season's line.
+ * - `done`: over the strip; without a strip, under the record's name. With nothing open, after the last one was
+ *   answered, it is the first thing of the page, and the reader is put there: no name is there to take the focus.
+ * - `question`: the `Question` the server asks before an act of the strip. It stands in the strip's place, which is
+ *   then not drawn, and takes the focus instead of the name.
+ * - A slot written by a condition (`{may && <Strip slot="strip" … />}`) is left out with all that stands around it
+ *   when the condition is not met: without a strip a phone has its tab bar.
+ *
+ * `Panel`'s `title` stays the place's name with and without a record, and its `documentTitle` never holds a
+ * person's name. The record's name is a heading of the second level, and takes the focus when the page opens; the
+ * line of `done` is read right after it. The page keeps the record's own guard, reason and recorded read: this part
+ * only draws. At a desk the row of the open record (`current`) is brought into sight where the browser can do so
+ * without a script (`scroll-initial-target`); elsewhere a long list begins at its top.
+ */
+import { translator } from '@platform/i18n';
+import { slotMarkup } from '@platform/ui/slot';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { drawnLocale } from './locale.ts';
+import { DONE_LINE, type OpenRecord, RECORD_HEADING } from './record.ts';
+import './record.css';
+
+interface Props {
+  /** What the list is, for a reader who moves by regions: "What waits". */
+  listName: string;
+  /** The open record; without it the sheet holds what stands there until a row is pressed. */
+  record?: OpenRecord | undefined;
+  /** What that is, when no record is open: "Summer Camps 2027". */
+  sheetName?: string | undefined;
+}
+
+const { listName, record, sheetName } = Astro.props;
+const t = translator(drawnLocale(Astro));
+const open = record !== undefined;
+const slot = (name: string): Promise<string | undefined> => slotMarkup(Astro.slots, name);
+const lead = await slot('lead');
+const tools = await slot('tools');
+const done = await slot('done');
+const question = open ? await slot('question') : undefined;
+// What stands at the foot of the record: the question that was asked, else the strip. The line of what was done
+// stands over it; without one, under the name.
+const foot = question ?? (await slot('strip'));
+---
+
+{/* eslint-disable astro/no-set-html-directive -- the component's own slots, already drawn and escaped by the framework (packages/ui/src/slot.ts) */}
+<div class:list={['pk-beside', open && 'pk-beside--open']}>
+  <section class="pk-beside-list" aria-label={listName}>
+    <slot name="list" />
+  </section>
+  <section
+    class="pk-beside-sheet"
+    aria-label={open ? undefined : sheetName}
+    aria-labelledby={open ? RECORD_HEADING : undefined}
+  >
+    {record !== undefined && (
+      <div class="pk-record-head">
+        <div class="pk-record-bar">
+          <a class="pk-record-back" href={record.back.href}>
+            <Icon name="chevronLeft" size={22} class="pk-record-chevron" />
+            <span class="pn-hidden">{t('panel.back')}: </span>
+            <span class="pk-record-place">{record.back.label}</span>
+            <Icon name="x" size={20} class="pk-record-close" />
+          </a>
+          {(record.place !== undefined ||
+            record.previous !== undefined ||
+            record.next !== undefined) && (
+            <nav class="pk-record-steps" aria-label={listName}>
+              {record.previous === undefined ? (
+                <span class="pk-round pk-round--none" />
+              ) : (
+                <a
+                  class="pk-round"
+                  href={record.previous}
+                  rel="prev"
+                  aria-label={t('panel.record.previous')}
+                >
+                  <Icon name="chevronLeft" size={20} />
+                </a>
+              )}
+              {record.place !== undefined && (
+                <span>
+                  {t('panel.record.place', {
+                    at: String(record.place.at),
+                    total: String(record.place.total),
+                  })}
+                </span>
+              )}
+              {record.next === undefined ? (
+                <span class="pk-round pk-round--none" />
+              ) : (
+                <a
+                  class="pk-round"
+                  href={record.next}
+                  rel="next"
+                  aria-label={t('panel.record.next')}
+                >
+                  <Icon name="chevronRight" size={20} />
+                </a>
+              )}
+            </nav>
+          )}
+        </div>
+        <h2
+          class="pk-record-name"
+          id={RECORD_HEADING}
+          lang={record.lang}
+          tabindex="-1"
+          autofocus={question === undefined ? true : undefined}
+          aria-describedby={done === undefined ? undefined : DONE_LINE}
+        >
+          {record.name}
+        </h2>
+        {record.about !== undefined && <p class="pk-record-about">{record.about}</p>}
+        {tools !== undefined && <div class="pk-record-tools" set:html={tools} />}
+      </div>
+    )}
+    {!open && done !== undefined && (
+      <div
+        class="pk-beside-done"
+        role="group"
+        aria-label={listName}
+        aria-describedby={DONE_LINE}
+        tabindex="-1"
+        autofocus
+        set:html={done}
+      />
+    )}
+    {lead !== undefined && <div class="pk-beside-lead" set:html={lead} />}
+    <div class="pk-beside-body">
+      {open && foot === undefined && done !== undefined && <Fragment set:html={done} />}
+      <slot />
+    </div>
+    {foot !== undefined && (
+      <div class="pk-foot">
+        {open && done !== undefined && <Fragment set:html={done} />}
+        <Fragment set:html={foot} />
+      </div>
+    )}
+  </section>
+</div>

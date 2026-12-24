@@ -101,7 +101,7 @@ const columns = [
       {page.seasons.length === 0 ? (
         <Empty title={t('season.list.empty')} icon="calendar" />
       ) : (
-        <Table caption={t('season.list.caption')} captionHidden columns={columns}>
+        <Table caption={t('season.list.caption')} captionHidden columns={columns} class="sl-table">
           {page.seasons.map((season) => {
             const due = page.due.get(season.id) ?? { kind: 'current' };
             const heading = `season-${season.id}`;
@@ -163,3 +163,31 @@ const columns = [
     </>
   )}
 </Panel>
+
+<style>
+  /*
+   * Beside the list of the settings the table has the half of a laptop's window, and it was wider than the page:
+   * the word and the button of its last column stand over each other, the names of the columns take a second line,
+   * and dates break only between words.
+   */
+  @media (min-width: 48rem) {
+    :global(.sl-table .pk-table thead th) {
+      white-space: normal;
+    }
+
+    :global(.sl-table .pk-td-value) {
+      overflow-wrap: normal;
+    }
+
+    :global(.sl-table .pk-td-actions .pk-td-value) {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    /* The words of the button stand under the word above, not its padding. */
+    :global(.sl-table .pk-td-actions form) {
+      margin-inline-start: -1rem;
+    }
+  }
+</style>

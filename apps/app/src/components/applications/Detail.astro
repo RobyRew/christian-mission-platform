@@ -9,11 +9,13 @@
  * each behind its permission (the reason's form in place of those that ask one), the notes, the consents with
  * the guardian's, the history. The link of a missing consent opens the form that records one (`?consent=open`). The change of status stands beside them on a wide screen, in a card that stays
  * in sight, and on a narrower one in a bar over the phone's tab bar, so that a decision is taken from any place
- * of the record; the next step of the process is the screen's primary button in both.
+ * of the record; the next step of the process is the screen's primary button in both. A change that is
+ * asked about first draws its question at the head of the record (`question`), in the place of both.
  *
  * The document's title is "Application", as a browser keeps titles; the heading names the person (decision
  * 26). The trail and the phone's link back lead to the same view of the table.
  */
+import type { Asked } from '@platform/apply/staff/ask';
 import type { View } from '@platform/apply/staff/view';
 import { FLAGS, type Flag } from '@platform/apply/staff/view';
 import { type Locale, translator } from '@platform/i18n';
@@ -28,14 +30,22 @@ import Tabs from '../panel/Tabs.astro';
 import Panel from '../../layouts/Panel.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
 import { utcText } from '../staff/words.ts';
+import type { SelectionChange } from './actions.ts';
 import ConsentForm from './ConsentForm.astro';
 import Consents from './Consents.astro';
 import CoreAnswers from './CoreAnswers.astro';
 import Documents from './Documents.astro';
 import History from './History.astro';
 import type { DetailPage, DetailRights, GroupStates, Neighbours, TripParts } from './load.ts';
+import MoveQuestion from './MoveQuestion.astro';
 import Notes from './Notes.astro';
-import { applicationPath, openedGroups, tableAddress, viewAddress } from './paths.ts';
+import {
+  applicationPath,
+  detailRoutePath,
+  openedGroups,
+  tableAddress,
+  viewAddress,
+} from './paths.ts';
 import ReasonForm from './ReasonForm.astro';
 import { faultsOf, type Refusal } from './refusal.ts';
 import SensitiveGroup from './SensitiveGroup.astro';
@@ -71,7 +81,9 @@ interface Props {
   locale: Locale;
   refusal?: { form: DetailForm; refusal: Refusal } | undefined;
   /** What a refused form is drawn again with. */
-  kept?: { note?: string; reason?: string; consent?: Values } | undefined;
+  kept?: { note?: string; reason?: string; consent?: Values; email?: boolean } | undefined;
+  /** The change of status asked about, with what it would do. */
+  question?: { asked: Asked; change: SelectionChange } | undefined;
 }
 
 const {
@@ -85,6 +97,7 @@ const {
   locale,
   refusal,
   kept = {},
+  question,
 } = Astro.props;
 const t = translator(locale);
 const detail = page?.detail;
@@ -239,6 +252,19 @@ stood at the overview there, with no trail and no link back. */}
             </p>
           )}
         </Notice>
+      )}
+      {question !== undefined && (
+        <MoveQuestion
+          asked={question.asked}
+          to={question.change.to}
+          email={question.change.email}
+          action={viewAddress(detailRoutePath(detail.id, 'status'), view, url)}
+          fields={[
+            ['to', question.change.to],
+            ['expected', String(question.change.rows[0]?.expected ?? detail.version)],
+          ]}
+          locale={locale}
+        />
       )}
       <header class="ap-head">
         <div class="ap-head-row">
@@ -410,7 +436,7 @@ stood at the overview there, with no trail and no link back. */}
         </div>
 
         <aside class="ap-detail-side" aria-label={t('applications.detail.actions')}>
-          {rights.decide && (
+          {rights.decide && question === undefined && (
             <Card
               title={t('applications.move.title')}
               id="ap-status"
@@ -426,6 +452,7 @@ stood at the overview there, with no trail and no link back. */}
                 locale={locale}
                 place="detail"
                 id="ap-status-form"
+                email={kept.email}
               />
             </Card>
           )}
@@ -443,7 +470,7 @@ stood at the overview there, with no trail and no link back. */}
           </Card>
         </aside>
       </div>
-      {rights.decide && (
+      {rights.decide && question === undefined && (
         <StatusForm
           application={detail.id}
           version={detail.version}
@@ -453,6 +480,7 @@ stood at the overview there, with no trail and no link back. */}
           locale={locale}
           place="bar"
           id="ap-status-bar"
+          email={kept.email}
         />
       )}
     </div>

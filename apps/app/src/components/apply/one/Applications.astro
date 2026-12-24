@@ -24,7 +24,7 @@ interface Props {
 }
 
 const { drawn, t, titled = false } = Astro.props;
-const { applications, pass, account, refusedTie, token } = drawn;
+const { applications, pass, elsewhere, account, refusedTie, token } = drawn;
 /** Someone signed in beside a pass: the application it opens waits for the button that ties the two. */
 const waits = applications.length === 0 && account.state === 'tie';
 ---
@@ -61,6 +61,7 @@ const waits = applications.length === 0 && account.state === 'tie';
       ))}
     </ul>
   )}
+  {elsewhere && <p class="one-note">{t('applicationPage.own.elsewhere')}</p>}
   <Account account={account} t={t} token={token} refused={refusedTie} />
   {pass && <LeaveDevice t={t} token={token} />}
 </div>

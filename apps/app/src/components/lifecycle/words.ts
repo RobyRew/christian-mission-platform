@@ -3,11 +3,16 @@
  * what the platform holds of a person, each state of an erasure and each refusal, as message keys; the text
  * of the export's README in a language of the platform; and a size in words.
  */
+import type { RequestWork } from '@platform/apply/portal/errors';
+import type { RequestKind, RequestState } from '@platform/apply/portal/requests';
 import type { LifecycleErrorCode } from '@platform/db/lifecycle/errors';
 import type { RunRule } from '@platform/db/lifecycle/periods';
 import type { SeasonErasureState } from '@platform/db/lifecycle/season';
 import type { ErasureState, HoldingGroup } from '@platform/db/lifecycle/subject';
-import { isLocale, type Locale, type MessageKey, translate } from '@platform/i18n';
+import { isLocale, type Locale, type MessageKey, type Translate, translate } from '@platform/i18n';
+
+import { dayOf } from '../audit/words.ts';
+import { dayText, shortDay } from '../portal/words.ts';
 
 export const RULE_WORDS: Readonly<Record<RunRule, { name: MessageKey; text: MessageKey }>> = {
   unsent_draft: { name: 'lifecycle.rule.unsent_draft', text: 'lifecycle.rule.unsent_draft.text' },
@@ -103,6 +108,68 @@ export const LIFECYCLE_STATUS: Readonly<Record<LifecycleErrorCode, 400 | 404 | 4
   early: 409,
   no_export: 409,
 };
+
+/** What a person asked for, told to staff: the portal's own words of a kind are the person's ("my data"). */
+export const ASKED_WORDS: Readonly<Record<RequestKind, MessageKey>> = {
+  export: 'requests.asked.export',
+  erasure: 'requests.asked.erasure',
+};
+
+/** What is still to do of a request before it can be marked done (docs/slices/P1-22.md, repair 5). */
+export const WORK_WORDS: Readonly<Record<RequestWork, MessageKey>> = {
+  copy: 'requests.work.copy',
+  erase: 'requests.work.erase',
+  erasing: 'requests.work.erasing',
+};
+
+/**
+ * How far an open request is: what is still to do, or that it was done and only waits to be marked so. The data of a
+ * person erased since they asked for a copy is erased, and no copy is ready.
+ */
+export function standsText(
+  t: Translate,
+  request: { kind: RequestKind; work: RequestWork | null; erased: boolean },
+): string {
+  if (request.work !== null) return t(WORK_WORDS[request.work]);
+  return t(
+    request.kind === 'erasure' || request.erased
+      ? 'requests.ready.erasure'
+      : 'requests.ready.export',
+  );
+}
+
+/**
+ * What was asked and when, and for a closed request who closed it and when. The days are the organisation's. An open
+ * one is weeks old at the most, so its day is written without the year.
+ */
+export function askedText(
+  t: Translate,
+  locale: Locale,
+  request: {
+    kind: RequestKind;
+    state: RequestState;
+    createdAt: string;
+    closedAt: string | null;
+    closedByName: string | null;
+  },
+): string {
+  const day = dayOf(new Date(request.createdAt));
+  const asked = t(ASKED_WORDS[request.kind], {
+    date: request.state === 'open' ? shortDay(day, locale) : dayText(day, locale),
+  });
+  if (request.state === 'open' || request.closedAt === null || request.closedByName === null) {
+    return asked;
+  }
+  const date = dayText(dayOf(new Date(request.closedAt)), locale);
+  return request.state === 'withdrawn'
+    ? `${asked} ${t('requests.withdrawn', { date })}`
+    : `${asked} ${t('requests.closedBy', { name: request.closedByName, date })}`;
+}
+
+/** The sentence of a refusal to mark a request done: it stays open, and what is still to do. */
+export function undoneText(t: Translate, work: RequestWork): string {
+  return `${t('requests.undone')} ${t(WORK_WORDS[work])}`;
+}
 
 /**
  * What stays after a season's deletion (docs/slices/P4-06.md, choice 3), each with why, in the order the page

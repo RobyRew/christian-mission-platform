@@ -1,15 +1,17 @@
 import { LOG_LEVELS, type LogLevel } from '@platform/core/log';
+import { isOrigin } from '@platform/core/origin';
 import { type Environment, readSettings, SettingsError } from '@platform/core/settings';
 import { readPushSettings } from '@platform/email/notify/settings';
 import type { PushKeys } from '@platform/email/notify/webpush';
 import { readTemplateSettings, type TemplateSettings } from '@platform/email/settings';
-import { readPrivateDir } from '@platform/media/settings';
+import { readPrivateDir, readPublicDir } from '@platform/media/settings';
 import { type ChatService, readChatSettings } from '@platform/season/chat/settings';
 import { type ReaderService, readReaderService } from '@platform/season/finance/reader-service';
 import { type RateSourceSettings, readRateSourceSettings } from '@platform/season/finance/source';
 import { z } from 'zod';
 
 import { type MailConfig, type MailSettings, readMailConfig } from './mail/config.ts';
+import type { PicturesConfig } from './queue/season-pictures.ts';
 
 /** The scheme of an address the PostgreSQL driver connects to. */
 const POSTGRES_ADDRESS = /^postgres(?:ql)?:\/\//;
@@ -24,6 +26,20 @@ const settings = z.object({
     .transform(Number)
     .pipe(z.number().int().min(1).max(60))
     .optional(),
+});
+
+/** What a picture says and where its code leads, of the form `app` and `web` read them in. */
+const pictureSettings = z.object({
+  ORG_NAME: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^[^\p{Cc}]+$/u),
+  WEB_ORIGIN: z
+    .string()
+    .refine(isOrigin)
+    .transform((value) => new URL(value).origin),
 });
 
 /** Seconds the queue's loop waits, when no job is due, before it looks again, when not set. */
@@ -77,6 +93,11 @@ export interface WorkerConfig {
    * and token; present only with `queue`, the private directory and a reader that is on.
    */
   reader?: ReaderService;
+  /**
+   * The pictures people share (docs/slices/P1-21.md): present only with `queue`, both directories, `ORG_NAME` and
+   * `WEB_ORIGIN`.
+   */
+  pictures?: PicturesConfig;
 }
 
 /** A setting left empty, as `NAME=` in an environment file, counts as not set, as `readSettings` counts it. */
@@ -86,12 +107,12 @@ function isSet(env: Environment, name: string): boolean {
 }
 
 /**
- * The settings of the staff notices, or `undefined` when one they need is not set. One that is set and out
- * of form is a fault, named whether or not the others are there.
+ * What `read` gives, or `undefined` when a setting it needs is not set. One that is set and out of form is a fault,
+ * named whether or not the others are there.
  */
-function readNotices(env: Environment): TemplateSettings | undefined {
+function whenSet<T>(env: Environment, read: (env: Environment) => T): T | undefined {
   try {
-    return readTemplateSettings(env);
+    return read(env);
   } catch (error) {
     if (!(error instanceof SettingsError)) throw error;
     const outOfForm = error.settings.filter((name) => isSet(env, name));
@@ -103,8 +124,8 @@ function readNotices(env: Environment): TemplateSettings | undefined {
 /**
  * Reads the worker's settings. Throws a `SettingsError` naming every setting it cannot use: one that is
  * out of form, or `DATABASE_WORKER_URL` when `FILES_PRIVATE_DIR` is set without it. It also reads the mail
- * settings of `mail/config.ts` and, when the queue is on, those of the staff notices, whose faults are
- * named even when the mail lane is off and the notices with it.
+ * settings of `mail/config.ts` and, when the queue is on, those of the staff notices and of the pictures, whose
+ * faults are named even when the mail lane is off and the notices with it.
  */
 export function loadConfig(env: Environment): WorkerConfig {
   const faults = new Set<string>();
@@ -142,7 +163,22 @@ export function loadConfig(env: Environment): WorkerConfig {
   let notices: TemplateSettings | undefined;
   if (hasDatabase) {
     try {
-      notices = readNotices(env);
+      notices = whenSet(env, readTemplateSettings);
+    } catch (error) {
+      collect(error);
+    }
+  }
+
+  let publicDir: string | undefined;
+  let words: z.output<typeof pictureSettings> | undefined;
+  if (hasDatabase) {
+    try {
+      publicDir = whenSet(env, readPublicDir);
+    } catch (error) {
+      collect(error);
+    }
+    try {
+      words = whenSet(env, (from) => readSettings(pictureSettings, from));
     } catch (error) {
       collect(error);
     }
@@ -193,6 +229,10 @@ export function loadConfig(env: Environment): WorkerConfig {
     if (chat !== undefined) config.chat = chat;
     if (rates !== undefined) config.rates = rates;
     if (reader !== undefined && privateDir !== undefined) config.reader = reader;
+    if (privateDir !== undefined && publicDir !== undefined && words !== undefined) {
+      const { ORG_NAME: organisation, WEB_ORIGIN: origin } = words;
+      config.pictures = { privateDir, publicDir, organisation, origin };
+    }
   }
   return config;
 }

@@ -1,6 +1,7 @@
 /// <reference types="astro/client" />
 
 import type { Locale } from '@platform/i18n';
+import type { PublicPicture } from '@platform/season/pictures/public';
 import type { PublicSeason } from '@platform/season/public';
 
 import type { WebSettings } from './settings.ts';
@@ -23,6 +24,11 @@ declare global {
        * and shared by the page and the frame, so a request reads it once.
        */
       featured?: Promise<PublicSeason | null>;
+      /**
+       * The reading of the drawn pictures for this request, made at the first `picturesFor` (src/pictures.ts) and
+       * shared by the head and the Share popup.
+       */
+      pictures?: Promise<PublicPicture[]>;
     }
   }
 }

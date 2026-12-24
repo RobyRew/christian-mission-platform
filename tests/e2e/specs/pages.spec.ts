@@ -190,7 +190,12 @@ const VIEWS: Record<ContentPageKey, Omit<PageView, 'key' | 'path'>> = {
   // With a featured season its name is the `h1` (the lead's ruling 1).
   mission: {
     h1: SEASON_NAME,
-    description: DESCRIPTIONS.mission,
+    // After the days of the season, as in every preview of it (docs/slices/P1-21.md, "Link previews").
+    description: {
+      en: `2\u2009–\u200913 August 2027. ${DESCRIPTIONS.mission.en}`,
+      ro: `2–13 august 2027. ${DESCRIPTIONS.mission.ro}`,
+      es: `2–13 de agosto de 2027. ${DESCRIPTIONS.mission.es}`,
+    },
     english: [MISSION_STEPS_HEADING.en, MISSION_TRAIN.text, MISSION_QUESTION.question],
     romanian: [MISSION_STEPS_HEADING.ro],
     untranslated: [MISSION_TRAIN.text, MISSION_QUESTION.question],

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./assets": "./src/assets.ts",
+    "./crop": "./src/crop.ts",
     "./errors": "./src/errors.ts",
     "./kinds": "./src/kinds.ts",
     "./process": "./src/process.ts",

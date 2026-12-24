@@ -122,6 +122,7 @@ function featured(season: { slug: string; name: { en: string; ro?: string } }): 
     id: '00000000-0000-4000-8000-0000000000aa',
     slug: season.slug,
     name: season.name,
+    place: null,
     kind: 'mission',
     state: 'announced',
     featured: true,

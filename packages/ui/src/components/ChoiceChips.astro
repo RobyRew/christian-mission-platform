@@ -4,9 +4,13 @@
  * tick, so not by its colour alone.
  *
  * - `link`: each option is a page (`href`), the one drawn marked by `aria-current`: the short filters of a
- *   list, one tap and no form. On a phone the chips stay on one line that scrolls sideways.
+ *   list, one tap and no form. On a phone the chips stay on one line that scrolls sideways; with `wrap` they
+ *   take a second line instead, where each of them has to be in sight (docs/slices/P1-21.md).
  * - `radio` and `checkbox`: a fieldset of real inputs named `name`, posted as any other field; a form's
  *   chips wrap, since an answer out of sight is not chosen.
+ *
+ * With `steady` a chip is as wide chosen as not: the room of the tick is shared by both sides of the word while it
+ * is not drawn, so that no other chip moves when the choice does.
  *
  * Every option is readable without the style sheet, and nothing here needs a script.
  */
@@ -20,6 +24,8 @@ export interface ChipOption {
   href?: string | undefined;
   icon?: IconName | undefined;
   checked?: boolean | undefined;
+  /** The language of the label, when it is not the page's: the name of a language in itself. */
+  lang?: string | undefined;
 }
 
 interface Props {
@@ -39,6 +45,10 @@ interface Props {
   invalid?: boolean | undefined;
   /** The id of the form the inputs post with, when they stand outside it. */
   form?: string | undefined;
+  /** Links take a second line on a phone instead of one line that scrolls sideways. */
+  wrap?: boolean | undefined;
+  /** A chip keeps its width when it is chosen. */
+  steady?: boolean | undefined;
 }
 
 const {
@@ -51,11 +61,16 @@ const {
   describedby,
   invalid = false,
   form,
+  wrap = false,
+  steady = false,
 } = Astro.props;
 ---
 
 {type === 'link' ? (
-  <nav class="mp-chips mp-chips--link" aria-label={legend}>
+  <nav
+    class:list={['mp-chips', !wrap && 'mp-chips--link', steady && 'mp-chips--steady']}
+    aria-label={legend}
+  >
     <ul>
       {options.map((option) => (
         <li>
@@ -69,14 +84,14 @@ const {
             ) : (
               option.icon !== undefined && <Icon name={option.icon} size={16} />
             )}
-            <span>{option.label}</span>
+            <span lang={option.lang}>{option.label}</span>
           </a>
         </li>
       ))}
     </ul>
   </nav>
 ) : (
-  <fieldset class="mp-chips" aria-describedby={describedby}>
+  <fieldset class:list={['mp-chips', steady && 'mp-chips--steady']} aria-describedby={describedby}>
     <legend class:list={['mp-chips-legend', legendHidden && 'mp-chips-legend--hidden']}>
       {legend}
     </legend>
@@ -100,7 +115,7 @@ const {
               <Icon name={option.icon} size={16} />
             </span>
           )}
-          <span>{option.label}</span>
+          <span lang={option.lang}>{option.label}</span>
         </label>
       ))}
     </div>
@@ -201,6 +216,18 @@ const {
     border-color: var(--ink);
     background: var(--ink);
     color: var(--ground);
+  }
+
+  /* The tick is 1 rem and the gap before the word 0.25 rem: both paddings of the chosen chip and that room are as
+     wide as the two paddings of any other. */
+  .mp-chips--steady .mp-chip {
+    gap: 0.25rem;
+    padding-inline: 1.25rem;
+  }
+
+  .mp-chips--steady .mp-chip[aria-current],
+  .mp-chips--steady .mp-chip:has(input:checked) {
+    padding-inline: 0.5rem 0.75rem;
   }
 
   .mp-chip:has(input[aria-invalid='true']):not(:has(input:checked)) {

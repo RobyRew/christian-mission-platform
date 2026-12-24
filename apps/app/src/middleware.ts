@@ -15,9 +15,12 @@ import { requestId } from '@platform/core/http/request-id';
 import { IDENTITY_PATHS } from '@platform/core/identity';
 import { createLogger } from '@platform/core/log';
 import { loadActor } from '@platform/db/actor';
+import { isLocale, LANGUAGE_PARAMETER } from '@platform/i18n';
+import type { APIContext } from 'astro';
 import { defineMiddleware, sequence } from 'astro:middleware';
 import type pg from 'pg';
 
+import { savedLocale } from './applicant.ts';
 import { withSessionFactor } from './components/portal/load.ts';
 import { appPool, failureFields } from './database.ts';
 import { eventActivation } from './activation.ts';
@@ -268,6 +271,25 @@ async function roleWaits(
   }
 }
 
+/**
+ * Leaves the language the person saved in `locals.savedLocale`, for a page of the panel and for the page of a
+ * refusal, when the address names none. A person who cannot be read leaves none: the page is then drawn in the
+ * browser's language, and the guard's decision stays as it was.
+ */
+async function keepLocale(
+  context: Pick<APIContext, 'locals' | 'url'>,
+  person: () => Promise<string | undefined>,
+): Promise<void> {
+  if (isLocale(context.url.searchParams.get(LANGUAGE_PARAMETER))) return;
+  try {
+    const id = await person();
+    const saved = id === undefined ? undefined : await savedLocale(servicesOf().pool, id);
+    if (saved !== undefined) context.locals.savedLocale = saved;
+  } catch (failure) {
+    log.error('saved language not read', failureFields(failure));
+  }
+}
+
 const guarded = defineMiddleware(async (context, next) => {
   const settings = settingsOf();
   context.locals.settings = settings;
@@ -313,11 +335,16 @@ const guarded = defineMiddleware(async (context, next) => {
       actor: undefined,
       decision: undefined,
     };
+    if (session !== undefined) {
+      await keepLocale(context, () => loaders.person(session.sub));
+    }
     // With the query of the address asked for, whose `?lang=` the page is drawn in.
     return next(`${REFUSED_PATH}${context.url.search}`);
   }
   if (!outcome.pass) return refusal(outcome);
   context.locals.access = outcome.access;
+  const { actor } = outcome.access;
+  if (actor !== undefined) await keepLocale(context, () => Promise.resolve(actor.person));
 
   // `/` is answered here, once its guard passed, and not by a page (decision 22, 02 §3).
   if (pattern === '/') return toPublicSite(settings.webOrigin);

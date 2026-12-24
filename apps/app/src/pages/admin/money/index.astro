@@ -3,7 +3,8 @@
  * Budget against spending of a season (docs/slices/P3-01.md; FIN-01, FIN-02, the slice's choice 8), behind
  * `money.view` in any place: the database gives the rows of the seasons and teams the reader reaches. The
  * address chooses the season (`?season=`, else the featured one). First how much of the budget is spent, as one
- * bar whose lighter part still waits; then what waits, each row naming who it waits for and leading to it; then
+ * bar whose lighter part is not decided yet, what waits for a reviewer and what waits for an answer counted apart
+ * under it; then what waits, each row naming who it waits for and leading to it; then
  * the budget, its allocations and the advances; then a bar for each team and the season's pot against its
  * allocation, which leads to its expenses. The table of the same figures is folded under them. Each expense is
  * counted at its amount in the base currency (docs/slices/P3-03.md); the amounts in their own currencies are in
@@ -26,6 +27,7 @@ import Badge from '../../../components/panel/Badge.astro';
 import Card from '../../../components/panel/Card.astro';
 import Cell from '../../../components/panel/Cell.astro';
 import Empty from '../../../components/panel/Empty.astro';
+import Help from '../../../components/panel/Help.astro';
 import List from '../../../components/panel/List.astro';
 import ListRow from '../../../components/panel/ListRow.astro';
 import Row from '../../../components/panel/Row.astro';
@@ -45,7 +47,7 @@ import {
 } from '../../../components/finance/paths.ts';
 import { countIn, seasonSpending } from '../../../components/finance/overview.ts';
 import { RATES_PATH } from '../../../components/finance/rates/paths.ts';
-import { factsText, moneyText, moniesText } from '../../../components/finance/words.ts';
+import { factsText, moneyText, moniesText, stateText } from '../../../components/finance/words.ts';
 import { failure } from '../../../components/staff/refusal.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import Panel from '../../../layouts/Panel.astro';
@@ -100,10 +102,12 @@ const summed = (of: (figures: Figures) => readonly Money[]): Money[] => {
   }
   return sums.sort((one, other) => one.currency.localeCompare(other.currency));
 };
-const WAITING = ['submitted', 'queried'] as const;
 const advanced = summed((each) => each.advances);
 const accepted = summed((each) => spentInBase(each, ['accepted']));
-const waiting = summed((each) => spentInBase(each, WAITING));
+const submitted = summed((each) => spentInBase(each, ['submitted']));
+const queried = summed((each) => spentInBase(each, ['queried']));
+/** Whether the season has a question open: without one no figure is given to it. */
+const asks = countIn(allFigures, 'queried') > 0;
 const flagged = allFigures.reduce((sum, each) => sum + each.flagged, 0);
 const unrated = allFigures.reduce((sum, each) => sum + unratedOf(each), 0);
 /** The amounts in their own currencies, when they are not all in the base currency. */
@@ -113,7 +117,9 @@ const ownCurrencies = (monies: readonly Money[]): string | undefined =>
 const inBudget = (amountMinor: number): string =>
   currency === null ? '—' : moneyText(locale, { amountMinor, currency });
 const spending = currency === null ? undefined : seasonSpending(allFigures, currency);
-const spent = spending === undefined ? 0 : spending.acceptedMinor + spending.waitingMinor;
+/** What is not decided yet, to review or with a question: the lighter part of the bar. */
+const undecided = spending === undefined ? 0 : spending.submittedMinor + spending.queriedMinor;
+const spent = (spending?.acceptedMinor ?? 0) + undecided;
 const remaining = budget === null ? 0 : budget.totalMinor - spent;
 
 const expensesOf = (filter: Record<string, string>): string =>
@@ -188,7 +194,7 @@ const teamText = (figures: Figures): string => {
           </Action>
         </div>
         {budget !== null && spending !== undefined && (
-          <Bar spent={spent} waiting={spending.waitingMinor} total={budget.totalMinor} />
+          <Bar spent={spent} waiting={undecided} total={budget.totalMinor} />
         )}
         <dl class="fi-spent-parts">
           <div class="fi-spent-part">
@@ -196,12 +202,21 @@ const teamText = (figures: Figures): string => {
             <dd>{moniesText(locale, accepted)}</dd>
           </div>
           <div class="fi-spent-part fi-spent-part--waiting">
-            <dt>{t('finance.stat.waiting')}</dt>
-            <dd>{moniesText(locale, waiting)}</dd>
+            <dt>{stateText(t, 'submitted')}</dt>
+            <dd>{moniesText(locale, submitted)}</dd>
           </div>
+          {asks && (
+            <div class="fi-spent-part fi-spent-part--waiting">
+              <dt>{stateText(t, 'queried')}</dt>
+              <dd>{moniesText(locale, queried)}</dd>
+            </div>
+          )}
           {budget !== null && (
-            <div>
-              <dt>{t('finance.col.leftCounted')}</dt>
+            <div class="pk-helped">
+              <dt class="fi-spent-help">
+                {t('finance.col.left')}
+                <Help about={t('finance.col.left')} />
+              </dt>
               <dd>
                 {remaining < 0 ? (
                   <Badge tone="warn">{t('finance.overBy', { amount: inBudget(-remaining) })}</Badge>
@@ -209,6 +224,7 @@ const teamText = (figures: Figures): string => {
                   inBudget(remaining)
                 )}
               </dd>
+              <dd class="pk-help-text">{t('finance.col.leftHint')}</dd>
             </div>
           )}
         </dl>
@@ -331,8 +347,9 @@ const teamText = (figures: Figures): string => {
             { label: t('finance.col.allocation'), numeric: true },
             { label: t('finance.col.advances'), numeric: true },
             { label: t('finance.col.accepted'), numeric: true },
-            { label: t('finance.col.waiting'), numeric: true },
-            { label: t('finance.col.leftCounted'), numeric: true },
+            { label: stateText(t, 'submitted'), numeric: true },
+            ...(asks ? [{ label: stateText(t, 'queried'), numeric: true }] : []),
+            { label: t('finance.col.left'), numeric: true },
           ]}
         >
           {rows.map((row) => {
@@ -366,13 +383,21 @@ const teamText = (figures: Figures): string => {
                     <span class="fi-sub">{ownCurrencies(spentBy(row.figures, ['accepted']))}</span>
                   )}
                 </Cell>
-                <Cell label={t('finance.col.waiting')} numeric>
-                  {moniesText(locale, spentInBase(row.figures, WAITING))}
-                  {ownCurrencies(spentBy(row.figures, WAITING)) !== undefined && (
-                    <span class="fi-sub">{ownCurrencies(spentBy(row.figures, WAITING))}</span>
+                <Cell label={stateText(t, 'submitted')} numeric>
+                  {moniesText(locale, spentInBase(row.figures, ['submitted']))}
+                  {ownCurrencies(spentBy(row.figures, ['submitted'])) !== undefined && (
+                    <span class="fi-sub">{ownCurrencies(spentBy(row.figures, ['submitted']))}</span>
                   )}
                 </Cell>
-                <Cell label={t('finance.col.leftCounted')} numeric>
+                {asks && (
+                  <Cell label={stateText(t, 'queried')} numeric>
+                    {moniesText(locale, spentInBase(row.figures, ['queried']))}
+                    {ownCurrencies(spentBy(row.figures, ['queried'])) !== undefined && (
+                      <span class="fi-sub">{ownCurrencies(spentBy(row.figures, ['queried']))}</span>
+                    )}
+                  </Cell>
+                )}
+                <Cell label={t('finance.col.left')} numeric>
                   {left === null || currency === null ? (
                     '—'
                   ) : left < 0 ? (

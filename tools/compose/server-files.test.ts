@@ -97,6 +97,40 @@ describe('the settings the code reads', () => {
   });
 });
 
+describe('the two stores of files', () => {
+  const PRIVATE = '/var/lib/platform/files/private';
+  const PUBLIC = '/var/lib/platform/files/public';
+
+  /** The mounts of a service as the file writes them, and the fixed values it is given. */
+  function storesOf(service: string): { mounts: string[]; settings: string[] } {
+    const [, block = ''] =
+      new RegExp(`^  ${service}:\\n((?:(?: {4}.*)?\\n)*)`, 'm').exec(compose) ?? [];
+    return {
+      mounts: [...block.matchAll(/^ {6}- (files-(?:private|public):\S+)$/gm)].map(
+        (match) => match[1] ?? '',
+      ),
+      settings: [...block.matchAll(/^ {6}(FILES_[A-Z]+_DIR: \S+)$/gm)].map(
+        (match) => match[1] ?? '',
+      ),
+    };
+  }
+
+  // docs/slices/P1-21.md, "The worker's store": it draws the pictures people share into the public one.
+  test('the worker has both to write in, with their directories', () => {
+    expect(storesOf('worker')).toEqual({
+      mounts: [`files-private:${PRIVATE}`, `files-public:${PUBLIC}`],
+      settings: [`FILES_PRIVATE_DIR: ${PRIVATE}`, `FILES_PUBLIC_DIR: ${PUBLIC}`],
+    });
+  });
+
+  test('web has the public one alone, to read', () => {
+    expect(storesOf('web')).toEqual({
+      mounts: [`files-public:${PUBLIC}:ro`],
+      settings: [`FILES_PUBLIC_DIR: ${PUBLIC}`],
+    });
+  });
+});
+
 describe('what a deployment is told', () => {
   test('every variable of the example has its place in docs/deployment.md, and is read by the file', () => {
     const names = [...example.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map((match) => match[1] ?? '');

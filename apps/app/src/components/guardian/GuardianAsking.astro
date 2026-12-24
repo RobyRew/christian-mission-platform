@@ -1,0 +1,56 @@
+---
+/**
+ * The question before a refusal is written (docs/slices/P1-12.md, decision 22): what it means for the young
+ * person and what is recorded, and two ways on. A refusal uses the link up, so one press under "Give consent" was
+ * enough to need a new email. Nothing is written when this is drawn: "Decline" posts again with the field that
+ * says it was asked, and "Go back" draws the form with the answers this page carries.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+import { BACK, CONFIRMED_FIELD, GUARDIAN_FIELDS, type GuardianValues, NO, YES } from './handle.ts';
+
+interface Props {
+  locale: Locale;
+  givenName: string;
+  values: GuardianValues;
+}
+
+const { locale, givenName, values } = Astro.props;
+const t = translator(locale);
+/** A box that is not ticked posts nothing, and so does a choice nobody made. */
+const answered = GUARDIAN_FIELDS.flatMap((name) => {
+  const value = values[name];
+  const box = name === 'processing' || name === 'rules';
+  return value === undefined || (box && !value) ? [] : [{ name, value: value ? YES : NO }];
+});
+---
+
+<div class="one one-status">
+  <form method="post" class="one-card one-asking">
+    <header class="one-title">
+      <h1 tabindex="-1" autofocus>
+        {t('guardian.declineTitle', { name: givenName })}
+      </h1>
+      <p>{t('guardian.declineText', { name: givenName })}</p>
+    </header>
+    <input type="hidden" name={CONFIRMED_FIELD} value={YES} />
+    {answered.map((answer) => (
+      <input type="hidden" name={answer.name} value={answer.value} />
+    ))}
+    <div class="one-ways">
+      <Button type="submit" variant="secondary" name="outcome" value="declined">
+        {t('guardian.decline')}
+      </Button>
+      <Button type="submit" variant="quiet" name="outcome" value={BACK}>
+        {t('guardian.back')}
+      </Button>
+    </div>
+  </form>
+</div>
+
+<style>
+  h1:focus {
+    outline: none;
+  }
+</style>

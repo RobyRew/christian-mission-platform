@@ -1,0 +1,49 @@
+---
+/**
+ * The panel of the Share popup alone, without a page around it (docs/slices/P1-21.md, "The popup"): what
+ * src/scripts/share-open.ts puts in the sheet of a page when its Share button is near.
+ *
+ * `in` is the language of the page that asks, for the words and the first choice; anything else is the visitor's own.
+ * It is not `lang`, which would set the visitor's language for a year. Without a featured season there is no popup:
+ * 404, and the button leads to `/share`. A reading that fails is a 503. It is no page for a search engine, and stands
+ * in no menu and not in the sitemap.
+ */
+import { LOCALES } from '@platform/i18n';
+import type { PublicSeason } from '@platform/season/public';
+
+import SharePanel from '../../components/SharePanel.astro';
+import { featuredFor } from '../../home.ts';
+import { picturesFor } from '../../pictures.ts';
+import { SeasonReadError } from '../../season.ts';
+import { languageOf, shareOf } from '../../share.ts';
+
+export const partial = true;
+export const prerender = false;
+
+const [asked, ...more] = Astro.url.searchParams.getAll('in');
+const locale = LOCALES.find((one) => one === asked && more.length === 0) ?? Astro.locals.locale;
+Astro.locals.locale = locale;
+
+/** The featured season, or the status of the answer without one. */
+async function featured(): Promise<PublicSeason | 404 | 503> {
+  try {
+    return (await featuredFor(Astro.locals)) ?? 404;
+  } catch (failure) {
+    if (failure instanceof SeasonReadError) return 503;
+    throw failure;
+  }
+}
+
+const season = await featured();
+if (typeof season === 'number') return new Response(null, { status: season });
+
+const { organisation, origin } = Astro.locals.settings;
+const share = shareOf(season, await picturesFor(Astro.locals), { organisation, origin });
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+---
+
+<SharePanel
+  at="popup"
+  share={share}
+  choice={{ format: 'link', style: null, language: languageOf(share.offer, locale) }}
+/>

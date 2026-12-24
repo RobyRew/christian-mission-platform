@@ -1,0 +1,53 @@
+---
+/**
+ * My trip (docs/slices/P1-22.md, sections 2 and 4), behind the session guard: it leads on to the person's season, the
+ * one they go to first (components/trip-steps/steps.ts, `tripOf`). A person without a season, such as someone of staff
+ * who goes nowhere this year, reads that there is none, with the way to the seasons and to the pages of today that
+ * stand under My trip. Read in the person's own context; a failure is logged by its name and code and answered 500.
+ */
+import { applicantRequest } from '../../applicant.ts';
+import { APPLY_PATH } from '../../components/application/paths.ts';
+import Action from '../../components/panel/Action.astro';
+import Empty from '../../components/panel/Empty.astro';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failure } from '../../components/staff/refusal.ts';
+import AlsoHere from '../../components/trip-steps/AlsoHere.astro';
+import { loadTripSeasons, type TripSeason } from '../../components/trip-steps/load.ts';
+import { tripOf } from '../../components/trip-steps/steps.ts';
+import Portal from '../../layouts/Portal.astro';
+import { tripPath } from '../../portal/nav.ts';
+
+export const prerender = false;
+
+const { person, locale, t } = await applicantRequest(Astro);
+
+let season: TripSeason | undefined;
+let failed = false;
+if (person !== undefined) {
+  try {
+    season = tripOf(await loadTripSeasons(Astro.locals.services().pool, person, new Date()));
+  } catch (error) {
+    failed = true;
+    Astro.response.status = failure(error, 'trip failed', {
+      requestId: Astro.locals.requestId,
+      page: 'portal.trip',
+    }).status;
+  }
+}
+if (season !== undefined) Astro.locals.seeOther = withQuery(tripPath(season.slug), Astro.url);
+---
+
+{season === undefined && (
+  <Portal title={t('portal.place.trip')} locale={locale}>
+    {failed ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <Empty title={t('applicationPage.own.empty')} icon="sun">
+        <Action kind="primary" href={withQuery(APPLY_PATH, Astro.url)}>
+          {t('applicationPage.own.apply')}
+        </Action>
+      </Empty>
+    )}
+    <AlsoHere locale={locale} />
+  </Portal>
+)}

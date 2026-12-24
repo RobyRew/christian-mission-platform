@@ -3,15 +3,22 @@
  * season's own row, which is the organisation's and no person's, so a reader needs no context.
  */
 import { SLUG, SLUG_MAX } from '@platform/season/input';
+import type { SeasonState } from '@platform/core/season/states';
 import type { Queryable } from '@platform/db/context';
+import type { Translated } from '@platform/forms/definition';
 
 /** A season as these pages show it. Days are `YYYY-MM-DD`, in the season's own zone. */
 export interface ApplySeason {
   id: string;
   slug: string;
   /** The name in each language it has; English is always there. */
-  name: Record<string, string>;
-  state: string;
+  name: Translated;
+  /**
+   * The town or region of the mission as visitors read it (docs/slices/P1-21.md); null when none was given.
+   * `SeasonCard.place` of the form is another thing: the venue of the training.
+   */
+  place: Translated | null;
+  state: SeasonState;
   timeZone: string;
   registrationOpensOn: string | null;
   registrationClosesOn: string | null;
@@ -23,7 +30,7 @@ export interface ApplySeason {
   accepts: boolean;
 }
 
-const COLUMNS = `s.id::text as id, s.slug, s.name, s.state, s.time_zone,
+const COLUMNS = `s.id::text as id, s.slug, s.name, s.place, s.state, s.time_zone,
   s.registration_opens_on::text as registration_opens_on,
   s.registration_closes_on::text as registration_closes_on, s.training_day::text as training_day,
   s.starts_on::text as starts_on, s.ends_on::text as ends_on, s.evaluation_day::text as evaluation_day,
@@ -32,8 +39,9 @@ const COLUMNS = `s.id::text as id, s.slug, s.name, s.state, s.time_zone,
 interface Row {
   id: string;
   slug: string;
-  name: Record<string, string>;
-  state: string;
+  name: Translated;
+  place: Translated | null;
+  state: SeasonState;
   time_zone: string;
   registration_opens_on: string | null;
   registration_closes_on: string | null;
@@ -49,6 +57,7 @@ function seasonOf(row: Row): ApplySeason {
     id: row.id,
     slug: row.slug,
     name: row.name,
+    place: row.place ?? null,
     state: row.state,
     timeZone: row.time_zone,
     registrationOpensOn: row.registration_opens_on,

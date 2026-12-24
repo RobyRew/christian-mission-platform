@@ -327,8 +327,7 @@ import App from '../layouts/App.astro';
 - **Its props.** `title` and `locale`; `handle`, on a page behind a session, names the signed-in account
   in the bar beside a sign-out form that posts to `/auth/sign-out` (the handle is shown, never trusted);
   `languages` (true unless given) offers the switch, links to the same page with `?lang=` of each language.
-  A page drawn in a language it does not take from the reader leaves it out: the guardian's page, drawn in
-  the language of the request.
+  A page whose language the reader cannot change leaves it out.
 - **The page the session writes itself.** The refusal of an account the deployment does not list is
   answered by the session's callback, not by a page of the framework: `frameDocument` of
   `src/layouts/frame.ts` writes the same elements with the same classes, without the language switch, and
@@ -1164,21 +1163,26 @@ Every request to `app` passes one guard, chosen by the route it reached ([slices
   `withRing` and `writeSealed`. A `GET` changes nothing, so a mail client that opens the link does not
   consent.
   - **What it shows.** The applicant's given name and the season's name, and four answers: processing
-    and rules, two boxes a consent needs, and photographs and chat, yes or no, drawn with no chosen. The
+    and rules, two boxes a consent needs, and photographs and chat, yes or no, neither chosen in advance.
+    Before them stand the days, the town, the training and the contribution of the season, read from what the
+    public site shows (`components/guardian/season.ts`), and the way to write to the team. The
     words of each answer are the message its text reference names (`consent.guardian_*.text`), and the
     button to give consent and the one to decline post to the page itself; the decline skips the browser's
-    check of the boxes (`formnovalidate`). A field at fault draws the form again with 422; an answer
-    recorded draws the thanks. The page is drawn in the language of the request, the one the applicant
-    chose for the guardian, and the four text references are taken in it, so that the stored language and
-    the stored words agree (ruling 19); it offers no language switch.
+    check of the boxes (`formnovalidate`) and is asked about on a page of its own before anything is written
+    (`GuardianAsking.astro`). A field at fault draws the form again with 422; an answer
+    recorded draws the thanks, with what was answered and what comes next. The page is drawn in the language of
+    the request, the one the applicant chose for the guardian, and the four text references are taken in it, so
+    that the stored language and the stored words agree (ruling 19). The language menu draws it in another, with
+    the words of the request's language under each consent, since those are the ones recorded.
   - **What it answers otherwise.** An unknown, expired, used or superseded token, and a malformed one, get
-    one and the same page, "This link can no longer be used", with 410, in the browser's language. Without
+    one and the same page, "This link can no longer be used", with 410, in the language chosen in the menu, else
+    the browser's; it says first that whoever has answered is done, since a button pressed twice ends there. Without
     the C3 keys, or when the database cannot be reached, the page answers 503 with a sentence
     (`guardian.unavailable.*`). Every answer carries `Cache-Control: no-store` and
     `X-Robots-Tag: noindex`; the page loads no script and nothing of another origin.
   - **Its log.** Each line names the route by its pattern (`/guardian/[token]`), the method, the request
-    id and the answer drawn (`form`, `given`, `declined`, `gone`, `fields`, `unreadable`, `limit`,
-    `unavailable`); a failure is logged by its name and code. No line, error or answer holds the token,
+    id and the page drawn (`form`, `thanks`, `gone`, `limit`, `unavailable`; the question before a decline is
+    `form`, and what was answered is not said); a failure is logged by its name and code. No line, error or answer holds the token,
     its hash, the guardian's details or answers, or the applicant's sealed answers.
   - **Its words** are the keys `guardian.*` of `packages/i18n/src/messages/*`. A link is made when an
     application is sent from `/apply/[season]`, or by the button that asks again; the tests of the page
@@ -1650,7 +1654,8 @@ characters. The hero's alternative text and its decorative box are one choice: t
 written is 422 with the fault `both` beside the box and the texts kept. The sentences of a state and the
 alternative text are one-line texts drawn in text areas; the page turns each line break into one space before
 it checks them, and refuses any other control character. Each view has one primary button (the season page's
-"Save season", the state page's step forward; archiving is secondary); the page draws its selects itself so
+"Save season", the state page's step forward once its date is near; archiving is secondary; an act that is asked
+about first has its one button in the question, docs/panel.md); the page draws its selects itself so
 that they keep the 44-point target in WebKit; the list of seasons becomes cards below 600 px; every page of
 the editor keeps one column width. The state page groups its readiness items by code, one heading each, and
 names a block by its heading and a resource by its title where the store gives one, by its key otherwise.

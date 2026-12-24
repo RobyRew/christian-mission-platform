@@ -522,6 +522,8 @@ describe('test 20: what web_ro may read', () => {
           'hero_alt',
           'headline',
           'sentence',
+          // docs/slices/P1-21.md, "The season's place".
+          'place',
         ].sort(),
       );
       expect(columns).not.toContain('auto_advance');

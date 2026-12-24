@@ -1,0 +1,54 @@
+---
+/**
+ * The networks a link goes to from a browser (docs/slices/P1-21.md, "The networks"): plain links, each with its sign
+ * and its name, to the address `networkAddress` writes. In the popup they stand in the row of the styles, on the page
+ * `/share` at its end; the script writes them again when the language changes, and leaves them out beside Share.
+ */
+import { translator } from '@platform/i18n';
+
+import type { ShareCard } from '../share.ts';
+import { type Network, networkAddress, NETWORKS } from '../share-networks.ts';
+import NetworkSign from './NetworkSign.astro';
+
+interface Props {
+  card: Pick<ShareCard, 'name' | 'address'>;
+  /** Not drawn yet, its room kept: the script decides when the popup opens. */
+  waiting: boolean;
+}
+
+const { card, waiting } = Astro.props;
+const t = translator(Astro.locals.locale);
+
+const NAMES: Readonly<Record<Network, string>> = {
+  whatsapp: 'WhatsApp',
+  telegram: 'Telegram',
+  x: 'X',
+  reddit: 'Reddit',
+  facebook: t('footer.facebook'),
+};
+---
+
+<nav
+  class="share-networks"
+  aria-label={t('share.networks')}
+  data-off={waiting ? '' : undefined}
+  data-share-networks
+>
+  <ul role="list">
+    {NETWORKS.map((network) => (
+      <li>
+        <a
+          href={networkAddress(network, card.name, card.address)}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-share-network={network}
+        >
+          <span class="sign">
+            <NetworkSign network={network} />
+          </span>
+          <span>{NAMES[network]}</span>
+        </a>
+      </li>
+    ))}
+  </ul>
+</nav>

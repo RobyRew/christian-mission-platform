@@ -4,20 +4,33 @@
  * `announcements.write` for the season the address names: a form that writes one (a title and a text in
  * English and, when given, Romanian and Spanish; a box, ticked, that also emails it to everyone in the
  * season), whose button is the screen's one primary; and the season's announcements, the newest first, each
- * with the way to remove it. Everyone in the season reads them on their dashboard. Each post goes through
+ * with the way to remove it. Everyone in the season reads them on their dashboard.
+ *
+ * Both reach people, so both are asked about first (docs/panel.md, "Asking before it is done"). Writing one: the
+ * post without `confirm` draws the question, which says how many the email goes to and what is not translated,
+ * `confirm=yes` does it, and `confirm=no` draws the form with everything typed. Removing one: the question
+ * unfolds on the announcement itself, so that opening it loses nothing typed above. Each post goes through
  * components/campaigns/actions.ts; after it the browser comes back with `?done=`, a refused one draws the page
  * again with what was typed. No script.
  */
 import { seasonText } from '@platform/apply/application';
 import { normalId } from '@platform/core/access/scopes';
 import { paragraphsOf } from '@platform/email/campaigns/texts';
+import { plural } from '@platform/i18n';
 
 import Action from '../../../../components/panel/Action.astro';
 import Badge from '../../../../components/panel/Badge.astro';
 import Card from '../../../../components/panel/Card.astro';
 import Empty from '../../../../components/panel/Empty.astro';
+import { answerOf, keptFields } from '../../../../components/panel/question.ts';
+import Question from '../../../../components/panel/Question.astro';
+import QuestionFold from '../../../../components/panel/QuestionFold.astro';
 import Section from '../../../../components/panel/Section.astro';
-import { performAnnouncementAction } from '../../../../components/campaigns/actions.ts';
+import {
+  type AnnouncementQuestion,
+  askAnnouncement,
+  performAnnouncementAction,
+} from '../../../../components/campaigns/actions.ts';
 import Lines from '../../../../components/campaigns/Lines.astro';
 import {
   type AnnouncementsPage,
@@ -30,7 +43,7 @@ import { postedValues, type Values } from '../../../../components/staff/form.ts'
 import Translated from '../../../../components/staff/Translated.astro';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import When from '../../../../components/staff/When.astro';
-import { textIn } from '../../../../components/staff/words.ts';
+import { languageLabel, textIn } from '../../../../components/staff/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
 import { templateSettings } from '../../../../mail.ts';
 import { listBack } from '../../../../components/form-builder/empty-back.ts';
@@ -52,21 +65,29 @@ const self = withQuery(announcementsPath(season), Astro.url);
 
 let refusal: Refusal | undefined;
 let posted: URLSearchParams | undefined;
+let question: AnnouncementQuestion | undefined;
 if (Astro.request.method === 'POST') {
   try {
     const form = await readForm(Astro.request);
     posted = form;
     const { pool } = Astro.locals.services();
     const { settings } = Astro.locals;
-    const result = await asStaff(pool, actor, 'announcements.write', (client) =>
-      performAnnouncementAction(client, {
-        season,
-        form,
-        href: new URL(PORTAL_HOME_PATH, settings.origin).href,
-        settings: templateSettings(settings),
-      }),
-    );
-    Astro.locals.seeOther = withQuery(result.path, Astro.url, { done: result.done });
+    const answer = answerOf(form);
+    if (answer === 'ask') {
+      question = await asStaff(pool, actor, 'announcements.write', (client) =>
+        askAnnouncement(client, { season, form }),
+      );
+    } else if (answer === 'yes') {
+      const result = await asStaff(pool, actor, 'announcements.write', (client) =>
+        performAnnouncementAction(client, {
+          season,
+          form,
+          href: new URL(PORTAL_HOME_PATH, settings.origin).href,
+          settings: templateSettings(settings),
+        }),
+      );
+      Astro.locals.seeOther = withQuery(result.path, Astro.url, { done: result.done });
+    }
   } catch (error) {
     refusal = refusalOf(error, where);
   }
@@ -89,8 +110,7 @@ else if (missing) Astro.response.status = 404;
 const name = page === undefined ? undefined : seasonText(page.season.name, locale);
 const archived = page?.season.state === 'archived';
 const written = posted?.get('action') === 'write' ? posted : undefined;
-/** English, which every announcement holds, and the languages beside it. */
-/** What a refused announcement held, by its fields' names. */
+/** What a refused announcement held, or one the question was left for, by its fields' names. */
 const writtenValues: Values = written === undefined ? {} : postedValues(written);
 const title =
   refusal?.kind === 'failed'
@@ -98,6 +118,23 @@ const title =
     : name === undefined
       ? t('season.refused.missing')
       : name;
+const numberText = (value: number): string => new Intl.NumberFormat(locale).format(value);
+/** What the question of an announcement says: who is told, who gets no email, what is not translated. */
+function askLines(asked: AnnouncementQuestion): string[] {
+  const languages = new Intl.ListFormat(locale, { type: 'conjunction' }).format(
+    asked.missing.map((each) => languageLabel(t, 'season', each)),
+  );
+  return [
+    t('announcement.ask.everyone', { season: name ?? '' }),
+    ...(asked.reach.email === 0
+      ? [t('panel.question.nobody')]
+      : asked.reach.unreachable === 0
+        ? []
+        : [t('panel.question.unreached', { who: numberText(asked.reach.unreachable) })]),
+    ...(asked.missing.length === 0 ? [] : [t('announcement.ask.missing', { languages })]),
+    ...(asked.reach.email === 0 ? [] : [t('panel.question.sent')]),
+  ];
+}
 ---
 
 {Astro.locals.seeOther === undefined && (
@@ -124,7 +161,36 @@ const title =
       <div class="se-page">
         <Lines url={Astro.url} locale={locale} refusal={refusal} />
 
-        {archived ? (
+        {question !== undefined ? (
+          <Question
+            title={t('announcement.ask.write', { title: textIn(question.title, locale) })}
+            lines={askLines(question)}
+            does={t('announcement.button.write')}
+            icon="send"
+            action={self}
+            fields={[
+              ...keptFields(posted ?? new URLSearchParams(), ['email', 'after']),
+              ['after', question.reach.after],
+            ]}
+            locale={locale}
+          >
+            {question.reach.email > 0 && (
+              <label class="cm-check">
+                <input
+                  type="checkbox"
+                  name="email"
+                  value="yes"
+                  checked={posted?.get('email') === 'yes'}
+                />
+                <span>
+                  {t(plural(locale, 'announcement.ask.email', question.reach.email), {
+                    count: numberText(question.reach.email),
+                  })}
+                </span>
+              </label>
+            )}
+          </Question>
+        ) : archived ? (
           <Empty title={t('announcement.page.archived')} icon="archive" />
         ) : (
           <Card title={t('announcement.page.write')} id="write">
@@ -207,18 +273,24 @@ const title =
                     ))}
                   </div>
                   {!archived && (
-                    <form method="post" action={self}>
-                      <input type="hidden" name="id" value={announcement.id} />
-                      <Action
-                        kind="quiet"
-                        name="action"
-                        value="remove"
-                        icon="trash"
-                        describedby={`announcement-${announcement.id}`}
-                      >
-                        {t('announcement.button.remove')}
-                      </Action>
-                    </form>
+                    <QuestionFold
+                      opens={t('announcement.button.remove')}
+                      id={`announcement-ask-${announcement.id}`}
+                      level={4}
+                      title={t('announcement.ask.remove', {
+                        title: textIn(announcement.title, locale),
+                      })}
+                      lines={[t('announcement.ask.removeText')]}
+                      does={t('announcement.button.remove')}
+                      kind="danger"
+                      icon="trash"
+                      action={self}
+                      fields={[
+                        ['action', 'remove'],
+                        ['id', announcement.id],
+                      ]}
+                      locale={locale}
+                    />
                   )}
                 </article>
               </Card>

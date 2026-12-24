@@ -35,7 +35,13 @@ Key columns and constraints only.
 - `region` — configurable list; `country_region` — ISO country → region.
 - `season_state_text` — season, public state, headline and sentence per language: the words the home page
   shows of a season in each state (docs/slices/P1-01.md, decision 11). The season also holds its start hour,
-  whether it advances by itself, a version every write raises, and its hero picture.
+  whether it advances by itself, a version every write raises, its hero picture, and its place as visitors read
+  it (a town or region per language, at most 60 characters; docs/slices/P1-21.md).
+- `season_photo` — season, picture, position 1 to 3: the photographs staff chose for the pictures people share, from
+  the season's hero and the published uploads of the gallery. `season_picture` — one row for each picture the
+  worker drew: season (none: the organisation's card), style, photograph, language, format, the name of its file,
+  the digest of what it was made from, when it was retired. Both C2. What may be used and what may be seen at a
+  moment is asked of the views `season_photo_usable` and `season_picture_public` *(docs/slices/P1-21.md)*.
 - `location` — catalogue; `team` — season × location, expected children, age groups (JSON), album link.
 - `team_member` — team, person, function (leader, assistant leader, teacher, helper, other). Unique (team,
   person).
@@ -173,7 +179,8 @@ service's own database.
   `mail-webhook`, `social-sync`, `media-processing` *(P-122)*, `mail-delivery` *(P-140)*, `contact-alert`
   (the alerts of contact messages to the staff they are addressed to; docs/slices/P1-14.md), `calendar-feed`
   (a person's calendar feed, read by its link's token; docs/slices/P2-07.md), `role-invitation` (an
-  invitation's page; docs/slices/P1-S5.md). The value is given only in a session of a role that runs that
+  invitation's page; docs/slices/P1-S5.md), `season-pictures` (the drawing of a season's pictures, by the worker
+  alone; docs/slices/P1-21.md). The value is given only in a session of a role that runs that
   context (`system_context_roles()`, 0075). There is no general
   bypass for application
   code.

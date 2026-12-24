@@ -1,0 +1,225 @@
+---
+/**
+ * The part "Pictures to share" of a season (docs/slices/P1-21.md, "The staff's part"): the photographs its pictures
+ * use, those that may be used, and what people can share now. Everything it draws comes as properties and its
+ * addresses from paths.ts, so it can stand on another page. No script.
+ *
+ * Closed, it is a row like the page's other parts, and a link that opens the page with the part open: the
+ * photographs are read then alone, since a read of them is recorded (load.ts).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { PHOTOS_MAX } from '@platform/season/pictures/formats';
+import { pictureAlt, type PictureSeason } from '@platform/season/pictures/words';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Fold from '../makers/Fold.astro';
+import Part from '../makers/Part.astro';
+import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
+import { withQuery } from '../staff/paths.ts';
+import { CANDIDATES_SHOWN, type SeasonPictures } from './load.ts';
+import {
+  OLDER_PARAMETER,
+  partPath,
+  photoPath,
+  pictureFilePath,
+  PICTURES_PART,
+  picturesPath,
+} from './paths.ts';
+import { altOf, outcomeOf, pictureName, picturesText, progressText } from './words.ts';
+
+import '../staff/editor.css';
+import './season-pictures.css';
+
+interface Props {
+  season: PictureSeason & { id: string; featured: boolean };
+  pictures: SeasonPictures;
+  locale: Locale;
+  /** The address of the page, whose language the links keep and whose `?done=` and `?error=` the part answers. */
+  url: URL;
+  /** `ORG_NAME` and the host of `WEB_ORIGIN`: words of the drawn pictures. */
+  organisation: string;
+  host: string;
+  /** The gallery's address, for someone who may open it. */
+  gallery?: string | undefined;
+}
+
+const { season, pictures, locale, url, organisation, host, gallery } = Astro.props;
+const { counts, open } = pictures;
+const t = translator(locale);
+const title = t('season.pictures.title');
+const value = picturesText(t, locale, season.featured, counts);
+const outcome = open === null ? undefined : outcomeOf(t, url, season.featured);
+const full = (open?.chosen.length ?? 0) >= PHOTOS_MAX;
+const post = withQuery(picturesPath(season.id), url);
+// Open for someone in the middle of choosing: after a photograph was added or refused, and on another page of them.
+const choosing =
+  url.searchParams.has(OLDER_PARAMETER) ||
+  url.searchParams.get('done') === 'pictures.add' ||
+  outcome?.refused === true;
+---
+
+{open === null ? (
+  <section id={PICTURES_PART} class="mk-part" aria-labelledby={`${PICTURES_PART}-title`}>
+    <a class="mk-part-head sp-row" href={partPath(season.id, url)}>
+      <span class="mk-part-text">
+        <h2 class="mk-part-title" id={`${PICTURES_PART}-title`}>
+          {title}
+        </h2>
+        <span class="mk-part-value">{value}</span>
+      </span>
+      <Icon name="chevronDown" size={18} class="mk-part-chevron" />
+    </a>
+  </section>
+) : (
+  <Part id={PICTURES_PART} title={title} value={value} open>
+    {outcome !== undefined && (
+      <div class:list={['sp-outcome', outcome.refused && 'sp-outcome--refused']} role="status">
+        {outcome.lines.map((line) => (
+          <p>{line}</p>
+        ))}
+      </div>
+    )}
+
+    <div class="sp-group">
+      <h3 id="pictures-chosen">{t('season.pictures.chosen')}</h3>
+      {open.chosen.length === 0 ? (
+        <p>{t('season.pictures.none')}</p>
+      ) : (
+        <>
+          <ul class="sp-photos" role="list" aria-labelledby="pictures-chosen">
+            {open.chosen.map((photo) => {
+              const alt = altOf(t, locale, photo.alt, photo.position);
+              return (
+                <li class="sp-photo">
+                  <img
+                    id={`photo-${photo.asset}`}
+                    src={withQuery(photoPath(season.id, photo.asset), url)}
+                    alt={alt.text}
+                    lang={alt.lang}
+                    loading="lazy"
+                  />
+                  {!photo.usable && <Badge tone="warn">{t('season.pictures.gone')}</Badge>}
+                  <form method="post" action={post} class="se-inline">
+                    <input type="hidden" name="action" value="remove" />
+                    <input type="hidden" name="asset" value={photo.asset} />
+                    <Action kind="quiet" icon="minusCircle" describedby={`photo-${photo.asset}`}>
+                      {t('season.pictures.remove')}
+                    </Action>
+                  </form>
+                </li>
+              );
+            })}
+          </ul>
+          <p class="se-hint">{t('season.pictures.sent')}</p>
+        </>
+      )}
+    </div>
+
+    {full ? (
+      <p>{t('season.pictures.full')}</p>
+    ) : (
+      <Fold id="pictures-choose" title={t('season.pictures.choose')} level={3} open={choosing}>
+        <div class="sp-group">
+          {open.candidates.length === 0 && open.skipped === 0 ? (
+            <>
+              <p>{t('season.pictures.candidatesNone')}</p>
+              {gallery !== undefined && (
+                <p>
+                  <a class="se-link" href={withQuery(gallery, url)}>
+                    {t('panel.page.gallery')}
+                  </a>
+                </p>
+              )}
+            </>
+          ) : open.candidates.length === 0 ? null : (
+            <>
+              <p>{t('season.pictures.consent')}</p>
+              <ul class="sp-photos" role="list" aria-label={t('season.pictures.candidates')}>
+                {open.candidates.map((photo) => {
+                  const alt = altOf(t, locale, photo.alt);
+                  return (
+                    <li class="sp-photo">
+                      <img
+                        id={`photo-${photo.asset}`}
+                        src={withQuery(photoPath(season.id, photo.asset), url)}
+                        alt={alt.text}
+                        lang={alt.lang}
+                        loading="lazy"
+                      />
+                      {photo.source === 'hero' && <Badge>{t('season.section.hero')}</Badge>}
+                      <form method="post" action={post} class="se-inline">
+                        <input type="hidden" name="action" value="add" />
+                        <input type="hidden" name="asset" value={photo.asset} />
+                        <Action describedby={`photo-${photo.asset}`}>
+                          {t('season.pictures.use')}
+                        </Action>
+                      </form>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+          {(open.skipped > 0 || open.older) && (
+            <div class="sp-pages">
+              {open.skipped > 0 && (
+                <a
+                  class="se-link"
+                  href={partPath(season.id, url, {
+                    [OLDER_PARAMETER]: String(open.skipped - CANDIDATES_SHOWN),
+                  })}
+                >
+                  {t('season.pictures.newer')}
+                </a>
+              )}
+              {open.older && (
+                <a
+                  class="se-link"
+                  href={partPath(season.id, url, {
+                    [OLDER_PARAMETER]: String(open.skipped + CANDIDATES_SHOWN),
+                  })}
+                >
+                  {t('season.pictures.older')}
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      </Fold>
+    )}
+
+    <div class="sp-group">
+      <h3 id="pictures-drawn">{t('season.pictures.drawn')}</h3>
+      {season.featured ? (
+        <>
+          <p>{progressText(t, counts)}</p>
+          {open.drawn.length > 0 && (
+            <ul class="sp-drawn" role="list" aria-labelledby="pictures-drawn">
+              {open.drawn.map((picture) => (
+                <li>
+                  <a href={pictureFilePath(season.id, picture.name)}>
+                    <img
+                      src={pictureFilePath(season.id, picture.name)}
+                      alt={`${pictureName(t, picture, counts.usable)}: ${pictureAlt(season, {
+                        format: picture.format,
+                        language: picture.language,
+                        organisation,
+                        host,
+                      })}`}
+                      width={picture.width}
+                      height={picture.height}
+                      loading="lazy"
+                    />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ) : (
+        <p>{t('season.pictures.waiting')}</p>
+      )}
+    </div>
+  </Part>
+)}

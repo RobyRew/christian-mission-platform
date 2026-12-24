@@ -4,10 +4,15 @@
  * a menu and its "Show" button. Each season is a link to the page drawn, the rest of its address kept but
  * what only held for the season left (`DROPPED`). With one season it is that season's name, no menu. The list
  * is a popover, which Escape and a tap outside close: no script.
+ *
+ * On a page of the panel it draws nothing when the frame says the same: the page shows the season of the frame, and
+ * offers no choice the frame does not (docs/slices/P1-22.md, section 2: the season is chosen once). It stands where
+ * a page offers more, every season together, or shows another season than the frame.
  */
 import { type Locale, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
+import { DROPPED, frameDrawn } from '../../panel/season.ts';
 import { textIn } from '../staff/words.ts';
 import { drawnLocale } from './locale.ts';
 
@@ -30,9 +35,6 @@ interface Props {
   /** The id of the list, for a page with two of them. */
   id?: string;
 }
-
-/** What an address says of a page of rows, of a row or of a post just made: none holds for another season. */
-const DROPPED = ['page', 'after', 'before', 'cursor', 'done', 'error', 'changed', 'team', 'edit'];
 
 const {
   seasons,
@@ -58,10 +60,14 @@ function addressOf(id: string): string {
 }
 
 const current = seasons.find((each) => each.id === chosen);
+const framed = frameDrawn(Astro.locals);
+const said =
+  framed?.season?.id === chosen &&
+  seasons.every((each) => framed.seasons.some((other) => other.id === each.id));
 const label = current === undefined ? t('panel.season.pick') : nameOf(current.name);
 ---
 
-{seasons.length <= 1 && current !== undefined ? (
+{said ? null : seasons.length <= 1 && current !== undefined ? (
   <p class="pk-pick pk-pick--one">
     <Icon name="calendar" size={18} />
     <span class="pn-hidden">{t('panel.season.pick')}: </span>

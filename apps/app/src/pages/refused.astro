@@ -12,7 +12,7 @@
  * provider that does not answer. Nothing of the address asked for is written on the page but in a
  * `returnTo`.
  */
-import { inLanguage, LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
+import { inLanguage, translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 
 import Message from '../components/application/Message.astro';
@@ -24,16 +24,13 @@ import {
 } from '../components/second-factor/words.ts';
 import { withQuery } from '../components/staff/paths.ts';
 import App from '../layouts/App.astro';
+import { staffLocale } from '../staff.ts';
 import '../styles/site.css';
 
 export const prerender = false;
 
 const refused = Astro.locals.refused ?? { status: 404, error: 'not-found' };
-const locale = resolveLocale({
-  parameter: Astro.url.searchParams.get('lang'),
-  cookie: Astro.cookies.get(LANGUAGE_COOKIE)?.value,
-  acceptLanguage: Astro.request.headers.get('accept-language'),
-});
+const locale = staffLocale(Astro);
 const t = translator(locale);
 const handle = Astro.locals.access?.session?.handle;
 Astro.response.status = refused.status;

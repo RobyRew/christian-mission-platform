@@ -3,13 +3,16 @@
  * by state and the contribution by region. Drawn from the season, never typed into a block (P-176). A fact
  * whose day is missing is left out, never shown as a dash or as "to be announced".
  */
-import { siteDateLocale } from '@platform/content/dates';
+import { daysText, dayText } from '@platform/content/dates';
 import { fallbackLang } from '@platform/content/values';
 import { seasonValues } from '@platform/core/season/variables';
 import { translate, type Locale, type MessageKey } from '@platform/i18n';
 import { factsOf, type PublicSeason } from '@platform/season/public';
 
 import type { HomeState } from './compose.ts';
+
+/** Written in `@platform/content/dates`, which the pictures of a season use too (docs/slices/P1-21.md). */
+export { dayRange } from '@platform/content/dates';
 
 export interface SeasonFact {
   key: 'when' | 'registration_opens' | 'apply_by' | 'contribution';
@@ -52,46 +55,6 @@ const LABELS: Record<SeasonFact['key'], MessageKey> = {
   contribution: 'home.facts.contribution',
 };
 
-/** The calendar day `YYYY-MM-DD` as its midnight in UTC, or null when it is not a day. */
-function dayOf(day: string | null): Date | null {
-  if (day === null) return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
-  if (match === null) return null;
-  const year = Number(match[1]);
-  const month = Number(match[2]) - 1;
-  const date = Number(match[3]);
-  // setUTCFullYear keeps a year below 100 as written, which Date.UTC would move into the 1900s.
-  const at = new Date(0);
-  at.setUTCFullYear(year, month, date);
-  if (at.getUTCFullYear() !== year || at.getUTCMonth() !== month || at.getUTCDate() !== date) {
-    return null;
-  }
-  return at;
-}
-
-/**
- * A calendar day is formatted in UTC from its UTC midnight, so no zone moves it to another day; in the
- * site's date locale, the day before the month in every language (`siteDateLocale`).
- */
-function dayFormat(locale: Locale): Intl.DateTimeFormat {
-  return new Intl.DateTimeFormat(siteDateLocale(locale), { dateStyle: 'long', timeZone: 'UTC' });
-}
-
-/**
- * The calendar days from `startsOn` to `endsOn` as one range in `locale` (`formatRange`, which leaves out
- * the month and the year the two days share). Throws a RangeError when either is not a day `YYYY-MM-DD`.
- */
-export function dayRange(startsOn: string, endsOn: string, locale: Locale): string {
-  const start = dayOf(startsOn);
-  const end = dayOf(endsOn);
-  if (start === null || end === null) {
-    throw new RangeError('A day range takes two calendar days as YYYY-MM-DD');
-  }
-  // The earlier day first, so a range written backwards still reads forwards.
-  const [first, last] = start.getTime() <= end.getTime() ? [start, end] : [end, start];
-  return dayFormat(locale).formatRange(first, last);
-}
-
 function fact(key: SeasonFact['key'], value: string, locale: Locale): SeasonFact {
   return { key, label: translate(locale, LABELS[key]), value };
 }
@@ -105,23 +68,17 @@ export function seasonFacts(season: PublicSeason, state: HomeState, locale: Loca
   if (!FACT_STATES.has(state)) return [];
   const facts: SeasonFact[] = [];
 
-  const start = dayOf(season.startsOn);
-  if (start !== null && season.startsOn !== null) {
-    const value =
-      dayOf(season.endsOn) === null || season.endsOn === null
-        ? dayFormat(locale).format(start)
-        : dayRange(season.startsOn, season.endsOn, locale);
-    facts.push(fact('when', value, locale));
-  }
+  const when = daysText(season.startsOn, season.endsOn, locale);
+  if (when !== null) facts.push(fact('when', when, locale));
 
-  const opens = dayOf(season.registrationOpensOn);
+  const opens = dayText(season.registrationOpensOn, locale);
   if (state === 'announced' && opens !== null) {
-    facts.push(fact('registration_opens', dayFormat(locale).format(opens), locale));
+    facts.push(fact('registration_opens', opens, locale));
   }
 
-  const closes = dayOf(season.registrationClosesOn);
+  const closes = dayText(season.registrationClosesOn, locale);
   if (state === 'registration_open' && closes !== null) {
-    facts.push(fact('apply_by', dayFormat(locale).format(closes), locale));
+    facts.push(fact('apply_by', closes, locale));
   }
 
   return facts;

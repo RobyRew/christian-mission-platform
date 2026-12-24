@@ -2,7 +2,9 @@
 // P4-02.7), drawn with the container API and a stand-in of its loader: the route's post (which makes the
 // export or closes the request) and the export's file ask a recent sign-in with a second factor. For a
 // session without one the page draws the way to the step-up, which comes back to the page, in place of the
-// download, the export's form and the close form; a session with one gets the buttons.
+// download, the export's form and the close form, once; a session with one gets the buttons. A request whose
+// work is not done has no button that closes it: the page says what is still to do (docs/slices/P1-22.md,
+// repair 5). The sentence of the request and its work stand before what the platform holds.
 //
 // Every name is invented.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
@@ -104,6 +106,7 @@ function pageOf(kind: RequestDetail['kind']): RequestPage {
             },
           ]
         : [],
+    work: null,
     mayErase: true,
   };
 }
@@ -162,6 +165,94 @@ describe('one request, for a session that signed in recently with a second facto
   });
 });
 
+describe('one request whose work is not done', () => {
+  for (const [work, kind, sentence] of [
+    ['copy', 'export', 'requests.work.copy'],
+    ['erase', 'erasure', 'requests.work.erase'],
+    ['erasing', 'erasure', 'requests.work.erasing'],
+  ] as const) {
+    test(`${work}: says what is still to do, and draws no button that closes it`, async () => {
+      vi.mocked(loadRequestPage).mockResolvedValue({ ...pageOf(kind), exports: [], work });
+      for (const session of [RECENT, STALE]) {
+        const drawn = await draw(session);
+        expect(drawn.status).toBe(200);
+        expect(drawn.body).toContain(t(sentence));
+        expect(drawn.body).not.toContain('name="action" value="close"');
+        expect(drawn.body).not.toContain(t('requests.close'));
+      }
+    });
+  }
+});
+
+describe('what the page of a request says', () => {
+  const ERASED = {
+    id: SUBJECT_ID,
+    name: 'Ilvana Trestovar',
+    account: false,
+    erasure: {
+      id: '5eed0207-0000-4000-8000-000000000004',
+      state: 'done',
+      decidedAt: '2026-12-02T10:00:00.000Z',
+      doneAt: '2026-12-02T10:01:00.000Z',
+    },
+  } as unknown as RequestPage['subject'];
+
+  test('starts with what was asked and what is to do, then the work, then what is held, closed', async () => {
+    vi.mocked(loadRequestPage).mockResolvedValue({
+      ...pageOf('export'),
+      exports: [],
+      work: 'copy',
+    });
+    const { body } = await draw(RECENT);
+    const at = [
+      `Asked on 1 December for a copy of their data. ${t('requests.work.copy')}`,
+      'id="request-export"',
+      'id="request-holdings"',
+    ].map((part) => body.indexOf(part));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual(at.toSorted((one, other) => one - other));
+    // The words of the portal are the person's own.
+    expect(body).not.toContain(t('portal.data.kind.export'));
+    expect(body).toMatch(/<details class="pp-fold"[^>]*aria-labelledby="request-holdings"/);
+    expect(body).not.toMatch(/<details[^>]*\sopen/);
+  });
+
+  test('of a person erased since is that the data is erased, with no copy to make and the way to close it', async () => {
+    vi.mocked(loadRequestPage).mockResolvedValue({
+      ...pageOf('export'),
+      exports: [],
+      subject: ERASED,
+    });
+    const { body } = await draw(RECENT);
+    expect(body).toContain(t('requests.ready.erasure'));
+    expect(body).not.toContain(t('requests.ready.export'));
+    expect(body).not.toContain('name="action" value="export"');
+    expect(body).toContain('name="action" value="close"');
+    expect((await draw(STALE)).body).toContain(t('lifecycle.request.stepUp'));
+  });
+
+  test('of one closed is who closed it, with nothing left to press', async () => {
+    const closed = pageOf('erasure');
+    vi.mocked(loadRequestPage).mockResolvedValue({
+      ...closed,
+      request: {
+        ...closed.request,
+        state: 'withdrawn',
+        closedAt: '2026-12-03T10:00:00.000Z',
+        closedByName: 'Ilvana Trestovar',
+      },
+    });
+    for (const session of [RECENT, STALE]) {
+      const { body } = await draw(session);
+      expect(body).toContain('Withdrawn on 3 December 2026.');
+      expect(postsOf(body)).toEqual([]);
+      expect(addressesOf(body)).not.toContain(STEP_UP);
+      expect(body).not.toContain(t('lifecycle.erase.open'));
+      expect(body).not.toContain(t('lifecycle.erase.notYours'));
+    }
+  });
+});
+
 describe('one request, for a session whose sign-in is not recent', () => {
   for (const [name, session] of [
     ['a step-up older than the recent window', STALE],
@@ -175,7 +266,7 @@ describe('one request, for a session whose sign-in is not recent', () => {
       expect(drawn.body).not.toContain('name="action"');
       expect(addressesOf(drawn.body)).not.toContain(EXPORT_PATH);
       expect(addressesOf(drawn.body)).toContain(STEP_UP);
-      expect(drawn.body).toContain(t('lifecycle.request.stepUp'));
+      expect(drawn.body.split(t('lifecycle.request.stepUp'))).toHaveLength(2);
       expect(drawn.body).toContain(t('roles.stepUp.link'));
     });
   }

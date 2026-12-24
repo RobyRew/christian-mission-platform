@@ -1,6 +1,9 @@
 // What the pages a leader opens in the village read before they draw: the travel form's fields as its chips and
 // its box post them, the rows of the calendar, the line after a task was moved, the search of the resources.
 // Names, places and addresses are invented.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, test } from 'vitest';
 
 import type { OwnEvent } from '@platform/season/events/portal';
@@ -82,6 +85,20 @@ describe('the travel form as it is posted', () => {
     expect(savedValues({ ...travel, arrivalPlace: null, departurePlace: null })['samePlace']).toBe(
       '',
     );
+  });
+
+  test('the field of an hour takes the width its browser draws it in, and no width by hand', () => {
+    // A system whose short hour has seconds draws "17:00:00" for a value of "17:00", 8.2rem wide with the padding.
+    const css = readFileSync(
+      fileURLToPath(new URL('../src/components/trip/trip.css', import.meta.url)),
+      'utf8',
+    );
+    const rule = (selector: string): string =>
+      css.split(`\n${selector} {`)[1]?.split('}')[0]?.trim() ?? '';
+    expect(rule('.tr-input--time')).toMatch(/^flex: none;/);
+    expect(rule('.tr-input--time input')).toMatch(/^width: auto;/);
+    const least = /min-width: ([\d.]+)rem/.exec(rule('.tr-input--time input'))?.[1];
+    expect(Number(least)).toBeGreaterThanOrEqual(8.2);
   });
 });
 

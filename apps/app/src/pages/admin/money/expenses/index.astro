@@ -3,7 +3,8 @@
  * The expenses of a season (docs/slices/P3-01.md; FIN-05, FIN-09), behind `money.view` in any place: the
  * database gives the rows of the seasons and teams the reader reaches. The address chooses the season and
  * narrows the list by team (or the season's pot) and state, and by the rest behind "More filters", which stands
- * open while one of them is set; one line totals what the list keeps, accepted, waiting and draft. Each row leads to its expense. For whoever enters expenses, the page's
+ * open while one of them is set; one line totals what the list keeps: accepted, and to review, with a question and
+ * draft apart, each when a row is in it. Each row leads to its expense. For whoever enters expenses, the page's
  * action leads to a new one. The reading is recorded. Each amount is also shown in one currency
  * (docs/slices/P3-03.md, FIN-08): the base currency at the rate stored with it, or the currency `?in=` asks,
  * at the rates of each expense's day or of the day `?at=` asks; nothing stored changes. Read only. No script.
@@ -120,10 +121,14 @@ const categoryOf = (id: string): string => {
   const found = page?.categories.find((each) => each.id === id);
   return found === undefined ? '—' : categoryName(found, locale);
 };
-/** The sum of the rows of `states` in the currency shown; those without a rate are left out. */
-const shownSum = (states: readonly string[]): number =>
+/** The sums over the list, one for each state: the accepted, and of the others those that a row is in. */
+const sums = (['accepted', 'submitted', 'queried', 'draft'] as const).filter(
+  (state) => state === 'accepted' || (page?.rows ?? []).some((row) => row.state === state),
+);
+/** The sum of the rows in `state` in the currency shown; those without a rate are left out. */
+const shownSum = (state: (typeof sums)[number]): number =>
   (page?.rows ?? [])
-    .filter((row) => states.includes(row.state))
+    .filter((row) => row.state === state)
     .reduce((sum, row) => sum + (shown?.byExpense.get(row.id)?.shown?.money?.amountMinor ?? 0), 0);
 const unrated = (page?.rows ?? []).filter(
   (row) =>
@@ -274,16 +279,12 @@ const unrated = (page?.rows ?? []).filter(
 
       {shown !== undefined && (
         <p class="fi-total">
-          {[
-            ['finance.stat.accepted', ['accepted']] as const,
-            ['finance.stat.waiting', ['submitted', 'queried']] as const,
-            ['finance.state.draft', ['draft']] as const,
-          ].map(([key, states]) => (
+          {sums.map((state) => (
             <span>
-              {t(key)}{' '}
+              {state === 'accepted' ? t('finance.stat.accepted') : stateText(t, state)}{' '}
               <strong>
                 {moneyText(locale, {
-                  amountMinor: shownSum(states),
+                  amountMinor: shownSum(state),
                   currency: shown?.currency ?? BASE_CURRENCY,
                 })}
               </strong>
@@ -313,7 +314,7 @@ const unrated = (page?.rows ?? []).filter(
         <Table
           caption={t('panel.page.expenses')}
           captionHidden
-          class="fi-ledger"
+          class="fi-ledger fi-rows"
           columns={[
             { label: t('finance.col.expense') },
             { label: t('finance.col.team') },
@@ -341,20 +342,21 @@ const unrated = (page?.rows ?? []).filter(
                   {teamName(row.team)}
                   <span class="fi-sub fi-wide">{personText(t, page.names, row.author)}</span>
                 </Cell>
-                <Cell label={t('finance.col.category')} phone="sub">
-                  {row.current.merchant === null ? (
-                    <>
-                      <span class="fi-wide">{categoryOf(row.current.category)}</span>
-                      <span class="fi-phone">{dayShort(locale, row.current.spentOn)}</span>
-                    </>
-                  ) : (
-                    <>
-                      {categoryOf(row.current.category)}
-                      <span class="fi-phone">{`\u00a0· ${dayShort(locale, row.current.spentOn)}`}</span>
-                    </>
-                  )}
+                <Cell
+                  label={t('finance.col.category')}
+                  phone={row.current.merchant === null ? 'hide' : 'sub'}
+                >
+                  {categoryOf(row.current.category)}
                 </Cell>
-                <Cell label={t('finance.col.state')} phone="sub">
+                {/* A phone's own cell: a wide screen has the day under the name. */}
+                <Cell
+                  label={t('finance.field.spentOn')}
+                  phone="sub"
+                  class={row.current.merchant === null ? 'fi-phone' : 'fi-phone fi-end'}
+                >
+                  {dayShort(locale, row.current.spentOn)}
+                </Cell>
+                <Cell label={t('finance.col.state')} phone="sub" class="fi-end fi-end--first">
                   <Badge tone={stateTone(row.state)}>{stateText(t, row.state)}</Badge>
                   {isFlagged(row) && <Badge tone="warn">{t('finance.document.none')}</Badge>}
                 </Cell>

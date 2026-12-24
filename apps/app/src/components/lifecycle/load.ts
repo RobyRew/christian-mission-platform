@@ -5,6 +5,8 @@
  * exports in their own context. The rules are packages/db/src/lifecycle; this module joins them to what a
  * page draws.
  */
+import type { RequestWork } from '@platform/apply/portal/errors';
+import { requestWork } from '@platform/apply/portal/requests';
 import type { Actor } from '@platform/core/access/authorize';
 import { ORGANISATION } from '@platform/core/access/scopes';
 import { type ErasureRow, listErasures } from '@platform/db/lifecycle/erasure';
@@ -45,6 +47,8 @@ export interface RequestPage {
   subject: Subject | undefined;
   holdings: HoldingSum[];
   exports: ExportRow[];
+  /** What is still to do before the request can be marked done; null when nothing is. */
+  work: RequestWork | null;
   /** Whether the reader may open the erasure (`seasons.delete_data` for the organisation). */
   mayErase: boolean;
 }
@@ -58,13 +62,16 @@ export async function loadRequestPage(
     const request = await readRequest(client, { id });
     const own = request.person === actor.person;
     const mayErase = mayUse(actor, 'seasons.delete_data', ORGANISATION);
-    if (own) return { request, own, subject: undefined, holdings: [], exports: [], mayErase };
+    if (own) {
+      return { request, own, subject: undefined, holdings: [], exports: [], work: null, mayErase };
+    }
     const subject = await readSubject(client, actor.person, { person: request.person });
     const holdings = groupHoldings(await readHoldings(client, request.person));
     const exports = (await listExports(client, request.person)).filter(
       (each) => each.request === request.id,
     );
-    return { request, own, subject, holdings, exports, mayErase };
+    const work = await requestWork(client, request.id);
+    return { request, own, subject, holdings, exports, work, mayErase };
   });
 }
 

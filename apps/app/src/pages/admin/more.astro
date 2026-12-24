@@ -1,81 +1,12 @@
 ---
 /**
- * "More" (docs/slices/P1-18.md, decision 9), the last tab of a phone: the whole manifest of the panel as
- * inset grouped lists, as the settings of a phone are, each group with the pages the person sees by their
- * names alone; then the account: the handle, the account's page, the language control and the sign-out. On a
- * wide screen it is the last item of the side bar, which leaves some pages to it (`aside`). Opened by anyone who holds a staff role (guard `staff`). No script.
+ * The old address of "More", the list of every page of the panel (docs/slices/P1-22.md, section 4). Every page is
+ * reached from one of the seven places now, so it leads on to Today, for whoever may open the panel.
  */
-import { IDENTITY_PATHS } from '@platform/core/identity';
-import Icon from '@robyrew/ui/components/Icon.astro';
-
-import LanguageMenu from '../../components/LanguageMenu.astro';
-import List from '../../components/panel/List.astro';
-import ListRow from '../../components/panel/ListRow.astro';
 import { withQuery } from '../../components/staff/paths.ts';
-import { frameOf } from '../../layouts/frame.ts';
-import Panel from '../../layouts/Panel.astro';
-import { directory, placeOf } from '../../panel/nav.ts';
-import { staffRequest } from '../../staff.ts';
+import { PANEL_HOME } from '../../panel/nav.ts';
 
 export const prerender = false;
 
-const { session, actor, locale, t } = staffRequest(Astro);
-const groups = directory({
-  actor,
-  place: placeOf(Astro.routePattern, Astro.url.pathname, Astro.params),
-  t,
-  url: Astro.url,
-});
-const { settings } = Astro.locals;
-const languages = frameOf({
-  locale,
-  webOrigin: settings.webOrigin,
-  organisation: settings.organisation,
-  url: Astro.url,
-}).languages;
+Astro.locals.seeOther = withQuery(PANEL_HOME, Astro.url);
 ---
-
-<Panel title={t('panel.page.more')} locale={locale}>
-  {groups.map((group) => (
-    <List label={group.label} id={`more-${group.group}`} level={2}>
-      {group.items.map((item) => (
-        <ListRow label={item.label} href={item.href} icon={item.icon} />
-      ))}
-    </List>
-  ))}
-  <div class="pk-list-group">
-    <h2 class="pk-list-label" id="more-account">
-      {t('panel.more.account')}
-    </h2>
-    <ul class="pk-list" aria-labelledby="more-account">
-      <ListRow
-        label={t('panel.more.signedIn', { handle: session.handle })}
-        href={withQuery('/account', Astro.url)}
-        icon="userCircle"
-        description={t('account.title')}
-      />
-      <ListRow
-        label={t('settings.notifications.link')}
-        href={withQuery('/settings/notifications', Astro.url)}
-        icon="bell"
-      />
-      {languages !== undefined && (
-        <li class="pk-li pk-li--language">
-          <LanguageMenu languages={languages} locale={locale} at="menu" />
-        </li>
-      )}
-      <li class="pk-li">
-        <form method="post" action={IDENTITY_PATHS.signOut} class="pk-row-form">
-          <button type="submit" class="pk-row pk-row--button">
-            <span class="pk-row-icon">
-              <Icon name="logOut" size={18} />
-            </span>
-            <span class="pk-row-text">
-              <span class="pk-row-label">{t('account.signOut')}</span>
-            </span>
-          </button>
-        </form>
-      </li>
-    </ul>
-  </div>
-</Panel>

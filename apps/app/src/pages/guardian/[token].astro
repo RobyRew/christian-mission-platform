@@ -6,21 +6,29 @@
  * the answer. What is answered is decided by `handleGuardian` (src/components/guardian/handle.ts), which
  * runs the guards in their order; this page draws it in the frame of `app`.
  *
- * The page shows only the applicant's given name and the season's name, in the request's language (ruling
- * 19), with no language switch. A link that cannot be used gets one page (410) whatever the reason: its
- * heading and one sentence that says to ask the person who applied for a new link (ruling 33); the
+ * The page shows of the application only the given name and the season's name (ruling 19), and beside them what the
+ * public site says of that season. It is drawn in the request's language until the guardian chooses another in the
+ * menu; what is recorded stays in the request's, and is then shown beside the translation. The page after an answer
+ * has no menu: the link is used up, so its address in another language is the page of a link that cannot be used.
+ * That page (410) is the same whatever the reason: its heading, and the sentence of who has nothing left to do and
+ * who asks the person who applied for a new link (ruling 33); the
  * page without its database or its keys answers 503 with a sentence; too many posts from one address, 429
  * with `Retry-After`. Every answer is `Cache-Control: no-store` and asks not to be indexed. The page loads
  * no script and nothing of another origin.
  */
 import { translator } from '@platform/i18n';
 
+import GuardianAsking from '../../components/guardian/GuardianAsking.astro';
 import GuardianForm from '../../components/guardian/GuardianForm.astro';
 import GuardianMessage from '../../components/guardian/GuardianMessage.astro';
 import { type GuardianState, handleGuardian } from '../../components/guardian/handle.ts';
+import Questions from '../../components/guardian/Questions.astro';
+import { guardianSeason } from '../../components/guardian/season.ts';
 import { appPool } from '../../database.ts';
 import { appKeyRing } from '../../keys.ts';
 import App from '../../layouts/App.astro';
+import '../../styles/site.css';
+import '../../components/apply/one/one.css';
 
 export const prerender = false;
 
@@ -36,39 +44,67 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 Astro.response.headers.set('X-Robots-Tag', 'noindex');
 if (state.view === 'limit') Astro.response.headers.set('Retry-After', String(state.retryAfter));
 
+const facts =
+  state.view === 'form'
+    ? await guardianSeason(appPool(settings), state.seasonNames, state.locale)
+    : undefined;
+
 const t = translator(state.locale);
+/** The title of the tab, which the browser's history keeps: it names nobody, as in the panel (docs/panel.md). */
 const TITLES = {
   form: 'guardian.title',
+  asking: 'guardian.title',
   thanks: 'guardian.thanks.title',
   gone: 'guardian.gone.title',
   limit: 'guardian.limit.title',
   unavailable: 'guardian.unavailable.title',
 } as const;
 const title = t(TITLES[state.view]);
+
+/** What was answered, and what comes after it. */
+function thanksOf(thanks: Extract<GuardianState, { view: 'thanks' }>): string[] {
+  const { givenName: name, answers } = thanks;
+  if (answers === undefined) {
+    return [
+      t('guardian.thanks.declined', { name }),
+      t('guardian.thanks.declinedNext', { name }),
+      t('guardian.thanks.close'),
+    ];
+  }
+  const said = (yes: boolean): string => t(yes ? 'forms.yes' : 'forms.no');
+  return [
+    t('guardian.thanks.given', { name }),
+    `${t('guardian.photo.title')}: ${said(answers.photo)}. ${t('guardian.chat.title')}: ${said(answers.chat)}.`,
+    t('guardian.thanks.givenNext', { name }),
+    t('guardian.change'),
+    t('guardian.thanks.close'),
+  ];
+}
 ---
 
-<App title={title} locale={state.locale} languages={false}>
+<App title={title} locale={state.locale} languages={state.view !== 'thanks'}>
   {state.view === 'form' && (
     <GuardianForm
       locale={state.locale}
+      recorded={state.recorded}
       givenName={state.givenName}
       season={state.season}
+      facts={facts}
       values={state.values}
       faults={state.faults}
       notice={state.notice}
       webOrigin={settings.webOrigin}
     />
   )}
+  {state.view === 'asking' && (
+    <GuardianAsking locale={state.locale} givenName={state.givenName} values={state.values} />
+  )}
   {state.view === 'thanks' && (
-    <GuardianMessage
-      title={title}
-      lines={[
-        t(state.outcome === 'given' ? 'guardian.thanks.given' : 'guardian.thanks.declined', {
-          name: state.givenName,
-        }),
-        t('guardian.thanks.close'),
-      ]}
-    />
+    <div class="one one-status">
+      <GuardianMessage title={title} lines={thanksOf(state)}>
+        <Questions locale={state.locale} />
+      </GuardianMessage>
+    </div>
   )}
   {state.view === 'gone' && <GuardianMessage title={title} lines={[t('guardian.gone.text')]} />}
   {state.view === 'limit' && <GuardianMessage title={title} lines={[t('guardian.limit.text')]} />}

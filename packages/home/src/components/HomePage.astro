@@ -13,7 +13,8 @@
  * every other picture is lazy.
  *
  * The slot `closing` is the page's one next step (the site's action for the season's state), drawn after the
- * sections unless the last of them is a call already.
+ * sections unless the last of them is a call already. The slot `share` is the site's Share button, on the row of
+ * that call's action while there is a season (docs/slices/P1-21.md); the slot `closing` brings its own.
  *
  * The page adds no space below its last section: the site's footer opens with the section gap, and a
  * padding here doubled it.
@@ -135,6 +136,10 @@ const existing = PREPARE_PATHS.filter((path) => pagePaths.includes(path));
 const unlisted = existing.filter((path) => !listed.has(path));
 const preparePaths = unlisted.length === 1 && existing.length > 1 ? [] : unlisted;
 
+// A slot counts as given though what stands in it draws nothing: the site shares a season only.
+const shares = season !== null && Astro.slots.has('share');
+const call = { locale, values, apply, donateButtonId: donate, from };
+
 const sections = composeHome({
   blocks,
   state,
@@ -194,15 +199,12 @@ function hasRichText(block: RichTextBlock): boolean {
       case 'prepare':
         return <Prepare locale={locale} pagePaths={preparePaths} />;
       case 'final':
-        return (
-          <FinalCall
-            block={section.block}
-            locale={locale}
-            values={values}
-            apply={apply}
-            donateButtonId={donate}
-            from={from}
-          />
+        return shares && sections.at(-1) === section ? (
+          <FinalCall block={section.block} {...call}>
+            <slot name="share" />
+          </FinalCall>
+        ) : (
+          <FinalCall block={section.block} {...call} />
         );
       case 'block': {
         const { block } = section;

@@ -148,6 +148,61 @@ export function readAnnouncement(given: {
   return { title: { ...title, en: title.en }, body: { ...body, en: body.en } };
 }
 
+/** What an announcement would reach, for the question before it is written (docs/slices/P2-08.md, choice 6). */
+export interface Reach {
+  /** The people in the season with a verified address, whom the email goes to. */
+  email: number;
+  /** Those without one, who read it in their portal alone. */
+  unreachable: number;
+  /** The newest announcement of the season, or an empty text: what the question was asked after. */
+  after: string;
+}
+
+/** Reads whom an announcement of the season would reach. An archived season is `archived`. */
+export async function announcementReach(client: Queryable, season: string): Promise<Reach> {
+  await openSeason(client, season);
+  const [counts] = rowsOf<{ email: number; unreachable: number }>(
+    await client.query(
+      `select count(email)::int as email, (count(*) - count(email))::int as unreachable
+         from announcement_recipients($1)`,
+      [season],
+    ),
+  );
+  return {
+    email: counts?.email ?? 0,
+    unreachable: counts?.unreachable ?? 0,
+    after: (await newestOf(client, season))?.id ?? '',
+  };
+}
+
+/** The slug and the name of a season something may be announced in. */
+async function openSeason(
+  client: Queryable,
+  season: string,
+): Promise<{ slug: string; name: unknown }> {
+  if (!isId(season)) throw new CampaignError('not_found');
+  const [found] = rowsOf<{ slug: string; name: unknown; state: string }>(
+    await client.query(`select slug, name, state from season where id = $1`, [season]),
+  );
+  if (found === undefined) throw new CampaignError('not_found');
+  if (found.state === 'archived') throw new CampaignError('archived');
+  return found;
+}
+
+async function newestOf(client: Queryable, season: string): Promise<Announcement | undefined> {
+  const [row] = rowsOf<Row>(
+    await client.query(
+      `${SELECT} where a.season_id = $1 order by a.created_at desc, a.id limit 1`,
+      [season],
+    ),
+  );
+  return row === undefined ? undefined : announcementOf(row);
+}
+
+function sameText(one: Translated, other: Translated): boolean {
+  return LOCALES.every((locale) => (one[locale] ?? '') === (other[locale] ?? ''));
+}
+
 /** What writing an announcement did. */
 export interface Written {
   id: string;
@@ -155,6 +210,8 @@ export interface Written {
   emailed: number;
   /** The people in the season without a verified address, when it was emailed. */
   unreachable: number;
+  /** The announcement that already stood, when the same one was sent twice: nothing was written. */
+  repeated?: Announcement;
 }
 
 /** A season's name in a language, falling to English, then to its slug. */
@@ -166,6 +223,11 @@ function seasonText(name: Record<string, string>, locale: Locale, slug: string):
  * Writes an announcement for a season, and with `email` queues it to everyone in the season at their
  * verified address in their language (`season.announcement`, its button to `href`, the portal's home). An
  * archived season is `archived`; a season out of reach `out_of_reach`.
+ *
+ * `after` is the newest announcement its question was asked after. When another has been written since, nothing
+ * is written: the same words are the same press sent twice, answered with the one that stands and no email,
+ * and other words are `stale`, asked about again. So is an email asked for the same words when they went out
+ * without one, which would otherwise be told as done. Two at once wait for each other on a lock of the season.
  */
 export async function writeAnnouncement(
   client: Queryable,
@@ -174,16 +236,27 @@ export async function writeAnnouncement(
     title: Translated;
     body: Translated;
     email: boolean;
+    after?: string;
     href: string;
     settings: SendSettings;
   },
 ): Promise<Written> {
-  if (!isId(input.season)) throw new CampaignError('not_found');
-  const [season] = rowsOf<{ slug: string; name: unknown; state: string }>(
-    await client.query(`select slug, name, state from season where id = $1`, [input.season]),
-  );
-  if (season === undefined) throw new CampaignError('not_found');
-  if (season.state === 'archived') throw new CampaignError('archived');
+  const season = await openSeason(client, input.season);
+  if (input.after !== undefined) {
+    await client.query(
+      `select pg_advisory_xact_lock(hashtextextended('announcement/' || $1::text, 0))`,
+      [input.season],
+    );
+    const newest = await newestOf(client, input.season);
+    if (newest !== undefined && newest.id !== input.after) {
+      const same =
+        sameText(newest.title, input.title) &&
+        sameText(newest.body, input.body) &&
+        (newest.emailed || !input.email);
+      if (!same) throw new CampaignError('stale');
+      return { id: newest.id, emailed: 0, unreachable: 0, repeated: newest };
+    }
+  }
   const [row] = rowsOf<{ id: string }>(
     await refusing(async () =>
       client.query(

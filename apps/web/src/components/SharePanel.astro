@@ -1,0 +1,331 @@
+---
+/**
+ * The choices, the preview and the actions of Share (docs/slices/P1-21.md, "The popup"): the content of the popup
+ * (src/pages/share/panel.astro) and of the page `/share`: one column, and from 64 rem the page has two, the preview at the left
+ * and at its right all that is chosen and pressed, so that the button is in sight without scrolling.
+ *
+ * - `popup`: the choices are radio buttons and the script (src/scripts/share.ts) follows them. The addresses of the
+ *   pictures wait in `data-src`, so none of them loads before the popup opens.
+ * - `page`: each choice is a link to the page with that choice, and everything works without a script: the picture
+ *   inside a link to its file, the download, the address in its field and the networks. The script adds the
+ *   buttons that share and copy.
+ *
+ * Nothing moves between two choices: the preview's box takes what the other rows leave of the sheet, and the rows
+ * whose content depends on the choice (the line under the box; the styles or the networks) hold every one of
+ * their contents in one place, of which one is drawn. The least height of the box is what a small phone has left
+ * with the longest names of the choices on two lines.
+ *
+ * The panel names its style sheet itself, since it is also drawn alone, without the head of a page.
+ */
+import { LOCALE_NAMES, translator } from '@platform/i18n';
+import type { PictureFormat, StyleKey } from '@platform/season/pictures/formats';
+import { PICTURE_FORMATS } from '@platform/season/pictures/formats';
+import Button from '@platform/ui/components/Button.astro';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { swatchImages } from '../pictures.ts';
+import {
+  altOf,
+  choiceHref,
+  fileNameOf,
+  pictureKey,
+  SHARE_STYLES,
+  type Share,
+  type ShareChoice,
+  shareData,
+  swatchOf,
+} from '../share.ts';
+import ShareNetworks from './ShareNetworks.astro';
+import StyleSwatch from './StyleSwatch.astro';
+import styleSheet from '../styles/share.css?url';
+
+interface Props {
+  at: 'popup' | 'page';
+  share: Share;
+  /** What is chosen first; in the popup, the link in the page's language and the default style. */
+  choice: ShareChoice;
+}
+
+const { at, share, choice } = Astro.props;
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+const popup = at === 'popup';
+const { season, offer, cards, slug } = share;
+const { organisation, origin } = settings;
+
+const chosenCard = cards.find((card) => card.language === choice.language) ?? cards[0];
+/** The styles of any format, in their order; the page offers those of its own format alone. */
+const styles = SHARE_STYLES.filter((style) =>
+  popup
+    ? Object.values(offer.styles).some((some) => some.includes(style))
+    : (offer.styles[choice.format] ?? []).includes(style),
+);
+const firstStyle = popup ? styles[0] : choice.style;
+const photographs = styles.filter((style) => offer.photos[style] !== undefined);
+const images = await swatchImages(photographs.flatMap((style) => offer.photos[style] ?? []));
+
+function styleName(style: StyleKey): string {
+  if (style === 'waves' || style === 'plain' || style === 'night') return t(`share.style.${style}`);
+  return photographs.length < 2
+    ? t('share.style.photo')
+    : t('share.style.photoNumber', { number: String(photographs.indexOf(style) + 1) });
+}
+function swatchSrc(style: StyleKey): string | undefined {
+  const asset = offer.photos[style];
+  const name = asset === undefined ? undefined : swatchOf(images.get(asset));
+  return name === undefined ? undefined : `/files/${name}`;
+}
+
+/** The picture drawn first: the page's own; the popup's first one, which waits. */
+const pictured: Exclude<PictureFormat, 'link'> | undefined =
+  choice.format !== 'link' ? choice.format : popup ? firstPictured() : undefined;
+function firstPictured(): Exclude<PictureFormat, 'link'> | undefined {
+  return offer.formats.find((format) => format !== 'link');
+}
+const shownStyle =
+  pictured === undefined ? null : (choice.style ?? offer.styles[pictured]?.[0] ?? null);
+const file =
+  pictured === undefined || shownStyle === null || season === null
+    ? undefined
+    : {
+        href: `/files/${offer.files[pictureKey(pictured, shownStyle, choice.language)] ?? ''}`,
+        alt: altOf(season, { format: pictured, language: choice.language, organisation, origin }),
+        name: fileNameOf(slug, pictured, choice.language),
+        ...PICTURE_FORMATS[pictured],
+      };
+const isLink = choice.format === 'link';
+
+const data = JSON.stringify(shareData(share, { organisation, origin }));
+const fieldId = `share-address-${at}`;
+---
+
+<div
+  class:list={['share', `share--${at}`]}
+  data-share={data}
+  data-share-at={at}
+  data-share-format={popup ? undefined : choice.format}
+  data-share-style={popup ? undefined : choice.style}
+  data-share-language={popup ? undefined : choice.language}
+>
+  <link rel="stylesheet" href={styleSheet} />
+  {offer.formats.length > 1 && (
+    <ChoiceChips
+      name="share-format"
+      type={popup ? 'radio' : 'link'}
+      wrap
+      steady
+      legend={t('share.format')}
+      legendHidden
+      options={offer.formats.map((format) => ({
+        value: format,
+        label: t(`share.format.${format}`),
+        checked: format === choice.format,
+        href: choiceHref({
+          format,
+          language: choice.language,
+          style:
+            choice.style !== null && offer.styles[format]?.includes(choice.style) === true
+              ? choice.style
+              : (offer.styles[format]?.[0] ?? null),
+        }),
+      }))}
+    />
+  )}
+
+  <div class="share-stage" data-share-stage>
+    {(popup ? cards : isLink && chosenCard !== undefined ? [chosenCard] : []).map((card) => (
+      <div
+        class="share-card"
+        lang={card.language}
+        hidden={card !== chosenCard}
+        data-share-card={card.language}
+      >
+        {card.picture !== undefined && (
+          <img
+            class="share-card-picture"
+            width={card.picture.width}
+            height={card.picture.height}
+            alt={card.picture.alt}
+            src={popup ? undefined : card.picture.address.slice(origin.length)}
+            data-src={popup ? card.picture.address.slice(origin.length) : undefined}
+            decoding="async"
+          />
+        )}
+        <p class="share-card-title">{card.title}</p>
+        <p class="share-card-line">{card.line}</p>
+      </div>
+    ))}
+    {file !== undefined && (
+      <a class="share-file" href={file.href} lang={choice.language} hidden={isLink} data-share-file>
+        <img
+          width={file.width}
+          height={file.height}
+          alt={file.alt}
+          src={popup ? undefined : file.href}
+          decoding="async"
+        />
+      </a>
+    )}
+  </div>
+
+  <p class="share-missed" hidden data-share-missed>
+    {t('share.missed')}
+  </p>
+  <div class="share-lines" data-share-lines>
+    {offer.formats.map((format) => (
+      <p data-share-fits={format} data-off={format === choice.format ? undefined : ''}>
+        {t(`share.fits.${format}`)}
+      </p>
+    ))}
+  </div>
+  {file !== undefined && (
+    <p class="share-hold" data-share-hold data-off={isLink ? '' : undefined}>
+      {t('share.hold')}
+    </p>
+  )}
+
+  {offer.languages.length > 1 && (
+    <ChoiceChips
+      name="share-language"
+      type={popup ? 'radio' : 'link'}
+      wrap
+      steady
+      legend={t('shell.language')}
+      legendHidden
+      options={offer.languages.map((language) => ({
+        value: language,
+        label: LOCALE_NAMES[language],
+        lang: language,
+        checked: language === choice.language,
+        href: choiceHref({ ...choice, language }),
+      }))}
+    />
+  )}
+
+  <div class="share-last" hidden={!popup && isLink}>
+    {styles.length > 0 &&
+      (popup || !isLink) &&
+      (popup ? (
+        <fieldset class="share-styles" data-share-styles data-off={isLink ? '' : undefined}>
+          <legend class="sr-only">{t('share.style')}</legend>
+          {styles.map((style) => (
+            <label class="share-swatch">
+              <input type="radio" name="share-style" value={style} checked={style === firstStyle} />
+              <span class="share-swatch-face">
+                <StyleSwatch style={style} src={swatchSrc(style)} later />
+              </span>
+              <span class="share-swatch-tick">
+                <Icon name="check" size={14} />
+              </span>
+              <span class="sr-only">{styleName(style)}</span>
+            </label>
+          ))}
+        </fieldset>
+      ) : (
+        <nav aria-label={t('share.style')}>
+          <ul class="share-styles" role="list">
+            {styles.map((style) => (
+              <li>
+                <a
+                  class="share-swatch"
+                  href={choiceHref({ ...choice, style })}
+                  aria-current={style === firstStyle ? 'true' : undefined}
+                >
+                  <span class="share-swatch-face">
+                    <StyleSwatch style={style} src={swatchSrc(style)} later={false} />
+                  </span>
+                  {style === firstStyle && (
+                    <span class="share-swatch-tick">
+                      <Icon name="check" size={14} />
+                    </span>
+                  )}
+                  <span class="sr-only">{styleName(style)}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ))}
+    {popup && chosenCard !== undefined && <ShareNetworks card={chosenCard} waiting />}
+  </div>
+
+  <div class="share-foot">
+    {chosenCard !== undefined && (
+      <p class="share-field" hidden={popup} data-share-field>
+        <label class="sr-only" for={fieldId}>
+          {t('share.format.link')}
+        </label>
+        <input id={fieldId} class="rw-field" type="url" readonly value={chosenCard.address} />
+      </p>
+    )}
+    <div class="share-acts">
+      <Button type="button" class="share-main" hidden data-share-main="share">
+        <Icon name="upload" size={20} />
+        {t('share.action')}
+      </Button>
+      <Button type="button" class="share-main" hidden data-share-main="copy">
+        <span class="share-said">
+          <span>
+            <Icon name="link" size={20} />
+            {t('events.feed.copy')}
+          </span>
+          <span>
+            <Icon name="check" size={20} />
+            {t('events.feed.copied')}
+          </span>
+        </span>
+      </Button>
+      {file !== undefined && (
+        <>
+          <Button
+            class="share-main"
+            href={file.href}
+            download={file.name}
+            hidden={isLink}
+            data-share-main="download"
+          >
+            <Icon name="download" size={20} />
+            {t('resources.public.download')}
+          </Button>
+          <a
+            class="share-round"
+            href={file.href}
+            download={file.name}
+            aria-label={t('resources.public.download')}
+            title={t('resources.public.download')}
+            hidden
+            data-share-round="download"
+          >
+            <Icon name="download" size={20} />
+          </a>
+        </>
+      )}
+      <button
+        type="button"
+        class="share-round"
+        aria-label={t('events.feed.copy')}
+        title={t('events.feed.copy')}
+        hidden
+        data-share-round="copy"
+      >
+        <span class="share-said">
+          <span>
+            <Icon name="link" size={20} />
+          </span>
+          <span>
+            <Icon name="check" size={20} />
+          </span>
+        </span>
+      </button>
+    </div>
+    <p
+      role="status"
+      class="sr-only"
+      data-share-status
+      data-copied={t('events.feed.copied')}
+      data-missed={t('share.missed')}
+    ></p>
+  </div>
+  {!popup && chosenCard !== undefined && <ShareNetworks card={chosenCard} waiting={false} />}
+</div>

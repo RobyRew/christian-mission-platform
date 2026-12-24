@@ -31,6 +31,8 @@ export interface PublicSeason {
   id: string;
   slug: string;
   name: Translated;
+  /** The town or region as visitors read it (docs/slices/P1-21.md); null when none was given. */
+  place: Translated | null;
   kind: SeasonKind;
   state: SeasonState;
   featured: boolean;
@@ -70,6 +72,7 @@ interface SeasonRow {
   id: string;
   slug: string;
   name: Translated;
+  place: Translated | null;
   kind: SeasonKind;
   state: SeasonState;
   featured: boolean;
@@ -107,7 +110,7 @@ interface RegionRow {
 }
 
 /** The columns of `season_public`, in the order `seasonOf` reads them; `s` is the view. */
-const SEASON_COLUMNS = `s.id, s.slug, s.name, s.kind, s.state, s.featured, s.time_zone,
+const SEASON_COLUMNS = `s.id, s.slug, s.name, s.place, s.kind, s.state, s.featured, s.time_zone,
   s.registration_opens_on::text as registration_opens_on,
   s.registration_closes_on::text as registration_closes_on, s.training_day::text as training_day,
   s.starts_on::text as starts_on, s.ends_on::text as ends_on, s.evaluation_day::text as evaluation_day,
@@ -131,6 +134,7 @@ function seasonOf(row: SeasonRow, costs: PublicSeasonCost[]): PublicSeason {
     id: row.id,
     slug: row.slug,
     name: row.name,
+    place: row.place ?? null,
     kind: row.kind,
     state: row.state,
     featured: row.featured,

@@ -4,21 +4,28 @@
  * `teams.read` for the season the address names: the publication of its assignments, its figures, and four
  * views (`?view=`): the teams, the people assigned, those not yet assigned, and the list of each region. For
  * whoever holds `teams.manage` there, a button at the title opens the form that adds a team (`?add=team`), and
- * a button publishes the assignments or announces the changes since; each posts `action` here under `teams.manage` (components/teams/actions.ts). After a post
+ * a button publishes the assignments or announces the changes since; each posts `action` here under `teams.manage`
+ * (components/teams/actions.ts). Publishing emails people and is asked about first (docs/panel.md, "Asking before
+ * it is done"): the post without `confirm` draws the question with who is told, `confirm=yes` does it. After a post
  * the browser comes back with `?done=`; a refused one draws the page again with its status. No script.
  */
 import { normalId } from '@platform/core/access/scopes';
+import { plural } from '@platform/i18n';
 import type { Candidate } from '@platform/season/teams/board';
+import { readUntold, type Untold } from '@platform/season/teams/publish';
 import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
 import Action from '../../../../../components/panel/Action.astro';
 import Badge from '../../../../../components/panel/Badge.astro';
+import Fold from '../../../../../components/makers/Fold.astro';
 import Card from '../../../../../components/panel/Card.astro';
 import Cell from '../../../../../components/panel/Cell.astro';
 import Empty from '../../../../../components/panel/Empty.astro';
 import FormGroup from '../../../../../components/panel/FormGroup.astro';
 import List from '../../../../../components/panel/List.astro';
 import ListRow from '../../../../../components/panel/ListRow.astro';
+import { answerOf, whoText } from '../../../../../components/panel/question.ts';
+import Question from '../../../../../components/panel/Question.astro';
 import Row from '../../../../../components/panel/Row.astro';
 import Stat from '../../../../../components/panel/Stat.astro';
 import Table from '../../../../../components/panel/Table.astro';
@@ -62,6 +69,7 @@ const view: View = VIEWS.find((each) => each === asked) ?? 'teams';
 
 let refusal: Refusal | undefined;
 let posted: Values | undefined;
+let question: Untold | undefined;
 if (Astro.request.method === 'POST') {
   let form: URLSearchParams | undefined;
   try {
@@ -69,15 +77,20 @@ if (Astro.request.method === 'POST') {
     form = body;
     const { pool } = Astro.locals.services();
     const { settings } = Astro.locals;
-    const done = await asStaff(pool, actor, 'teams.manage', (client) =>
-      performTeamsAction(client, {
-        season,
-        form: body,
-        href: new URL(PORTAL_TEAM_PATH, settings.origin).href,
-        settings: templateSettings(settings),
-      }),
-    );
-    Astro.locals.seeOther = withQuery(self, Astro.url, { done });
+    const answer = body.get('action') === 'publish' ? answerOf(body) : 'yes';
+    if (answer === 'ask') {
+      question = await asStaff(pool, actor, 'teams.manage', (client) => readUntold(client, season));
+    } else if (answer === 'yes') {
+      const done = await asStaff(pool, actor, 'teams.manage', (client) =>
+        performTeamsAction(client, {
+          season,
+          form: body,
+          href: new URL(PORTAL_TEAM_PATH, settings.origin).href,
+          settings: templateSettings(settings),
+        }),
+      );
+      Astro.locals.seeOther = withQuery(self, Astro.url, { done });
+    }
   } catch (error) {
     refusal = refusalOf(error, where);
     if (form !== undefined) posted = postedValues(form);
@@ -169,6 +182,31 @@ const leadersOf = (members: readonly Candidate[]): string =>
     .map((person) => `${person.givenName} ${person.familyName}`)
     .join(', ');
 const published = board?.season.published ?? null;
+const numberText = (value: number): string => new Intl.NumberFormat(locale).format(value);
+/** Who a publication tells, as the question lists them, and those among them no email can reach. */
+const untold = assigned.filter(
+  (person) => person.member !== null && question?.members.includes(person.member.id) === true,
+);
+const withoutEmail = new Set(question?.unreachable ?? []);
+/** What the question of a publication says: how many get an email, who does not, that it cannot be called back. */
+function askLines(asked: Untold): string[] {
+  const without = untold
+    .filter((person) => withoutEmail.has(person.member?.id ?? ''))
+    .map((person) => `${person.givenName} ${person.familyName}`);
+  const emails = asked.members.length - withoutEmail.size;
+  return [
+    emails === 0
+      ? t('panel.question.nobody')
+      : t(plural(locale, asked.first ? 'teams.ask.placed' : 'panel.question.emails', emails), {
+          count: numberText(emails),
+        }),
+    ...(asked.first ? [t('teams.publish.hint')] : []),
+    ...(without.length === 0
+      ? []
+      : [t('panel.question.unreached', { who: whoText(locale, without) })]),
+    ...(emails === 0 ? [] : [t('panel.question.sent')]),
+  ];
+}
 const sorted = (list: Candidate[]): Candidate[] =>
   [...list].sort(
     (one, other) =>
@@ -201,7 +239,9 @@ const sorted = (list: Candidate[]): Candidate[] =>
           </Action>
         )}
         <Action
-          kind={manage && unplaced > 0 && !adding ? 'primary' : 'secondary'}
+          kind={
+            manage && unplaced > 0 && !adding && question === undefined ? 'primary' : 'secondary'
+          }
           href={withQuery(boardPath(season), Astro.url)}
           icon="users"
         >
@@ -224,6 +264,45 @@ const sorted = (list: Candidate[]): Candidate[] =>
     ) : (
       <>
         <Lines url={Astro.url} locale={locale} refusal={refusal} />
+
+        {question !== undefined && (
+          <Question
+            title={t(question.first ? 'teams.ask.publish' : 'teams.ask.announce', {
+              season: seasonName ?? '',
+            })}
+            lines={askLines(question)}
+            does={t(question.first ? 'teams.publish.button' : 'teams.publish.announce')}
+            icon={question.first ? 'send' : 'bell'}
+            back={withQuery(self, Astro.url)}
+            action={withQuery(self, Astro.url)}
+            fields={[
+              ['action', 'publish'],
+              ['asked', question.stamp],
+            ]}
+            locale={locale}
+          >
+            {untold.length > 0 && (
+              <Fold title={t('teams.ask.people')} value={numberText(untold.length)}>
+                <List>
+                  {sorted(untold).map((person) => (
+                    <ListRow
+                      label={`${person.givenName} ${person.familyName}`}
+                      description={[
+                        teamName.get(person.member?.team ?? '') ?? '',
+                        person.member === null ? '' : functionText(t, person.member.function),
+                        withoutEmail.has(person.member?.id ?? '')
+                          ? t('panel.question.without')
+                          : '',
+                      ]
+                        .filter((part) => part !== '')
+                        .join(', ')}
+                    />
+                  ))}
+                </List>
+              </Fold>
+            )}
+          </Question>
+        )}
 
         {adding && (
           <Card title={t('teams.add.title')} id="team-new">
@@ -276,9 +355,8 @@ const sorted = (list: Candidate[]): Candidate[] =>
                   ? t('teams.publish.untold', { count: String(board.untold) })
                   : t('teams.publish.told', { at: utcText(locale, published.announcedAt) })}
           </p>
-          {manage && (published === null || board.untold > 0) && (
+          {manage && question === undefined && (published === null || board.untold > 0) && (
             <form method="post" action={withQuery(self, Astro.url)}>
-              <p class="tm-note">{t('teams.publish.hint')}</p>
               <Action
                 kind={unplaced === 0 && !adding ? 'primary' : 'secondary'}
                 name="action"

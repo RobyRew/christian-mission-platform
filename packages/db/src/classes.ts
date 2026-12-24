@@ -186,6 +186,10 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   // post's caption may name or tag them. All three are read by their row security.
   testimonial: 'C2',
   gallery_item: 'C2',
+  // The photographs chosen for a season's pictures and the pictures drawn (docs/slices/P1-21.md): their rows
+  // name pictures that show people. Both are read by their row security, the public ones through a view.
+  season_photo: 'C2',
+  season_picture: 'C2',
   social_post: 'C2',
   // The known churches and their spelling variants (docs/slices/P2-01.md): names of churches, no person.
   church: 'C1',

@@ -1,6 +1,6 @@
 // Rules of P1-18 (docs/hardening.md, "the control panel") that read the manifest's readers in
-// src/panel/nav.ts: who sees a page, which groups and tabs are drawn and marked, where a path stands, the
-// link back, the tabs of a record and the trail. Each assertion has its control beside it, the same call
+// src/panel/nav.ts: who sees a page, which places are drawn and marked (docs/slices/P1-22.md, section 2), where a
+// path stands, the link back, the tabs of a record and the trail. Each assertion has its control beside it, the same call
 // for someone the rule lets through. Every name is invented.
 import { describe, expect, test, vi } from 'vitest';
 
@@ -12,12 +12,12 @@ import type * as Routes from '../src/routes.ts';
 import {
   backOf,
   type NavContext,
-  PANEL_MORE,
+  phonePlaces,
   placeOfPath,
+  placesOf,
   sees,
   setTabs,
-  sideBar,
-  tabBar,
+  tabsUnderTitle,
   trailOf,
 } from '../src/panel/nav.ts';
 
@@ -108,50 +108,44 @@ describe('sees', () => {
   });
 });
 
-describe('sideBar', () => {
-  test('leaves out a group with no visible item', () => {
-    const editor = sideBar(contextOf(EDITOR, '/admin'));
-    const director = sideBar(contextOf(DIRECTOR, '/admin'));
-    expect(editor.length).toBeGreaterThan(0);
-    for (const group of [...editor, ...director]) expect(group.items.length).toBeGreaterThan(0);
-    const names = (groups: typeof editor) => groups.map((group) => group.group);
-    // The Editor sees no page of the groups of applications and people; the Director does.
-    expect(names(editor)).not.toContain('applications');
-    expect(names(director)).toContain('applications');
-    expect(sideBar(contextOf(NO_ROLE, '/admin'))).toEqual([]);
+describe('placesOf', () => {
+  const placesFor = (actor: Actor) =>
+    placesOf(contextOf(actor, '/admin', { season: PLACES.seasonA })).map((link) => link.place);
+
+  test('leaves out a place with no page the person sees', () => {
+    // The Editor sees no page of People, Teams or Money; the Director does. Without a role there is no place.
+    expect(placesFor(EDITOR)).toContain('website');
+    expect(placesFor(EDITOR)).not.toContain('people');
+    expect(placesFor(EDITOR)).not.toContain('teams');
+    expect(placesFor(DIRECTOR)).toEqual(expect.arrayContaining(['people', 'teams', 'website']));
+    expect(placesFor(NO_ROLE)).toEqual([]);
   });
 
-  test('marks the nearest grouped page in the chain of the page drawn as current', () => {
-    const deep = sideBar(
-      contextOf(DIRECTOR, '/admin/seasons/[season]/state', { season: PLACES.seasonA }),
-    );
-    const current = deep.flatMap((group) => group.items).filter((item) => item.current);
-    expect(current.map((item) => item.pattern)).toEqual(['/admin/seasons']);
-    const own = sideBar(contextOf(DIRECTOR, '/admin/seasons')).flatMap((group) => group.items);
-    expect(own.filter((item) => item.current).map((item) => item.pattern)).toEqual([
-      '/admin/seasons',
+  test('marks the place of the nearest page of the frame above the page drawn', () => {
+    const marked = (pattern: string, params: Record<string, string> = {}) =>
+      placesOf(contextOf(DIRECTOR, pattern, params))
+        .filter((link) => link.current)
+        .map((link) => link.place);
+    expect(marked('/admin/seasons/[season]/state', { season: PLACES.seasonA })).toEqual([
+      'settings',
     ]);
+    expect(marked('/admin/applications')).toEqual(['people']);
+    expect(marked('/admin/applications/[application]', { application: PLACES.seasonA })).toEqual([
+      'people',
+    ]);
+    expect(marked('/admin')).toEqual(['today']);
   });
 });
 
-describe('tabBar', () => {
-  test('always draws More, also for a person who sees no other tab', () => {
-    const bare = tabBar(contextOf(NO_ROLE, '/admin'));
-    expect(bare.map((tab) => tab.pattern)).toEqual([PANEL_MORE]);
-    const full = tabBar(contextOf(DIRECTOR, '/admin'));
-    expect(full.length).toBeGreaterThan(1);
-    expect(full.some((tab) => tab.pattern === PANEL_MORE)).toBe(true);
-  });
-
-  test('marks More for a page reached from the overview that no other tab holds', () => {
-    const marked = (pattern: string) =>
-      tabBar(contextOf(DIRECTOR, pattern))
-        .filter((tab) => tab.current)
-        .map((tab) => tab.pattern);
-    expect(marked('/admin/travel')).toEqual([PANEL_MORE]);
-    // The controls: a page under a tab marks that tab, and the overview marks itself.
-    expect(marked('/admin/applications')).toEqual(['/admin/applications']);
-    expect(marked('/admin')).toEqual(['/admin']);
+describe('phonePlaces', () => {
+  test('puts at most five in the bar, the rest in the sheet of the picture', () => {
+    const places = placesOf(contextOf(DIRECTOR, '/admin', { season: PLACES.seasonA }));
+    const { bar, sheet } = phonePlaces(places);
+    expect(bar.length).toBeLessThanOrEqual(5);
+    expect([...bar, ...sheet].map((link) => link.place).sort()).toEqual(
+      places.map((link) => link.place).sort(),
+    );
+    expect(phonePlaces([])).toEqual({ bar: [], sheet: [] });
   });
 });
 
@@ -165,104 +159,111 @@ describe('placeOfPath', () => {
 });
 
 describe('backOf', () => {
-  test('is none for the root of a tab', () => {
+  test('is none for a page of the frame, and the page above for one under it', () => {
     expect(backOf(contextOf(DIRECTOR, '/admin/applications'), {}, undefined)).toBeUndefined();
+    expect(backOf(contextOf(DIRECTOR, '/admin/travel'), {}, undefined)).toBeUndefined();
     expect(backOf(contextOf(DIRECTOR, '/admin/applications/export'), {}, undefined)?.href).toBe(
       '/admin/applications',
     );
   });
 
-  test('leads an item whose parent is the overview back to More', () => {
-    expect(backOf(contextOf(DIRECTOR, '/admin/travel'), {}, undefined)?.href).toBe(PANEL_MORE);
+  test('leads a page of a section back to Settings, and one of the picture’s menu to Today', () => {
+    expect(backOf(contextOf(DIRECTOR, '/admin/roles'), {}, undefined)?.href).toBe(
+      '/admin/settings',
+    );
+    expect(backOf(contextOf(DIRECTOR, '/admin/delegations'), {}, undefined)?.href).toBe('/admin');
   });
 
   test('draws an explicit back under the word Back, whatever the parent', () => {
-    const back = backOf(contextOf(DIRECTOR, '/admin/travel'), {}, '/admin/somewhere');
+    const back = backOf(contextOf(DIRECTOR, '/admin/roles'), {}, '/admin/somewhere');
     expect(back).toEqual({ label: 'Back', href: '/admin/somewhere' });
-    expect(backOf(contextOf(DIRECTOR, '/admin/applications'), {}, '/admin/somewhere')).toBe(
-      undefined,
-    );
+    expect(backOf(contextOf(DIRECTOR, '/admin'), {}, '/admin/somewhere')).toBeUndefined();
   });
 });
 
 describe('setTabs', () => {
-  const season = { season: PLACES.seasonA };
+  const survey = { survey: PLACES.seasonA };
 
   test('takes the tabs of the nearest set in the chain, the page that holds it marked', () => {
-    const tabs = setTabs(contextOf(DIRECTOR, '/admin/seasons/[season]/state', season));
+    const tabs = setTabs(contextOf(DIRECTOR, '/admin/surveys/[survey]/results', survey));
     expect(tabs.length).toBeGreaterThan(1);
     expect(tabs.filter((tab) => tab.current).map((tab) => tab.pattern)).toEqual([
-      '/admin/seasons/[season]/state',
+      '/admin/surveys/[survey]/results',
     ]);
     // A page of no set has none, and a page below a member of a set takes the member's set.
-    expect(setTabs(contextOf(DIRECTOR, '/admin/seasons'))).toEqual([]);
+    expect(setTabs(contextOf(DIRECTOR, '/admin/surveys'))).toEqual([]);
     const below = setTabs(
-      contextOf(DIRECTOR, '/admin/seasons/[season]/questions/[version]', {
-        ...season,
-        version: PLACES.seasonA,
+      contextOf(DIRECTOR, '/admin/surveys/[survey]/responses/[assignment]', {
+        ...survey,
+        assignment: PLACES.seasonA,
       }),
     );
     expect(below.map((tab) => tab.pattern)).toEqual(tabs.map((tab) => tab.pattern));
   });
 
-  test('puts at most five of a season\'s tabs before "More", its own page first', () => {
-    const tabs = setTabs(contextOf(DIRECTOR, '/admin/seasons/[season]', season));
-    const first = tabs.filter((tab) => tab.later !== true);
-    expect(first.length).toBeLessThanOrEqual(5);
-    expect(first[0]?.pattern).toBe('/admin/seasons/[season]');
-    expect(tabs.length).toBeGreaterThan(first.length);
-  });
-
-  test('keeps the tabs the person sees for the record the address names', () => {
-    const own = setTabs(contextOf(COORDINATOR_A, '/admin/seasons/[season]', season));
-    expect(own.length).toBeGreaterThan(1);
-    // The same pages for a season the Coordinator holds nothing in: no tab is seen, so none is drawn.
-    const other = setTabs(
-      contextOf(COORDINATOR_A, '/admin/seasons/[season]', { season: PLACES.seasonB }),
-    );
-    expect(other).toEqual([]);
-  });
-
   test('draws none for a set of one tab', () => {
-    // The set of an application holds one page: its one tab is not drawn, where the set of a season's pages is.
+    // The set of an application holds one page: its one tab is not drawn, where the set of a survey's pages is.
     const one = setTabs(
       contextOf(DIRECTOR, '/admin/applications/[application]', { application: PLACES.seasonA }),
     );
     expect(one).toEqual([]);
-    expect(setTabs(contextOf(DIRECTOR, '/admin/seasons/[season]', season)).length).toBeGreaterThan(
+    expect(setTabs(contextOf(DIRECTOR, '/admin/surveys/[survey]', survey)).length).toBeGreaterThan(
       1,
     );
   });
 });
 
-describe('trailOf', () => {
+describe('tabsUnderTitle', () => {
   const season = { season: PLACES.seasonA };
+
+  test('a season\'s settings: at most five tabs before "More", its own page first, the one drawn marked', () => {
+    const tabs = tabsUnderTitle(contextOf(DIRECTOR, '/admin/seasons/[season]/state', season));
+    const first = tabs.filter((tab) => tab.later !== true);
+    expect(first.length).toBeLessThanOrEqual(5);
+    expect(first[0]?.pattern).toBe('/admin/seasons/[season]');
+    expect(tabs.length).toBeGreaterThan(first.length);
+    expect(tabs.filter((tab) => tab.current).map((tab) => tab.pattern)).toEqual([
+      '/admin/seasons/[season]/state',
+    ]);
+  });
+
+  test('keeps the tabs the person sees for the season the address names', () => {
+    const own = tabsUnderTitle(contextOf(COORDINATOR_A, '/admin/seasons/[season]', season));
+    expect(own.length).toBeGreaterThan(1);
+    // The list of every season is for the organisation.
+    expect(own.map((tab) => tab.pattern)).not.toContain('/admin/seasons');
+    // The same pages for a season the Coordinator holds nothing in: no tab of it is drawn.
+    const other = tabsUnderTitle(
+      contextOf(COORDINATOR_A, '/admin/seasons/[season]', { season: PLACES.seasonB }),
+    );
+    expect(other.filter((tab) => tab.pattern.includes('[season]'))).toEqual([]);
+  });
+});
+
+describe('trailOf', () => {
+  const params = { season: PLACES.seasonA, version: PLACES.seasonA };
+  const version = '/admin/seasons/[season]/questions/[version]';
+  const preview = `${version}/preview`;
   const address = 'https://app.example.org/admin/seasons?lang=ro';
 
   test('leaves the last crumb without an href and takes record names by pattern', () => {
-    const trail = trailOf(contextOf(DIRECTOR, '/admin/seasons/[season]/state', season, address), {
-      '/admin/seasons/[season]': 'Example Season',
+    const trail = trailOf(contextOf(DIRECTOR, preview, params, address), {
+      [version]: 'Example version',
     });
     expect(trail.at(-1)?.href).toBeUndefined();
-    expect(trail.map((crumb) => crumb.label)).toContain('Example Season');
+    expect(trail.map((crumb) => crumb.label)).toContain('Example version');
     expect(trail.slice(0, -1).every((crumb) => crumb.href !== undefined)).toBe(true);
     // Without a name, the crumb is the manifest's words.
-    const plain = trailOf(
-      contextOf(DIRECTOR, '/admin/seasons/[season]/state', season, address),
-      {},
-    );
-    expect(plain.map((crumb) => crumb.label)).not.toContain('Example Season');
+    const plain = trailOf(contextOf(DIRECTOR, preview, params, address), {});
+    expect(plain.map((crumb) => crumb.label)).not.toContain('Example version');
   });
 
   test('keeps ?lang= on every link', () => {
-    const trail = trailOf(
-      contextOf(DIRECTOR, '/admin/seasons/[season]/state', season, address),
-      {},
-    );
+    const trail = trailOf(contextOf(DIRECTOR, preview, params, address), {});
     const linked = trail.flatMap((crumb) => (crumb.href === undefined ? [] : [crumb.href]));
     expect(linked.length).toBeGreaterThan(1);
     for (const href of linked) expect(href).toContain('lang=ro');
-    const bare = trailOf(contextOf(DIRECTOR, '/admin/seasons/[season]/state', season), {});
+    const bare = trailOf(contextOf(DIRECTOR, preview, params), {});
     for (const crumb of bare) expect(crumb.href ?? '').not.toContain('lang=');
   });
 });

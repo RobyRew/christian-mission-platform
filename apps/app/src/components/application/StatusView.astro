@@ -27,6 +27,7 @@ import type { AccountPart } from '../apply/one.ts';
 import Account from '../apply/one/Account.astro';
 import LeaveDevice from '../apply/one/LeaveDevice.astro';
 import Sent from '../apply/one/Sent.astro';
+import { PORTAL_HOME } from '../../portal/nav.ts';
 import { withQuery } from '../staff/paths.ts';
 
 import { type Answered, CONFIRM_FIELD, CONFIRMED, isWithdrawable } from './actions.ts';
@@ -242,9 +243,18 @@ const calendar = dates.length > 0 ? calendarAddress(season.slug, url) : undefine
       <a href={rules} class="one-link">
         {t('applicationPage.rules')}
       </a>
-      <a href={withQuery(APPLICATIONS_PATH, url)} class="one-link">
-        {t('applicationPage.own')}
-      </a>
+      {page.several ? (
+        <a href={withQuery(APPLICATIONS_PATH, url)} class="one-link">
+          {t('applicationPage.own')}
+        </a>
+      ) : (
+        /* `/applications` leads an only application back here: the way on is the portal, for who has one. */
+        context.request.session !== undefined && (
+          <a href={withQuery(PORTAL_HOME, url)} class="one-link">
+            {t('portal.page.home')}
+          </a>
+        )
+      )}
       {leaves && <LeaveDevice t={t} token={token} />}
     </div>
 

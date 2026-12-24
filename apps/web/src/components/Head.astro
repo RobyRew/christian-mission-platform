@@ -1,25 +1,31 @@
 ---
 /**
  * What a browser, a search engine and a link preview read of a page (PUB-12, PUB-14): its title and
- * description, its own address, its address in each language, and the organisation as structured data.
+ * description, its own address, its address in each language, its icon, and the organisation as structured
+ * data. The preview's lines stand before that data, since a crawler reads the start of a page alone.
  *
- * An error page is not a page of the site: it declares no address of its own and asks not to be indexed.
+ * An error page is not a page of the site: it declares no address of its own, has no preview, and asks not to be
+ * indexed.
  *
  * A page may give its largest picture to preload (the home page's phone poster, docs/slices/P1-06.md
  * decision 15), with the same candidates, sizes and media query as its picture's phone source, so the
  * browser fetches that file once and only on a screen that draws it; and an event to describe beside the
  * organisation (decision 20).
  */
-import { alternates, type Locale } from '@platform/i18n';
+import { alternates, type Locale, LOCALES } from '@platform/i18n';
+import { hexOf, installColours } from '@platform/ui/icons';
 
 import type { EventData } from '../home.ts';
+import type { PreviewPicture } from '../link-preview.ts';
 import { canonicalAddress, jsonForScript, organisationData, pageTitle } from '../seo.ts';
 
 interface Props {
   title?: string | undefined;
   description?: string | undefined;
-  /** The address of the picture a link preview shows. */
-  image?: string | undefined;
+  /** The title of the link preview, when it is not the page's: the home page previews as its season. */
+  previewTitle?: string | undefined;
+  /** The picture a link preview shows (src/link-preview.ts). */
+  picture?: PreviewPicture | undefined;
   /** The phone AVIF source of the page's largest picture: its candidates, its sizes and its media query. */
   preload?: { imagesrcset: string; imagesizes: string; media: string } | undefined;
   /** An event the page describes. */
@@ -33,10 +39,20 @@ interface Props {
   indexed?: boolean | undefined;
 }
 
-const { title, description, image, preload, event, error = false, indexed = true } = Astro.props;
+const {
+  title,
+  description,
+  previewTitle,
+  picture,
+  preload,
+  event,
+  error = false,
+  indexed = true,
+} = Astro.props;
 const { locale, path, requestedLocale, settings } = Astro.locals;
 
 const fullTitle = pageTitle(title, settings.organisation);
+const shown = error ? undefined : picture;
 // The route's own path, not the request's: one page, one address, however it was asked for.
 const canonical = canonicalAddress(settings.origin, path, requestedLocale);
 // Joined as text: a path given to URL beside a base could name another host.
@@ -73,14 +89,33 @@ const eventJson = event === undefined || error ? undefined : jsonForScript(event
     <meta property="og:url" content={canonical} />
   </>
 )}
+<link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192" />
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" sizes="180x180" />
+<meta name="theme-color" content={hexOf(installColours().paper)} />
 {(error || !indexed || !settings.indexed) && <meta name="robots" content="noindex, nofollow" />}
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content={settings.organisation} />
-<meta property="og:title" content={fullTitle} />
+<meta
+  property="og:title"
+  content={previewTitle === undefined ? fullTitle : pageTitle(previewTitle, settings.organisation)}
+/>
 {description && <meta property="og:description" content={description} />}
 <meta property="og:locale" content={OPEN_GRAPH_LOCALE[locale]} />
-{image && <meta property="og:image" content={image} />}
-<meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
+{!error &&
+  LOCALES.filter((other) => other !== locale).map((other) => (
+    <meta property="og:locale:alternate" content={OPEN_GRAPH_LOCALE[other]} />
+  ))}
+{shown !== undefined && (
+  <>
+    <meta property="og:image" content={shown.address} />
+    <meta property="og:image:width" content={String(shown.width)} />
+    <meta property="og:image:height" content={String(shown.height)} />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:alt" content={shown.alt} />
+    <meta name="twitter:image:alt" content={shown.alt} />
+  </>
+)}
+<meta name="twitter:card" content={shown === undefined ? 'summary' : 'summary_large_image'} />
 {/* eslint-disable-next-line astro/no-set-html-directive -- data for a search engine, escaped by jsonForScript; a script element takes no other kind of child */}
 <script type="application/ld+json" is:inline set:html={organisation} />
 {eventJson !== undefined && (

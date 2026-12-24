@@ -27,6 +27,7 @@ function season(overrides: Partial<PublicSeason> = {}): PublicSeason {
       ro: 'Sezonul de vară Brindle',
       es: 'Temporada de verano Brindle',
     },
+    place: null,
     kind: 'mission',
     state: 'registration_open',
     featured: true,
@@ -73,6 +74,19 @@ describe('ruling 16: seasonEvent', () => {
       url: `${ORIGIN}/`,
     });
     expect(event).not.toHaveProperty('location');
+  });
+
+  test("gives the season's place in the language, else in English (P1-21)", () => {
+    const placed = season({ place: { en: 'Example Valley', ro: 'Valea Exemplu' } });
+    const place = (locale: 'en' | 'ro' | 'es') =>
+      home.seasonEvent(placed, { ...CONTEXT, locale })?.location;
+    expect(place('en')).toEqual({
+      '@type': 'Place',
+      name: 'Example Valley',
+      address: 'Example Valley',
+    });
+    expect(place('ro')).toMatchObject({ name: 'Valea Exemplu' });
+    expect(place('es')).toMatchObject({ name: 'Example Valley' });
   });
 });
 

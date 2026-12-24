@@ -111,7 +111,10 @@ test.describe('a deployment that is not to be indexed', () => {
 
     const robots = await request.get(`${WEB_ORIGIN}/robots.txt`);
     expect(robots.headers()['content-type']).toBe('text/plain; charset=utf-8');
-    expect(await robots.text()).toBe('User-agent: *\nDisallow: /\n');
+    // The readers of link previews are let in, and nobody else (docs/slices/P1-21.md, "Robots").
+    const written = await robots.text();
+    expect(written.endsWith('Allow: /\n\nUser-agent: *\nDisallow: /\n')).toBe(true);
+    expect(written.match(/^User-agent: .+$/gm)).toHaveLength(8);
   });
 
   test('loads no statistics script', async ({ page, blockedRequests }) => {

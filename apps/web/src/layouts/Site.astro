@@ -7,6 +7,9 @@
  * request through `featuredFor`, which the home page shares. A failed reading gives no apply action: the
  * frame also draws the error page, which must not fail again. The reader of the seasons logs a failure by
  * its name and code; any other failure is logged here the same way.
+ *
+ * The picture of the link preview is the same rule for every page (src/link-preview.ts), so the frame finds it
+ * and no page gives one.
  */
 import '../styles/site.css';
 
@@ -18,6 +21,8 @@ import { failureFields, webDatabase } from '../database.ts';
 import { cameFrom } from '../donate.ts';
 import { NEWSLETTER_PATH } from '../forms/newsletter.ts';
 import { type EventData, featuredFor } from '../home.ts';
+import { previewPicture } from '../link-preview.ts';
+import { picturesFor } from '../pictures.ts';
 import { SeasonReadError } from '../season.ts';
 import { siteActions, type SiteActions } from '../site-actions.ts';
 import Head from '../components/Head.astro';
@@ -30,8 +35,8 @@ interface Props {
   /** The page's own title; without it the title is the organisation's name. */
   title?: string;
   description?: string | undefined;
-  /** The address of the picture a link preview shows. */
-  image?: string | undefined;
+  /** The title of the link preview, when it is not the page's: the home page previews as its season. */
+  previewTitle?: string | undefined;
   /** The page's largest picture, preloaded as its phone AVIF source (docs/slices/P1-06.md, decision 15). */
   preload?: { imagesrcset: string; imagesizes: string; media: string } | undefined;
   /** An event the page describes, written as structured data beside the organisation (decision 20). */
@@ -60,7 +65,7 @@ interface Props {
 const {
   title,
   description,
-  image,
+  previewTitle,
   preload,
   event,
   error = false,
@@ -83,9 +88,17 @@ async function featuredOrNone(): Promise<PublicSeason | null> {
   }
 }
 
-// A preview page shows the frame it gives, and reads no season.
-const actions: SiteActions =
-  preview === undefined ? siteActions(await featuredOrNone(), settings) : preview;
+// A preview page shows the frame it gives, and reads no season and no picture; an error page has no preview.
+const season = preview === undefined ? await featuredOrNone() : null;
+const actions: SiteActions = preview ?? siteActions(season, settings);
+const picture =
+  preview !== undefined || error
+    ? undefined
+    : previewPicture(season, await picturesFor(Astro.locals), {
+        locale,
+        organisation: settings.organisation,
+        origin: settings.origin,
+      });
 // The pages that have something to show, read once a minute.
 const shown = preview?.navigation ?? navigationOf(await shownPages(settings));
 // The donate action is the settings' hosted button, or none.
@@ -105,7 +118,8 @@ const signIn = new URL('/home', settings.appOrigin).href;
     <Head
       title={title}
       description={description}
-      image={image}
+      previewTitle={previewTitle}
+      picture={picture}
       preload={preload}
       event={event}
       error={error}

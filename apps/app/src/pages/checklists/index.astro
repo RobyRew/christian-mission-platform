@@ -3,7 +3,8 @@
  * Rules and checklists (docs/slices/P2-06.md; POR-04, PUB-05), in the portal, behind `checklists.use` in any
  * place: the checklists of the person's season, drawn here so that no page stands between a person and the items
  * (components/checklists/SeasonLists.astro), the rules as their first row. With several seasons a row of chips
- * chooses (`?season=`), the archived ones last. An item posts to its season's page, which comes back here. Read
+ * chooses (`?season=`), the archived ones last. An item posts to its season's address (./[season].astro), which
+ * comes back here, as whoever opens that address does: a person has one page of their checklists. Read
  * under a context made for `checklists.use` (components/checklists/load.ts); a failure is logged by its name and
  * code and answered 500 with the sentence of a failed read. No script.
  */
@@ -80,7 +81,6 @@ try {
         locale={locale}
         action={withQuery(seasonChecklistPath(drawn.season.id), Astro.url)}
         owner={actor.person}
-        listed
       />
     </>
   )}

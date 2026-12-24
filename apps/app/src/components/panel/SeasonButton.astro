@@ -1,0 +1,48 @@
+---
+/**
+ * The season in the frame of the panel (docs/slices/P1-22.md, section 2): its name, its state and its next day, on
+ * the button that opens the list of the seasons. Light on dark (`other`) when it is not the season of the website.
+ * Panel.astro draws it twice, in the side bar and over the page of a narrower screen, and the style sheet shows one;
+ * both open the one list, by its id. Without another season to choose and nothing to do with this one it is words.
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  name: string;
+  /** "Registration until 31 May". */
+  line: string;
+  other: boolean;
+  /** The word before the name for a screen reader: "Season". */
+  label: string;
+  /** The id of the list it opens; nothing for a season alone. */
+  opens?: string | undefined;
+}
+
+const { name, line, other, label, opens } = Astro.props;
+---
+
+{opens === undefined ? (
+  <p class:list={['pf-season', other && 'pf-season--other']}>
+    <span class="pf-season-words">
+      <span class="pn-hidden">{label}: </span>
+      <strong>{name}</strong>
+      <small>{line}</small>
+    </span>
+  </p>
+) : (
+  <button
+    type="button"
+    class:list={['pf-season', other && 'pf-season--other']}
+    popovertarget={opens}
+  >
+    <span class="pf-season-words">
+      <span class="pn-hidden">{label}: </span>
+      <strong>{name}</strong>
+      <small>{line}</small>
+    </span>
+    <span class="pf-updown">
+      <Icon name="chevronUp" size={12} />
+      <Icon name="chevronDown" size={12} />
+    </span>
+  </button>
+)}

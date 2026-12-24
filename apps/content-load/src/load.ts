@@ -71,6 +71,7 @@ import { SeasonError } from '@platform/season/errors';
 import {
   createSeason,
   getSeason,
+  type Season,
   saveRegion,
   SeasonInput,
   setCost,
@@ -504,6 +505,7 @@ function seasonInputOf(season: BundleSeason): Record<string, unknown> {
   return {
     slug: season.key,
     name: season.name,
+    place: season.place,
     kind: season.kind,
     timeZone: season.timeZone,
     registrationOpensOn: season.registrationOpensOn,
@@ -520,7 +522,7 @@ function seasonInputOf(season: BundleSeason): Record<string, unknown> {
 }
 
 /** The season read in the transaction, for the version a write names; `not_found` when it is gone. */
-async function currentSeason(client: MediaClient, id: string): Promise<{ version: number }> {
+async function currentSeason(client: MediaClient, id: string): Promise<Season> {
   const season = await getSeason(client, id);
   if (season === null) throw new SeasonError('not_found');
   return season;
@@ -590,7 +592,10 @@ async function loadSeasons(
           return made.id;
         }
         const before = await currentSeason(client, known);
-        await updateSeason(client, { id: known, input: values, expected: before.version });
+        // `updateSeason` writes every column: a bundle that does not name the place passes on the one the season
+        // has, which a person may have typed in the editor (docs/slices/P1-21.md, "The season's place").
+        const input = season.place === undefined ? { ...values, place: before.place } : values;
+        await updateSeason(client, { id: known, input, expected: before.version });
         return known;
       }),
     );

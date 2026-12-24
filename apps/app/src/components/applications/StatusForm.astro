@@ -6,7 +6,9 @@
  * badge as a `<details>`; on the detail it posts to the application's own route: in a card beside the record
  * on a wide screen, and in a bar (`SaveBar`) that stays over the phone's tab bar from any place of the record.
  * There the next step of the process is the screen's one primary button and the other moves open under "More"
- * (a popover, inside the form).
+ * (a popover, inside the form). A decline and a withdrawal stand last and quiet: they are asked about before they
+ * are made (decision 28), so the colour of a danger is on the question's button and not on the record. `email`
+ * draws the box as the person left it when they went back from the question.
  *
  * Without a move it says why: an archived season keeps its statuses, and in a row a minor without a
  * guardian's consent is not accepted; the detail says both of one's own application and of a missing consent
@@ -19,7 +21,7 @@ import Icon from '@robyrew/ui/components/Icon.astro';
 
 import Badge from '../panel/Badge.astro';
 import SaveBar from '../panel/SaveBar.astro';
-import { type MoveFacts, movesOf, nextMove } from './moves.ts';
+import { leaves, type MoveFacts, movesOf, nextMove } from './moves.ts';
 import { detailRoutePath, SELECTION_STATUS_PATH, viewAddress } from './paths.ts';
 import { moveName, statusName, statusTone } from './words.ts';
 
@@ -35,9 +37,22 @@ interface Props {
   id?: string | undefined;
   /** The id of what names the application, for the buttons of a row. */
   describedby?: string | undefined;
+  /** Whether the box of the email is ticked. */
+  email?: boolean | undefined;
 }
 
-const { application, version, facts, view, url, locale, place, id, describedby } = Astro.props;
+const {
+  application,
+  version,
+  facts,
+  view,
+  url,
+  locale,
+  place,
+  id,
+  describedby,
+  email = true,
+} = Astro.props;
 const t = translator(locale);
 const moves = movesOf(facts);
 const action =
@@ -50,7 +65,7 @@ const blocked =
 const badge = statusName(t, facts.status);
 const next = nextMove(facts.status, moves);
 const others = moves.filter((to) => to !== next);
-const leaves = (to: Status): boolean => to === 'declined' || to === 'withdrawn';
+const kindOf = (to: Status): string => (leaves(to) ? 'pk-button--quiet' : 'pk-button--secondary');
 ---
 
 {place === 'row' ? (
@@ -65,7 +80,7 @@ const leaves = (to: Status): boolean => to === 'declined' || to === 'withdrawn';
       <form method="post" action={action} class="ap-moves">
         <input type="hidden" name="item" value={`${application}:${String(version)}`} />
         <label class="ap-check" for={emailId}>
-          <input type="checkbox" name="email" id={emailId} checked />
+          <input type="checkbox" name="email" id={emailId} checked={email} />
           <span>{t('applications.move.email')}</span>
         </label>
         {moves.map((to) => (
@@ -73,7 +88,7 @@ const leaves = (to: Status): boolean => to === 'declined' || to === 'withdrawn';
             type="submit"
             name="to"
             value={to}
-            class="se-button pk-button pk-button--secondary"
+            class:list={['se-button', 'pk-button', kindOf(to)]}
             aria-describedby={describedby}
           >
             {moveName(t, facts.status, to)}
@@ -89,7 +104,7 @@ const leaves = (to: Status): boolean => to === 'declined' || to === 'withdrawn';
       <input type="hidden" name="expected" value={String(version)} />
       <SaveBar>
         <label class="ap-check" for={emailId}>
-          <input type="checkbox" name="email" id={emailId} checked />
+          <input type="checkbox" name="email" id={emailId} checked={email} />
           <span>{t('applications.move.emailShort')}</span>
         </label>
         {others.length > 0 && (
@@ -137,11 +152,7 @@ const leaves = (to: Status): boolean => to === 'declined' || to === 'withdrawn';
                     type="submit"
                     name="to"
                     value={to}
-                    class:list={[
-                      'se-button',
-                      'pk-button',
-                      leaves(to) ? 'pk-button--danger' : 'pk-button--secondary',
-                    ]}
+                    class:list={['se-button', 'pk-button', kindOf(to)]}
                   >
                     {moveName(t, facts.status, to)}
                   </button>
@@ -170,7 +181,7 @@ const leaves = (to: Status): boolean => to === 'declined' || to === 'withdrawn';
       <form method="post" action={action} class="ap-moves ap-moves--detail" id={id}>
         <input type="hidden" name="expected" value={String(version)} />
         <label class="ap-check" for={emailId}>
-          <input type="checkbox" name="email" id={emailId} checked />
+          <input type="checkbox" name="email" id={emailId} checked={email} />
           <span>{t('applications.move.email')}</span>
         </label>
         <div class="ap-moves-buttons">
@@ -182,11 +193,7 @@ const leaves = (to: Status): boolean => to === 'declined' || to === 'withdrawn';
               class:list={[
                 'se-button',
                 'pk-button',
-                to === next
-                  ? 'pk-button--primary rw-btn--primary'
-                  : leaves(to)
-                    ? 'pk-button--danger'
-                    : 'pk-button--secondary',
+                to === next ? 'pk-button--primary rw-btn--primary' : kindOf(to),
               ]}
             >
               {moveName(t, facts.status, to)}

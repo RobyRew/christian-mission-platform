@@ -4,6 +4,10 @@
  * for one's own application or in an archived season. The next step of the process is the screen's primary
  * button: the start of the review while `submitted`, the acceptance while `in_review` or `waitlisted` when it
  * may be accepted.
+ *
+ * What ends an application (a decline, a withdrawal) and a change of several at once are asked about before they
+ * are made (decision 28): their email goes out at once and cannot be called back. So is the reopening of an
+ * accepted one, which takes its person out of their team; its status is read by `askChange` (actions.ts).
  */
 import { STAFF_MOVES } from '@platform/apply/staff/decide';
 import type { Status } from '@platform/apply/staff/view';
@@ -16,10 +20,26 @@ export interface MoveFacts {
   consentMissing: boolean;
 }
 
-/** The statuses the application may be moved to from a form, in the order of `STAFF_MOVES`. */
+/** Whether a move ends the application: the email it sends says so. */
+export function leaves(to: Status): boolean {
+  return to === 'declined' || to === 'withdrawn';
+}
+
+/** Whether a change is asked about whatever it changes: one that ends an application, or one of several. */
+export function asksFirst(change: { to: Status; rows: number }): boolean {
+  return leaves(change.to) || change.rows > 1;
+}
+
+/**
+ * The statuses the application may be moved to from a form, in the order of `STAFF_MOVES`, those that end it
+ * last.
+ */
 export function movesOf(facts: MoveFacts): Status[] {
   if (facts.own || facts.archived) return [];
-  return STAFF_MOVES[facts.status].filter((to) => !(to === 'accepted' && facts.consentMissing));
+  const moves = STAFF_MOVES[facts.status].filter(
+    (to) => !(to === 'accepted' && facts.consentMissing),
+  );
+  return [...moves.filter((to) => !leaves(to)), ...moves.filter(leaves)];
 }
 
 /** The move that is the next step of the process, when there is one among `moves`. */

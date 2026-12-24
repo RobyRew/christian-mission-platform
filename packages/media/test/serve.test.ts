@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { privateFileHeaders, publicFileHeaders } from '../src/serve.ts';
+import { pictureFileHeaders, privateFileHeaders, publicFileHeaders } from '../src/serve.ts';
 
 const ID = '5b0c1a7e-2f4d-4c1e-9a3b-0d6e8f1a2b3c';
 const POLICY = "default-src 'none'; sandbox";
@@ -145,5 +145,15 @@ describe('publicFileHeaders', () => {
     expect(/^attachment;\s*filename="([^"]*)";\s*filename\*=UTF-8''(\S*)$/.test(disposition)).toBe(
       true,
     );
+  });
+});
+
+// docs/slices/P1-21.md, "Serving a picture".
+test('a drawn picture is shown inline, under the policy of the other files, and kept for an hour', () => {
+  const other = publicFileHeaders({ kind: 'image', contentType: 'image/webp' });
+  expect(pictureFileHeaders()).toEqual({
+    ...other,
+    'Content-Type': 'image/jpeg',
+    'Cache-Control': 'public, max-age=3600',
   });
 });

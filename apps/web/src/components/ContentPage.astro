@@ -55,8 +55,9 @@ const actions =
         from: cameFrom(Astro.request, Astro.url, settings.origin),
       };
 // The head takes no description rather than an empty one.
-const describedBy =
-  view === null || view.description === '' ? {} : { description: view.description };
+const description =
+  view !== null ? view.description : result.state === 'empty' ? result.description : '';
+const describedBy = description === '' ? {} : { description };
 
 /** Whether `block` is a call that is drawn: an apply call while registration is open, any other always. */
 function isDrawnCall(block: Block | undefined): boolean {
@@ -80,7 +81,7 @@ const closes = closing && view !== null && !LEGAL.has(view.key) && !isDrawnCall(
     <ErrorMessage kind="server" />
   </Site>
 ) : result.state === 'empty' ? (
-  <Site title={t(name)} indexed={false}>
+  <Site title={t(name)} {...describedBy} indexed={false}>
     <PageHeader title={result.heading} text={t('pages.empty.text')} />
     <div class="frame flex flex-wrap items-center gap-3 pt-8">
       {offersMission && (
@@ -100,7 +101,7 @@ const closes = closing && view !== null && !LEGAL.has(view.key) && !isDrawnCall(
     </div>
   </Site>
 ) : (
-  <Site title={t(name)} {...describedBy} image={result.view.image}>
+  <Site title={t(name)} {...describedBy}>
     <div>
       {result.view.heading !== null && <PageHeader title={result.view.heading} />}
       <slot name="before" />

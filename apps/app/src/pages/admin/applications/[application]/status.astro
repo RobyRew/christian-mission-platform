@@ -1,11 +1,23 @@
 ---
 /**
- * The change of one application's status from its detail (docs/slices/P1-13.md, decisions 9, 11 and 13),
- * behind `applications.decide` in any place. Done, 303 to the detail with the same view and `?done=status`;
+ * The change of one application's status from its detail (docs/slices/P1-13.md, decisions 9, 11, 13 and 28),
+ * behind `applications.decide` in any place. A decline, a withdrawal and the reopening of an accepted
+ * application are asked about first: the post without `confirm` draws the detail with the question and changes
+ * nothing, `confirm=yes` makes the change, and `confirm=no` draws the detail with the box of the email as it was
+ * left. Every other move is made at once.
+ *
+ * Done, 303 to the detail with the same view and `?done=status`;
  * refused, the detail is drawn again here with the status of "Statuses" and the application as it is now (a
  * stale change shows the newer status). Nothing of a refused change is kept.
  */
-import { changeOne } from '../../../../components/applications/actions.ts';
+import type { Asked } from '@platform/apply/staff/ask';
+
+import {
+  askOne,
+  changeOne,
+  parseOne,
+  type SelectionChange,
+} from '../../../../components/applications/actions.ts';
 import Detail, { type DetailForm } from '../../../../components/applications/Detail.astro';
 import { detailStatus, readDetailScreen } from '../../../../components/applications/load.ts';
 import {
@@ -14,6 +26,7 @@ import {
   viewOfUrl,
 } from '../../../../components/applications/paths.ts';
 import { type Refusal, refusalOf } from '../../../../components/applications/refusal.ts';
+import { answerOf } from '../../../../components/panel/question.ts';
 import { appKeyRing } from '../../../../keys.ts';
 import { readForm, staffRequest } from '../../../../staff.ts';
 
@@ -27,12 +40,22 @@ const view = viewOfUrl(Astro.url);
 const { pool } = Astro.locals.services();
 
 let refusal: Refusal | undefined;
+let question: { asked: Asked; change: SelectionChange } | undefined;
+let email: boolean | undefined;
 try {
-  await changeOne(pool, actor, Astro.locals.settings, {
-    application: id,
-    form: await readForm(Astro.request),
-  });
-  Astro.locals.seeOther = viewAddress(applicationPath(id), view, Astro.url, { done: 'status' });
+  const form = await readForm(Astro.request);
+  const change = parseOne(id, form);
+  const answer = answerOf(form);
+  if (answer === 'no') email = change.email;
+  else {
+    const asked =
+      answer === 'ask' ? await askOne(pool, actor, Astro.locals.settings, change) : undefined;
+    if (asked !== undefined) question = { asked, change };
+    else {
+      await changeOne(pool, actor, Astro.locals.settings, change);
+      Astro.locals.seeOther = viewAddress(applicationPath(id), view, Astro.url, { done: 'status' });
+    }
+  }
 } catch (error) {
   refusal = refusalOf(error, where);
 }
@@ -63,5 +86,7 @@ if (screen !== undefined) {
     url={Astro.url}
     locale={locale}
     refusal={refusal === undefined ? undefined : { form: FORM, refusal }}
+    kept={email === undefined ? {} : { email }}
+    question={question}
   />
 )}

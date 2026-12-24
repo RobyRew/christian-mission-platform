@@ -250,6 +250,10 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   // docs/slices/P1-18.md (decisions 9 and 10): the overview of the control panel and the list of all of it.
   '/admin': { methods: { GET: STAFF }, page: true },
   '/admin/more': { methods: { GET: STAFF }, page: true },
+  // docs/slices/P1-22.md, sections 3.9 and 4: the list of the sections of Settings, each drawn by its own guard; the
+  // language chosen in the menu of the picture, saved on the person.
+  '/admin/settings': { methods: { GET: STAFF }, page: true },
+  '/admin/settings/language': { methods: { POST: STAFF } },
   // docs/slices/P1-13.md, part 2 (the route table of "Routes and guards"): what staff do with applications.
   // Each asks its permission in any place; the database gives the rows by the reader's own reach.
   '/admin/applications': {
@@ -320,6 +324,11 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/admin/seasons/[season]/files/[asset]/[width].[format]': {
     methods: { GET: SEASONS_OF_SEASON },
   },
+  // docs/slices/P1-21.md, "The staff's part": the photographs of a season's pictures, and the panel's images of
+  // them and of what is drawn.
+  '/admin/seasons/[season]/pictures': { methods: { POST: SEASONS_OF_SEASON } },
+  '/admin/seasons/[season]/pictures/photo/[asset]': { methods: { GET: SEASONS_OF_SEASON } },
+  '/admin/seasons/[season]/pictures/file/[name]': { methods: { GET: SEASONS_OF_SEASON } },
   // docs/slices/P1-11.md, part 2 (ruling 32): the questions of a season's application form.
   '/admin/seasons/[season]/questions': {
     methods: { GET: SEASONS_OF_SEASON, POST: SEASONS_OF_SEASON },
@@ -418,7 +427,10 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   // docs/slices/P2-02.md (the route table): the portal's own pages, behind the session; what installs it,
   // public; the requests about one's data, in the control panel under `exports.people` for the organisation.
   '/home': { methods: { GET: SESSION }, page: true },
+  // docs/slices/P1-22.md, section 4: "More" leads on to the account; My trip, and one season of the person's in it.
   '/more': { methods: { GET: SESSION }, page: true },
+  '/trip': { methods: { GET: SESSION }, page: true },
+  '/trip/[season]': { methods: { GET: SESSION }, page: true },
   '/account/sessions': { methods: { GET: SESSION, POST: SESSION }, page: true },
   '/account/data': { methods: { GET: SESSION, POST: SESSION }, page: true },
   // docs/slices/P2-12.md ("Routes and guards"): a person's own notifications, their settings and one
@@ -430,7 +442,12 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/manifest.webmanifest': { methods: { GET: PUBLIC } },
   '/sw.js': { methods: { GET: PUBLIC } },
   '/icons/[icon]': { methods: { GET: PUBLIC } },
-  '/admin/requests': { methods: { GET: REQUESTS, POST: REQUESTS }, page: true },
+  // docs/slices/P1-22.md, repair 5: the list's post marks a request done as the request's own page does, and asks
+  // the same recent sign-in.
+  '/admin/requests': {
+    methods: { GET: REQUESTS, POST: { ...REQUESTS, recent: true } },
+    page: true,
+  },
   // docs/slices/P4-02.md ("Routes and guards"): one request and the file of its export; a person's erasure,
   // whose post asks a recent sign-in; the periods of retention; a person's own export. The post of a request
   // (which makes the person's export) and the export's file ask a recent sign-in too (04 §7 item 6;

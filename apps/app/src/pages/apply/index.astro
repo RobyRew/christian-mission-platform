@@ -19,6 +19,7 @@ import { daysText } from '../../components/application/days.ts';
 import { failureStatus } from '../../components/application/failure.ts';
 import Message from '../../components/application/Message.astro';
 import { APPLICATIONS_PATH, seasonPath } from '../../components/application/paths.ts';
+import { linkPreview } from '../../components/apply/link-preview.ts';
 import { type ApplySeason, nextOpening, openSeasons } from '../../components/apply/season.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failureFields } from '../../database.ts';
@@ -74,6 +75,20 @@ const TITLES = {
   none: 'applicationPage.none.title',
 } as const;
 const title = t(TITLES[found.kind]);
+// The title of what the page found; nothing for an answer that found nothing out.
+const preview =
+  found.kind === 'unavailable'
+    ? undefined
+    : await linkPreview({
+        title,
+        description: t('preview.home'),
+        url: Astro.url,
+        locale,
+        season: null,
+        settings,
+        client: () => Astro.locals.services().pool,
+        log: createLogger({ service: 'app' }),
+      });
 const site = inLanguage(new URL('/', settings.webOrigin), locale);
 
 /** When the next season opens, or that no date is set. */
@@ -87,7 +102,7 @@ function nextText(next: ApplySeason | null): string {
 }
 ---
 
-<App title={title} locale={locale} handle={access.session?.handle}>
+<App title={title} locale={locale} handle={access.session?.handle} linkPreview={preview}>
   {found.kind === 'unavailable' && (
     <Message title={title} lines={[t('guardian.unavailable.text')]} />
   )}

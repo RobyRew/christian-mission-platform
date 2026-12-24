@@ -16,6 +16,8 @@ import type { OwnSurvey } from '@platform/season/surveys/own';
 import type { TaskCard } from '@platform/season/tasks/tasks';
 import type pg from 'pg';
 
+import { type OwnRole, waitingRoles } from '../src/activation.ts';
+import { asOwn } from '../src/applicant.ts';
 import { readTripParts } from '../src/components/applications/load.ts';
 import { loadChecklists } from '../src/components/checklists/load.ts';
 import { loadOwnCalendar } from '../src/components/events/load.ts';
@@ -24,11 +26,15 @@ import {
   checklistsWithItems,
   loadWaiting,
   nextEvents,
+  nothingWaits,
+  rulesToRead,
   surveysToAnswer,
   tasksDue,
   travelToGive,
 } from '../src/components/portal/waiting.ts';
 import { loadOwnSurveys } from '../src/components/surveys/load.ts';
+import { loadToFix } from '../src/components/sync/load.ts';
+import type { ToFix } from '../src/components/sync/refused.ts';
 import { loadMyTasks } from '../src/components/tasks/load.ts';
 import { readsTeamTravel } from '../src/components/teams/load.ts';
 import { asStaff } from '../src/staff.ts';
@@ -40,6 +46,8 @@ vi.mock('../src/components/events/load.ts', () => ({ loadOwnCalendar: vi.fn() })
 vi.mock('../src/components/surveys/load.ts', () => ({ loadOwnSurveys: vi.fn() }));
 vi.mock('../src/components/tasks/load.ts', () => ({ loadMyTasks: vi.fn() }));
 vi.mock('../src/components/finance/load.ts', () => ({ loadPortalTeams: vi.fn() }));
+vi.mock('../src/components/sync/load.ts', () => ({ loadToFix: vi.fn() }));
+vi.mock('../src/activation.ts', () => ({ waitingRoles: vi.fn() }));
 vi.mock('../src/applicant.ts', () => ({ asOwn: vi.fn() }));
 vi.mock('../src/staff.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -114,6 +122,19 @@ describe('checklistsWithItems', () => {
   });
 });
 
+describe('rulesToRead', () => {
+  const rules = {} as unknown as NonNullable<Parameters<typeof rulesToRead>[0]['rules']>;
+  const day = new Date('2027-01-10T12:00:00Z');
+
+  test('tells rules never read from rules that changed, and asks nothing of who read them', () => {
+    expect(rulesToRead({ rules, acknowledgedAt: null, earlierAt: null })).toBe('unread');
+    expect(rulesToRead({ rules, acknowledgedAt: null, earlierAt: day })).toBe('changed');
+    expect(rulesToRead({ rules, acknowledgedAt: day, earlierAt: null })).toBeNull();
+    // No rules are published: there is nothing to read.
+    expect(rulesToRead({ rules: null, acknowledgedAt: null, earlierAt: null })).toBeNull();
+  });
+});
+
 describe('surveysToAnswer', () => {
   test('keeps an open survey not sent, drops a sent one and a closed one', () => {
     const list = [
@@ -178,16 +199,20 @@ describe('nextEvents', () => {
 describe('loadWaiting', () => {
   const now = new Date('2027-02-10T12:00:00Z');
   const where = { now, requestId: 'req-example' };
-  const money = [{ team: 'team-example' }] as unknown as Awaited<
+  const money = [{ team: 'team-example', asks: { confirm: 1, answer: 0 } }] as unknown as Awaited<
     ReturnType<typeof loadPortalTeams>
   >;
   const seasons = [summary('open', 'in_mission', 1)];
 
   beforeEach(() => {
     vi.mocked(loadOwnTrips).mockResolvedValue([trip('a', {})]);
-    vi.mocked(loadChecklists).mockResolvedValue({ seasons } as unknown as Awaited<
-      ReturnType<typeof loadChecklists>
-    >);
+    vi.mocked(loadChecklists).mockResolvedValue({
+      own: { rules: {}, acknowledgedAt: null, earlierAt: null },
+      seasons,
+    } as unknown as Awaited<ReturnType<typeof loadChecklists>>);
+    vi.mocked(waitingRoles).mockResolvedValue([]);
+    vi.mocked(asOwn).mockResolvedValue(new Set());
+    vi.mocked(loadToFix).mockResolvedValue([]);
     vi.mocked(loadOwnCalendar).mockResolvedValue([]);
     vi.mocked(loadOwnSurveys).mockResolvedValue([]);
     vi.mocked(loadMyTasks).mockResolvedValue({ tasks: [] } as unknown as Awaited<
@@ -211,6 +236,36 @@ describe('loadWaiting', () => {
     const none = await loadWaiting(POOL, PERSON, persona('account without a role', false), where);
     expect(none.checklists).toEqual([]);
     expect(loadChecklists).not.toHaveBeenCalled();
+    expect(leader.rules).toBe('unread');
+    expect(none.rules).toBeNull();
+  });
+
+  test('the roles that wait for the second step are those that have begun, in no archived season', async () => {
+    const role = (id: string, begins?: Date): OwnRole => ({
+      id,
+      role: 'team_leader',
+      scope: { type: 'team', name: { en: 'Example Village' } },
+      ...(begins === undefined ? {} : { begins }),
+    });
+    vi.mocked(waitingRoles).mockResolvedValue([
+      role('now'),
+      role('over'),
+      role('later', new Date('2027-05-01')),
+    ]);
+    // What the statement gives over a database is held in home-waiting.integration.test.ts.
+    vi.mocked(asOwn).mockResolvedValue(new Set(['over']));
+    const waiting = await loadWaiting(POOL, PERSON, undefined, where);
+    expect(waiting.roles.map((each) => each.id)).toEqual(['now']);
+  });
+
+  test('the writes not saved are those of the list to put right, and their failure hides nothing else', async () => {
+    const toFix = [{ path: '/portal/tasks' }] as unknown as ToFix[];
+    vi.mocked(loadToFix).mockResolvedValue(toFix);
+    expect((await loadWaiting(POOL, PERSON, undefined, where)).refused).toBe(toFix);
+    vi.mocked(loadToFix).mockRejectedValue(new Error('boom'));
+    const waiting = await loadWaiting(POOL, PERSON, undefined, where);
+    expect(waiting.refused).toEqual([]);
+    expect(waiting.travel).toHaveLength(1);
   });
 
   test('money is read only with an actor', async () => {
@@ -220,6 +275,20 @@ describe('loadWaiting', () => {
     expect(without.checklists).toEqual([]);
     const withActor = await loadWaiting(POOL, PERSON, persona('team leader of team A'), where);
     expect(withActor.money).toEqual(money);
+  });
+
+  test('a team whose money asks nothing leaves nothing waiting, and one that asks does not', async () => {
+    vi.mocked(loadOwnTrips).mockResolvedValue([]);
+    vi.mocked(loadChecklists).mockResolvedValue({
+      own: { rules: null, acknowledgedAt: null, earlierAt: null },
+      seasons: [],
+    });
+    const leader = persona('team leader of team A');
+    expect(nothingWaits(await loadWaiting(POOL, PERSON, leader, where))).toBe(false);
+    vi.mocked(loadPortalTeams).mockResolvedValue([
+      { team: 'team-example', asks: { confirm: 0, answer: 0 } },
+    ] as unknown as Awaited<ReturnType<typeof loadPortalTeams>>);
+    expect(nothingWaits(await loadWaiting(POOL, PERSON, leader, where))).toBe(true);
   });
 });
 

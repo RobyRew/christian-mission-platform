@@ -862,7 +862,11 @@ async function announce(season: string): Promise<void> {
     ),
   );
   if (offer === undefined) throw new Error('The state page offers no change to announced');
-  const answer = await postForm(ana, targetOf(offer, statePage), fieldsOf(offer));
+  // The first press draws the question; its answer is what announces.
+  const answer = await postForm(ana, targetOf(offer, statePage), [
+    ...fieldsOf(offer),
+    ['confirm', 'yes'],
+  ]);
   expect(answer.status, roleText(answer.text, 'alert')).toBe(303);
   expect((await seasonRow(season)).state).toBe('announced');
 }

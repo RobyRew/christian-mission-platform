@@ -327,7 +327,7 @@ for (const size of SIZES) {
         // Neither the address nor an answer is in an address of the browser.
         expect(page.url()).not.toContain(who.email.split('@')[0] ?? '');
 
-        await page.getByRole('link', { name: t['applyOne.enter.title'], exact: true }).click();
+        await page.getByRole('link', { name: t['applicationPage.title'], exact: true }).click();
         await expect(page.locator('[data-status="submitted"]')).toBeVisible();
         await expectOneColumn(page);
         await look(page, '7-status', { size, locale });
@@ -657,11 +657,10 @@ for (const size of SIZES) {
       );
       expect(await mailsTo(who.email, 'applicant.code')).toBe(asked);
       await typeCode(page, code);
-      const row = page.locator('.one-list a');
-      await expect(row).toHaveCount(1);
-      await look(page, '13-list', { size, locale });
-      await row.click();
+      // Their only application is opened at once, and not a list with one line.
+      await page.waitForURL((url) => url.pathname === APPLY_PATH);
       await expect(page.locator('[data-status="submitted"]')).toBeVisible();
+      await look(page, '13-opened', { size, locale });
 
       // The same page changes what was sent; what is sealed is not drawn back.
       await page.getByRole('link', { name: ro['applyOne.edit'] }).click();
@@ -787,9 +786,8 @@ for (const size of SIZES) {
           await look(page, '20-tie-above-the-form', { size });
         }
         await tie.click();
-        await page.waitForURL((url) => url.pathname === APPLICATIONS_PATH);
+        await expect(page.locator('[data-status="submitted"]')).toBeVisible();
         await expect(tie).toHaveCount(0);
-        await expect(page.locator('.one-list a')).toHaveCount(1);
         expect((await applicationOf(who)).account).toBe(KIT.id);
         // The pass ended with the tie: signed out, the browser is asked for an address again.
         await page.context().clearCookies({ name: 'sid' });
@@ -886,7 +884,8 @@ for (const size of SIZES) {
       await control(page, 'code').fill(await codeMailedTo(who.email, code));
       await unhurried(page);
       await page.getByRole('button', { name: en['applyOne.enter.open'], exact: true }).click();
-      await expect(page.locator('.one-list a')).toHaveCount(1);
+      await page.waitForURL((url) => url.pathname === APPLY_PATH);
+      await expect(page.locator('[data-status="submitted"]')).toBeVisible();
     });
   });
 }

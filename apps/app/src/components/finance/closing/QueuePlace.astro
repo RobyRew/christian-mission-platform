@@ -1,0 +1,43 @@
+---
+/**
+ * The place of one entry in a queue that is worked through one after the other, "1 of 3" between the ways to the
+ * one before it and the one after it (docs/slices/P3-04.md): for the `actions` of the page's head. An entry that has
+ * left the queue has no place, and only the way onwards. At a desk the ways carry their words; on a phone each is its
+ * arrow in a round button, as every action of that head is, its word read by a screen reader. Links and no script;
+ * drawn for the review of expenses, and it knows nothing of them.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../../panel/Action.astro';
+
+interface Props {
+  /** The place, from 1, how many the queue holds and the entry before; nothing for one that is not in the queue. */
+  place?: { number: number; total: number; previousHref: string } | undefined;
+  nextHref: string;
+  /** The name of the queue. */
+  label: string;
+  locale: Locale;
+}
+
+const { place, nextHref, label, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<nav class="fi-place" aria-label={label}>
+  {place !== undefined && (
+    <>
+      <Action kind="quiet" icon="chevronLeft" href={place.previousHref}>
+        {t('finance.review.previous')}
+      </Action>
+      <span class="fi-place-number">
+        {t('finance.review.place', {
+          number: String(place.number),
+          total: String(place.total),
+        })}
+      </span>
+    </>
+  )}
+  <Action kind="quiet" icon="chevronRight" href={nextHref}>
+    {t('finance.review.next')}
+  </Action>
+</nav>

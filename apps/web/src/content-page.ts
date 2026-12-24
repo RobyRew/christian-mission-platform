@@ -23,6 +23,7 @@ import { factsOf, type PublicSeason } from '@platform/season/public';
 import { ContentReadError, pageContent } from './content.ts';
 import { blockFeeds } from './feeds.ts';
 import { featuredFor } from './home.ts';
+import { withSeasonLine } from './link-preview.ts';
 import { featuredSeason, SeasonReadError } from './season.ts';
 import { pageTitle } from './seo.ts';
 
@@ -48,8 +49,6 @@ export interface ContentPageView {
   /** `<name> · <organisation>`. */
   title: string;
   description: string;
-  /** The absolute address of the link preview's picture, when the page has one. */
-  image: string | undefined;
   blocks: Block[];
   images: Map<string, PublicImage>;
   values: Values;
@@ -60,7 +59,7 @@ export interface ContentPageView {
 
 export type ContentPageResult =
   | { state: 'published'; view: ContentPageView }
-  | { state: 'empty'; title: string; heading: string }
+  | { state: 'empty'; title: string; heading: string; description: string }
   | { state: 'failed' };
 
 /** The neutral sentence that describes each content page when its hero gives none (decision 15). */
@@ -73,9 +72,6 @@ const DESCRIPTIONS: Partial<Record<PageKey, MessageKey>> = {
   privacy: 'pages.privacy.description',
   terms: 'pages.terms.description',
 };
-
-/** The widest copy a link preview takes: the phone width of docs/plan/05-design.md §4 (decision 15). */
-export const PREVIEW_IMAGE_WIDTH = 1290;
 
 const DEFAULT_READERS: ContentPageReaders = { pageContent, featuredSeason, blockFeeds };
 
@@ -92,9 +88,11 @@ export async function loadContentPage(options: {
   key: PageKey;
   name: MessageKey;
   locale: Locale;
-  origin: string;
   organisation: string;
-  /** Mission only: the featured season counts as content (decision 5). */
+  /**
+   * Mission only: the featured season counts as content (decision 5), and its dates and place open the
+   * description (docs/slices/P1-21.md, "Link previews").
+   */
   withSeason?: boolean;
   /**
    * The page draws content of its own beside its blocks, which counts as content (decision 5): the key
@@ -103,7 +101,7 @@ export async function loadContentPage(options: {
   ownContent?: boolean;
   readers?: ContentPageReaders;
 }): Promise<ContentPageResult> {
-  const { key, locale, origin, organisation, withSeason = false, ownContent = false } = options;
+  const { key, locale, organisation, withSeason = false, ownContent = false } = options;
   const readers = options.readers ?? DEFAULT_READERS;
   const t = translator(locale);
   const name = t(options.name);
@@ -121,14 +119,16 @@ export async function loadContentPage(options: {
     throw failure;
   }
 
+  const described = DESCRIPTIONS[key];
+  const neutral = described === undefined ? '' : t(described);
   if (page === null && !(withSeason && season !== null) && !ownContent) {
-    return { state: 'empty', title, heading: name };
+    return { state: 'empty', title, heading: name, description: neutral };
   }
 
   const values: Values = season === null ? new Map() : pageValues(factsOf(season), locale);
   const blocks = page?.blocks ?? [];
   const images = page?.images ?? new Map<string, PublicImage>();
-  const described = DESCRIPTIONS[key];
+  const sentence = pageDescription(blocks, locale, values, neutral);
   const feeds =
     readers.blockFeeds === undefined
       ? {}
@@ -139,13 +139,7 @@ export async function loadContentPage(options: {
       key,
       heading: pageHeading(blocks, locale, values, name),
       title,
-      description: pageDescription(
-        blocks,
-        locale,
-        values,
-        described === undefined ? '' : t(described),
-      ),
-      image: previewImage(blocks, images, origin),
+      description: withSeason ? withSeasonLine(season, locale, sentence) : sentence,
       blocks,
       images,
       values,
@@ -185,30 +179,6 @@ export function pageDescription(
   if (first?.type !== 'hero' || first.sentence === undefined) return fallback;
   const sentence = resolvedText(first.sentence, locale, values);
   return sentence === null || sentence === '' ? fallback : sentence;
-}
-
-/**
- * The link preview's picture (decision 15): when the first block is a hero with a published picture, its
- * WebP copy of the greatest width not above 1290, or the narrowest WebP copy when every one is wider, as an
- * absolute address on `origin`. Otherwise none.
- */
-export function previewImage(
-  blocks: readonly Block[],
-  images: Map<string, PublicImage>,
-  origin: string,
-): string | undefined {
-  const first = blocks[0];
-  if (first?.type !== 'hero' || first.picture === undefined) return undefined;
-  const image = images.get(first.picture.asset);
-  if (image === undefined) return undefined;
-  const webp = image.variants.filter((variant) => variant.format === 'webp');
-  if (webp.length === 0) return undefined;
-  const fitting = webp.filter((variant) => variant.width <= PREVIEW_IMAGE_WIDTH);
-  const chosen =
-    fitting.length > 0
-      ? fitting.reduce((best, variant) => (variant.width > best.width ? variant : best))
-      : webp.reduce((best, variant) => (variant.width < best.width ? variant : best));
-  return `${origin}/files/${chosen.name}`;
 }
 
 /**

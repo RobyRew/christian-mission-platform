@@ -104,7 +104,10 @@ in everything organisational. Roles, scopes, who can grant what, and the permiss
   built with `?lang=`.
 - **PUB-13** A visitor can do nothing except read public pages and send the contact, location-proposal,
   newsletter and (after email verification) application forms.
-- **PUB-14** Social preview images, a sitemap and structured data for the organisation and its events.
+- **PUB-14** Social preview images, a sitemap and structured data for the organisation and its events. A link sent
+  in a chat or on a network shows a picture, a title and one line in the language of the page. A Share button on
+  the home page opens the season's pictures, drawn by the platform, in four styles, three formats (story, post,
+  square) and three languages (P-295).
 - **PUB-15** Old WordPress addresses that still receive visits redirect to their new equivalents.
 - **PUB-16** Get involved leads to the packing list, which Rules & preparation holds, and to the missionary support
   letter: a template per season and language that a participant downloads to ask for sponsorship. Both are also in
@@ -133,7 +136,8 @@ in everything organisational. Roles, scopes, who can grant what, and the permiss
   contact (name, relationship, phone), medical needs, allergies and diet, "I would like to serve with…" (free
   text), a preferred location (optional: one of the season's locations once the season lists them, a short
   text until then; a wish for the assignment, which binds nobody; D-45), accompanying dependents (APL-09),
-  guardian (APL-08), consents (APL-10).
+  guardian (APL-08), consents (APL-10). The T-shirt, the emergency contact and the health answers move out of the
+  form and are asked after acceptance *(P-297; docs/slices/P1-22.md, parcels 6E and 4G)*.
 - **APL-05** Per-season extra questions come from the season's form definition: short text, long text, single
   choice, multiple choice, number, date, yes/no, rating, file. A published definition is immutable; editing it
   creates a new version, and every response records the version it answered.
@@ -151,7 +155,8 @@ in everything organisational. Roles, scopes, who can grant what, and the permiss
 - **APL-09** Accompanying dependents (children travelling with a participant): name, age, T-shirt size. They
   count in headcounts and orders and have no account. *(A-03)*
 - **APL-10** Consents: privacy notice and code of conduct (both required), photo and media consent (yes or no),
-  newsletter (optional, not pre-ticked). Each is stored with its time and the version of the text shown.
+  newsletter (optional, not pre-ticked). Each is stored with its time and the version of the text shown. The
+  photo consent names the website, social networks and the organisation's communications *(P-297)*.
 - **APL-11** One application per person and season, enforced by the database. Sending is idempotent: a retry or a
   double tap never creates a second one.
 - **APL-12** Abuse controls: a verified email before anything is stored; a bot check when a code is asked for; a

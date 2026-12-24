@@ -245,6 +245,7 @@ export async function cloneSeason(
   const created = await createSeason(client, {
     slug: input.slug,
     name: input.name,
+    place: source.place,
     kind: 'mission',
     timeZone: source.timeZone,
     registrationOpensOn: moveDay(source.registrationOpensOn, years),

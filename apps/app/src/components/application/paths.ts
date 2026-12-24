@@ -3,13 +3,32 @@
  * 50). Each keeps the language its page was opened in with `?lang=` and leaves every other parameter behind,
  * as the staff's pages do (`withQuery`).
  */
+import { SLUG, SLUG_MAX } from '@platform/season/input';
+
 import { withQuery } from '../staff/paths.ts';
 
 /** The list of the seasons that take applications. */
 export const APPLY_PATH = '/apply';
 
-/** The list of a person's applications. */
+/** A person's own applications: the one they have, or the list of several. */
 export const APPLICATIONS_PATH = '/applications';
+
+/**
+ * The parameter of `APPLICATIONS_PATH` that names the season whose application is asked for: the emails about an
+ * application carry it (`applicationLink` of `@platform/apply/application`), and so do the links of a season's page.
+ */
+export const SEASON_PARAMETER = 'season';
+
+/** The season the address of `APPLICATIONS_PATH` names, when it is a slug. */
+export function seasonAsked(url: URL): string | undefined {
+  const slug = url.searchParams.get(SEASON_PARAMETER);
+  return slug !== null && slug.length <= SLUG_MAX && SLUG.test(slug) ? slug : undefined;
+}
+
+/** `APPLICATIONS_PATH` for the application of `slug`, or without one for whichever the person has. */
+export function applicationsAddress(url: URL, slug: string | undefined): string {
+  return withQuery(APPLICATIONS_PATH, url, slug === undefined ? {} : { [SEASON_PARAMETER]: slug });
+}
 
 /** The page of one season: its form, or the status of what was sent. */
 export function seasonPath(slug: string): string {

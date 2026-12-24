@@ -1,0 +1,50 @@
+---
+/**
+ * What a style of the shared pictures looks like, small (docs/slices/P1-21.md, "The popup"): the photograph itself, or
+ * the waves, the plain colour or the night drawn in the theme's colours. Its name is read and not drawn, by the
+ * choice around it.
+ *
+ * `later`: the photograph's address waits in `data-src` until the popup opens.
+ */
+import type { StyleKey } from '@platform/season/pictures/formats';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  style: StyleKey;
+  /** The address of the photograph's small copy; without one a sign stands for it. */
+  src?: string | undefined;
+  later: boolean;
+}
+
+const { style, src, later } = Astro.props;
+---
+
+{style.startsWith('photo') ? (
+  src === undefined ? (
+    <span class="swatch-sign">
+      <Icon name="image" size={22} />
+    </span>
+  ) : (
+    <img alt="" decoding="async" src={later ? undefined : src} data-src={later ? src : undefined} />
+  )
+) : (
+  <svg
+    viewBox="0 0 56 56"
+    preserveAspectRatio="xMidYMid slice"
+    aria-hidden="true"
+    focusable="false"
+    class:list={['swatch-art', `swatch-art--${style}`]}
+  >
+    <rect width="56" height="56" class="swatch-ground" />
+    {style === 'plain' ? (
+      <circle cx="44" cy="48" r="26" class="swatch-light" />
+    ) : (
+      <>
+        <circle cx="36" cy="32" r="12" class="swatch-sun" />
+        <path d="M0 32c10-4 18-3 28-1s18 1 28-1v26H0z" class="swatch-far" />
+        <path d="M0 39c9-3 17 3 28 1s18-4 28-1v17H0z" class="swatch-middle" />
+        <path d="M0 47c11 1 18-4 28-2s18 3 28 0v11H0z" class="swatch-near" />
+      </>
+    )}
+  </svg>
+)}

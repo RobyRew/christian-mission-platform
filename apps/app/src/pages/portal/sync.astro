@@ -13,7 +13,6 @@
  * script.
  */
 import { seasonText } from '@platform/apply/application';
-import type { SyncWrite } from '@platform/season/sync/writes';
 
 import { applicantRequest } from '../../applicant.ts';
 import { seasonChecklistPath } from '../../components/checklists/paths.ts';
@@ -34,7 +33,7 @@ import {
   SYNC_PATH,
 } from '../../components/sync/paths.ts';
 import { unsentText } from '../../components/sync/refused.ts';
-import { KIND_WORDS, reasonKey } from '../../components/sync/words.ts';
+import { reasonKey, writeName } from '../../components/sync/words.ts';
 import { teamNewExpensePath } from '../../components/finance/paths.ts';
 import { MY_TASKS_PATH } from '../../components/tasks/paths.ts';
 import Icon from '@robyrew/ui/components/Icon.astro';
@@ -83,7 +82,7 @@ const pages = [
   ...(page?.seasons ?? []).map((season) => ({
     keep: seasonChecklistPath(season.id),
     href: seasonChecklistPath(season.id),
-    label: t('sync.kind.checklist'),
+    label: t('checklists.title'),
     description: seasonText(season.name, locale),
     icon: 'checklist' as const,
   })),
@@ -97,7 +96,6 @@ const pages = [
 ];
 /** What a device keeps, for the worker that reads this page. */
 const kept = [SYNC_PATH, ...pages.map((each) => each.keep)];
-const nameOf = (write: SyncWrite): string => write.label ?? t(KIND_WORDS[write.kind]);
 const refusals = page?.toFix ?? [];
 const history = page?.history ?? [];
 ---
@@ -120,7 +118,7 @@ const history = page?.history ?? [];
           <List label={t('sync.history.refused')} id="sync-refused" level={2} class="sy-writes">
             {refusals.map(({ write, path }) => (
               <ListRow
-                label={nameOf(write)}
+                label={writeName(t, write)}
                 description={write.reason === null ? undefined : t(reasonKey(write.reason))}
                 detail={t('sync.fix')}
                 href={withQuery(path, Astro.url)}
@@ -215,14 +213,14 @@ const history = page?.history ?? [];
             {history.map((write) =>
               write.outcome === 'done' ? (
                 <ListRow
-                  label={nameOf(write)}
+                  label={writeName(t, write)}
                   description={whenText(locale, write.sentAt)}
                   href={write.link === null ? undefined : withQuery(write.link, Astro.url)}
                   icon="checkCircle"
                 />
               ) : (
                 <ListRow
-                  label={nameOf(write)}
+                  label={writeName(t, write)}
                   description={unsentText(t, locale, write)}
                   icon="xCircle"
                 />

@@ -1,46 +1,46 @@
 ---
 /**
- * The requests about personal data (docs/slices/P2-02.md, decision 8; POR-06; ADM-04 "individual export and
- * erasure on request"), in the control panel, behind `exports.people` held for the organisation: every
- * request, the open ones first, each with its person, its kind, when it was made and its state; an open one
- * that is not the reader's own has a button that marks it done, once the export is sent or the data erased
- * by hand. The post acts in a context made for that permission and comes back with `?done=closed`; a refusal
- * of the rules is drawn again with its status and its sentence. No script.
+ * The requests about personal data (docs/slices/P2-02.md, decision 8; docs/slices/P1-22.md, section 3.9 and repair 5;
+ * POR-06; ADM-04 "individual export and erasure on request"), in the control panel, behind `exports.people` held for
+ * the organisation: the open ones first, each with its person, what they asked for and when, and what is still to do.
+ * The button of a row is that work: it leads to where the export is prepared or the erasure decided, and a reader who
+ * may not decide one is told who does. A request whose work is done has the button that marks it done.
+ *
+ * The post asks a recent sign-in with a second factor, as the post of the request's own page does (`recent: true` in
+ * the manifest): for a session without one the row has the way to the step-up, which comes back here, in place of the
+ * button. The rules refuse a request whose work is not done, and the page is drawn again with what is still to do.
+ * The post acts in a context made for the permission and comes back with `?done=closed`. No script.
  */
-import { isPortalError, type PortalErrorCode } from '@platform/apply/portal/errors';
+import { isPortalError, isRequestUndone } from '@platform/apply/portal/errors';
 import type { StaffRequest } from '@platform/apply/portal/requests';
 
 import Action from '../../components/panel/Action.astro';
-import Badge from '../../components/panel/Badge.astro';
-import Cell from '../../components/panel/Cell.astro';
 import Empty from '../../components/panel/Empty.astro';
 import Notice from '../../components/panel/Notice.astro';
-import Row from '../../components/panel/Row.astro';
-import Table from '../../components/panel/Table.astro';
-import { requestPath } from '../../components/lifecycle/paths.ts';
+import PersonList from '../../components/panel/PersonList.astro';
+import PersonRow from '../../components/panel/PersonRow.astro';
+import { mayErase } from '../../components/lifecycle/load.ts';
+import { erasePath, requestPath } from '../../components/lifecycle/paths.ts';
+import { askedText, standsText, undoneText } from '../../components/lifecycle/words.ts';
 import { closeStaffRequest } from '../../components/portal/actions.ts';
 import { loadStaffRequests } from '../../components/portal/load.ts';
-import {
-  dayText,
-  KIND_WORDS,
-  REFUSAL_STATUS,
-  REFUSAL_WORDS,
-  REQUESTS_PATH,
-  STATE_TONE,
-  STATE_WORDS,
-} from '../../components/portal/words.ts';
+import { REFUSAL_STATUS, REFUSAL_WORDS, REQUESTS_PATH } from '../../components/portal/words.ts';
+import { stepUpAddress } from '../../components/roles/paths.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
 import Panel from '../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../staff.ts';
+import { isRecentSignIn } from '../../step-up.ts';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
+const { actor, session, locale, t } = staffRequest(Astro);
+/** Whether the session signed in recently with a second factor, as the post asks. */
+const recent = isRecentSignIn(session, Date.now());
 const where = { requestId: Astro.locals.requestId, page: 'admin.requests' };
 
 let refused: 400 | 404 | 409 | 413 | 415 | 500 | undefined;
-let code: PortalErrorCode | undefined;
+let sentence: string | undefined;
 if (Astro.request.method === 'POST') {
   try {
     const form = await readForm(Astro.request);
@@ -50,8 +50,11 @@ if (Astro.request.method === 'POST') {
     );
     Astro.locals.seeOther = withQuery(REQUESTS_PATH, Astro.url, { done: 'closed' });
   } catch (error) {
-    if (isPortalError(error)) {
-      code = error.code;
+    if (isRequestUndone(error)) {
+      sentence = undoneText(t, error.work);
+      refused = 409;
+    } else if (isPortalError(error)) {
+      sentence = t(REFUSAL_WORDS[error.code]);
       refused = REFUSAL_STATUS[error.code];
     } else {
       refused =
@@ -73,25 +76,33 @@ if (refused !== undefined) Astro.response.status = refused;
 
 const done = refused === undefined && Astro.url.searchParams.get('done') === 'closed';
 const self = withQuery(REQUESTS_PATH, Astro.url);
-const columns = [
-  { label: t('requests.column.person') },
-  { label: t('requests.column.kind') },
-  { label: t('requests.column.asked') },
-  { label: t('requests.column.state') },
-  { label: t('requests.column.actions'), hidden: true },
-];
+const open = requests?.filter((request) => request.state === 'open') ?? [];
+const closed = requests?.filter((request) => request.state !== 'open') ?? [];
+
+/** The line of a request: what was asked and when, then what is still to do and by whom, or who closed it. */
+function lineOf(request: StaffRequest): string {
+  const said = [askedText(t, locale, request)];
+  if (request.state !== 'open') return said.join(' ');
+  if (request.person === actor.person) return [...said, t('portal.data.error.own')].join(' ');
+  said.push(standsText(t, request));
+  if (request.work === 'erase' && !mayErase(actor, request.person)) {
+    said.push(t('lifecycle.erase.notYours'));
+  }
+  if (request.work === null && !recent) said.push(t('requests.ready.confirm'));
+  return said.join(' ');
+}
 ---
 
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={requests === undefined ? t('error.server.title') : t('panel.page.requests')}
     locale={locale}
+    help={requests === undefined ? undefined : t('requests.intro')}
   >
     {requests === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <>
-        <p class="pk-section-text">{t('requests.intro')}</p>
         {done && (
           <Notice tone="done">
             <p>{t('requests.done.closed')}</p>
@@ -99,47 +110,67 @@ const columns = [
         )}
         {refused !== undefined && (
           <Notice tone="refused" role="alert">
-            <p>{t(code === undefined ? 'portal.data.error.invalid' : REFUSAL_WORDS[code])}</p>
+            <p>{sentence ?? t('portal.data.error.invalid')}</p>
           </Notice>
         )}
-        {requests.length === 0 ? (
-          <Empty title={t('requests.empty')} icon="archive" />
-        ) : (
-          <Table caption={t('panel.page.requests')} captionHidden columns={columns}>
-            {requests.map((request) => (
-              <Row>
-                <Cell label={t('requests.column.person')} head id={`request-${request.id}`}>
-                  <a href={withQuery(requestPath(request.id), Astro.url)}>{request.personName}</a>
-                </Cell>
-                <Cell label={t('requests.column.kind')}>{t(KIND_WORDS[request.kind].name)}</Cell>
-                <Cell label={t('requests.column.asked')}>
-                  {dayText(request.createdAt.slice(0, 10), locale)}
-                </Cell>
-                <Cell label={t('requests.column.state')}>
-                  <Badge tone={STATE_TONE[request.state]}>{t(STATE_WORDS[request.state])}</Badge>
-                  {request.closedAt !== null && request.closedByName !== null && (
-                    <p class="pk-section-text">
-                      {t('requests.closedBy', {
-                        name: request.closedByName,
-                        date: dayText(request.closedAt.slice(0, 10), locale),
-                      })}
-                    </p>
-                  )}
-                </Cell>
-                <Cell label={t('requests.column.actions')} actions>
-                  {request.state === 'open' && request.person !== actor.person && (
-                    <form method="post" action={self}>
-                      <input type="hidden" name="action" value="close" />
-                      <input type="hidden" name="id" value={request.id} />
-                      <Action kind="secondary" icon="check" describedby={`request-${request.id}`}>
-                        {t('requests.close')}
-                      </Action>
-                    </form>
-                  )}
-                </Cell>
-              </Row>
+        {open.length === 0 && <Empty title={t('requests.empty')} icon="archive" />}
+        {open.length > 0 && (
+          <PersonList title={t('requests.open')} id="requests-open">
+            {open.map((request) => (
+              <PersonRow
+                name={request.personName}
+                id={`request-${request.id}`}
+                detail={lineOf(request)}
+                href={withQuery(requestPath(request.id), Astro.url)}
+              >
+                {request.person === actor.person ? null : request.work === 'copy' ? (
+                  <Action
+                    slot="action"
+                    href={`${withQuery(requestPath(request.id), Astro.url)}#request-export`}
+                    describedby={`request-${request.id}`}
+                  >
+                    {t('lifecycle.export.make')}
+                  </Action>
+                ) : request.work === 'erase' && mayErase(actor, request.person) ? (
+                  <Action
+                    slot="action"
+                    href={withQuery(erasePath(request.person), Astro.url, { request: request.id })}
+                    describedby={`request-${request.id}`}
+                  >
+                    {t('lifecycle.erase.open')}
+                  </Action>
+                ) : request.work !== null ? null : recent ? (
+                  <form slot="action" method="post" action={self}>
+                    <input type="hidden" name="action" value="close" />
+                    <input type="hidden" name="id" value={request.id} />
+                    <Action icon="check" describedby={`request-${request.id}`}>
+                      {t('requests.close')}
+                    </Action>
+                  </form>
+                ) : (
+                  <Action
+                    slot="action"
+                    icon="lock"
+                    href={stepUpAddress(self)}
+                    describedby={`request-${request.id}`}
+                  >
+                    {t('roles.stepUp.link')}
+                  </Action>
+                )}
+              </PersonRow>
             ))}
-          </Table>
+          </PersonList>
+        )}
+        {closed.length > 0 && (
+          <PersonList title={t('requests.closed')} id="requests-closed">
+            {closed.map((request) => (
+              <PersonRow
+                name={request.personName}
+                detail={lineOf(request)}
+                href={withQuery(requestPath(request.id), Astro.url)}
+              />
+            ))}
+          </PersonList>
         )}
       </>
     )}

@@ -98,7 +98,6 @@ describe('the public events count as the content of /calendar', () => {
   const load = (events: PublicEvent[]) =>
     loadCalendarPage({
       locale: 'en',
-      origin: 'https://www.example.org',
       organisation: 'Lantern Hollow Fellowship',
       now: NOW,
       readers: {

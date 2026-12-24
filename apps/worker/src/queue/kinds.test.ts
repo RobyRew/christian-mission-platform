@@ -6,6 +6,7 @@ import {
   jobPayload,
   MEDIA_PROCESSING_JOB,
   SEASON_ADVANCE_JOB,
+  SEASON_PICTURES_JOB,
 } from '@platform/db/queue';
 import type { TemplateSettings } from '@platform/email/settings';
 import { describe, expect, test } from 'vitest';
@@ -37,6 +38,13 @@ const EVERYTHING = {
   push: PUSH,
   chat: CHAT,
   rates: { address: 'https://rates.example.org/list?date={date}' },
+  // The pictures people share (docs/slices/P1-21.md): the handler opens its two stores and draws nothing yet.
+  pictures: {
+    privateDir: '/srv/files/private',
+    publicDir: '/srv/files/public',
+    organisation: 'Example Mission',
+    origin: 'https://www.example.org',
+  },
 };
 
 function handlerOfAnotherKind(): JobHandler<unknown> {
@@ -110,6 +118,15 @@ describe('handlersFor', () => {
     ]);
   });
 
+  test('gives the handler of the pictures with their settings, and without them none', () => {
+    const { pictures } = EVERYTHING;
+    const kinds = (options: Parameters<typeof handlersFor>[0]): string[] =>
+      handlersFor(options).map((handler) => handler.kind.kind);
+
+    expect(kinds({ privateDir: '/srv/files/private', pictures })).toContain('season-pictures');
+    expect(kinds({ privateDir: '/srv/files/private' })).not.toContain('season-pictures');
+  });
+
   test('has each kind once', () => {
     const kinds = handlersFor(EVERYTHING).map((handler) => handler.kind.kind);
 
@@ -142,6 +159,21 @@ describe('SCHEDULES', () => {
       expect(schedule.kind.runsAs).not.toBe('person');
       expect(SYSTEM_CONTEXTS as readonly string[]).toContain(schedule.kind.runsAs);
     }
+  });
+
+  // docs/slices/P1-21.md, "The job".
+  test('queues the pictures every 30 seconds, a job that is tried once under a lease of 300', () => {
+    const pictures = SCHEDULES.find((schedule) => schedule.name === 'season-pictures');
+
+    expect(pictures?.kind).toBe(SEASON_PICTURES_JOB);
+    expect(pictures?.everySeconds).toBe(30);
+    expect(SEASON_PICTURES_JOB).toMatchObject({
+      kind: 'season-pictures',
+      runsAs: 'season-pictures',
+      maxAttempts: 1,
+      leaseSeconds: 300,
+      transaction: 'own',
+    });
   });
 
   // docs/slices/P1-14.md, decision 21: the next minute's job is the retry.

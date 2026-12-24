@@ -1,0 +1,100 @@
+/*
+ * The part "Pictures to share" of a season (docs/slices/P1-21.md, "The staff's part"): photographs with one button
+ * each, and the drawn pictures in a row of small ones. What it shares with the other parts is in
+ * ../makers/makers.css and ../staff/editor.css. Tokens of packages/ui only.
+ */
+
+/* The closed row leads to the page with the part open: it is drawn as the row of a part that opens in place. */
+.sp-row {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* What a post did, inside the part: a line at its side and no box, since the part is one already. */
+.sp-outcome {
+  max-width: var(--mp-measure);
+  padding-inline-start: 0.75rem;
+  border-inline-start: 0.25rem solid var(--rw-ok);
+}
+
+.sp-outcome--refused {
+  border-color: var(--rw-danger);
+}
+
+.sp-outcome p {
+  margin: 0;
+}
+
+.sp-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.sp-group > p {
+  max-width: var(--mp-measure);
+  margin: 0;
+}
+
+.sp-photos,
+.sp-drawn {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sp-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+  gap: 1rem;
+}
+
+.sp-photo {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/*
+ * The whole photograph: who chooses one answers for everybody in it. Cut to the frame, it hid people at its edges who
+ * are in the drawn pictures, which are cut in other shapes.
+ */
+.sp-photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--rw-r-ctl);
+  background: var(--ground-2);
+  object-fit: contain;
+}
+
+.sp-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+}
+
+.sp-drawn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.sp-drawn a {
+  display: block;
+  border-radius: var(--rw-r-ctl);
+}
+
+/* One height for all, so that a story, a post and a link stand in one row, each in its own shape. */
+.sp-drawn img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 8rem;
+  border-radius: var(--rw-r-ctl);
+  background: var(--ground-2);
+  object-fit: contain;
+}

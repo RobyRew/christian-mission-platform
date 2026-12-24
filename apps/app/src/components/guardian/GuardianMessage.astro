@@ -3,8 +3,8 @@
  * A page of the guardian's link that holds no form (docs/slices/P1-12.md, decision 22): the thanks after
  * an answer, the page of a link that can no longer be used (its heading and the one sentence of what to do
  * next, the same for every reason, ruling 33), the limit's page and the page shown while the service cannot
- * answer. A heading and plain sentences; the
- * heading takes the focus when the page loads, so that a screen reader starts at what changed.
+ * answer. A heading, plain sentences, and a way on in the slot; the heading takes the focus when the page
+ * loads, so that a screen reader starts at what changed.
  */
 interface Props {
   title: string;
@@ -22,6 +22,7 @@ const { title, lines = [] } = Astro.props;
   {lines.map((line) => (
     <p>{line}</p>
   ))}
+  <slot />
 </div>
 
 <style>

@@ -1,0 +1,625 @@
+/*
+ * The dated line (DatedLine.astro, LineStep.astro; docs/plan/05-design.md §2, "The dated line"). Every length is in rem, and the line
+ * asks for its own room (a container query) and not for the window's: the same line lies across the sheet of a desk
+ * and stands down in a narrow part of it, on a phone, and where the reader's text is large.
+ *
+ * A step is a rail and a text. The rail holds the mark and the way to the next one; the way is two pieces, before and
+ * after the sun, so that nothing has to know the colour of the ground under it.
+ */
+
+.mp-line,
+.mp-mark {
+  --mp-line-mark: 1.25rem;
+  --mp-line-now: 1.625rem;
+  --mp-line-sun: 1.125rem;
+}
+
+.mp-line {
+  /* The way behind us and the way to come. */
+  --mp-line-behind: var(--ink);
+  --mp-line-ahead: var(--hair);
+
+  min-width: 0;
+}
+
+.mp-line:not(.mp-line--small) {
+  container: mp-line / inline-size;
+  width: 100%;
+}
+
+.mp-line > ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- The marks: they mean the same on every line ---- */
+
+.mp-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--mp-line-mark);
+  height: var(--mp-line-mark);
+  border: 0.125rem solid var(--mp-control-line);
+  border-radius: 9999rem;
+}
+
+.mp-mark .rw-icon {
+  display: block;
+  width: 70%;
+  height: 70%;
+  stroke-width: 2.6;
+}
+
+.mp-mark:is([data-state='done'], [data-state='now']) {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.mp-mark[data-state='now'] {
+  width: var(--mp-line-now);
+  height: var(--mp-line-now);
+}
+
+/* The one orange of the line: today. Its word stands beside it, since the orange alone is faint on the paper. */
+.mp-step-sun {
+  position: relative;
+  flex: none;
+  width: var(--mp-line-sun);
+  height: var(--mp-line-sun);
+  border-radius: 9999rem;
+  background: var(--mp-brand);
+}
+
+.mp-step-sun-word {
+  position: absolute;
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* ---- The way from a mark to the next: a hairline to come, two of ink behind us ---- */
+
+.mp-step-way::before,
+.mp-step-way::after {
+  content: '';
+  flex: 1 0 0.375rem;
+  background: var(--mp-line-ahead);
+}
+
+.mp-step-way:not([data-tenth])::after {
+  display: none;
+}
+
+/* Behind us is every way before the sun, also when what is held up has not followed its days: the season still in
+   registration when the training has begun. */
+.mp-step-way[data-tenth]::before,
+.mp-step:has(~ .mp-step .mp-step-sun) .mp-step-way:not([data-tenth])::before,
+.mp-step[data-state='done']:has(+ .mp-step:is([data-state='done'], [data-state='now']))
+  .mp-step-way:not([data-tenth])::before {
+  background: var(--mp-line-behind);
+}
+
+/* After the last step there is no way, unless today lies there. */
+.mp-step:last-child .mp-step-way:not([data-tenth]) {
+  display: none;
+}
+
+.mp-step:last-child .mp-step-way::after {
+  background: none;
+}
+
+/* ---- The words ---- */
+
+.mp-step-text,
+.mp-step-holds {
+  min-width: 0;
+}
+
+.mp-step-name {
+  color: var(--ink-2);
+  font-weight: 590;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.mp-step:is([data-state='done'], [data-state='now'], [data-state='missing']) .mp-step-name {
+  color: var(--ink);
+}
+
+.mp-step[data-state='now'] .mp-step-name {
+  font-weight: var(--mp-weight-heading);
+}
+
+.mp-step-name a {
+  position: relative;
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-color: var(--mp-control-line);
+  text-decoration-thickness: 0.0625rem;
+  text-underline-offset: 0.25rem;
+}
+
+/* The name is a line of type; what a finger hits is as high as any other target. */
+.mp-step-name a::after {
+  content: '';
+  position: absolute;
+  inset: -0.75rem -0.5rem;
+}
+
+.mp-step-when {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  line-height: 1.35;
+}
+
+/* A step with a day and a line may hold an address or a name without a space. */
+.mp-step-when,
+.mp-step-note {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mp-step-note {
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  line-height: 1.35;
+}
+
+/* Read by a screen reader, not drawn. */
+.mp-step-said,
+.mp-line--small .mp-step-text {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- Down: a phone, a narrow part, a record ---- */
+
+.mp-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--mp-line-now) minmax(0, 1fr);
+  column-gap: 0.875rem;
+}
+
+.mp-step-rail,
+.mp-step-way {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mp-step-way {
+  flex: 1;
+}
+
+.mp-step-way::before,
+.mp-step-way::after {
+  width: 0.125rem;
+}
+
+/* The mark stands on the first line of its words, whichever of the two is higher. */
+.mp-step:not([data-state='now']) .mp-mark {
+  margin-block-start: 0.09375rem;
+}
+
+.mp-step[data-state='now'] .mp-step-text {
+  padding-block-start: 0.09375rem;
+}
+
+/* The way runs on to the next mark, which stands that much lower. */
+.mp-step:not(:has(+ .mp-step[data-state='now'])) .mp-step-way {
+  margin-block-end: -0.09375rem;
+}
+
+.mp-step-text {
+  padding-block-end: 1.5rem;
+}
+
+.mp-step:last-child .mp-step-text {
+  padding-block-end: 0;
+}
+
+/* The sun stands between the two steps, its word where the words of the steps begin. */
+.mp-step:has(.mp-step-sun) .mp-step-text {
+  padding-block-end: 3.25rem;
+}
+
+.mp-step:last-child:has(.mp-step-sun) .mp-step-text {
+  padding-block-end: 2.25rem;
+}
+
+.mp-step-way[data-tenth] {
+  gap: 0.25rem;
+}
+
+.mp-step-way[data-tenth]::after {
+  flex: none;
+  height: 0.875rem;
+}
+
+.mp-step:last-child .mp-step-way[data-tenth]::after {
+  display: none;
+}
+
+.mp-step-sun-word {
+  inset-block-start: 50%;
+  /* From the sun's edge to the edge of the rail, then the gap to the words. */
+  inset-inline-start: calc(
+    var(--mp-line-sun) + (var(--mp-line-now) - var(--mp-line-sun)) / 2 + 0.875rem
+  );
+  transform: translateY(-50%);
+}
+
+.mp-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.625rem;
+}
+
+.mp-step-note {
+  flex: 1 0 100%;
+}
+
+.mp-step-holds {
+  overflow-wrap: anywhere;
+}
+
+/* The small action of a step stands at the end of the row; under the words where the text is large. */
+.mp-step-text:has(> .mp-step-end) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 0.75rem;
+}
+
+.mp-step-end {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+}
+
+@container mp-line (max-width: 17rem) {
+  .mp-step-text:has(> .mp-step-end) {
+    display: block;
+  }
+}
+
+/* What a step holds stands beside its name where there is room, its action at the end of the row. */
+@container mp-line (min-width: 34rem) {
+  .mp-line--down:not(.mp-line--hours)
+    .mp-step:has(:is(.mp-step-holds, .mp-step-end))
+    .mp-step-text {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr) auto;
+    column-gap: 1rem;
+    align-items: start;
+  }
+
+  .mp-line--down:not(.mp-line--hours) .mp-step-head {
+    flex-direction: column;
+  }
+
+  .mp-line--down .mp-step-note {
+    flex: none;
+  }
+
+  .mp-line--down .mp-step-holds {
+    grid-column: 2;
+  }
+
+  /* A button is higher than a line of type: it is centred on the first one. */
+  .mp-line--down .mp-step-end {
+    grid-row: 1;
+    grid-column: 3;
+    align-self: start;
+    margin-block: -0.65rem;
+  }
+}
+
+/* ---- Across: the season on the sheet of a desk ---- */
+
+@container mp-line (min-width: 34rem) {
+  .mp-line--auto > ol {
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  /* The word of the sun stands over it. */
+  .mp-line--auto > ol:has(.mp-step-sun) {
+    padding-block-start: 1.375rem;
+  }
+
+  .mp-line--auto .mp-step {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+
+  .mp-line--auto :is(.mp-step-rail, .mp-step-way) {
+    flex-direction: row;
+  }
+
+  .mp-line--auto .mp-step-rail {
+    flex: none;
+    height: var(--mp-line-now);
+  }
+
+  .mp-line--auto .mp-step .mp-mark,
+  .mp-line--auto .mp-step .mp-step-way {
+    margin: 0;
+  }
+
+  .mp-line--auto .mp-step-way::before,
+  .mp-line--auto .mp-step-way::after {
+    width: auto;
+    height: 0.125rem;
+  }
+
+  .mp-line--auto .mp-step-way[data-tenth]::before {
+    flex-grow: var(--mp-line-passed);
+  }
+
+  .mp-line--auto .mp-step .mp-step-way[data-tenth]::after {
+    display: block;
+    flex: calc(10 - var(--mp-line-passed)) 0 0.375rem;
+  }
+
+  .mp-line--auto .mp-step-sun-word {
+    inset-block: auto calc(100% + 0.25rem);
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+  }
+
+  .mp-line--auto .mp-step .mp-step-text {
+    padding-block: 0;
+    padding-inline-end: 0.75rem;
+  }
+
+  .mp-line--auto .mp-step-head {
+    flex-direction: column;
+  }
+
+  .mp-line--auto .mp-step-note {
+    flex: none;
+  }
+}
+
+/* The share of the way that is behind us, in tenths: a page carries no `style`. */
+[data-tenth='0'] {
+  --mp-line-passed: 0;
+}
+
+[data-tenth='1'] {
+  --mp-line-passed: 1;
+}
+
+[data-tenth='2'] {
+  --mp-line-passed: 2;
+}
+
+[data-tenth='3'] {
+  --mp-line-passed: 3;
+}
+
+[data-tenth='4'] {
+  --mp-line-passed: 4;
+}
+
+[data-tenth='5'] {
+  --mp-line-passed: 5;
+}
+
+[data-tenth='6'] {
+  --mp-line-passed: 6;
+}
+
+[data-tenth='7'] {
+  --mp-line-passed: 7;
+}
+
+[data-tenth='8'] {
+  --mp-line-passed: 8;
+}
+
+[data-tenth='9'] {
+  --mp-line-passed: 9;
+}
+
+[data-tenth='10'] {
+  --mp-line-passed: 10;
+}
+
+/* ---- A day in hours ---- */
+
+.mp-line--hours .mp-mark:not([data-state='now']) {
+  --mp-line-mark: 1rem;
+
+  margin-block-start: 0.21875rem;
+}
+
+.mp-line--hours .mp-step:not(:has(+ .mp-step[data-state='now'])) .mp-step-way {
+  margin-block-end: -0.21875rem;
+}
+
+.mp-line--hours
+  .mp-step:not([data-state='now'], :has(.mp-step-sun)):not(:last-child)
+  .mp-step-text {
+  padding-block-end: 1.25rem;
+}
+
+.mp-line--hours .mp-step-head {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr) auto;
+}
+
+.mp-line--hours .mp-step-when {
+  grid-area: 1 / 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-line--hours .mp-step-name {
+  grid-area: 1 / 2;
+}
+
+.mp-line--hours .mp-step-note {
+  grid-area: 1 / 3;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
+.mp-line--hours .mp-step:not([data-state='now']) .mp-step-name {
+  font-weight: 400;
+}
+
+.mp-line--hours .mp-step:has(.mp-step-sun) {
+  align-items: stretch;
+}
+
+/* What is on now is the one large thing of the day: a card on the line. */
+.mp-line--hours .mp-step[data-state='now'] .mp-step-text {
+  margin-block-end: 3.25rem;
+  padding: 0.875rem 1rem 1rem;
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+}
+
+.mp-line--hours .mp-step[data-state='now']:not(:has(.mp-step-sun)) .mp-step-text {
+  margin-block-end: 1.5rem;
+}
+
+/* The mark stands at the card's first line; the way from the step before runs on down to it. */
+.mp-line--hours .mp-step[data-state='now'] .mp-step-rail::before {
+  content: '';
+  width: 0.125rem;
+  height: 0.75rem;
+}
+
+.mp-line--hours .mp-step + .mp-step[data-state='now'] .mp-step-rail::before {
+  background: var(--mp-line-behind);
+}
+
+.mp-line--hours .mp-step[data-state='now'] .mp-step-head {
+  display: flex;
+  flex-direction: column;
+}
+
+.mp-line--hours .mp-step[data-state='now'] .mp-step-when {
+  order: -1;
+  font-weight: 590;
+}
+
+.mp-line--hours .mp-step[data-state='now'] .mp-step-name {
+  font-size: var(--mp-text-heading);
+  font-weight: var(--mp-weight-display);
+  letter-spacing: var(--mp-tracking-title);
+  line-height: var(--mp-leading-heading);
+}
+
+.mp-line--hours .mp-step[data-state='now'] .mp-step-note {
+  flex: none;
+  font-size: inherit;
+}
+
+/* Large text on a phone: the note of an hour goes under its name. */
+@container mp-line (max-width: 18rem) {
+  .mp-line--hours .mp-step-note {
+    grid-area: 2 / 2;
+  }
+}
+
+/* ---- Small: the marks alone, at the end of a row ---- */
+
+.mp-line--small,
+.mp-line--small .mp-mark,
+.mp-mark--small {
+  --mp-line-mark: 0.8125rem;
+  --mp-line-now: 1.0625rem;
+}
+
+.mp-line--small {
+  display: inline-block;
+  flex: none;
+}
+
+.mp-mark--small {
+  vertical-align: middle;
+}
+
+.mp-line--small > ol {
+  display: flex;
+  align-items: center;
+}
+
+.mp-line--small .mp-step {
+  display: flex;
+  align-items: center;
+}
+
+.mp-line--small :is(.mp-step-rail, .mp-step-way) {
+  flex-direction: row;
+}
+
+.mp-line--small .mp-step .mp-mark,
+.mp-line--small .mp-step .mp-step-way {
+  margin: 0;
+}
+
+.mp-line--small .mp-step-way {
+  flex: none;
+  width: 0.5rem;
+}
+
+.mp-line--small .mp-step-way::before {
+  width: auto;
+  height: 0.125rem;
+}
+
+.mp-line--small .mp-step-way[data-tenth]::after,
+.mp-line--small .mp-step-sun {
+  display: none;
+}
+
+/* The colours a reader chose replace every ground: the marks and the ways keep theirs, in the reader's ink. */
+@media (forced-colors: active) {
+  .mp-line {
+    --mp-line-behind: CanvasText;
+    --mp-line-ahead: GrayText;
+  }
+
+  .mp-mark,
+  .mp-step-sun,
+  .mp-step-rail {
+    forced-color-adjust: none;
+  }
+
+  .mp-mark {
+    border-color: CanvasText;
+  }
+
+  .mp-mark:is([data-state='done'], [data-state='now']) {
+    border-color: CanvasText;
+    background: CanvasText;
+    color: Canvas;
+  }
+
+  .mp-step-sun {
+    background: Highlight;
+  }
+
+  .mp-step-sun-word {
+    color: CanvasText;
+  }
+}

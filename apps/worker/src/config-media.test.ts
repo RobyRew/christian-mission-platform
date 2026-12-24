@@ -141,3 +141,51 @@ describe('loadConfig, the queue settings', () => {
     expect(error.message).not.toContain('pw-placeholder');
   });
 });
+
+// docs/slices/P1-21.md, "The worker's store".
+describe('loadConfig, the pictures people share', () => {
+  const PICTURES = {
+    DATABASE_WORKER_URL: DATABASE,
+    FILES_PRIVATE_DIR: DIRECTORY,
+    FILES_PUBLIC_DIR: '/srv/files/public',
+    ORG_NAME: ' Example Mission ',
+    WEB_ORIGIN: 'https://www.example.org/',
+  };
+
+  test('gives both directories, the name and the origin when all are set beside the queue', () => {
+    expect(loadConfig(PICTURES).pictures).toEqual({
+      privateDir: DIRECTORY,
+      publicDir: '/srv/files/public',
+      organisation: 'Example Mission',
+      origin: 'https://www.example.org',
+    });
+  });
+
+  test.each(['FILES_PRIVATE_DIR', 'FILES_PUBLIC_DIR', 'ORG_NAME', 'WEB_ORIGIN'] as const)(
+    'gives none with %s empty, and what else runs is as before',
+    (name) => {
+      const config = loadConfig({ ...PICTURES, [name]: '' });
+
+      expect(config.pictures).toBeUndefined();
+      expect(config.queue).toBeDefined();
+    },
+  );
+
+  test('gives none without the queue, and the public directory alone is no fault', () => {
+    const config = loadConfig({ FILES_PUBLIC_DIR: '/srv/files/public' });
+
+    expect(config.pictures).toBeUndefined();
+    expect(config.queue).toBeUndefined();
+  });
+
+  test.each([
+    ['FILES_PUBLIC_DIR', 'files/public'],
+    ['WEB_ORIGIN', 'http://www.example.org'],
+    ['ORG_NAME', 'Example\nMission'],
+  ])('names %s out of form, and not its value', (name, value) => {
+    const error = failure({ ...PICTURES, [name]: value });
+
+    expect(error.settings).toEqual([name]);
+    expect(error.message).not.toContain(value);
+  });
+});

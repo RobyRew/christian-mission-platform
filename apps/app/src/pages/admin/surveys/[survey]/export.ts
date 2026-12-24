@@ -15,12 +15,12 @@
 import type { APIRoute } from 'astro';
 import { normalId } from '@platform/core/access/scopes';
 import { formatDate } from '@platform/forms/format';
-import { LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
+import { translator } from '@platform/i18n';
 import { resultsSheet } from '@platform/season/surveys/results';
 import { writeCsv } from '@platform/sheet/csv';
 import { writeXlsx } from '@platform/sheet/xlsx';
 
-import { asStaff } from '../../../../staff.ts';
+import { asStaff, staffLocale } from '../../../../staff.ts';
 import { refusalOf } from '../../../../components/surveys/refusal.ts';
 import { respondentText } from '../../../../components/surveys/words.ts';
 
@@ -40,11 +40,7 @@ export const GET = (async (context) => {
   if (id === undefined) return bare(404);
   const asked = context.url.searchParams.get('format') ?? 'xlsx';
   if (asked !== 'xlsx' && asked !== 'csv') return bare(400);
-  const locale = resolveLocale({
-    parameter: context.url.searchParams.get('lang'),
-    cookie: context.cookies.get(LANGUAGE_COOKIE)?.value,
-    acceptLanguage: context.request.headers.get('accept-language'),
-  });
+  const locale = staffLocale(context);
   const t = translator(locale);
   const askedTeam = context.url.searchParams.get('team');
   const team = askedTeam === 'none' ? 'none' : (normalId(askedTeam ?? '') ?? null);

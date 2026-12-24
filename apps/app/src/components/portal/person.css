@@ -151,8 +151,8 @@
 }
 
 /*
- * The way to the control panel is a row of "More" on a phone; a side bar has no "More". A person of staff with no
- * season of their own has it first on the page at every width.
+ * On a phone the way to the control panel is behind the person's picture alone. A person of staff with no season of
+ * their own has it first on the page at every width.
  */
 @media (max-width: 47.999rem) {
   .pe-home .pe-home-panel--last {
@@ -714,7 +714,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Where the language's row of "More" leads: clear of the phone's top bar. */
+/* Where the language's row of the picture's menu leads: clear of the phone's top bar. */
 .pe-langs-label {
   scroll-margin-block-start: 6rem;
 }

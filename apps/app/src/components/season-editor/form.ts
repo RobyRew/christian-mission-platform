@@ -106,6 +106,7 @@ export function faultsOfColumns(columns: readonly string[] | undefined): Map<str
 const SEASON_FIELDS: Readonly<Record<string, string>> = {
   slug: 'slug',
   name: 'name',
+  place: 'place',
   kind: 'kind',
   timeZone: 'time_zone',
   registrationOpensOn: 'registration_opens_on',
@@ -127,7 +128,8 @@ export const SEASON_COLUMNS = Object.values(SEASON_FIELDS);
 function seasonFieldOf(path: readonly PropertyKey[]): string {
   const [first, second] = path;
   const column = typeof first === 'string' ? (SEASON_FIELDS[first] ?? first) : '';
-  return column === 'name' && typeof second === 'string' ? `name.${second}` : column;
+  // The name and the place are the season's two translated texts.
+  return typeof second === 'string' ? `${column}.${second}` : column;
 }
 
 /** The identity, dates and training of a season as `createSeason` and `updateSeason` take them. */
@@ -135,6 +137,8 @@ export function seasonInputOf(form: URLSearchParams): SeasonInput {
   return {
     slug: textOf(form, 'slug'),
     name: translatedOf(form, 'name'),
+    // A form drawn before the season had a place posts none of its three fields, which is no place.
+    place: optionalTranslatedOf(form, 'place'),
     kind: 'mission',
     timeZone: textOf(form, 'time_zone'),
     registrationOpensOn: textOf(form, 'registration_opens_on'),

@@ -258,6 +258,7 @@ describe('reconciliationChoices draws review/close/return only in the right stat
       team: TEAM,
       live: [],
       pending: 0,
+      waiting: [],
       reconciliation:
         state === null
           ? null

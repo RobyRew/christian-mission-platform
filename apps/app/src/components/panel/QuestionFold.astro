@@ -1,0 +1,30 @@
+---
+/**
+ * A question that waits folded in a row of a list (docs/panel.md, "Asking before it is done"): the button of the
+ * act (`opens`) unfolds it in its place, and the same button, which then says "Not now", folds it again. Nothing
+ * is posted before the answer, so what is typed elsewhere on the page stays. The question itself is
+ * Question.astro.
+ */
+import { translator } from '@platform/i18n';
+import type { ComponentProps } from 'astro/types';
+
+import Question from './Question.astro';
+
+type Props = Omit<ComponentProps<typeof Question>, 'inline' | 'back' | 'keeps'> & {
+  /** The words of the button that unfolds it: 18 characters at most. */
+  opens: string;
+  /** The id of the heading: a page draws one per row. */
+  id: string;
+};
+
+const { opens, ...question } = Astro.props;
+const t = translator(question.locale);
+---
+
+<details class="pk-ask">
+  <summary class="se-button pk-button pk-button--quiet">
+    <span class="pk-ask-opens">{opens}</span>
+    <span class="pk-ask-shuts">{t('panel.question.no')}</span>
+  </summary>
+  <Question {...question} inline />
+</details>

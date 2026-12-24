@@ -1,35 +1,42 @@
 ---
 /**
- * The consent asked of a parent or guardian by the link (docs/slices/P1-12.md, decisions 18 and 22): what
- * the page shows of the request (the applicant's given name and the season's name), the four answers with
- * the words of each consent, and the two buttons. Processing and rules are boxes the form requires; the
- * photographs and the chat are yes or no, drawn with "no" chosen until the guardian chooses "yes", so
- * what is drawn is what a post records.
+ * The consent asked of a parent or guardian by the link (docs/slices/P1-12.md, decisions 18 and 22): whom it is
+ * about, the season's facts and the way to ask the team about it, then the four answers with the words of each
+ * consent, and the two buttons, in the look of the application's own form (components/apply/one/one.css).
  *
- * The words of each consent are the message the text reference names (`consent.guardian_*.text`), in the
- * request's language, so the words shown are the words stored (ruling 19). Under the photographs and the
- * chat a sentence says what "no" means, the description of its group (ruling 34); the consents' own texts
- * stay as their references store them. The decline button skips the browser's own check of the required
- * boxes (`formnovalidate`): declining needs none of them.
+ * Processing and rules are boxes the form requires. The photographs and the chat are yes or no with neither
+ * chosen, as every pair of the application, and the form asks for one: what a guardian did not answer is not
+ * written as if they had. Under each a sentence says what "no" means, the description of its group (ruling 34).
  *
- * Give consent is the view's main action, filled with the brand through the theme's class of the main
- * action (`rw-btn--primary` of packages/ui/src/tokens.css); Decline keeps the ink outline. The boxes and the
- * radio buttons are drawn here, since the theme draws none: a border of the control line (3:1 on every
- * surface, WCAG 1.4.11), filled with ink around a mark of the panel once chosen, and the native control
- * again when the system forces its colours (ruling 35).
+ * The words of each consent are the message the text reference names (`consent.guardian_*.text`), whole and in
+ * sight, since they are what is recorded. They are recorded in the request's language (ruling 19): on a page
+ * drawn in another one, chosen in the menu, the words of the request's language stand under their translation.
  *
- * The form posts to the page's own address and needs no script. A field at fault is listed in the summary
- * above the answers, its message under its legend, and the first one takes the focus when the page loads.
+ * "Give consent" is the view's main action. "Decline" is text beside it, skips the browser's own check
+ * (`formnovalidate`), and is asked about before it is written (./GuardianAsking.astro). The form posts to the
+ * page's own address and needs no script. A field at fault is listed in the summary above the answers, its
+ * message in its group, and the first one takes the focus when the page loads.
  */
 import { CONSENT_TEXT } from '@platform/apply/application';
-import { inLanguage, type Locale, type MessageKey, translator } from '@platform/i18n';
+import { inLanguage, type Locale, LOCALE_NAMES, type MessageKey, translator } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
-import type { GuardianFault, GuardianField, GuardianValues } from './handle.ts';
+import Facts from '../apply/one/Facts.astro';
+import { factsOf } from '../apply/one/season-facts.ts';
+
+import { type GuardianFault, type GuardianField, type GuardianValues, NO, YES } from './handle.ts';
+import Questions from './Questions.astro';
+import type { GuardianSeason } from './season.ts';
 
 interface Props {
   locale: Locale;
+  /** The language of the request, whose words are recorded. */
+  recorded: Locale;
   givenName: string;
   season: string;
+  /** What the public site says of the season, when it could be found. */
+  facts: GuardianSeason | undefined;
   values: GuardianValues;
   faults: readonly GuardianFault[];
   notice: 'again' | undefined;
@@ -37,16 +44,16 @@ interface Props {
   webOrigin: string;
 }
 
-const { locale, givenName, season, values, faults, notice, webOrigin } = Astro.props;
+const { locale, recorded, givenName, season, facts, values, faults, notice, webOrigin } =
+  Astro.props;
 const t = translator(locale);
+const kept = recorded === locale ? undefined : translator(recorded);
 
 interface Answer {
   field: GuardianField;
   title: MessageKey;
   text: MessageKey;
-  /** A box the form requires, rather than a choice of yes or no. */
-  required: boolean;
-  /** For a choice of yes or no: the sentence of what "no" means (ruling 34). */
+  /** For a choice of yes or no: the sentence of what "no" means (ruling 34). Without it, a box to tick. */
   no?: MessageKey;
 }
 
@@ -55,28 +62,26 @@ const ANSWERS: readonly Answer[] = [
     field: 'processing',
     title: 'guardian.processing.title',
     text: CONSENT_TEXT.guardian_processing,
-    required: true,
   },
-  {
-    field: 'rules',
-    title: 'guardian.rules.title',
-    text: CONSENT_TEXT.guardian_rules,
-    required: true,
-  },
+  { field: 'rules', title: 'guardian.rules.title', text: CONSENT_TEXT.guardian_rules },
   {
     field: 'photo',
     title: 'guardian.photo.title',
     text: CONSENT_TEXT.guardian_photo,
-    required: false,
     no: 'guardian.photo.no',
   },
   {
     field: 'chat',
     title: 'guardian.chat.title',
     text: CONSENT_TEXT.guardian_chat,
-    required: false,
     no: 'guardian.chat.no',
   },
+];
+
+/** No first, as every pair of the application. */
+const CHOICES = [
+  { value: NO, of: false, label: t('forms.no') },
+  { value: YES, of: true, label: t('forms.yes') },
 ];
 
 const faultOf = (field: GuardianField): GuardianFault | undefined =>
@@ -87,26 +92,45 @@ const message = (fault: GuardianFault): string =>
 const ids = (field: GuardianField) => ({
   input: `guardian-${field}`,
   text: `guardian-${field}-text`,
+  recorded: `guardian-${field}-recorded`,
   no: `guardian-${field}-no`,
   error: `guardian-${field}-error`,
 });
 const titles = new Map(ANSWERS.map((answer) => [answer.field, t(answer.title)]));
 const rulesHref = inLanguage(new URL('/rules', webOrigin), locale);
+
+/** The days with the town of the mission under them, then the training and the contribution. */
+const lines =
+  facts === undefined
+    ? []
+    : factsOf(facts, locale, t).map((fact) =>
+        fact.icon === 'calendar' && facts.town !== null
+          ? { ...fact, lines: [...fact.lines, facts.town] }
+          : fact,
+      );
 ---
 
-<div class="guardian">
-  <h1>{t('guardian.title')}</h1>
-  <p class="lead">{t('guardian.intro', { name: givenName, season })}</p>
-  <p class="aside">{t('guardian.who', { name: givenName })}</p>
+<div class="one one-status">
+  <header class="one-title">
+    <h1>{t('guardian.title')}</h1>
+    <p>{t('guardian.intro', { name: givenName, season })}</p>
+    <p class="one-note">{t('guardian.who', { name: givenName })}</p>
+  </header>
+
+  <section class="one-card one-season" aria-labelledby="guardian-season">
+    <h2 id="guardian-season">{season}</h2>
+    {lines.length > 0 && <Facts facts={lines} />}
+    <Questions locale={locale} />
+  </section>
 
   {notice === 'again' && (
-    <p class="notice" role="alert">
+    <p class="one-notice" role="alert">
       {t('guardian.again')}
     </p>
   )}
 
   {faults.length > 0 && (
-    <section class="summary" aria-labelledby="guardian-summary">
+    <section class="one-summary" aria-labelledby="guardian-summary">
       <h2 id="guardian-summary">{t('guardian.summary')}</h2>
       <ul>
         {faults.map((fault) => (
@@ -120,323 +144,118 @@ const rulesHref = inLanguage(new URL('/rules', webOrigin), locale);
     </section>
   )}
 
-  <form method="post" class="answers">
-    {ANSWERS.map((answer) => {
-      const id = ids(answer.field);
-      const fault = faultOf(answer.field);
-      const described = fault === undefined ? id.text : `${id.text} ${id.error}`;
-      return (
-        <fieldset class="answer" aria-describedby={answer.no === undefined ? undefined : id.no}>
-          <legend>
-            {t(answer.title)}
-            {answer.required && <span class="required"> ({t('forms.required')})</span>}
-          </legend>
-          <p id={id.text} class="text">
-            {t(answer.text)}
-          </p>
-          {answer.no !== undefined && (
-            <p id={id.no} class="no">
-              {t(answer.no)}
-            </p>
-          )}
-          {answer.field === 'rules' && (
-            <p class="more">
-              <a href={rulesHref}>{t('guardian.rules.link')}</a>
-            </p>
-          )}
-          {fault !== undefined && (
-            <p id={id.error} class="error">
-              {message(fault)}
-            </p>
-          )}
-          {answer.required ? (
-            <label class="option">
-              <input
-                type="checkbox"
-                id={id.input}
-                name={answer.field}
-                value="yes"
-                required
-                checked={values[answer.field]}
-                aria-describedby={described}
-                aria-invalid={fault === undefined ? undefined : 'true'}
-                autofocus={firstFault === answer.field}
-              />
-              <span>{t('guardian.agree')}</span>
-            </label>
-          ) : (
-            <div class="choices">
-              <label class="option">
-                <input
-                  type="radio"
-                  id={id.input}
-                  name={answer.field}
-                  value="yes"
-                  checked={values[answer.field]}
-                  aria-describedby={described}
-                  aria-invalid={fault === undefined ? undefined : 'true'}
-                  autofocus={firstFault === answer.field}
-                />
-                <span>{t('forms.yes')}</span>
-              </label>
-              <label class="option">
-                <input
-                  type="radio"
-                  id={`${id.input}-no`}
-                  name={answer.field}
-                  value="no"
-                  checked={!values[answer.field]}
-                  aria-describedby={described}
-                  aria-invalid={fault === undefined ? undefined : 'true'}
-                />
-                <span>{t('forms.no')}</span>
-              </label>
-            </div>
-          )}
-        </fieldset>
-      );
-    })}
-
-    <div class="actions">
-      <button type="submit" name="outcome" value="given" class="give rw-btn--primary">
+  <form method="post" class="one-form">
+    <div class="one-card">
+      {kept !== undefined && (
+        <p class="one-note">{t('guardian.recorded', { language: LOCALE_NAMES[recorded] })}</p>
+      )}
+      <div class="one-stack">
+        {ANSWERS.map((answer) => {
+          const id = ids(answer.field);
+          const fault = faultOf(answer.field);
+          const invalid = fault === undefined ? undefined : ('true' as const);
+          const described = [id.text, kept && id.recorded, fault && id.error]
+            .filter((each) => each !== undefined)
+            .join(' ');
+          return (
+            <fieldset
+              class="one-field"
+              aria-describedby={answer.no === undefined ? undefined : id.no}
+            >
+              <legend class="one-label">
+                <span>{t(answer.title)}</span>
+              </legend>
+              <p id={id.text} class="one-note">
+                {t(answer.text)}
+              </p>
+              {kept !== undefined && (
+                <p id={id.recorded} class="one-help" lang={recorded}>
+                  {kept(answer.text)}
+                </p>
+              )}
+              {answer.field === 'rules' && (
+                <p>
+                  <a href={rulesHref} class="one-link">
+                    {t('guardian.rules.link')}
+                  </a>
+                </p>
+              )}
+              {answer.no === undefined ? (
+                <div class="one-tickline">
+                  <label>
+                    <input
+                      type="checkbox"
+                      id={id.input}
+                      name={answer.field}
+                      value={YES}
+                      required
+                      checked={values[answer.field] === true}
+                      aria-describedby={described}
+                      aria-invalid={invalid}
+                      autofocus={firstFault === answer.field}
+                    />
+                    <span>{t('guardian.agree')}</span>
+                  </label>
+                </div>
+              ) : (
+                <>
+                  <p id={id.no} class="one-note">
+                    {t(answer.no)}
+                  </p>
+                  <div class="one-choices one-segments">
+                    {CHOICES.map((choice, index) => (
+                      <label class="one-choice">
+                        <input
+                          type="radio"
+                          id={index === 0 ? id.input : `${id.input}-${choice.value}`}
+                          name={answer.field}
+                          value={choice.value}
+                          required
+                          checked={values[answer.field] === choice.of}
+                          aria-describedby={described}
+                          aria-invalid={invalid}
+                          autofocus={index === 0 && firstFault === answer.field}
+                        />
+                        <span>{choice.label}</span>
+                        <Icon name="check" size={12} class="one-tick" />
+                      </label>
+                    ))}
+                  </div>
+                </>
+              )}
+              {fault !== undefined && (
+                <p id={id.error} class="one-fault">
+                  {message(fault)}
+                </p>
+              )}
+            </fieldset>
+          );
+        })}
+      </div>
+    </div>
+    <p class="one-note">{t('guardian.change')}</p>
+    <div class="one-ways">
+      <Button type="submit" name="outcome" value="given">
         {t('guardian.give')}
-      </button>
-      <p class="decline-text">{t('guardian.declineText')}</p>
-      <button type="submit" name="outcome" value="declined" class="decline" formnovalidate>
+      </Button>
+      <Button type="submit" variant="quiet" name="outcome" value="declined" formnovalidate>
         {t('guardian.decline')}
-      </button>
+      </Button>
     </div>
   </form>
 </div>
 
 <style>
-  .guardian {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    max-width: var(--mp-measure);
+  /* On a wide screen the application's form names its row beside the season's card; here the card comes first. */
+  .one-form {
+    grid-row: auto;
   }
 
-  h1 {
-    margin: 0;
-    font-size: var(--mp-text-title);
-    line-height: var(--mp-leading-title);
-    letter-spacing: var(--mp-tracking-title);
-    font-weight: var(--mp-weight-display);
-    text-wrap: balance;
-    overflow-wrap: break-word;
+  .one-field > p + * {
+    margin-block-start: 0.625rem;
   }
 
-  .lead {
-    margin: 0;
-    text-wrap: pretty;
-    overflow-wrap: break-word;
-  }
-
-  .aside {
-    margin: 0;
-    color: var(--ink-2);
-    font-size: var(--mp-text-small);
-    text-wrap: pretty;
-  }
-
-  .notice {
-    margin: 0;
-    padding: 1rem 1.25rem;
-    border: 0.0625rem solid var(--rw-danger);
-    border-radius: var(--rw-r-card);
-    background: var(--panel);
-  }
-
-  .summary {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 1rem 1.25rem;
-    border: 0.0625rem solid var(--rw-danger);
-    border-radius: var(--rw-r-card);
-    background: var(--panel);
-  }
-
-  .summary h2 {
-    margin: 0;
-    font-size: var(--mp-text-body);
-    font-weight: var(--mp-weight-heading);
-  }
-
-  .summary ul {
-    margin: 0;
-    padding-inline-start: 1.25rem;
-  }
-
-  .summary a {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--mp-target);
-    max-width: 100%;
-    color: var(--rw-danger);
-    font-size: var(--mp-text-small);
-    overflow-wrap: anywhere;
-  }
-
-  .answers {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-    margin-block-start: 1rem;
-  }
-
-  /*
-   * A block, not a flex box: a floated legend is drawn inside the card only when the fieldset lays it out
-   * as a float, and WebKit drew the legend of a flex fieldset across the card's top border. The space
-   * between the children is their own margin.
-   */
-  .answer {
-    display: block;
-    min-width: 0;
-    margin: 0;
-    padding: 1.25rem;
-    border: 0.0625rem solid var(--hair);
-    border-radius: var(--rw-r-card);
-    background: var(--panel);
-  }
-
-  .answer > :not(legend):not(:last-child) {
-    margin-block-end: 0.75rem;
-  }
-
-  legend {
-    float: inline-start;
-    width: 100%;
-    margin-block-end: 0.75rem;
-    padding: 0;
-    font-size: var(--mp-text-heading);
-    line-height: var(--mp-leading-heading);
-    letter-spacing: var(--mp-tracking-heading);
-    font-weight: var(--mp-weight-heading);
-    overflow-wrap: break-word;
-  }
-
-  .required {
-    color: var(--ink-2);
-    font-size: var(--mp-text-small);
-    font-weight: normal;
-    letter-spacing: normal;
-  }
-
-  .text {
-    clear: both;
-    margin: 0;
-    color: var(--ink-2);
-    text-wrap: pretty;
-    overflow-wrap: break-word;
-  }
-
-  .no {
-    margin: 0;
-    color: var(--ink-2);
-    font-size: var(--mp-text-small);
-    text-wrap: pretty;
-    overflow-wrap: break-word;
-  }
-
-  .more {
-    margin: 0;
-  }
-
-  .more a {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--mp-target);
-    color: var(--ink);
-    font-size: var(--mp-text-small);
-    overflow-wrap: anywhere;
-  }
-
-  .error {
-    margin: 0;
-    color: var(--rw-danger);
-    font-size: var(--mp-text-small);
-  }
-
-  .choices {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 1.5rem;
-  }
-
-  .option {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.75rem;
-    min-height: var(--mp-target);
-    cursor: pointer;
-  }
-
-  a:focus-visible,
-  .option input:focus-visible,
-  button:focus-visible {
-    outline: 0.125rem solid var(--rw-focus);
-    outline-offset: 0.125rem;
-  }
-
-  .actions {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1rem;
-    margin-block-start: 0.5rem;
-  }
-
-  button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    max-width: 100%;
-    padding: 0.375rem 1.5rem;
-    border-radius: 9999rem;
-    font: inherit;
-    font-weight: var(--mp-weight-heading);
-    line-height: 1.2;
-    text-align: center;
-    overflow-wrap: break-word;
-    cursor: pointer;
-    transition: background-color var(--rw-dur-1) var(--rw-ease);
-  }
-
-  /* Within `rw-btn--primary` the accent pair is the brand and its label (packages/ui/src/tokens.css). */
-  .give {
-    min-height: var(--rw-ctl-h-lg);
-    border: 0;
-    background: var(--accent);
-    color: var(--on-accent);
-    font-size: var(--mp-text-body);
-  }
-
-  .decline-text {
-    margin: 0;
-    color: var(--ink-2);
-    font-size: var(--mp-text-small);
-    text-wrap: pretty;
-  }
-
-  .decline {
-    min-height: var(--rw-ctl-h);
-    border: 0.0625rem solid var(--ink);
-    background: transparent;
-    color: var(--ink);
-    font-size: var(--mp-text-small);
-  }
-
-  @media (hover: hover) {
-    /* Under a pointer ink is mixed into the fill, as the design system does with its filled button. */
-    .give:hover {
-      background: color-mix(in oklab, var(--accent) 88%, var(--ink));
-    }
-
-    .decline:hover {
-      background: var(--ground-2);
-    }
+  .one-field > .one-help {
+    margin-block-end: 0;
   }
 </style>

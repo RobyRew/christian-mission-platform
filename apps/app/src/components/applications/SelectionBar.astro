@@ -9,17 +9,20 @@
  * status is a button there, one tap in place of a menu and a button; a wide screen draws the menu. The buttons
  * stand first, since the action reads the first `to` of a post, and they do not wait for the menu to be chosen.
  * Before them stands a button that is not drawn: Enter on a ticked row presses the first one of the form, which
- * then asks for a status in the menu, where a status button would have moved every ticked application.
+ * then asks for a status in the menu, where a status button would have moved every ticked application. The route
+ * asks before it changes several or ends one (decision 28); `kept` draws the box and the menu as they were when
+ * the person went back from the question.
  *
  * How many rows are ticked is counted by the style sheet. "Clear selection" is the form's reset, which reaches
- * the boxes that name it; on a page drawn with every box ticked (`select=page`) it is a link to the page
- * without them. No script.
+ * the boxes that name it; on a page drawn with boxes ticked (`select=page`, or back from the question) it is a
+ * link to the page without them. No script.
  */
-import { STATUSES, type View } from '@platform/apply/staff/view';
+import { type Status, STATUSES, type View } from '@platform/apply/staff/view';
 import { type Locale, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import type { TableRights } from './load.ts';
+import { leaves } from './moves.ts';
 import { EXPORT_PATH, SELECTION_STATUS_PATH, tableAddress, viewAddress } from './paths.ts';
 import { statusName } from './words.ts';
 
@@ -28,10 +31,13 @@ interface Props {
   rights: TableRights;
   url: URL;
   locale: Locale;
+  /** Whether the page was drawn with boxes ticked. */
   ticked: boolean;
+  /** The change the person went back from. */
+  kept?: { to: Status; email: boolean } | undefined;
 }
 
-const { view, rights, url, locale, ticked } = Astro.props;
+const { view, rights, url, locale, ticked, kept } = Astro.props;
 const t = translator(locale);
 /** The statuses a selection may be moved to; nobody is moved back to the one an application is sent in. */
 const targets = STATUSES.filter((status) => status !== 'submitted');
@@ -87,7 +93,7 @@ const targets = STATUSES.filter((status) => status !== 'submitted');
         </div>
         <div class="ap-bar-fields">
           <label class="ap-check">
-            <input type="checkbox" name="email" checked />
+            <input type="checkbox" name="email" checked={kept?.email ?? true} />
             <span>{t('applications.selection.email')}</span>
           </label>
           <div class="ap-sheet-moves ap-bar-moves">
@@ -100,9 +106,7 @@ const targets = STATUSES.filter((status) => status !== 'submitted');
                 class:list={[
                   'se-button',
                   'pk-button',
-                  status === 'declined' || status === 'withdrawn'
-                    ? 'pk-button--danger'
-                    : 'pk-button--secondary',
+                  leaves(status) ? 'pk-button--quiet' : 'pk-button--secondary',
                 ]}
               >
                 {statusName(t, status)}
@@ -114,7 +118,9 @@ const targets = STATUSES.filter((status) => status !== 'submitted');
             <select name="to" required>
               <option value="">{t('applications.selection.choose')}</option>
               {targets.map((status) => (
-                <option value={status}>{statusName(t, status)}</option>
+                <option value={status} selected={kept?.to === status}>
+                  {statusName(t, status)}
+                </option>
               ))}
             </select>
           </label>

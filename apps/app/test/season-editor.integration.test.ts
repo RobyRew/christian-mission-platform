@@ -828,6 +828,10 @@ describe('27. every action of the season page checks its input with its lengths 
       ['name.en', text(201), 'season.field.name'],
       ['name.ro', text(201, 'ă'), 'season.field.name'],
       ['name.es', text(201, 'ñ'), 'season.field.name'],
+      // docs/slices/P1-21.md, "The season's place": 60 characters in each language.
+      ['place.en', text(61), 'season.field.place'],
+      ['place.ro', text(61, 'ă'), 'season.field.place'],
+      ['place.es', text(61, 'ñ'), 'season.field.place'],
       ['slug', text(61, 'a'), 'season.field.slug'],
       ['slug', 'Not A Slug', 'season.field.slug'],
       ['training_venue', text(201), 'season.field.training_venue'],
@@ -865,6 +869,36 @@ describe('27. every action of the season page checks its input with its lengths 
     await submit(ana, seasonPage(seasonB), 'save', {
       'name.en': 'Example Autumn Season',
       'name.ro': '',
+    });
+  });
+
+  test('P1-21. save: a place of exactly 60 characters is kept, and one emptied is none', async () => {
+    const placeOf = async (): Promise<unknown> =>
+      (
+        await withClient(database.urls.admin, (client) =>
+          client.query<{ place: unknown }>('select place from season where id = $1', [seasonB]),
+        )
+      ).rows[0]?.place;
+    const save = async (en: string, ro: string): Promise<void> => {
+      const { answer } = await submit(ana, seasonPage(seasonB), 'save', {
+        'place.en': en,
+        'place.ro': ro,
+      });
+      expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
+    };
+    await save(text(60), text(60, 'ă'));
+    expect(await placeOf()).toEqual({ en: text(60), ro: text(60, 'ă') });
+    const redrawn = formFor((await view(ana, seasonPage(seasonB))).body, 'save');
+    expect(controlOf(redrawn, 'place.ro').value).toBe(text(60, 'ă'));
+    await save('', '');
+    expect(await placeOf()).toBeNull();
+    // Romanian without English names the English field, as the name's does.
+    await expectRefused({
+      page: seasonPage(seasonB),
+      action: 'save',
+      changes: { 'place.en': '', 'place.ro': 'Valea Exemplu' },
+      control: 'place.en',
+      label: t('season.field.place'),
     });
   });
 
@@ -1289,9 +1323,17 @@ describe('28. the state page', () => {
     if (offer === undefined) throw new Error('The state page offers no change to announced');
     expect(controlOf(offer, 'expected').value).toBe(String((await seasonRow(seasonC)).version));
 
-    const answer = await post(ana, targetOf(offer, statePage(seasonC)), bodyOf(offer));
+    // The first press draws the question and changes nothing (docs/panel.md, "Asking before it is done").
+    const drawnAgain = await post(ana, targetOf(offer, statePage(seasonC)), bodyOf(offer));
+    expect(drawnAgain.status, roleText(drawnAgain.body, 'alert')).toBe(200);
+    expect((await seasonRow(seasonC)).state).toBe('draft');
+    const [question] = formsOf(drawnAgain.body).filter(having('target', 'announced'));
+    if (question === undefined) throw new Error('The state page asks nothing before the change');
+    const confirmed = bodyOf(question);
+    confirmed.set('confirm', 'yes');
+    const answer = await post(ana, targetOf(question, statePage(seasonC)), confirmed);
     expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
-    // The form holds the box of the newsletter's notice, ticked (docs/slices/P2-08.md, choice 6): the change
+    // The question holds the box of the newsletter's notice, ticked (docs/slices/P2-08.md, choice 6): the change
     // asks for the notice too, and the page says so.
     expect(headerOf(answer, 'location')).toBe(`${statePage(seasonC)}?done=state&notice=sent`);
     expect((await seasonRow(seasonC)).state).toBe('announced');

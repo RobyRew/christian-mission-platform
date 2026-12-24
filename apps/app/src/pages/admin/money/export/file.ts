@@ -9,7 +9,6 @@
  * address of `format=zip` leads to the packs, with the same scope, where one is asked.
  */
 import type { APIRoute } from 'astro';
-import { LANGUAGE_COOKIE, resolveLocale } from '@platform/i18n';
 
 import {
   exportAskOf,
@@ -18,6 +17,7 @@ import {
 } from '../../../../components/finance/closing/export.ts';
 import { PACKS_PATH } from '../../../../components/finance/closing/paths.ts';
 import { refusalOf } from '../../../../components/finance/refusal.ts';
+import { staffLocale } from '../../../../staff.ts';
 
 export const prerender = false;
 
@@ -41,11 +41,7 @@ export const GET = (async (context) => {
       headers: { Location: `${packs.pathname}${packs.search}`, 'Cache-Control': 'no-store' },
     });
   }
-  const locale = resolveLocale({
-    parameter: context.url.searchParams.get('lang'),
-    cookie: context.cookies.get(LANGUAGE_COOKIE)?.value,
-    acceptLanguage: context.request.headers.get('accept-language'),
-  });
+  const locale = staffLocale(context);
   try {
     const file = await makeExport(context.locals.services().pool, actor, ask, locale);
     if (file === undefined) return bare(404);

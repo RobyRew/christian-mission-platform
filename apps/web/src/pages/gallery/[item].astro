@@ -69,7 +69,10 @@ const arrow =
     <ErrorMessage kind="notFound" />
   </Site>
 ) : (
-  <Site title={alt?.text ?? t('nav.gallery')} description={caption?.text ?? undefined}>
+  <Site
+    title={alt?.text ?? t('nav.gallery')}
+    description={caption === null || caption.text === '' ? t('preview.galleryItem') : caption.text}
+  >
     <div class="frame flex flex-col gap-4 pt-4 md:pt-8">
       <h1 class="sr-only">{alt?.text ?? t('nav.gallery')}</h1>
       <a

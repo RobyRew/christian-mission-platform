@@ -1,11 +1,10 @@
 /**
- * The words and figures of the pages of statistics, the audit explorer and the system panels
- * (docs/slices/P2-13.md): a status, an age band, a region, a country and a day in the reader's language, and
- * who did something in a record. Figures are written by `@platform/email/reports/format`, as the emails
+ * The words and figures of the pages of statistics and the system panels (docs/slices/P2-13.md): a status, an
+ * age band, a region, a country and a day in the reader's language. The words of the audit are in
+ * components/audit/words.ts. Figures are written by `@platform/email/reports/format`, as the emails
  * write them.
  */
 import { siteDateLocale } from '@platform/content/dates';
-import type { AuditFilter, RecordActor } from '@platform/db/reports/audit';
 import type { AgeBand, SentStatus } from '@platform/db/reports/statistics';
 import type { Locale, Translate } from '@platform/i18n';
 
@@ -70,28 +69,4 @@ export function dateText(locale: Locale, day: string): string {
     dateStyle: 'medium',
     timeZone: 'UTC',
   }).format(new Date(`${day}T00:00:00Z`));
-}
-
-/** Who did something: a person's name, a system context, or a person whose record is gone. */
-export function actorText(t: Translate, actor: RecordActor): string {
-  if (actor.system !== null) return t('audit.system', { name: actor.system });
-  if (actor.givenName === null || actor.familyName === null) return t('audit.gone');
-  return `${actor.givenName} ${actor.familyName}`;
-}
-
-/** The address parameters of a filter, for links that keep it: the cursor of a page left out. */
-export function filterQuery(filter: AuditFilter | Record<string, unknown>): Record<string, string> {
-  const query: Record<string, string> = {};
-  for (const [name, value] of Object.entries(filter)) {
-    if (name === 'before' || value === undefined) continue;
-    query[name] = String(value);
-  }
-  return query;
-}
-
-/** A record's filter as `name: value` lines, lists joined by commas. */
-export function filterText(filter: Record<string, unknown>): string {
-  return Object.entries(filter)
-    .map(([name, value]) => `${name}: ${Array.isArray(value) ? value.join(', ') : String(value)}`)
-    .join('; ');
 }

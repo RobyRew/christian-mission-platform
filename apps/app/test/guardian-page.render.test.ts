@@ -31,7 +31,8 @@ import { type AppSettings, loadSettings } from '../src/settings.ts';
 /**
  * What the stand-ins hand out: a connection that answers every statement with no row, a pool, a ring with
  * an active key of every kind, and the holder's load of the ring (`loadRing`), which each test may make
- * fail. `order` lists, in turn, each load of the ring and each connection taken for a transaction.
+ * fail. `order` lists, in turn, each load of the ring and each connection taken for a transaction. `rows` answers
+ * what is read on the pool itself, which is the season's public row: none, unless a test gives one.
  */
 const standIn = vi.hoisted(() => {
   const client = {
@@ -39,10 +40,12 @@ const standIn = vi.hoisted(() => {
       Promise.resolve({ rows: [], rowCount: 0 }),
     release: (): void => undefined,
   };
+  const rows = vi.fn<(text: string, values?: unknown[]) => unknown[]>();
   const pool = {
     totalCount: 0,
     connect: (): Promise<typeof client> => Promise.resolve(client),
-    query: client.query,
+    query: (text: string, values?: unknown[]): Promise<{ rows: unknown[] }> =>
+      Promise.resolve().then(() => ({ rows: rows(text, values) })),
     on: (): unknown => pool,
     end: (): Promise<void> => Promise.resolve(),
   };
@@ -51,7 +54,7 @@ const standIn = vi.hoisted(() => {
     active: (kind: string): { id: string; kind: string } => ({ id: 'example-key', kind }),
   };
   const order: ('ring' | 'connection')[] = [];
-  return { client, pool, ring, order, loadRing: vi.fn<() => Promise<unknown>>() };
+  return { client, pool, ring, order, rows, loadRing: vi.fn<() => Promise<unknown>>() };
 });
 
 vi.mock('@platform/apply/guardian', async (importOriginal) => {
@@ -158,6 +161,23 @@ const CONSENT_TEXTS = [
   'consent.guardian_photo.text',
   'consent.guardian_chat.text',
 ] as const;
+
+/** The public row of that season as the page reads it, without its costs and its training's place. */
+const SEASON_ROW = {
+  id: '5e0a7c31-94b2-4d0e-8f61-7a2b9c4d5e61',
+  slug: 'summer-2027',
+  name: SEASON,
+  place: { en: 'Alba', ro: 'Alba' },
+  state: 'registration_open',
+  time_zone: 'Europe/Bucharest',
+  registration_opens_on: '2027-01-10',
+  registration_closes_on: '2027-05-31',
+  training_day: '2027-07-24',
+  starts_on: '2027-08-02',
+  ends_on: '2027-08-13',
+  evaluation_day: null,
+  accepts: true,
+};
 
 function viewOf(locale: Locale, live = true): GuardianView {
   return {
@@ -337,6 +357,20 @@ function classesOf(tag: Tag): string[] {
   return (tag.attributes.get('class') ?? '').split(/\s+/).filter((name) => name !== '');
 }
 
+/** The languages of the page's menu: those its links lead to this page in, in their order. */
+function languagesOf(markup: string, token: string): string[] {
+  const page = new URL(`/guardian/${token}`, APP_ORIGIN);
+  return tags(markup, 'a')
+    .map((link) => new URL(link.attributes.get('href') ?? '', page))
+    .filter((target) => target.origin === APP_ORIGIN && target.pathname === page.pathname)
+    .flatMap((target) => target.searchParams.getAll('lang'));
+}
+
+/** The title of the document. */
+function titleOf(markup: string): string {
+  return decoded(/<title>([^<]*)<\/title>/i.exec(markup)?.[1] ?? '');
+}
+
 /** The radio buttons of `field`, by the value each posts, and whether each is drawn chosen. */
 function radiosOf(markup: string, field: string): Map<string, boolean> {
   return new Map(
@@ -451,6 +485,8 @@ beforeEach(() => {
   standIn.order.length = 0;
   standIn.loadRing.mockReset();
   standIn.loadRing.mockResolvedValue(standIn.ring);
+  standIn.rows.mockReset();
+  standIn.rows.mockReturnValue([]);
   for (const stream of [process.stdout, process.stderr]) {
     vi.spyOn(stream, 'write').mockImplementation((chunk: unknown) => {
       written.push(String(chunk));
@@ -481,7 +517,7 @@ beforeEach(() => {
 
 describe('test 26: the page of a live link', () => {
   test.each(LOCALES)(
-    'draws the four answers with their texts in the request language %s, two required',
+    'draws the four answers with their texts in the request language %s, none given in advance',
     async (locale) => {
       const { token } = newGuardianToken();
       vi.mocked(viewGuardianRequest).mockResolvedValue(viewOf(locale));
@@ -493,12 +529,8 @@ describe('test 26: the page of a live link', () => {
       expect(drawn.headers.get('x-robots-tag')).toContain('noindex');
       const [html] = tags(drawn.body, 'html');
       expect(html?.attributes.get('lang')).toBe(locale);
-      // No language switch: no link leads to this page in another language (ruling 19).
-      const page = new URL(`/guardian/${token}`, APP_ORIGIN);
-      const switches = tags(drawn.body, 'a')
-        .map((link) => new URL(link.attributes.get('href') ?? '', page))
-        .filter((target) => target.origin === APP_ORIGIN && target.searchParams.has('lang'));
-      expect(switches).toEqual([]);
+      // The language menu leads to this page in each language: the request's is the applicant's guess.
+      expect(languagesOf(drawn.body, token)).toEqual([...LOCALES]);
 
       const t = translator(locale);
       const text = textOf(drawn.body);
@@ -515,16 +547,24 @@ describe('test 26: the page of a live link', () => {
           (fieldset) => fieldset.attributes.get('aria-describedby') === id,
         );
         expect(groups).toHaveLength(1);
-        // Drawn with No chosen, what a post without a choice records.
+        // Neither is chosen in advance: what nobody answered is not recorded as an answer.
         expect(radiosOf(drawn.body, field)).toEqual(
           new Map([
             ['yes', false],
-            ['no', true],
+            ['no', false],
           ]),
         );
       }
-      // What a decline records, said beside its button (ruling 34).
-      expect(text).toContain(t('guardian.declineText'));
+      // Each consent in the request's language once: nothing else is recorded, and nothing is said of it.
+      expect(text.split(t('consent.guardian_rules.text'))).toHaveLength(2);
+      // Who to ask, and that the answer can be taken back.
+      const contact = tags(drawn.body, 'a').filter((link) => {
+        const href = link.attributes.get('href') ?? '';
+        return URL.canParse(href) && new URL(href).pathname === '/contact';
+      });
+      expect(contact).toHaveLength(1);
+      expect(text).toContain(t('guardian.questions'));
+      expect(text).toContain(t('guardian.change'));
       // The participation rules, linked on the public site in the request's language.
       const rulesLinks = tags(drawn.body, 'a').filter((link) => {
         const href = link.attributes.get('href') ?? '';
@@ -550,12 +590,11 @@ describe('test 26: the page of a live link', () => {
       const names = new Set(inputs.map((input) => input.attributes.get('name')));
       expect(names.size).toBe(4);
       expect(names.has(undefined)).toBe(false);
-      // The two answers the form requires, by name: processing and rules (decision 22).
+      // The form requires the four: the two boxes (decision 22), and a yes or a no to each choice.
       const required = inputs
         .filter((input) => input.attributes.has('required'))
-        .map((input) => input.attributes.get('name') ?? '')
-        .sort();
-      expect(required).toEqual(['processing', 'rules']);
+        .map((input) => input.attributes.get('name') ?? '');
+      expect(required).toEqual(inputs.map((input) => input.attributes.get('name')));
       // Each answer has its label: one naming it by `for`, or one around it.
       for (const input of inputs) {
         const id = input.attributes.get('id');
@@ -593,15 +632,91 @@ describe('test 26: the page of a live link', () => {
     expect(confirmGuardianConsent).not.toHaveBeenCalled();
   });
 
-  test('names the season in the request language even when another language is asked by ?lang=', async () => {
+  test('in a language chosen in the menu the words of the request, which are recorded, stand under their translation', async () => {
     const { token } = newGuardianToken();
     vi.mocked(viewGuardianRequest).mockResolvedValue(viewOf('ro'));
-    const drawn = await draw(token, { path: `/guardian/${token}?lang=es` });
+    const path = `/guardian/${token}?lang=es`;
+    const drawn = await draw(token, { path });
     expect(drawn.status).toBe(200);
+    const [html] = tags(drawn.body, 'html');
+    expect(html?.attributes.get('lang')).toBe('es');
     const text = textOf(drawn.body);
-    expect(text).toContain(SEASON.ro);
-    expect(text).toContain(translator('ro')('consent.guardian_processing.text'));
-    expect(text).not.toContain(translator('es')('consent.guardian_processing.text'));
+    const [es, ro] = [translator('es'), translator('ro')];
+    expect(text).toContain(SEASON.es);
+    expect(text).toContain(es('guardian.recorded', { language: 'Română' }));
+    for (const key of CONSENT_TEXTS) {
+      expect(text).toContain(es(key));
+      expect(text).toContain(ro(key));
+    }
+    const marked = tags(drawn.body, 'p').filter((p) => p.attributes.get('lang') === 'ro');
+    expect(marked).toHaveLength(CONSENT_TEXTS.length);
+    // Each control is described by both.
+    for (const input of answerInputs(drawn.body)) {
+      const name = input.attributes.get('name') ?? '';
+      expect(input.attributes.get('aria-describedby')?.split(' ')).toEqual([
+        `guardian-${name}-text`,
+        `guardian-${name}-recorded`,
+      ]);
+    }
+    expectPlain(drawn, token);
+
+    // The answer is recorded under the request's language (ruling 19), and thanked for in the chosen one.
+    const { body } = postOf(drawn.body, 'given');
+    const thanks = await draw(token, { method: 'POST', body, path });
+    expect(vi.mocked(confirmGuardianConsent).mock.calls[0]?.[2].locale).toBe('ro');
+    expect(textOf(thanks.body)).toContain(es('guardian.thanks.given', { name: GIVEN_NAME }));
+  });
+
+  test("the season's facts stand before what is asked, and nothing but its name when none or several have it", async () => {
+    const { token } = newGuardianToken();
+    const slugs: { slug: string }[] = [];
+    standIn.rows.mockImplementation((text, values) => {
+      if (text.includes('where name =')) {
+        expect(values).toEqual([JSON.stringify(SEASON)]);
+        return slugs;
+      }
+      if (text.includes('from season s')) return [SEASON_ROW];
+      if (text.includes('season_cost')) {
+        return [{ region: { en: 'Europe' }, amount: '18000', currency: 'EUR', note: null }];
+      }
+      return [{ training_venue: 'Example Hall', hero_asset_id: null, hero_alt: null }];
+    });
+    const facts = ['Alba', 'Example Hall', '€180', '2027'];
+
+    slugs.push({ slug: 'summer-2027' });
+    const one = await draw(token);
+    const text = textOf(one.body).replaceAll(SEASON.en, '');
+    const asked = text.indexOf(translator('en')('consent.guardian_processing.text'));
+    for (const fact of facts) {
+      const at = text.indexOf(fact);
+      expect(at, fact).toBeGreaterThan(0);
+      expect(at, fact).toBeLessThan(asked);
+    }
+    // They have applied: the last day to apply is not theirs to know.
+    expect(text).not.toContain(translator('en')('applyOne.season.closes'));
+    expectPlain(one, token);
+
+    slugs.push({ slug: 'another-2027' });
+    const several = await draw(token);
+    standIn.rows.mockImplementation(() => {
+      throw new Error('the season is not read');
+    });
+    const failed = await draw(token);
+    for (const drawn of [several, failed]) {
+      expect(drawn.status).toBe(200);
+      const said = textOf(drawn.body);
+      expect(said).toContain(SEASON.en);
+      for (const fact of ['Alba', 'Example Hall', '€180']) expect(said).not.toContain(fact);
+      expect(answerInputs(drawn.body)).toHaveLength(6);
+    }
+    expectNothingLogged(token);
+  });
+
+  test('with an address for answers to email, a guardian can write to it', async () => {
+    const { token } = newGuardianToken();
+    const drawn = await draw(token, { env: { ...FULL, MAIL_REPLY_TO: 'team@example.org' } });
+    const mail = tags(drawn.body, 'a').map((link) => link.attributes.get('href'));
+    expect(mail).toContain('mailto:team@example.org');
   });
 
   test('logs neither the token, nor its digest, nor the given name', async () => {
@@ -729,6 +844,14 @@ describe('test 28: the post', () => {
     const text = textOf(drawn.body);
     expect(text).toContain(t('guardian.thanks.given', { name: GIVEN_NAME }));
     expect(text).not.toContain(t('guardian.thanks.declined', { name: GIVEN_NAME }));
+    // What was answered, and what comes next.
+    expect(text).toContain(`${t('guardian.photo.title')}: ${t('forms.yes')}.`);
+    expect(text).toContain(`${t('guardian.chat.title')}: ${t('forms.no')}.`);
+    expect(text).toContain(t('guardian.thanks.givenNext', { name: GIVEN_NAME }));
+    expect(text).toContain(t('guardian.change'));
+    // The link is used up: its address in another language is the page of a link that cannot be used.
+    expect(languagesOf(page.body, token)).toEqual([...LOCALES]);
+    expect(languagesOf(drawn.body, token)).toEqual([]);
     // The given name in the sentence is text, never markup (an attribute's value may hold `<` as it is).
     expect(drawn.body.replace(/="[^"]*"/g, '=""')).not.toContain('<i>Ana');
     expectPlain(drawn, token);
@@ -736,10 +859,51 @@ describe('test 28: the post', () => {
     expectNothingLogged(token);
   });
 
-  test('declining records a decline', async () => {
+  test('declining asks once and writes nothing; going back keeps what was answered', async () => {
+    const { token } = newGuardianToken();
+    const page = await draw(token);
+    const { body } = postOf(page.body, 'given');
+    body.delete('rules');
+    body.set('outcome', 'declined');
+    const asking = await draw(token, { method: 'POST', body });
+
+    expect(confirmGuardianConsent).not.toHaveBeenCalled();
+    expect(asking.status).toBe(200);
+    const t = translator('en');
+    expectFocusedHeading(asking.body, t('guardian.declineTitle', { name: GIVEN_NAME }));
+    // What a decline means and what it records, said where it is decided (ruling 34).
+    expect(textOf(asking.body)).toContain(t('guardian.declineText', { name: GIVEN_NAME }));
+    expect(answerInputs(asking.body)).toEqual([]);
+    // The browser's history keeps the title, which names nobody (docs/panel.md).
+    expect(titleOf(asking.body)).toBe(t('guardian.title'));
+    // The log names the step of the form, not what was pressed.
+    expect(logged()).toContain('"answer":"form"');
+    expect(logged()).not.toMatch(/asking|declin/);
+    expectPlain(asking, token);
+
+    const back = postOf(asking.body, 'given').body;
+    expect(back.get('outcome')).toBe('back');
+    const form = await draw(token, { method: 'POST', body: back });
+    expect(confirmGuardianConsent).not.toHaveBeenCalled();
+    expect(form.status).toBe(200);
+    const kept = answerInputs(form.body)
+      .filter((input) => input.attributes.has('checked'))
+      .map((input) => [input.attributes.get('name'), input.attributes.get('value')]);
+    expect(kept).toEqual([
+      ['processing', 'yes'],
+      ['photo', 'yes'],
+      ['chat', 'no'],
+    ]);
+  });
+
+  test('declining a second time records a decline', async () => {
     const { token, hash } = newGuardianToken();
     const page = await draw(token);
-    const { body } = postOf(page.body, 'declined');
+    const asking = await draw(token, {
+      method: 'POST',
+      body: postOf(page.body, 'declined').body,
+    });
+    const { body } = postOf(asking.body, 'declined');
     const drawn = await draw(token, { method: 'POST', body });
 
     expect(confirmGuardianConsent).toHaveBeenCalledTimes(1);
@@ -753,6 +917,7 @@ describe('test 28: the post', () => {
     expectFocusedHeading(drawn.body, t('guardian.thanks.title'));
     const text = textOf(drawn.body);
     expect(text).toContain(t('guardian.thanks.declined', { name: GIVEN_NAME }));
+    expect(text).toContain(t('guardian.thanks.declinedNext', { name: GIVEN_NAME }));
     expect(text).not.toContain(t('guardian.thanks.given', { name: GIVEN_NAME }));
     expectPlain(drawn, token);
   });
@@ -771,6 +936,26 @@ describe('test 28: the post', () => {
     expect(drawn.body).toBe(unusable.body);
     expect(confirmGuardianConsent).not.toHaveBeenCalled();
   });
+
+  test.each([
+    ['en', /answered.* nothing more to do/],
+    ['ro', /răspuns deja.* nimic de făcut/],
+    ['es', /ya has respondido.* nada más/],
+  ] as const)(
+    'a button pressed twice ends at the page of a used link, which in %s says that whoever answered is done',
+    async (locale, done) => {
+      const { token } = newGuardianToken();
+      const { body } = postOf((await draw(token)).body, 'given');
+      vi.mocked(confirmGuardianConsent)
+        .mockResolvedValueOnce('recorded')
+        .mockResolvedValueOnce('gone');
+      const headers = { 'accept-language': locale };
+      expect((await draw(token, { method: 'POST', body, headers })).status).toBe(200);
+      const second = await draw(token, { method: 'POST', body, headers });
+      expect(second.status).toBe(410);
+      expect(textOf(second.body)).toMatch(done);
+    },
+  );
 
   test('a post the request no longer takes (gone) answers the page of a link that cannot be used', async () => {
     const { token } = newGuardianToken();
@@ -864,6 +1049,25 @@ describe('ruling 32: a post that is refused records nothing', () => {
         ]),
       );
       expectPlain(drawn, token);
+      expectNothingLogged(token);
+    },
+  );
+
+  test.each(['photo', 'chat'] as const)(
+    'a consent given without an answer to %s answers 422 and asks for a yes or a no',
+    async (field) => {
+      const { token } = newGuardianToken();
+      const page = await draw(token);
+      const { body } = postOf(page.body, 'given');
+      expect(['yes', 'no']).toContain(body.get(field));
+      body.delete(field);
+
+      const drawn = await draw(token, { method: 'POST', body });
+      expect(drawn.status).toBe(422);
+      expect(confirmGuardianConsent).not.toHaveBeenCalled();
+      expectSummary(drawn.body, [field]);
+      expect(textOf(drawn.body)).toContain(translator('en')('guardian.error.choice'));
+      expect([...radiosOf(drawn.body, field).values()]).toEqual([false, false]);
       expectNothingLogged(token);
     },
   );

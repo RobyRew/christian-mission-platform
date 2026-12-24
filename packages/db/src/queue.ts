@@ -231,6 +231,21 @@ export const SEASON_ADVANCE_JOB: JobKind<Record<string, never>> = defineJob<Reco
 });
 
 /**
+ * The pictures of the featured season (docs/slices/P1-21.md, "The job"): each run draws what is missing or
+ * different, for ten seconds at most, and the next slot of its schedule goes on.
+ */
+export const SEASON_PICTURES_JOB: JobKind<Record<string, never>> = defineJob<Record<string, never>>(
+  {
+    kind: 'season-pictures',
+    runsAs: 'season-pictures',
+    payload: jobPayload({}),
+    maxAttempts: 1,
+    leaseSeconds: 300,
+    transaction: 'own',
+  },
+);
+
+/**
  * The daily digest of new applications (docs/slices/P1-14.md, decision 18): the messages, the row of the run
  * and the job's `done` commit together, so a failed attempt sends nothing and a retry sends once.
  */
@@ -550,6 +565,7 @@ export const JOB_KINDS: readonly JobKind<unknown>[] = [
   MEDIA_PROCESSING_JOB,
   TASK_DUE_JOB,
   SEASON_ADVANCE_JOB,
+  SEASON_PICTURES_JOB,
   APPLICATION_DIGEST_JOB,
   CONTACT_ALERTS_JOB,
   CAMPAIGN_DELIVERY_JOB,

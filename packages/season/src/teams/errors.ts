@@ -5,7 +5,7 @@
  * - `not_found`: no such season, location, team, member or person within reach, or a change no context made
  *   for `teams.manage` reaches (a person's row but their level, a team role by hand).
  * - `invalid`: the input does not pass; `fields` says which.
- * - `stale`: the location or the team changed since the caller read it.
+ * - `stale`: the location, the team or what is told of the teams changed since the caller read it.
  * - `taken`: the name is another location's or another team's of the season, or the location already has a
  *   team in the season; `fields` says which.
  * - `not_candidate`: the person is not accepted for the season.

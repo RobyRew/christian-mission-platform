@@ -1,0 +1,486 @@
+/*
+ * The Share panel (src/components/SharePanel.astro), in the popup and on the page `/share`
+ * (docs/slices/P1-21.md, "The popup").
+ *
+ * A file of its own and not the components' styles: the panel names it by its address, so that the pages with a
+ * Share button ask for it with the panel, when the button is near, and not before their first picture.
+ */
+
+/* The panel fills the sheet, its foot at the lower edge. */
+.share-sheet .rw-sheet__body {
+  display: flex;
+  flex-direction: column;
+}
+
+.share {
+  --share-tick: 1.25rem;
+
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.share--popup {
+  flex: 1 0 auto;
+}
+
+/* What is not the choice of the moment keeps its room: see the head of this file. */
+.share [data-off] {
+  visibility: hidden;
+}
+
+/* ---- The preview. Its box is a size container: the card and the picture are as large as they fit whole. ---- */
+
+.share-stage {
+  container-type: size;
+  display: grid;
+  flex: 1 1 0;
+  place-items: center;
+  min-height: 11rem;
+  padding: 0.75rem;
+  border-radius: var(--rw-r-card);
+  background: var(--ground-2);
+}
+
+/* Centred, the sheet is as high as its content: what the window has left beside the other rows, 28 rem. */
+@media (min-width: 48rem) {
+  .share--popup .share-stage {
+    min-height: clamp(11rem, 100dvh - 28rem, 22rem);
+  }
+}
+
+.share--page .share-stage {
+  flex: none;
+  height: max(16rem, min(40dvh, 22rem));
+}
+
+.share-stage > * {
+  grid-area: 1 / 1;
+}
+
+/* The preview takes the left side from the first row to the last; the flexible row after the others takes what it is
+   higher than they are. Its height is what the window has left under the bar and the title, 19 rem. */
+@media (min-width: 64rem) {
+  .share--page {
+    display: grid;
+    grid-template-rows: repeat(7, auto) 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 28rem);
+    gap: 1rem 3.5rem;
+    align-items: start;
+  }
+
+  .share--page > * {
+    grid-column: 2;
+  }
+
+  .share--page > .share-stage {
+    grid-row: 1 / -1;
+    grid-column: 1;
+    height: clamp(24rem, 100dvh - 19rem, 36rem);
+    padding: 1.5rem;
+  }
+
+  .share--page > :is(.share-lines, .share-missed, .share-hold) {
+    text-align: start;
+  }
+}
+
+.share-file {
+  display: block;
+  line-height: 0;
+}
+
+.share-file img {
+  width: auto;
+  max-width: 100cqw;
+  height: auto;
+  max-height: 100cqh;
+  border-radius: 0.5rem;
+  box-shadow: var(--rw-e1);
+}
+
+/* The words under the picture take 4 rem: two lines and the space around them. */
+.share-card {
+  width: min(100cqw, (100cqh - 4rem) * 1200 / 630);
+  min-width: min(100cqw, 10rem);
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--panel);
+  box-shadow: var(--rw-e1);
+}
+
+.share-card-picture {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1200 / 630;
+  background: var(--hair-soft);
+  object-fit: cover;
+}
+
+.share-card p {
+  overflow: hidden;
+  margin-inline: 0.875rem;
+  font-size: var(--mp-text-small);
+  line-height: 1.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share-card-title {
+  margin-block-start: 0.625rem;
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.share-card-line {
+  margin-block-end: 0.75rem;
+  color: var(--ink-3);
+}
+
+/* ---- The line under it. ---- */
+
+.share-lines {
+  display: grid;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  line-height: 1.25rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.share-lines > * {
+  grid-area: 1 / 1;
+}
+
+/* In the place of the line, and it may take two: the box above gives the room, so nothing below moves. */
+.share-missed {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  line-height: 1.25rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.share-hold {
+  display: none;
+  margin-block-start: -0.5rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  line-height: 1.25rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+@media (pointer: coarse) {
+  .share-hold:not([hidden]) {
+    display: block;
+  }
+}
+
+/* ---- The last row: the styles or the networks. ---- */
+
+.share-last {
+  display: grid;
+  align-items: center;
+}
+
+.share--popup .share-last > * {
+  grid-area: 1 / 1;
+}
+
+/* On the page the buttons come first, then the address and the networks. */
+.share--page .share-acts {
+  order: -1;
+}
+
+.share-styles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  min-width: 0;
+  margin: 0;
+  /* The ring of the chosen one stands outside it, and the body of the sheet cuts at its edge. */
+  padding: 0.25rem 0.125rem;
+  border: 0;
+  list-style: none;
+}
+
+.share-styles > * {
+  flex: 0 1 3.5rem;
+  min-width: var(--mp-target);
+}
+
+.share-swatch {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  border-radius: var(--rw-r-ctl);
+  cursor: pointer;
+}
+
+.share-swatch input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.share-swatch-face {
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  border: 0.0625rem solid var(--hair);
+  border-radius: inherit;
+}
+
+.share-swatch-tick {
+  position: absolute;
+  right: -0.25rem;
+  bottom: -0.25rem;
+  display: none;
+  place-items: center;
+  width: var(--share-tick);
+  height: var(--share-tick);
+  border: 0.125rem solid var(--ground);
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--ground);
+  box-sizing: content-box;
+}
+
+.share-swatch[aria-current] .share-swatch-tick,
+.share-swatch:has(input:checked) .share-swatch-tick {
+  display: grid;
+}
+
+.share-swatch[aria-current] .share-swatch-face,
+.share-swatch:has(input:checked) .share-swatch-face {
+  border-color: var(--ground);
+  outline: 0.125rem solid var(--ink);
+}
+
+.share-swatch:focus-visible,
+.share-swatch:has(input:focus-visible) {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.25rem;
+}
+
+/* ---- The foot. ---- */
+
+.share-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.share--popup .share-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding-block-start: 0.25rem;
+  background: var(--ground);
+}
+
+.share-field input {
+  width: 100%;
+}
+
+.share-acts {
+  display: flex;
+  gap: 0.625rem;
+}
+
+/* The page draws the link without a button until the script has run. */
+.share-acts:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+/* It fills the row, so its own space at the sides is what enlarged text needs beside two round buttons. */
+.share .share-main {
+  flex: 1 1 auto;
+  gap: 0.5rem;
+  min-width: 0;
+  padding-inline: 0.75rem;
+}
+
+.share [aria-disabled='true'] {
+  cursor: progress;
+  opacity: 0.55;
+}
+
+.share-round {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--rw-ctl-h-lg);
+  height: var(--rw-ctl-h-lg);
+  padding: 0;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.share-round[hidden] {
+  display: none;
+}
+
+@media (hover: hover) {
+  .share-round:hover {
+    background: var(--ground-2);
+  }
+}
+
+/* Both words of a button that copies, in one place, so that the button keeps its width. */
+.share-said {
+  display: grid;
+  place-items: center;
+}
+
+.share-said > span {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.share-said > :last-child,
+.share[data-copied] .share-said > :first-child {
+  visibility: hidden;
+}
+
+.share[data-copied] .share-said > :last-child {
+  visibility: visible;
+}
+
+@media (forced-colors: active) {
+  .share-swatch[aria-current] .share-swatch-face,
+  .share-swatch:has(input:checked) .share-swatch-face {
+    outline-width: 0.25rem;
+  }
+}
+
+/* ---- The drawings of the styles (StyleSwatch.astro). ---- */
+
+.share-swatch-face img,
+.swatch-art,
+.swatch-sign {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.swatch-sign {
+  display: grid;
+  place-items: center;
+  background: var(--ground-2);
+  color: var(--ink-2);
+}
+
+/* The styles of the pictures themselves (packages/season/src/pictures/compose.ts), in the same mixes. */
+.swatch-ground {
+  fill: var(--ground);
+}
+
+.swatch-sun {
+  fill: var(--mp-brand);
+}
+
+.swatch-far {
+  fill: color-mix(in srgb, var(--mp-brand) 22%, var(--ground));
+}
+
+.swatch-middle {
+  fill: color-mix(in srgb, var(--mp-brand) 48%, var(--ground));
+}
+
+.swatch-near {
+  fill: color-mix(in srgb, var(--mp-brand) 80%, var(--ground));
+}
+
+.swatch-art--plain .swatch-ground {
+  fill: var(--mp-brand);
+}
+
+.swatch-light {
+  fill: color-mix(in srgb, var(--mp-brand) 80%, var(--ground));
+}
+
+.swatch-art--night .swatch-ground {
+  fill: var(--ink);
+}
+
+.swatch-art--night .swatch-far {
+  fill: color-mix(in srgb, var(--mp-brand) 55%, var(--ink));
+}
+
+.swatch-art--night .swatch-middle {
+  fill: color-mix(in srgb, var(--mp-brand) 34%, var(--ink));
+}
+
+.swatch-art--night .swatch-near {
+  fill: color-mix(in srgb, var(--mp-brand) 16%, var(--ink));
+}
+
+/* ---- The networks (ShareNetworks.astro). ---- */
+
+.share-networks {
+  container-type: inline-size;
+}
+
+/* As wide as their names on a narrow phone, and on a second line where the text is large. */
+.share-networks ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Five equal columns where the longest name fits one: the signs then stand at one distance. */
+@container (min-width: 21.25rem) {
+  .share-networks ul {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+  }
+}
+
+.share-networks a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: var(--rw-r-ctl);
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  line-height: 1.25rem;
+  text-decoration: none;
+}
+
+.share-networks .sign {
+  display: grid;
+  place-items: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  border-radius: 50%;
+  background: var(--ground-2);
+}
+
+@media (hover: hover) {
+  .share-networks a:hover .sign {
+    background: var(--hair);
+  }
+}

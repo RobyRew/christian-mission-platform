@@ -2,7 +2,7 @@
 /**
  * The files of an application (docs/slices/P1-13.md, decision 19): each with its name, its kind and size,
  * whether it answers a question or was added by staff, and a link that downloads it. For someone who decides,
- * a file staff added has "Remove", which asks first, and the form adds a PDF or a picture under a name, with
+ * a file staff added has "Remove", which unfolds the question, and the form adds a PDF or a picture under a name, with
  * the sentence that health papers and a guardian's form do not belong here, always drawn with it. "Add a
  * file" opens that form, which a refused file leaves open. Both forms are multipart and carry the version the
  * page was drawn with.
@@ -16,6 +16,7 @@ import Icon from '@robyrew/ui/components/Icon.astro';
 
 import FormGroup from '../panel/FormGroup.astro';
 import FormRow from '../panel/FormRow.astro';
+import QuestionFold from '../panel/QuestionFold.astro';
 import When from '../staff/When.astro';
 import { detailRoutePath, documentPath, viewAddress } from './paths.ts';
 
@@ -76,24 +77,22 @@ function sizeOf(bytes: number): string {
           </p>
         </div>
         {manage && each.question === null && (
-          <details class="ap-confirm">
-            <summary class="se-button pk-button pk-button--quiet">
-              {t('applications.document.remove')}
-            </summary>
-            <form method="post" action={action} enctype="multipart/form-data">
-              <input type="hidden" name="action" value="remove" />
-              <input type="hidden" name="document" value={each.id} />
-              <p>{t('applications.document.removeQuestion')}</p>
-              <button
-                type="submit"
-                name="confirm"
-                value="yes"
-                class="se-button pk-button pk-button--danger"
-              >
-                {t('applications.document.confirm')}
-              </button>
-            </form>
-          </details>
+          <QuestionFold
+            opens={t('applications.document.remove')}
+            id={`ap-document-ask-${each.id}`}
+            level={4}
+            title={t('applications.document.removeQuestion')}
+            lines={[t('panel.question.final')]}
+            does={t('applications.document.remove')}
+            kind="danger"
+            action={action}
+            enctype="multipart/form-data"
+            fields={[
+              ['action', 'remove'],
+              ['document', each.id],
+            ]}
+            locale={locale}
+          />
         )}
       </li>
     ))}

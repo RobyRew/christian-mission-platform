@@ -285,11 +285,13 @@ services:
     # it with MAIL_FROM and, for a relay that asks for a login, MAIL_SMTP_USER and MAIL_SMTP_PASSWORD.
     environment:
       DATABASE_WORKER_URL: ${DATABASE_WORKER_URL:?}
-      # The mount point below, which the image creates owned by node (decision 9).
+      # The mount points below, which the image creates owned by node (decision 9).
       FILES_PRIVATE_DIR: /var/lib/platform/files/private
+      FILES_PUBLIC_DIR: /var/lib/platform/files/public
       ORG_NAME: ${ORG_NAME:?}
       # With ORG_NAME, what the staff notices are written from once MAIL_SMTP_HOST is set
-      # (docs/slices/P1-14.md, decision 24).
+      # (docs/slices/P1-14.md, decision 24). ORG_NAME and WEB_ORIGIN are also in the pictures people share
+      # (docs/slices/P1-21.md).
       APP_ORIGIN: ${APP_ORIGIN:?}
       WEB_ORIGIN: ${WEB_ORIGIN:?}
       MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
@@ -320,8 +322,10 @@ services:
       QUEUE_POLL_SECONDS: ${QUEUE_POLL_SECONDS:-}
       LOG_LEVEL: ${LOG_LEVEL:-}
       NODE_OPTIONS: --max-old-space-size=128
+    # The public store too: the worker draws the pictures people share into it and removes the old ones.
     volumes:
       - files-private:/var/lib/platform/files/private
+      - files-public:/var/lib/platform/files/public
     networks:
       - internal
       # The way out to the mail relay (MAIL_SMTP_HOST), the browsers' push services, the chat service and the

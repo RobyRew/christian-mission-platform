@@ -10,6 +10,7 @@
  *   sentence.
  * - `region`: the visitor's region as their browser names it, whose contribution is shown first.
  * - `action`: the season's main action, given only where this button is the page's main action.
+ * - The slot `share`: the button that shares the season, the last of the section.
  * - `heading`: the level of the season's name, `h1` unless the page's first block is a hero that carries
  *   the page's `h1` (one `h1` per page, docs/plan/05-design.md §11).
  */
@@ -97,10 +98,11 @@ const label = 'text-small font-semibold text-ink-3';
         </details>
       )}
     </div>
-    {action !== null && (
-      <p>
-        <MainActionButton action={action} anchor />
-      </p>
+    {(action !== null || Astro.slots.has('share')) && (
+      <div class="flex flex-wrap items-center gap-3">
+        {action !== null && <MainActionButton action={action} anchor />}
+        <slot name="share" />
+      </div>
     )}
   </section>
 )}

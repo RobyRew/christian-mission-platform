@@ -1,0 +1,55 @@
+---
+/**
+ * Share (docs/slices/P1-21.md, "The popup"): a quiet button that opens the pictures and the link of the featured
+ * season. Drawn beside the season's action on the Mission page and beside the last action of the home page, and only
+ * while a season is featured.
+ *
+ * It is a link to `/share`, which holds the same choices as a page. The script (src/scripts/share-open.ts) opens the
+ * popup in its place, and leaves the link alone where the browser has no dialog or a modifier key is held. The sheet
+ * is empty here: its panel is `/share/panel`, asked for when the button is near. The chips of the panel take their
+ * styles from the page, where the season's contribution has them.
+ */
+import { translator } from '@platform/i18n';
+import type { PublicSeason } from '@platform/season/public';
+import Button from '@platform/ui/components/Button.astro';
+import GlassSheet from '@robyrew/ui/components/GlassSheet.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { picturesFor } from '../pictures.ts';
+import { languageOf, offerOf, panelHref, shareHref } from '../share.ts';
+
+interface Props {
+  season: PublicSeason;
+}
+
+const { season } = Astro.props;
+const { locale } = Astro.locals;
+const t = translator(locale);
+const offer = offerOf(await picturesFor(Astro.locals), season.id);
+---
+
+<Button
+  variant="quiet"
+  size="large"
+  href={shareHref(languageOf(offer, locale))}
+  rel="nofollow"
+  aria-haspopup="dialog"
+  data-share-open={panelHref(locale)}
+>
+  <Icon name="upload" size={20} />
+  {t('share.action')}
+</Button>
+
+<GlassSheet
+  modal
+  id="share-sheet"
+  title={t('share.action')}
+  labels={{ close: t('shell.close') }}
+  size="large"
+  material="surface"
+  class="share-sheet bg-ground"
+/>
+
+<script>
+  import '../scripts/share-open.ts';
+</script>

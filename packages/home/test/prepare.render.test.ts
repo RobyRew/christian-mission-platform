@@ -157,6 +157,7 @@ function seasonIn(state: SeasonState, overrides: Partial<PublicSeason> = {}): Pu
       ro: 'Sezonul de vară Brindle',
       es: 'Temporada de verano Brindle',
     },
+    place: null,
     kind: 'mission',
     state,
     featured: true,

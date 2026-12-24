@@ -40,6 +40,29 @@ never for content. Starting values; pass 1 (section 8) settles them and publishe
 
 Only tokens appear in components: a lint rule rejects raw colours and pixel values outside the theme.
 
+**The dated line.** A course of days or of steps is drawn in one way on the site, the portal and the panel: the
+season, a person's way to the camp, a team's money, My trip, a leader's day (`DatedLine` of `packages/ui`;
+docs/slices/P1-22.md, 3.1). A mark means the same on every one of them:
+
+| Mark | What it means |
+|---|---|
+| A small filled circle with a tick | Done. |
+| A larger filled circle | Now: the step that waits for someone. A line has one at most. |
+| A ring | To come, or missing. The words say which. |
+| The sun, orange | Today; on a day in hours, the present hour, with the word "Now". Only on a line of real days or hours; a team's money has none. |
+
+The way behind us is ink as far as the sun, or as far as the step of now where there is no sun; the way to come is a
+hairline. A mark never speaks alone: a day, a name or a word stands beside it, and a screen reader hears the state of
+each step as a word after its name. Colour alone says nothing: the orange has its word, and red and green are not used.
+The line lies across where it has 34 rem of its own, and stands down where it has less. Nothing else is drawn as a sun.
+
+**One drawing for a place.** Today a sun, People two persons, Teams and Team a flag, Money a banknote, Messages and
+Chat a bubble, Website a screen, Settings sliders, My trip a way between two points, Materials a book (`PlaceIcon`).
+The globe means the language. The paper plane is not used.
+
+**One box to tick, one field for a file.** A chosen box is ink with a tick, a chosen radio button ink with a dot. A
+field for a file is a tile that says in the page's words what to choose; the browser's own button is not drawn.
+
 ## 3. Motion
 
 Starting values, fixed in pass 1 and published as CSS custom properties and GSAP constants.
@@ -109,7 +132,7 @@ Specified for the "registration open" state.
 | 8 | Give | One sentence, the donate action with the payment provider named beside it, a link to other ways. |
 | 9 | Questions | Five to seven, as an accordion. |
 | 10 | Prepare | Resources, Rules & preparation, Calendar: one white list of three rows on phones, three cards from 48 rem. After the questions and headed "Already coming?", since it serves people already accepted. A page that a list of the home page leads to is left out, and one card left alone is not drawn. |
-| 11 | Final call | A large line and the apply action again; without a call of its own the page ends with the action of the season's state, as every public page does (section 7). Then the footer: "Get notified", the networks, the pages in two columns, and one line with the legal pages, the language and the name; at most 520 px high on a phone and 320 on a laptop. |
+| 11 | Final call | A large line and the apply action again; without a call of its own the page ends with the action of the season's state, as every public page does (section 7). Share, quiet, stands on the row of that action while a season is featured. Then the footer: "Get notified", the networks, the pages in two columns, and one line with the legal pages, the language and the name; at most 520 px high on a phone and 320 on a laptop. |
 
 **Countdown.** Counts to the season's start instant (a date and hour in the season's time zone), so it shows
 the same remaining time everywhere; beneath it the start is written in the visitor's own time zone. Days are
@@ -167,17 +190,19 @@ The page everything else leads to.
 
 | Surface | Rule |
 |---|---|
-| Portal on phones | A bottom tab bar (Home, Team, Chat, Resources, More), large titles that collapse on scroll, inset grouped lists, sheets for actions. On wide screens the same with a side bar. |
+| Portal on phones | A bottom tab bar of at most five places, chosen by who the person is ([P1-22](../slices/P1-22.md), section 2), and for a leader the Receipt button at its end; the bell and the person's picture at the top; large titles that collapse on scroll, inset grouped lists, sheets for actions. Whoever has applied and waits has no bar. On wide screens the same places in a side bar. |
 | Administration | The same tokens at a tighter density. Tables with sticky headers and inline edit on wide screens become cards on phones; filters open in a sheet; the action bar for a selection sits above the tab bar. |
 | Sign-in pages | Logo, accent and custom CSS so type, shapes and spacing match. Reviewed against section 9 like any screen. |
 | Chat | Message bubbles, composer, conversation list and system messages have component specs in the theme; the frame is visually seamless with the portal. |
 | Calendar | Month grid and list have component specs. |
 | Donate | "Donate" in the bar, the menu, the footer and a hero leads to one giving section, `/get-involved#give`: a photograph, one sentence on what a gift pays for, the platform's own button posting to the payment provider with the provider named beside it (never the provider's image button), and the other ways to give in a disclosure. |
 | Public pages | Each shows one main action at load or ends with one: a page whose last block is not a call closes with the action of the season's state (Apply, Get notified, Sign in or Donate). The legal pages take none. |
+| Share | A quiet button beside the last action of the home page and beside the action of the season on Mission; one popup for both ([P1-21](../slices/P1-21.md)). From the top: the format (Link, Story, Post, Square), the preview, one line that says what the format is for, the language, the styles as small pictures or the networks. One filled button at the foot does what the device can do: Share, Copy link or Download; the round buttons beside it are the other ways. The link in the page's language is chosen at the start, so the common case is two presses. Nothing changes its place when a choice is made: the preview has a box of one size, a chip keeps its width, and a row keeps its room while it is empty. A page carries the button and an empty sheet; the panel (`/share/panel`) with its style sheet and script is asked for after the page has loaded, when the button is within a screen, because with the page it put the home page's largest paint past its budget (section 10). `/share` is the same as a page, without a script; from 64 rem its preview stands at the left and the choices with the button at the right, all in sight at 1440×900. |
+| Link previews | The season's picture, the organisation's card without a season, and no picture before one is drawn: never a photograph of the gallery. The home page's preview has the season's name, its dates and its place; every other page has its own title and sentence. |
 | Emails | One 600 px column, the system font stack, the mark at the top, one accent button, a plain footer; colours that survive dark mode. |
 | Documents | PDF reports and spreadsheet exports use the same type, colour and spacing. |
 | Days and hours | One order in every language, the day before the month ("2 August 2027"), and a 24-hour clock, on the pages, in the files and in the emails. |
-| Installed app | Theme and background colours, maskable icons and splash screens come from the tokens; notifications use the mark. |
+| Installed app | Theme and background colours, maskable icons and splash screens come from the tokens; notifications use the mark. The public site's tab icon and home screen icon are the same drawing (`packages/ui/src/icons.ts`). |
 | Empty, loading, error, offline | Empty states say what to do next. Loading shows skeletons in the shape of the content. Errors use plain sentences. The offline page is designed. |
 
 Phone rules for every surface: `env(safe-area-inset-*)` on the navigation bar, tab bar and sheets; sheets

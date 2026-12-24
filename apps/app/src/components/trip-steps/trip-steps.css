@@ -1,0 +1,213 @@
+/*
+ * My trip (docs/slices/P1-22.md, 3.10 to 3.12): what its pages add to the portal's sheet, the kit and the dated line,
+ * which are used as they are. Tokens of packages/ui only.
+ */
+
+.ts {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  min-width: 0;
+}
+
+/* ---- Somebody who goes: the steps, and beside them the dates ---- */
+
+.ts-two {
+  display: grid;
+  gap: 2rem;
+}
+
+.ts-course {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  min-width: 0;
+}
+
+.ts-dates {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.ts-dates .pk-list-group {
+  align-self: stretch;
+}
+
+@media (min-width: 75rem) {
+  .ts-two {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    gap: 3rem;
+  }
+}
+
+/* What a step holds stands a little under its name; beside it the card begins on the name's line. */
+.ts .ts-rows {
+  margin: 0.625rem 0 0;
+}
+
+.ts-team {
+  position: relative;
+  display: inline-block;
+  margin-block-start: 0.375rem;
+  color: var(--ink);
+  font-weight: 590;
+  line-height: 1.35;
+  text-decoration-line: underline;
+  text-decoration-color: var(--mp-control-line);
+  text-decoration-thickness: 0.0625rem;
+  text-underline-offset: 0.25rem;
+}
+
+/* The name is a line of type, or three; what a finger hits is as high as any other target. */
+.ts-team::after {
+  content: '';
+  position: absolute;
+  inset: -0.75rem -0.5rem;
+}
+
+.ts-place {
+  display: block;
+  margin-block-start: 0.125rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+@container mp-line (min-width: 34rem) {
+  .ts .ts-rows {
+    margin-block-start: -0.5rem;
+  }
+
+  .ts-team {
+    margin-block-start: 0;
+  }
+}
+
+/* ---- One thing to prepare ---- */
+
+.ts .ts-row {
+  gap: 0.875rem;
+}
+
+.ts .ts-row .pk-row-label {
+  font-weight: 590;
+}
+
+.ts .ts-row > .pk-button {
+  flex: none;
+}
+
+.ts .ts-main .ts-row {
+  padding-block: 0.875rem;
+}
+
+/* On a phone the main button takes the width of the card, under what it is for. */
+.ts .ts-rows {
+  container: ts-rows / inline-size;
+}
+
+@container ts-rows (max-width: 25rem) {
+  .ts .ts-main .ts-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .ts-main .ts-row > .pk-button {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Text at twice its size: the words take the room of the chevron, and the button parts no word that fits its line. */
+@container ts-rows (max-width: 14rem) {
+  .ts .ts-rows .ts-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.625rem;
+    padding-inline: 0.75rem;
+  }
+
+  .ts .ts-row > .pk-row-chevron {
+    display: none;
+  }
+
+  .ts .ts-main .ts-row > .pk-button {
+    padding-inline: 0.5rem;
+    overflow-wrap: break-word;
+  }
+}
+
+/* The thank-you opens the page after a mission: its title is a heading, and no small line stands over it. */
+.ts .th-thanks .th-thanks-label {
+  display: none;
+}
+
+.ts .th-thanks .th-thanks-title {
+  font-size: var(--mp-text-heading);
+  line-height: var(--mp-leading-heading);
+}
+
+/* ---- Somebody who waits, or whose application stands still ---- */
+
+.ts-lead {
+  max-width: 34rem;
+  margin-block-start: -0.75rem;
+  color: var(--ink-2);
+}
+
+.ts-lead p {
+  margin: 0;
+}
+
+.ts-lead .ts-lead-season {
+  color: var(--ink);
+  font-weight: 590;
+}
+
+.ts-act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.ts--waiting .pk-list-group {
+  max-width: 34rem;
+}
+
+/* ---- The pages of today under My trip ---- */
+
+.ts-also {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1.25rem;
+  padding-block-start: 1rem;
+  border-block-start: 0.0625rem solid var(--hair);
+}
+
+.ts-also-title {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+}
+
+.ts-also ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ts-also ul a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: normal;
+  text-underline-offset: 0.25rem;
+}

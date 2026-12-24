@@ -5,6 +5,7 @@
  */
 import { MESSAGES, type MessageKey, type Translate } from '@platform/i18n';
 import type { SyncKind } from '@platform/season/sync/input';
+import type { SyncWrite } from '@platform/season/sync/writes';
 
 import { REFUSAL_WORDS } from '../checklists/words.ts';
 
@@ -34,6 +35,11 @@ export const KIND_WORDS: Readonly<Record<SyncKind, MessageKey>> = {
   task: 'sync.kind.task',
   checklist: 'sync.kind.checklist',
 };
+
+/** What a write is called wherever it is listed: its line, or its kind. */
+export function writeName(t: Translate, write: Pick<SyncWrite, 'kind' | 'label'>): string {
+  return write.label ?? t(KIND_WORDS[write.kind]);
+}
 
 function isMessageKey(value: string): value is MessageKey {
   return Object.hasOwn(MESSAGES.en, value);

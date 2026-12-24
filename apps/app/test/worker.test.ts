@@ -26,8 +26,10 @@ import { IDENTITY_PATHS } from '@platform/core/identity';
 
 import { SESSIONS_PATH } from '../src/components/portal/words.ts';
 import { SYNC_PATH } from '../src/components/sync/paths.ts';
+import { PORTAL_PAGES } from '../src/portal/nav.ts';
 import {
   OFFLINE_CACHE,
+  OFFLINE_PATHS,
   QUEUE_DATABASE,
   READING_CACHE,
   READING_LIST,
@@ -35,6 +37,7 @@ import {
   SIGN_OUT_EVERYWHERE,
   WRITING_CACHE,
 } from '../src/portal/worker.ts';
+import { routeOf } from '../src/routes.ts';
 
 const ORIGIN = 'https://portal.example.org';
 const FIRST = '11111111-1111-4111-8111-111111111111';
@@ -298,6 +301,24 @@ async function keptFor(running: Running, owner: string, ageMs: number): Promise<
   await cache.put(`${SYNC_PATH}/read-at`, new Response(String(Date.now() - ageMs)));
   await cache.put('/portal/tasks/offline', new Response(`<p>The tasks of ${owner}</p>`));
 }
+
+describe('the paths the worker answers without a connection', () => {
+  // The list is the worker's own, so that a page taken out of a menu does not leave the pages a phone finds offline.
+  test('hold every page of the portal, and /more, whose links are still about', () => {
+    const under = (path: string): boolean =>
+      OFFLINE_PATHS.some((each) => path === each || path.startsWith(`${each}/`));
+    for (const pattern of Object.keys(PORTAL_PAGES)) {
+      expect([pattern, under(pattern)]).toEqual([pattern, true]);
+    }
+    expect(OFFLINE_PATHS).toContain('/more');
+    // The control: a page of the control panel is none of them.
+    expect(under('/admin/people')).toBe(false);
+  });
+
+  test('are pages the service has', () => {
+    for (const path of OFFLINE_PATHS) expect([path, routeOf(path)?.page]).toEqual([path, true]);
+  });
+});
 
 describe('a push leads under /notifications/ once resolved (P2-12.1)', () => {
   test.each([

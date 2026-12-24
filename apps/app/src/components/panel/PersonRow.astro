@@ -1,0 +1,64 @@
+---
+/**
+ * One person or thing of a list whose rows open a record (docs/panel.md, "A record and its decision"): the name, one
+ * line under it, and at the end what the list is about (how long it waits, how much, by when).
+ *
+ *     <PersonRow name="Nadia Example" detail="19, first time" end="9 days" href="…?from=today" current />
+ *     <PersonRow name="Example Market" detail="Riverside, food" end="240.00 MDL" weight="figure" href="…" />
+ *     <PersonRow name="Mihai Example" detail="17, his parent has not agreed" href="…">
+ *       <Action slot="action" describedby="…">Remind</Action>
+ *     </PersonRow>
+ *
+ * - The row leads and the record decides: no row carries "Accept". The slot `action` holds one button where the row
+ *   says all there is to know (Remind, Mark paid), or a small dated line (`DatedLine` with `small`). It stands beside
+ *   the link and not in it.
+ * - `weight`: `plain`, `figure` for an amount, `late` for a day that has come or passed, in amber and always with its
+ *   word ("Due Friday", "3 days late").
+ * - `current`: the record that is open beside the list.
+ * - The slot `tick` holds the box of "Select" (`Tick` with `labelHidden`), before the name.
+ * - Without `href` the row is read and leads nowhere: "6 people have not said how they travel".
+ *
+ * It is an item of a list: PersonList holds it.
+ */
+import { slotMarkup } from '@platform/ui/slot';
+
+import './person-row.css';
+
+interface Props {
+  name: string;
+  detail?: string | undefined;
+  end?: string | undefined;
+  weight?: 'plain' | 'figure' | 'late';
+  href?: string | undefined;
+  current?: boolean;
+  /** The language of the name, when it is a text written in another than the page's. */
+  lang?: string | undefined;
+  /** The id of the name, for what describes itself by it (a button, a box). */
+  id?: string | undefined;
+}
+
+const { name, detail, end, weight = 'plain', href, current = false, lang, id } = Astro.props;
+const Main = href === undefined ? 'div' : 'a';
+const action = await slotMarkup(Astro.slots, 'action');
+---
+
+{/* eslint-disable astro/no-set-html-directive -- the component's own slots, already drawn and escaped by the framework (packages/ui/src/slot.ts) */}
+<li class:list={['pk-person', current && 'pk-person--current']}>
+  <slot name="tick" />
+  <Main
+    class="pk-person-main"
+    href={href}
+    aria-current={href !== undefined && current ? 'page' : undefined}
+  >
+    <span class="pk-person-text">
+      <span class="pk-person-name" id={id} lang={lang}>
+        {name}
+      </span>
+      {detail !== undefined && <span class="pk-person-detail">{detail}</span>}
+    </span>
+    {end !== undefined && (
+      <span class:list={['pk-person-end', `pk-person-end--${weight}`]}>{end}</span>
+    )}
+  </Main>
+  {action !== undefined && <div class="pk-person-action" set:html={action} />}
+</li>

@@ -576,6 +576,7 @@ export const SETTINGS_MODULES: Readonly<
       'apps/worker/src/mail/config.ts',
       'packages/email/src/settings.ts',
       'packages/email/src/notify/settings.ts',
+      'packages/media/src/settings.ts',
       'packages/season/src/chat/settings.ts',
       'packages/season/src/finance/reader.ts',
       'packages/season/src/finance/reader-service.ts',

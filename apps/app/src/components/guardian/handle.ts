@@ -19,11 +19,17 @@
  *
  * An unknown, expired, used or superseded token gets one and the same answer: 410 and the unusable-link
  * page in the visitor's browser language, so the answer tells nothing of which it was. A request that can
- * be used is drawn in its own language (ruling 19).
+ * be used is drawn in its own language, or in the one the visitor chose in the page's menu (`?lang=`). What is
+ * recorded is named in the request's language whatever the page is drawn in (ruling 19): the form then shows
+ * those words too, under their translation (`recorded`).
+ *
+ * A refusal is asked once more before it is written (`asking`): it uses the link up, and the button stands under
+ * the one that gives consent. The question keeps what was answered, and "Go back" draws the form with it.
  *
  * Nothing of the token, its digest, the guardian's answers or the request's values reaches a log line:
  * each answer writes one line with the route's pattern, the view drawn and the status, and a failure is
- * logged by its name and code under the same pattern.
+ * logged by its name and code under the same pattern. The question before a refusal is logged as the form it
+ * is a step of, since its own name would say what was pressed.
  */
 import {
   confirmGuardianConsent,
@@ -42,7 +48,7 @@ import { TokenBucket } from '@platform/core/http/rate-limit';
 import { createLogger, type Logger } from '@platform/core/log';
 import { withContext } from '@platform/db/context';
 import { recordAccess } from '@platform/db/records';
-import { type Locale, resolveLocale } from '@platform/i18n';
+import { isLocale, LANGUAGE_PARAMETER, type Locale, resolveLocale } from '@platform/i18n';
 import type pg from 'pg';
 
 import { failureFields } from '../../database.ts';
@@ -82,8 +88,14 @@ export const REQUIRED_FIELDS: readonly GuardianField[] = ['processing', 'rules']
 export const YES = 'yes';
 export const NO = 'no';
 
+/** The field of a refusal pressed a second time, on the page that asks about it; its value is `YES`. */
+export const CONFIRMED_FIELD = 'confirmed';
+
 /** The two buttons of the form, by the value of the field `outcome` they post. */
 export type GuardianOutcome = 'given' | 'declined';
+
+/** The button that leaves the question about a refusal for the form, by the value it posts. */
+export const BACK = 'back';
 
 /** Why a field is drawn with a fault: a required box left unticked, or a choice that is not yes or no. */
 export interface GuardianFault {
@@ -91,15 +103,23 @@ export interface GuardianFault {
   code: 'agree' | 'choice';
 }
 
-/** What a field holds as the form draws it. */
-export type GuardianValues = Readonly<Record<GuardianField, boolean>>;
+/** What a field holds as the form draws it: a box ticked or not, a choice of yes or no, or none made. */
+export interface GuardianValues {
+  readonly processing: boolean;
+  readonly rules: boolean;
+  readonly photo: boolean | undefined;
+  readonly chat: boolean | undefined;
+}
 
-/** The form as it is first drawn: nothing ticked, photographs and chat answered no. */
+/**
+ * The form as it is first drawn: nothing ticked and nothing chosen. Photographs and chat came with "no" chosen
+ * once, and a guardian who only ticked the two boxes had refused the chat without a word about it.
+ */
 const UNANSWERED: GuardianValues = Object.freeze({
   processing: false,
   rules: false,
-  photo: false,
-  chat: false,
+  photo: undefined,
+  chat: undefined,
 });
 
 /** What the page draws, and the status it answers with. */
@@ -108,14 +128,27 @@ export type GuardianState =
       view: 'form';
       status: 200 | 400 | 413 | 415 | 422;
       locale: Locale;
+      /** The language of the request, whose words are recorded. */
+      recorded: Locale;
       givenName: string;
       season: string;
+      /** The season's name in each language it has: what its facts are found by (./season.ts). */
+      seasonNames: Readonly<Record<string, string>>;
       values: GuardianValues;
       faults: readonly GuardianFault[];
       /** `again`: the answer could not be read, and the visitor is asked to choose a button again. */
       notice: 'again' | undefined;
     }
-  | { view: 'thanks'; status: 200; locale: Locale; givenName: string; outcome: GuardianOutcome }
+  | { view: 'asking'; status: 200; locale: Locale; givenName: string; values: GuardianValues }
+  | {
+      view: 'thanks';
+      status: 200;
+      locale: Locale;
+      givenName: string;
+      outcome: GuardianOutcome;
+      /** The two choices as they were recorded; a refusal records none. */
+      answers: { photo: boolean; chat: boolean } | undefined;
+    }
   | { view: 'gone'; status: 410; locale: Locale }
   | { view: 'limit'; status: 429; locale: Locale; retryAfter: number }
   | { view: 'unavailable'; status: 503; locale: Locale };
@@ -199,40 +232,46 @@ export async function readGuardianBody(
 
 /** What a post says: the button chosen, the four answers as the form draws them again, and the faults. */
 export interface ReadAnswers {
-  outcome: GuardianOutcome | undefined;
+  outcome: GuardianOutcome | typeof BACK | undefined;
+  /** Whether a refusal is pressed on the page that asks about it. */
+  confirmed: boolean;
   values: GuardianValues;
   faults: GuardianFault[];
 }
 
 /**
  * The answers of a posted body. A box is ticked when it posts `yes`; photographs and chat are `yes` or
- * `no`, a missing one read as no (the form draws no as chosen). A consent given needs both required boxes
- * ticked; a decline needs nothing else. A field posted with another value is a fault whatever the button.
+ * `no`, and a missing one is no answer. A consent given needs both required boxes ticked and both choices
+ * made; a decline needs nothing else. A field posted with another value is a fault whatever the button.
  */
 export function readAnswers(body: URLSearchParams): ReadAnswers {
   const posted = body.get('outcome');
-  const outcome: GuardianOutcome | undefined =
-    posted === 'given' || posted === 'declined' ? posted : undefined;
+  const outcome =
+    posted === 'given' || posted === 'declined' || posted === BACK ? posted : undefined;
   const faults: GuardianFault[] = [];
-  const values = { ...UNANSWERED };
+  const values: { -readonly [Field in GuardianField]: GuardianValues[Field] } = { ...UNANSWERED };
   for (const field of GUARDIAN_FIELDS) {
     const value = body.get(field);
     if (value === YES) {
       values[field] = true;
-    } else if (value !== null && value !== NO) {
+    } else if (value === NO) {
+      values[field] = false;
+    } else if (value !== null) {
       faults.push({ field, code: REQUIRED_FIELDS.includes(field) ? 'agree' : 'choice' });
     }
   }
   if (outcome === 'given') {
-    for (const field of REQUIRED_FIELDS) {
-      if (!values[field] && !faults.some((fault) => fault.field === field)) {
-        faults.push({ field, code: 'agree' });
+    for (const field of GUARDIAN_FIELDS) {
+      const box = REQUIRED_FIELDS.includes(field);
+      const answered = box ? values[field] === true : values[field] !== undefined;
+      if (!answered && !faults.some((fault) => fault.field === field)) {
+        faults.push({ field, code: box ? 'agree' : 'choice' });
       }
     }
   }
   // In the order the form shows them.
   faults.sort((a, b) => GUARDIAN_FIELDS.indexOf(a.field) - GUARDIAN_FIELDS.indexOf(b.field));
-  return { outcome, values, faults };
+  return { outcome, confirmed: body.get(CONFIRMED_FIELD) === YES, values, faults };
 }
 
 /** The season's name in `locale`, else in English, else in any language it has. */
@@ -243,10 +282,19 @@ function seasonName(names: Readonly<Record<string, string>>, locale: Locale): st
   return '';
 }
 
-/** The language of a page drawn for no request: the browser's, never the request's (decision 22). */
+/** The language the visitor chose in the page's menu, the `?lang=` of its address. */
+function chosenLocale(request: Request): Locale | undefined {
+  const asked = new URL(request.url).searchParams.get(LANGUAGE_PARAMETER);
+  return isLocale(asked) ? asked : undefined;
+}
+
+/**
+ * The language of a page drawn for no request: the one chosen, else the browser's, never the request's
+ * (decision 22).
+ */
 function browserLocale(request: Request): Locale {
   return resolveLocale({
-    parameter: null,
+    parameter: chosenLocale(request) ?? null,
     cookie: undefined,
     acceptLanguage: request.headers.get('accept-language'),
   });
@@ -307,10 +355,29 @@ export async function handleGuardian(
     ...(requestId === undefined ? {} : { requestId }),
   });
   const state = await answer(context, services, options.bucket ?? GUARDIAN_BUCKET, log);
-  const fields = { answer: state.view, status: state.status };
+  const fields = { answer: state.view === 'asking' ? 'form' : state.view, status: state.status };
   if (state.status === 503) log.warn('guardian page', fields);
   else log.info('guardian page', fields);
   return state;
+}
+
+/** What the form shows of a live request, in the language chosen or its own. */
+function formOf(
+  view: GuardianView,
+  request: Request,
+): Pick<
+  Extract<GuardianState, { view: 'form' }>,
+  'view' | 'locale' | 'recorded' | 'givenName' | 'season' | 'seasonNames'
+> {
+  const locale = chosenLocale(request) ?? view.locale;
+  return {
+    view: 'form',
+    locale,
+    recorded: view.locale,
+    givenName: view.givenName,
+    season: seasonName(view.seasonName, locale),
+    seasonNames: view.seasonName,
+  };
 }
 
 /** The guards in their order, and what the page draws; failures are logged on `log`. */
@@ -351,11 +418,8 @@ async function answer(
       );
       if (view?.live !== true) return gone;
       return {
-        view: 'form',
+        ...formOf(view, request),
         status: 200,
-        locale: view.locale,
-        givenName: view.givenName,
-        season: seasonName(view.seasonName, view.locale),
         values: UNANSWERED,
         faults: [],
         notice: undefined,
@@ -387,25 +451,21 @@ async function answer(
 
   const answers =
     typeof body === 'string'
-      ? { outcome: undefined, values: UNANSWERED, faults: [] }
+      ? { outcome: undefined, confirmed: false, values: UNANSWERED, faults: [] }
       : readAnswers(body);
   const holder = keys;
   try {
     return await withContext(pool, { system: 'guardian-consent' }, async (client) => {
       const view = await viewGuardianRequest(client, hash);
       if (view?.live !== true) return gone;
-      const drawn = {
-        view: 'form' as const,
-        locale: view.locale,
-        givenName: view.givenName,
-        season: seasonName(view.seasonName, view.locale),
-      };
+      const drawn = formOf(view, request);
+      const { locale, givenName } = drawn;
       if (body === 'media_type' || body === 'too_large') {
         const status = body === 'media_type' ? 415 : 413;
         return { ...drawn, status, values: UNANSWERED, faults: [], notice: 'again' };
       }
-      // A consent given without both required answers, or a field of another value: the form again with
-      // its faults, and nothing written (ruling 32).
+      // A consent given without its four answers, or a field of another value: the form again with its
+      // faults, and nothing written (ruling 32).
       if (answers.faults.length > 0) {
         return {
           ...drawn,
@@ -419,7 +479,17 @@ async function answer(
       if (outcome === undefined) {
         return { ...drawn, status: 400, values: answers.values, faults: [], notice: 'again' };
       }
-      // The texts are named in the request's language, the one the page was drawn in (ruling 19). Each
+      if (outcome === BACK) {
+        return { ...drawn, status: 200, values: answers.values, faults: [], notice: undefined };
+      }
+      if (outcome === 'declined' && !answers.confirmed) {
+        return { view: 'asking', status: 200, locale, givenName, values: answers.values };
+      }
+      const given = {
+        photo: answers.values.photo === true,
+        chat: answers.values.chat === true,
+      };
+      // The texts are named in the request's language, whose words the page showed (ruling 19). Each
       // attempt runs under a savepoint (`writeSealed` with one ring); a write refused for a key retired
       // meanwhile is tried once more by the holder with the ring loaded again (ruling 21), a load that takes
       // a second connection of the pool while this transaction holds its own.
@@ -428,7 +498,7 @@ async function answer(
           confirmGuardianConsent(client, sealing, {
             tokenHash: hash,
             outcome,
-            answers: { photo: answers.values.photo, chat: answers.values.chat },
+            answers: given,
             locale: view.locale,
           }),
         ),
@@ -437,9 +507,10 @@ async function answer(
       return {
         view: 'thanks',
         status: 200,
-        locale: view.locale,
-        givenName: view.givenName,
+        locale,
+        givenName,
         outcome,
+        answers: outcome === 'given' ? given : undefined,
       };
     });
   } catch (error) {

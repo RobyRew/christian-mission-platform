@@ -464,6 +464,7 @@ describe('ruling 23: report finds each part of decision 4 that lacks a language'
     // Each part loses one language; the two languages take turns.
     const gaps: { item: JsonObject; path: (string | number)[]; locale: 'ro' | 'es' }[] = [
       { item: season, path: ['name'], locale: 'ro' },
+      { item: season, path: ['place'], locale: 'es' },
       { item: season, path: ['words', state, 'headline'], locale: 'es' },
       { item: season, path: ['costs', region, 'note'], locale: 'ro' },
       { item: season, path: ['hero', 'alt'], locale: 'es' },
@@ -509,6 +510,7 @@ describe('ruling 23: report finds each part of decision 4 that lacks a language'
 
     expected = [
       { level: 'missing', section: 'seasons', key: SEASON, field: 'name', locale: 'ro' },
+      { level: 'missing', section: 'seasons', key: SEASON, field: 'place', locale: 'es' },
       {
         level: 'missing',
         section: 'seasons',

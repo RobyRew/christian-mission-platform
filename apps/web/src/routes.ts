@@ -22,6 +22,8 @@ export const ROUTES: Readonly<Record<string, readonly Method[]>> = {
   '/500': ['GET'],
   '/files/[name]': ['GET'],
   '/healthz': ['GET'],
+  // The icon of the site (docs/slices/P1-21.md, "Icons").
+  '/icons/[icon]': ['GET'],
   '/preview/blocks': ['GET'],
   '/preview/not-found': ['GET'],
   '/preview/shell': ['GET'],
@@ -38,6 +40,10 @@ export const ROUTES: Readonly<Record<string, readonly Method[]>> = {
   '/calendar': ['GET'],
   // One of its rows as a calendar file ("Add to calendar").
   '/calendar/[date].ics': ['GET'],
+  // The Share popup as a page (docs/slices/P1-21.md, "Without a script, and /share").
+  '/share': ['GET'],
+  // The panel of the popup alone, which the page's script asks for.
+  '/share/panel': ['GET'],
   // The public resources (docs/slices/P1-08.md, part 1).
   '/resources': ['GET'],
   // Testimonials and the gallery (docs/slices/P2-09.md).

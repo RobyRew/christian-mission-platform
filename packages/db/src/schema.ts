@@ -83,6 +83,8 @@ export const season = pgTable('season', {
   version: integer('version').notNull().default(1),
   heroAssetId: uuid('hero_asset_id').references((): AnyPgColumn => mediaAsset.id),
   heroAlt: jsonb('hero_alt').$type<Record<string, string>>(),
+  /** The town or region, as visitors read it; never a camp's address (docs/slices/P1-21.md). */
+  place: jsonb('place').$type<Record<string, string>>(),
 });
 
 /** A region (03 §2): a configurable list, with the countries that belong to each. */
@@ -1805,6 +1807,39 @@ export const galleryItem = pgTable('gallery_item', {
   updatedAt: instant('updated_at').notNull().defaultNow(),
 });
 
+/** A photograph chosen for the pictures of a season (docs/slices/P1-21.md): three at most, by position. */
+export const seasonPhoto = pgTable(
+  'season_photo',
+  {
+    seasonId: uuid('season_id')
+      .notNull()
+      .references(() => season.id),
+    assetId: uuid('asset_id')
+      .notNull()
+      .references(() => mediaAsset.id, { onDelete: 'cascade' }),
+    position: smallint('position').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.seasonId, table.assetId] })],
+);
+
+/** A picture the worker drew into the public store (docs/slices/P1-21.md); retired, its file is to be deleted. */
+export const seasonPicture = pgTable('season_picture', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** None: the organisation's card. */
+  seasonId: uuid('season_id').references(() => season.id),
+  style: text('style').notNull(),
+  photoAssetId: uuid('photo_asset_id'),
+  language: text('language').notNull(),
+  format: text('format').notNull(),
+  name: text('name').notNull(),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  bytes: integer('bytes').notNull(),
+  recipe: text('recipe').notNull(),
+  drawnAt: instant('drawn_at').notNull().defaultNow(),
+  retiredAt: instant('retired_at'),
+});
+
 /** A survey of a season (docs/slices/P3-07.md, SUR-01, SUR-02): its words, audience and the version it asks. */
 export const survey = pgTable('survey', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -2400,4 +2435,7 @@ export const TABLES = {
   survey_response: surveyResponse,
   social_post: socialPost,
   gallery_item: galleryItem,
+  // docs/slices/P1-21.md: the photographs chosen for a season's pictures, and the pictures drawn.
+  season_photo: seasonPhoto,
+  season_picture: seasonPicture,
 } as const;

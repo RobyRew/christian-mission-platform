@@ -8,9 +8,10 @@
  * into an address, a log line or an error. A refusal is thrown as the store threw it, for `refusal.ts` to draw.
  */
 import { recordGuardianConsent } from '@platform/apply/guardian';
+import { type Asked, askStatus } from '@platform/apply/staff/ask';
 import { changeStatus } from '@platform/apply/staff/decide';
 import { addDocument, checkDocument, removeDocument } from '@platform/apply/staff/documents';
-import { isStaffError } from '@platform/apply/staff/errors';
+import { isStaffError, StaffError } from '@platform/apply/staff/errors';
 import { EXPORT_IDS, exportRows, type ExportKey } from '@platform/apply/staff/export';
 import { deleteNote, writeNote } from '@platform/apply/staff/notes';
 import { giveReason } from '@platform/apply/staff/reason';
@@ -36,6 +37,7 @@ import type { AppSettings } from '../../settings.ts';
 import { asStaff, asStaffSensitive } from '../../staff.ts';
 import { onConnection } from '../../upload.ts';
 import { FieldFaults, UnknownAction, versionOf } from '../staff/form.ts';
+import { asksFirst } from './moves.ts';
 import { isStaffReason, type StaffReason } from './refusal.ts';
 
 const log = createLogger({ service: 'app' });
@@ -103,6 +105,40 @@ export function parseSelection(form: URLSearchParams): SelectionChange {
   return { rows: tickedRows(form), to: targetOf(form), email: emailOf(form) };
 }
 
+/**
+ * The ticked rows the question said stay as they are (`left`, repeated): its form posts them beside the ones it
+ * changes, so that going back finds every row ticked. One out of form is left out; none is changed.
+ */
+export function leftRows(form: URLSearchParams): Ticked[] {
+  return form
+    .getAll('left')
+    .slice(0, EXPORT_IDS)
+    .map(tickedOf)
+    .filter((row) => row !== undefined);
+}
+
+/**
+ * What a change would do, for its question (decision 28), read under `applications.decide`: who changes, who is
+ * left as they are and why, who has no address, and the email as the first of them gets it. Undefined for a
+ * change that is made at once. Whether a reopening is one, the status it leaves says, which is read first:
+ * someone accepted loses their team by it, and accepting them again does not give it back.
+ */
+export async function askChange(
+  pool: pg.Pool,
+  actor: Actor,
+  settings: AppSettings,
+  change: Pick<SelectionChange, 'rows' | 'to'>,
+): Promise<Asked | undefined> {
+  const asks = asksFirst({ to: change.to, rows: change.rows.length });
+  if (!asks && change.to !== 'in_review') return undefined;
+  const asked = await asStaff(pool, actor, 'applications.decide', (client) =>
+    askStatus(client, { ...change, settings: templateSettings(settings) }),
+  );
+  return asks || asked.people.some((person) => person.reason === null && person.accepted)
+    ? asked
+    : undefined;
+}
+
 /** What became of a selection: how many changed, and each left as it was with why, in the page's order. */
 export interface SelectionOutcome {
   changed: number;
@@ -149,25 +185,48 @@ export function parseSearch(form: URLSearchParams): string {
   return text;
 }
 
-/** A change of status from the detail, at the version the page was drawn with. */
+/** A change of status from the detail: the one application, at the version the page was drawn with. */
+export function parseOne(application: string, form: URLSearchParams): SelectionChange {
+  const to = targetOf(form);
+  const expected = versionOf(form);
+  if (expected === null) throw fault('expected', 'required');
+  return { rows: [{ id: application, expected }], to, email: emailOf(form) };
+}
+
+/**
+ * The question of a change from the detail, or undefined for one that is made at once. One that could not be made
+ * is refused here, for the reason the change itself would be, and nothing is asked.
+ */
+export async function askOne(
+  pool: pg.Pool,
+  actor: Actor,
+  settings: AppSettings,
+  change: SelectionChange,
+): Promise<Asked | undefined> {
+  const asked = await askChange(pool, actor, settings, change);
+  const reason = asked?.people[0]?.reason ?? null;
+  if (reason !== null) throw new StaffError(reason);
+  return asked;
+}
+
+/** Changes the application of a detail; a refusal is thrown. */
 export async function changeOne(
   pool: pg.Pool,
   actor: Actor,
   settings: AppSettings,
-  a: { application: string; form: URLSearchParams },
+  change: SelectionChange,
 ): Promise<void> {
-  const to = targetOf(a.form);
-  const expected = versionOf(a.form);
-  if (expected === null) throw fault('expected', 'required');
-  await asStaff(pool, actor, 'applications.decide', (client) =>
-    changeStatus(client, {
-      application: a.application,
-      to,
-      expected,
-      email: emailOf(a.form),
-      settings: templateSettings(settings),
-    }),
-  );
+  for (const { id, expected } of change.rows) {
+    await asStaff(pool, actor, 'applications.decide', (client) =>
+      changeStatus(client, {
+        application: id,
+        to: change.to,
+        expected,
+        email: change.email,
+        settings: templateSettings(settings),
+      }),
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------

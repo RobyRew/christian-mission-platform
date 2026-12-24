@@ -7,6 +7,9 @@
  *
  * The apply action here carries no `data-apply-anchor`: only the hero's does, so the bar's pill comes back
  * once the hero's action has left the screen (P1-05).
+ *
+ * The default slot is a quiet action on the row of the call's own: the site's Share (docs/slices/P1-21.md). Without
+ * one both calls are drawn without the row.
  */
 import type { CallToActionBlock } from '@platform/content/blocks';
 import CallToAction from '@platform/content/components/CallToAction.astro';
@@ -30,24 +33,31 @@ interface Props {
 
 const { block, locale, values, apply, donateButtonId, from } = Astro.props;
 const t = translator(locale);
+const beside = Astro.slots.has('default');
+const call = { locale, values, apply, donateButtonId, from, class: SECTION_CLASS };
 ---
 
 {block !== null ? (
-  <CallToAction
-    block={block}
-    locale={locale}
-    values={values}
-    apply={apply}
-    donateButtonId={donateButtonId}
-    from={from}
-    class={SECTION_CLASS}
-  />
+  beside ? (
+    <CallToAction block={block} {...call}>
+      <slot />
+    </CallToAction>
+  ) : (
+    <CallToAction block={block} {...call} />
+  )
 ) : (
   apply !== undefined &&
   apply !== '' && (
     <section id="final-call" class:list={[SECTION_CLASS, 'flex flex-col items-start gap-8']}>
       <h2 class="max-w-measure text-title text-ink">{t('home.finalCall.line')}</h2>
-      <Button href={apply}>{t('shell.apply')}</Button>
+      {beside ? (
+        <div class="flex flex-wrap items-center gap-3">
+          <Button href={apply}>{t('shell.apply')}</Button>
+          <slot />
+        </div>
+      ) : (
+        <Button href={apply}>{t('shell.apply')}</Button>
+      )}
     </section>
   )
 )}

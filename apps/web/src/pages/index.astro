@@ -9,31 +9,34 @@
  * failed reading answers with the error page (500); each reader has logged it by its name and code. Without
  * `DATABASE_WEB_URL` there are no blocks and no season, so the page is the evergreen hero alone.
  *
- * What a search engine and a link preview read: the title is the organisation's name alone; the
- * description is the hero's sentence in the page's language, when it has one; the image is the hero
- * picture's 1290 WebP copy; the head preloads the hero's phone AVIF source; and, while a season is featured
- * with a start day, the season as an `Event` beside the organisation.
+ * What a search engine and a link preview read (docs/slices/P1-21.md, "Link previews"): the title is the
+ * organisation's name alone, and the preview's the season's name before it while a season is featured; the
+ * description is the season's dates and place, then the hero's sentence in the page's language; the picture is
+ * the frame's rule for every page; the head preloads the hero's phone AVIF source; and, while a season is
+ * featured with a start day, the season as an `Event` beside the organisation.
  */
 import type { Block, HeroBlock } from '@platform/content/blocks';
 import type { BlockFeeds } from '@platform/content/feeds';
 import type { PublicImage } from '@platform/content/public';
 import { resolvedText } from '@platform/content/values';
 import { IDENTITY_PATHS, urlAt } from '@platform/core/identity';
-import { resolveText, seasonValues } from '@platform/core/season/variables';
+import { seasonValues } from '@platform/core/season/variables';
 import HomePage from '@platform/home/components/HomePage.astro';
-import { homeState } from '@platform/home/compose';
 import { preloadOf } from '@platform/home/poster';
 import { translator } from '@platform/i18n';
 import { factsOf, type PublicRegion, type PublicSeason } from '@platform/season/public';
 
 import ClosingAction from '../components/ClosingAction.astro';
 import ErrorMessage from '../components/ErrorMessage.astro';
+import ShareButton from '../components/ShareButton.astro';
 import { ContentReadError, pageContent } from '../content.ts';
 import { cameFrom } from '../donate.ts';
 import { blockFeeds } from '../feeds.ts';
 import { NEWSLETTER_PATH } from '../forms/newsletter.ts';
-import { featuredFor, HomeReadError, seasonEvent, seasonImages, shareImageOf } from '../home.ts';
+import { featuredFor, HomeReadError, seasonEvent, seasonImages } from '../home.ts';
 import Site from '../layouts/Site.astro';
+import { homeDescription, previewPicture, seasonNameIn } from '../link-preview.ts';
+import { picturesFor } from '../pictures.ts';
 import { regions, SeasonReadError } from '../season.ts';
 import { shownPages } from '../shown-pages.ts';
 import { siteActions } from '../site-actions.ts';
@@ -110,36 +113,17 @@ function heroImage(): PublicImage | undefined {
   return alt === null ? undefined : images.get(picture.asset);
 }
 
-/** The hero's sentence as HomeHero chooses it, for the description; none when it has none. */
-function heroSentence(): string | undefined {
-  if (season !== null) {
-    const words = season.words;
-    if (words !== null && resolvedText(words.headline, locale, values) !== null) {
-      return words.sentence === null
-        ? undefined
-        : (resolvedText(words.sentence, locale, values) ?? undefined);
-    }
-    const state = homeState(season);
-    return state === 'none'
-      ? undefined
-      : (resolveText(t(`home.state.${state}.sentence`), values ?? new Map()) ?? undefined);
-  }
-  if (heroBlock?.sentence === undefined) return undefined;
-  if (resolvedText(heroBlock.headline, locale, undefined) === null) return undefined;
-  return resolvedText(heroBlock.sentence, locale, undefined) ?? undefined;
-}
-
 const image = heroImage();
-const description = found === null ? undefined : heroSentence();
-// The frame takes no description rather than an empty one.
-const describedBy = description === undefined ? {} : { description };
-const share = shareImageOf(image, settings.origin);
 const preload = image === undefined ? undefined : (preloadOf(image, src) ?? undefined);
 const event = seasonEvent(season, {
   locale,
   organisation: settings.organisation,
   origin: settings.origin,
-  image: share,
+  image: previewPicture(season, await picturesFor(Astro.locals), {
+    locale,
+    organisation: settings.organisation,
+    origin: settings.origin,
+  })?.address,
 });
 const apply = siteActions(season, settings).apply;
 // "Already coming?" links to the pages the navigation holds, which are the ones with something to show.
@@ -151,7 +135,12 @@ const shown = await shownPages(settings);
     <ErrorMessage kind="server" />
   </Site>
 ) : (
-  <Site {...describedBy} image={share} preload={preload} event={event}>
+  <Site
+    description={homeDescription(season, heroBlock, locale)}
+    previewTitle={season === null ? undefined : seasonNameIn(season, locale)}
+    preload={preload}
+    event={event}
+  >
     <HomePage
       blocks={found.blocks}
       images={found.images}
@@ -173,8 +162,15 @@ const shown = await shownPages(settings);
       now={now}
       feeds={found.feeds}
     >
-      {/* Drawn unless the page ends with a call of its own (HomePage.astro). */}
-      <ClosingAction slot="closing" locale={locale} season={season} />
+      {/* Share stands on the row of the page's last action: that of the page's own last call, else of this one. */}
+      {season === null ? (
+        <ClosingAction slot="closing" locale={locale} season={season} />
+      ) : (
+        <ClosingAction slot="closing" locale={locale} season={season}>
+          <ShareButton season={season} />
+        </ClosingAction>
+      )}
+      {season !== null && <ShareButton slot="share" season={season} />}
     </HomePage>
   </Site>
 )}

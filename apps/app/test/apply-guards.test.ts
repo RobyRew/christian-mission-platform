@@ -7,6 +7,7 @@ import { issueFormToken, MAX_AGE_MS, MIN_FILL_MS, readFormToken } from '@platfor
 import type { StepKey } from '@platform/apply/steps';
 import { createServer, type Socket } from 'node:net';
 
+import type { SeasonState } from '@platform/core/season/states';
 import { createPool } from '@platform/db/client';
 import { describe, expect, test, vi } from 'vitest';
 
@@ -149,7 +150,7 @@ describe('the guards of a post of the form (P1-12 decision 16)', () => {
 
 describe('why a season takes no applications (P1-12 ruling 42)', () => {
   const dates = { registrationOpensOn: '2027-03-10', registrationClosesOn: '2027-03-20' };
-  const at = (state: string, now: string, timeZone = 'Europe/Bucharest'): unknown =>
+  const at = (state: SeasonState, now: string, timeZone = 'Europe/Bucharest'): unknown =>
     whyNot({ state, timeZone, ...dates }, new Date(now));
 
   test('before its first day it is early, with that day; after its last day it is closed', () => {
@@ -162,7 +163,7 @@ describe('why a season takes no applications (P1-12 ruling 42)', () => {
   });
 
   test('past its registration by its state it is closed, its last day still to come or not', () => {
-    for (const state of ['preparation', 'running', 'closed', 'archived']) {
+    for (const state of ['preparation', 'in_mission', 'thanks', 'archived'] as const) {
       expect(at(state, '2027-03-15T12:00:00Z'), state).toEqual({ why: 'closed' });
       expect(at(state, '2027-03-01T12:00:00Z'), state).toEqual({ why: 'closed' });
     }

@@ -15,7 +15,7 @@ import {
 import { listMoneySeasons, listMoneyTeams } from '@platform/season/finance/money';
 import { listOwnChecklists } from '@platform/season/checklists/own';
 import { type KeptTask, listKeptTasks } from '@platform/season/sync/kept';
-import { listSyncWrites, type SyncWrite } from '@platform/season/sync/writes';
+import { countRefusedWrites, listSyncWrites, type SyncWrite } from '@platform/season/sync/writes';
 import type { Queryable } from '@platform/db/context';
 import type { Translated } from '@platform/forms/definition';
 import type pg from 'pg';
@@ -112,15 +112,33 @@ async function takenAgain(client: Queryable): Promise<Set<string>> {
   return new Set(rows.map((row) => row.key));
 }
 
+/** The person's writes, those to put right apart from the history, and their tasks, in their own context. */
+async function partedWrites(
+  client: pg.PoolClient,
+  person: string,
+): Promise<Pick<SyncPage, 'writes' | 'toFix' | 'history'> & { tasks: KeptTask[] }> {
+  const writes = await listSyncWrites(client);
+  const tasks = await listKeptTasks(client, person);
+  const again = await takenAgain(client);
+  return { writes, tasks, ...partWrites(writes, { tasks, again, now: new Date() }) };
+}
+
+/**
+ * The refused writes to put right alone, for the home page: those /portal/sync lists, and no other. The writes and
+ * the tasks are read only when a device's write was refused of late.
+ */
+export function loadToFix(pool: pg.Pool, person: string): Promise<ToFix[]> {
+  return asOwn(pool, person, async (client) =>
+    (await countRefusedWrites(client)) === 0 ? [] : (await partedWrites(client, person)).toFix,
+  );
+}
+
 export async function loadSyncPage(pool: pg.Pool, person: string): Promise<SyncPage> {
   const own = await asOwn(pool, person, async (client) => {
-    const writes = await listSyncWrites(client);
-    const tasks = await listKeptTasks(client, person);
-    const again = await takenAgain(client);
+    const parted = await partedWrites(client, person);
     return {
-      writes,
-      ...partWrites(writes, { tasks, again, now: new Date() }),
-      tasks: tasks.length > 0,
+      ...parted,
+      tasks: parted.tasks.length > 0,
       actor: (await loadMore(client, person)).actor,
     };
   });

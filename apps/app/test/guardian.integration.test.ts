@@ -695,6 +695,8 @@ describe('28: the guardian page of app over a migrated database', () => {
       expect(answer.body).not.toContain(ALLERGY);
       // The page loads no script.
       expect(answer.body).not.toMatch(/<script\b/i);
+      // The days of the season, read beside the request, which names it alone.
+      expect(answer.body).toMatch(/<dl\b[^>]*>[\s\S]*\b20\d\d\b[\s\S]*<\/dl>/);
       // The four answers and the two buttons are in the form.
       expect(bodyFrom(answer.body, 'give', GIVEN).toString()).not.toBe('');
 
@@ -703,6 +705,39 @@ describe('28: the guardian page of app over a migrated database', () => {
       expect(await requestsOf(minor.application)).toEqual([
         { locale: 'es', used: false, superseded: false, outcome: null },
       ]);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    "the season's facts are the ones of the season to come when an earlier one had its name, and none while two have it",
+    async () => {
+      const token = await issue(await minorApplication('ro'), 'es');
+      const facts = async (): Promise<boolean> =>
+        /<dl\b/.test((await view(running(main), token)).body);
+      const named: string[] = [];
+      const another = async (state: string): Promise<void> => {
+        const { id } = await adminRow<{ id: string }>(
+          world,
+          `insert into season (slug, name, kind, time_zone, state, registration_opens_on, registration_closes_on,
+                               starts_on, ends_on)
+           values ($1, $2::jsonb, 'mission', $3, $4, '2020-05-01', '2020-06-01', '2020-07-01', '2020-07-10')
+           returning id`,
+          [`example-${randomBytes(6).toString('hex')}`, JSON.stringify(SEASON_NAME), ZONE, state],
+        );
+        named.push(id);
+      };
+      try {
+        await another('thanks');
+        await another('archived');
+        expect(await facts()).toBe(true);
+        await another('announced');
+        expect(await facts()).toBe(false);
+      } finally {
+        await adminRows(world, `delete from season where id = any ($1::uuid[]) returning id`, [
+          named,
+        ]);
+      }
     },
     LONG_TIMEOUT,
   );
@@ -999,6 +1034,38 @@ describe('28: the guardian page of app over a migrated database', () => {
       const taken = await post(running(main), token, bodyFrom(page.body, 'give', GIVEN));
       expect([200, 303]).toContain(taken.status);
       expect(await consentsOf(minor.application)).toHaveLength(4);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'ruling 32: a decline is asked about first and writes nothing, then the required answers are written as not given',
+    async () => {
+      const minor = await minorApplication('ro');
+      const token = await issue(minor, 'es');
+      const page = await view(running(main), token);
+      const body = bodyFrom(page.body, 'decline', GIVEN);
+
+      const asked = await post(running(main), token, body);
+      expect(asked.status).toBe(200);
+      expect(asked.body).toContain(minor.givenName);
+      await expectUntouched(minor.application);
+
+      const again = new URLSearchParams();
+      for (const control of postedForm(asked.body)) {
+        if (control.type === 'hidden' || control.value === 'declined') {
+          again.append(control.name, control.value);
+        }
+      }
+      expect(again.get('outcome')).toBe('declined');
+      const recorded = await post(running(main), token, again);
+      expect([200, 303]).toContain(recorded.status);
+      const rows = await consentsOf(minor.application);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) expect(row.given, row.kind).toBe(false);
+      expect(await requestsOf(minor.application)).toEqual([
+        { locale: 'es', used: true, superseded: false, outcome: 'declined' },
+      ]);
     },
     LONG_TIMEOUT,
   );

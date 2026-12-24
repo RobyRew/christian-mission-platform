@@ -79,7 +79,7 @@ export async function loadHome(
   return { dashboard, past, actor, panel: opensPanel(actor) };
 }
 
-/** What "More" needs beyond the manifest: the actor, and whether the control panel opens to it. */
+/** What a page of the portal needs of a person beyond their own data: the actor, and whether the control panel is theirs. */
 export interface MorePage {
   actor: Actor | undefined;
   panel: boolean;
@@ -88,6 +88,25 @@ export interface MorePage {
 export async function loadMore(client: pg.PoolClient, person: string): Promise<MorePage> {
   const actor = await actorOf(client, person);
   return { actor, panel: opensPanel(actor) };
+}
+
+/**
+ * Which of the person's own assignments `ids` are held in a season that is archived, or for a team of one. The
+ * archive ends no staff role, so one that never became active still waits for the second sign-in step years later.
+ */
+export async function archivedAssignments(
+  client: pg.PoolClient,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  const { rows } = await client.query<{ id: string }>(
+    `select a.id::text as id
+       from role_assignment a
+       left join team m on m.id = a.team_id
+       join season s on s.id = coalesce(a.season_id, m.season_id)
+      where a.person_id = ctx_person() and a.id = any ($1::uuid[]) and s.state = 'archived'`,
+    [ids],
+  );
+  return new Set(rows.map((row) => row.id));
 }
 
 /** The person's profile, or null for a person the context does not reach. */

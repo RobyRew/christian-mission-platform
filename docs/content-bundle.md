@@ -101,6 +101,7 @@ digits in groups joined by single `-`.
 | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `state`                                                                                             | `draft` or `archived`. A season the bundle marks `archived` is created as a draft and then moved to the archive; announcing a season is a person's act, never the tool's.                                                                            |
 | `name`                                                                                              | translated, at most 200.                                                                                                                                                                                                                             |
+| `place`                                                                                             | optional, translated, at most 60: the town or region of the mission as visitors read it, never the address of a camp. Left out, a season loaded before keeps the place it has, one typed in the editor included; `null` clears it.                   |
 | `timeZone`                                                                                          | required: the season's zone by its IANA name (`Europe/Chisinau`).                                                                                                                                                                                    |
 | `registrationOpensOn`, `registrationClosesOn`, `trainingDay`, `startsOn`, `endsOn`, `evaluationDay` | optional days, `YYYY-MM-DD`. Registration closes on or after it opens and before the start; the end is on or after the start.                                                                                                                        |
 | `startHour`, `trainingHour`                                                                         | optional hours, `HH:MM` on 24 hours. Without a start hour the season starts at 10:00 in its zone.                                                                                                                                                    |
@@ -482,7 +483,7 @@ node apps/content-load report --as <person id>
 
 **`report`** reads the database after the load and lists every text of the content the site or an email
 shows that lacks its Romanian or Spanish, with the same lines as `check`: the blocks of each current page,
-the names, words, cost notes and hero texts of the seasons, the published resources, the listed contact
+the names, places, words, cost notes and hero texts of the seasons, the published resources, the listed contact
 routes and the questions of each season not archived. It exits 1 while a text is missing. `--languages`
 works as for `check`.
 

@@ -1,13 +1,19 @@
 ---
 /**
- * The checklists of a season (docs/slices/P2-06.md, choices 2, 5, 6 and 8; POR-04, PUB-05), in the portal,
- * behind `checklists.use` for the season the address names (components/checklists/SeasonLists.astro): how much
- * is ready, the rules, and the preparation and packing cards of the current rules with the season's variables
- * resolved, each item a button that ticks or clears it. A post (`action=item`) comes back to the item it ticked
- * (`#item-<key>`), here or, when its form was drawn there (`from=list`), on /checklists; a refusal is drawn
- * again with its status and its sentence. In an archived season the items are read and not changed.
+ * Where the checklists of a season are ticked (docs/slices/P2-06.md, choices 2, 5, 6 and 8; POR-04, PUB-05), behind
+ * `checklists.use` for the season the address names. It is no page of its own to a person: whoever opens it is led
+ * to /checklists with the season chosen, and a post (`action=item`) comes back to the item it ticked there
+ * (`#item-<key>`). The same list used to be drawn at both addresses under two titles, and the way back of one led
+ * to the other.
  *
- * A season that is not there, or not in reach, is 404. A form the page does not read keeps its status (400,
+ * It draws the list (components/checklists/SeasonLists.astro), under the title of /checklists, in two cases: for a
+ * post that was refused, with its status and its sentence; and for the service worker, which keeps the season's
+ * list on the device under this address (docs/slices/P3-06.md) and stores a page, never the way to one. The
+ * worker's read is told from a person's by `Sec-Fetch-Mode`, which a browser writes and is `navigate` for a page
+ * being opened; a browser that writes none is given the list.
+ *
+ * A season that is not there, or not in reach, is 404 where the list is drawn; whoever opens the address is led to
+ * /checklists, which draws a season it does not find as the first of the person's. A form the page does not read keeps its status (400,
  * 413, 415); any other failure is logged by its name and code and answered 500. No script.
  *
  * A tick a device sent with a key runs once for that key (docs/slices/P3-06.md): a key already remembered
@@ -35,6 +41,7 @@ import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
 import { SYNC_PATH } from '../../components/sync/paths.ts';
 import { syncFieldsOf, settle } from '../../components/sync/post.ts';
 import Portal from '../../layouts/Portal.astro';
+import { PORTAL_HOME } from '../../portal/nav.ts';
 import { readForm } from '../../staff.ts';
 import '../../components/portal/person.css';
 
@@ -46,7 +53,8 @@ const season = normalId(Astro.params['season'] ?? '');
 if (season === undefined)
   throw new Error('A page of the checklists was reached without a season id');
 const where = { requestId: Astro.locals.requestId, page: 'checklists.season' };
-const self = withQuery(seasonChecklistPath(season), Astro.url);
+/** The one page of the lists, with this season chosen. */
+const list = withQuery(CHECKLISTS_PATH, Astro.url, { season });
 
 let refused: 400 | 404 | 409 | 413 | 415 | 422 | 500 | undefined;
 let code: ChecklistErrorCode | undefined;
@@ -58,9 +66,7 @@ if (Astro.request.method === 'POST') {
       await tick(Astro.locals.services().pool, actor, season, form, fields),
       Astro.response,
     );
-    const back =
-      form.get('from') === 'list' ? withQuery(CHECKLISTS_PATH, Astro.url, { season }) : self;
-    Astro.locals.seeOther = ticked === undefined ? SYNC_PATH : `${back}#${itemAnchor(ticked.item)}`;
+    Astro.locals.seeOther = ticked === undefined ? SYNC_PATH : `${list}#${itemAnchor(ticked.item)}`;
   } catch (error) {
     if (isChecklistError(error)) {
       code = error.code;
@@ -69,6 +75,8 @@ if (Astro.request.method === 'POST') {
       refused = formRefusalOf(error)?.status ?? failure(error, 'checklist failed', where).status;
     }
   }
+} else if (Astro.request.headers.get('sec-fetch-mode') === 'navigate') {
+  Astro.locals.seeOther = list;
 }
 
 let page: OwnChecklist | undefined;
@@ -95,10 +103,11 @@ const nameLang = page === undefined || locale in page.season.name ? undefined : 
         ? t('checklists.season.missing')
         : name === undefined
           ? t('error.server.title')
-          : t('checklists.season.title')
+          : t('checklists.title')
     }
     locale={locale}
     actor={actor}
+    back={{ label: t('portal.page.home'), href: withQuery(PORTAL_HOME, Astro.url) }}
   >
     {missing ? (
       <Empty title={t('checklists.season.missing')} icon="checklist">
@@ -116,7 +125,12 @@ const nameLang = page === undefined || locale in page.season.name ? undefined : 
             <p>{t(code === undefined ? 'checklists.error.invalid' : REFUSAL_WORDS[code])}</p>
           </Notice>
         )}
-        <SeasonLists page={page} locale={locale} action={self} owner={actor.person} />
+        <SeasonLists
+          page={page}
+          locale={locale}
+          action={withQuery(seasonChecklistPath(season), Astro.url)}
+          owner={actor.person}
+        />
       </>
     )}
   </Portal>

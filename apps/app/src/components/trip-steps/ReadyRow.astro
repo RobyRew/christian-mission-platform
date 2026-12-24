@@ -1,0 +1,49 @@
+---
+/**
+ * One thing to prepare for the season (./rows.ts): its mark in the grammar of the dated line, a tick for what is done
+ * and a ring for what is not, with the words that say the same beside it. The first one missing has the page's one
+ * main button; every other row leads as a whole.
+ */
+import LineMark from '@platform/ui/components/LineMark.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Action from '../panel/Action.astro';
+
+import type { TripRow } from './rows.ts';
+import './trip-steps.css';
+
+interface Props {
+  row: TripRow;
+  /** The page's main action. */
+  main?: boolean;
+}
+
+const { row, main = false } = Astro.props;
+const id = `trip-${row.key}`;
+---
+
+<li class:list={['pk-li', main && 'ts-main']}>
+  {main ? (
+    <div class="pk-row pk-row--static ts-row">
+      <LineMark state="missing" small />
+      <span class="pk-row-text">
+        <span class="pk-row-label" id={id}>
+          {row.label}
+        </span>
+        {row.description !== undefined && <span class="pk-row-description">{row.description}</span>}
+      </span>
+      <Action kind="primary" href={row.href} describedby={id}>
+        {row.action}
+      </Action>
+    </div>
+  ) : (
+    <a class="pk-row ts-row" href={row.href}>
+      <LineMark state={row.state === 'done' ? 'done' : 'missing'} small />
+      <span class="pk-row-text">
+        <span class="pk-row-label">{row.label}</span>
+        {row.description !== undefined && <span class="pk-row-description">{row.description}</span>}
+      </span>
+      <Icon name="chevronRight" size={16} class="pk-row-chevron" />
+    </a>
+  )}
+</li>

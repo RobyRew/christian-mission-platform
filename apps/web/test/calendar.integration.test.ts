@@ -120,7 +120,6 @@ describe('test 11: the key dates of a seeded database, as web_ro', () => {
       const content = contentReader(database.urls.web, log);
       const page = await loadCalendarPage({
         locale: 'ro',
-        origin: 'https://mission.example.org',
         organisation: 'Example Mission',
         now: new Date('2027-06-05T12:00:00Z'),
         readers: {

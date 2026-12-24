@@ -38,7 +38,10 @@ const ELENA = { account: account('user-elena'), id: '5eed0001-0000-4000-8000-000
 const NADIA = { account: account('user-nadia'), id: '5eed0203-0001-4000-8000-000000000001' };
 
 const RULES = '/checklists/rules';
-const LIST = `/checklists/${HOME_SEASON.id}`;
+/** The one page of the lists, with the season chosen. */
+const LIST = `/checklists?season=${HOME_SEASON.id}`;
+/** The season's own address: it leads there, and names the copy a device keeps. */
+const KEPT = `/checklists/${HOME_SEASON.id}`;
 /** Items of the seeded rules: shoes to pack, which Elena has not ticked, and what to wear, nor has Nadia. */
 const SHOES = 'iseedbr0002';
 const CLOTHES = {
@@ -208,7 +211,9 @@ test.describe('the rules and the checklists of a person', { tag: HOME_TAG }, () 
     await context.setExtraHTTPHeaders(clientHeaders(CLIENT.twice));
     await signIn(page, ELENA.account, LIST);
     const second = await context.newPage();
-    await second.goto(`${APP_ORIGIN}${LIST}`);
+    // The season's own address leads to the same page.
+    await second.goto(`${APP_ORIGIN}${KEPT}`);
+    await expect(second).toHaveURL(`${APP_ORIGIN}${LIST}`);
     for (const open of [page, second]) {
       await expect(itemButton(open, SHOES)).toHaveAttribute('aria-pressed', 'false');
     }
@@ -241,7 +246,7 @@ test.describe('the rules and the checklists of a person', { tag: HOME_TAG }, () 
         () =>
           page.evaluate(
             async (path) => (await caches.match(path, { ignoreSearch: true })) !== undefined,
-            LIST,
+            KEPT,
           ),
         { timeout: 30_000 },
       )
@@ -250,6 +255,8 @@ test.describe('the rules and the checklists of a person', { tag: HOME_TAG }, () 
     await context.setOffline(true);
     // The address a person uses, not the season's own.
     await page.goto(`${APP_ORIGIN}/checklists`);
+    // The page is the device's copy, and one mark under its title says so.
+    await expect(page.locator('.pt-mark')).toHaveCount(1);
     await expect(itemButton(page, CLOTHES.key)).toHaveAttribute('aria-pressed', 'false');
     await itemButton(page, CLOTHES.key).click();
     await expect(page).toHaveURL((url) => url.pathname === '/portal/sync');

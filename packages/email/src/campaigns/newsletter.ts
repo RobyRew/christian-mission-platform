@@ -38,6 +38,20 @@ function rowsOf<R>(result: unknown): R[] {
   return (result as { rows: R[] }).rows;
 }
 
+/**
+ * How many subscribers a notice reaches: those who confirmed and have not left. In a context made for
+ * `newsletter.manage`, for the question before a season is announced or opened; a count reads no address.
+ */
+export async function countSubscribers(client: Queryable): Promise<number> {
+  const [row] = rowsOf<{ count: number }>(
+    await client.query(
+      `select count(*)::int as count from newsletter_subscription
+        where unsubscribed_at is null and confirmed_at is not null`,
+    ),
+  );
+  return row?.count ?? 0;
+}
+
 /** The subscribers the context reads (`newsletter.manage` for the organisation). */
 export async function listSubscribers(client: Queryable): Promise<Subscribers> {
   const rows = rowsOf<{

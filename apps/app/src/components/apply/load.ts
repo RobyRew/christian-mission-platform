@@ -97,7 +97,11 @@ export async function loadOwn(context: ApplyContext, person: string): Promise<Ow
     if (found === undefined) return undefined;
     const { row, definition, steps } = found;
     const own = await readOwnApplication(client, ring, { person, application: row.id });
-    return { own, definition, steps };
+    const { rows } = await client.query<{ several: boolean }>(
+      `select exists (select from application where person_id = $1 and id <> $2) as several`,
+      [person, row.id],
+    );
+    return { own, definition, steps, several: rows[0]?.several === true };
   });
 }
 
@@ -177,7 +181,16 @@ export async function photoOf(
     : { id: found.id, width: widest.width, height: widest.height };
 }
 
-async function cardOf(pool: pg.Pool, season: ApplySeason, locale: Locale): Promise<SeasonCard> {
+/**
+ * What a season's card shows, in the language of the page: its dates, the place of its training, the cost of each
+ * region, and its picture when `pictured`. All of it is what the public site says, read without a context.
+ */
+export async function cardOf(
+  pool: pg.Pool,
+  season: ApplySeason,
+  locale: Locale,
+  pictured = true,
+): Promise<SeasonCard> {
   const [row] = (
     await pool.query<CardRow>(
       `select training_venue, hero_asset_id::text as hero_asset_id, hero_alt from season where id = $1`,
@@ -193,7 +206,7 @@ async function cardOf(pool: pg.Pool, season: ApplySeason, locale: Locale): Promi
       [season.id],
     )
   ).rows;
-  const asset = row?.hero_asset_id ?? null;
+  const asset = pictured ? (row?.hero_asset_id ?? null) : null;
   const photo = asset === null ? undefined : await photoOf(pool, asset);
   return {
     slug: season.slug,

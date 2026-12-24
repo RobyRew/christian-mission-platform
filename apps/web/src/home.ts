@@ -123,20 +123,6 @@ export function seasonImages(season: PublicSeason | null): Promise<Map<string, P
   return shared.seasonImages(season);
 }
 
-/** The width of the copy a link preview shows (decision 20). */
-export const SHARE_IMAGE_WIDTH = 1290;
-
-/**
- * The address of the picture a link preview shows: the 1290 pixels wide WebP copy of `image` on the site's
- * origin, or `undefined` when the image has no such copy or there is no image.
- */
-export function shareImageOf(image: PublicImage | undefined, origin: string): string | undefined {
-  const copy = image?.variants.find(
-    (variant) => variant.format === 'webp' && variant.width === SHARE_IMAGE_WIDTH,
-  );
-  return copy === undefined ? undefined : `${origin}/files/${copy.name}`;
-}
-
 /** The organisation that holds an event, as schema.org writes one. */
 interface Organizer {
   '@type': 'Organization';
@@ -156,15 +142,17 @@ export interface EventData {
   eventStatus: 'https://schema.org/EventScheduled';
   eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode';
   organizer: Organizer;
+  /** The town or region, as the season's public place says it (docs/slices/P1-21.md). */
+  location?: { '@type': 'Place'; name: string; address: string };
   image?: string;
   url: string;
 }
 
 /**
  * The featured season as an event for the home page's structured data, or `undefined` when there is no
- * season or it has no start day (`startsAt` null). Its name in `locale`, else in English; no location,
- * since the season holds no public place (the training venue is the training's). `image` is the address of
- * the link preview's picture (`shareImageOf`), when the page has one.
+ * season or it has no start day (`startsAt` null). Its name and its place in `locale`, else in English; no
+ * location without a place (the training venue is the training's). `image` is the address of the link
+ * preview's picture (src/link-preview.ts), when there is one.
  */
 export function seasonEvent(
   season: PublicSeason | null,
@@ -172,6 +160,7 @@ export function seasonEvent(
 ): EventData | undefined {
   if (!season?.startsAt) return undefined;
   const home = `${context.origin}/`;
+  const place = (season.place?.[context.locale] ?? season.place?.en ?? '').trim();
   return {
     '@context': 'https://schema.org',
     '@type': 'Event',
@@ -181,6 +170,7 @@ export function seasonEvent(
     eventStatus: 'https://schema.org/EventScheduled',
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
     organizer: { '@type': 'Organization', name: context.organisation, url: home },
+    ...(place === '' ? {} : { location: { '@type': 'Place', name: place, address: place } }),
     ...(context.image === undefined ? {} : { image: context.image }),
     url: home,
   };

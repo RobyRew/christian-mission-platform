@@ -245,8 +245,10 @@ async function review(page: Page, screen: string, width: number, primaries: numb
   await expect(page.locator('main .rw-btn--primary'), `the primaries of ${at}`).toHaveCount(
     primaries,
   );
+  // The controls drawn at this width: the frame of the panel keeps others in `main` for other widths.
   const heights = await page
     .locator('main :is(button, select, .se-button)')
+    .filter({ visible: true })
     .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().height));
   for (const height of heights) expect(height, `a control of ${at}`).toBeGreaterThanOrEqual(44);
   if (process.env['ROLES_SHOTS'] !== undefined) {
@@ -451,12 +453,15 @@ test.describe(`the roles screen (roles) ${HOME_TAG}`, () => {
       await expect(page.getByRole('alert')).toHaveText(en['roles.refused.alreadyHeld']);
       await review(page, 'refused-held', width, 1);
 
-      // The second-factor page read after a step-up: nothing of Ana's waits.
+      // The second-factor page read after a step-up: nothing of Ana's waits, and it leads on to what her roles open.
       const factorPage = await page.goto(`${APP_ORIGIN}${SECOND_FACTOR_PATH}`);
       expect(factorPage?.status()).toBe(200);
       await expect(page.getByText(en['account.secondFactor.done'])).toBeVisible();
       await expect(page.getByText(en['account.secondFactor.none'])).toBeVisible();
-      await review(page, 'second-factor-done', width, 0);
+      await expect(
+        page.getByRole('link', { name: en['account.secondFactor.goOn'] }),
+      ).toHaveAttribute('href', '/admin');
+      await review(page, 'second-factor-done', width, 1);
     }
     expect(blockedRequests).toEqual([]);
   });

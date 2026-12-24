@@ -50,10 +50,24 @@ describe('what the sentences say, in each language', () => {
     }
   }
 
-  test('ruling 78: the decision is told by email too, and no date is promised', () => {
+  test('ruling 78: the decision is told by email too, and nothing is said of when', () => {
     const keys = ['applicationPage.next.submitted', 'applicationPage.next.in_review'] as const;
     expectWords(keys, { en: /email/, ro: /email/, es: /correo/ });
-    expectWords(keys, { en: /no set date/, ro: /Nu există o dată/, es: /No hay una fecha/ });
+    // The public site may say a term, which this service does not hold: "no set date" stood against it.
+    expectWords(keys, {
+      en: /^(?!.*\bdate\b)/,
+      // `\b` ends no word at a letter such as "ă".
+      ro: /^(?!.*\bdat[ăe](?!\p{L}))/u,
+      es: /^(?!.*\bfecha\b)/,
+    });
+  });
+
+  test('the form says no duration, which the public site says in its own words', () => {
+    expectWords(['applyOne.lead'], {
+      en: /^(?!.*minute)/i,
+      ro: /^(?!.*minut)/i,
+      es: /^(?!.*minuto)/i,
+    });
   });
 
   test('ruling 78: a withdrawal is put right by the team, before it and after it', () => {

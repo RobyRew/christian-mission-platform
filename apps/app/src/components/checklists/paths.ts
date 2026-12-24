@@ -3,18 +3,22 @@
  * its id, which the guard reads as the target of `checklists.use` or `applications.read`.
  */
 
-/** Rules and checklists: the person's list. */
+/** Rules and checklists: the person's list, of the season `?season=` names. */
 export const CHECKLISTS_PATH = '/checklists';
 
 /** The rules, and the acknowledgement of them. */
 export const RULES_PATH = '/checklists/rules';
 
-/** The checklists of a season, for the person. */
+/**
+ * The checklists of a season under an address of their own: what a tick posts to, and the copy a device keeps
+ * (docs/slices/P3-06.md). Opened by a person it leads to `CHECKLISTS_PATH`, which is the address to link to: the
+ * season's page in the portal and the list of refused writes still name this one, and take that step more.
+ */
 export function seasonChecklistPath(season: string): string {
   return `/checklists/${season}`;
 }
 
-/** The anchor of an item on its season's page, which a tick comes back to. */
+/** The anchor of an item on the list, which a tick comes back to. */
 export function itemAnchor(item: string): string {
   return `item-${item}`;
 }

@@ -1,13 +1,13 @@
 /*
- * The control panel (docs/slices/P1-18.md, decisions 8, 9, 11 and 12; docs/plan/05-design.md §7): the
- * layout of Panel.astro (`pn-`) and the kit of components/panel (`pk-`). Tokens of packages/ui only: the
- * colours, radii, type, spacing and motion of the instance theme, at the tighter density of an
- * administration. Glass is for the floating layers alone (the tab bar, the menus, the filters' sheet); the
- * side bar and the content are opaque. Every link and button is a target of 44 points at least and shows the
- * focus ring. No rule needs a script.
+ * What the control panel and the portal draw with (docs/panel.md; docs/plan/05-design.md §7): the shell of both
+ * layouts (`pn-`), which layouts/panel-frame.css finishes for the panel and layouts/portal.css for the portal, and
+ * the kit of components/panel (`pk-`). Tokens of packages/ui only: the colours, radii, type, spacing and motion of
+ * the instance theme, at the tighter density of an administration. Glass is for the floating layers alone (the tab
+ * bar, the menus, the filters' sheet); the side bar and the content are opaque. Every link and button is a target of
+ * 44 points at least and shows the focus ring. No rule needs a script.
  *
  * Three widths: below 768 px a phone (no side bar, a tab bar, the title large under a row with the link
- * back); from 768 px a rail of icons 72 px wide; from 1024 px the side bar 264 px wide with the trail.
+ * back); from 768 px a rail 72 px wide; from 1024 px the side bar 264 px wide with the trail.
  */
 
 .pn {
@@ -96,79 +96,12 @@
   overflow-wrap: anywhere;
 }
 
-.pn-mark-note {
-  color: var(--ink-3);
-  font-size: var(--mp-text-small);
-  line-height: 1.2;
-}
-
 .pn-nav {
   flex: 1;
   min-height: 0;
   padding: 0.25rem 0.75rem 1rem;
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-
-.pn-group {
-  margin-block-start: 0.25rem;
-}
-
-/* The portal's groups are few and stand open, under a name; the panel's are disclosures. */
-section.pn-group + .pn-group {
-  margin-block-start: 1rem;
-}
-
-.pn-group-title {
-  margin: 0 0 0.25rem;
-  padding: 0 0.75rem;
-  color: var(--ink-3);
-  font-size: var(--pn-small);
-  font-weight: var(--mp-weight-heading);
-  letter-spacing: 0.04em;
-  line-height: 1.6;
-  text-transform: uppercase;
-}
-
-summary.pn-group-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  min-height: var(--mp-target);
-  margin: 0;
-  border-radius: var(--rw-r-ctl);
-  color: var(--ink);
-  font-size: var(--mp-text-small);
-  letter-spacing: normal;
-  line-height: 1.25;
-  text-transform: none;
-  cursor: pointer;
-  user-select: none;
-  transition: background-color var(--rw-dur-1) var(--rw-ease);
-}
-
-.pn-group-chevron {
-  flex: none;
-  color: var(--ink-3);
-  transition: transform var(--rw-dur-1) var(--rw-ease);
-}
-
-.pn-group[open] > .pn-group-title .pn-group-chevron {
-  transform: rotate(90deg);
-}
-
-.pn-group[open] > .pn-items {
-  padding-block-end: 0.5rem;
-}
-
-.pn-item--more {
-  margin-block-start: 0.5rem;
-}
-
-/* A group of one page is that page, with the room of a group's name above it. */
-.pn-items--one {
-  margin-block-start: 0.25rem;
 }
 
 .pn-items {
@@ -215,52 +148,6 @@ summary.pn-group-title {
   font-weight: var(--mp-weight-heading);
 }
 
-.pn-side-foot {
-  position: relative;
-  padding: 0.75rem;
-  border-block-start: 0.0625rem solid var(--hair-soft);
-}
-
-.pn-account {
-  position: relative;
-}
-
-.pn-account-button {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  min-height: var(--mp-target);
-  padding: 0 0.75rem;
-  border-radius: var(--rw-r-ctl);
-  color: var(--ink);
-  font-size: var(--mp-text-small);
-  font-weight: 590;
-  cursor: pointer;
-  user-select: none;
-  transition: background-color var(--rw-dur-1) var(--rw-ease);
-}
-
-.pn-account-button .rw-icon {
-  flex: none;
-}
-
-.pn-account-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pn-account-chevron {
-  margin-inline-start: auto;
-  color: var(--ink-3);
-  transition: transform var(--rw-dur-1) var(--rw-ease);
-}
-
-.pn-account[open] .pn-account-chevron {
-  transform: rotate(180deg);
-}
-
 /* A menu: a floating layer of glass. */
 .pn-menu {
   display: flex;
@@ -275,32 +162,8 @@ summary.pn-group-title {
   box-shadow: var(--pn-shadow);
 }
 
-.pn-account-menu {
-  position: absolute;
-  z-index: 40;
-  inset-inline: 0;
-  bottom: calc(100% + 0.5rem);
-}
-
 .pn-menu form {
   margin: 0;
-}
-
-.pn-menu-note {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0.5rem 0.75rem 0.625rem;
-  border-block-end: 0.0625rem solid var(--hair-soft);
-  margin-block-end: 0.25rem;
-  color: var(--ink-3);
-  font-size: var(--mp-text-small);
-}
-
-.pn-menu-note strong {
-  color: var(--ink);
-  font-weight: var(--mp-weight-heading);
-  overflow-wrap: anywhere;
 }
 
 .pn-menu-row {
@@ -800,36 +663,6 @@ html:has(.pn .pk-savebar) {
     padding: 0.75rem 0.375rem;
   }
 
-  section.pn-group > .pn-group-title {
-    position: absolute;
-    width: 0.0625rem;
-    height: 0.0625rem;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  /* A group of the panel is opened here too: its name in the rail's small letters over its chevron. */
-  summary.pn-group-title {
-    flex-direction: column;
-    justify-content: center;
-    gap: 0.125rem;
-    min-height: 3.25rem;
-    padding: 0.375rem 0;
-    font-size: calc(var(--mp-text-small) * 0.72);
-    line-height: 1.15;
-    text-align: center;
-  }
-
-  .pn-group + .pn-group,
-  .pn-items + .pn-group,
-  .pn-items--one,
-  .pn-item--more {
-    margin-block-start: 0.25rem;
-    padding-block-start: 0.25rem;
-    border-block-start: 0.0625rem solid var(--hair);
-  }
-
   .pn-item {
     flex-direction: column;
     justify-content: center;
@@ -848,26 +681,6 @@ html:has(.pn .pk-savebar) {
     overflow-wrap: normal;
     hyphens: manual;
   }
-
-  .pn-side-foot {
-    padding: 0.5rem 0.375rem;
-  }
-
-  .pn-account-button {
-    justify-content: center;
-    padding: 0;
-  }
-
-  .pn-account-name,
-  .pn-account-chevron {
-    display: none;
-  }
-
-  .pn-account-menu {
-    inset-inline: calc(100% + 0.5rem) auto;
-    bottom: 0;
-    width: 17rem;
-  }
 }
 
 /* ---- From 1024 px: the side bar ----------------------------------------------------------------------- */
@@ -883,19 +696,9 @@ html:has(.pn .pk-savebar) {
   }
 }
 
-/* With a mouse the side bar is as dense as a console's: rows of 36 px, a finger's 44 px everywhere else. */
-@media (min-width: 64rem) and (pointer: fine) {
-  .pn-item,
-  summary.pn-group-title {
-    min-height: 2.25rem;
-  }
-}
-
 @media (hover: hover) {
   .pn-item:hover,
-  summary.pn-group-title:hover,
   .pn-menu-row:hover,
-  .pn-account-button:hover,
   .pn-mark:hover,
   .pn-back:hover,
   .pn-tab:hover {
@@ -1375,6 +1178,11 @@ a.pk-row:active {
   .pk-row-text {
     flex-basis: 8rem;
   }
+
+  /* A chevron alone stays beside them: on a line of its own it pointed at nothing. */
+  .pk-row:has(> .pk-row-text:first-child + .pk-row-chevron) {
+    flex-wrap: nowrap;
+  }
 }
 
 /* A row that is a form's one button, such as the sign-out of "More". */
@@ -1392,30 +1200,8 @@ a.pk-row:active {
   cursor: pointer;
 }
 
-/* The language control as a row of a list: its button as tall and as far in as the other rows. */
-.pk-li--language .app-language-button {
-  min-height: calc(var(--mp-target) + 1.25rem);
-  padding-inline: 1rem;
-  border-radius: 0;
-  gap: 0.75rem;
-}
-
-.pk-li--language .app-language-button > .rw-icon:first-child {
-  box-sizing: content-box;
-  width: 1.125rem;
-  height: 1.125rem;
-  padding: 0.4375rem;
-  border-radius: var(--rw-r-ctl);
-  background: var(--ground-2);
-}
-
-.pk-li--language .app-languages ul {
-  padding: 0 0.5rem 0.5rem 3.75rem;
-}
-
 @media (hover: hover) {
-  .pk-row--button:hover,
-  .pk-li--language .app-language-button:hover {
+  .pk-row--button:hover {
     background: var(--ground);
   }
 }

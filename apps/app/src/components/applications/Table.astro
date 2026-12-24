@@ -8,7 +8,7 @@
  * is a column only while the list holds more than one.
  *
  * Every row has a box with its id and version for the selection's form (`form="ap-selection"`, which stands
- * after the table), ticked when the page was drawn with `select=page`. The status opens to its moves for
+ * after the table), ticked when the page was drawn with `select=page` or names the row in `ticked`. The status opens to its moves for
  * someone who decides. The address and the phone are text, not links. Names and answers are drawn as text.
  */
 import { COLUMNS, type ColumnKey } from '@platform/apply/staff/columns';
@@ -39,8 +39,8 @@ interface Props {
   rights: TableRights;
   url: URL;
   locale: Locale;
-  /** The boxes of every row are ticked (`select=page`). */
-  ticked: boolean;
+  /** Whether the boxes of the rows are ticked (`select=page`), or the ids of those that are. */
+  ticked: boolean | ReadonlySet<string>;
 }
 
 const { page, rights, url, locale, ticked } = Astro.props;
@@ -198,7 +198,7 @@ function textOf(row: Row, key: ColumnKey): string | undefined {
                     form="ap-selection"
                     name="item"
                     value={`${row.id}:${String(row.version)}`}
-                    checked={ticked}
+                    checked={typeof ticked === 'boolean' ? ticked : ticked.has(row.id)}
                     aria-label={t('applications.select.row', { name })}
                   />
                 </label>

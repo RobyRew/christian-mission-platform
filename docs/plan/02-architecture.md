@@ -9,7 +9,7 @@ identity provider share one PostgreSQL server.
 |---|---|---|
 | `web` | The public site. Astro on the Node adapter. | No sessions and no session cookie. Its database role reads published content and calls three insert functions (contact message, newsletter request, anonymous counter). It can reach no personal data. Responses are cacheable. |
 | `app` | Applications, portal and administration. Astro on the Node adapter. | Holds sessions. Every authorisation decision for the platform is made here. Pushes live notifications to open pages over server-sent events. |
-| `worker` | Background jobs. | Email delivery, digests, campaigns, newsletter, social sync, exchange rates, image processing, exports, scheduled season changes, retention, the health report. The queue lives in PostgreSQL; there is no Redis. |
+| `worker` | Background jobs. | Email delivery, digests, campaigns, newsletter, social sync, exchange rates, image processing, the pictures of a season that people share, exports, scheduled season changes, retention, the health report. The queue lives in PostgreSQL; there is no Redis. |
 | `chat` | The chat service on its own origin. | Its client, interface, WebSocket gateway and database. Built from packages published by the chat's own repository. See [06-chat.md](06-chat.md) §3.1. |
 | `postgres` | PostgreSQL. | Separate databases for the platform, chat, the identity provider and analytics, each with its own roles. |
 | `idp` | Logto, self-hosted. | An instance dedicated to this deployment (section 4). |
@@ -112,6 +112,11 @@ docs/           this plan, later the living documentation
 - Uploads: size limits per kind, type decided from the file's first bytes against an allowlist, a SHA-256 of the
   content, images re-encoded (EXIF and location removed) into responsive AVIF and WebP by the worker. Video is
   linked, not hosted, except the short home-page loop, which is a prepared asset.
+- The pictures of the season on the home page (its link preview, story, post and square, in each style and language)
+  are JPEG files the worker draws into the public store, named by the digest of their bytes. Their rows are
+  written before their files; which of them a visitor may see is asked of a view at each request, and they are
+  cached for an hour, so that a photograph taken off the site takes its pictures with it
+  *(docs/slices/P1-21.md)*.
 
 ## 6. Email
 

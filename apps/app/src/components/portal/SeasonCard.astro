@@ -2,8 +2,10 @@
 /**
  * One season of the dashboard on one card (docs/slices/P2-02.md, decision 5): its name, where the person's
  * application stands, the days until it starts on one line, the next date, and the others under "All dates".
- * The name's link covers the card, so a tap anywhere on it opens the application, as the chevron at the name's
- * end shows and the link's name says; the dates and the button stand above it.
+ * The name's link covers the card, so a tap anywhere on it opens the season, as the chevron at the name's end shows;
+ * the dates and the button stand above it. It leads to My trip once the application is sent, and for somebody without a
+ * bar, or a leader, whose bar has no place for it, this card is the way there (docs/slices/P1-22.md, section 2). An
+ * application not sent, declined or withdrawn is opened itself, and the link's name says so.
  *
  * What the person has is said once: a badge for a place or an application on its way; the sentence of the
  * application's own page for a draft, a waiting list or a decision that needs its words.
@@ -13,6 +15,7 @@ import type { DashboardSeason } from '@platform/apply/portal/dashboard';
 import { type Locale, plural, translate, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
+import { tripPath } from '../../portal/nav.ts';
 import { seasonPath } from '../application/paths.ts';
 import { STATUS } from '../application/words.ts';
 import Action from '../panel/Action.astro';
@@ -42,7 +45,12 @@ const t = translator(locale);
 const id = `season-${season.seasonSlug}`;
 const name = seasonText(season.seasonName, locale);
 const lang = locale in season.seasonName ? undefined : 'en';
-const href = withQuery(seasonPath(season.seasonSlug), Astro.url);
+/** An application on its way, or accepted: My trip gathers what belongs to it. */
+const trip = ['sent', 'review', 'waitlisted', 'accepted'].includes(season.next);
+const href = withQuery(
+  trip ? tripPath(season.seasonSlug) : seasonPath(season.seasonSlug),
+  Astro.url,
+);
 const words = NEXT_STEP[season.next];
 /** The steps whose sentence says the state itself: a badge beside it would say it twice. */
 const inWords = ['closed', 'waitlisted', 'declined', 'withdrawn'].includes(season.next);
@@ -62,7 +70,7 @@ const next = over ? undefined : dates.find((date) => date.date !== 'start' || !c
           <span id={id} lang={lang}>
             {name}
           </span>
-          <span class="pn-hidden">, {t('portal.home.open')}</span>
+          <span class="pn-hidden">, {t(trip ? 'portal.place.trip' : 'portal.home.open')}</span>
         </a>
       </h2>
       {badge !== undefined && <Badge tone={NEXT_TONE[season.next]}>{badge}</Badge>}

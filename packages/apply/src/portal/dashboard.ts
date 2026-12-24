@@ -13,7 +13,7 @@ import { dayIn, remaining } from '@platform/core/season/time';
 import { recordAccess } from '@platform/db/records';
 import { type Announcement, ownAnnouncements } from '@platform/email/campaigns/announcements';
 
-import type { ApplicationStatus, Client } from '../application.ts';
+import { type ApplicationStatus, type Client, GUARDIAN_REQUESTS } from '../application.ts';
 
 /**
  * What the dashboard asks of the person next, by the application's status:
@@ -37,6 +37,13 @@ export const DASHBOARD_DATES = [
 
 export type DashboardDate = (typeof DASHBOARD_DATES)[number];
 
+/**
+ * The asking of a guardian for the application of a minor, sent and not decided, that has neither their consent nor
+ * their refusal: nobody was asked by email yet (`unasked`), they were asked and may be asked again now (`again`), or
+ * they were asked as often as the limits of decision 22 let the application for now (`asked`).
+ */
+export type GuardianWait = 'unasked' | 'again' | 'asked';
+
 /** One season of the dashboard, with the person's application to it. */
 export interface DashboardSeason {
   application: string;
@@ -56,6 +63,8 @@ export interface DashboardSeason {
   inMission: boolean;
   /** The season's dates from today on, in the season's zone, in the order of the calendar. */
   dates: { date: DashboardDate; day: string }[];
+  /** For the application of a minor that waits for a guardian's consent: how the asking stands. Null for any other. */
+  guardian: GuardianWait | null;
 }
 
 export interface Dashboard {
@@ -99,7 +108,37 @@ interface Row {
   starts_on: string | null;
   ends_on: string | null;
   evaluation_day: string | null;
+  guardian: GuardianWait | null;
 }
+
+/**
+ * What stands between a minor's application `a` and a decision: the consent of a guardian, as
+ * `readOwnApplication` of ../application.ts reads it, and told by a state alone. An answer counts while nobody
+ * was asked again after it, so a refusal is no wait until the person asks once more. The limits are the ones that
+ * page draws its button by: the home page offers no "Ask again" that is not there.
+ */
+const GUARDIAN_STATE = `case
+              when a.minor and a.status in ('submitted', 'in_review', 'waitlisted')
+                   and not application_guardian_consent(a.id)
+                   and not exists (
+                     select from consent c
+                      where c.application_id = a.id
+                        and c.kind in ('guardian_processing', 'guardian_rules')
+                        and not exists (
+                          select from guardian_consent_request r
+                           where r.application_id = a.id and r.created_at > c.created_at
+                        )
+                   )
+              then (select case
+                             when count(*) = 0 then 'unasked'
+                             when count(*) >= ${String(GUARDIAN_REQUESTS.all)}
+                                  or count(*) filter (where r.created_at > now() - interval '24 hours')
+                                     >= ${String(GUARDIAN_REQUESTS.day)} then 'asked'
+                             else 'again'
+                           end
+                      from guardian_consent_request r
+                     where r.application_id = a.id)
+            end`;
 
 function textsOf(value: unknown): Record<string, string> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
@@ -146,7 +185,8 @@ export async function readDashboard(client: Client, person: string, now: Date): 
                  else season_start_instant(s.starts_on, s.start_hour, s.time_zone) end as starts_at,
             s.registration_closes_on::text as registration_closes_on,
             s.training_day::text as training_day, s.starts_on::text as starts_on,
-            s.ends_on::text as ends_on, s.evaluation_day::text as evaluation_day
+            s.ends_on::text as ends_on, s.evaluation_day::text as evaluation_day,
+            ${GUARDIAN_STATE} as guardian
        from application a join season s on s.id = a.season_id
       where a.person_id = $1
       order by s.starts_on nulls last, a.created_at, a.id`,
@@ -176,6 +216,7 @@ export async function readDashboard(client: Client, person: string, now: Date): 
         daysLeft: startsAt === null ? null : (remaining(startsAt, now)?.days ?? null),
         inMission: row.state === 'in_mission',
         dates: comingDates(row, today),
+        guardian: row.guardian,
       };
     });
   return {

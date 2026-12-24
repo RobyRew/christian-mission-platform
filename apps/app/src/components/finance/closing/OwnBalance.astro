@@ -2,44 +2,54 @@
 /**
  * What a leader returns or is owed, in one currency (docs/slices/P3-04.md; FIN-11), in the portal: the answer
  * in words and in large type, never as a sum with a minus sign, and under it the sum it comes from. While
- * something of the team still waits the answer is not final, and its words say so (`soFar`). `note` says what
- * the figures count, and the default slot is where the reconciliation stands, at the answer's side.
+ * something of the team still waits, the answer counts it and says on what it rests ("If confirmed, you
+ * return"), and the sum names the cash not confirmed and the expenses not accepted. `note` says what the
+ * figures count, and the default slot is where the reconciliation stands, at the answer's side.
  */
-import type { LedgerLine } from '@platform/season/finance/reconciliation';
+import type { TeamBalance } from '@platform/season/finance/reconciliation';
 import { type Locale, translator } from '@platform/i18n';
 
 import { moneyLarge, moneyText } from '../words.ts';
 
+import { waitingParts, whenText } from './words.ts';
+
 interface Props {
-  line: LedgerLine;
+  balance: TeamBalance;
   locale: Locale;
-  /** Whether an expense or an advance may still change the figure. */
-  soFar?: boolean;
   /** What the figures count. */
   note?: string | undefined;
 }
 
-const { line, locale, soFar = false, note } = Astro.props;
+const { balance, locale, note } = Astro.props;
+const { line, waiting } = balance;
 const t = translator(locale);
 const money = (amountMinor: number): string =>
   moneyText(locale, { amountMinor, currency: line.currency });
 const id = `balance-${line.currency}`;
-const answer = soFar
-  ? (['finance.reconcile.youReturnSoFar', 'finance.reconcile.youAreOwedSoFar'] as const)
-  : (['finance.reconcile.youReturn', 'finance.reconcile.youAreOwed'] as const);
+const returns = balance.balance > 0;
+const answer =
+  waiting === null
+    ? t(returns ? 'finance.reconcile.youReturn' : 'finance.reconcile.youAreOwed')
+    : t(returns ? 'finance.reconcile.youReturnIf' : 'finance.reconcile.youAreOwedIf', {
+        when: whenText(t, waiting),
+      });
+const even =
+  waiting === null
+    ? t('finance.reconcile.even', { currency: line.currency })
+    : t('finance.reconcile.evenIf', { when: whenText(t, waiting), currency: line.currency });
 ---
 
 <section class="pk-card fi-balance" aria-labelledby={id}>
   <slot />
   <h2 class="fi-balance-title" id={id}>
-    {line.balance === 0 ? (
-      t('finance.reconcile.even', { currency: line.currency })
+    {balance.balance === 0 ? (
+      even
     ) : (
       <>
-        <span>{t(line.balance > 0 ? answer[0] : answer[1])}</span>{' '}
+        <span>{answer}</span>{' '}
         <strong>
           {moneyLarge(locale, {
-            amountMinor: Math.abs(line.balance),
+            amountMinor: Math.abs(balance.balance),
             currency: line.currency,
           })}
         </strong>
@@ -59,6 +69,12 @@ const answer = soFar
       <dt>{t('finance.reconcile.fromOwn')}</dt>
       <dd>{money(line.own)}</dd>
     </div>
+    {waitingParts(t, locale, balance).map((part) => (
+      <div>
+        <dt>{part.label}</dt>
+        <dd>{part.amount}</dd>
+      </div>
+    ))}
   </dl>
   {line.other !== 0 && (
     <p class="fi-note">{t('finance.reconcile.other', { amount: money(line.other) })}</p>

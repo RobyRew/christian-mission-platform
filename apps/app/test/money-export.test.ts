@@ -22,7 +22,11 @@ import {
   moneyNames,
 } from '@platform/season/finance/money';
 import { askPack } from '@platform/season/finance/packs';
+import type { LedgerLine, TeamLedger } from '@platform/season/finance/reconciliation';
 import { readReport, recordExport, type ReportData } from '@platform/season/finance/report';
+import type { Figures } from '@platform/season/finance/summary';
+import { writePdf } from '@platform/sheet/pdf';
+import { writeWorkbook } from '@platform/sheet/xlsx';
 import type pg from 'pg';
 
 import {
@@ -53,6 +57,14 @@ vi.mock('@platform/season/finance/report', async (importOriginal) => {
 vi.mock('@platform/season/finance/packs', async (importOriginal) => {
   const actual: object = await importOriginal();
   return { ...actual, askPack: vi.fn() };
+});
+vi.mock('@platform/sheet/pdf', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, writePdf: vi.fn(() => new Uint8Array()) };
+});
+vi.mock('@platform/sheet/xlsx', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, writeWorkbook: vi.fn(() => new Uint8Array()) };
 });
 vi.mock('@platform/media/assets', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -94,8 +106,8 @@ function reportOf(season: string): ReportData {
   return { season, ledger: [], photos: [], names: new Map() } as unknown as ReportData;
 }
 
-function fileAsk(season: string | null): FileAsk {
-  const parameters = new URLSearchParams({ format: 'csv' });
+function fileAsk(season: string | null, format = 'csv'): FileAsk {
+  const parameters = new URLSearchParams({ format });
   if (season !== null) parameters.set('season', season);
   const ask = exportAskOf(parameters);
   if (ask === undefined || !isFileAsk(ask)) throw new Error('the ask is no file');
@@ -152,6 +164,153 @@ describe('makeExport', () => {
   test('an address with no season falls back among the seasons the reader exports', async () => {
     const file = await makeExport(POOL, READER, fileAsk(null), 'en');
     expect(file?.name).toMatch(/^money-season-exported-/);
+  });
+});
+
+describe('the figures of a season in which a team still waits', () => {
+  const line: LedgerLine = {
+    currency: 'MDL',
+    handed: 0,
+    advance: 125_050,
+    own: 0,
+    other: 0,
+    balance: -125_050,
+  };
+  const ledger = (team: string, values: Partial<TeamLedger>): TeamLedger => ({
+    team,
+    live: [line],
+    pending: 0,
+    waiting: [],
+    reconciliation: null,
+    ...values,
+  });
+  const spent = (
+    team: string | null,
+    amounts: Record<string, number>,
+    { currency, allocationMinor }: { currency: 'USD' | 'MDL'; allocationMinor: number } = {
+      currency: 'USD',
+      allocationMinor: 100_000,
+    },
+  ): Figures => ({
+    team,
+    allocationMinor,
+    advances: [],
+    unconfirmed: 0,
+    flagged: 0,
+    spending: Object.entries(amounts).map(([state, amountMinor]) => ({
+      state: state as Figures['spending'][number]['state'],
+      count: 1,
+      unrated: 0,
+      money: { amountMinor, currency },
+      base: { amountMinor, currency },
+    })),
+  });
+  /** What each page of the last PDF says, line by line. */
+  const pagesSaid = (): string[][] =>
+    (vi.mocked(writePdf).mock.calls.at(-1)?.[0] ?? []).map((page) =>
+      page.items.flatMap((item) =>
+        item.kind === 'text' ? [item.text.replaceAll('\u00a0', ' ')] : [],
+      ),
+    );
+  let report: ReportData;
+
+  beforeEach(() => {
+    vi.mocked(writePdf).mockClear();
+    vi.mocked(writeWorkbook).mockClear();
+    report = {
+      season: EXPORTED.id,
+      filter: {},
+      budget: {
+        budget: { currency: 'USD', totalMinor: 1_200_000 },
+        lines: [],
+        allocations: [],
+        allocatedMinor: 0,
+        linedMinor: 0,
+      },
+      teams: [
+        { id: 'north', name: 'Example North' },
+        { id: 'south', name: 'Example South' },
+      ],
+      figures: {
+        teams: [spent('north', { submitted: 9_124, queried: 1_829 }), spent('south', {})],
+        pot: spent(null, {}),
+      },
+      categories: [],
+      names: new Map(),
+      ledger: [],
+      photos: [],
+      rates: [],
+      ledgers: [
+        ledger('north', {
+          pending: 5,
+          waiting: [{ currency: 'MDL', cash: 800_000, expenses: 125_150 }],
+        }),
+        ledger('south', {}),
+      ],
+      income: [],
+    } as unknown as ReportData;
+    vi.mocked(readReport).mockResolvedValue(report);
+  });
+
+  test('the table of the teams cuts no amount, with a question open and a hundred thousand lei', async () => {
+    const lei = { currency: 'MDL', allocationMinor: 10_000_000 } as const;
+    vi.mocked(readReport).mockResolvedValue({
+      ...report,
+      budget: { ...report.budget, budget: { currency: 'MDL', totalMinor: 20_000_000 } },
+      figures: {
+        teams: [
+          spent('north', { queried: 100 }, lei),
+          spent('south', { accepted: 20_000_000 }, lei),
+        ],
+        pot: spent(null, {}, lei),
+      },
+    } as unknown as ReportData);
+    await makeExport(POOL, READER, fileAsk(EXPORTED.id, 'pdf'), 'en');
+    const table = pagesSaid()[1] ?? [];
+    expect(table).toEqual(
+      expect.arrayContaining([
+        'MDL 100,000.00',
+        'MDL 200,000.00',
+        '-MDL 100,000.00',
+        'MDL 99,999.00',
+      ]),
+    );
+    expect(table.filter((each) => each.endsWith('…'))).toEqual([]);
+  });
+
+  test('the page to sign says who owes whom only of the team with nothing waiting', async () => {
+    await makeExport(POOL, READER, fileAsk(EXPORTED.id, 'pdf'), 'en');
+    const said = pagesSaid();
+    const [, , waits, decided] = said;
+    expect(waits).toContain('Reconciliation of Example North');
+    expect(waits).toContain('Handed, not yet confirmed: MDL 8,000.00');
+    expect(waits).toContain('If confirmed and accepted: MDL 5,498.00 to return');
+    expect(waits?.join(' ')).not.toMatch(/Owed to the leader|Cash to return|-MDL/);
+    expect(decided).toContain('Owed to the leader: MDL 1,250.50');
+    // The table of the teams, on the page before them, has the two states apart.
+    expect(said[1]).toEqual(
+      expect.arrayContaining(['To review', 'Question asked', '$91.24', '$18.29']),
+    );
+  });
+
+  test('the workbook leaves the balance empty until then, and has a column for each state', async () => {
+    await makeExport(POOL, READER, fileAsk(EXPORTED.id, 'xlsx'), 'en');
+    const [sheets] = vi.mocked(writeWorkbook).mock.calls[0] ?? [];
+    const teams = (sheets ?? []).find((sheet) => sheet.name === 'By team');
+    expect(teams?.columns.map((column) => column.header)).toEqual([
+      'Team',
+      'Allocation',
+      'Currency',
+      'Accepted',
+      'To review',
+      'Question asked',
+      'Left',
+      'Reconciliation',
+      'Balance',
+    ]);
+    const values = (teams?.rows ?? []).map((row) => row.map((cell) => cell?.value ?? null));
+    expect(values[0]?.slice(3)).toEqual([0, 91.24, 18.29, 890.47, '5 still waiting', null]);
+    expect(String(values[1]?.at(-1)).replaceAll('\u00a0', ' ')).toBe('-MDL 1,250.50');
   });
 });
 

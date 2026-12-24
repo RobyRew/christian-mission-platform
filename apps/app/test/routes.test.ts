@@ -189,8 +189,11 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/guardian/[token]', methods: { GET: 'public', POST: 'public' }, page: false },
     // An invitation to a role by email (0061_role_invitation.sql).
     { path: '/invite/[token]', methods: { GET: 'session', POST: 'session' }, page: true },
-    // docs/slices/P1-18.md, decision 9: "More", the whole of the control panel as lists.
+    // docs/slices/P1-22.md, sections 3.9 and 4: the old address of "More", which leads on to Today; the sections of
+    // Settings; the language of the person, saved from the menu of their picture.
     { path: '/admin/more', methods: { GET: 'staff' }, page: true },
+    { path: '/admin/settings', methods: { GET: 'staff' }, page: true },
+    { path: '/admin/settings/language', methods: { POST: 'staff' }, page: false },
     // docs/slices/P1-01.md, part 2: the season editor and the regions (ruling 24).
     { path: '/admin/seasons', methods: { GET: 'permission' }, page: true },
     { path: '/admin/seasons/new', methods: { GET: 'permission', POST: 'permission' }, page: true },
@@ -214,6 +217,18 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/admin/seasons/[season]/hero', methods: { POST: 'permission' }, page: false },
     {
       path: '/admin/seasons/[season]/files/[asset]/[width].[format]',
+      methods: { GET: 'permission' },
+      page: false,
+    },
+    // docs/slices/P1-21.md: the photographs of a season's pictures.
+    { path: '/admin/seasons/[season]/pictures', methods: { POST: 'permission' }, page: false },
+    {
+      path: '/admin/seasons/[season]/pictures/photo/[asset]',
+      methods: { GET: 'permission' },
+      page: false,
+    },
+    {
+      path: '/admin/seasons/[season]/pictures/file/[name]',
       methods: { GET: 'permission' },
       page: false,
     },
@@ -374,6 +389,9 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     // docs/slices/P2-02.md (the route table): the portal, its install, the requests about one's data.
     { path: '/home', methods: { GET: 'session' }, page: true },
     { path: '/more', methods: { GET: 'session' }, page: true },
+    // docs/slices/P1-22.md, section 4: My trip, whose page of a season answers 404 for one that is not theirs.
+    { path: '/trip', methods: { GET: 'session' }, page: true },
+    { path: '/trip/[season]', methods: { GET: 'session' }, page: true },
     { path: '/account/sessions', methods: { GET: 'session', POST: 'session' }, page: true },
     { path: '/account/data', methods: { GET: 'session', POST: 'session' }, page: true },
     // docs/slices/P2-12.md ("Routes and guards"): notifications, their settings, one opened.
@@ -806,6 +824,10 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       ['/admin/seasons/[season]/state', 'POST'],
       ['/admin/seasons/[season]/hero', 'POST'],
       ['/admin/seasons/[season]/files/[asset]/[width].[format]', 'GET'],
+      // docs/slices/P1-21.md, "The staff's part".
+      ['/admin/seasons/[season]/pictures', 'POST'],
+      ['/admin/seasons/[season]/pictures/photo/[asset]', 'GET'],
+      ['/admin/seasons/[season]/pictures/file/[name]', 'GET'],
       // docs/slices/P1-11.md, part 2, decision 2: the questions follow the season's own permission.
       ['/admin/seasons/[season]/questions', 'GET'],
       ['/admin/seasons/[season]/questions', 'POST'],
@@ -950,6 +972,9 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
   test('H1 P4-02.7 and P4-06.5: the exports of personal data and the season deletion hold their permission for the organisation, with a recent sign-in', () => {
     const ID = '5ca1e000-0000-4000-8000-00000000000c';
     const cases = [
+      // P1-22, repair 5: the list's post marks a request done too.
+      ['/admin/requests', 'GET', 'exports.people', false],
+      ['/admin/requests', 'POST', 'exports.people', true],
       ['/admin/requests/[request]', 'GET', 'exports.people', false],
       ['/admin/requests/[request]', 'POST', 'exports.people', true],
       ['/admin/requests/[request]/export', 'GET', 'exports.people', true],

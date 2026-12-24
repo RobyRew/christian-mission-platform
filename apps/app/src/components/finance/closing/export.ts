@@ -27,7 +27,7 @@ import {
   type Money,
   type MoneySeason,
 } from '@platform/season/finance/money';
-import { incomeOf, shownFigures } from '@platform/season/finance/reconciliation';
+import { balancesOf, incomeOf } from '@platform/season/finance/reconciliation';
 import {
   columnsOf,
   isExportFormat,
@@ -41,7 +41,7 @@ import {
   spendingByCategory,
 } from '@platform/season/finance/report';
 import { askPack, type PackManifest } from '@platform/season/finance/packs';
-import { leftOf, spentInBase } from '@platform/season/finance/summary';
+import { type Figures, leftOf, spentInBase } from '@platform/season/finance/summary';
 import { type Locale, type Translate, translator } from '@platform/i18n';
 import { writeCsv } from '@platform/sheet/csv';
 import {
@@ -58,9 +58,10 @@ import type pg from 'pg';
 
 import { asStaff } from '../../../staff.ts';
 import { nameIn } from '../../teams/words.ts';
+import { countIn } from '../overview.ts';
 import { dayText, documentText, moneyText, paidText, personText, stateText } from '../words.ts';
 
-import { balanceText, columnText, rateSourceText, reconciliationStateText } from './words.ts';
+import { balanceLines, columnText, rateSourceText, reconciliationStateText } from './words.ts';
 
 /** What the address of a file asks. */
 export interface ExportAsk {
@@ -237,10 +238,10 @@ function keyFigures(words: Words): { label: string; monies: Money[] }[] {
       label: t('finance.stat.accepted'),
       monies: summed(all.map((each) => spentInBase(each, ['accepted']))),
     },
-    {
-      label: t('finance.stat.waiting'),
-      monies: summed(all.map((each) => spentInBase(each, ['submitted', 'queried']))),
-    },
+    ...(['submitted', 'queried'] as const).map((state) => ({
+      label: stateText(t, state),
+      monies: summed(all.map((each) => spentInBase(each, [state]))),
+    })),
   ];
 }
 
@@ -279,25 +280,34 @@ function summarySheet(words: Words): Sheet {
 function byTeamSheet(words: Words): Sheet {
   const { t, report } = words;
   const currency = report.budget.budget?.currency ?? null;
+  const spent = (figures: Figures | undefined): Cell[] =>
+    (['accepted', 'submitted', 'queried'] as const).map((state) =>
+      units(
+        figures === undefined
+          ? 0
+          : (spentInBase(figures, [state]).find((each) => each.currency === currency)
+              ?.amountMinor ?? 0),
+      ),
+    );
   const rows: Cell[][] = report.teams.map((team, index) => {
     const figures = report.figures.teams[index];
     const ledger = report.ledgers[index];
     const left = figures === undefined || currency === null ? null : leftOf(figures, currency);
-    const accepted = figures === undefined ? [] : spentInBase(figures, ['accepted']);
-    const waiting = figures === undefined ? [] : spentInBase(figures, ['submitted', 'queried']);
-    const balance = ledger === undefined ? [] : shownFigures(ledger);
+    // A balance while something waits would be read as a verdict: the cell is empty. The state beside it says how
+    // many wait, or that the reconciliation was sent back.
+    const settled =
+      ledger === undefined ? [] : balancesOf(ledger).filter((each) => each.waiting === null);
     return [
       text(team.name),
       units(figures?.allocationMinor ?? null),
       text(currency),
-      units(accepted.find((each) => each.currency === currency)?.amountMinor ?? 0),
-      units(waiting.find((each) => each.currency === currency)?.amountMinor ?? 0),
+      ...spent(figures),
       units(left),
       text(reconciliationStateText(t, ledger)),
       text(
-        balance
-          .map((line) =>
-            moneyText(words.locale, { amountMinor: line.balance, currency: line.currency }),
+        settled
+          .map((each) =>
+            moneyText(words.locale, { amountMinor: each.balance, currency: each.currency }),
           )
           .join(' · '),
       ),
@@ -308,13 +318,7 @@ function byTeamSheet(words: Words): Sheet {
     text(t('finance.pot')),
     units(pot.allocationMinor),
     text(currency),
-    units(
-      spentInBase(pot, ['accepted']).find((each) => each.currency === currency)?.amountMinor ?? 0,
-    ),
-    units(
-      spentInBase(pot, ['submitted', 'queried']).find((each) => each.currency === currency)
-        ?.amountMinor ?? 0,
-    ),
+    ...spent(pot),
     units(currency === null ? null : leftOf(pot, currency)),
     null,
     null,
@@ -326,7 +330,8 @@ function byTeamSheet(words: Words): Sheet {
       { header: t('finance.col.allocation'), width: 14 },
       { header: columnText(t, 'currency'), width: 10 },
       { header: t('finance.col.accepted'), width: 14 },
-      { header: t('finance.col.waiting'), width: 14 },
+      { header: stateText(t, 'submitted'), width: 14 },
+      { header: stateText(t, 'queried'), width: 16 },
       { header: t('finance.col.left'), width: 14 },
       { header: t('finance.reconcile.state'), width: 24 },
       { header: t('finance.reconcile.balance'), width: 28 },
@@ -642,18 +647,37 @@ function pdfReport(words: Words): Uint8Array<ArrayBuffer> {
   }
   pages.gap(12);
   pages.heading(t('finance.export.sheet.byTeam'), 12);
-  const columns = [LEFT, 300, 380, 460, RIGHT];
+  const currency = report.budget.budget?.currency ?? null;
+  // The questions have a column when the season has one open: the page is narrow, and most have none.
+  const asks = countIn([...report.figures.teams, report.figures.pot], 'queried') > 0;
+  const states = asks
+    ? (['accepted', 'submitted', 'queried'] as const)
+    : (['accepted', 'submitted'] as const);
+  const headers = [
+    t('finance.col.allocation'),
+    ...states.map((state) =>
+      state === 'accepted' ? t('finance.col.accepted') : stateText(t, state),
+    ),
+    t('finance.col.left'),
+  ];
+  /**
+   * The right edge of each amount, the last at the page's own; closer together when there is one more. The rows are
+   * in the size of their head: a size larger, "MDL 100,000.00" is wider than its column and was cut.
+   */
+  const step = asks ? 77 : 80;
+  const edges = headers.map((_, index) => RIGHT - (headers.length - 1 - index) * step);
   pages.row(
     [
-      { value: t('finance.col.team'), at: columns[0] ?? LEFT, bold: true },
-      { value: t('finance.col.allocation'), at: columns[1] ?? 0, right: true, bold: true },
-      { value: t('finance.col.accepted'), at: columns[2] ?? 0, right: true, bold: true },
-      { value: t('finance.col.waiting'), at: columns[3] ?? 0, right: true, bold: true },
-      { value: t('finance.col.left'), at: columns[4] ?? RIGHT, right: true, bold: true },
+      { value: t('finance.col.team'), at: LEFT, bold: true },
+      ...headers.map((value, index) => ({
+        value,
+        at: edges[index] ?? RIGHT,
+        right: true,
+        bold: true,
+      })),
     ],
     8,
   );
-  const currency = report.budget.budget?.currency ?? null;
   const teamRows = [
     ...report.teams.map((team, index) => ({
       name: team.name,
@@ -664,35 +688,26 @@ function pdfReport(words: Words): Uint8Array<ArrayBuffer> {
   for (const each of teamRows) {
     const figures = each.figures;
     if (figures === undefined) continue;
-    const accepted = spentInBase(figures, ['accepted']);
-    const waiting = spentInBase(figures, ['submitted', 'queried']);
     const left = currency === null ? null : leftOf(figures, currency);
-    pages.row([
-      { value: each.name, at: columns[0] ?? LEFT },
-      {
-        value:
-          figures.allocationMinor === null || currency === null
-            ? '—'
-            : money(figures.allocationMinor, currency),
-        at: columns[1] ?? 0,
-        right: true,
-      },
-      {
-        value: accepted.map((part) => money(part.amountMinor, part.currency)).join(' · ') || '—',
-        at: columns[2] ?? 0,
-        right: true,
-      },
-      {
-        value: waiting.map((part) => money(part.amountMinor, part.currency)).join(' · ') || '—',
-        at: columns[3] ?? 0,
-        right: true,
-      },
-      {
-        value: left === null || currency === null ? '—' : money(left, currency),
-        at: columns[4] ?? RIGHT,
-        right: true,
-      },
-    ]);
+    const amounts = [
+      figures.allocationMinor === null || currency === null
+        ? '—'
+        : money(figures.allocationMinor, currency),
+      ...states.map(
+        (state) =>
+          spentInBase(figures, [state])
+            .map((part) => money(part.amountMinor, part.currency))
+            .join(' · ') || '—',
+      ),
+      left === null || currency === null ? '—' : money(left, currency),
+    ];
+    pages.row(
+      [
+        { value: each.name, at: LEFT },
+        ...amounts.map((value, index) => ({ value, at: edges[index] ?? RIGHT, right: true })),
+      ],
+      8,
+    );
   }
   const sums = spendingByCategory(report.ledger);
   if (sums.size > 0) {
@@ -743,19 +758,26 @@ function pdfReport(words: Words): Uint8Array<ArrayBuffer> {
       ],
       8,
     );
-    const lines = shownFigures(ledger);
-    for (const line of lines) {
+    const balances = balancesOf(ledger);
+    for (const { line, waiting } of balances) {
       pages.row([
         { value: line.currency, at: at[0] ?? LEFT },
         { value: money(line.handed, line.currency), at: at[1] ?? 0, right: true },
         { value: money(line.advance, line.currency), at: at[2] ?? 0, right: true },
         { value: money(line.own, line.currency), at: at[3] ?? 0, right: true },
-        { value: money(line.balance, line.currency), at: at[4] ?? RIGHT, right: true, bold: true },
+        {
+          value: waiting === null ? money(line.balance, line.currency) : '—',
+          at: at[4] ?? RIGHT,
+          right: true,
+          bold: true,
+        },
       ]);
     }
-    if (lines.length === 0) pages.line(t('finance.reconcile.empty'), 10, 0.35);
+    if (balances.length === 0) pages.line(t('finance.reconcile.empty'), 10, 0.35);
     pages.gap(6);
-    for (const line of lines) pages.line(balanceText(t, locale, line.balance, line.currency), 10);
+    for (const balance of balances) {
+      for (const line of balanceLines(t, locale, balance)) pages.line(line, 10);
+    }
 
     const accepted = report.ledger.filter(
       (row) => row.expense.team === team.id && row.expense.state === 'accepted',

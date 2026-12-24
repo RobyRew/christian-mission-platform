@@ -1,0 +1,23 @@
+---
+/**
+ * One mark of the dated line (DatedLine.astro), for a place beside the line that says the same thing: the strip that
+ * answers the step of now, a cell of a table that says what is missing ("Not given"). It is drawing: the word that
+ * says the state stands beside it, always, and a screen reader reads the word alone.
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { StepState } from '../dated-line.ts';
+import './dated-line.css';
+
+interface Props {
+  state: StepState;
+  /** As small as the text it stands in. */
+  small?: boolean;
+}
+
+const { state, small = false } = Astro.props;
+---
+
+<span class:list={['mp-mark', small && 'mp-mark--small']} data-state={state} aria-hidden="true">
+  {state === 'done' && <Icon name="check" size={14} />}
+</span>

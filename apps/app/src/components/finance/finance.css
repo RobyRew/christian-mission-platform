@@ -105,20 +105,28 @@ html:has(.pn .pk-savebar.fi-decide) {
   .fi-form .pk-savebar:not(.fi-decide) .pk-savebar-actions {
     flex-wrap: wrap;
   }
-
-  /* The way to the next expense is its arrow alone then, its words still read by a screen reader. */
-  .pk-button > span:has(> .fi-next) {
-    position: absolute;
-    width: 0.0625rem;
-    height: 0.0625rem;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }
 
-.pn-head:has(.fi-next) {
-  container-type: inline-size;
+/* The place of an expense in the queue, "1 of 3", between the ways to the one before it and the one after it. */
+.fi-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+
+.fi-place-number {
+  padding-inline: 0.25rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The arrow onwards stands after its word, as it points. */
+.fi-place > .pk-button:last-child {
+  flex-direction: row-reverse;
 }
 
 /* A second line in a cell or a row: when, by whom, a hint. */
@@ -215,10 +223,76 @@ html:has(.pn .pk-savebar.fi-decide) {
   }
 }
 
-/* A badge ends a phone's second line without the point that joins two words. */
+/*
+ * A list of expenses or advances on a phone: the name and the amount on the first line, and under it two lines, what
+ * the row belongs to at the start and its state and day at the end (`fi-end`), with no point between two words. The
+ * cells keep the order they have in the markup; one of `fi-end--first` stands on the first of the two lines.
+ */
 @media (width < 48rem) {
-  .fi-ledger .pk-table .pk-td.pk-cell.pk-td--sub:has(+ .pk-td--sub .pk-badge) .pk-td-value::after {
-    content: '\00a0';
+  .fi-rows
+    .pk-table
+    .pk-td.pk-cell.pk-td--sub:not(.pk-td--empty):not(.pk-td--hide)
+    .pk-td-value::after {
+    content: none;
+  }
+
+  /* A note under the value of a cell is a line of its own. */
+  .fi-rows .pk-table .pk-td--sub .pk-td-value > .fi-sub:not(.fi-wide) {
+    display: block;
+  }
+
+  /* A state keeps its box: drawn inline, one of two words had its edge broken over two lines. */
+  .fi-rows .pk-table .pk-td--sub .pk-td-value > .pk-badge {
+    display: inline-flex;
+  }
+}
+
+@media (18rem < width < 48rem) {
+  .fi-rows .pk-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(50%);
+    column-gap: 0.75rem;
+  }
+
+  /* The box that broke the panel's line under the name: the grid has lines of its own. */
+  .fi-rows .pk-table tbody tr::before {
+    display: none;
+  }
+
+  .fi-rows .pk-table tbody > tr > * {
+    grid-column: 1 / -1;
+  }
+
+  .fi-rows .pk-table tbody > tr > .pk-th {
+    grid-area: 1 / 1;
+  }
+
+  .fi-rows .pk-table tbody > tr > .pk-td--end {
+    grid-area: 1 / 2;
+    justify-content: flex-end;
+    max-width: none;
+    margin-inline-start: 0;
+    text-align: end;
+  }
+
+  .fi-rows .pk-table tbody > tr > .pk-td--sub {
+    grid-column: 1;
+  }
+
+  .fi-rows .pk-table tbody > tr > .pk-td--sub.fi-end {
+    grid-column: 2;
+    text-align: end;
+  }
+
+  .fi-rows .pk-table tbody > tr > .pk-td--sub.fi-end--first {
+    grid-row: 2;
+  }
+}
+
+/* With the text at twice its size each value takes a line of its own. */
+@media (width <= 18rem) {
+  .fi-rows .pk-table tbody > tr > .pk-td--sub {
+    flex: 1 1 100%;
   }
 }
 
@@ -235,7 +309,8 @@ html:has(.pn .pk-savebar.fi-decide) {
 }
 
 @media (width >= 48rem) {
-  .fi-phone {
+  /* A cell that only a phone draws. */
+  .pk-table .fi-phone {
     display: none;
   }
 
@@ -1628,6 +1703,17 @@ form[data-sends] :is(.fi-start-send, .fi-add-send) {
   margin: 0;
   font-variant-numeric: tabular-nums;
   font-weight: 590;
+}
+
+/* A name with its "i", and under the figure the sentence the "i" opens. */
+.fi-spent-help {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+.fi-spent-parts dd.pk-help-text {
+  font-weight: normal;
 }
 
 /* The colour of its part of the bar, before the name. */

@@ -1,0 +1,89 @@
+---
+/**
+ * The strip at the foot of a record: the step that waits, and the buttons that answer it (docs/panel.md, "A record
+ * and its decision"; docs/slices/P1-22.md, 3.1). One a page.
+ *
+ *     <Strip title="Answer" note="by 9 June" action={path} fields={[['expected', version]]}>
+ *       <Tick id="email" name="email" label="Email Nadia in Romanian" checked />
+ *       <Action slot="refuse" kind="danger" name="to" value="declined">Decline</Action>
+ *       <Action slot="wait" name="to" value="waitlisted">Waiting list</Action>
+ *       <Action slot="accept" kind="primary" name="to" value="accepted">Accept</Action>
+ *     </Strip>
+ *
+ * - The order is the strip's and not the page's: `refuse` at the left, `wait` next, `accept` last, whatever order
+ *   they are written in. `accept` holds the page's one orange button. Any of them may be missing; a person who may
+ *   not decide gets no strip at all.
+ * - `title` is the step ("Answer", "Still missing"), `note` its day or what was done last about it.
+ * - The default slot stands between the step and the buttons: the tick that says who gets an email, or what is
+ *   missing ("Contribution, travel").
+ * - With `action` the strip is the form its buttons send, `fields` its hidden fields; without, its buttons are links
+ *   or name a form of the page (`form`).
+ * - Nothing is asked here: an act that asks first is sent like any other, and the server answers with a `Question`,
+ *   which stands in the strip's place (`Beside`'s slot `question`).
+ * - Enter in the tick or in a field of the strip answers nothing. A browser presses the first button of a form then,
+ *   which would be the refusal; the first here is one that is neither seen nor reached, and sends nothing
+ *   (`formmethod="dialog"` outside a dialog).
+ *
+ * It stands in `Beside`'s slot `strip`, with a `DoneLine` over it in the slot `done`. On a page without `Beside` the
+ * two go into one element of the class `pk-foot`, the last of the page. Below 80 rem it takes the place of the tab
+ * bar, its buttons 56 points high.
+ */
+import LineMark from '@platform/ui/components/LineMark.astro';
+import { slotMarkup } from '@platform/ui/slot';
+
+import type { Kept } from './question.ts';
+import './record.css';
+
+interface Props {
+  title: string;
+  note?: string | undefined;
+  /** Where the strip's form posts. */
+  action?: string | undefined;
+  fields?: readonly Kept[];
+  /** The form's id, for a field that stands in the record. */
+  id?: string | undefined;
+}
+
+const { title, note, action, fields = [], id } = Astro.props;
+const Tag = action === undefined ? 'div' : 'form';
+const besideStep = await slotMarkup(Astro.slots);
+---
+
+{/* eslint-disable astro/no-set-html-directive -- the component's own slots, already drawn and escaped by the framework (packages/ui/src/slot.ts) */}
+<Tag
+  class="pk-strip"
+  id={id}
+  method={action === undefined ? undefined : 'post'}
+  action={action}
+  role={action === undefined ? 'group' : undefined}
+  aria-labelledby="strip-title"
+>
+  {action !== undefined && (
+    <button
+      type="submit"
+      class="pn-hidden"
+      formmethod="dialog"
+      formnovalidate
+      tabindex="-1"
+      aria-hidden="true"
+    />
+  )}
+  {fields.map(([name, value]) => (
+    <input type="hidden" name={name} value={value} />
+  ))}
+  <div class="pk-strip-step">
+    <LineMark state="now" />
+    <p class="pk-strip-words">
+      <span class="pk-strip-title" id="strip-title">
+        {title}
+      </span>
+      {note !== undefined && <span class="pk-strip-note">{note}</span>}
+    </p>
+  </div>
+  {besideStep !== undefined && <div class="pk-strip-with" set:html={besideStep} />}
+  <div class="pk-strip-answers">
+    <slot name="refuse" />
+    <slot name="wait" />
+    <slot name="accept" />
+  </div>
+</Tag>

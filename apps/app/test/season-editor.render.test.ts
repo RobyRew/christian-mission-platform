@@ -756,6 +756,7 @@ function exampleSeason(overrides: Partial<Season> = {}): Season {
     id: SEASON_ID,
     slug: 'example-summer',
     name: { en: 'Example Summer', ro: 'Vară Exemplu', es: 'Verano Ejemplo' },
+    place: null,
     kind: 'mission',
     timeZone: 'Europe/Madrid',
     featured: false,
@@ -1598,5 +1599,66 @@ describe("ruling 27. a public season's page offers hero.use only for this person
 
     vi.mocked(getSeason).mockResolvedValue(exampleSeason());
     expect(await offered(MINE), 'a draft, whose upload sets the hero at once').toEqual([]);
+  });
+});
+
+describe("P1-21. the season's place and the part of its pictures", () => {
+  const saved = (changes: Record<string, string> = {}): URLSearchParams =>
+    new URLSearchParams({
+      action: 'save',
+      expected: '7',
+      slug: 'example-summer',
+      'name.en': 'Example Summer',
+      'name.ro': '',
+      'name.es': '',
+      time_zone: 'Europe/Madrid',
+      ...changes,
+    });
+
+  test('the place is drawn between the name and the address, with its words in each language', async () => {
+    vi.mocked(getSeason).mockResolvedValue(
+      exampleSeason({ place: { en: 'Example Valley', ro: 'Valea Exemplu' } }),
+    );
+    const drawn = await drawAt(SeasonPage, { path: SEASON_PATH });
+    const { markup } = onlyForm(drawn.body, 'save');
+    const at = (name: string): number => markup.indexOf(`name="${name}"`);
+    expect(at('name.en')).toBeGreaterThan(-1);
+    expect(at('place.en')).toBeGreaterThan(at('name.en'));
+    expect(at('slug')).toBeGreaterThan(at('place.en'));
+    const value = (name: string): string | undefined =>
+      tags(markup, 'input')
+        .find((input) => input.attributes.get('name') === name)
+        ?.attributes.get('value');
+    expect(['place.en', 'place.ro'].map(value)).toEqual(['Example Valley', 'Valea Exemplu']);
+    expect(value('place.es') ?? '').toBe('');
+    // The hint asks for no address: children are there.
+    expect(textOf(markup)).toContain(t('season.hint.place'));
+  });
+
+  test('a place refused marks its own language alone, with what was typed', async () => {
+    const long = 'ă'.repeat(61);
+    const drawn = await drawAt(SeasonPage, {
+      path: SEASON_PATH,
+      body: saved({ 'place.en': 'Example Valley', 'place.ro': long, 'place.es': '' }),
+    });
+    expect(drawn.status).toBe(422);
+    const inputs = tags(onlyForm(drawn.body, 'save').markup, 'input');
+    const marked = inputs
+      .filter((input) => input.attributes.get('aria-invalid') === 'true')
+      .map((input) => [input.attributes.get('name'), input.attributes.get('value')]);
+    expect(marked).toContainEqual(['place.ro', long]);
+    expect(marked.map(([name]) => name)).not.toContain('place.en');
+    // The summary at the head leads to the field.
+    expect(drawn.body).toContain('href="#season-place-ro"');
+  });
+
+  test('"Pictures to share" stands under the hero picture, closed', async () => {
+    const drawn = await drawAt(SeasonPage, { path: SEASON_PATH });
+    const order = ['hero-title', 'pictures-title', 'advance-title'].map((id) =>
+      drawn.body.indexOf(`id="${id}"`),
+    );
+    expect(order.every((place) => place > -1)).toBe(true);
+    expect([...order].sort((one, other) => one - other)).toEqual(order);
+    expect(drawn.body).toContain(`href="${SEASON_PATH}?open=pictures#pictures"`);
   });
 });

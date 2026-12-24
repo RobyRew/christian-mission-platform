@@ -50,6 +50,8 @@ export interface Season {
   id: string;
   slug: string;
   name: Translated;
+  /** The town or region as visitors read it (docs/slices/P1-21.md); null when none was given. */
+  place: Translated | null;
   kind: SeasonKind;
   timeZone: string;
   featured: boolean;
@@ -158,6 +160,7 @@ const CONSTRAINT_FIELDS: Readonly<Record<string, readonly string[]>> = {
   season_slug_key: ['slug'],
   season_slug_check: ['slug'],
   season_name_check: ['name'],
+  season_place: ['place'],
   season_kind_check: ['kind'],
   season_time_zone_check: ['time_zone'],
   season_training_venue_check: ['training_venue'],
@@ -243,7 +246,7 @@ function sameTranslated(a: Translated | null, b: Translated | null): boolean {
 // ---------------------------------------------------------------------------------------------------------
 
 /** The columns of a season, in the order `seasonOf` reads them; `s` is `season`. */
-const SEASON_COLUMNS = `s.id, s.slug, s.name, s.kind, s.time_zone, s.featured, s.state, s.auto_advance,
+const SEASON_COLUMNS = `s.id, s.slug, s.name, s.place, s.kind, s.time_zone, s.featured, s.state, s.auto_advance,
   s.version, s.registration_opens_on::text as registration_opens_on,
   s.registration_closes_on::text as registration_closes_on, s.training_day::text as training_day,
   s.starts_on::text as starts_on, s.ends_on::text as ends_on, s.evaluation_day::text as evaluation_day,
@@ -258,6 +261,7 @@ interface SeasonRow {
   id: string;
   slug: string;
   name: Translated;
+  place: Translated | null;
   kind: SeasonKind;
   time_zone: string;
   featured: boolean;
@@ -286,6 +290,7 @@ function seasonOf(row: SeasonRow): Season {
     id: row.id,
     slug: row.slug,
     name: row.name,
+    place: row.place ?? null,
     kind: row.kind,
     timeZone: row.time_zone,
     featured: row.featured,
@@ -399,6 +404,7 @@ function seasonParameters(values: SeasonValues): unknown[] {
   return [
     values.slug,
     JSON.stringify(values.name),
+    values.place === null ? null : JSON.stringify(values.place),
     values.kind,
     values.timeZone,
     values.registrationOpensOn,
@@ -419,6 +425,7 @@ function changedColumns(season: Season | null, values: SeasonValues): string[] {
   const before: Record<keyof SeasonValues, unknown> = {
     slug: season?.slug ?? null,
     name: null,
+    place: null,
     kind: season?.kind ?? null,
     timeZone: season?.timeZone ?? null,
     registrationOpensOn: season?.registrationOpensOn ?? null,
@@ -435,8 +442,8 @@ function changedColumns(season: Season | null, values: SeasonValues): string[] {
   const fields: string[] = [];
   for (const key of Object.keys(COLUMN_OF) as (keyof SeasonValues)[]) {
     const changed =
-      key === 'name'
-        ? !sameTranslated(season?.name ?? null, values.name)
+      key === 'name' || key === 'place'
+        ? !sameTranslated(season?.[key] ?? null, values[key])
         : before[key] !== values[key];
     if (changed) fields.push(COLUMN_OF[key]);
   }
@@ -453,11 +460,11 @@ export async function createSeason(client: Queryable, input: SeasonInput): Promi
   await refuseUnknownZone(client, values.timeZone);
   const result = await refused(() =>
     client.query(
-      `insert into season (slug, name, kind, time_zone, registration_opens_on, registration_closes_on,
-                           training_day, starts_on, ends_on, evaluation_day, start_hour, training_venue,
-                           training_address, training_hour)
-       values ($1, $2::jsonb, $3, $4, $5::date, $6::date, $7::date, $8::date, $9::date, $10::date,
-               $11::time, $12, $13, $14::time)
+      `insert into season (slug, name, place, kind, time_zone, registration_opens_on,
+                           registration_closes_on, training_day, starts_on, ends_on, evaluation_day,
+                           start_hour, training_venue, training_address, training_hour)
+       values ($1, $2::jsonb, $3::jsonb, $4, $5, $6::date, $7::date, $8::date, $9::date, $10::date,
+               $11::date, $12::time, $13, $14, $15::time)
        returning id`,
       seasonParameters(values),
     ),
@@ -491,10 +498,11 @@ export async function updateSeason(
   const result = await refused(() =>
     client.query(
       `update season
-          set slug = $3, name = $4::jsonb, kind = $5, time_zone = $6, registration_opens_on = $7::date,
-              registration_closes_on = $8::date, training_day = $9::date, starts_on = $10::date,
-              ends_on = $11::date, evaluation_day = $12::date, start_hour = $13::time,
-              training_venue = $14, training_address = $15, training_hour = $16::time,
+          set slug = $3, name = $4::jsonb, place = $5::jsonb, kind = $6, time_zone = $7,
+              registration_opens_on = $8::date, registration_closes_on = $9::date,
+              training_day = $10::date, starts_on = $11::date, ends_on = $12::date,
+              evaluation_day = $13::date, start_hour = $14::time, training_venue = $15,
+              training_address = $16, training_hour = $17::time,
               version = version + 1, updated_at = now()
         where id = $1 and version = $2`,
       [season.id, season.version, ...seasonParameters(values)],

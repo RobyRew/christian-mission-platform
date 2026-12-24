@@ -249,10 +249,6 @@ summary.tm-line {
   white-space: normal;
 }
 
-.tm-publish > form > .tm-note {
-  flex: 1 1 min(100%, 14rem);
-}
-
 /* A team's figures: short lines of counts under its heading. */
 .tm-figures {
   display: grid;

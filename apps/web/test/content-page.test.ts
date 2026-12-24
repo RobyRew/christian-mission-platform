@@ -1,7 +1,7 @@
 /**
  * The loader of the six content pages (docs/slices/P1-07.md, decisions 4 to 6 and 15; acceptance tests 1 to
- * 5): `loadContentPage` with readers the test gives, and the pure functions it is made of, `pageHeading`,
- * `pageDescription` and `previewImage`. No database: the readers are replaced, as "The pieces" allows.
+ * 5): `loadContentPage` with readers the test gives, and the pure functions it is made of, `pageHeading` and
+ * `pageDescription`. No database: the readers are replaced, as "The pieces" allows.
  */
 import { describe, expect, test, vi } from 'vitest';
 
@@ -14,15 +14,9 @@ import { LOCALES, translate, type Locale, type MessageKey } from '@platform/i18n
 import { factsOf, type PublicSeason } from '@platform/season/public';
 
 import { ContentReadError } from '../src/content.ts';
-import {
-  loadContentPage,
-  pageDescription,
-  pageHeading,
-  previewImage,
-} from '../src/content-page.ts';
+import { loadContentPage, pageDescription, pageHeading } from '../src/content-page.ts';
 import { SeasonReadError } from '../src/season.ts';
 
-const ORIGIN = 'https://mission.example.org';
 const ORGANISATION = 'Example Mission';
 const ASSET = '0b7c2a4e-1f3d-4c5b-9a8e-6d2f1e0c3b4a';
 const OTHER_ASSET = '5e4d3c2b-1a09-4f8e-8d7c-6b5a49382716';
@@ -37,6 +31,7 @@ function season(overrides: Partial<PublicSeason> = {}): PublicSeason {
       ro: 'Sezonul de vară Larkspur',
       es: 'Temporada de verano Larkspur',
     },
+    place: null,
     kind: 'mission',
     state: 'registration_open',
     featured: true,
@@ -133,7 +128,6 @@ function load(
     key: options.key ?? 'about',
     name: options.name ?? 'nav.about',
     locale: options.locale ?? 'en',
-    origin: ORIGIN,
     organisation: ORGANISATION,
     ...(options.withSeason === undefined ? {} : { withSeason: options.withSeason }),
     readers: given,
@@ -172,7 +166,6 @@ describe('test 1: loadContentPage', () => {
     expect(view.heading).toBe('About');
     expect(view.title).toBe('About · Example Mission');
     expect(view.description).toBe(translate('en', 'pages.about.description'));
-    expect(view.image).toBeUndefined();
   });
 
   test('reads the page by its key and the featured season once', async () => {
@@ -183,7 +176,7 @@ describe('test 1: loadContentPage', () => {
     expect(given.featuredSeason).toHaveBeenCalledTimes(1);
   });
 
-  test('a first-block hero carries the heading, the description and the preview image', async () => {
+  test('a first-block hero carries the heading and the description', async () => {
     const images = new Map([[ASSET, image([variant('webp', 640), variant('webp', 1290)])]]);
     const first = hero({
       sentence: { en: 'An invented sentence about the work.' },
@@ -198,7 +191,6 @@ describe('test 1: loadContentPage', () => {
     expect(result.view.heading).toBeNull();
     expect(result.view.title).toBe('About · Example Mission');
     expect(result.view.description).toBe('An invented sentence about the work.');
-    expect(result.view.image).toBe(`${ORIGIN}/files/${ASSET}-1290.webp`);
   });
 
   test('a published page in Romanian takes the Romanian name and description', async () => {
@@ -249,6 +241,7 @@ describe('test 1: loadContentPage', () => {
       state: 'empty',
       title: 'About · Example Mission',
       heading: 'About',
+      description: translate('en', 'pages.about.description'),
     });
   });
 
@@ -256,7 +249,12 @@ describe('test 1: loadContentPage', () => {
     const given = readers(null, null);
     const result = await load({ key: 'privacy', name: 'nav.privacy', locale: 'es' }, given);
     const name = translate('es', 'nav.privacy');
-    expect(result).toEqual({ state: 'empty', title: `${name} · Example Mission`, heading: name });
+    expect(result).toEqual({
+      state: 'empty',
+      title: `${name} · Example Mission`,
+      heading: name,
+      description: translate('es', 'pages.privacy.description'),
+    });
   });
 
   test('mission with withSeason: a featured season and no revision gives `published` with no blocks', async () => {
@@ -273,7 +271,10 @@ describe('test 1: loadContentPage', () => {
     expect(entriesOf(result.view.values)).toEqual(expectedValues(featured, 'en'));
     // The title follows the page's name, never the season's (decision 15).
     expect(result.view.title).toBe('Mission · Example Mission');
-    expect(result.view.description).toBe(translate('en', 'pages.mission.description'));
+    // Its dates open the description (P1-21); this season has no place.
+    expect(result.view.description.replaceAll('\u2009', '')).toBe(
+      `11–25 July 2027. ${translate('en', 'pages.mission.description')}`,
+    );
   });
 
   test('mission with withSeason: neither a revision nor a featured season gives `empty`', async () => {
@@ -283,6 +284,7 @@ describe('test 1: loadContentPage', () => {
       state: 'empty',
       title: 'Mission · Example Mission',
       heading: 'Mission',
+      description: translate('en', 'pages.mission.description'),
     });
   });
 
@@ -391,55 +393,36 @@ describe('test 3: pageDescription', () => {
   });
 });
 
-describe('test 4: previewImage', () => {
-  const pictured = hero({ picture: { asset: ASSET, alt: { en: 'An invented scene' } } });
-  const imagesOf = (variants: PublicVariant[]) => new Map([[ASSET, image(variants)]]);
+describe('test 4: the description of Mission and of an empty page (P1-21)', () => {
+  const sentence = { en: 'An invented sentence about the work.' };
 
-  test('gives the WebP variant of 1290 as an absolute address on the origin', () => {
-    const images = imagesOf([
-      variant('webp', 1920),
-      variant('avif', 1290),
-      variant('webp', 640),
-      variant('webp', 1290),
-      variant('avif', 640),
-    ]);
-    expect(previewImage([pictured, richText], images, ORIGIN)).toBe(
-      `${ORIGIN}/files/${ASSET}-1290.webp`,
+  test('Mission opens with the dates and the place of its season', async () => {
+    const placed = season({ place: { en: 'Example Valley' } });
+    const options = { key: 'mission', name: 'nav.mission', withSeason: true } as const;
+
+    const told = await load(options, readers(page('mission', [hero({ sentence })]), placed));
+    if (told.state !== 'published') throw new Error('not published');
+    expect(told.view.description.replaceAll('\u2009', '')).toBe(
+      '11–25 July 2027 · Example Valley. An invented sentence about the work.',
+    );
+
+    const plain = await load(options, readers(null, placed));
+    if (plain.state !== 'published') throw new Error('not published');
+    expect(plain.view.description.replaceAll('\u2009', '')).toBe(
+      `11–25 July 2027 · Example Valley. ${translate('en', 'pages.mission.description')}`,
     );
   });
 
-  test('gives the widest WebP variant below 1290 when none is 1290 wide', () => {
-    const images = imagesOf([
-      variant('webp', 1600),
-      variant('webp', 640),
-      variant('avif', 1200),
-      variant('webp', 1024),
-      variant('webp', 320),
-    ]);
-    expect(previewImage([pictured], images, ORIGIN)).toBe(`${ORIGIN}/files/${ASSET}-1024.webp`);
+  test('no other page names the season', async () => {
+    const result = await load({}, readers(page('about', [hero({ sentence })]), season()));
+    if (result.state !== 'published') throw new Error('not published');
+    expect(result.view.description).toBe('An invented sentence about the work.');
   });
 
-  test('gives the smallest WebP variant when every one is wider than 1290', () => {
-    const images = imagesOf([
-      variant('webp', 2400),
-      variant('avif', 640),
-      variant('webp', 1600),
-      variant('webp', 1920),
-    ]);
-    expect(previewImage([pictured], images, ORIGIN)).toBe(`${ORIGIN}/files/${ASSET}-1600.webp`);
-  });
-
-  test('gives undefined for a hero without a published picture', () => {
-    expect(previewImage([pictured], new Map(), ORIGIN)).toBeUndefined();
-    const other = new Map([[OTHER_ASSET, image([variant('webp', 1290)], OTHER_ASSET)]]);
-    expect(previewImage([pictured], other, ORIGIN)).toBeUndefined();
-    expect(previewImage([hero()], imagesOf([variant('webp', 1290)]), ORIGIN)).toBeUndefined();
-  });
-
-  test('gives undefined for a page whose first block is not a hero', () => {
-    const images = imagesOf([variant('webp', 1290)]);
-    expect(previewImage([richText, pictured], images, ORIGIN)).toBeUndefined();
-    expect(previewImage([], images, ORIGIN)).toBeUndefined();
+  test('a page with nothing to show is described all the same', async () => {
+    const result = await load({ locale: 'ro' }, readers(null, null));
+    if (result.state !== 'empty') throw new Error('not empty');
+    expect(result.description).toBe(translate('ro', 'pages.about.description'));
   });
 });
 

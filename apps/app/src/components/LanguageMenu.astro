@@ -3,57 +3,125 @@
  * The one language control of `app` (docs/slices/P1-18.md, decision 1): a button with a globe and the
  * language in use, in its own name, that opens the list of the languages, each in its own name and marked
  * with its `lang`, the one in use with a check and `aria-current`; never a link per language in a bar. The
- * frame's bar (layouts/App.astro), the control panel's account menu (layouts/Panel.astro) and "More" draw
- * it. The page the session's callback writes itself draws the same elements with the same classes through
- * `languageMenu` of layouts/frame.ts. The links come from `frameOf`, so they keep the page's parameters
- * (docs/slices/P1-12.md, ruling 60). It is a `details` element: it opens without a script, and its list
- * scrolls past eight rows (layouts/frame.css).
+ * links come from `frameOf`, so they keep the page's parameters (docs/slices/P1-12.md, ruling 60), and the list
+ * scrolls past eight rows (layouts/frame.css). It opens without a script.
+ *
+ * - `bar`, in the frame's bar (layouts/App.astro): a `details` element whose list floats under the button. The page
+ *   the session's callback writes itself draws the same elements through `languageMenu` of layouts/frame.ts.
+ * - `menu`, a row of the menu behind a person's picture (layouts/Panel.astro, layouts/Portal.astro): the button opens
+ *   a popover over that menu. Escape closes the list alone, and a press beside it closes it. A browser gives the
+ *   focus back for the first of two open popovers alone: after Escape on the list's button the focus is still there,
+ *   and after Escape on a language the next Tab goes on in the menu. As a `details` element inside another the list
+ *   stayed open over the page until its button was pressed again (P1-22). With `save` the languages are the buttons
+ *   of a form, and the one pressed is kept as the person's own; without it they are links to the page in each
+ *   language.
  */
 import { type Locale, LOCALE_NAMES } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import type { Frame, LanguagePlace } from '../layouts/frame.ts';
+import './language-menu.css';
 
 interface Props {
   /** The frame's language switch: its label and the page in each language. */
   languages: NonNullable<Frame['languages']>;
   /** The language the page is drawn in. */
   locale: Locale;
-  /** `bar`: the list floats under the button. `menu`: inside another menu, the list opens in place. */
+  /** `bar`: the list floats under the button. `menu`: a row of another menu, whose list opens beside it. */
   at: LanguagePlace;
+  /** Where the language is saved on the person, and the address to come back to; for `menu` alone. */
+  save?: { action: string; next: string } | undefined;
 }
 
-const { languages, locale, at } = Astro.props;
+const { languages, locale, at, save } = Astro.props;
+const LIST = 'app-languages-list';
 ---
 
-<details class={`app-language-menu app-language-menu--${at}`}>
-  <summary class="app-language-button">
-    <Icon name="globe" size={18} />
-    <span class="app-sr">
-      {languages.label}
-      <span class="app-language-colon">:</span>{' '}
-    </span>
-    <span class="app-language-current" lang={locale}>
-      {LOCALE_NAMES[locale]}
-    </span>
-    <Icon name="chevronDown" size={14} class="app-language-chevron" />
-  </summary>
-  <nav class="app-languages" aria-label={languages.label}>
-    <ul>
-      {languages.links.map((link) => (
-        <li>
-          <a
-            class="app-language"
-            href={link.href}
-            hreflang={link.locale}
-            lang={link.locale}
-            aria-current={link.current ? 'true' : undefined}
-          >
-            <span>{link.name}</span>
-            {link.current && <Icon name="check" size={16} />}
-          </a>
-        </li>
-      ))}
-    </ul>
-  </nav>
-</details>
+{at === 'menu' ? (
+  <div class="app-language-menu app-language-menu--menu">
+    <button type="button" class="app-language-button" popovertarget={LIST}>
+      <Icon name="globe" size={18} />
+      <span class="app-sr">
+        {languages.label}
+        <span class="app-language-colon">:</span>{' '}
+      </span>
+      <span class="app-language-current" lang={locale}>
+        {LOCALE_NAMES[locale]}
+      </span>
+      <Icon name="chevronRight" size={14} class="app-language-chevron" />
+    </button>
+    <nav class="app-languages" id={LIST} popover="auto" aria-label={languages.label}>
+      {save === undefined ? (
+        <ul>
+          {languages.links.map((link) => (
+            <li>
+              <a
+                class="app-language"
+                href={link.href}
+                hreflang={link.locale}
+                lang={link.locale}
+                aria-current={link.current ? 'true' : undefined}
+              >
+                <span>{link.name}</span>
+                {link.current && <Icon name="check" size={16} />}
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <form method="post" action={save.action}>
+          <input type="hidden" name="next" value={save.next} />
+          <ul>
+            {languages.links.map((link) => (
+              <li>
+                <button
+                  type="submit"
+                  name="locale"
+                  value={link.locale}
+                  class="app-language"
+                  lang={link.locale}
+                  aria-current={link.current ? 'true' : undefined}
+                >
+                  <span>{link.name}</span>
+                  {link.current && <Icon name="check" size={16} />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </form>
+      )}
+    </nav>
+  </div>
+) : (
+  <details class={`app-language-menu app-language-menu--${at}`}>
+    <summary class="app-language-button">
+      <Icon name="globe" size={18} />
+      <span class="app-sr">
+        {languages.label}
+        <span class="app-language-colon">:</span>{' '}
+      </span>
+      <span class="app-language-current" lang={locale}>
+        {LOCALE_NAMES[locale]}
+      </span>
+      <Icon name="chevronDown" size={14} class="app-language-chevron" />
+    </summary>
+    <nav class="app-languages" aria-label={languages.label}>
+      <ul>
+        {languages.links.map((link) => (
+          <li>
+            <a
+              class="app-language"
+              href={link.href}
+              hreflang={link.locale}
+              lang={link.locale}
+              aria-current={link.current ? 'true' : undefined}
+            >
+              <span>{link.name}</span>
+              {link.current && <Icon name="check" size={16} />}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </details>
+)}

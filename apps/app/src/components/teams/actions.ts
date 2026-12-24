@@ -66,7 +66,8 @@ async function teamValues(client: Queryable, form: URLSearchParams) {
 
 /**
  * A post of a season's teams page: add a team, or publish the assignments (`publish` the first time,
- * `announce` after). `href` is the members' team page, the emails' button.
+ * `announce` after), once the question was answered (docs/slices/P2-03.md, choice 3). `href` is the members' team
+ * page, the emails' button.
  */
 export async function performTeamsAction(
   client: Queryable,
@@ -82,6 +83,7 @@ export async function performTeamsAction(
         season,
         href: options.href,
         settings: options.settings,
+        asked: form.get('asked') ?? '',
       });
       return result.first ? 'publish' : 'announce';
     }

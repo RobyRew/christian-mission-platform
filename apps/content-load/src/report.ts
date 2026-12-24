@@ -6,7 +6,7 @@
  *
  * - the blocks of the current published revision of every page key (`currentRevision`,
  *   `missingTranslations`);
- * - every season's name, its words per state, the notes of its costs and its hero's alternative text;
+ * - every season's name and place, its words per state, the notes of its costs and its hero's alternative text;
  * - the texts of the current published questions of each season not archived;
  * - the title and description of each published resource;
  * - the label of each listed contact route.
@@ -119,6 +119,7 @@ async function readSeasons(
       findings.push(...translationFindings('seasons', season.slug, field, value, locales));
     };
     texts(['name'], season.name);
+    texts(['place'], season.place);
     for (const words of await listWords(client, season.id)) {
       texts(['words', words.state, 'headline'], words.headline);
       texts(['words', words.state, 'sentence'], words.sentence);

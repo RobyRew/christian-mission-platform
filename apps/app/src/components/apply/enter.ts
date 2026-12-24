@@ -1,13 +1,19 @@
 /**
  * What `/applications` answers (docs/slices/P1-19.md, "The flow", points 4 and 6, and rules 4 to 8): someone
- * without a session or a pass gives their address and then its code; the holder of either sees the person's own
- * applications, and may leave the device or tie an account.
+ * without a session or a pass gives their address and then its code; the holder of either is taken to their
+ * application, and to the list only when they have several, or none.
+ *
+ * `?season=` names the application asked for, as the emails about one do: it is opened when the person has it, and
+ * kept in the address while the code is asked. Someone signed in who has none for that season is told what to do if
+ * they applied with another address: the link of the email ended at "You have not applied" for them. An application
+ * that was never sent stays in the list, since its season's page may be the refusal of a closed season, which leads
+ * back here.
  *
  * An address is answered the same whether it has applied or not: the list, or an empty one, comes after the
  * code. The token of the forms is bound to the browser and the account, as the form's is (`handle.ts`), under
  * the name of this page in the season's place.
  */
-import { listOwnApplications, seasonText } from '@platform/apply/application';
+import { listOwnApplications, type OwnSummary, seasonText } from '@platform/apply/application';
 import { CODE_AGAIN_SECONDS, CODE_MINUTES } from '@platform/apply/code';
 import { leavePass } from '@platform/apply/pass';
 import { MIN_FILL_MS, readFormToken } from '@platform/apply/token';
@@ -27,7 +33,12 @@ import { failureFields } from '../../database.ts';
 import { type CodeBuckets, takeApply } from '../../limit.ts';
 import { dropPass, givePass, keepBrowser, passToken } from '../../pass.ts';
 import { failureStatus } from '../application/failure.ts';
-import { APPLICATIONS_PATH, seasonPath } from '../application/paths.ts';
+import {
+  APPLICATIONS_PATH,
+  applicationsAddress,
+  seasonAsked,
+  statusAddress,
+} from '../application/paths.ts';
 import { withQuery } from '../staff/paths.ts';
 
 import { accountPart, PLACE, placeToken, tie } from './account.ts';
@@ -95,15 +106,55 @@ function drawEnter(
   };
 }
 
-/** The person's applications, with what is offered beside them. */
-async function drawList(here: Here, refusedTie = false): Promise<EnterDrawn> {
+/**
+ * The application a read leads to in place of the list: the one of the season asked for, or the only one of an
+ * address that names none.
+ */
+function applicationAsked(
+  applications: readonly OwnSummary[],
+  slug: string | undefined,
+): OwnSummary | undefined {
+  const asked =
+    slug === undefined
+      ? applications.length === 1
+        ? applications[0]
+        : undefined
+      : applications.find((application) => application.seasonSlug === slug);
+  return asked?.status === 'draft' ? undefined : asked;
+}
+
+/** The person's application, or the list of them with what is offered beside it. */
+async function drawOwn(here: Here): Promise<EnterDrawn> {
+  const { astro, request } = here;
+  const applications = await ownApplications(here);
+  const asked = applicationAsked(applications, seasonAsked(astro.url));
+  return asked === undefined
+    ? drawList(here, applications)
+    : {
+        view: 'away',
+        locale: request.locale,
+        path: statusAddress(asked.seasonSlug, astro.url),
+      };
+}
+
+async function ownApplications({ astro, request }: Here): Promise<OwnSummary[]> {
+  const { person } = request;
+  if (person === undefined) return [];
+  return asOwn(astro.locals.services().pool, person, (client) =>
+    listOwnApplications(client, person),
+  );
+}
+
+/** The list, with what is offered beside it. */
+async function drawList(
+  here: Here,
+  applications: readonly OwnSummary[],
+  refusedTie = false,
+): Promise<EnterDrawn> {
   const { astro, request, services } = here;
-  const { person, pass, locale } = request;
+  const { session, pass, locale } = request;
   const { pool } = astro.locals.services();
-  const applications =
-    person === undefined
-      ? []
-      : await asOwn(pool, person, (client) => listOwnApplications(client, person));
+  const slug = seasonAsked(astro.url);
   return {
     view: 'list',
     locale,
@@ -111,9 +162,16 @@ async function drawList(here: Here, refusedTie = false): Promise<EnterDrawn> {
     applications: applications.map((application) => ({
       season: seasonText(application.seasonName, locale),
       status: application.status,
-      path: withQuery(seasonPath(application.seasonSlug), astro.url),
+      path: statusAddress(application.seasonSlug, astro.url),
     })),
     pass: pass !== undefined,
+    // A session acts as itself alone, so an application sent with another address is not theirs to see. Beside a
+    // pass the button that ties the two is the way.
+    elsewhere:
+      session !== undefined &&
+      pass === undefined &&
+      slug !== undefined &&
+      !applications.some((application) => application.seasonSlug === slug),
     account: await accountPart(pool, request, astro.url),
     refusedTie,
     token: placeToken(services),
@@ -208,7 +266,7 @@ async function enter(here: Here, posted: Posted, submission: string): Promise<En
       if (tried.pass !== undefined) givePass(astro.cookies, settings, tried.pass);
       return answered(
         here,
-        { state: 'sent', path: withQuery(APPLICATIONS_PATH, astro.url) },
+        { state: 'sent', path: applicationsAddress(astro.url, seasonAsked(astro.url)) },
         address,
       );
     case 'none': {
@@ -289,13 +347,14 @@ async function answerPost(here: Here): Promise<EnterDrawn> {
   if (posted.action === TIE_ACCOUNT) {
     const tied = await tie(astro.locals.services().pool, { token, session: request.session });
     log.info('account tie', { outcome: tied });
-    if (tied !== 'tied') return drawList(here, tied !== 'closed');
+    if (tied !== 'tied') return drawList(here, await ownApplications(here), tied !== 'closed');
     dropPass(astro.cookies, settings);
     return { view: 'away', locale: request.locale, path: withQuery(APPLICATIONS_PATH, astro.url) };
   }
-  // Someone the page knows already is shown their list: a code proves an address to nobody else.
+  // Someone the page knows already is shown what is theirs: a code proves an address to nobody else.
   if (known) {
-    return { view: 'away', locale: request.locale, path: withQuery(APPLICATIONS_PATH, astro.url) };
+    const path = applicationsAddress(astro.url, seasonAsked(astro.url));
+    return { view: 'away', locale: request.locale, path };
   }
   return enter(here, posted, guarded.claim.submission);
 }
@@ -325,7 +384,7 @@ export async function handleApplications(
     if (request.session === undefined && request.pass === undefined && !empty) {
       return drawEnter(here);
     }
-    return await drawList(here);
+    return await drawOwn(here);
   } catch (error) {
     const status = failureStatus(error);
     log.error('applications page failed', { status, ...failureFields(error) });

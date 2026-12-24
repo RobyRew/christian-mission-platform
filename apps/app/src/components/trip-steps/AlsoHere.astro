@@ -1,0 +1,35 @@
+---
+/**
+ * The pages of today that stand under My trip, in one quiet line at its foot, while their content is not in My trip
+ * itself (docs/slices/P1-22.md, section 6, "Also here"): the calendar, the travel, the checklists, the surveys, the
+ * applications, the testimonials and the past seasons, each for a person its guard lets in (src/portal/nav.ts,
+ * `portalAlso`).
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { portalActor } from '../../portal/actor.ts';
+import { portalAlso } from '../../portal/nav.ts';
+
+import './trip-steps.css';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = translator(locale);
+const links = portalAlso(await portalActor(Astro.locals), t, Astro.url);
+---
+
+<nav class="ts-also" aria-labelledby="trip-also">
+  <h2 class="ts-also-title" id="trip-also">
+    {t('panel.also')}
+  </h2>
+  <ul>
+    {links.map((link) => (
+      <li>
+        <a href={link.href}>{link.label}</a>
+      </li>
+    ))}
+  </ul>
+</nav>

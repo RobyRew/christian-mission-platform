@@ -9,6 +9,7 @@
     "./pdf": "./src/pdf.ts",
     "./read": "./src/read.ts",
     "./sheet": "./src/sheet.ts",
+    "./truetype": "./src/truetype.ts",
     "./xlsx": "./src/xlsx.ts"
   },
   "scripts": {

@@ -55,6 +55,15 @@ export interface Reconciliation {
   version: number;
 }
 
+/** What waits in one currency of a team's ledger and is in none of its figures, in minor units. */
+export interface WaitingLine {
+  currency: Currency;
+  /** Cash handed to the team's leaders that they have not confirmed. */
+  cash: number;
+  /** Expenses not decided, a draft included, paid from the advance or from the leader's own money. */
+  expenses: number;
+}
+
 /** The ledger of a team now, what still waits in it, and its reconciliation when there is one. */
 export interface TeamLedger {
   team: string;
@@ -62,6 +71,8 @@ export interface TeamLedger {
   live: LedgerLine[];
   /** Expenses not decided and advances neither confirmed nor voided. */
   pending: number;
+  /** What those come to, by currency; empty when nothing waits. */
+  waiting: WaitingLine[];
   reconciliation: Reconciliation | null;
 }
 
@@ -74,6 +85,59 @@ export function shownFigures(ledger: TeamLedger): LedgerLine[] {
 /** Whether the team's money is held: confirmed, reviewed or closed. */
 export function isHeld(reconciliation: Reconciliation | null): boolean {
   return reconciliation !== null && reconciliation.state !== 'returned';
+}
+
+/** What may be said of a team's balance in one currency. */
+export interface TeamBalance {
+  currency: Currency;
+  /** The figures shown; all zero in a currency in which something only waits. */
+  line: LedgerLine;
+  /** What waits in this currency while anything of the team does; null once nothing does. */
+  waiting: Omit<WaitingLine, 'currency'> | null;
+  /**
+   * With nothing waiting, what is returned or owed. Until then, what it would be with everything that waits
+   * confirmed and accepted: a condition to be said with the figure, never a verdict.
+   */
+  balance: number;
+}
+
+/**
+ * The balance of a team in each currency of its ledger. The figures leave out the cash its leader has not
+ * confirmed and the expenses nobody has decided, so while one of them waits their balance says the opposite of
+ * what is true: a leader who holds the cash reads as somebody the organisation owes. A page says who returns
+ * what only for a balance with nothing `waiting`.
+ */
+export function balancesOf(ledger: TeamLedger): TeamBalance[] {
+  const lines = shownFigures(ledger);
+  if (isHeld(ledger.reconciliation) || ledger.pending === 0) {
+    return lines.map((line) => ({
+      currency: line.currency,
+      line,
+      waiting: null,
+      balance: line.balance,
+    }));
+  }
+  const currencies = new Set([...lines, ...ledger.waiting].map((each) => each.currency));
+  return [...currencies].sort().map((currency) => {
+    const line = lines.find((each) => each.currency === currency) ?? {
+      currency,
+      handed: 0,
+      advance: 0,
+      own: 0,
+      other: 0,
+      balance: 0,
+    };
+    const { cash, expenses } = ledger.waiting.find((each) => each.currency === currency) ?? {
+      cash: 0,
+      expenses: 0,
+    };
+    return {
+      currency,
+      line,
+      waiting: { cash, expenses },
+      balance: line.balance + cash - expenses,
+    };
+  });
 }
 
 function lineOf(value: unknown): LedgerLine | undefined {
@@ -164,6 +228,44 @@ export async function listReconciliations(
   return new Map(rows.map((row) => [row.team, reconciliationOf(row)]));
 }
 
+/**
+ * What waits in the ledger of `team`, by currency, from the rows the context reaches: the counterpart of
+ * `team_ledger`, which counts the cash confirmed and the expenses accepted. An expense paid otherwise is in no
+ * balance, so it is left out here too.
+ */
+async function readWaiting(client: Queryable, team: string): Promise<WaitingLine[]> {
+  return rowsOf<{ currency: Currency; cash: string; expenses: string }>(
+    await client.query(
+      `with cash as (
+         select a.currency, sum(a.amount_minor) as amount
+           from cash_advance a
+          where a.team_id = $1 and a.confirmed_at is null and a.voided_at is null
+          group by a.currency
+       ),
+       spent as (
+         select r.currency, sum(r.amount_minor) as amount
+           from expense e
+           join lateral (
+             select x.currency, x.amount_minor, x.paid_from from expense_revision x
+              where x.expense_id = e.id order by x.number desc limit 1
+           ) r on true
+          where e.team_id = $1 and e.state in ('draft', 'submitted', 'queried')
+            and r.paid_from in ('advance', 'own')
+          group by r.currency
+       )
+       select coalesce(c.currency, s.currency) as currency, coalesce(c.amount, 0)::text as cash,
+              coalesce(s.amount, 0)::text as expenses
+         from cash c full join spent s on s.currency = c.currency
+        order by 1`,
+      [team],
+    ),
+  ).map((row) => ({
+    currency: row.currency,
+    cash: Number(row.cash),
+    expenses: Number(row.expenses),
+  }));
+}
+
 /** The ledger of `team` as the context reaches it, and its reconciliation. The reading is recorded. */
 export async function readLedger(client: Queryable, team: string): Promise<TeamLedger> {
   if (!isId(team)) throw new FinanceError('not_found');
@@ -181,10 +283,12 @@ export async function readLedger(client: Queryable, team: string): Promise<TeamL
     filter: { team_id: team },
     rowCount: row === undefined ? 0 : 1,
   });
+  const pending = counted?.pending ?? 0;
   return {
     team,
     live: linesOf(counted?.live),
-    pending: counted?.pending ?? 0,
+    pending,
+    waiting: pending === 0 ? [] : await readWaiting(client, team),
     reconciliation: row === undefined ? null : reconciliationOf(row),
   };
 }

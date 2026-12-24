@@ -334,7 +334,7 @@ describe('15. changeStatus: each move with its event, its audit entry and its em
   );
 
   test(
-    "another season's email takes the organisation's words, and without `link` the button is the season's page",
+    "another season's email takes the organisation's words, and without `link` the button is the application's page",
     async () => {
       const row = await insertRow(world, { season: otherSeason, locale: 'es' });
       await change(row, director, { to: 'accepted' });
@@ -342,8 +342,9 @@ describe('15. changeStatus: each move with its event, its audit entry and its em
       const [email] = caughtFor(row.email);
       expect(email?.text).toContain('Organisation heading accepted es');
       expect(email?.text).not.toContain('Season heading');
-      // The lead's ruling 4: the button leads to the applicant's page from the first.
-      expect(email?.html).toContain(`href="${APP_ORIGIN}/apply/${otherSeason.slug}"`);
+      // Never the season's own address, which is an empty form on a browser that does not know them.
+      expect(email?.html).toContain(`href="${APP_ORIGIN}/applications?season=${otherSeason.slug}"`);
+      expect(email?.html).not.toContain(`${APP_ORIGIN}/apply/`);
     },
     LONG_TIMEOUT,
   );

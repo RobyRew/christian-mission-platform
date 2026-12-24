@@ -1,0 +1,225 @@
+---
+/**
+ * One page of the history, of the changes or of the reads and exports (docs/slices/P1-22.md, section 3.9 and repair 11):
+ * the filter of the address in words, the lines, the way to the older ones. What it is and what it leaves out stands
+ * behind the "i" of the title. No script.
+ */
+import { ACCESS_KINDS, type AccessKind, AUDIT_PERIODS } from '@platform/db/reports/audit';
+import { LANGUAGE_PARAMETER, type Locale, translator } from '@platform/i18n';
+
+import Panel from '../../layouts/Panel.astro';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import Toolbar from '../panel/Toolbar.astro';
+import type { Refusal } from '../reports/refusal.ts';
+import Status from '../reports/Status.astro';
+import { numberText } from '../reports/words.ts';
+import { languageOf, withQuery } from '../staff/paths.ts';
+import { linesOf } from './lines.ts';
+import Lines from './Lines.astro';
+import type { HistoryView } from './load.ts';
+import { type Choice, dayOf, whoText } from './words.ts';
+import './audit.css';
+
+interface Filter {
+  person?: string;
+  days?: number;
+  before?: string;
+  kind?: AccessKind;
+}
+
+interface Props {
+  title: string;
+  help: string;
+  path: string;
+  view: HistoryView<Filter> | undefined;
+  refusal: Refusal | undefined;
+  /** The parameter that narrows by thing, what it holds now, and what it may hold. */
+  what: { name: string; value: string | undefined; choices: readonly Choice[] };
+  /** Whether the list holds both what was opened and what was exported, and may be narrowed to one. */
+  kinds?: boolean;
+  locale: Locale;
+  now: Date;
+}
+
+const { title, help, path, view, refusal, what, kinds = false, locale, now } = Astro.props;
+const t = translator(locale);
+const language = languageOf(Astro.url);
+
+/** The filter as the address holds it, without the place in the list. */
+const kept: Record<string, string> = {};
+if (view !== undefined) {
+  const { person, days, kind } = view.filter;
+  if (person !== undefined) kept['person'] = person;
+  if (kind !== undefined) kept['kind'] = kind;
+  if (what.value !== undefined) kept[what.name] = what.value;
+  if (days !== undefined) kept['days'] = String(days);
+}
+const next =
+  view?.next === undefined ? undefined : withQuery(path, Astro.url, { ...kept, before: view.next });
+const first = view?.filter.before === undefined ? undefined : withQuery(path, Astro.url, kept);
+const days = view === undefined ? [] : linesOf(view.entries, view.found, locale, dayOf);
+/**
+ * The way to the whole list, while the address narrows it. It stands beside the button of the menus, and on a phone,
+ * where those are in a sheet, beside the one that opens them, where it also says that the list is narrowed.
+ */
+const clear = Object.keys(kept).length === 0 ? undefined : withQuery(path, Astro.url);
+/**
+ * The person the address names when the menu does not offer them, which it does for staff only: so that the menu says
+ * whose records these are, and the next choice keeps them.
+ */
+const person = view?.filter.person;
+const by = view?.entries.find((entry) => entry.person === person);
+const other =
+  person === undefined || view?.actors.some((each) => each.id === person)
+    ? undefined
+    : { id: person, name: by === undefined ? t('audit.filter.other') : whoText(t, by) };
+// A value an older link holds stays chosen, by its key.
+const unlisted =
+  what.value !== undefined && !what.choices.some(([value]) => value === what.value)
+    ? what.value
+    : undefined;
+---
+
+<Panel
+  title={view === undefined && refusal?.kind !== 'refused' ? t('error.server.title') : title}
+  help={view === undefined ? undefined : help}
+  locale={locale}
+>
+  <Status url={Astro.url} locale={locale} refusal={refusal} />
+  {view === undefined ? (
+    refusal?.kind === 'refused' ? (
+      <Empty title={t('report.refused.invalid')} icon="filter">
+        <Action href={withQuery(path, Astro.url)}>{t('statistics.filter.clear')}</Action>
+      </Empty>
+    ) : (
+      <Empty title={t('error.server.text')} icon="alert" />
+    )
+  ) : (
+    <>
+      <Toolbar locale={locale} filtersLabel={t('audit.filter.title')}>
+        <form
+          slot="filters"
+          method="get"
+          action={path}
+          class="au-filters"
+          aria-label={t('audit.filter.title')}
+        >
+          {language !== undefined && (
+            <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+          )}
+          <div class="au-field">
+            <label for="filter-person">{t('audit.filter.person')}</label>
+            <select id="filter-person" name="person">
+              <option value="" selected={view.filter.person === undefined}>
+                {t('audit.filter.everyone')}
+              </option>
+              {view.actors.map((each) => (
+                <option value={each.id} selected={each.id === view.filter.person}>
+                  {`${each.givenName} ${each.familyName}`}
+                </option>
+              ))}
+              {other !== undefined && (
+                <option value={other.id} selected>
+                  {other.name}
+                </option>
+              )}
+            </select>
+          </div>
+          {kinds && (
+            <div class="au-field">
+              <label for="filter-kind">{t('audit.filter.kind')}</label>
+              <select id="filter-kind" name="kind">
+                <option value="" selected={view.filter.kind === undefined}>
+                  {t('audit.filter.anyKind')}
+                </option>
+                {ACCESS_KINDS.map((kind) => (
+                  <option value={kind} selected={kind === view.filter.kind}>
+                    {t(`audit.kind.${kind}`)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div class="au-field">
+            <label for="filter-what">{t('audit.filter.what')}</label>
+            <select id="filter-what" name={what.name}>
+              <option value="" selected={what.value === undefined}>
+                {t('audit.filter.anything')}
+              </option>
+              {what.choices.map(([value, label]) => (
+                <option value={value} selected={value === what.value}>
+                  {t(label)}
+                </option>
+              ))}
+              {unlisted !== undefined && (
+                <option value={unlisted} selected>
+                  {unlisted}
+                </option>
+              )}
+            </select>
+          </div>
+          <div class="au-field">
+            <label for="filter-days">{t('audit.filter.days')}</label>
+            <select id="filter-days" name="days">
+              <option value="" selected={view.filter.days === undefined}>
+                {t('audit.filter.always')}
+              </option>
+              {AUDIT_PERIODS.map((each) => (
+                <option value={String(each)} selected={each === view.filter.days}>
+                  {t('statistics.period', { days: numberText(locale, each) })}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div class="au-buttons">
+            <Action icon="filter">{t('statistics.filter.apply')}</Action>
+            {clear !== undefined && (
+              <span class="au-clear-row">
+                <Action kind="quiet" icon="x" href={clear}>
+                  {t('statistics.filter.clear')}
+                </Action>
+              </span>
+            )}
+          </div>
+        </form>
+        {clear !== undefined && (
+          <span slot="actions" class="au-clear-phone">
+            <Action kind="quiet" icon="x" href={clear}>
+              {t('statistics.filter.clear')}
+            </Action>
+          </span>
+        )}
+      </Toolbar>
+
+      {days.length === 0 ? (
+        <Empty
+          title={t('audit.empty')}
+          text={clear === undefined ? undefined : t('audit.emptyText')}
+          icon="history"
+        />
+      ) : (
+        <Lines
+          days={days}
+          locale={locale}
+          now={now}
+          onlyPerson={(person) => withQuery(path, Astro.url, { ...kept, person })}
+        />
+      )}
+      {(first !== undefined || next !== undefined) && (
+        <nav class="au-pages" aria-label={t('audit.pages')}>
+          {first !== undefined && (
+            <Action href={first} icon="chevronLeft">
+              {t('audit.newest')}
+            </Action>
+          )}
+          {next !== undefined && (
+            <span class="au-older">
+              <Action href={next}>{t('audit.older')}</Action>
+            </span>
+          )}
+        </nav>
+      )}
+    </>
+  )}
+</Panel>

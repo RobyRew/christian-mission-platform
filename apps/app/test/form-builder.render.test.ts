@@ -196,6 +196,7 @@ function season(state: Season['state'] = 'draft'): Season {
     id: SEASON,
     slug: 'example-season',
     name: { en: 'Example Season', ro: 'Sezonul Exemplu', es: 'Temporada Ejemplo' },
+    place: null,
     kind: 'mission',
     timeZone: 'Europe/Madrid',
     featured: false,

@@ -1,23 +1,24 @@
 ---
 /**
  * One request about a person's data (docs/slices/P4-02.md, part 4; ADM-04 "individual export and erasure on
- * request"), behind `exports.people` held for the organisation: the request and its person; what the
- * platform holds of them by group; for a request to export, the file to prepare and to download; for a
- * request to erase, the erasure's state and, for a reader who may decide one, the way to it; and the button
- * that marks the request done. The reader's own request is shown and not handled here.
+ * request"), behind `exports.people` held for the organisation: its person, and in one sentence what they asked
+ * for, when, and what is still to do; for a request to export, the file to prepare and to download; for a
+ * request to erase, the erasure's state and, for a reader who may decide one, the way to it; the button that
+ * marks the request done; and, closed under them, what the platform holds of the person by group. The
+ * reader's own request is shown and not handled here.
  *
  * A post prepares the export (`action=export`) or closes the request (`action=close`) and comes back with
  * `?done=exported` or `?done=closed`; a refusal of the rules is drawn again with its status and its
- * sentence. No script.
+ * sentence. While the copy is not made, or the data not erased, the rules refuse to close it and the page has no
+ * button for it (docs/slices/P1-22.md, repair 5). No script.
  *
  * The post and the export's file ask a recent sign-in with a second factor (`recent: true` in the manifest;
  * docs/hardening.md, "Hardening review H1", P4-02.7). For a session without one the page draws the way to
- * the step-up, which comes back here, in place of the download, the export's form and the close form, as
- * the erasure's page and `/admin/roles` do: the guard would otherwise refuse the button only once pressed.
+ * the step-up, which comes back here, once, in place of the download, the export's form and the close form,
+ * as the erasure's page and `/admin/roles` do: the guard would otherwise refuse the button only once pressed.
  */
-import { isPortalError } from '@platform/apply/portal/errors';
+import { isPortalError, isRequestUndone } from '@platform/apply/portal/errors';
 import { isLifecycleError } from '@platform/db/lifecycle/errors';
-import type { MessageKey } from '@platform/i18n';
 
 import Action from '../../../components/panel/Action.astro';
 import Badge from '../../../components/panel/Badge.astro';
@@ -30,20 +31,18 @@ import { actOnRequest } from '../../../components/lifecycle/actions.ts';
 import { loadRequestPage, type RequestPage } from '../../../components/lifecycle/load.ts';
 import { erasePath, requestExportPath, requestPath } from '../../../components/lifecycle/paths.ts';
 import {
+  askedText,
   ERASURE_TONE,
   ERASURE_WORDS,
   GROUP_WORDS,
   LIFECYCLE_REFUSALS,
   LIFECYCLE_STATUS,
   sizeText,
+  standsText,
+  undoneText,
 } from '../../../components/lifecycle/words.ts';
-import {
-  KIND_WORDS,
-  REFUSAL_STATUS,
-  REFUSAL_WORDS,
-  STATE_TONE,
-  STATE_WORDS,
-} from '../../../components/portal/words.ts';
+import Fold from '../../../components/people/Fold.astro';
+import { REFUSAL_STATUS, REFUSAL_WORDS } from '../../../components/portal/words.ts';
 import { stepUpAddress } from '../../../components/roles/paths.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../../components/staff/refusal.ts';
@@ -65,7 +64,7 @@ const path = requestPath(id);
 const self = withQuery(path, Astro.url);
 
 let refused: 400 | 404 | 409 | 413 | 415 | 500 | undefined;
-let sentence: MessageKey | undefined;
+let sentence: string | undefined;
 if (Astro.request.method === 'POST') {
   try {
     const form = await readForm(Astro.request);
@@ -77,11 +76,14 @@ if (Astro.request.method === 'POST') {
     Astro.locals.seeOther = withQuery(path, Astro.url, { done });
   } catch (error) {
     if (isLifecycleError(error)) {
-      sentence = LIFECYCLE_REFUSALS[error.code];
+      sentence = t(LIFECYCLE_REFUSALS[error.code]);
       refused = LIFECYCLE_STATUS[error.code];
     } else if (isPortalError(error)) {
-      sentence = REFUSAL_WORDS[error.code];
+      sentence = t(REFUSAL_WORDS[error.code]);
       refused = REFUSAL_STATUS[error.code];
+    } else if (isRequestUndone(error)) {
+      sentence = undoneText(t, error.work);
+      refused = 409;
     } else {
       refused = formRefusalOf(error)?.status ?? failure(error, 'request page failed', where).status;
     }
@@ -106,8 +108,19 @@ if (refused !== undefined) Astro.response.status = refused;
 
 const done = refused === undefined ? Astro.url.searchParams.get('done') : null;
 const request = page?.request;
-const subject = page?.subject;
+const open = request?.state === 'open';
+const erasure = page?.subject?.erasure ?? null;
+const erased = erasure?.state === 'done';
 const latest = page?.exports.find((each) => Date.parse(each.expiresAt) > Date.now());
+/** Whether there is a copy to prepare or to download: none of a person already erased. */
+const exporting = request?.kind === 'export' && !erased && (open || latest !== undefined);
+/** What was asked, and what is still to do or who closed it, as the row of the list says it. */
+const told =
+  page === undefined
+    ? ''
+    : page.request.state !== 'open' || page.own
+      ? askedText(t, locale, page.request)
+      : `${askedText(t, locale, page.request)} ${standsText(t, { kind: page.request.kind, work: page.work, erased })}`;
 const title =
   request === undefined
     ? t(missing ? 'refusedPage.notFound.title' : 'error.server.title')
@@ -137,29 +150,11 @@ const title =
         )}
         {refused !== undefined && (
           <Notice tone="refused" role="alert">
-            <p>{t(sentence ?? 'lifecycle.error.invalid')}</p>
+            <p>{sentence ?? t('lifecycle.error.invalid')}</p>
           </Notice>
         )}
 
-        <List label={t('lifecycle.request.facts')} id="request-facts" level={2}>
-          <ListRow label={t('requests.column.kind')} detail={t(KIND_WORDS[request.kind].name)} />
-          <ListRow
-            label={t('requests.column.asked')}
-            detail={utcText(locale, new Date(request.createdAt))}
-          />
-          <ListRow label={t('requests.column.state')}>
-            <Badge tone={STATE_TONE[request.state]}>{t(STATE_WORDS[request.state])}</Badge>
-          </ListRow>
-          {request.closedAt !== null && request.closedByName !== null && (
-            <ListRow
-              label={t('lifecycle.request.closed')}
-              detail={t('requests.closedBy', {
-                name: request.closedByName,
-                date: utcText(locale, new Date(request.closedAt)),
-              })}
-            />
-          )}
-        </List>
+        <p class="pk-section-text">{told}</p>
 
         {page.own ? (
           <Notice>
@@ -167,18 +162,7 @@ const title =
           </Notice>
         ) : (
           <>
-            <List
-              label={t('lifecycle.holdings.title')}
-              id="request-holdings"
-              level={2}
-              footer={t('lifecycle.holdings.footer')}
-            >
-              {page.holdings.map((holding) => (
-                <ListRow label={t(GROUP_WORDS[holding.group])} detail={String(holding.rows)} />
-              ))}
-            </List>
-
-            {request.kind === 'export' && (
+            {exporting && (
               <Card
                 title={t('lifecycle.export.title')}
                 id="request-export"
@@ -194,19 +178,15 @@ const title =
                     })}
                   </p>
                 )}
-                {subject?.erasure?.state === 'done' ? (
-                  <p class="pk-section-text">{t('lifecycle.error.erased')}</p>
-                ) : !recent ? (
-                  (latest !== undefined || request.state === 'open') && (
-                    <div class="pp-form">
-                      <p>{t('lifecycle.request.stepUp')}</p>
-                      <div class="pp-actions">
-                        <Action icon="lock" href={stepUpAddress(self)}>
-                          {t('roles.stepUp.link')}
-                        </Action>
-                      </div>
+                {!recent ? (
+                  <div class="pp-form">
+                    <p>{t('lifecycle.request.stepUp')}</p>
+                    <div class="pp-actions">
+                      <Action icon="lock" href={stepUpAddress(self)}>
+                        {t('roles.stepUp.link')}
+                      </Action>
                     </div>
-                  )
+                  </div>
                 ) : (
                   <div class="pp-actions">
                     {latest !== undefined && (
@@ -218,7 +198,7 @@ const title =
                         {t('lifecycle.export.download')}
                       </Action>
                     )}
-                    {request.state === 'open' && (
+                    {open && (
                       <form method="post" action={self}>
                         <input type="hidden" name="action" value="export" />
                         <Action
@@ -238,22 +218,18 @@ const title =
               </Card>
             )}
 
-            {request.kind === 'erasure' && (
-              <Card
-                title={t('lifecycle.erase.title')}
-                id="request-erasure"
-                description={t('lifecycle.erase.request')}
-              >
-                {subject?.erasure !== null && subject?.erasure !== undefined ? (
+            {request.kind === 'erasure' && (erasure !== null || open) && (
+              <Card title={t('lifecycle.erase.title')} id="request-erasure">
+                {erasure !== null ? (
                   <p class="pk-section-text">
-                    <Badge tone={ERASURE_TONE[subject.erasure.state]}>
-                      {t(ERASURE_WORDS[subject.erasure.state])}
+                    <Badge tone={ERASURE_TONE[erasure.state]}>
+                      {t(ERASURE_WORDS[erasure.state])}
                     </Badge>{' '}
                     {t('lifecycle.erasure.decided', {
-                      date: utcText(locale, new Date(subject.erasure.decidedAt)),
+                      date: utcText(locale, new Date(erasure.decidedAt)),
                     })}
                   </p>
-                ) : page.mayErase && request.state === 'open' ? (
+                ) : page.mayErase ? (
                   <div class="pp-actions">
                     <Action
                       kind="danger"
@@ -271,12 +247,8 @@ const title =
               </Card>
             )}
 
-            {request.state === 'open' && (
-              <Card
-                title={t('lifecycle.close.title')}
-                id="request-close"
-                description={t('requests.intro')}
-              >
+            {open && page.work === null && (recent || !exporting) && (
+              <Card title={t('lifecycle.close.title')} id="request-close">
                 {recent ? (
                   <form method="post" action={self} class="pp-actions">
                     <input type="hidden" name="action" value="close" />
@@ -296,6 +268,18 @@ const title =
                 )}
               </Card>
             )}
+
+            <Fold
+              title={t('lifecycle.holdings.title')}
+              id="request-holdings"
+              description={t('lifecycle.holdings.footer')}
+            >
+              <List>
+                {page.holdings.map((holding) => (
+                  <ListRow label={t(GROUP_WORDS[holding.group])} detail={String(holding.rows)} />
+                ))}
+              </List>
+            </Fold>
           </>
         )}
       </div>

@@ -6,11 +6,13 @@ import { describe, expect, test } from 'vitest';
 
 import { LOCALES, type Locale, translator } from '@platform/i18n';
 
+import StatusView from '../src/components/application/StatusView.astro';
 import Applications from '../src/components/apply/one/Applications.astro';
 import Enter from '../src/components/apply/one/Enter.astro';
 import OneForm from '../src/components/apply/one/OneForm.astro';
 import Sent from '../src/components/apply/one/Sent.astro';
 import type { EnterDrawn, OnePage } from '../src/components/apply/one.ts';
+import { PORTAL_HOME } from '../src/portal/nav.ts';
 import { loadSettings } from '../src/settings.ts';
 
 import {
@@ -44,10 +46,15 @@ const SETTINGS = loadSettings({
 
 type Component = Parameters<AstroContainer['renderToString']>[0];
 
-async function draw(component: Component, props: Record<string, unknown>): Promise<Element> {
+async function draw(
+  component: Component,
+  props: Record<string, unknown>,
+  address = '/apply/example-2027',
+): Promise<Element> {
   const container = await AstroContainer.create();
   const markup = await container.renderToString(component, {
     props,
+    request: new Request(new URL(address, 'https://app.example.org')),
     locals: { settings: SETTINGS } as unknown as App.Locals,
   });
   return parse(markup);
@@ -468,6 +475,10 @@ describe('after sending, and coming back', () => {
       t('applyOne.sent.answer'),
     ]);
     const links = all(page, (each) => each.tag === 'a').map((each) => get(each, 'href'));
+    // Its page has the name the emails and the site give the way back.
+    expect(wordsOf(there(all(page, (each) => each.tag === 'a')[0]))).toBe(
+      t('applicationPage.title'),
+    );
     expect(links).toEqual([
       '/apply/example-2027',
       '/apply/example-2027/dates.ics',
@@ -511,6 +522,116 @@ describe('after sending, and coming back', () => {
     expect(named(there(second), 'code')[0]?.disabled).toBe(false);
   });
 
+  // docs/slices/P1-12.md, ruling 50: the way back keeps the season it was asked for, under one name.
+  test('the form leads to the application of its season, and another address is asked for in the same place', async () => {
+    const t = translator('ro');
+    const form = await draw(
+      OneForm,
+      { page: onePage('ro'), t },
+      '/apply/example-2027?lang=ro&ref=example',
+    );
+    const back = all(form, (each) => each.tag === 'a').filter((each) =>
+      wordsOf(each).includes(t('applyOne.enter.title')),
+    );
+    expect(back.map((each) => get(each, 'href'))).toEqual([
+      '/applications?season=example-2027&lang=ro',
+    ]);
+
+    const asked = await draw(
+      Enter,
+      {
+        t,
+        drawn: {
+          view: 'enter',
+          locale: 'ro',
+          status: 200,
+          email: 'ana@example.org',
+          code: { minutes: 15, again: 30, fault: undefined },
+          errors: [],
+          notice: undefined,
+          token: 'example-token',
+          botCheck: undefined,
+        },
+      },
+      '/applications?season=example-2027&lang=ro',
+    );
+    expect(all(asked, (each) => each.tag === 'a').map((each) => get(each, 'href'))).toEqual([
+      '/applications?season=example-2027&lang=ro',
+    ]);
+  });
+
+  test('the page of an application leads to the list of several, else to the portal of who has one', async () => {
+    const t = translator('en');
+    const way = async (several: boolean, signedIn: boolean): Promise<string[]> => {
+      const url = new URL('https://app.example.org/apply/example-2027');
+      const page = await draw(StatusView, {
+        context: {
+          request: {
+            locale: 'en',
+            t,
+            session: signedIn ? { sub: 'example-account', handle: 'ana.example' } : undefined,
+            pass: signedIn ? undefined : 'example-person',
+            email: 'ana@example.org',
+          },
+          services: {
+            secrets: { form: Buffer.alloc(32, 1) },
+          },
+          season: {
+            id: '5e0a7c31-94b2-4d0e-8f61-7a2b9c4d5e61',
+            slug: 'example-2027',
+            name: { en: 'Example Camp 2027' },
+            place: null,
+            state: 'registration_open',
+            timeZone: 'UTC',
+            registrationOpensOn: null,
+            registrationClosesOn: null,
+            trainingDay: null,
+            startsOn: null,
+            endsOn: null,
+            evaluationDay: null,
+            accepts: true,
+          },
+          url,
+        },
+        page: {
+          several,
+          steps: [],
+          definition: { questions: [] },
+          own: {
+            id: '1b7e2f90-3c4d-4e5f-8a6b-7c8d9e0f1a2b',
+            season: '5e0a7c31-94b2-4d0e-8f61-7a2b9c4d5e61',
+            status: 'submitted',
+            version: 3,
+            step: null,
+            minor: false,
+            core: {},
+            extra: {},
+            dependents: [],
+            parts: { pastor: null, guardian: null },
+            submittedAt: '2027-02-01T10:00:00.000Z',
+            medical: null,
+            sensitive: {},
+            guardian: {
+              request: null,
+              canAsk: false,
+              limit: null,
+              consentGiven: false,
+              refused: false,
+            },
+          },
+        },
+        account: { state: 'none' },
+      });
+      return all(page, (each) => each.tag === 'a')
+        .map((each) => get(each, 'href'))
+        .filter((href) => href === '/applications' || href === PORTAL_HOME);
+    };
+    expect(await way(true, true)).toEqual(['/applications']);
+    expect(await way(false, true)).toEqual([PORTAL_HOME]);
+    expect(await way(true, false)).toEqual(['/applications']);
+    expect(await way(false, false)).toEqual([]);
+  });
+
   test('the list leads to each application, ties an account and leaves the device', async () => {
     const page = await draw(Applications, {
       t: translator('en'),
@@ -522,6 +643,7 @@ describe('after sending, and coming back', () => {
           { season: 'Example Camp 2027', status: 'submitted', path: '/apply/example-2027' },
         ],
         pass: true,
+        elsewhere: false,
         account: { state: 'tie', handle: 'ana.example' },
         refusedTie: false,
         token: 'example-token',
@@ -549,6 +671,7 @@ describe('after sending, and coming back', () => {
         status: 200,
         applications: [],
         pass: true,
+        elsewhere: false,
         account: { state: 'tie', handle: 'ana.example' },
         refusedTie: false,
         token: 'example-token',
@@ -557,5 +680,30 @@ describe('after sending, and coming back', () => {
     const [first] = all(page, (each) => each.tag === 'section');
     expect(wordsOf(there(first))).toContain(t('applyOne.account.tieText'));
     expect(wordsOf(page)).not.toContain(t('applicationPage.own.empty'));
+  });
+
+  test('someone signed in with another address than the one they applied with reads how to reach it', async () => {
+    for (const locale of LOCALES) {
+      const t = translator(locale);
+      const said = async (elsewhere: boolean): Promise<string> =>
+        wordsOf(
+          await draw(Applications, {
+            t,
+            drawn: {
+              view: 'list',
+              locale,
+              status: 200,
+              applications: [],
+              pass: false,
+              elsewhere,
+              account: { state: 'none' },
+              refusedTie: false,
+              token: 'example-token',
+            },
+          }),
+        );
+      expect(await said(true)).toContain(t('applicationPage.own.elsewhere'));
+      expect(await said(false)).not.toContain(t('applicationPage.own.elsewhere'));
+    }
   });
 });

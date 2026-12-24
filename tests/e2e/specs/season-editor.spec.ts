@@ -190,6 +190,15 @@ async function keyTo(page: Page, target: Locator, max = 300): Promise<void> {
   throw new Error(`The control was not reached within ${String(max)} presses of ${key}`);
 }
 
+/**
+ * The field of the season's name in its languages. The part of the form it stands in has the same name, "Name", and
+ * holds the place too (docs/slices/P1-21.md), so the field is the group inside that group.
+ */
+function nameGroupOf(page: Page): Locator {
+  const named = { name: en['season.field.name'], exact: true };
+  return page.getByRole('group', named).getByRole('group', named);
+}
+
 /** Reaches a text field with the keyboard and types `text` into it, after what it held. */
 async function typeInto(page: Page, field: Locator, text: string): Promise<void> {
   await keyTo(page, field);
@@ -213,33 +222,35 @@ async function enterDate(page: Page, field: Locator, iso: string): Promise<void>
 
 /** Reaches a link or a button with the keyboard, presses Enter and waits for the page it leads to. */
 /**
- * The tabs of a season's pages in the control panel (docs/slices/P1-18.md, decision 6): its details and its
- * state, each a link named as the manifest names it.
+ * The tabs of a season's pages in the control panel, those of the section "This season" of Settings
+ * (docs/slices/P1-22.md, section 3.1): its details, its state and the list of the seasons, each a link named as the
+ * manifest names it.
  */
 function detailsTab(page: Page): Locator {
   return page
-    .getByRole('navigation', { name: en['panel.views'] })
+    .getByRole('navigation', { name: en['panel.section.season'] })
     .getByRole('link', { name: en['panel.page.season'], exact: true });
 }
 
 function stateTab(page: Page): Locator {
   return page
-    .getByRole('navigation', { name: en['panel.views'] })
+    .getByRole('navigation', { name: en['panel.section.season'] })
     .getByRole('link', { name: en['panel.page.seasonState'], exact: true });
 }
 
+function seasonsTab(page: Page): Locator {
+  return page
+    .getByRole('navigation', { name: en['panel.section.season'] })
+    .getByRole('link', { name: en['panel.page.seasons'], exact: true });
+}
+
 /**
- * Opens the list of a season's pages with the keyboard: on a phone the twelve tabs are one button with the name of
- * the page drawn (components/panel/Tabs.astro).
+ * Opens the list of a season's pages with the keyboard: on a phone its tabs, more than five for a person who may
+ * begin a season, are one button with the name of the page drawn (components/panel/Tabs.astro).
  */
 async function openTabs(page: Page): Promise<void> {
   await keyTo(page, page.locator('button.pk-tabs-button'));
   await page.keyboard.press('Enter');
-}
-
-/** The panel's link back to the parent page, named by the parent: on a phone, the bar's (decision 7). */
-function backLink(page: Page, parent: string): Locator {
-  return page.locator('main .pn-back').filter({ hasText: parent });
 }
 
 async function press(page: Page, control: Locator, path: string | RegExp): Promise<void> {
@@ -325,7 +336,7 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       page.getByRole('heading', { level: 1, name: en['season.new.title'] }),
     ).toBeVisible();
     await expectNoScript(page);
-    const nameGroup = page.getByRole('group', { name: en['season.field.name'] });
+    const nameGroup = nameGroupOf(page);
     await typeInto(page, nameGroup.getByLabel(en['season.language.en']), name);
     await openTranslations(page, nameGroup);
     await typeInto(page, nameGroup.getByLabel(en['season.language.ro']), `Vară exemplu ${suffix}`);
@@ -334,6 +345,11 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       nameGroup.getByLabel(en['season.language.es']),
       `Verano ejemplo ${suffix}`,
     );
+    // The town or region of the mission (docs/slices/P1-21.md), in English and Romanian.
+    const placeGroup = page.getByRole('group', { name: en['season.field.place'], exact: true });
+    await typeInto(page, placeGroup.getByLabel(en['season.language.en']), 'Example Valley');
+    await openTranslations(page, placeGroup);
+    await typeInto(page, placeGroup.getByLabel(en['season.language.ro']), 'Valea Exemplu');
     await typeInto(
       page,
       page.getByLabel(en['season.field.slug'], { exact: true }),
@@ -381,6 +397,9 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     await openTabs(page);
     await press(page, detailsTab(page), seasonPath);
     const identity = page.getByRole('region', { name: en['season.section.season'] });
+    const place = identity.getByRole('group', { name: en['season.field.place'], exact: true });
+    await expect(place.getByLabel(en['season.language.en'])).toHaveValue('Example Valley');
+    await expect(place.getByLabel(en['season.language.ro'])).toHaveValue('Valea Exemplu');
     await enterDate(
       page,
       identity.getByLabel(en['season.field.registration_opens_on'], { exact: true }),
@@ -498,6 +517,19 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       ready.getByRole('button', { name: en['season.button.announced'] }),
       statePath,
     );
+    // The first press asks (docs/panel.md, "Asking before it is done"): the question names the season and holds
+    // the focus, so that a second Enter answers nothing.
+    const question = page.getByRole('region', {
+      name: en['season.ask.announced'].replace('{name}', name),
+    });
+    await expect(question).toBeFocused();
+    await expect(question.getByText(en['panel.question.final'])).toBeVisible();
+    await expectNoScript(page);
+    await press(
+      page,
+      question.getByRole('button', { name: en['season.button.announced'] }),
+      statePath,
+    );
     await expectNoScript(page);
     // The box of the newsletter's notice is left ticked (docs/slices/P2-08.md, choice 6): the change asks for
     // the notice too, and a second line says so.
@@ -519,7 +551,8 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     // The list shows the season in its new state.
     await openTabs(page);
     await press(page, detailsTab(page), seasonPath);
-    await press(page, backLink(page, en['panel.page.seasons']), SEASONS_PATH);
+    await openTabs(page);
+    await press(page, seasonsTab(page), SEASONS_PATH);
     const row = page.getByRole('row').filter({ has: page.getByRole('link', { name }) });
     await expect(row.getByRole('cell').first()).toHaveText(en['season.state.announced']);
     expect(blockedRequests).toEqual([]);
@@ -539,6 +572,7 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       ['list', SEASONS_PATH],
       ['new', `${SEASONS_PATH}/new`],
       ['season', `${SEASONS_PATH}/${HOME_SEASON.id}`],
+      ['season-pictures', `${SEASONS_PATH}/${HOME_SEASON.id}?open=pictures`],
       ['state', `${SEASONS_PATH}/${HOME_SEASON.id}/state`],
       ['regions', REGIONS_PATH],
     ] as const;
@@ -622,7 +656,7 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       // The error state of a form (§9, item 11): a new season whose address name the schema refuses is
       // drawn again with 422, the fault beside the field and the values posted kept (ruling 26).
       await page.goto(`${APP_ORIGIN}${SEASONS_PATH}/new`);
-      const nameGroup = page.getByRole('group', { name: en['season.field.name'] });
+      const nameGroup = nameGroupOf(page);
       await typeInto(page, nameGroup.getByLabel(en['season.language.en']), 'Example Winter');
       await typeInto(page, page.getByLabel(en['season.field.slug'], { exact: true }), 'Not a slug');
       await keyTo(page, page.getByRole('button', { name: en['season.button.create'] }));

@@ -1,0 +1,71 @@
+---
+/**
+ * One step of the dated line (DatedLine.astro), for a line whose steps hold more than words: a person's record, with
+ * what belongs to each step beside it.
+ *
+ *     <DatedLine label={t('…')} t={t} direction="down">
+ *       <LineStep name="Contribution" when="by 15 June" state="missing" t={t}>
+ *         500.00 RON, not paid
+ *         <Action slot="end" kind="quiet">Mark paid</Action>
+ *       </LineStep>
+ *     </DatedLine>
+ *
+ * The default slot is what stands in the step, beside its name where there is room (34 rem) and under it where there
+ * is not; `end` is its one small action, at the end of the row.
+ *
+ * What a screen reader gets, in this order: the name, the state in a word ("Done", "Now", "To come", "Missing"), the
+ * day, the note, what the step holds, and "Today" when the sun stands after it: "Now" on a line of `hours`, unless
+ * the step has said it. The marks are drawing and are not read; the step of now carries `aria-current="step"`.
+ * Nothing is said by the mark alone: a missing step without a note and without content has its word drawn.
+ */
+import { type LineWords, type Step, tenthOf } from '../dated-line.ts';
+import { slotMarkup } from '../slot.ts';
+import LineMark from './LineMark.astro';
+import './dated-line.css';
+
+interface Props extends Step {
+  /** The page's translator (`translator(locale)`). */
+  t: LineWords;
+  /** The step of a day in hours (`DatedLine`'s `hours`): the sun is the present hour. */
+  hours?: boolean;
+}
+
+const { name, state, when, note, href, today, t, hours = false } = Astro.props;
+const holds = await slotMarkup(Astro.slots);
+const end = await slotMarkup(Astro.slots, 'end');
+// Nothing is said by the ring alone: the word is drawn where nothing else stands in the step, and then read once.
+const wordDrawn = state === 'missing' && note === undefined && holds === undefined;
+const line = wordDrawn ? t('line.missing') : note;
+const sun = t(hours ? 'line.now' : 'line.today');
+---
+
+{/* eslint-disable astro/no-set-html-directive -- the component's own slots, already drawn and escaped by the framework (packages/ui/src/slot.ts) */}
+<li
+  class:list={['mp-step', holds !== undefined && 'mp-step--holds']}
+  data-state={state}
+  aria-current={state === 'now' ? 'step' : undefined}
+>
+  <span class="mp-step-rail" aria-hidden="true">
+    <LineMark state={state} />
+    <span class="mp-step-way" data-tenth={today === undefined ? undefined : tenthOf(today)}>
+      {today !== undefined && (
+        <span class="mp-step-sun">
+          <span class="mp-step-sun-word">{sun}</span>
+        </span>
+      )}
+    </span>
+  </span>
+  <div class="mp-step-text">
+    <div class="mp-step-head">
+      <span class="mp-step-name">
+        {href === undefined ? name : <a href={href}>{name}</a>}
+        {wordDrawn ? undefined : <span class="mp-step-said">{`: ${t(`line.${state}`)}.`}</span>}
+      </span>
+      {when !== undefined && <span class="mp-step-when">{when}</span>}
+      {line !== undefined && <span class="mp-step-note">{line}</span>}
+    </div>
+    {holds !== undefined && <div class="mp-step-holds" set:html={holds} />}
+    {end !== undefined && <div class="mp-step-end" set:html={end} />}
+    {today !== undefined && !(hours && state === 'now') && <span class="mp-step-said">{sun}.</span>}
+  </div>
+</li>

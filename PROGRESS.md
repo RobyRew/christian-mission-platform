@@ -1572,3 +1572,27 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
 - `tests/e2e/specs/receipts.spec.ts`: what is read fills the form and leaves what the person typed; a reading that
   gave nothing says so. No worker runs beside the browser tests: the test ends the reading through the worker's own
   functions of the database.
+
+### 2026-12-24: link previews and the Share popup (P1-21), the review of every view, the new frames (P1-22, step 1)
+
+- P1-21: the worker draws pictures of the season on the home page, in four styles, three languages and three formats,
+  and a card for link previews (0084, a job of its own). Every public page names its preview's picture and
+  description. A Share button on the home page and on the Mission page opens a popup with the link, the pictures and
+  their style, language and format; `/share` is the same without a script. A season has a place. Staff choose up to
+  three photographs already on the site (decision P-295). A second reader corrected 13 faults in the database, the
+  drawing and the staff's part.
+- The consent to photographs, a young person's and a guardian's, names social networks and says that a copy cannot be
+  taken back. A new text is a new version: who agreed to the older one has not agreed to this.
+- The owner asked for a review of every view and for its corrections. Eight reviewers read the photographs of every
+  page, as each role, on a phone and at a desk: 123 findings, 53 of them high. The structure that answers them is
+  docs/slices/P1-22.md (decision P-296), and the owner answered its eight questions (P-297).
+- Repairs that any structure needs: a decline, a withdrawal, a season's state, an announcement and the publishing of
+  teams ask first, with the number of people and of emails; the panel follows the saved language; the buttons in
+  emails lead to the person's application; the guardian's page says what is agreed to and what the season is; one
+  figure for each amount of money; home says one thing to somebody who waits.
+- Step 1 of the structure: the panel has seven places with their tabs, a season button and one "Also here"; the
+  portal has at most five places, chosen by who the person is, a Receipt button and My trip, the steps of the season
+  on a line; the shared parts of a record, of a list of people and of a dated line; a request for data cannot be
+  closed while its work is undone; the history of changes is written in sentences.
+- Not done: no page uses the new record and list yet (step 2). Search is not drawn until its page exists. A round of
+  pictures was measured on a Mac alone, not under the worker's memory limit.

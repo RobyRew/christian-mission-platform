@@ -273,8 +273,18 @@ html:has(.tr-travel) {
   height: 3rem;
 }
 
+/*
+ * An hour takes the width its browser draws it in, and never less than an hour with its seconds or its "PM": a system
+ * whose short hour has seconds writes them after a value that has none, and a width set by hand cut the text there.
+ */
 .tr-input--time {
-  flex: 0 1 7rem;
+  flex: none;
+  max-width: 100%;
+}
+
+.tr-input--time input {
+  width: auto;
+  min-width: 8.5rem;
 }
 
 .tr-input--place {

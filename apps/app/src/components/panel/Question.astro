@@ -1,0 +1,113 @@
+---
+/**
+ * The question before an act that reaches people or cannot be taken back (docs/panel.md, "Asking before it is
+ * done"): the second step of the same form, drawn by the server. The title names the act and its object, the
+ * lines say who gets an email, how many and whether it can be undone, one button repeats the verb (`does`) and
+ * one goes back.
+ *
+ * Its form posts to `action` the fields of the first press (`fields`) with `confirm=yes`, or with `confirm=no`,
+ * for which the page draws the form again as it was typed. Where nothing was typed, `back` is the address of
+ * the page and the way back a link. The default slot stands inside the form, before the buttons: a box to
+ * tick, a name to type, the people it is about.
+ *
+ * The question takes the focus when it is drawn, so that a screen reader says it and a phone shows it: the
+ * question itself and not its button, which a second press of Enter would answer. `inline` is the question of a
+ * row (QuestionFold.astro), which unfolds in its place: it takes no focus and has no way back of its own.
+ */
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+import type { IconName } from '@robyrew/ui/icons';
+
+import Action from './Action.astro';
+import type { Kept } from './question.ts';
+import './question.css';
+
+interface Props {
+  title: string;
+  /** What follows, a sentence each. */
+  lines?: readonly string[];
+  /** The verb of the act, on the button that does it: 18 characters at most. */
+  does: string;
+  /** `danger` for what removes or refuses; `primary` for the main act of the page. */
+  kind?: 'primary' | 'danger';
+  icon?: IconName | undefined;
+  /** The words of the way back; "Not now" without them. */
+  keeps?: string | undefined;
+  /** The page, when nothing was typed that the way back would lose. */
+  back?: string | undefined;
+  /** Where the form posts. */
+  action: string;
+  fields?: readonly Kept[];
+  enctype?: 'multipart/form-data' | undefined;
+  locale: Locale;
+  /** The id of the heading, for a page that may draw two. */
+  id?: string;
+  level?: 2 | 3 | 4;
+  inline?: boolean;
+}
+
+const {
+  title,
+  lines = [],
+  does,
+  kind = 'primary',
+  icon,
+  keeps,
+  back,
+  action,
+  fields = [],
+  enctype,
+  locale,
+  id = 'question',
+  level = 2,
+  inline = false,
+} = Astro.props;
+const t = translator(locale);
+const Heading = `h${String(level)}` as 'h2' | 'h3' | 'h4';
+const no = keeps ?? t('panel.question.no');
+---
+
+<section
+  class:list={['pk-question', inline && 'pk-question--inline']}
+  aria-labelledby={id}
+  aria-describedby={lines.length === 0 ? undefined : `${id}-lines`}
+  tabindex={inline ? undefined : -1}
+  autofocus={inline ? undefined : true}
+>
+  <Heading class="pk-question-title" id={id}>
+    {title}
+  </Heading>
+  {lines.length > 0 && (
+    <div class="pk-question-lines" id={`${id}-lines`}>
+      {lines.map((line) => (
+        <p>{line}</p>
+      ))}
+    </div>
+  )}
+  <form method="post" action={action} enctype={enctype} class="pk-question-form">
+    {fields.map(([name, value]) => (
+      <input type="hidden" name={name} value={value} />
+    ))}
+    <slot />
+    <div class="pk-question-answers">
+      <Action kind={kind} icon={icon} name="confirm" value="yes">
+        {does}
+      </Action>
+      {inline ? null : back === undefined ? (
+        <button
+          type="submit"
+          name="confirm"
+          value="no"
+          formnovalidate
+          class="se-button pk-button pk-button--quiet"
+        >
+          <span>{no}</span>
+        </button>
+      ) : (
+        <Action kind="quiet" href={back}>
+          {no}
+        </Action>
+      )}
+    </div>
+  </form>
+</section>

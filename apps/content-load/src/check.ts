@@ -220,6 +220,7 @@ function seasonInputOf(season: BundleSeason): Record<string, unknown> {
   return {
     slug: season.key,
     name: season.name,
+    place: season.place,
     kind: season.kind,
     timeZone: season.timeZone,
     registrationOpensOn: season.registrationOpensOn,
@@ -299,6 +300,7 @@ async function checkSeason(
     item.issues([], issues);
   }
   item.texts(['name'], season.name, locales);
+  item.texts(['place'], season.place, locales);
 
   for (const [region, cost] of Object.entries(season.costs ?? {})) {
     // The region's key is written by `place` when it is in the form of a key, and as `?` otherwise.

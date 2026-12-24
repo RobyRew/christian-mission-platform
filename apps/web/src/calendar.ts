@@ -221,7 +221,6 @@ export type CalendarPage =
  */
 export async function loadCalendarPage(options: {
   locale: Locale;
-  origin: string;
   organisation: string;
   /** The moment the past days are marked at; the process's clock by default. */
   now?: Date;
@@ -229,7 +228,7 @@ export async function loadCalendarPage(options: {
   /** The list unless told otherwise. */
   view?: CalendarView;
 }): Promise<CalendarPage> {
-  const { locale, origin, organisation, now = new Date(), view = { view: 'list' } } = options;
+  const { locale, organisation, now = new Date(), view = { view: 'list' } } = options;
   const readers = options.readers ?? DEFAULT_READERS;
 
   let seasons: PublicSeason[];
@@ -250,7 +249,6 @@ export async function loadCalendarPage(options: {
     key: 'calendar',
     name: 'nav.calendar',
     locale,
-    origin,
     organisation,
     ownContent: seasons.length > 0 || events.length > 0,
     readers,

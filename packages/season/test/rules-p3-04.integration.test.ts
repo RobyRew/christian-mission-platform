@@ -13,11 +13,13 @@ import { type ActorContext, withContext } from '../../db/src/context.ts';
 import { seed } from '../../db/src/seed/seed.ts';
 import { type MigratedDatabase, migratedDatabase } from '../../db/test/support/database.ts';
 import { FinanceError } from '../src/finance/errors.ts';
-import { expenseFilterOf, listExpenses } from '../src/finance/expenses.ts';
+import { expenseFilterOf, listExpenses, reviewExpense } from '../src/finance/expenses.ts';
 import {
+  balancesOf,
   confirmReconciliation,
   incomeOf,
   type IncomePart,
+  readLedger,
   returnReconciliation,
 } from '../src/finance/reconciliation.ts';
 import {
@@ -27,7 +29,7 @@ import {
   photoName,
   recordExport,
 } from '../src/finance/report.ts';
-import { listReviewQueue } from '../src/finance/review.ts';
+import { listReviewQueue, nextInQueue } from '../src/finance/review.ts';
 
 const LONG_TIMEOUT = 90_000;
 const NOTE = 'Example: count again';
@@ -543,5 +545,124 @@ describe('recordExport writes a data_access_event of kind export with season, fo
       currency: 'mdl',
       document: 'invoice',
     });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// What waits in a team's ledger, and the expense after the one decided
+// ---------------------------------------------------------------------------------------------------------
+
+describe('readLedger says what waits by currency, and the balance is no verdict until nothing does', () => {
+  test('the seed’s team with cash to confirm: 8,000.00 handed, and what it spent and nobody accepted', async () => {
+    const [team] = await admin<{ id: string }>(
+      `select id::text from team where name = 'Example Village North' and season_id = $1`,
+      [season],
+    );
+    const ledger = await asApp(holding(person(3), ['money.view']), (client) =>
+      readLedger(client, team?.id ?? ''),
+    );
+    // Not accepted: 840.00 and 312.00 sent or asked about, a draft of 150.00 and a correction of -50.50.
+    expect(ledger.waiting).toEqual([{ currency: 'MDL', cash: 800_000, expenses: 125_150 }]);
+    expect(balancesOf(ledger)).toEqual([
+      {
+        currency: 'MDL',
+        line: ledger.live[0],
+        waiting: { cash: 800_000, expenses: 125_150 },
+        balance: 549_800,
+      },
+    ]);
+  });
+
+  test('a team with everything decided waits for nothing', async () => {
+    const [team] = await admin<{ id: string }>(
+      `select id::text from team where name = 'Example Riverside' and season_id = $1`,
+      [season],
+    );
+    const ledger = await asApp(holding(person(3), ['money.view']), (client) =>
+      readLedger(client, team?.id ?? ''),
+    );
+    expect([ledger.pending, ledger.waiting]).toEqual([0, []]);
+  });
+
+  test('an expense paid otherwise waits, comes to nothing in the balance, and still leaves it "so far"', async () => {
+    const [team] = await admin<{ id: string }>(
+      `select id::text from team where name = 'Example Riverside' and season_id = $1`,
+      [season],
+    );
+    const [expense] = await admin<{ id: string }>(
+      `insert into expense (season_id, team_id, author_id, state)
+       values ($1, $2, $3, 'submitted') returning id::text as id`,
+      [season, team?.id, person(2)],
+    );
+    await admin(
+      `insert into expense_revision
+         (expense_id, number, amount_minor, currency, spent_on, category_id, merchant, document, paid_from, written_by)
+       values ($1, 1, 1000, 'MDL', '2026-06-01', $2, 'Example Shop', 'invoice', 'other', $3)`,
+      [expense?.id, category, person(2)],
+    );
+    const ledger = await asApp(holding(person(3), ['money.view']), (client) =>
+      readLedger(client, team?.id ?? ''),
+    );
+    expect([ledger.pending, ledger.waiting]).toEqual([1, []]);
+    // The seed's team is confirmed already, and its figures held: the balance is asked as before that.
+    const open = balancesOf({ ...ledger, reconciliation: null });
+    expect(open.map((each) => [each.waiting, each.balance])).toEqual(
+      ledger.live.map((line) => [{ cash: 0, expenses: 0 }, line.balance]),
+    );
+  });
+});
+
+describe('nextInQueue goes on from the expense decided, and to the start only after the last', () => {
+  const reviewer = (): string => person(3);
+  const reviewing = (): { actor: ActorContext } => holding(reviewer(), ['expenses.review']);
+
+  /** An expense of the season's pot, sent `days` ago; gives its id. */
+  async function sent(days: number): Promise<string> {
+    const [row] = await admin<{ id: string }>(
+      `insert into expense (season_id, team_id, author_id, state)
+       values ($1, null, $2, 'submitted') returning id::text as id`,
+      [season, person(2)],
+    );
+    if (row === undefined) throw new Error('No expense written');
+    await admin(
+      `insert into expense_revision
+         (expense_id, number, amount_minor, currency, spent_on, category_id, merchant, document, paid_from, written_by)
+       values ($1, 1, 1000, 'MDL', '2026-06-01', $2, 'Example Shop', 'invoice', 'own', $3)`,
+      [row.id, category, person(2)],
+    );
+    await admin(
+      `insert into expense_event (expense_id, kind, person_id, at)
+       values ($1, 'submitted', $2, now() - make_interval(days => $3))`,
+      [row.id, person(2), days],
+    );
+    return row.id;
+  }
+
+  const queue = (): Promise<string[]> =>
+    asApp(reviewing(), (client) => listReviewQueue(client, season, reviewer())).then((rows) =>
+      rows.map((row) => row.id),
+    );
+
+  /** Asks about `expense`, as the page does, and gives where the page leads after it. */
+  async function decide(expense: string): Promise<string | undefined> {
+    await asApp(reviewing(), async (client) => {
+      const waiting = await listReviewQueue(client, season, reviewer());
+      await reviewExpense(client, {
+        expense,
+        expected: waiting.find((row) => row.id === expense)?.version ?? 0,
+        decision: 'queried',
+        note: 'Example: which shop?',
+      });
+    });
+    return asApp(reviewing(), (client) => nextInQueue(client, season, reviewer(), expense));
+  }
+
+  test('from the second it leads to the third, not back to the first; from the last to the first', async () => {
+    const [first, second, third] = [await sent(4000), await sent(3000), await sent(2000)];
+    const last = await sent(0);
+    const waiting = await queue();
+    expect([waiting.slice(0, 3), waiting.at(-1)]).toEqual([[first, second, third], last]);
+    expect(await decide(second)).toBe(third);
+    expect(await decide(last)).toBe(first);
   });
 });

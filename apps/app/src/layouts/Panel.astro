@@ -1,46 +1,69 @@
 ---
 /**
- * The layout of the control panel (docs/slices/P1-18.md, decisions 2 and 5 to 12): every page under
- * `/admin` is drawn in it. Its navigation is read from the manifest of src/panel/nav.ts, for the actor of
- * the session and the place the page stands at; nothing here names a page of the panel.
+ * The layout of the control panel (docs/slices/P1-22.md, sections 2, 3.0 and 3.1): every page under `/admin` is
+ * drawn in it. Its places, their tabs and what stands above a page are read from the manifest of src/panel/nav.ts,
+ * for the actor of the session and the place the page stands at; nothing here names a page of the panel.
  *
- * - From 1024 px: a side bar 264 px wide, opaque, with its own scroll: the organisation's mark, the groups
- *   with the items the person sees, each a disclosure, the one that holds the page open and the others
- *   closed (all open when they are few, and a group of one item that item), then "More" with every page, and the account's menu at its foot. Beside it the trail, the title (the
- *   page's `h1`) with the page's actions at its right, the tabs of the record, then the page.
- * - From 768 to 1023 px: the side bar is a rail of icons with their names under them.
- * - Below 768 px: no side bar. A row with the link back to the parent and the page's actions, the title
- *   large under it, and a tab bar of glass floating at the bottom over the safe area.
+ * - From 1024 px: a side bar 264 px wide with the organisation's name, the season, the seven places with a thin line
+ *   between the season's and the organisation's, and the person's picture at its foot. Beside it the title with the
+ *   page's actions at its end, the tabs of the place, the row "Also here", then the page. A page inside a place has
+ *   its trail over the title. From 1280 px the pages of Settings have the list of its sections at their side.
+ * - From 768 to 1023 px the side bar is a rail of drawings with their names, and the season stands over the page.
+ * - Below 768 px: the season and the picture at the top, a bar of glass with the places at the foot, at most five,
+ *   and the others first in the sheet of the picture. A page inside a place has the link back in their stead.
  *
- * Moving between pages is the browser's own transition between documents (`@view-transition`, panel.css).
- * The menus are `details` elements and the filters' sheet a popover: the panel loads no script.
+ * The season is chosen in the frame and carried in every address (src/panel/season.ts). The number beside Today is
+ * what waits for the person (src/panel/waiting.ts); there is no bell here.
+ *
+ * The list of the seasons, the menu of the picture and the languages in it are popovers: the browser closes them at
+ * Escape and at a press beside them, and gives the focus back to the button of the first two. The panel loads no
+ * script. Moving between pages is the browser's own transition between documents (`@view-transition`, panel.css).
  */
 import '@platform/ui/fonts.css';
 import '@platform/ui/tokens.css';
 import './frame.css';
 import './panel.css';
+import './panel-frame.css';
 
 import { IDENTITY_PATHS } from '@platform/core/identity';
-import { type Locale, translator } from '@platform/i18n';
+import { type Locale, plural, translator } from '@platform/i18n';
+import PlaceIcon from '@platform/ui/components/PlaceIcon.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
+import { countText, nameIn } from '../components/applications/words.ts';
 import LanguageMenu from '../components/LanguageMenu.astro';
-import Bell from '../components/notifications/Bell.astro';
+import AlsoHere from '../components/panel/AlsoHere.astro';
 import Help from '../components/panel/Help.astro';
+import SeasonButton from '../components/panel/SeasonButton.astro';
 import Tabs from '../components/panel/Tabs.astro';
+import { ACCOUNT_PATH } from '../components/portal/words.ts';
 import { withQuery } from '../components/staff/paths.ts';
 import {
-  allOpen,
+  alsoHere,
   backOf,
+  currentPlace,
+  headingOf,
   linkTo,
   type NavContext,
-  PANEL_MORE,
+  NEW_SEASON,
+  phonePlaces,
+  type PlaceLink,
   placeOf,
-  setTabs,
-  sideBar,
-  tabBar,
+  PLACE_LABELS,
+  placesOf,
+  SEASON_PLACES,
+  SEASON_SETTINGS,
+  settingsSections,
+  STAND_IN,
+  tabsName,
+  tabsUnderTitle,
   trailOf,
 } from '../panel/nav.ts';
+import { addressAgain, LANGUAGE_PATH } from '../panel/language.ts';
+import { addressInSeason, panelFrame, poolOf, seasonLine, standing } from '../panel/season.ts';
+import { readWaits, waitsToday } from '../panel/waiting.ts';
+import { initialsOf } from '../portal/person.ts';
+import { PORTAL_HOME } from '../portal/nav.ts';
 import { frameOf } from './frame.ts';
 
 interface Props {
@@ -84,21 +107,65 @@ const frame = frameOf({
   organisation: settings.organisation,
   url: Astro.url,
 });
+const stands = placeOf(place ?? Astro.routePattern, Astro.url.pathname, Astro.params);
+const [{ name, seasons, season, carried, other }, waits] = await Promise.all([
+  panelFrame(Astro.locals, actor, stands, Astro.url),
+  readWaits(poolOf(Astro.locals), actor, Astro.locals.requestId),
+]);
 const context: NavContext = {
   actor,
-  place: placeOf(place ?? Astro.routePattern, Astro.url.pathname, Astro.params),
+  place: stands,
   t,
   url: Astro.url,
+  season: season === undefined ? undefined : { id: season.id, carried },
 };
-const groups = sideBar(context);
-const more = linkTo(context, PANEL_MORE);
-const tabs = tabBar(context);
+
+const places = placesOf(context);
+const phone = phonePlaces(places);
 const trail = trailOf(context, names);
 const backLink = backOf(context, names, back);
-const views = setTabs(context);
-// A person of few roles has every group open; a longer side bar opens one at a time.
-const open = allOpen(groups);
-const accountHref = withQuery('/account', Astro.url);
+const tabs = tabsUnderTitle(context);
+const also = alsoHere(context);
+const sections = currentPlace(context) === 'settings' ? settingsSections(context) : [];
+/** A page of a section, beside the list of them; the list alone is a page of its own. */
+const inSection = sections.some((section) => section.current);
+const heading = headingOf(
+  context,
+  title,
+  season === undefined ? undefined : nameIn(season.name, locale),
+);
+
+// An archived season asks for nothing; what waits in the organisation does all the same.
+const waiting = waitsToday(waits, season?.state === 'archived' ? undefined : season?.id);
+const waitsText = (count: number): string =>
+  t(plural(locale, 'panel.waits', count), { count: countText(locale, count) });
+
+const unasked = standing(seasons)?.id;
+const newSeason = linkTo(context, NEW_SEASON);
+const seasonSettings = linkTo(context, SEASON_SETTINGS);
+const SEASONS = 'pf-seasons';
+const ME = 'pf-me';
+const seasonOpens =
+  season !== undefined &&
+  (seasons.length > 1 || newSeason !== undefined || seasonSettings !== undefined)
+    ? SEASONS
+    : undefined;
+// Before the first season its place leads to making one; a frame that could not be read has no name either.
+const firstSeason = seasons.length === 0 && name !== undefined ? newSeason : undefined;
+const drawn = season && {
+  name: nameIn(season.name, locale),
+  line: seasonLine(t, season, locale),
+  other,
+  label: t('panel.season.pick'),
+  opens: seasonOpens,
+};
+
+const person = name === undefined ? `@${session.handle}` : `${name.given} ${name.family}`;
+const initials = initialsOf(name ?? { given: session.handle, family: '' });
+const standIn = linkTo(context, STAND_IN);
+const [ofSeason, ofOrganisation] = [true, false].map((seasonal) =>
+  places.filter((link) => SEASON_PLACES.has(link.place) === seasonal),
+) as [PlaceLink[], PlaceLink[]];
 ---
 
 <!doctype html>
@@ -109,110 +176,177 @@ const accountHref = withQuery('/account', Astro.url);
     <meta name="robots" content="noindex" />
     <title>{`${documentTitle ?? title} · ${t('panel.name')}`}</title>
   </head>
-  <body class="pn">
+  <body class="pn pf">
     <a class="app-skip" href="#main">
       {frame.skip}
     </a>
     <div class="pn-shell">
       <aside class="pn-side" aria-label={t('panel.name')}>
-        <div class="pn-side-head">
-          <a class="pn-mark" href={frame.mark.href}>
-            <span class="pn-mark-name">{frame.mark.name}</span>
-            <span class="pn-mark-note">{t('panel.name')}</span>
-          </a>
-        </div>
-        <nav class="pn-nav" aria-label={t('panel.name')}>
-          {groups.map((group) =>
-            group.items.length === 1 ? (
-              <ul class:list={['pn-items', group.group !== 'overview' && 'pn-items--one']}>
-                {group.items.map((item) => (
+        <a class="pf-name" href={frame.mark.href}>
+          {frame.mark.name}
+        </a>
+        {(drawn !== undefined || firstSeason !== undefined) && (
+          <div class="pf-where">
+            {drawn !== undefined && <SeasonButton {...drawn} />}
+            {firstSeason !== undefined && (
+              <a class="pf-season" href={firstSeason.href}>
+                <Icon name="plus" size={18} />
+                <strong>{firstSeason.label}</strong>
+              </a>
+            )}
+          </div>
+        )}
+        <nav class="pn-nav" aria-label={t('panel.tabs')}>
+          {[ofSeason, ofOrganisation]
+            .filter((part) => part.length > 0)
+            .map((part) => (
+              <ul class="pn-items">
+                {part.map((link) => (
                   <li>
                     <a
                       class="pn-item"
-                      href={item.href}
-                      aria-current={item.current ? 'page' : undefined}
+                      href={link.href}
+                      aria-current={link.current ? 'page' : undefined}
                     >
-                      {item.icon !== undefined && <Icon name={item.icon} size={20} />}
-                      <span class="pn-item-label">{item.label}</span>
+                      <PlaceIcon place={link.place} size={20} />
+                      <span class="pn-item-label">{link.label}</span>
+                      {link.place === 'today' && waiting > 0 && (
+                        <span class="pf-count">
+                          <span aria-hidden="true">{countText(locale, waiting)}</span>
+                          <span class="pn-hidden">{waitsText(waiting)}</span>
+                        </span>
+                      )}
                     </a>
                   </li>
                 ))}
               </ul>
-            ) : (
-              <details
-                class="pn-group"
-                name={open ? undefined : 'pn-group'}
-                open={open || group.items.some((item) => item.current)}
-              >
-                <summary class="pn-group-title">
-                  <span>{group.label}</span>
-                  <Icon name="chevronRight" size={14} class="pn-group-chevron" />
-                </summary>
-                <ul class="pn-items" aria-label={group.label}>
-                  {group.items.map((item) => (
-                    <li>
-                      <a
-                        class="pn-item"
-                        href={item.href}
-                        aria-current={item.current ? 'page' : undefined}
-                      >
-                        {item.icon !== undefined && <Icon name={item.icon} size={20} />}
-                        <span class="pn-item-label">{item.label}</span>
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ),
-          )}
-          {more !== undefined && (
-            <a
-              class="pn-item pn-item--more"
-              href={more.href}
-              aria-current={more.current ? 'page' : undefined}
-            >
-              {more.icon !== undefined && <Icon name={more.icon} size={20} />}
-              <span class="pn-item-label">{more.label}</span>
-            </a>
-          )}
+            ))}
         </nav>
-        <div class="pn-side-foot">
-          <details class="pn-account">
-            <summary class="pn-account-button">
-              <Icon name="userCircle" size={22} />
-              <span class="pn-account-name">
-                <span class="pn-hidden">{t('account.signedInAs')}</span>@{session.handle}
-              </span>
-              <Icon name="chevronUp" size={14} class="pn-account-chevron" />
-            </summary>
-            <div class="pn-menu pn-account-menu">
-              <p class="pn-menu-note">
-                <span>{t('account.signedInAs')}</span>
-                <strong>@{session.handle}</strong>
-              </p>
-              <a class="pn-menu-row" href={accountHref}>
-                <Icon name="userCircle" size={18} />
-                {t('account.title')}
-              </a>
-              <a class="pn-menu-row" href={withQuery('/settings/notifications', Astro.url)}>
-                <Icon name="bell" size={18} />
-                {t('settings.notifications.link')}
-              </a>
-              {frame.languages !== undefined && (
-                <LanguageMenu languages={frame.languages} locale={locale} at="menu" />
-              )}
-              <form method="post" action={IDENTITY_PATHS.signOut}>
-                <button type="submit" class="pn-menu-row">
-                  <Icon name="logOut" size={18} />
-                  {t('account.signOut')}
-                </button>
-              </form>
-            </div>
-          </details>
+        <div class="pf-foot">
+          <button type="button" class="pf-me" popovertarget={ME}>
+            <span class="pf-face" aria-hidden="true">
+              {initials}
+            </span>
+            <span class="pn-hidden">{t('panel.me')}: </span>
+            <span class="pf-me-name">{person}</span>
+            <Icon name="chevronUp" size={14} class="pf-me-chevron" />
+          </button>
         </div>
       </aside>
 
-      <main id="main" tabindex="-1" class="pn-main">
+      {/* Between the picture at the foot of the side bar and the page: Escape in the list of the languages leaves the
+          focus nowhere, as a browser gives it back for the first of two open popovers alone, and the next Tab goes on
+          from where this menu stands. */}
+      <div
+        class="pf-menu pf-menu--me"
+        id={ME}
+        popover="auto"
+        role="group"
+        aria-label={t('panel.me')}
+      >
+        <p class="pf-menu-title">{person}</p>
+        {phone.sheet.length > 0 && (
+          <ul class="pf-menu-places">
+            {phone.sheet.map((link) => (
+              <li>
+                <a
+                  class="pn-menu-row"
+                  href={link.href}
+                  aria-current={link.current ? 'page' : undefined}
+                >
+                  <PlaceIcon place={link.place} size={18} />
+                  {link.label}
+                  <Icon name="chevronRight" size={16} class="pf-menu-end" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <ul>
+          {standIn !== undefined && (
+            <li>
+              <a
+                class="pn-menu-row"
+                href={standIn.href}
+                aria-current={standIn.current ? 'page' : undefined}
+              >
+                <Icon name="swap" size={18} />
+                {t('panel.me.standIn')}
+              </a>
+            </li>
+          )}
+          <li>
+            <a class="pn-menu-row" href={withQuery(PORTAL_HOME, Astro.url)}>
+              <Icon name="contact" size={18} />
+              {t('portal.name')}
+            </a>
+          </li>
+          <li>
+            <a class="pn-menu-row" href={withQuery(ACCOUNT_PATH, Astro.url)}>
+              <Icon name="userCircle" size={18} />
+              {t('account.title')}
+            </a>
+          </li>
+          {frame.languages !== undefined && (
+            <li>
+              <LanguageMenu
+                languages={frame.languages}
+                locale={locale}
+                at="menu"
+                save={{ action: LANGUAGE_PATH, next: addressAgain(Astro.url, context.place) }}
+              />
+            </li>
+          )}
+        </ul>
+        <form method="post" action={IDENTITY_PATHS.signOut}>
+          <button type="submit" class="pn-menu-row">
+            <Icon name="logOut" size={18} />
+            {t('account.signOut')}
+          </button>
+        </form>
+        <button type="button" class="pf-close" popovertarget={ME} popovertargetaction="hide">
+          {t('panel.close')}
+        </button>
+      </div>
+
+      <main id="main" tabindex="-1" class:list={['pn-main', inSection && 'pf-main--section']}>
+        <div class:list={['pf-top', backLink !== undefined && 'pf-top--inside']}>
+          {drawn !== undefined && <SeasonButton {...drawn} />}
+          {firstSeason !== undefined && (
+            <a class="pf-season" href={firstSeason.href}>
+              <Icon name="plus" size={18} />
+              <strong>{firstSeason.label}</strong>
+            </a>
+          )}
+          <button type="button" class="pf-me" popovertarget={ME}>
+            <span class="pf-face" aria-hidden="true">
+              {initials}
+            </span>
+            <span class="pn-hidden">
+              {t('panel.me')}: {person}
+            </span>
+          </button>
+        </div>
+        {inSection && (
+          <nav class="pf-sections" aria-labelledby="pf-sections-title">
+            <p class="pf-sections-title" id="pf-sections-title">
+              {t(PLACE_LABELS.settings)}
+            </p>
+            <ul>
+              {sections.map((section) => (
+                <li class={section.section === 'season' ? 'pf-sections-season' : undefined}>
+                  <a
+                    class="pn-item"
+                    href={section.href}
+                    aria-current={section.current ? 'page' : undefined}
+                  >
+                    {section.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
         <div class="pn-head">
           {backLink !== undefined && backLink.href !== undefined && (
             <a class="pn-back" href={backLink.href}>
@@ -236,18 +370,20 @@ const accountHref = withQuery('/account', Astro.url);
             </nav>
           )}
           <div class="pk-helped pn-titled">
-            <h1 class="pn-title" lang={titleLang}>
-              {title}
+            <h1 class="pn-title" lang={heading === title ? titleLang : undefined}>
+              {heading}
             </h1>
-            {help !== undefined && <Help about={title} />}
+            {help !== undefined && <Help about={heading} />}
             {help !== undefined && <p class="pk-help-text">{help}</p>}
           </div>
-          <div class="pn-actions">
-            <Bell locale={locale} />
-            {Astro.slots.has('actions') && <slot name="actions" />}
-          </div>
+          {Astro.slots.has('actions') && (
+            <div class="pn-actions">
+              <slot name="actions" />
+            </div>
+          )}
         </div>
-        {views.length > 0 && <Tabs label={t('panel.views')} tabs={views} />}
+        {tabs.length > 0 && <Tabs label={tabsName(context)} tabs={tabs} />}
+        <AlsoHere links={also} />
         <div class="pn-page">
           <slot />
         </div>
@@ -256,15 +392,78 @@ const accountHref = withQuery('/account', Astro.url);
 
     <nav class="pn-tabbar" aria-label={t('panel.tabs')}>
       <ul>
-        {tabs.map((tab) => (
+        {phone.bar.map((link) => (
           <li>
-            <a class="pn-tab" href={tab.href} aria-current={tab.current ? 'page' : undefined}>
-              {tab.icon !== undefined && <Icon name={tab.icon} size={24} />}
-              <span>{tab.label}</span>
+            <a class="pn-tab" href={link.href} aria-current={link.current ? 'page' : undefined}>
+              <PlaceIcon place={link.place} size={24} />
+              <span>{link.label}</span>
+              {link.place === 'today' && waiting > 0 && (
+                <>
+                  <span class="pf-badge" aria-hidden="true">
+                    {waiting > 99 ? '99+' : String(waiting)}
+                  </span>
+                  <span class="pn-hidden">{waitsText(waiting)}</span>
+                </>
+              )}
             </a>
           </li>
         ))}
       </ul>
     </nav>
+
+    {seasonOpens !== undefined && (
+      <nav
+        class="pf-menu pf-menu--seasons"
+        id={SEASONS}
+        popover="auto"
+        aria-label={t('panel.season.pick')}
+      >
+        <ul>
+          {seasons.map((each) => {
+            const current = each.id === season?.id;
+            const count = each.state === 'archived' ? 0 : (waits?.seasons.get(each.id) ?? 0);
+            return (
+              <li>
+                <a
+                  class="pn-menu-row pf-choice"
+                  href={addressInSeason(context, each.id, unasked)}
+                  aria-current={current ? 'true' : undefined}
+                >
+                  <span class="pf-tick">{current && <Icon name="check" size={18} />}</span>
+                  <span class="pf-choice-words">
+                    <strong>{nameIn(each.name, locale)}</strong>
+                    <small>{seasonLine(t, each, locale)}</small>
+                  </span>
+                  {count > 0 && <span class="pf-menu-end">{waitsText(count)}</span>}
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+        {(newSeason !== undefined || seasonSettings !== undefined) && (
+          <ul>
+            {newSeason !== undefined && (
+              <li>
+                <a class="pn-menu-row" href={newSeason.href}>
+                  <Icon name="plus" size={18} />
+                  {newSeason.label}
+                </a>
+              </li>
+            )}
+            {seasonSettings !== undefined && (
+              <li>
+                <a class="pn-menu-row" href={seasonSettings.href}>
+                  <Icon name="sliders" size={18} />
+                  {t('panel.season.settings')}
+                </a>
+              </li>
+            )}
+          </ul>
+        )}
+        <button type="button" class="pf-close" popovertarget={SEASONS} popovertargetaction="hide">
+          {t('panel.close')}
+        </button>
+      </nav>
+    )}
   </body>
 </html>

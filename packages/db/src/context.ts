@@ -54,6 +54,9 @@ export const SYSTEM_CONTEXTS = [
   // The code that proves an applicant's address, and the pass a right one gives (docs/slices/P1-19.md, rules 3
   // to 8; migrations/0081_one_page_application.sql): the functions of both answer only under it.
   'applicant-code',
+  // The job that draws the pictures of the season people share (docs/slices/P1-21.md; migrations/
+  // 0084_season_pictures.sql): the rows of the pictures drawn open only under it.
+  'season-pictures',
 ] as const;
 
 export type SystemContext = (typeof SYSTEM_CONTEXTS)[number];

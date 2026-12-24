@@ -7,8 +7,11 @@
  */
 import { announcementsPath, campaignPath, CAMPAIGNS_PATH, previewPath } from './paths.ts';
 import {
+  announcementReach,
   readAnnouncement,
+  type Reach,
   removeAnnouncement,
+  type Translated,
   writeAnnouncement,
 } from '@platform/email/campaigns/announcements';
 import {
@@ -154,7 +157,42 @@ export async function performCampaignAction(
   }
 }
 
-/** A post of a season's announcements: `write` one (and email it when `email` is ticked), or `remove` one. */
+/** What a season's announcement asks before it is written (docs/slices/P2-08.md, choice 6). */
+export interface AnnouncementQuestion {
+  title: Translated;
+  reach: Reach;
+  /** The languages of the platform it is not written in whole. */
+  missing: Locale[];
+}
+
+/**
+ * Reads the question of an announcement once its words pass: whom it would reach. Refused as the act itself
+ * would be, and nothing is written. A removal asks on the page itself (QuestionFold.astro), so a post of one
+ * without its answer is no post of this page.
+ */
+export async function askAnnouncement(
+  client: Queryable,
+  options: { season: string; form: URLSearchParams },
+): Promise<AnnouncementQuestion> {
+  const { season, form } = options;
+  if (form.get('action') !== 'write') throw new UnknownAction();
+  const words = readAnnouncement({
+    title: perLanguage(form, 'title'),
+    body: perLanguage(form, 'body'),
+  });
+  return {
+    title: words.title,
+    reach: await announcementReach(client, season),
+    missing: LOCALES.filter(
+      (locale) => words.title[locale] === undefined || words.body[locale] === undefined,
+    ),
+  };
+}
+
+/**
+ * A confirmed post of a season's announcements: `write` one (and email it when `email` is ticked), or `remove`
+ * one. `after` is the newest announcement the question was asked after, so that a second press writes nothing.
+ */
 export async function performAnnouncementAction(
   client: Queryable,
   options: { season: string; form: URLSearchParams; href: string; settings: SendSettings },
@@ -170,11 +208,12 @@ export async function performAnnouncementAction(
         season,
         ...words,
         email: form.get('email') === 'yes',
+        after: form.get('after') ?? '',
         href: options.href,
         settings: options.settings,
       });
       return {
-        done: written.emailed > 0 ? 'write.emailed' : 'write',
+        done: written.emailed > 0 || written.repeated?.emailed === true ? 'write.emailed' : 'write',
         path: announcementsPath(season),
       };
     }

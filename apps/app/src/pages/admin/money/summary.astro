@@ -3,13 +3,15 @@
  * The summary of a season's money (docs/slices/P3-04.md; FIN-12, FIN-15), behind `money.view` in any place:
  * the income from contributions marked paid beside the budget, the allocations, the advances and the
  * spending in the base currency; each team and the pot against its allocation with where its reconciliation
- * stands; spending by category against the budget's lines; and the contributions counted by state. The
+ * stands; spending by category against the category's budget; and the contributions counted by state, in the words of
+ * their own page. What waits for a reviewer and what waits for an answer are two figures. The
  * address chooses the season; the page's action leads to the export pack of the same season. Read only.
  * No script.
  */
 import { categoryName } from '@platform/season/finance/categories';
 import type { Currency, Money } from '@platform/season/finance/money';
 import { incomeOf } from '@platform/season/finance/reconciliation';
+import type { CategorySpending } from '@platform/season/finance/report';
 import { leftOf, spentInBase } from '@platform/season/finance/summary';
 
 import Action from '../../../components/panel/Action.astro';
@@ -28,14 +30,15 @@ import {
   teamReconciliationPath,
 } from '../../../components/finance/closing/paths.ts';
 import {
-  contributionText,
   reconciliationStateText,
   reconciliationTone,
 } from '../../../components/finance/closing/words.ts';
+import { countIn } from '../../../components/finance/overview.ts';
 import { refusalOf } from '../../../components/finance/refusal.ts';
-import { moneyText, moniesText } from '../../../components/finance/words.ts';
+import { moneyText, moniesText, stateText } from '../../../components/finance/words.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import { utcText } from '../../../components/staff/words.ts';
+import { stateText as contributionText } from '../../../components/trip/words.ts';
 import Panel from '../../../layouts/Panel.astro';
 import { sees } from '../../../panel/nav.ts';
 import { staffRequest } from '../../../staff.ts';
@@ -73,7 +76,10 @@ const summed = (parts: readonly (readonly Money[])[]): Money[] => {
 };
 const income = incomeOf(page?.income ?? []);
 const accepted = summed(all.map((each) => spentInBase(each, ['accepted'])));
-const waiting = summed(all.map((each) => spentInBase(each, ['submitted', 'queried'])));
+const submitted = summed(all.map((each) => spentInBase(each, ['submitted'])));
+const queried = summed(all.map((each) => spentInBase(each, ['queried'])));
+/** Whether the season has a question open: without one no figure is given to it. */
+const asks = countIn(all, 'queried') > 0;
 const advanced = summed(all.map((each) => each.advances));
 const rows =
   page === undefined || figures === undefined
@@ -95,6 +101,14 @@ const categoryRows = (page?.categories ?? [])
     spent: (page?.spending ?? []).filter((each) => each.category === category.id),
   }))
   .filter((each) => each.line !== null || each.spent.length > 0);
+/** The amounts `of` gives for the spending of a category, without the currencies it has nothing in. */
+const amountsOf = (
+  spent: readonly CategorySpending[],
+  of: (part: CategorySpending) => number,
+): Money[] =>
+  spent
+    .map((part) => ({ amountMinor: of(part), currency: part.currency }))
+    .filter((money) => money.amountMinor !== 0);
 const canExport = sees(actor, EXPORT_PATH, {});
 const closing = page?.closing;
 ---
@@ -169,7 +183,12 @@ const closing = page?.closing;
         <Stat
           label={t('finance.stat.accepted')}
           value={accepted.length === 0 ? '—' : accepted.map((money) => moneyText(locale, money))}
-          parts={[{ label: t('finance.stat.waiting'), value: moniesText(locale, waiting) }]}
+          parts={[
+            { label: stateText(t, 'submitted'), value: moniesText(locale, submitted) },
+            ...(asks
+              ? [{ label: stateText(t, 'queried'), value: moniesText(locale, queried) }]
+              : []),
+          ]}
           icon="list"
         />
       </div>
@@ -182,8 +201,9 @@ const closing = page?.closing;
             { label: t('finance.col.team') },
             { label: t('finance.col.allocation'), numeric: true },
             { label: t('finance.col.accepted'), numeric: true },
-            { label: t('finance.col.waiting'), numeric: true },
-            { label: t('finance.col.leftCounted'), numeric: true },
+            { label: stateText(t, 'submitted'), numeric: true },
+            ...(asks ? [{ label: stateText(t, 'queried'), numeric: true }] : []),
+            { label: t('finance.col.left'), numeric: true },
             { label: t('finance.reconcile.state') },
           ]}
         >
@@ -212,12 +232,19 @@ const closing = page?.closing;
                     {moniesText(locale, spentInBase(each, ['accepted']))}
                   </span>
                 </Cell>
-                <Cell label={t('finance.col.waiting')} numeric>
+                <Cell label={stateText(t, 'submitted')} numeric>
                   <span class="fi-figure">
-                    {moniesText(locale, spentInBase(each, ['submitted', 'queried']))}
+                    {moniesText(locale, spentInBase(each, ['submitted']))}
                   </span>
                 </Cell>
-                <Cell label={t('finance.col.leftCounted')} numeric>
+                {asks && (
+                  <Cell label={stateText(t, 'queried')} numeric>
+                    <span class="fi-figure">
+                      {moniesText(locale, spentInBase(each, ['queried']))}
+                    </span>
+                  </Cell>
+                )}
+                <Cell label={t('finance.col.left')} numeric>
                   <span class="fi-figure">
                     {left === null || currency === null ? (
                       '—'
@@ -263,7 +290,8 @@ const closing = page?.closing;
               { label: t('finance.col.category') },
               { label: t('finance.col.line'), numeric: true },
               { label: t('finance.col.accepted'), numeric: true },
-              { label: t('finance.col.waiting'), numeric: true },
+              { label: stateText(t, 'submitted'), numeric: true },
+              ...(asks ? [{ label: stateText(t, 'queried'), numeric: true }] : []),
             ]}
           >
             {categoryRows.map((each) => (
@@ -289,19 +317,24 @@ const closing = page?.closing;
                     )}
                   </span>
                 </Cell>
-                <Cell label={t('finance.col.waiting')} numeric>
+                <Cell label={stateText(t, 'submitted')} numeric>
                   <span class="fi-figure">
                     {moniesText(
                       locale,
-                      each.spent
-                        .filter((part) => part.waitingMinor !== 0)
-                        .map((part) => ({
-                          amountMinor: part.waitingMinor,
-                          currency: part.currency,
-                        })),
+                      amountsOf(each.spent, (part) => part.submittedMinor),
                     )}
                   </span>
                 </Cell>
+                {asks && (
+                  <Cell label={stateText(t, 'queried')} numeric>
+                    <span class="fi-figure">
+                      {moniesText(
+                        locale,
+                        amountsOf(each.spent, (part) => part.queriedMinor),
+                      )}
+                    </span>
+                  </Cell>
+                )}
               </Row>
             ))}
           </Table>

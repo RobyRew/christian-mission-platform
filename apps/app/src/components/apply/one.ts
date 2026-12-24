@@ -296,6 +296,11 @@ export type EnterDrawn = { retryAfter?: number; locale: Locale } & (
       /** Whether the browser holds a pass: "Leave this device" then posts `LEAVE_DEVICE`. */
       pass: boolean;
       account: AccountPart;
+      /**
+       * Someone signed in asked for the application of a season their person has none for, as one does who applied
+       * with another address than their account's and follows the email.
+       */
+      elsewhere: boolean;
       /** The tie was refused: the person has an account, or the account another person with records. */
       refusedTie: boolean;
       token: string;

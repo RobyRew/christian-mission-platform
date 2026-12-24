@@ -23,6 +23,7 @@ function season(overrides: Partial<PublicSeason> = {}): PublicSeason {
       en: 'Willowmere Summer Season',
       ro: 'Sezonul de vară Willowmere',
     },
+    place: null,
     kind: 'mission',
     state: 'registration_open',
     featured: true,

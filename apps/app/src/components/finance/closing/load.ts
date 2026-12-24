@@ -40,6 +40,10 @@ import { readCategorySpending, type CategorySpending } from '@platform/season/fi
 import {
   listReviewQueue,
   listReviewSeasons,
+  nextAfter,
+  nextInQueue,
+  placeIn,
+  type QueuePlace,
   reviewsExpense,
   type WaitingExpense,
 } from '@platform/season/finance/review';
@@ -130,15 +134,21 @@ export interface ReviewExpensePage {
   receipts: ExpenseReceipts;
   /** Whether the reader decides on it now. */
   reviews: boolean;
-  /** The other expenses waiting for the reader in its season, the longest waiting first. */
-  others: WaitingExpense[];
+  /** Where it stands among those waiting for the reader; undefined when it is not one of them, or the only one. */
+  place: QueuePlace | undefined;
+  /** The expense the reader goes on to: also from one decided a moment ago, which has no place any more. */
+  next: string | undefined;
 }
 
-/** One expense of the queue, its photographs and history, and whether the reader decides on it. */
+/**
+ * One expense of the queue, its photographs and history, and whether the reader decides on it. The queue it has its
+ * place in is the one of its season, or of the `team` (or the pot) the reader narrowed it to.
+ */
 export async function loadReviewExpense(
   pool: pg.Pool,
   actor: Actor,
   id: string,
+  team?: string,
 ): Promise<ReviewExpensePage> {
   return asStaffHolding(
     pool,
@@ -148,7 +158,8 @@ export async function loadReviewExpense(
     async (client) => {
       const expense = await readExpense(client, id);
       const seasons = await listReviewSeasons(client);
-      const queue = await listReviewQueue(client, expense.season, actor.person);
+      const queue = await listReviewQueue(client, expense.season, actor.person, team);
+      const place = placeIn(queue, expense.id);
       return {
         expense,
         season: seasons.find((each) => each.id === expense.season),
@@ -158,7 +169,8 @@ export async function loadReviewExpense(
         choices: NO_CHOICES,
         receipts: await listReceipts(client, expense.id),
         reviews: await reviewsExpense(client, expense.id, actor.person),
-        others: queue.filter((each) => each.id !== expense.id),
+        place,
+        next: place?.next ?? (await nextAfter(client, queue, expense.id)),
       };
     },
   );
@@ -176,13 +188,14 @@ export function decidesInQueue(pool: pg.Pool, actor: Actor, id: string): Promise
 }
 
 /**
- * After a decision on `decided`: the next expense waiting for the reader in its season, or nothing when the
- * queue is empty.
+ * After a decision on `decided`: the expense that waits after it for the reader in its season (`nextInQueue`), or in
+ * the `team` the queue was narrowed to; nothing when none is left there.
  */
 export async function nextWaiting(
   pool: pg.Pool,
   actor: Actor,
   decided: string,
+  team?: string,
 ): Promise<string | undefined> {
   return asStaffHolding(
     pool,
@@ -196,8 +209,7 @@ export async function nextWaiting(
       )) as { rows: { season: string }[] };
       const season = rows[0]?.season;
       if (season === undefined) return undefined;
-      const queue = await listReviewQueue(client, season, actor.person);
-      return queue.find((each) => each.id !== decided)?.id;
+      return nextInQueue(client, season, actor.person, decided, team);
     },
   );
 }

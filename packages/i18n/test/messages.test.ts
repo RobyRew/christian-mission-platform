@@ -164,6 +164,12 @@ const BUTTON_LABELS: MessageKey[] = [
   'inbox.button.addRoute',
   'inbox.button.saveRoute',
   'inbox.button.removeRoute',
+  // docs/slices/P1-21.md: the Share button, and the two buttons of the season's photographs.
+  'share.action',
+  'season.pictures.use',
+  'season.pictures.remove',
+  // docs/slices/P1-22.md: the way back in the line of what was done (DoneLine.astro).
+  'panel.undo',
   // Not listed, on purpose (P-243): a card's file capsule, `resources.public.pdf`. It names the kind of
   // file and two values, a language and a size, and runs to about 23 characters at its widest
   // ("PDF in Romanian, 999 kB"); it wraps inside the card rather than being cut.
@@ -218,9 +224,9 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'roles.list.endsAt': 'The text holds only its holes, a time and its zone.',
     'roles.role.director': 'The Romanian name of the role is "Director", as in English.',
     'inbox.status.spam': 'Romanian names unwanted mail "Spam", as in English.',
-    'audit.kind.export': 'Romanian says "Export", as English does.',
     'panel.page.export': 'Romanian says "Export", as English does.',
     'panel.page.moneyExport': 'Romanian says "Export", as English does.',
+    'panel.tab.calendar': 'Romanian says "Calendar", as English does.',
     'invite.email': 'Romanian says "Email", as English does.',
     'inbox.handle.spam': 'Romanian names unwanted mail "Spam", as in English.',
     'inbox.message.spamBy': 'The text holds only its holes, a name and a time.',
@@ -251,6 +257,8 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'email.survey.invitation.heading': "The heading is the survey's own title, a hole (P3-07).",
     'email.survey.reminder.heading': "The heading is the survey's own title, a hole (P3-07).",
     'survey.results.question': 'The text holds only its holes, a number and a question (P3-07).',
+    'share.format.link': 'Romanian names a link "Link", as resources.public.link does (P1-21).',
+    'share.format.story': 'Romanian names a story "Story", as the networks do (P1-21).',
   },
   es: {
     'home.countdown.minutesShort': 'Spanish shortens minutos to "min", as English does.',
@@ -419,6 +427,10 @@ describe('translate', () => {
       if (kept !== undefined) MESSAGES.ro['shell.menu'] = kept;
     }
     expect(translate('ro', 'shell.menu')).toBe('Meniu');
+  });
+
+  test('the people not told of their team yet are counted after the words, which one person fits as well', () => {
+    expect(translate('ro', 'teams.publish.untold', { count: '1' })).toBe('Încă neanunțați: 1');
   });
 
   test('is bound to one language by translator', () => {

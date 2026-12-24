@@ -1,24 +1,11 @@
 /**
- * What the pages of statistics, the audit explorer and the system panels read (docs/slices/P2-13.md), each in
- * one transaction under the context of the permission its route was guarded by: `statistics.people`,
- * `statistics.visits`, `audit.read` or `system.manage`. The rules are `@platform/db/reports/*`; the address
+ * What the pages of statistics and the system panels read (docs/slices/P2-13.md), each in one transaction under
+ * the context of the permission its route was guarded by: `statistics.people`, `statistics.visits` or
+ * `system.manage`. What the audit reads is in components/audit/load.ts. The rules are `@platform/db/reports/*`; the address
  * gives every filter (ADM-07), read by those rules, so that a link reproduces a view.
  */
 import type { Actor } from '@platform/core/access/authorize';
 import type { Queryable } from '@platform/db/context';
-import {
-  type AccessRow,
-  type AccessTrailFilter,
-  accessFilterOf,
-  type AuditActor,
-  type AuditFilter,
-  auditFilterOf,
-  type AuditRow,
-  readAccessTrail,
-  readAuditActors,
-  readAuditTrail,
-  type TrailPage,
-} from '@platform/db/reports/audit';
 import {
   type Cadence,
   readReportPrefs,
@@ -130,42 +117,6 @@ export async function loadVisits(
     readSiteFigures(client, period, now),
   );
   return { period, figures };
-}
-
-export interface TrailView<F, R> {
-  filter: F;
-  page: TrailPage<R>;
-  actors: AuditActor[];
-}
-
-/** One page of the changes the address's filter names; the read is recorded. */
-export async function loadAuditTrail(
-  pool: pg.Pool,
-  actor: Actor,
-  url: URL,
-  now: Date,
-): Promise<TrailView<AuditFilter, AuditRow>> {
-  const filter = auditFilterOf(url.searchParams);
-  return asStaff(pool, actor, 'audit.read', async (client) => ({
-    filter,
-    page: await readAuditTrail(client, filter, now),
-    actors: await readAuditActors(client),
-  }));
-}
-
-/** One page of the reads and exports the address's filter names; the read is recorded. */
-export async function loadAccessTrail(
-  pool: pg.Pool,
-  actor: Actor,
-  url: URL,
-  now: Date,
-): Promise<TrailView<AccessTrailFilter, AccessRow>> {
-  const filter = accessFilterOf(url.searchParams);
-  return asStaff(pool, actor, 'audit.read', async (client) => ({
-    filter,
-    page: await readAccessTrail(client, filter, now),
-    actors: await readAuditActors(client),
-  }));
 }
 
 /** The window of the system panels: the last day for jobs and probes, 30 days for email. */

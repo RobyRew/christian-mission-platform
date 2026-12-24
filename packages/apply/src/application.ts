@@ -130,7 +130,7 @@ export type GuardianMail = 'waiting' | 'sent' | 'undelivered' | 'lost';
 export type GuardianLimit = 'day' | 'all';
 
 /** How often a guardian is asked for one application (decision 22); `guardian_request_issue` holds both. */
-const GUARDIAN_REQUESTS = { day: 3, all: 10 } as const;
+export const GUARDIAN_REQUESTS = { day: 3, all: 10 } as const;
 
 /** The statuses a guardian is asked in (decision 22). */
 const GUARDIAN_ASKED_IN: ReadonlySet<ApplicationStatus> = new Set([
@@ -1390,10 +1390,21 @@ export type ApplicantMessage =
   | 'application.withdrawn';
 
 /**
+ * Where a message about an application leads: `/applications` naming the season, which opens the application
+ * itself, after a code for someone the browser does not know. `/apply/<slug>` is the empty form to them, and a
+ * refusal once registration has closed (docs/slices/P1-19.md, "The flow", 4).
+ */
+export function applicationLink(appOrigin: string, slug: string): string {
+  const link = new URL('/applications', appOrigin);
+  link.searchParams.set('season', slug);
+  return link.href;
+}
+
+/**
  * Queues one of the applicant's messages to their verified address in their language, with the season's
- * override, and gives the id of the queued message. `href`, when given, makes its button. No verified address
- * is refused as `not-found`: the applicant's own session carries one, and staff who change a status are told
- * (docs/slices/P1-13.md, decision 11).
+ * override, and gives the id of the queued message. Its button leads to the application (`applicationLink`),
+ * or to `href` when one is given. No verified address is refused as `not-found`: the applicant's own session
+ * carries one, and staff who change a status are told (docs/slices/P1-13.md, decision 11).
  */
 export async function sendToApplicant(
   client: Client,
@@ -1411,10 +1422,11 @@ export async function sendToApplicant(
   const [contact] = rows as { email: string; locale: string; given_name: string }[];
   if (contact === undefined) throw new ApplyError('not-found');
   const locale: Locale = isLocale(contact.locale) ? contact.locale : 'en';
-  const { rows: seasons } = await client.query(`select name from season where id = $1`, [
+  const { rows: seasons } = await client.query(`select name, slug from season where id = $1`, [
     row.season,
   ]);
-  const [season] = seasons as { name: unknown }[];
+  const [season] = seasons as { name: unknown; slug: string }[];
+  if (season === undefined) throw new ApplyError('not-found');
   const givenName = row.core['givenName'];
   return sendTemplate(
     client,
@@ -1426,10 +1438,10 @@ export async function sendToApplicant(
       values: {
         givenName:
           typeof givenName === 'string' && givenName !== '' ? givenName : contact.given_name,
-        season: seasonText(season?.name, locale),
+        season: seasonText(season.name, locale),
         organisation: settings.orgName,
       },
-      ...(href === undefined ? {} : { action: { href } }),
+      action: { href: href ?? applicationLink(settings.appOrigin, season.slug) },
     },
     settings,
   );

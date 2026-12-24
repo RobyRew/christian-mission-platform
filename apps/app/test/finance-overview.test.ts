@@ -37,7 +37,7 @@ function part(team: string | null, groups: Spending[]): Figures {
 }
 
 describe('seasonSpending', () => {
-  test('sums accepted, and sent or queried apart, over the teams and the pot; a rejected one is no spending', () => {
+  test('sums accepted, to review and with a question, each apart, over the teams and the pot; a rejected one is no spending', () => {
     const parts = [
       part('one', [spending('accepted', 2, 10_000), spending('submitted', 1, 500)]),
       part('two', [spending('queried', 1, 250), spending('rejected', 3, 9_999)]),
@@ -45,7 +45,8 @@ describe('seasonSpending', () => {
     ];
     expect(seasonSpending(parts, 'EUR')).toEqual({
       acceptedMinor: 12_000,
-      waitingMinor: 750,
+      submittedMinor: 500,
+      queriedMinor: 250,
       uncounted: 0,
     });
   });
@@ -56,7 +57,8 @@ describe('seasonSpending', () => {
     ];
     expect(seasonSpending(parts, 'EUR')).toEqual({
       acceptedMinor: 10_000,
-      waitingMinor: 0,
+      submittedMinor: 0,
+      queriedMinor: 0,
       uncounted: 4,
     });
   });
@@ -75,7 +77,8 @@ describe('seasonSpending', () => {
   test('a season without an expense comes to nothing', () => {
     expect(seasonSpending([part('one', [])], 'EUR')).toEqual({
       acceptedMinor: 0,
-      waitingMinor: 0,
+      submittedMinor: 0,
+      queriedMinor: 0,
       uncounted: 0,
     });
   });

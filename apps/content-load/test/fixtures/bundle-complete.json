@@ -45,6 +45,7 @@
         "ro": "Misiunea de vară Zorvex 2027",
         "es": "Misión de verano Zorvex 2027"
       },
+      "place": { "en": "Zorvex Valley", "ro": "Valea Zorvex", "es": "Valle de Zorvex" },
       "timeZone": "Europe/Chisinau",
       "registrationOpensOn": "2027-01-15",
       "registrationClosesOn": "2027-05-31",

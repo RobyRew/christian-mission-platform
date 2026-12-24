@@ -8,8 +8,7 @@ import type { Translate } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
-import { APPLICATIONS_PATH } from '../../application/paths.ts';
-import { withQuery } from '../../staff/paths.ts';
+import { applicationsAddress, seasonAsked } from '../../application/paths.ts';
 import {
   ACTION,
   BOT_CHECK_ACTION,
@@ -107,7 +106,7 @@ const words = JSON.stringify({
     action={ENTER}
     confirm={t('applyOne.enter.open')}
     repeat={ENTER_CODE}
-    change={withQuery(APPLICATIONS_PATH, Astro.url)}
+    change={applicationsAddress(Astro.url, seasonAsked(Astro.url))}
   />
   {botCheck !== undefined && (
     <>

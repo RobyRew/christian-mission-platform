@@ -2,14 +2,14 @@
 /**
  * A team's reconciliation in the portal (docs/slices/P3-04.md; FIN-11), behind `money.view` for the team the
  * address names: drawn for a phone first. For each currency what the leader returns or is owed, in words, and
- * the sum it comes from (components/finance/closing/OwnBalance.astro); then what still waits, by who has to act
- * on it, with the way there, or for
- * a leader of the team the confirmation in its place, which posts here in their own context
+ * the sum it comes from (components/finance/closing/OwnBalance.astro), on the condition it has while something waits;
+ * then what still waits, by who has to act on it, with the way there, or for a leader of the team the confirmation in
+ * its place, which posts here in their own context
  * (components/finance/closing/actions.ts) and comes back with `?done=reconcile.confirm`. A team out of reach
  * is 404. No script.
  */
 import { normalId } from '@platform/core/access/scopes';
-import { isHeld, shownFigures } from '@platform/season/finance/reconciliation';
+import { balancesOf, isHeld } from '@platform/season/finance/reconciliation';
 import type { MessageKey } from '@platform/i18n';
 
 import Action from '../../../../components/panel/Action.astro';
@@ -73,7 +73,7 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
 if (missing) Astro.response.status = 404;
 else if (refusal !== undefined) Astro.response.status = refusal.status;
 const held = page?.ledger.reconciliation ?? null;
-const lines = page === undefined ? [] : shownFigures(page.ledger);
+const balances = page === undefined ? [] : balancesOf(page.ledger);
 /** Something may still change the figures: an expense nobody decided, or cash nobody confirmed. */
 const waits = page !== undefined && page.ledger.pending > 0 && !isHeld(held);
 const countOf = (state: 'draft' | 'queried' | 'submitted'): number =>
@@ -105,16 +105,15 @@ const waiting = everything.filter((each) => each.count > 0);
     ) : (
       <>
         <Lines url={Astro.url} locale={locale} refusal={refusal} />
-        {lines.length === 0 ? (
+        {balances.length === 0 ? (
           <Empty title={t('finance.reconcile.empty')} icon="swap" />
         ) : (
-          lines.map((line, index) => (
+          balances.map((balance, index) => (
             <OwnBalance
-              line={line}
+              balance={balance}
               locale={locale}
-              soFar={waits}
               note={
-                index < lines.length - 1
+                waits || index < balances.length - 1
                   ? undefined
                   : isHeld(held)
                     ? t('finance.reconcile.heldNote')

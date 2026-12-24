@@ -40,7 +40,7 @@ lists every variable with a value that holds no secret.
 | `migrate`       | one-shot, at every deploy       | Applies the migrations bundled in the `ops` image, then adds any missing data key of sensitive data when a master key is set.                                                               |
 | `web`           | lasting                         | The public site, on the public host. Reads the public file store read-only.                                                                                                                 |
 | `app`           | lasting                         | The application, on the application's host. Reads and writes both file stores.                                                                                                              |
-| `worker`        | lasting                         | The job queue and, from P0-08b, the mail lane. Reads and writes the private file store. Started again by the engine when it ends (P-126).                                                   |
+| `worker`        | lasting                         | The job queue and, from P0-08b, the mail lane. Reads and writes both file stores (the public one: [P1-21](slices/P1-21.md)). Started again by the engine when it ends (P-126).              |
 | `seed`          | one-shot, profile `seed`        | Writes the demo organisation of invented people. Run by hand, once, and after a reset; never a step of a deploy.                                                                            |
 | `verify`        | one-shot, profile `verify`      | A read-only check of the roles, the mark and the migration ledger, one line per check, `ok` or `failed`.                                                                                    |
 | `first-admin`   | one-shot, profile `first-admin` | Makes production's first System Admin, or one beside the old when the only one is gone. Run by hand with its own words.                                                                     |
@@ -261,6 +261,10 @@ that does not. `PLATFORM_DB_HOST` is written in the file as `db` and is not a se
 | `RECEIPT_READER_CLOUDFLARE_ACCOUNT_ID` | The id of the Cloudflare account whose Workers AI reads the receipts: 32 hexadecimal digits. Needed while `RECEIPT_READER` is `cloudflare`, when the worker does not start without it; not read otherwise. | The account's overview page.                                   |
 | `RECEIPT_READER_CLOUDFLARE_TOKEN`      | A token of that account whose only permissions are Workers AI: Read and Edit. The worker's alone. Needed and read as the one above.                                                                        | Made by the owner in the account; kept with the other secrets. |
 | `QUEUE_POLL_SECONDS`                   | Seconds between looks at the job queue when no job is due. 5 when unset.                                                                                                                                   | Unset.                                                         |
+
+The pictures of a season need no setting of their own: the job reads `ORG_NAME` and `WEB_ORIGIN`, which it writes in
+them, and both file stores. A round begins every 30 seconds, and one with nothing to draw ends after a few reads. A
+change of either setting draws every picture again. A worker without one of the four logs `season pictures off`.
 
 `MAIL_ADDRESS_SECRET`, `CHAT_ORIGIN`, `CHAT_SERVICE_SECRET`, `RECEIPT_READER` and `PUSH_VAPID_PUBLIC_KEY` are listed
 under `app` and given to the worker by the same variable. The key pair of web push is made once and kept: a new pair ends
@@ -606,10 +610,10 @@ On a new server, with the environment from the store of secrets and the image di
 
    The messages go out and the jobs run when the worker starts, though some had been sent or done already,
    after the copy was taken. Whether they may is the owner's decision. If he says yes, go on. If he says no,
-   leave `MAIL_SMTP_HOST` and the three `PUSH_VAPID_…` settings empty at step 6, so that no email and no push
-   leaves the server: the messages stay queued, new ones wait behind them, and the jobs that write to nobody
-   run. Then call the developer, who removes with the owner what must not go out before the settings are put
-   back.
+   leave `MAIL_SMTP_HOST` and the three `PUSH_VAPID_…` settings empty at step 6, so that no email and no
+   push leaves the server: the messages stay queued, new ones wait behind them, and the jobs that write to
+   nobody run, the drawing of a season's pictures that the copy lacks among them. Then call the developer,
+   who removes with the owner what must not go out before the settings are put back.
 
 6. `docker compose up --detach`, and the checks after a deploy.
 7. Repeat, from the list on the private sheet, every erasure carried out since the copy's moment.
@@ -647,6 +651,11 @@ Before the first deploy:
 A worker ended by its limit is started again, and its job returns through its lease, then ends `dead` after
 its attempts. A very large image may need more than the worker's 256 MiB; P1-04, the first slice with an
 upload route, measures it.
+
+What failed among the pictures of a season is kept in the worker's memory alone. One whose drawing takes the worker
+past its limit is therefore begun again after each start, and the emails and every other job stop with it: when
+`OOMKilled` comes back within a minute of a start, remove the photograph chosen last, in the season's part "Pictures
+to share".
 
 ## Behind a content-delivery network
 

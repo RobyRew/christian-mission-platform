@@ -36,6 +36,8 @@ export interface OwnPage {
   definition: Definition;
   /** The groups it has, in order (`stepsFor`), as the page of what was sent lists them. */
   steps: readonly StepKey[];
+  /** Whether the person has an application to another season too: then there is a list to go back to. */
+  several: boolean;
 }
 
 /** The actions on an application as a whole, each a post of the page with its own name in `action`. */

@@ -182,7 +182,7 @@ export const REFUSED_NOTICE_DAYS = 7;
 
 /**
  * How many writes the person sent from a device's queue in the last `days` were refused by the rules, in their
- * own context: what the dashboard tells them, with the way to the history.
+ * own context. The dashboard asks it first, and reads which of them are to be put right only when there is one.
  */
 export async function countRefusedWrites(
   client: Queryable,

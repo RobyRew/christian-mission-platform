@@ -1,13 +1,15 @@
 /**
  * The words of the review queue, the reconciliations, the summary and the export pack
- * (docs/slices/P3-04.md): a reconciliation's state, a column of the ledger, a source of a rate and the state
- * of a contribution, each a message key of `@platform/i18n`.
+ * (docs/slices/P3-04.md): a reconciliation's state and balance, a column of the ledger and a source of a rate,
+ * each a message key of `@platform/i18n`. The state of a contribution has its words in ../../trip/words.ts, which
+ * the page of the contributions uses too.
  */
 import type { ConversionSource } from '@platform/season/finance/rates';
 import type {
-  IncomePart,
   ReconciliationState,
+  TeamBalance,
   TeamLedger,
+  WaitingLine,
 } from '@platform/season/finance/reconciliation';
 import type { LedgerColumn } from '@platform/season/finance/report';
 import type { Money } from '@platform/season/finance/money';
@@ -97,19 +99,7 @@ export function rateSourceText(t: Translate, source: string): string {
   return known === undefined ? source : sourceText(t, known);
 }
 
-const CONTRIBUTION_WORDS: Readonly<Record<IncomePart['state'], MessageKey>> = {
-  pending: 'finance.summary.contribution.pending',
-  paid: 'finance.summary.contribution.paid',
-  scholarship: 'finance.summary.contribution.scholarship',
-  waived: 'finance.summary.contribution.waived',
-};
-
-/** The state of a contribution, as the summary counts it. */
-export function contributionText(t: Translate, state: IncomePart['state']): string {
-  return t(CONTRIBUTION_WORDS[state]);
-}
-
-/** A balance in words: cash to return, owed to the leader, or nothing either way. */
+/** A balance nothing waits on, in words: cash to return, owed to the leader, or nothing either way. */
 export function balanceText(
   t: Translate,
   locale: Locale,
@@ -123,6 +113,53 @@ export function balanceText(
   if (balance > 0) return t('finance.reconcile.toReturn', { amount });
   if (balance < 0) return t('finance.reconcile.owed', { amount });
   return t('finance.reconcile.even', { currency });
+}
+
+/** What has to happen first for the balance of a team with something waiting to be what it says. */
+export function whenText(t: Translate, waiting: Omit<WaitingLine, 'currency'>): string {
+  if (waiting.cash !== 0 && waiting.expenses !== 0) return t('finance.reconcile.when.both');
+  if (waiting.cash !== 0) return t('finance.reconcile.when.confirmed');
+  if (waiting.expenses !== 0) return t('finance.reconcile.when.accepted');
+  return t('finance.reconcile.when.soFar');
+}
+
+/** What waits in a currency and is not counted, each with its amount: the cash, then the expenses. */
+export function waitingParts(
+  t: Translate,
+  locale: Locale,
+  { currency, waiting }: TeamBalance,
+): { label: string; amount: string }[] {
+  if (waiting === null) return [];
+  const parts = [
+    { label: t('finance.reconcile.notConfirmed'), amountMinor: waiting.cash },
+    { label: t('finance.reconcile.notAccepted'), amountMinor: waiting.expenses },
+  ];
+  return parts
+    .filter((part) => part.amountMinor !== 0)
+    .map(({ label, amountMinor }) => ({
+      label,
+      amount: moneyText(locale, { amountMinor, currency }),
+    }));
+}
+
+/**
+ * The balance of a team in one currency, line by line. With nothing waiting it is the verdict (`balanceText`).
+ * Until then it is what is not counted yet and the balance on the condition it needs, so that no page says who
+ * owes whom before the cash is confirmed and the expenses are decided.
+ */
+export function balanceLines(t: Translate, locale: Locale, balance: TeamBalance): string[] {
+  const { currency, waiting } = balance;
+  if (waiting === null) return [balanceText(t, locale, balance.balance, currency)];
+  const when = whenText(t, waiting);
+  const amount = moneyText(locale, { amountMinor: Math.abs(balance.balance), currency });
+  return [
+    ...waitingParts(t, locale, balance).map((part) => `${part.label}: ${part.amount}`),
+    balance.balance > 0
+      ? t('finance.reconcile.toReturnIf', { when, amount })
+      : balance.balance < 0
+        ? t('finance.reconcile.owedIf', { when, amount })
+        : t('finance.reconcile.evenIf', { when, currency }),
+  ];
 }
 
 /** The state of a pack of photographs (docs/slices/P4-09.md). */

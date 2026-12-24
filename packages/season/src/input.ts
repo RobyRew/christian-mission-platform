@@ -21,6 +21,8 @@ export const REGION_KEY = /^[a-z][a-z0-9-]{0,29}$/;
 export const HOUR = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 
 export const NAME_MAX = 200;
+/** The most characters of a season's place, as `0084_season_pictures.sql` checks it. */
+export const PLACE_MAX = 60;
 export const VENUE_MAX = 200;
 export const ADDRESS_MAX = 300;
 export const HEADLINE_MAX = 40;
@@ -111,6 +113,14 @@ function optionalLine(max: number) {
 }
 
 /**
+ * The place of a season (docs/slices/P1-21.md, "The season's place"): the town or region as visitors read it,
+ * never the address of a camp. Nothing given is `null`, since `updateSeason` writes every column.
+ */
+export const placeSchema = translatedSchema(PLACE_MAX, false)
+  .nullish()
+  .transform((value) => value ?? null);
+
+/**
  * The identity, dates and training of a season (decision 20): what `createSeason` and `updateSeason` write.
  * The dates' order is the table's: registration closes on or after it opens and before the start, and the
  * end is on or after the start.
@@ -122,6 +132,7 @@ export const SeasonInput = z
       .max(SLUG_MAX)
       .refine((value) => SLUG.test(value), { error: 'format' }),
     name: translatedSchema(NAME_MAX, false),
+    place: placeSchema,
     kind: z.literal('mission').default('mission'),
     timeZone: z.string().refine(isTimeZone, { error: 'unknown' }),
     registrationOpensOn: optionalDay(),
@@ -205,6 +216,7 @@ export type RegionValues = z.output<typeof regionInput>;
 export const COLUMN_OF: Readonly<Record<keyof SeasonValues, string>> = {
   slug: 'slug',
   name: 'name',
+  place: 'place',
   kind: 'kind',
   timeZone: 'time_zone',
   registrationOpensOn: 'registration_opens_on',

@@ -4,8 +4,10 @@
  * sent, or the sentence of a season that takes nothing, of an address that names none, or of a service that
  * does not answer. Drawn in the frame of `App`, with the theme of the public site.
  */
+import { createLogger } from '@platform/core/log';
 import { formatDate } from '@platform/forms/format';
 import { translator } from '@platform/i18n';
+import { seasonLine } from '@platform/season/pictures/words';
 import Button from '@platform/ui/components/Button.astro';
 
 import App from '../../../layouts/App.astro';
@@ -15,6 +17,7 @@ import StatusView from '../../application/StatusView.astro';
 import { withQuery } from '../../staff/paths.ts';
 import { placeToken } from '../account.ts';
 import { type OneDrawn, seasonName } from '../handle.ts';
+import { linkPreview, type LinkPreview } from '../link-preview.ts';
 import '../../../styles/site.css';
 
 import Account from './Account.astro';
@@ -74,11 +77,34 @@ function closedLine(): string {
 }
 
 const title = titleOf();
+
+/**
+ * What a chat shows of the page's address (docs/slices/P1-21.md): what anyone reads there, so nothing of an application
+ * somebody has sent or is correcting.
+ */
+async function previewOf(): Promise<LinkPreview | undefined> {
+  const open = drawn.view === 'form' && drawn.page.editing === undefined;
+  if (!open && drawn.view !== 'closed') return undefined;
+  const season = drawn.view === 'closed' ? drawn.season : drawn.context.season;
+  const joined = t('applyOne.title', { season: seasonName(season, locale) });
+  return linkPreview({
+    title: joined,
+    description:
+      drawn.view === 'closed' ? closedLine() : (seasonLine(season, locale) ?? t('preview.home')),
+    url: Astro.url,
+    locale,
+    season,
+    settings: Astro.locals.settings,
+    client: () => Astro.locals.services().pool,
+    log: createLogger({ service: 'app' }),
+  });
+}
+const preview = await previewOf();
 /** The forms of a pass are posted to `/applications`. */
 const token = drawn.view === 'form' ? placeToken(drawn.context.services) : '';
 ---
 
-<App title={title} locale={locale} handle={session?.handle}>
+<App title={title} locale={locale} handle={session?.handle} linkPreview={preview}>
   {drawn.view === 'form' && drawn.beside !== undefined && (
     <div class="one one-status one-beside">
       <Account account={drawn.beside} t={t} token={token} />

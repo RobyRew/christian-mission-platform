@@ -29,6 +29,8 @@
 | A leaked database or backup | C3 data and supervised chat encrypted at application level; end-to-end encrypted chat content is not decryptable by the server; backups encrypted. |
 | Script injection through content | No HTML accepted from users; rich text from staff passes an allowlist sanitiser; hash-based content policy; no inline event handlers or style attributes. |
 | Malicious uploads | Type decided from content against an allowlist; size limits; images re-encoded; private files served as attachments with `nosniff` after a permission check. |
+| A picture of the season outliving a photograph that was withdrawn | `/files/<name>.jpg` asks the database at each request whether the picture may still be shown and answers 404 from the moment its photograph leaves the gallery or the season; the file is deleted afterwards. A copy already in a chat or on a network cannot be called back ([P1-21](../slices/P1-21.md)). |
+| A private address giving something away in a link preview | Only the public pages, `/apply` and `/apply/<season>` write a preview. The pages behind a sign-in and those opened with a token (a guardian's, an invitation's) write none, and an address in a preview keeps no parameter but the language it named. |
 | Spreadsheet formula injection | Export cells starting with `=`, `+`, `-`, `@`, tab or carriage return are neutralised. |
 | Forged cross-site requests | Origin check middleware on every state-changing request; `SameSite` cookies. |
 | Email abuse | Per-recipient send limits; signed unsubscribe links; SPF, DKIM and DMARC on the sending domain; suppression list. |
@@ -92,6 +94,7 @@ trail.
 | PayPal | The donor leaves the site; the platform sends nothing about the person. |
 | Instagram / Facebook interfaces | Requests for the organisation's own posts. No visitor data. |
 | Receipt-reading provider: Cloudflare Workers AI, only while `RECEIPT_READER` is `cloudflare` | A copy of the receipt's photograph without its metadata; no name and nothing of the expense. Where it is processed is not promised (P-294). |
+| WhatsApp, Telegram, X, Reddit and Facebook, when a visitor presses one of them under Share | The public address of the site and the season's name, in the address the visitor's own browser opens. The pages load nothing from them, and nothing is counted. Their preview readers fetch the public pages as any visitor does; a deployment that is not indexed lets them in by name and nobody else. |
 | National Bank of Moldova | The day whose exchange rates are asked for. No personal data. |
 | Off-site backup storage | Encrypted backups. |
 | Push services of browser vendors | An opaque subscription and a payload without message content. |

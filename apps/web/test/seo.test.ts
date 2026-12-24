@@ -131,7 +131,22 @@ describe('robots', () => {
     );
   });
 
-  test('disallows everything otherwise', () => {
-    expect(robots(ORIGIN, false)).toBe('User-agent: *\nDisallow: /\n');
+  test('disallows everything otherwise, but for the readers of link previews, to the letter', () => {
+    expect(robots(ORIGIN, false)).toBe(
+      [
+        'User-agent: Twitterbot',
+        'User-agent: facebookexternalhit',
+        'User-agent: LinkedInBot',
+        'User-agent: redditbot',
+        'User-agent: Discordbot',
+        'User-agent: TelegramBot',
+        'User-agent: WhatsApp',
+        'Allow: /',
+        '',
+        'User-agent: *',
+        'Disallow: /',
+        '',
+      ].join('\n'),
+    );
   });
 });

@@ -36,6 +36,8 @@ function account(id: FakeAccount['id']): FakeAccount {
 }
 
 const ANA = account('user-ana');
+/** Ana's name in the seed, which her menu in the control panel is named by. */
+const ANA_NAME = 'Ana Example';
 const KIT = account('user-kit');
 const LEE = account('user-lee');
 
@@ -215,13 +217,15 @@ test.describe(`the session of app ${HOME_TAG}`, () => {
     await signIn(page, ANA, ADMIN_PATH);
     const admin = await page.request.get(`${APP_ORIGIN}${ADMIN_PATH}`, { maxRedirects: 0 });
     expect(admin.status()).toBe(200);
-    // The overview of the control panel (docs/slices/P1-18.md); on a phone the account is under "More".
+    // Today, the first page of the control panel (docs/slices/P1-22.md, section 3.1). The person is behind their
+    // picture, at the top on a phone and at the foot of the side bar; the address "More" had leads here.
     await expect(
       page.getByRole('heading', { level: 1, name: en['panel.page.overview'] }),
     ).toBeVisible();
     await page.goto(`${APP_ORIGIN}/admin/more`);
+    await expect(page).toHaveURL((url) => url.pathname === ADMIN_PATH);
     await expect(
-      page.getByText(en['panel.more.signedIn'].replace('{handle}', ANA.username)),
+      page.getByRole('button', { name: `${en['panel.me']}: ${ANA_NAME}`, exact: true }),
     ).toBeVisible();
     expect(blockedRequests).toEqual([]);
   });

@@ -4,17 +4,18 @@
  * session guard, in this order:
  *
  * - "Waiting for you" (docs/slices/P2-15.md, choices 5 to 7): what asks something of the person, the most urgent
- *   first, four rows and the others under "See all" (components/portal/waiting-rows.ts);
+ *   first, four rows and the others under "See all" (components/portal/waiting-rows.ts): the second sign-in step a
+ *   role waits for before everything else, and the packing list from the day the application is accepted;
  * - a card for each of the person's applications to a season that is not archived: where it stands, the days
  *   until the start, the next date and the others under "All dates"; in a season in thanks, its thank-you to
  *   those who took part takes the card's place (docs/slices/P4-01.md);
  * - the newest announcement of the seasons the person is in, the others under "All announcements"
  *   (docs/slices/P2-08.md; COM-05).
  *
- * From 1200 px the season stands beside the two others. The other pages are under "More" and in the side bar,
- * which hold the past seasons too; a person with no season of today reads theirs here. For a person whose roles
- * open it, a wide screen has the way to the control panel, which a phone has under "More"; with no season of
- * their own they have it first, at every width. An account without a person, or a person without an application,
+ * From 1200 px the season stands beside the two others. The other pages are in the places of the bar and under My
+ * trip, which holds the past seasons too; a person with no season of today reads theirs here. For a person whose
+ * roles open it, a wide screen has the way to the control panel, which a phone has behind the person's picture; with
+ * no season of their own they have it first, at every width. An account without a person, or a person without an application,
  * reads the way to the seasons.
  *
  * It is the address the installed portal starts at, and the one page that registers the service worker
@@ -64,7 +65,13 @@ if (person !== undefined) {
       now,
       requestId: Astro.locals.requestId,
     });
-    rows = waitingRows(waiting, { t, locale, url: Astro.url, now });
+    rows = waitingRows(waiting, {
+      t,
+      locale,
+      url: Astro.url,
+      now,
+      seasons: page.dashboard.seasons,
+    });
   } catch (error) {
     failure(error, 'portal home failed', {
       requestId: Astro.locals.requestId,

@@ -69,10 +69,20 @@ describe('SeasonCard', () => {
       startsAt: '2027-08-02T06:00:00.000Z',
       timeZone: 'Europe/Bucharest',
       dates: [],
+      guardian: null,
     };
-    const html = await drawn(SeasonCard, { season, locale: 'en', first: true });
-    const link = /<a class="pe-season-link"[\s\S]*?<\/a>/.exec(html)?.[0] ?? '';
-    expect(wordsOf(link).trim()).toBe(`Example Season , ${t('portal.home.open')}`);
+    const linkOf = async (shown: DashboardSeason) => {
+      const html = await drawn(SeasonCard, { season: shown, locale: 'en', first: true });
+      return /<a class="pe-season-link"[\s\S]*?<\/a>/.exec(html)?.[0] ?? '';
+    };
+    // docs/slices/P1-22.md, section 2: the card is the way to My trip.
+    const trip = await linkOf(season);
+    expect(wordsOf(trip).trim()).toBe(`Example Season , ${t('portal.place.trip')}`);
+    expect(trip).toContain('href="/trip/example-season');
+    // An application that is not a trip any more opens as it did.
+    const refused = await linkOf({ ...season, status: 'declined', next: 'declined' });
+    expect(wordsOf(refused).trim()).toBe(`Example Season , ${t('portal.home.open')}`);
+    expect(refused).not.toContain('href="/trip/');
   });
 });
 
@@ -90,6 +100,15 @@ describe('NoticeSwitch', () => {
 });
 
 describe('WaitingRow', () => {
+  test('a checklist with a season to tell it by draws the name over its bar', async () => {
+    const row = { label: 'Packing', href: '/x', icon: 'check', progress: { done: 1, all: 6 } };
+    const named = await drawn(WaitingRow, { row: { ...row, description: 'Summer' }, locale: 'en' });
+    const name = named.indexOf('<span class="pk-row-description">Summer</span>');
+    expect(name).toBeGreaterThan(0);
+    expect(named.indexOf('<progress')).toBeGreaterThan(name);
+    expect(await drawn(WaitingRow, { row, locale: 'en' })).not.toContain('pk-row-description');
+  });
+
   test('a day ahead opens the second line and stands at the end, one of them drawn at a width', async () => {
     const html = await drawn(WaitingRow, {
       row: {

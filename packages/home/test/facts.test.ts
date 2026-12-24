@@ -43,6 +43,7 @@ function season(overrides: Partial<PublicSeason> = {}): PublicSeason {
     id: '00000000-0000-4000-8000-000000000001',
     slug: 'summer-camps-2027',
     name: { en: 'Summer camps', ro: 'Tabere de vară', es: 'Campamentos de verano' },
+    place: null,
     kind: 'mission',
     state: 'registration_open',
     featured: true,

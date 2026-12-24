@@ -1,4 +1,7 @@
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import {
   APPLICATION_DIGEST_JOB,
@@ -7,10 +10,11 @@ import {
   PAGE_SCHEDULE_JOB,
   RETENTION_JOB,
   SEASON_ADVANCE_JOB,
+  SEASON_PICTURES_JOB,
   TASK_DUE_JOB,
   EVENT_REMINDERS_JOB,
 } from '@platform/db/queue';
-import { describe, expect, test, vi } from 'vitest';
+import { afterAll, describe, expect, test, vi } from 'vitest';
 
 import type { startQueue } from './queue/loop.ts';
 import { resolveActor } from './queue/resolver.ts';
@@ -41,6 +45,7 @@ describe('run', () => {
       { level: 'info', service: 'worker', msg: 'queue off' },
       { level: 'info', service: 'worker', msg: 'media processing off' },
       { level: 'info', service: 'worker', msg: 'notices off' },
+      { level: 'info', service: 'worker', msg: 'season pictures off' },
       { level: 'warn', service: 'worker', msg: 'mail lane off' },
     ]);
 
@@ -52,6 +57,7 @@ describe('run', () => {
       { msg: 'queue off' },
       { msg: 'media processing off' },
       { msg: 'notices off' },
+      { msg: 'season pictures off' },
       { msg: 'mail lane off' },
       { level: 'info', msg: 'stopped', signal: 'SIGTERM' },
     ]);
@@ -65,6 +71,7 @@ describe('run', () => {
       'queue off',
       'media processing off',
       'notices off',
+      'season pictures off',
       'mail lane off',
     ]);
     expect(messages().at(-1)).toMatchObject({ level: 'warn', service: 'worker' });
@@ -198,6 +205,7 @@ describe('run', () => {
       { level: 'info', msg: 'started' },
       { level: 'info', msg: 'media processing off' },
       { level: 'info', msg: 'notices off' },
+      { level: 'info', msg: 'season pictures off' },
       { level: 'warn', msg: 'mail lane off' },
       { level: 'error', msg: 'stopped', reason: 'job overrun' },
     ]);
@@ -327,5 +335,80 @@ describe('the staff notices', () => {
       { level: 'error', msg: 'invalid settings', settings: 'APP_ORIGIN' },
     ]);
     expect(JSON.stringify(messages())).not.toContain('secret-looking-value');
+  });
+});
+
+// docs/slices/P1-21.md, "The worker's store": the pictures are drawn when the queue is on, both stores are there and
+// the worker is told whose they are and where their codes lead.
+describe('the pictures people share', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'worker-pictures-'));
+  afterAll(() => {
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const SETTINGS = {
+    DATABASE_WORKER_URL: 'postgres://worker_rw:pw-placeholder@127.0.0.1:1/none',
+    FILES_PRIVATE_DIR: directory,
+    FILES_PUBLIC_DIR: directory,
+    ORG_NAME: 'Example Mission',
+    WEB_ORIGIN: 'https://www.example.org',
+  };
+
+  async function started(env: Record<string, string>): Promise<{
+    lanes: { kinds: string[]; schedules: string[] }[];
+    messages: string[];
+  }> {
+    const lanes: { kinds: string[]; schedules: string[] }[] = [];
+    const { exit, signals, messages } = harness(env, ({ handlers, schedules }) => {
+      lanes.push({
+        kinds: handlers.map((handler) => handler.kind.kind),
+        schedules: schedules.map((schedule) => schedule.name),
+      });
+      return {
+        stop: () => Promise.resolve(),
+        idle: () => Promise.resolve(),
+        overrun: new Promise<void>(() => undefined),
+      };
+    });
+    signals.emit('SIGTERM');
+    await expect(exit).resolves.toBe(0);
+    return { lanes, messages: messages().map((line) => (line as { msg: string }).msg) };
+  }
+
+  test('are drawn on their schedule in the lane of the uploads, never beside it', async () => {
+    const { lanes, messages } = await started({
+      ...SETTINGS,
+      RECEIPT_READER: 'cloudflare',
+      RECEIPT_READER_CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+      RECEIPT_READER_CLOUDFLARE_TOKEN: 'example-token-of-the-tests-0123456789',
+    });
+
+    expect(lanes).toHaveLength(2);
+    expect(lanes[0]?.kinds).toEqual(
+      expect.arrayContaining([SEASON_PICTURES_JOB.kind, 'media-processing']),
+    );
+    expect(lanes[0]?.schedules).toContain('season-pictures');
+    expect(lanes[1]?.kinds).not.toContain(SEASON_PICTURES_JOB.kind);
+    expect(messages).not.toContain('season pictures off');
+  });
+
+  test.each(['FILES_PRIVATE_DIR', 'FILES_PUBLIC_DIR', 'ORG_NAME', 'WEB_ORIGIN'] as const)(
+    'are not drawn without %s, and the worker says so once',
+    async (name) => {
+      const env = Object.fromEntries(Object.entries(SETTINGS).filter(([key]) => key !== name));
+      const { lanes, messages } = await started(env);
+
+      expect(lanes[0]?.kinds).not.toContain(SEASON_PICTURES_JOB.kind);
+      expect(lanes[0]?.schedules).not.toContain('season-pictures');
+      expect(messages.filter((message) => message === 'season pictures off')).toHaveLength(1);
+    },
+  );
+
+  test('a public directory that is not there is named, and the worker does not start', async () => {
+    const { exit, messages } = harness({ ...SETTINGS, FILES_PUBLIC_DIR: `${directory}/none` });
+
+    await expect(exit).resolves.toBe(1);
+    expect(messages()).toMatchObject([
+      { level: 'error', msg: 'invalid settings', settings: 'FILES_PUBLIC_DIR' },
+    ]);
   });
 });

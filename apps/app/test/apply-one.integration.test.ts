@@ -27,6 +27,7 @@ import {
 } from '../../../packages/apply/test/support.ts';
 import { SHORT } from '../../../packages/apply/test/support-one.ts';
 import { fileQuestion, shortText } from '../../../packages/forms/test/support/store.ts';
+import { translator } from '../../../packages/i18n/src/index.ts';
 import { directoryStore } from '../../../packages/media/src/store.ts';
 import { ROUTES } from '../src/routes.ts';
 import {
@@ -55,6 +56,7 @@ import {
   type TestSeason,
 } from './support/application-world.ts';
 
+const words = translator('en');
 const PDF = Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n', 'latin1');
 
 let world: AppWorld;
@@ -841,16 +843,24 @@ describe('the pass: editing what was sent, and nothing else', () => {
 });
 
 describe('the flow, 4 and 6: coming back, leaving and an account', () => {
+  /** What a browser shows at an address: the page its answer leads to, when it leads to one of the service. */
+  async function followed(visitor: Visitor, path: string): Promise<Answer> {
+    const answer = await visitor.get(path);
+    return answer.status === 303 ? visitor.get(locationOf(answer, world.app)) : answer;
+  }
+
   async function entered(visitor: Visitor, fields: Fields): Promise<Answer> {
-    const answer = await visitor.get('/applications');
-    const form = formsOf(mainOf(answer.body)).find((each) => valueOf(each, 'token') !== undefined);
+    const answer = await followed(visitor, '/applications');
+    // The page of an application has forms of its own: the one of the action, or the one that asks for a code.
+    const forms = formsOf(mainOf(answer.body)).filter((each) => valueOf(each, 'token'));
+    const form = forms.find((each) => valueOf(each, 'action') === fields['action']) ?? forms[0];
     const token = visitor.aged(
       valueOf(form ?? { attributes: new Map(), markup: '', controls: [] }, 'token') ?? '',
     );
     return visitor.post('/applications', urlencoded({ token, ...fields }), JSON_ONLY);
   }
 
-  test('the address, its code and the list; the same for an address nobody has, until the code', async () => {
+  test('the address, its code and the application; the same for an address nobody has, until the code', async () => {
     const known = await applied();
     const unknown = newAddress('comes.back');
     const seen: unknown[] = [];
@@ -870,7 +880,9 @@ describe('the flow, 4 and 6: coming back, leaving and an account', () => {
       const right = await entered(visitor, { action: 'enter', email, code });
       expect(right.status).toBe(200);
       const { path } = jsonOf(right) as { path: string };
-      const list = await visitor.get(path);
+      // Their only application, and not a list with one line; the list, which is empty, for the other.
+      expect((await visitor.get(path)).status).toBe(email === known.email ? 303 : 200);
+      const list = await followed(visitor, path);
       expect(list.status).toBe(200);
       expect(textOf(mainOf(list.body)).includes(season.name)).toBe(email === known.email);
       expect(visitor.jar.has('applicant-pass')).toBe(email === known.email);
@@ -883,11 +895,37 @@ describe('the flow, 4 and 6: coming back, leaving and an account', () => {
     ).toBe(0);
   });
 
+  test("the address of an email opens the application, and on another browser after the code, never the season's form", async () => {
+    const { visitor, email } = await applied();
+    const address = `/applications?season=${season.slug}`;
+    const opened = await visitor.get(address);
+    expect(opened.status).toBe(303);
+    expect(locationOf(opened, world.app)).toBe(`/apply/${season.slug}`);
+    expect(textOf(mainOf((await followed(visitor, address)).body))).toContain(
+      words('apply.status.submitted'),
+    );
+
+    const elsewhere = new Visitor();
+    const asks = await elsewhere.get(address);
+    expect(asks.status).toBe(200);
+    expect(textOf(mainOf(asks.body))).toContain(words('applyOne.enter.title'));
+    const ask = async (fields: Fields): Promise<Answer> => {
+      const page = await elsewhere.get(address);
+      const token = elsewhere.aged(valueOf(formFor(page.body, 'code'), 'token') ?? '');
+      return elsewhere.post(address, urlencoded({ token, ...fields }), JSON_ONLY);
+    };
+    expect(jsonOf(await ask({ action: 'code', email }))).toMatchObject({ state: 'code' });
+    const right = await ask({ action: 'enter', email, code: await codeTo(email) });
+    const { path } = jsonOf(right) as { path: string };
+    expect(path).toBe(address);
+    expect(locationOf(await elsewhere.get(path), world.app)).toBe(`/apply/${season.slug}`);
+  });
+
   test('"Leave this device" ends the pass, for the browser and for whoever kept a copy of it', async () => {
     const { visitor } = await applied();
     const copy = new Visitor();
     copy.jar.set('applicant-pass', visitor.jar.get('applicant-pass') ?? '');
-    expect(textOf(mainOf((await copy.get('/applications')).body))).toContain(season.name);
+    expect(locationOf(await copy.get('/applications'), world.app)).toBe(`/apply/${season.slug}`);
     const left = await entered(visitor, { action: 'leave-device' });
     expect(left.status).toBe(303);
     expect(visitor.jar.has('applicant-pass')).toBe(false);
@@ -905,7 +943,7 @@ describe('the flow, 4 and 6: coming back, leaving and an account', () => {
     expect(await adminRow(world, 'select account_sub from person where id = $1', [person])).toEqual(
       { account_sub: sub },
     );
-    expect(textOf(mainOf((await visitor.get('/applications')).body))).toContain(season.name);
+    expect(locationOf(await visitor.get('/applications'), world.app)).toBe(`/apply/${season.slug}`);
   });
 
   test('the page of the application offers the tie as well, and a button with nothing to fill in is pressed at once', async () => {
@@ -945,7 +983,7 @@ describe('the flow, 4 and 6: coming back, leaving and an account', () => {
     world.provider.addUser({ id: sub, username: 'example_same', primaryEmail: email });
     const visitor = new Visitor();
     await visitor.signIn(sub);
-    expect(textOf(mainOf((await visitor.get('/applications')).body))).toContain(season.name);
+    expect(locationOf(await visitor.get('/applications'), world.app)).toBe(`/apply/${season.slug}`);
     expect(await adminRow(world, 'select account_sub from person where id = $1', [person])).toEqual(
       { account_sub: sub },
     );
@@ -1031,7 +1069,7 @@ describe('the flow, 4 and 6: coming back, leaving and an account', () => {
   test('"Leave this device" stands on the pages that show what the pass opens', async () => {
     const { visitor } = await applied();
     for (const at of [`/apply/${season.slug}?sent=1`, `/apply/${season.slug}`, '/applications']) {
-      const page = await visitor.get(at);
+      const page = await followed(visitor, at);
       const token = valueOf(formFor(page.body, 'leave-device'), 'token');
       expect(token, at).toBeDefined();
     }

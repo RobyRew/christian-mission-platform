@@ -356,7 +356,7 @@ export async function loadCategoriesPage(
   });
 }
 
-/** One team a leader's roles name whose money asks something of them, with its season. */
+/** One team a leader's roles name, with its season and what its money asks of them: nothing is two zeros. */
 export interface PortalTeam {
   team: MoneyTeam;
   season: MoneySeason;
@@ -364,9 +364,10 @@ export interface PortalTeam {
 }
 
 /**
- * The teams whose money the actor's own roles name (a team's leader) and asks something of the actor, the
- * newest season first, under `money.view`. Staff who reach every team use the control panel (the slice's
- * choice 11).
+ * The teams whose money the actor's own roles name (a team's leader), the newest season first, under
+ * `money.view`, each with what it asks of the actor. A team that asks nothing is given too: only those that
+ * asked something were, and a leader who had confirmed the cash was told by /portal/money that they lead no
+ * team. Staff who reach every team use the control panel (the slice's choice 11).
  */
 export async function loadPortalTeams(pool: pg.Pool, actor: Actor): Promise<PortalTeam[]> {
   const named = new Set(plainContext(actor, 'money.view').teams);
@@ -380,13 +381,12 @@ export async function loadPortalTeams(pool: pg.Pool, actor: Actor): Promise<Port
       actor.person,
       led.map((scope) => scope.id),
     );
-    if (asked.size === 0) return [];
     const found: PortalTeam[] = [];
     for (const season of await listMoneySeasons(client, 'money.view')) {
-      if (!led.some((scope) => scope.season === season.id && asked.has(scope.id))) continue;
+      if (!led.some((scope) => scope.season === season.id)) continue;
       for (const team of await listMoneyTeams(client, season.id)) {
-        const asks = asked.get(team.id);
-        if (asks !== undefined) found.push({ team, season, asks });
+        if (!led.some((scope) => scope.id === team.id)) continue;
+        found.push({ team, season, asks: asked.get(team.id) ?? { confirm: 0, answer: 0 } });
       }
     }
     return found;

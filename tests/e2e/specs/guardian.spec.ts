@@ -173,19 +173,26 @@ interface ControlLook {
 
 /**
  * How each checkbox and radio button of `main` is drawn, as the browser computes it once the transitions
- * under way have ended (a control just chosen changes its colours over a short transition).
+ * under way have ended (a control just chosen changes its colours over a short transition). A box draws itself;
+ * a radio button fills the chip around it, whose edge and ground are what a person sees.
  */
 function controlsOf(main: Locator): Promise<ControlLook[]> {
   return main.locator('input[type="checkbox"], input[type="radio"]').evaluateAll(async (inputs) => {
+    const drawn = (input: Element): Element =>
+      input.getAttribute('type') === 'radio' ? (input.closest('label') ?? input) : input;
     await Promise.all(
-      inputs.flatMap((input) => input.getAnimations().map((animation) => animation.finished)),
+      inputs.flatMap((input) =>
+        drawn(input)
+          .getAnimations()
+          .map((animation) => animation.finished),
+      ),
     );
     return inputs.map((input) => {
-      const style = getComputedStyle(input);
+      const style = getComputedStyle(drawn(input));
       return {
         type: input.getAttribute('type') ?? '',
         checked: (input as HTMLInputElement).checked,
-        appearance: style.getPropertyValue('appearance'),
+        appearance: getComputedStyle(input).getPropertyValue('appearance'),
         borderStyle: style.borderTopStyle,
         borderWidth: Number.parseFloat(style.borderTopWidth),
         borderColor: style.borderTopColor,
@@ -237,7 +244,7 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
       await expect(page.locator('script')).toHaveCount(0);
       await expectAccessible(page);
 
-      // Processing and rules ticked, photographs yes, chat left at no: all by the keyboard.
+      // Processing and rules ticked, photographs yes, chat no: all by the keyboard, from nothing chosen.
       const processing = answers.processing.getByRole('checkbox');
       const rules = answers.rules.getByRole('checkbox');
       const photoYes = answers.photo.getByRole('radio', { name: ro['forms.yes'], exact: true });
@@ -251,11 +258,14 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
       await tabTo(page, rules, browserName);
       await page.keyboard.press('Space');
       await expect(rules).toBeChecked();
-      // A radio group takes the focus on its chosen answer, and the arrows move the choice.
+      // A radio group without an answer takes the focus on its first, and the arrows move and choose.
       await tabTo(page, photoNo, browserName);
-      await page.keyboard.press('ArrowUp');
+      await expect(photoNo).not.toBeChecked();
+      await page.keyboard.press('ArrowDown');
       await expect(photoYes).toBeChecked();
       await tabTo(page, chatNo, browserName);
+      await expect(chatNo).not.toBeChecked();
+      await page.keyboard.press('Space');
       await expect(chatNo).toBeChecked();
       await tabTo(page, give, browserName);
 
@@ -265,6 +275,9 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
       await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
       await expect(main.getByRole('heading', { level: 1 })).toHaveText(ro['guardian.thanks.title']);
       await expect(main).toContainText(withName(ro['guardian.thanks.given'], request.givenName));
+      await expect(main).toContainText(
+        withName(ro['guardian.thanks.givenNext'], request.givenName),
+      );
       await expectAccessible(page);
 
       const record = await guardianRecord(request.application);
@@ -312,9 +325,18 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
     const main = page.getByRole('main');
     await expect(main.getByRole('heading', { level: 1 })).toHaveText(es['guardian.title']);
-    // What a decline records, said beside the button (ruling 34).
-    await expect(main).toContainText(es['guardian.declineText']);
     const decline = main.getByRole('button', { name: es['guardian.decline'], exact: true });
+    await tabTo(page, decline, browserName);
+
+    // Asked once, with what a decline records (ruling 34), and nothing written until it is pressed again.
+    const asked = await postBy(page, () => page.keyboard.press('Enter'));
+    expect(asked.status()).toBe(200);
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText(
+      withName(es['guardian.declineTitle'], request.givenName),
+    );
+    await expect(main).toContainText(withName(es['guardian.declineText'], request.givenName));
+    await expectAccessible(page);
+    expect((await guardianRecord(request.application)).used).toBe(false);
     await tabTo(page, decline, browserName);
 
     const posted = await postBy(page, () => page.keyboard.press('Enter'));
@@ -356,7 +378,7 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
       '--mp-on-brand',
     ] as const);
 
-    // Two boxes and four radio buttons; at first the boxes are empty and "no" is chosen of each pair.
+    // Two boxes and four radio buttons, none of them chosen at first.
     const before = await controlsOf(main);
     expect(before.map((control) => control.type).sort()).toEqual([
       'checkbox',
@@ -367,11 +389,11 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
       'radio',
     ]);
     const unchecked = before.filter((control) => !control.checked);
-    expect(unchecked).toHaveLength(4);
+    expect(unchecked).toHaveLength(6);
     for (const control of unchecked) {
       expect(control.appearance).toBe('none');
       expect(control.borderStyle).toBe('solid');
-      expect(control.borderWidth).toBeGreaterThanOrEqual(2);
+      expect(control.borderWidth).toBeGreaterThanOrEqual(control.type === 'checkbox' ? 2 : 1);
       const border = colourOf(control.borderColor);
       expect(border).toEqual(theme['--mp-control-line']);
       const ratios = {
@@ -387,20 +409,26 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
       });
     }
 
-    // A chosen answer is filled with ink, which an empty one is not.
+    // A chosen answer has an edge of ink, and a box its fill; an empty one has neither.
     await answersOf(main, en).processing.getByRole('checkbox').check();
+    await answersOf(main, en)
+      .photo.getByRole('radio', { name: en['forms.yes'], exact: true })
+      .check();
     const after = await controlsOf(main);
     const checked = after.filter((control) => control.checked);
-    expect(checked.map((control) => control.type).sort()).toEqual(['checkbox', 'radio', 'radio']);
+    expect(checked.map((control) => control.type).sort()).toEqual(['checkbox', 'radio']);
     for (const control of checked) {
-      expect(colourOf(control.background)).toEqual(theme['--ink']);
       expect(colourOf(control.borderColor)).toEqual(theme['--ink']);
+      if (control.type === 'checkbox') {
+        expect(colourOf(control.background)).toEqual(theme['--ink']);
+      }
     }
     for (const control of after.filter((each) => !each.checked)) {
+      expect(colourOf(control.borderColor)).toEqual(theme['--mp-control-line']);
       expect(colourOf(control.background)).not.toEqual(theme['--ink']);
     }
 
-    // Give consent is the main action: the brand's fill and its label; Decline keeps the ink outline.
+    // Give consent is the main action: the brand's fill and its label; Decline is text beside it.
     const give = await buttonLook(main.getByRole('button', { name: en['guardian.give'] }));
     expect(colourOf(give.fill)).toEqual(theme['--mp-brand']);
     expect(colourOf(give.label)).toEqual(theme['--mp-on-brand']);
@@ -408,7 +436,8 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
       main.getByRole('button', { name: en['guardian.decline'], exact: true }),
     );
     expect(colourOf(decline.fill).a).toBe(0);
-    expect(colourOf(decline.border)).toEqual(theme['--ink']);
+    expect(colourOf(decline.border).a).toBe(0);
+    expect(colourOf(decline.label)).toEqual(theme['--ink']);
 
     // When the system forces its colours, it draws the native controls again.
     await page.emulateMedia({ forcedColors: 'active' });
@@ -428,13 +457,11 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
       const request = await issueGuardianRequest('ro', LONGEST_NAME);
       const main = page.getByRole('main');
 
-      // The form: the decline's sentence, and under the photographs and the chat what "no" means, each
-      // the description of its group.
+      // The form: under the photographs and the chat what "no" means, each the description of its group.
       expect((await page.goto(linkOf(request)))?.status()).toBe(200);
       await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
       await expect(main.getByRole('heading', { level: 1 })).toHaveText(ro['guardian.title']);
       await expect(main).toContainText(request.givenName);
-      await expect(main).toContainText(ro['guardian.declineText']);
       const answers = answersOf(main, ro);
       await expect(answers.photo).toHaveAccessibleDescription(ro['guardian.photo.no']);
       await expect(answers.chat).toHaveAccessibleDescription(ro['guardian.chat.no']);
@@ -442,9 +469,21 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
       await expect(answers.chat).toContainText(ro['guardian.chat.no']);
       await expectEveryReviewSize(page, 'the form');
 
+      // The question before a decline, and the way back with nothing written.
+      await main.getByRole('button', { name: ro['guardian.decline'], exact: true }).click();
+      await expect(main.getByRole('heading', { level: 1 })).toHaveText(
+        withName(ro['guardian.declineTitle'], request.givenName),
+      );
+      await expectEveryReviewSize(page, 'the question before a decline');
+      await main.getByRole('button', { name: ro['guardian.back'], exact: true }).click();
+      await expect(main.getByRole('heading', { level: 1 })).toHaveText(ro['guardian.title']);
+
       // The thanks.
       await answers.processing.getByRole('checkbox').check();
       await answers.rules.getByRole('checkbox').check();
+      for (const group of [answers.photo, answers.chat]) {
+        await group.getByRole('radio', { name: ro['forms.no'], exact: true }).check();
+      }
       const give = main.getByRole('button', { name: ro['guardian.give'] });
       const posted = await postBy(page, () => give.click());
       expect(posted.status()).toBe(200);

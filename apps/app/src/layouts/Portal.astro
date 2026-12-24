@@ -1,24 +1,31 @@
 ---
 /**
- * The layout of the portal (docs/slices/P2-02.md, decisions 1 to 4; docs/portal.md): the pages a person uses
- * for themselves are drawn in it, as the staff's are drawn in Panel.astro. Its navigation is read from the
- * manifest of src/portal/nav.ts for the session and the place the page stands at; nothing here names a page
- * of the portal.
+ * The layout of the portal (docs/slices/P1-22.md, sections 2 and 3.1; docs/portal.md, §3): the pages a person uses
+ * for themselves are drawn in it, as the staff's are drawn in Panel.astro. Its places are read from
+ * src/portal/nav.ts for who the person is (src/portal/person.ts) and the page drawn; nothing here names a page of
+ * the portal but the account's.
  *
  * It draws with the panel's sheet and kit (`pn-`, `pk-`; layouts/panel.css) and its own sheet for what the
- * portal does otherwise (layouts/portal.css): larger titles, a top bar on a phone that takes the title as
- * the large one scrolls away, and a footer with the legal pages of the public site.
+ * portal does otherwise (layouts/portal.css).
  *
- * - Below 768 px: a top bar that stays, with the link back and the page's actions, the title large under it, and a tab
- *   bar of glass at the bottom over the safe area: Home, Team, Chat, Resources, More, the ones that exist.
- * - From 768 px: a rail of icons; from 1024 px a side bar with the groups, the trail above the title, and
- *   the account's menu (the handle, the one language control, the sign-out) at the side bar's foot.
+ * - Below 768 px: the title large, on its line the bell and the person's picture, which stay as the page scrolls and
+ *   take the title in small; at the foot a bar of glass with the person's places, at most five, and for a leader the
+ *   Receipt button beside it. A page inside a place has the link back over its title.
+ * - From 768 px a rail with the places, from 1024 px a side bar with the organisation's name over them and the
+ *   person at its foot; the bell at the page's upper end.
+ * - A person without places (someone who has applied and waits, an account that has not) has no bar and no side bar:
+ *   the organisation's name and the picture over one centred page, at every width.
  *
- * With `offline` it is the frame of a page a device keeps: the same title, link back and tab bar, the tabs
- * that need a connection dimmed, and nothing of the person: no handle, no count, no language, no footer.
+ * The picture is a menu, one `details` element in the side bar's foot, which on a phone is drawn at the upper end of
+ * the page and opens a sheet from the bottom: the account, the language, the control panel for a person whose roles
+ * open it, the sign-out. A press beside it closes it: its button spreads over the window while it is open.
+ *
+ * With `offline` it is the frame of a page a device keeps: the same title, link back and places, those that need a
+ * connection dimmed, and nothing of the person: no name, no picture, no count, no footer.
  *
  * Its head names what installs the portal (OFF-01): the manifest, the icons, the splash pictures and the
- * colour of the bars. It loads no script: the dashboard registers the service worker (decision 10).
+ * colour of the bars. It loads no script: the dashboard registers the service worker (docs/slices/P2-02.md,
+ * decision 10).
  */
 import '@platform/ui/fonts.css';
 import '@platform/ui/tokens.css';
@@ -28,14 +35,16 @@ import './portal.css';
 
 import type { Actor } from '@platform/core/access/authorize';
 import { IDENTITY_PATHS } from '@platform/core/identity';
-import { type Locale, translator } from '@platform/i18n';
+import { type Locale, LOCALE_NAMES, translator } from '@platform/i18n';
+import PlaceIcon from '@platform/ui/components/PlaceIcon.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import LanguageMenu from '../components/LanguageMenu.astro';
 import ChatCount from '../components/chat/ChatCount.astro';
-import { CHAT_PATH, chatBadgeCount, chatServiceFor } from '../components/chat/load.ts';
+import { chatBadgeCount, chatServiceFor } from '../components/chat/load.ts';
 import Bell from '../components/notifications/Bell.astro';
 import Help from '../components/panel/Help.astro';
+import { ACCOUNT_PATH, LANGUAGE_ANCHOR } from '../components/portal/words.ts';
 import { withQuery } from '../components/staff/paths.ts';
 import { portalActor } from '../portal/actor.ts';
 import {
@@ -46,15 +55,19 @@ import {
   splashName,
 } from '../portal/install.ts';
 import {
-  type PortalNavContext,
-  OFFLINE_TABS,
+  OFFLINE_PLACES,
+  opensPanel,
   portalBackOf,
+  portalBar,
   portalChainOf,
+  type PortalLink,
+  type PortalNavContext,
   portalPlaceOf,
-  portalSideBar,
-  portalTabBar,
+  portalReceipt,
+  portalSide,
   portalTrailOf,
 } from '../portal/nav.ts';
+import { initialsOf, portalPerson } from '../portal/person.ts';
 import { frameOf } from './frame.ts';
 
 interface Props {
@@ -66,8 +79,8 @@ interface Props {
   /** The language of the heading, when it is written in another than the page's (a season's own name). */
   titleLang?: string | undefined;
   /**
-   * The person's actor, for a page that read one; without it the layout reads it (../portal/actor.ts), so that
-   * the tab bar and the side bar are the same on every page of one person.
+   * The person's actor, for a page that read one; without it the layout reads it (../portal/actor.ts). It says
+   * what the session opens: the Receipt button and the control panel. The places do not depend on it.
    */
   actor?: Actor | undefined;
   /** A sentence of help about the page, behind the "i" at the title's end. */
@@ -81,6 +94,8 @@ interface Props {
   back?: { label: string; href: string } | undefined;
   /** `wide` lets the page take 72rem: a page of two columns. */
   width?: 'column' | 'wide';
+  /** The title is what the page says ("We have your application"): it is set in the size of a headline. */
+  display?: boolean;
   /** `app` gives the page the whole of the window beside the bars, no footer and no margins: the chat. */
   frame?: 'page' | 'app';
   /** The page is one a device keeps and shows without a connection. */
@@ -97,6 +112,7 @@ const {
   names,
   back,
   width = 'column',
+  display = false,
   frame: shape = 'page',
   offline = false,
 } = Astro.props;
@@ -114,26 +130,37 @@ const frame = frameOf({
   organisation: settings.organisation,
   url: Astro.url,
 });
+const chatOpen = chatServiceFor(settings.chatOrigin) !== undefined;
+const who = await portalPerson(Astro.locals);
 const context: PortalNavContext = {
   actor,
+  who,
+  chat: chatOpen,
   place: portalPlaceOf(Astro.routePattern, Astro.url.pathname, Astro.params),
   t,
   url: Astro.url,
   names,
 };
-const groups = portalSideBar(context);
-const tabs = portalTabBar(context);
+const bar = portalBar(context);
+const side = portalSide(context);
+/** A person without places: the frame of one page. */
+const one = side.length === 0;
+const receipt = portalReceipt(context);
 const trail = portalTrailOf(context);
 const backLink = portalBackOf(context, back);
-// The account and its pages stand in the menu at the side bar's foot, not in the list.
-const accountCurrent =
-  trail.length > 0 && portalChainOf(context.place.pattern).includes('/account');
+// The account and its pages stand in the menu of the picture, not among the places.
+const accountCurrent = portalChainOf(context.place.pattern).includes(ACCOUNT_PATH);
+const name =
+  who?.name === undefined ? `@${session.handle}` : `${who.name.given} ${who.name.family}`;
+const initials = initialsOf(who?.name);
 const colours = installColours();
-// On a phone the legal pages stand at the foot of "More" and of the account, not under every page.
-const LEGAL_ON_PHONES: ReadonlySet<string> = new Set(['/more', '/account']);
-// The unread total of the chat (docs/slices/P2-14.md), read once for the Chat tab and its side-bar item,
-// which are drawn only for a person whose roles open the chat; none while the deployment has no chat, whose
-// last totals would be stale.
+const actions = Astro.slots.has('actions');
+/** Nothing stands over the title: on a phone it takes the line of the bell and the picture. */
+const first = backLink === undefined && !actions;
+// On a phone the legal pages stand at the foot of the account, not under every page.
+const LEGAL_ON_PHONES: ReadonlySet<string> = new Set([ACCOUNT_PATH]);
+// The unread total of the chat (docs/slices/P2-14.md), read once for the place's two links, which are drawn only
+// for a person whose roles open the chat, in a deployment that has one.
 let chatPool;
 try {
   chatPool = Astro.locals.services().pool;
@@ -141,11 +168,10 @@ try {
   chatPool = undefined;
 }
 const chatUnread =
-  !offline &&
-  tabs.some((tab) => tab.pattern === CHAT_PATH) &&
-  chatServiceFor(settings.chatOrigin) !== undefined
+  !offline && side.some((link) => link.place === 'chat')
     ? await chatBadgeCount(chatPool, Astro.locals.access.person)
     : undefined;
+const needsLine = (link: PortalLink): boolean => offline && !OFFLINE_PLACES.has(link.place);
 ---
 
 <!doctype html>
@@ -176,6 +202,9 @@ const chatUnread =
       'pt',
       width === 'wide' && 'pt--wide',
       shape === 'app' && 'pt--app',
+      one && 'pt--one',
+      first && 'pt--first',
+      display && 'pt--display',
       offline && 'pt--offline',
     ]}
   >
@@ -187,85 +216,84 @@ const chatUnread =
         <div class="pn-side-head">
           <a class="pn-mark" href={frame.mark.href}>
             <span class="pn-mark-name">{frame.mark.name}</span>
-            <span class="pn-mark-note">{t('portal.name')}</span>
           </a>
         </div>
-        <nav class="pn-nav" aria-label={t('portal.name')}>
-          {offline ? (
+        {!one && (
+          <nav class="pn-nav" aria-label={t('portal.name')}>
             <ul class="pn-items">
-              {tabs.map((tab) => (
+              {side.map((link) => (
                 <li>
                   <a
-                    class:list={['pn-item', !OFFLINE_TABS.has(tab.pattern) && 'pt-dimmed']}
-                    href={tab.href}
-                    aria-current={tab.current ? 'page' : undefined}
+                    class:list={[
+                      'pn-item',
+                      link.place === 'chat' && 'ch-counted',
+                      needsLine(link) && 'pt-dimmed',
+                    ]}
+                    href={link.href}
+                    aria-current={link.current ? 'page' : undefined}
                   >
-                    {tab.icon !== undefined && <Icon name={tab.icon} size={20} />}
-                    <span class="pn-item-label">{tab.label}</span>
-                    {!OFFLINE_TABS.has(tab.pattern) && (
+                    <PlaceIcon place={link.drawing} size={20} />
+                    <span class="pn-item-label">{link.label}</span>
+                    {link.place === 'chat' && !offline && (
+                      <ChatCount count={chatUnread} locale={locale} />
+                    )}
+                    {needsLine(link) && (
                       <span class="pn-hidden"> ({t('portal.offline.needsConnection')})</span>
                     )}
                   </a>
                 </li>
               ))}
             </ul>
-          ) : (
-            groups.map((group) => (
-              <section class="pn-group" aria-labelledby={`pt-group-${group.group}`}>
-                <h2
-                  class:list={['pn-group-title', group.group === 'season' && 'pn-hidden']}
-                  id={`pt-group-${group.group}`}
-                >
-                  {group.label}
-                </h2>
-                <ul class="pn-items">
-                  {group.items.map((item) => (
-                    <li>
-                      <a
-                        class:list={['pn-item', item.pattern === CHAT_PATH && 'ch-counted']}
-                        href={item.href}
-                        aria-current={item.current ? 'page' : undefined}
-                      >
-                        {item.icon !== undefined && <Icon name={item.icon} size={20} />}
-                        <span class="pn-item-label">{item.label}</span>
-                        {item.pattern === CHAT_PATH && (
-                          <ChatCount count={chatUnread} locale={locale} />
-                        )}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))
-          )}
-        </nav>
+          </nav>
+        )}
         {!offline && (
-          <div class="pn-side-foot">
-            <details class="pn-account">
-              <summary class="pn-account-button">
-                <Icon name="userCircle" size={22} />
-                <span class="pn-account-name">
-                  <span class="pn-hidden">{t('account.signedInAs')}</span>@{session.handle}
+          <div class="pt-person">
+            {one && <Bell locale={locale} />}
+            <details class="pt-me">
+              <summary class="pt-me-button">
+                <span class="pt-face" aria-hidden="true">
+                  {initials === '' ? <Icon name="userCircle" size={22} /> : initials}
                 </span>
-                <Icon name="chevronUp" size={14} class="pn-account-chevron" />
+                <span class="pt-me-name">
+                  <span class="pn-hidden">{t('account.signedInAs')}</span> {name}
+                </span>
+                <Icon name="chevronUp" size={14} class="pt-me-chevron" />
               </summary>
-              <div class="pn-menu pn-account-menu">
-                <p class="pn-menu-note">
-                  <span>{t('account.signedInAs')}</span>
-                  <strong>@{session.handle}</strong>
-                </p>
+              <div class="pt-menu">
+                <p class="pt-menu-name">{name}</p>
                 <a
                   class="pn-menu-row"
-                  href={withQuery('/account', Astro.url)}
+                  href={withQuery(ACCOUNT_PATH, Astro.url)}
                   aria-current={accountCurrent ? 'page' : undefined}
                 >
                   <Icon name="userCircle" size={18} />
                   {t('account.title')}
                 </a>
-                {frame.languages !== undefined && (
-                  <LanguageMenu languages={frame.languages} locale={locale} at="menu" />
+                {/* The language of a person is the one saved on their account; an account without a person has none
+                    to save, and changes the page's. */}
+                {who?.name !== undefined ? (
+                  <a
+                    class="pn-menu-row"
+                    href={`${withQuery(ACCOUNT_PATH, Astro.url)}#${LANGUAGE_ANCHOR}`}
+                  >
+                    <Icon name="globe" size={18} />
+                    {t('app.frame.language')}
+                    <span class="pt-menu-value" lang={locale}>
+                      {LOCALE_NAMES[locale]}
+                    </span>
+                  </a>
+                ) : (
+                  frame.languages !== undefined && (
+                    <LanguageMenu languages={frame.languages} locale={locale} at="menu" />
+                  )
                 )}
-                <form method="post" action={IDENTITY_PATHS.signOut}>
+                {opensPanel(actor) && (
+                  <a class="pn-menu-row" href={withQuery('/admin', Astro.url)}>
+                    <Icon name="sliders" size={18} />
+                    {t('panel.name')}
+                  </a>
+                )}
+                <form class="pt-menu-out" method="post" action={IDENTITY_PATHS.signOut}>
                   <button type="submit" class="pn-menu-row">
                     <Icon name="logOut" size={18} />
                     {t('account.signOut')}
@@ -278,7 +306,7 @@ const chatUnread =
       </aside>
 
       <main id="main" tabindex="-1" class="pn-main">
-        <div class="pt-head">
+        <div class:list={['pt-head', trail.length === 0 && 'pt-head--level']}>
           <div class="pt-top">
             {backLink !== undefined && backLink.href !== undefined && (
               <a class="pn-back" href={backLink.href}>
@@ -305,8 +333,8 @@ const chatUnread =
               <span>{title}</span>
             </span>
             <div class="pn-actions">
-              {!offline && <Bell locale={locale} />}
-              {Astro.slots.has('actions') && <slot name="actions" />}
+              {actions && <slot name="actions" />}
+              {!offline && !one && <Bell locale={locale} />}
             </div>
           </div>
           <div class="pk-helped pn-titled">
@@ -347,31 +375,41 @@ const chatUnread =
       </main>
     </div>
 
-    <nav class="pn-tabbar pt-tabbar" aria-label={t('panel.tabs')}>
-      <ul>
-        {tabs.map((tab) => (
-          <li>
-            <a
-              class:list={[
-                'pn-tab',
-                tab.pattern === CHAT_PATH && 'ch-counted',
-                offline && !OFFLINE_TABS.has(tab.pattern) && 'pt-dimmed',
-              ]}
-              href={tab.href}
-              aria-current={tab.current ? 'page' : undefined}
-            >
-              {tab.icon !== undefined && <Icon name={tab.icon} size={24} />}
-              <span>{tab.label}</span>
-              {tab.pattern === CHAT_PATH && !offline && (
-                <ChatCount count={chatUnread} locale={locale} />
-              )}
-              {offline && !OFFLINE_TABS.has(tab.pattern) && (
-                <span class="pn-hidden"> ({t('portal.offline.needsConnection')})</span>
-              )}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    {!one && (
+      <div class="pt-dock">
+        <nav class="pn-tabbar pt-tabbar" aria-label={t('panel.tabs')}>
+          <ul>
+            {bar.map((link) => (
+              <li>
+                <a
+                  class:list={[
+                    'pn-tab',
+                    link.place === 'chat' && 'ch-counted',
+                    needsLine(link) && 'pt-dimmed',
+                  ]}
+                  href={link.href}
+                  aria-current={link.current ? 'page' : undefined}
+                >
+                  <PlaceIcon place={link.drawing} size={24} />
+                  <span>{link.label}</span>
+                  {link.place === 'chat' && !offline && (
+                    <ChatCount count={chatUnread} locale={locale} />
+                  )}
+                  {needsLine(link) && (
+                    <span class="pn-hidden"> ({t('portal.offline.needsConnection')})</span>
+                  )}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        {receipt !== undefined && (
+          <a class="pt-receipt" href={receipt}>
+            <PlaceIcon place="receipt" size={24} />
+            <span>{t('portal.place.receipt')}</span>
+          </a>
+        )}
+      </div>
+    )}
   </body>
 </html>

@@ -28,6 +28,7 @@ import './frame.css';
 import { IDENTITY_PATHS } from '@platform/core/identity';
 import { type Locale, translator } from '@platform/i18n';
 
+import type { LinkPreview } from '../components/apply/link-preview.ts';
 import LanguageMenu from '../components/LanguageMenu.astro';
 import { frameOf } from './frame.ts';
 
@@ -47,11 +48,18 @@ interface Props {
    * True unless given; a page whose address another service wrote leaves them out.
    */
   keepQuery?: boolean;
+  /**
+   * What a chat shows of the page's address (docs/slices/P1-21.md): given by the two pages of applying that are open
+   * to anyone, and by no other, so that a link sent to one person says nothing about them.
+   */
+  linkPreview?: LinkPreview | undefined;
 }
 
-const { title, locale, handle, languages = true, keepQuery = true } = Astro.props;
+const { title, locale, handle, languages = true, keepQuery = true, linkPreview } = Astro.props;
 const { settings } = Astro.locals;
 const t = translator(locale);
+/** The locale as Open Graph writes it. */
+const OPEN_GRAPH_LOCALE: Record<Locale, string> = { en: 'en_GB', ro: 'ro_RO', es: 'es_ES' };
 const frame = frameOf({
   locale,
   webOrigin: settings.webOrigin,
@@ -68,6 +76,31 @@ const frame = frameOf({
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
     <title>{title}</title>
+    {linkPreview !== undefined && (
+      <>
+        <meta name="description" content={linkPreview.description} />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content={settings.organisation} />
+        <meta property="og:url" content={linkPreview.address} />
+        <meta property="og:title" content={linkPreview.title} />
+        <meta property="og:description" content={linkPreview.description} />
+        <meta property="og:locale" content={OPEN_GRAPH_LOCALE[locale]} />
+        {linkPreview.picture !== undefined && (
+          <>
+            <meta property="og:image" content={linkPreview.picture.address} />
+            <meta property="og:image:width" content={String(linkPreview.picture.width)} />
+            <meta property="og:image:height" content={String(linkPreview.picture.height)} />
+            <meta property="og:image:type" content="image/jpeg" />
+            <meta property="og:image:alt" content={linkPreview.picture.alt} />
+            <meta name="twitter:image:alt" content={linkPreview.picture.alt} />
+          </>
+        )}
+        <meta
+          name="twitter:card"
+          content={linkPreview.picture === undefined ? 'summary' : 'summary_large_image'}
+        />
+      </>
+    )}
   </head>
   <body class="app">
     <a class="app-skip" href="#main">

@@ -34,7 +34,6 @@ import { navigation } from '../src/navigation.ts';
 import { methodsFor, PAGE_PATHS, ROUTE_FILES, ROUTES } from '../src/routes.ts';
 import { SeasonReadError } from '../src/season.ts';
 
-const ORIGIN = 'https://mission.example.org';
 const ORGANISATION = 'Example Mission';
 
 /** A moment before every day of the seasons below. */
@@ -50,6 +49,7 @@ function season(overrides: Partial<PublicSeason> = {}): PublicSeason {
       ro: 'Sezonul de vară Larkspur',
       es: 'Temporada de verano Larkspur',
     },
+    place: null,
     kind: 'mission',
     state: 'registration_open',
     featured: true,
@@ -449,7 +449,6 @@ function load(
 ): ReturnType<typeof loadCalendarPage> {
   return loadCalendarPage({
     locale,
-    origin: ORIGIN,
     organisation: ORGANISATION,
     now: BEFORE,
     readers: given,
@@ -497,7 +496,12 @@ describe('test 7: loadCalendarPage', () => {
     const name = translate(locale, 'nav.calendar');
     expect(await load(readers(null, []), locale)).toEqual({
       state: 'empty',
-      result: { state: 'empty', title: `${name} · Example Mission`, heading: name },
+      result: {
+        state: 'empty',
+        title: `${name} · Example Mission`,
+        heading: name,
+        description: translate(locale, 'pages.calendar.description'),
+      },
     });
   });
 
@@ -522,7 +526,7 @@ describe('test 7: loadCalendarPage', () => {
 
   test('marks the past by the clock it is given, and by the process’s without one', async () => {
     const gone = season({ registrationOpensOn: '2001-02-03', evaluationDay: '2999-01-01' });
-    const options = { locale: 'en', origin: ORIGIN, organisation: ORGANISATION } as const;
+    const options = { locale: 'en', organisation: ORGANISATION } as const;
     const past = async (now?: Date): Promise<MessageKey[]> => {
       const result = await loadCalendarPage({
         ...options,
@@ -571,7 +575,6 @@ describe('decision 11: the content of a page’s own', () => {
     key: 'calendar',
     name: 'nav.calendar',
     locale: 'en',
-    origin: ORIGIN,
     organisation: ORGANISATION,
   } as const;
 

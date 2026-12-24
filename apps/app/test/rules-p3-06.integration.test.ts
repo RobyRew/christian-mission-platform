@@ -23,7 +23,7 @@ import {
 import { REFUSAL_WORDS } from '../src/components/checklists/words.ts';
 import { loadPortalTeams } from '../src/components/finance/load.ts';
 import { withSessionFactor } from '../src/components/portal/load.ts';
-import { loadSyncPage } from '../src/components/sync/load.ts';
+import { loadSyncPage, loadToFix } from '../src/components/sync/load.ts';
 import { SYNC_PATH } from '../src/components/sync/paths.ts';
 import { settle, syncFieldsOf } from '../src/components/sync/post.ts';
 import { reasonKey } from '../src/components/sync/words.ts';
@@ -274,7 +274,7 @@ describe('teamExpenseWrite joins the photo in the same transaction as the expens
   });
 });
 
-describe('loadPortalTeams gives a leader what the money asks of them, not of the team', () => {
+describe('loadPortalTeams gives a leader their teams, with what the money asks of them and not of the team', () => {
   /** Rewrites rows as the superuser, past the triggers that hold the rules of a post. */
   async function rewrite(table: 'cash_advance' | 'expense', text: string, values: unknown[]) {
     await withClient(database.urls.admin, async (client) => {
@@ -317,7 +317,42 @@ describe('loadPortalTeams gives a leader what the money asks of them, not of the
       "update expense set author_id = $1 where team_id = $2 and state = 'queried'",
       [other, TEAM_NORTH],
     );
-    expect(await asked()).toEqual([]);
+    // Nothing is asked of her any more, and the team is still hers: /portal/money draws it.
+    expect(await asked()).toEqual([{ team: TEAM_NORTH, asks: { confirm: 0, answer: 0 } }]);
+  });
+});
+
+describe('the home page is given the refused writes /portal/sync lists to put right, and no other', () => {
+  const refuse = (key: string, kind: string, label: string, reason: string, age: string) =>
+    adminRows(
+      `insert into sync_write (person_id, key, kind, label, made_at, sent_at, queued, outcome, reason)
+       values ($1, $2, $3, $4, now() - $6::interval, now() - $6::interval, true, 'refused', $5)`,
+      [NADIA, KEY(key), kind, label, reason, age],
+    );
+
+  /** The writes of this test among those listed: the tests above leave a refused expense of hers. */
+  const ofThese = (writes: readonly { key: string }[]): string[] =>
+    writes
+      .map(({ key }) => key)
+      .filter((key) => [KEY('901'), KEY('902'), KEY('903')].includes(key));
+
+  test('not a refusal nobody can put right, nor one a week old', async () => {
+    await refuse('901', 'checklist', 'Checklist · Gone', 'checklists.not_on_list', '1 day');
+    await refuse('902', 'task', 'Task · Example', 'tasks.stale', '8 days');
+    // Both are refusals the history tells; neither asks anything of the person.
+    expect(ofThese((await loadSyncPage(app, NADIA)).history)).toEqual([KEY('901'), KEY('902')]);
+    expect(ofThese((await loadToFix(app, NADIA)).map(({ write }) => write))).toEqual([]);
+  });
+
+  test('a write to put right with the page to do it on, the same as on /portal/sync', async () => {
+    const title = await adminValue<string>('select title as value from task where id = $1', [
+      GAMES,
+    ]);
+    await refuse('903', 'task', `Task · ${title}`, 'tasks.stale', '1 hour');
+    const toFix = await loadToFix(app, NADIA);
+    expect(ofThese(toFix.map(({ write }) => write))).toEqual([KEY('903')]);
+    expect(toFix.find(({ write }) => write.key === KEY('903'))?.path).toContain(GAMES);
+    expect((await loadSyncPage(app, NADIA)).toFix).toEqual(toFix);
   });
 });
 

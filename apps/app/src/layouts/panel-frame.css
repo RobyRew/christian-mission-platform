@@ -1,0 +1,793 @@
+/*
+ * The frame of the control panel (docs/slices/P1-22.md, sections 2, 3.0 and 3.1; layouts/Panel.astro): what stands
+ * around a page. The shell under it, the side bar, the rail, the bar of a phone and the head of a page, is `pn-` in
+ * layouts/panel.css, which the portal draws with too; this sheet is the panel's own (`pf-`), after that one.
+ *
+ * Three widths, in rem, so that larger text leads to the layout of a smaller screen: below 48 rem a phone, from
+ * 48 rem a rail with the season over the page, from 64 rem the side bar; from 80 rem the sections of Settings stand
+ * beside the one that is open. Tokens of packages/ui; no rule needs a script.
+ */
+
+/* ---- The season: its name, its state and its next day --------------------------------------------------- */
+
+.pf-season {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 3.25rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 1rem;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+}
+
+:is(a, button).pf-season {
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--rw-dur-1) var(--rw-ease);
+}
+
+.pf-season-words {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.pf-season strong {
+  display: block;
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+}
+
+.pf-season small {
+  display: block;
+  color: var(--ink-2);
+  font-size: calc(var(--mp-text-small) * 0.93);
+}
+
+/* The two chevrons of a button that opens a list to choose from. */
+.pf-updown {
+  display: inline-flex;
+  flex: none;
+  flex-direction: column;
+  color: var(--ink-3);
+}
+
+.pf-updown .rw-icon + .rw-icon {
+  margin-block-start: -0.25rem;
+}
+
+/* Another season than the one on the website: light on dark, so that nobody works in the wrong one. */
+.pf-season--other {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.pf-season--other :is(small, .pf-updown) {
+  color: color-mix(in srgb, var(--ground) 78%, var(--ink));
+}
+
+/* ---- The picture: a person's initials ------------------------------------------------------------------- */
+
+.pf-me {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  min-width: var(--mp-target);
+  min-height: var(--mp-target);
+  margin: 0;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--rw-r-ctl);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--rw-dur-1) var(--rw-ease);
+}
+
+.pf-face {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 9999rem;
+  background: var(--ink);
+  color: var(--ground);
+  font-size: 0.6875rem;
+  font-weight: var(--mp-weight-heading);
+  line-height: 1;
+}
+
+.pf-me-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pf-me-chevron {
+  flex: none;
+  color: var(--ink-3);
+}
+
+/* ---- The side bar ---------------------------------------------------------------------------------------- */
+
+.pf .pn-side {
+  box-sizing: border-box;
+  padding: 0.75rem;
+}
+
+.pf-name {
+  display: flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  margin-block-end: 0.375rem;
+  padding: 0 0.75rem;
+  border-radius: var(--rw-r-ctl);
+  color: var(--ink);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: 1.2;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+/* The box of the season; the field of the search stands in it, under a hairline, once its page exists. */
+.pf-where {
+  border: 0.0625rem solid var(--hair);
+  border-radius: 1rem;
+  background: var(--ground);
+}
+
+.pf-where .pf-season {
+  width: 100%;
+  min-height: 3.5rem;
+  border-radius: 0.9375rem;
+}
+
+.pf-where .pf-season-words {
+  text-wrap: balance;
+}
+
+.pf-where:has(> .pf-season--other) {
+  border-color: var(--ink);
+}
+
+.pf .pn-nav {
+  margin-block-start: 0.75rem;
+  padding: 0 0 0.75rem;
+}
+
+.pf .pn-item {
+  min-height: var(--mp-target);
+}
+
+/* The rows reach the edge of what scrolls, which would cut a ring drawn around them. */
+.pf .pn-nav .pn-item:focus-visible {
+  outline-offset: -0.125rem;
+}
+
+/* The thin line between the places of the season and those of the organisation. */
+.pf .pn-items + .pn-items::before {
+  content: '';
+  height: 0.0625rem;
+  margin: 0.5rem 0.75rem;
+  background: var(--hair);
+}
+
+.pf-count {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-foot .pf-me {
+  width: 100%;
+}
+
+/* ---- The top of a page: the season and the picture -------------------------------------------------------- */
+
+.pf-top {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-inline: -0.75rem -0.5rem;
+  padding-block: env(safe-area-inset-top) 0.25rem;
+}
+
+.pf-top .pf-season-words {
+  flex: 0 1 auto;
+}
+
+.pf-top .pf-season--other {
+  margin-inline-start: 0.75rem;
+  padding-inline: 1.125rem;
+  /* Half the height of its two lines: a capsule, and no egg round a name that takes more of them. */
+  border-radius: 1.625rem;
+}
+
+.pf-top .pf-me {
+  justify-content: center;
+  margin-inline-start: auto;
+  padding: 0;
+  border-radius: 9999rem;
+}
+
+/* An open record is the page: its own way back stands at the top (components/panel/Beside.astro). */
+@media (max-width: 79.999rem) {
+  .pf:has(.pk-beside--open) :is(.pf-top, .pf-also) {
+    display: none;
+  }
+}
+
+@media (max-width: 47.999rem) {
+  /* Inside a place the link back stands there, and the season and the picture are a press away. */
+  .pf-top--inside {
+    display: none;
+  }
+
+  /* On a page of the frame the title and its actions share a line, and part when the line is short. */
+  .pf .pn-head:not(:has(> .pn-back)) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin-block-end: 1rem;
+    padding-block-start: 0;
+  }
+
+  .pf .pn-head:not(:has(> .pn-back))::before {
+    display: none;
+  }
+
+  .pf .pn-head:not(:has(> .pn-back)) > .pn-titled {
+    flex: 1 1 9rem;
+    min-width: min-content;
+  }
+
+  /* On lines of their own the actions begin where the title does. */
+  .pf .pn-head:not(:has(> .pn-back)) > .pn-actions {
+    justify-content: flex-start;
+  }
+}
+
+/* What waits, on the drawing of Today: as large as the bar's own words may grow, or it would cover the next place. */
+.pn-tab {
+  position: relative;
+}
+
+.pn-tab .pf-badge {
+  position: absolute;
+  inset-block-start: 0.1875rem;
+  inset-inline-start: calc(50% + min(0.625rem, 3vw));
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: min(1.125rem, 5.5vw);
+  max-width: none;
+  height: min(1.125rem, 5.5vw);
+  padding-inline: min(0.25rem, 1.2vw);
+  border-radius: 9999rem;
+  background: var(--ink);
+  color: var(--ground);
+  font-size: min(0.6875rem, 3.2vw);
+  font-weight: var(--mp-weight-heading);
+  line-height: 1;
+}
+
+/* ---- The tabs of a place -------------------------------------------------------------------------------------- */
+
+/*
+ * The first name begins where the title does, as the drawings have it, and the line under the current one is as wide
+ * as its name. What is pressed stays wider than the name, over the gutter at both ends.
+ */
+.pf .pn-main > .pk-tabs {
+  --pf-tab: 0.75rem;
+}
+
+.pf .pn-main > .pk-tabs--many {
+  --pf-tab: 0.625rem;
+}
+
+.pf .pn-main > .pk-tabs > ul {
+  gap: 0;
+  margin-inline: calc(-1 * var(--pf-tab));
+}
+
+.pf .pn-main > .pk-tabs .pk-tab {
+  position: relative;
+  padding-inline: var(--pf-tab);
+  border: 0;
+}
+
+.pf .pn-main > .pk-tabs .pk-tab::after {
+  content: '';
+  position: absolute;
+  inset: auto var(--pf-tab) 0;
+}
+
+.pf .pn-main > .pk-tabs .pk-tab[aria-current]::after {
+  border-block-end: 0.125rem solid var(--ink);
+}
+
+/* A set that runs past a phone's edge opens at the current one, where the browser knows how. */
+.pf .pn-main > .pk-tabs .pk-tab[aria-current] {
+  scroll-initial-target: nearest;
+}
+
+/* ---- Also here --------------------------------------------------------------------------------------------- */
+
+.pf-also {
+  margin-block: -0.75rem 1rem;
+  font-size: var(--mp-text-small);
+}
+
+.pf-also-row {
+  display: none;
+}
+
+.pf-also-name {
+  color: var(--ink-3);
+}
+
+.pf-also-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--mp-target);
+  margin-inline-start: -0.5rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--rw-r-ctl);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-weight: 590;
+  cursor: pointer;
+}
+
+/* ---- The sections of Settings ------------------------------------------------------------------------------ */
+
+.pf-sections {
+  display: none;
+}
+
+.pf-sections-title {
+  margin: 0 0 0.75rem;
+  padding: 0 0.75rem;
+  font-size: 2rem;
+  font-weight: var(--mp-weight-display);
+  letter-spacing: var(--mp-tracking-title);
+  line-height: var(--mp-leading-title);
+}
+
+.pf-sections ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pf-sections-season:not(:last-child)::after {
+  content: '';
+  display: block;
+  height: 0.0625rem;
+  margin: 0.5rem 0.75rem;
+  background: var(--hair);
+}
+
+.pf-settings {
+  max-width: 44rem;
+}
+
+/* ---- The menus: the seasons, the picture, "Also here" ------------------------------------------------------- */
+
+.pf-menu {
+  box-sizing: border-box;
+  border: 0.0625rem solid var(--hair);
+  background: var(--panel);
+  box-shadow: var(--pn-shadow);
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pf-menu:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+
+.pf-menu :is(ul, form) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pf-menu ul + :is(ul, form)::before {
+  content: '';
+  display: block;
+  height: 0.0625rem;
+  margin: 0.375rem 0.75rem;
+  background: var(--hair-soft);
+}
+
+.pf-menu .pn-menu-row {
+  min-height: 2.875rem;
+  padding-block: 0.25rem;
+}
+
+.pf-menu .pn-menu-row .rw-icon {
+  flex: none;
+}
+
+.pf-menu .pn-menu-row[aria-current] {
+  font-weight: var(--mp-weight-heading);
+}
+
+.pf-menu .app-language-menu--menu .app-language-button {
+  gap: 0.75rem;
+  min-height: 2.875rem;
+  padding-inline: 0.75rem;
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+}
+
+.pf-menu .app-language-menu--menu .app-language-current {
+  color: var(--ink-3);
+  font-weight: normal;
+}
+
+.pf-menu-end {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--ink-3);
+  font-weight: normal;
+}
+
+.pf-menu-title {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  font-size: var(--mp-text-body);
+  font-weight: var(--mp-weight-heading);
+  overflow-wrap: anywhere;
+}
+
+.pf-tick {
+  display: inline-grid;
+  flex: none;
+  width: 1.125rem;
+}
+
+/* With larger text the number that waits goes under the season's words. */
+.pf-menu .pf-choice {
+  flex-wrap: wrap;
+  row-gap: 0;
+  min-height: 3.5rem;
+}
+
+.pf-choice-words {
+  flex: 1 1 6rem;
+  min-width: 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.pf-choice-words strong {
+  display: block;
+  font-weight: var(--mp-weight-heading);
+}
+
+.pf-choice-words small {
+  display: block;
+  color: var(--ink-2);
+  font-size: calc(var(--mp-text-small) * 0.93);
+  font-weight: normal;
+}
+
+/* For a screen reader on a phone, which has no Escape and does not press beside a sheet; in sight with the focus. */
+.pf-close:not(:focus-visible) {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pf-close:focus-visible {
+  min-height: var(--mp-target);
+  border: 0;
+  border-radius: var(--rw-r-ctl);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 590;
+}
+
+/* On a phone a sheet from the bottom of the window. */
+@media (max-width: 47.999rem) {
+  .pf-menu {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 85dvh;
+    margin: 0;
+    padding: 0.625rem max(0.75rem, env(safe-area-inset-right))
+      calc(env(safe-area-inset-bottom) + 1rem) max(0.75rem, env(safe-area-inset-left));
+    border-width: 0.0625rem 0 0;
+    border-radius: var(--mp-radius-sheet) var(--mp-radius-sheet) 0 0;
+  }
+
+  .pf-menu::before {
+    content: '';
+    flex: none;
+    align-self: center;
+    width: 2.25rem;
+    height: 0.3125rem;
+    margin-block-end: 0.5rem;
+    border-radius: 9999rem;
+    background: var(--hair);
+  }
+
+  .pf-menu::backdrop {
+    background: color-mix(in srgb, var(--ink) 22%, transparent);
+  }
+}
+
+@media (min-width: 48rem) {
+  .pf-menu {
+    max-height: 80dvh;
+    margin: 0;
+    padding: 0.375rem;
+    border-radius: var(--rw-r-card);
+  }
+
+  /* Where the browser cannot tie a menu to its button, it opens at the same place in the window. */
+  .pf-menu--seasons {
+    inset: 7.75rem auto auto 0.75rem;
+    width: 21.5rem;
+  }
+
+  .pf-menu--me {
+    inset: auto auto 4rem 0.75rem;
+    width: 17.5rem;
+  }
+
+  @supports (position-area: block-end span-inline-end) {
+    .pf-menu--seasons {
+      inset: auto;
+      margin-block: 0.5rem;
+      position-area: block-end span-inline-end;
+    }
+
+    .pf-menu--me {
+      inset: auto;
+      margin-block: 0.5rem;
+      position-area: block-start span-inline-end;
+    }
+  }
+
+  /* The name stands on the button and the places in the side bar, so the first group has no line over it. */
+  .pf-menu-title,
+  .pf-menu-places,
+  .pf-menu .pf-menu-places + ul::before,
+  .pf-also-button {
+    display: none;
+  }
+
+  .pf .pn-title {
+    font-size: 2rem;
+    font-weight: var(--mp-weight-display);
+    letter-spacing: var(--mp-tracking-title);
+    line-height: var(--mp-leading-title);
+  }
+
+  .pf-also-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 1.25rem;
+  }
+
+  .pf-also ul {
+    display: flex;
+    flex: 1 1 20rem;
+    flex-wrap: wrap;
+    gap: 0 1.25rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pf-also a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--mp-target);
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+
+  .pf-also a[aria-current='page'] {
+    color: var(--ink);
+    font-weight: var(--mp-weight-heading);
+    text-decoration: underline;
+    text-decoration-thickness: 0.125rem;
+    text-underline-offset: 0.375rem;
+  }
+}
+
+/* ---- The rail: the drawings with their names under them, the season over the page ---------------------------- */
+
+@media (min-width: 48rem) and (max-width: 63.999rem) {
+  .pf .pn-side {
+    padding: 0.5rem 0.375rem;
+  }
+
+  .pf-name,
+  .pf-where,
+  .pf-foot .pf-me-chevron {
+    display: none;
+  }
+
+  /* Whose menu it is, for a screen reader. */
+  .pf-foot .pf-me-name {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    clip-path: inset(50%);
+  }
+
+  .pf .pn-nav {
+    margin: 0;
+  }
+
+  .pf .pn-item {
+    position: relative;
+    min-height: 3.5rem;
+  }
+
+  .pf .pn-items + .pn-items::before {
+    margin-inline: 0.375rem;
+  }
+
+  .pf-count {
+    position: absolute;
+    inset-block-start: 0.1875rem;
+    inset-inline-start: calc(50% + 0.375rem);
+    min-width: 1.125rem;
+    padding: 0.1875rem 0.25rem;
+    box-sizing: border-box;
+    border-radius: 9999rem;
+    background: var(--ink);
+    color: var(--ground);
+    line-height: 1;
+  }
+
+  .pf-foot .pf-me {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .pf-top {
+    margin-block-end: 0.5rem;
+    padding-block: 0;
+  }
+
+  .pf-top .pf-me {
+    display: none;
+  }
+
+  .pf .pn-main {
+    padding-block-start: 1rem;
+  }
+}
+
+/* A page of a section leads back to the list of them, until the list has room beside it. */
+@media (min-width: 48rem) and (max-width: 79.999rem) {
+  .pf-main--section > .pn-head:not(:has(> .pn-trail)) > .pn-back {
+    display: inline-flex;
+    flex: 0 0 auto;
+    order: -1;
+    margin-inline-end: 100%;
+  }
+}
+
+@media (min-width: 64rem) {
+  .pf-top {
+    display: none;
+  }
+}
+
+@media (min-width: 80rem) {
+  .pf-main--section {
+    display: grid;
+    grid-template-rows: auto auto 1fr;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    column-gap: 2.5rem;
+  }
+
+  .pf-main--section > * {
+    grid-column: 2;
+  }
+
+  .pf-main--section > .pf-sections {
+    display: block;
+    grid-row: 1 / span 3;
+    grid-column: 1;
+    margin-inline-start: -0.75rem;
+  }
+
+  .pf-main--section > .pn-head {
+    grid-row: 1;
+  }
+
+  .pf-main--section > :is(.pk-tabs, .pk-tabs-menu) {
+    grid-row: 2;
+  }
+
+  .pf-main--section > .pn-page {
+    grid-row: 3;
+  }
+
+  .pf-main--section .pn-title {
+    font-size: 1.5rem;
+    letter-spacing: var(--mp-tracking-heading);
+    line-height: var(--mp-leading-heading);
+  }
+
+  /* A list beside its record (components/panel/record.css) has "Also here" over the list, under the tabs. */
+  .pf .pn-main:has(.pk-beside):has(> .pf-also) {
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+  }
+
+  .pf .pn-main:has(.pk-beside) > .pf-also {
+    grid-area: 3 / 1;
+    margin-inline: 1.5rem;
+  }
+
+  .pf .pn-main:has(> .pf-also) .pk-beside-list {
+    grid-area: 4 / 1;
+  }
+
+  .pf .pn-main:has(> .pf-also) .pk-beside-sheet {
+    grid-area: 1 / 2 / span 4;
+  }
+}
+
+@media (hover: hover) {
+  :is(a, button).pf-season:not(.pf-season--other):hover,
+  .pf-me:hover,
+  .pf-name:hover,
+  .pf-also-button:hover {
+    background: var(--pn-press);
+  }
+
+  .pf .pn-main > .pk-tabs .pk-tab:not([aria-current]):hover::after {
+    border-block-end: 0.125rem solid var(--hair);
+  }
+
+  .pf-also a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.375rem;
+  }
+}

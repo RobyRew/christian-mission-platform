@@ -377,6 +377,14 @@ describe('test 16: submitApplication', () => {
       expect(subject.startsWith(subjectStart(en['email.application.received.subject']))).toBe(
         false,
       );
+      // The button opens the application, and not the season's form (docs/slices/P1-19.md, "The flow", 4).
+      const { slug } = await adminRow<{ slug: string }>(
+        world,
+        `select s.slug from season s join application a on a.season_id = s.id where a.id = $1`,
+        [application.id],
+      );
+      expect(caught[0]?.html).toContain(`href="${APP_ORIGIN}/applications?season=${slug}"`);
+      expect(caught[0]?.html).not.toContain(`${APP_ORIGIN}/apply/`);
       expect((await outboxTo('application.received', email))[0]?.state).toBe('sent');
     },
     LONG_TIMEOUT,

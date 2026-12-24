@@ -5,12 +5,15 @@
  * are drawn as its own page draws them (components/finance/ExpenseView.astro, with none of the author's
  * forms); for a reader who decides on it now, the three decisions stay in sight in one bar: accept, ask a
  * question, reject, the last two with a note. A decision posts here (components/finance/closing/actions.ts)
- * and leads to the next expense waiting for the reader, or back to the queue, with `?done=` and the expense it was
- * about (`?of=`), which the line names, as it stands over another one; a refused one
- * draws the page again with its status and what was typed. One out of reach is 404. No script.
+ * and leads to the expense that waits after it for the reader, or back to the queue, with `?done=` and the expense
+ * it was about (`?of=`), which the line names, as it stands over another one; a refused one draws the page again with
+ * its status and what was typed. The head says the expense's place in the queue, between the ways to the one before
+ * it and the one after it (components/finance/closing/QueuePlace.astro); on one decided meanwhile, the way onwards
+ * alone. The queue is the season's, or the one of the team the address names (`?team=`), as the list was narrowed to
+ * it; with none left there a decision leads back to the whole list. One out of reach is 404. No script.
  */
 import { normalId } from '@platform/core/access/scopes';
-import { EXPENSE_LIMITS } from '@platform/season/finance/expenses';
+import { EXPENSE_LIMITS, POT } from '@platform/season/finance/expenses';
 
 import Action from '../../../../components/panel/Action.astro';
 import Empty from '../../../../components/panel/Empty.astro';
@@ -24,6 +27,7 @@ import {
   type ReviewExpensePage,
 } from '../../../../components/finance/closing/load.ts';
 import { REVIEW_PATH, reviewPath } from '../../../../components/finance/closing/paths.ts';
+import QueuePlace from '../../../../components/finance/closing/QueuePlace.astro';
 import ExpenseView from '../../../../components/finance/ExpenseView.astro';
 import Lines from '../../../../components/finance/Lines.astro';
 import {
@@ -46,7 +50,11 @@ export const prerender = false;
 const { actor, locale, t } = staffRequest(Astro);
 const id = normalId(Astro.params['expense'] ?? '') ?? '';
 const where = { requestId: Astro.locals.requestId, page: 'money.review.expense' };
-const self = withQuery(reviewPath(id), Astro.url);
+const asked = Astro.url.searchParams.get('team')?.toLowerCase();
+const team = asked === POT ? POT : normalId(asked ?? '');
+/** Kept by every address that stays in the queue, so that its place is counted in the list it was opened from. */
+const narrowed: Record<string, string> = team === undefined ? {} : { team };
+const self = withQuery(reviewPath(id), Astro.url, narrowed);
 const pool = Astro.locals.services().pool;
 
 let refusal: Refusal | undefined;
@@ -63,11 +71,11 @@ if (Astro.request.method === 'POST') {
       ['entered_by_treasurer'],
       (client) => performReviewDecision(client, id, body),
     );
-    const next = await nextWaiting(pool, actor, id);
+    const next = await nextWaiting(pool, actor, id, team);
     Astro.locals.seeOther =
       next === undefined
         ? withQuery(REVIEW_PATH, Astro.url, { done, [DECIDED_PARAMETER]: id })
-        : withQuery(reviewPath(next), Astro.url, { done, [DECIDED_PARAMETER]: id });
+        : withQuery(reviewPath(next), Astro.url, { ...narrowed, done, [DECIDED_PARAMETER]: id });
   } catch (error) {
     refusal = refusalOf(error, where);
     if (form !== undefined) posted = postedValues(form);
@@ -78,7 +86,7 @@ let page: ReviewExpensePage | undefined;
 let missing = false;
 if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
   try {
-    page = await loadReviewExpense(pool, actor, id);
+    page = await loadReviewExpense(pool, actor, id, team);
   } catch (error) {
     const read = refusalOf(error, where);
     if (read.kind === 'refused' && read.code === 'not_found') missing = true;
@@ -96,7 +104,8 @@ const decided =
     ? undefined
     : await decidedText(pool, actor, t, locale, Astro.url.searchParams.get(DECIDED_PARAMETER));
 const faults = faultsOf(refusal);
-const next = page?.others[0];
+const place = page?.place;
+const next = page?.next;
 ---
 
 {Astro.locals.seeOther === undefined && (
@@ -108,16 +117,18 @@ const next = page?.others[0];
   >
     {next !== undefined && (
       <Fragment slot="actions">
-        <Action
-          kind="quiet"
-          icon="chevronRight"
-          labelled
-          href={withQuery(reviewPath(next.id), Astro.url)}
-        >
-          <span class="fi-next">
-            {t('finance.review.next', { count: String(page?.others.length ?? 0) })}
-          </span>
-        </Action>
+        <QueuePlace
+          place={
+            place && {
+              number: place.number,
+              total: place.total,
+              previousHref: withQuery(reviewPath(place.previous), Astro.url, narrowed),
+            }
+          }
+          nextHref={withQuery(reviewPath(next), Astro.url, narrowed)}
+          label={t('panel.page.review')}
+          locale={locale}
+        />
       </Fragment>
     )}
     {missing ? (
@@ -131,7 +142,12 @@ const next = page?.others[0];
           <Notice tone="info">
             <p>{t('finance.review.notYours')}</p>
             <p>
-              <a href={withQuery(REVIEW_PATH, Astro.url, { season: page.expense.season })}>
+              <a
+                href={withQuery(REVIEW_PATH, Astro.url, {
+                  season: page.expense.season,
+                  ...narrowed,
+                })}
+              >
                 {t('finance.review.back')}
               </a>
             </p>

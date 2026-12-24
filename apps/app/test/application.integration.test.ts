@@ -1466,6 +1466,46 @@ describe('ruling 50: /applications', () => {
   );
 
   test(
+    'one that was sent is opened at once, in the language of the address, and a draft stays in the list',
+    async () => {
+      const applying = await sent();
+      const { season } = applying;
+      for (const [address, leads] of [
+        ['/applications', `/apply/${season.slug}`],
+        [`/applications?season=${season.slug}&lang=ro`, `/apply/${season.slug}?lang=ro`],
+      ] as const) {
+        const answer = await applying.get(address);
+        expect([answer.status, locationOf(answer, world.app)], address).toEqual([303, leads]);
+      }
+
+      const starts = await member(world);
+      const kept = await seasonOf(world);
+      await startDraft(world, starts.person, kept.id, {
+        givenName: 'Ilinca',
+        familyName: 'Example',
+      });
+      const page = await open(starts, `/applications?season=${kept.slug}`);
+      expect([...new Set(lines(page))]).toEqual([`/apply/${kept.slug}`]);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'someone signed in who has none for the season an email names is told of the address they applied with',
+    async () => {
+      const applying = await sent();
+      const another = await member(world);
+      const words = t('applicationPage.own.elsewhere');
+      const asked = await open(another, `/applications?season=${applying.season.slug}`);
+      expect(asked.text).toContain(words);
+      expect(asked.text).not.toContain(applying.season.name);
+      // Nobody who comes without a season's address has another application to look for.
+      expect((await open(another, '/applications')).text).not.toContain(words);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
     "three, the newest first, each with its season, its status in words and its link; another person's is not among them",
     async () => {
       const who = await member(world, { givenName: 'Ilinca' });

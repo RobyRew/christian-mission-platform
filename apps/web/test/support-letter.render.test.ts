@@ -68,6 +68,7 @@ function featured(tag: Tag): PublicSeason {
     id: '00000000-0000-4000-8000-0000000000aa',
     slug: tag.slug,
     name: tag.name,
+    place: null,
     kind: 'mission',
     state: 'announced',
     featured: true,

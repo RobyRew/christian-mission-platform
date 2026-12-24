@@ -22,6 +22,7 @@ import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { type Client, createPool, withClient } from '../../../packages/db/src/client.ts';
+import { withContext } from '../../../packages/db/src/context.ts';
 import { SEED_PEOPLE } from '../../../packages/db/src/seed/data.ts';
 import { seed } from '../../../packages/db/src/seed/seed.ts';
 import {
@@ -535,11 +536,16 @@ describe('acceptance 14 to 16: loads of the complete invented bundle', () => {
     const season = await oneOf<{
       slug: string;
       state: string;
+      place: unknown;
       hero_asset_id: string | null;
       hero_alt: unknown;
-    }>(theBench(), 'select slug, state, hero_asset_id, hero_alt from season where id = $1', [id]);
+    }>(theBench(), 'select slug, state, place, hero_asset_id, hero_alt from season where id = $1', [
+      id,
+    ]);
     expect(season.slug).toBe(key);
     expect(season.state).toBe('draft');
+    expect(isObject(item['place'])).toBe(true);
+    expect(season.place).toEqual(item['place']);
 
     const costs = await oneOf<{ count: number }>(
       theBench(),
@@ -1375,4 +1381,85 @@ describe('ruling 22: a page already published as the bundle has it', () => {
       expect.objectContaining({ section: 'pages', key: pageKey, level: 'created' }),
     );
   });
+});
+
+/**
+ * docs/slices/P1-21.md, "The season's place": `updateSeason` writes every column of a season, and a bundle may leave
+ * the place out, which a person of the staff types in the editor.
+ */
+describe('the place of a season a bundle loads again', () => {
+  let bench: Bench | undefined;
+
+  function theBench(): Bench {
+    if (bench === undefined) throw new Error('no bench');
+    return bench;
+  }
+
+  beforeAll(async () => {
+    bench = await makeBench();
+  }, LONG_TIMEOUT);
+
+  afterAll(async () => {
+    await dropBench(bench);
+  }, LONG_TIMEOUT);
+
+  /** Loads the draft season alone, its name and dates only, with what `changes` says; gives its place. */
+  async function placeAfter(changes: JsonObject): Promise<unknown> {
+    const [item] = bundleSeasons(complete, 'draft');
+    if (item === undefined) throw new Error('no draft season in the bundle');
+    const season = Object.fromEntries(
+      Object.entries(item).filter(
+        ([name]) => !['place', 'costs', 'words', 'hero', 'questions'].includes(name),
+      ),
+    );
+    const bundle: JsonObject = { format: 1, seasons: [{ ...season, ...changes }] };
+    const findings = await load(theBench(), await writeBundle(bundle));
+    expect(exitsWithOne(findings), lines(findings)).toBe(false);
+    expect(findings.map((finding) => finding.level)).not.toContain('unchanged');
+    const row = await oneOf<{ place: unknown }>(
+      theBench(),
+      'select place from season where id = $1',
+      [await entityOf(theBench(), `seasons:${keyOf(item)}`)],
+    );
+    return row.place;
+  }
+
+  async function typedByStaff(place: JsonObject): Promise<void> {
+    const [item] = bundleSeasons(complete, 'draft');
+    const id = await entityOf(theBench(), `seasons:${item === undefined ? '' : keyOf(item)}`);
+    await withClient(theBench().database.urls.admin, (client) =>
+      withContext(
+        client,
+        {
+          actor: {
+            person: ANA,
+            purpose: 'seasons.manage',
+            permissions: ['seasons.manage'],
+            regions: [],
+            seasons: [],
+            teams: [],
+          },
+        },
+        (inner) =>
+          inner.query('update season set place = $2::jsonb, version = version + 1 where id = $1', [
+            id,
+            JSON.stringify(place),
+          ]),
+      ),
+    );
+  }
+
+  test(
+    'is kept when the bundle does not name it, written when it does, and cleared by null',
+    async () => {
+      const typed = { en: 'Example Valley', ro: 'Valea Exemplu' };
+      expect(await placeAfter({})).toBeNull();
+      await typedByStaff(typed);
+      expect(await placeAfter({ name: { en: 'Example mission renamed' } })).toEqual(typed);
+      const given = { en: 'Example Hills', ro: 'Dealurile Exemplu', es: 'Colinas Ejemplo' };
+      expect(await placeAfter({ place: given })).toEqual(given);
+      expect(await placeAfter({ place: null })).toBeNull();
+    },
+    LONG_TIMEOUT,
+  );
 });

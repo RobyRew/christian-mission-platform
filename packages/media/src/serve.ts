@@ -94,3 +94,18 @@ export function publicFileHeaders(file: {
     'Content-Security-Policy': POLICY,
   };
 }
+
+/**
+ * The headers of a drawn picture of a season (docs/slices/P1-21.md, "Serving a picture"): shown inline, and kept
+ * for an hour instead of a year, so that a picture withdrawn with its photograph leaves an edge cache within the
+ * hour. Its name is its content too, so no copy is ever a wrong one.
+ */
+export function pictureFileHeaders(): Record<string, string> {
+  return {
+    'Content-Type': 'image/jpeg',
+    'Content-Disposition': 'inline',
+    'Cache-Control': 'public, max-age=3600',
+    'X-Content-Type-Options': NOSNIFF,
+    'Content-Security-Policy': POLICY,
+  };
+}

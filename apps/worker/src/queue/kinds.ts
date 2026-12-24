@@ -53,6 +53,11 @@ import {
   delegationNoticesHandler,
 } from '../notices/delegation-notices.ts';
 import { seasonAdvanceHandler } from './season-advance.ts';
+import {
+  type PicturesConfig,
+  SEASON_PICTURES_SCHEDULE,
+  seasonPicturesHandler,
+} from './season-pictures.ts';
 
 export interface JobHandler<P> {
   kind: JobKind<P>;
@@ -86,6 +91,11 @@ export function handlersFor(options: {
   chat?: ChatService | undefined;
   /** The source of the daily rates (docs/slices/P3-03.md); without it the `fx-rates` kind has no handler. */
   rates?: RateSourceSettings | undefined;
+  /**
+   * The pictures of the featured season (docs/slices/P1-21.md): without the public store the `season-pictures` kind
+   * has no handler.
+   */
+  pictures?: PicturesConfig | undefined;
 }): readonly JobHandler<unknown>[] {
   const handlers: JobHandler<unknown>[] = [];
   if (options.privateDir !== undefined) handlers.push(mediaHandler(options.privateDir));
@@ -127,6 +137,8 @@ export function handlersFor(options: {
   if (options.push !== undefined) handlers.push(pushHandler(options.push));
   if (options.chat !== undefined) handlers.push(chatProvisioningHandler(options.chat));
   if (options.rates !== undefined) handlers.push(fxRatesHandler(options.rates));
+  // In this lane, so that no picture is drawn while an upload is encoded (docs/slices/P1-21.md, "The job").
+  if (options.pictures !== undefined) handlers.push(seasonPicturesHandler(options.pictures));
   return handlers;
 }
 
@@ -186,6 +198,8 @@ export const SCHEDULES: readonly Schedule<unknown>[] = [
   DELEGATION_NOTICES_SCHEDULE,
   // docs/slices/P4-09.md: the packs of receipt photographs past their day, every hour.
   MONEY_PACK_EXPIRY_SCHEDULE,
+  // docs/slices/P1-21.md: the pictures of the featured season, every 30 seconds.
+  SEASON_PICTURES_SCHEDULE,
 ];
 
 /** The schedules whose kind has a handler among `handlers`: a schedule queues only work this worker runs. */

@@ -106,11 +106,7 @@ describe('a refused post of an application’s action', () => {
           locale: 'en',
         },
       });
-      expect(trailOf(body)).toEqual([
-        'Overview → /admin',
-        'Applications → /admin/applications',
-        'Application',
-      ]);
+      expect(trailOf(body)).toEqual(['People → /admin/applications', 'Application']);
       expect(markedOf(body)).toContain('/admin/applications');
       expect(backOf(body)).toMatch(/^\/admin\/applications\b/);
     });
@@ -131,7 +127,8 @@ describe('a refused selection drawn again at /admin/applications/status', () => 
         locale: 'en',
       },
     });
-    expect(trailOf(body)).toEqual(['Overview → /admin', 'Applications']);
+    // The table is the first tab of People: no trail over it, and the place and its tab marked.
+    expect(trailOf(body)).toEqual([]);
     expect(markedOf(body)).toContain('/admin/applications');
     expect(backOf(body)).toBeUndefined();
   });

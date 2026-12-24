@@ -3,10 +3,10 @@
  * The review queue (docs/slices/P3-04.md; FIN-09), behind `expenses.review` in any place, also held under
  * `entered_by_treasurer`: the submitted expenses of a season the reader reviews and did not write, the
  * longest waiting first, those without a document marked and an answered question said. The address chooses
- * the season, and one chip for each team with something waiting narrows the queue to it. Each row opens the expense's decision.
- * The reading is recorded. Read only. No script.
+ * the season, and one chip for each team with something waiting narrows the queue to it; a team with nothing waiting
+ * narrows nothing, as an empty list would say that everything of the season is decided. Each row opens the expense's
+ * decision, which stays in the team the list is narrowed to. The reading is recorded. Read only. No script.
  */
-import { normalId } from '@platform/core/access/scopes';
 import { categoryName } from '@platform/season/finance/categories';
 import { POT } from '@platform/season/finance/expenses';
 import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
@@ -43,8 +43,7 @@ export const prerender = false;
 const { actor, locale, t } = staffRequest(Astro);
 const where = { requestId: Astro.locals.requestId, page: 'money.review' };
 const asked = Astro.url.searchParams.get('season');
-const team = Astro.url.searchParams.get('team')?.toLowerCase() ?? '';
-const chosenTeam = team === POT ? POT : normalId(team);
+const askedTeam = Astro.url.searchParams.get('team')?.toLowerCase() ?? '';
 
 let page: ReviewQueuePage | undefined;
 try {
@@ -65,8 +64,6 @@ const decided =
       );
 const season = page?.season;
 const all = page?.queue ?? [];
-const queue =
-  chosenTeam === undefined ? all : all.filter((row) => (row.team ?? POT) === chosenTeam);
 /** The teams with something waiting, and the pot, each with how much: a chip that would show nothing is not drawn. */
 const teams = [...new Set(all.map((row) => row.team))]
   .map((team) => ({
@@ -75,6 +72,9 @@ const teams = [...new Set(all.map((row) => row.team))]
     count: all.filter((row) => row.team === team).length,
   }))
   .sort((one, other) => other.count - one.count);
+const chosenTeam = teams.find((each) => each.key === askedTeam)?.key;
+const queue =
+  chosenTeam === undefined ? all : all.filter((row) => (row.team ?? POT) === chosenTeam);
 const queueOf = (key?: string): string =>
   withQuery(REVIEW_PATH, Astro.url, {
     ...(season === undefined ? {} : { season: season.id }),
@@ -132,7 +132,7 @@ const categoryOf = (id: string): string => {
         <Table
           caption={t('panel.page.review')}
           captionHidden
-          class="fi-ledger"
+          class="fi-ledger fi-rows"
           columns={[
             { label: t('finance.col.expense') },
             { label: t('finance.col.team') },
@@ -145,7 +145,13 @@ const categoryOf = (id: string): string => {
           {queue.map((row) => (
             <Row>
               <Cell label={t('finance.col.expense')} head>
-                <a href={withQuery(reviewPath(row.id), Astro.url)}>
+                <a
+                  href={withQuery(
+                    reviewPath(row.id),
+                    Astro.url,
+                    chosenTeam === undefined ? {} : { team: chosenTeam },
+                  )}
+                >
                   <span class="fi-name">{expenseName(t, locale, page?.categories ?? [], row)}</span>
                 </a>
                 {row.document === 'none' && <Badge tone="warn">{t('finance.document.none')}</Badge>}
@@ -162,7 +168,11 @@ const categoryOf = (id: string): string => {
               >
                 {categoryOf(row.category)}
               </Cell>
-              <Cell label={t('finance.field.spentOn')} phone="sub">
+              <Cell
+                label={t('finance.field.spentOn')}
+                phone="sub"
+                class={row.merchant === null ? undefined : 'fi-end'}
+              >
                 {dayShort(locale, row.spentOn)}
               </Cell>
               <Cell label={t('finance.review.waitingSince')} phone="hide">

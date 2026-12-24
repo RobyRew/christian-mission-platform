@@ -139,6 +139,7 @@ const describe = (field: string, hint: boolean): string | undefined =>
           <Table
             caption={t('panel.page.advances')}
             captionHidden
+            class="fi-rows"
             columns={[
               { label: t('finance.col.leader') },
               { label: t('finance.col.amount'), numeric: true },
@@ -162,17 +163,12 @@ const describe = (field: string, hint: boolean): string | undefined =>
                 </Cell>
                 <Cell label={t('finance.col.handedOn')} phone="sub">
                   {dayShort(locale, advance.handedOn)}
-                  {advance.note !== null && (
-                    <>
-                      <span class="fi-phone"> · </span>
-                      <span class="fi-sub">{advance.note}</span>
-                    </>
-                  )}
+                  {advance.note !== null && <span class="fi-sub">{advance.note}</span>}
                 </Cell>
                 <Cell label={t('finance.col.handedBy')} phone="hide">
                   {personText(t, page.names, advance.handedBy)}
                 </Cell>
-                <Cell label={t('finance.col.state')} phone="sub">
+                <Cell label={t('finance.col.state')} phone="sub" class="fi-end">
                   {advance.voidedAt !== null ? (
                     <Badge tone="neutral">{t('finance.advance.voided')}</Badge>
                   ) : advance.confirmedAt !== null ? (

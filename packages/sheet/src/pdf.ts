@@ -24,6 +24,7 @@ import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 
 import { INTER_REGULAR, INTER_SEMIBOLD } from './fonts/inter-report.ts';
+import { componentsOf, type Font, readFont, table } from './truetype.ts';
 
 /** An A4 page, in points. */
 export const PAGE_WIDTH = 595.28;
@@ -52,30 +53,8 @@ export interface PdfPage {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// The font: the tables of a TrueType file the writer reads
+// The fonts
 // ---------------------------------------------------------------------------------------------------------
-
-/** What the writer knows of one font, read once from its file. */
-interface Font {
-  /** The PostScript name the file declares, after the subset's tag. */
-  name: string;
-  bytes: Buffer;
-  /** Each table's place in `bytes`, by its tag. */
-  tables: Map<string, { offset: number; length: number }>;
-  unitsPerEm: number;
-  box: [number, number, number, number];
-  ascent: number;
-  descent: number;
-  capHeight: number;
-  weight: number;
-  numGlyphs: number;
-  /** The advance of each glyph, in font units. */
-  advances: number[];
-  /** Where each glyph's outline starts and ends in the table `glyf`, by its index. */
-  outlines: [number, number][];
-  /** The glyph of each code point the font maps. */
-  glyphOf: Map<number, number>;
-}
 
 /** The tables a TrueType font needs to be drawn, and the ones its file may carry for its instructions. */
 const KEPT_TABLES = [
@@ -93,114 +72,6 @@ const KEPT_TABLES = [
   'post',
   'prep',
 ];
-
-function table(font: Pick<Font, 'bytes' | 'tables'>, tag: string): Buffer {
-  const place = font.tables.get(tag);
-  if (place === undefined) throw new Error(`The report font has no table ${tag}`);
-  return font.bytes.subarray(place.offset, place.offset + place.length);
-}
-
-/** The glyph of each code point of the font's Unicode map (format 4 or 12 of the table `cmap`). */
-function readCmap(cmap: Buffer): Map<number, number> {
-  const glyphOf = new Map<number, number>();
-  const count = cmap.readUInt16BE(2);
-  let format4: number | undefined;
-  let format12: number | undefined;
-  for (let index = 0; index < count; index += 1) {
-    const platform = cmap.readUInt16BE(4 + index * 8);
-    const encoding = cmap.readUInt16BE(6 + index * 8);
-    const offset = cmap.readUInt32BE(8 + index * 8);
-    const format = cmap.readUInt16BE(offset);
-    const unicode = platform === 0 || (platform === 3 && (encoding === 1 || encoding === 10));
-    if (!unicode) continue;
-    if (format === 12) format12 = offset;
-    else if (format === 4) format4 = offset;
-  }
-  if (format12 !== undefined) {
-    const groups = cmap.readUInt32BE(format12 + 12);
-    for (let group = 0; group < groups; group += 1) {
-      const at = format12 + 16 + group * 12;
-      const first = cmap.readUInt32BE(at);
-      const last = cmap.readUInt32BE(at + 4);
-      const glyph = cmap.readUInt32BE(at + 8);
-      for (let code = first; code <= last; code += 1) glyphOf.set(code, glyph + code - first);
-    }
-    return glyphOf;
-  }
-  if (format4 === undefined) throw new Error('The report font has no Unicode map');
-  const segments = cmap.readUInt16BE(format4 + 6) / 2;
-  const ends = format4 + 14;
-  const starts = ends + segments * 2 + 2;
-  const deltas = starts + segments * 2;
-  const ranges = deltas + segments * 2;
-  for (let segment = 0; segment < segments; segment += 1) {
-    const last = cmap.readUInt16BE(ends + segment * 2);
-    const first = cmap.readUInt16BE(starts + segment * 2);
-    const delta = cmap.readInt16BE(deltas + segment * 2);
-    const rangeAt = ranges + segment * 2;
-    const range = cmap.readUInt16BE(rangeAt);
-    for (let code = first; code <= last && code !== 0xffff; code += 1) {
-      let glyph: number;
-      if (range === 0) {
-        glyph = (code + delta) & 0xffff;
-      } else {
-        const found = cmap.readUInt16BE(rangeAt + range + (code - first) * 2);
-        glyph = found === 0 ? 0 : (found + delta) & 0xffff;
-      }
-      if (glyph !== 0) glyphOf.set(code, glyph);
-    }
-  }
-  return glyphOf;
-}
-
-/** A font read from its TrueType bytes, given in base64. */
-function readFont(base64: string, name: string): Font {
-  const bytes = Buffer.from(base64, 'base64');
-  const tables = new Map<string, { offset: number; length: number }>();
-  const count = bytes.readUInt16BE(4);
-  for (let index = 0; index < count; index += 1) {
-    const at = 12 + index * 16;
-    tables.set(bytes.toString('latin1', at, at + 4), {
-      offset: bytes.readUInt32BE(at + 8),
-      length: bytes.readUInt32BE(at + 12),
-    });
-  }
-  const read = { bytes, tables };
-  const head = table(read, 'head');
-  const hhea = table(read, 'hhea');
-  const maxp = table(read, 'maxp');
-  const hmtx = table(read, 'hmtx');
-  const loca = table(read, 'loca');
-  const os2 = table(read, 'OS/2');
-  const numGlyphs = maxp.readUInt16BE(4);
-  const metrics = hhea.readUInt16BE(34);
-  const advances: number[] = [];
-  for (let glyph = 0; glyph < numGlyphs; glyph += 1) {
-    advances.push(hmtx.readUInt16BE(Math.min(glyph, metrics - 1) * 4));
-  }
-  const long = head.readInt16BE(50) === 1;
-  const outlines: [number, number][] = [];
-  for (let glyph = 0; glyph < numGlyphs; glyph += 1) {
-    const start = long ? loca.readUInt32BE(glyph * 4) : loca.readUInt16BE(glyph * 2) * 2;
-    const end = long ? loca.readUInt32BE(glyph * 4 + 4) : loca.readUInt16BE(glyph * 2 + 2) * 2;
-    outlines.push([start, end]);
-  }
-  return {
-    name,
-    bytes,
-    tables,
-    unitsPerEm: head.readUInt16BE(18),
-    box: [head.readInt16BE(36), head.readInt16BE(38), head.readInt16BE(40), head.readInt16BE(42)],
-    ascent: hhea.readInt16BE(4),
-    descent: hhea.readInt16BE(6),
-    capHeight: os2.readUInt16BE(0) >= 2 ? os2.readInt16BE(88) : hhea.readInt16BE(4),
-    weight: os2.readUInt16BE(4),
-    numGlyphs,
-    advances,
-    outlines,
-    glyphOf: readCmap(table(read, 'cmap')),
-  };
-}
 
 let fonts: { regular: Font; bold: Font } | undefined;
 
@@ -290,29 +161,6 @@ export function wrapText(text: string, size: number, width: number, bold = false
 // ---------------------------------------------------------------------------------------------------------
 // The font a document embeds: its glyphs alone
 // ---------------------------------------------------------------------------------------------------------
-
-/** The flags of a component of a composite glyph that the subset reads. */
-const ARGS_ARE_WORDS = 0x0001;
-const HAS_SCALE = 0x0008;
-const MORE_COMPONENTS = 0x0020;
-const HAS_X_AND_Y_SCALE = 0x0040;
-const HAS_TWO_BY_TWO = 0x0080;
-
-/** The glyphs a composite glyph is drawn from. */
-function componentsOf(outline: Buffer): number[] {
-  if (outline.length < 10 || outline.readInt16BE(0) >= 0) return [];
-  const found: number[] = [];
-  let at = 10;
-  for (;;) {
-    const flags = outline.readUInt16BE(at);
-    found.push(outline.readUInt16BE(at + 2));
-    at += 4 + ((flags & ARGS_ARE_WORDS) !== 0 ? 4 : 2);
-    if ((flags & HAS_SCALE) !== 0) at += 2;
-    else if ((flags & HAS_X_AND_Y_SCALE) !== 0) at += 4;
-    else if ((flags & HAS_TWO_BY_TWO) !== 0) at += 8;
-    if ((flags & MORE_COMPONENTS) === 0) return found;
-  }
-}
 
 /** The used glyphs and every glyph they are drawn from, `.notdef` among them. */
 function glyphsKept(font: Font, used: ReadonlySet<number>): Set<number> {

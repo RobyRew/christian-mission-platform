@@ -244,9 +244,9 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
       await enrolSam(page);
       await signIn(page, SAM, LIST_PATH);
 
-      // The list, and the way to a new resource: the one primary action.
+      // The list, a tab of the place Website, and the way to a new resource: the one primary action.
       await expect(
-        page.getByRole('heading', { level: 1, name: en['resources.admin.list.title'] }),
+        page.getByRole('heading', { level: 1, name: en['panel.place.website'] }),
       ).toBeVisible();
       await expectNoScript(page);
       const start = page.getByRole('link', { name: en['resources.admin.button.new'] });

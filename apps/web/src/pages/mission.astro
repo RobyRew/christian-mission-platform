@@ -9,6 +9,7 @@
  * - When the first block is no hero that carries the page's `h1`, the season's section comes first (the slot
  *   `before`) with the season's name as the `h1` and the action under it. Without a featured season it is one
  *   sentence.
+ * - The season's section ends with Share (docs/slices/P1-21.md).
  * - The steps ("how to take part") are drawn in the states that draw them on the home page (`STEPS_STATES`):
  *   their first is to apply, which nobody can once the team is chosen.
  *
@@ -24,6 +25,7 @@ import ContentPage from '../components/ContentPage.astro';
 import ErrorMessage from '../components/ErrorMessage.astro';
 import MainActionButton from '../components/MainActionButton.astro';
 import MissionSeason from '../components/MissionSeason.astro';
+import ShareButton from '../components/ShareButton.astro';
 import { type ContentPageResult, loadContentPage, readersFor } from '../content-page.ts';
 import { cameFrom } from '../donate.ts';
 import { mainActionOf } from '../home.ts';
@@ -37,7 +39,6 @@ const result = await loadContentPage({
   key: 'mission',
   name: 'nav.mission',
   locale,
-  origin: settings.origin,
   organisation: settings.organisation,
   withSeason: true,
   readers: readersFor(Astro.locals),
@@ -87,11 +88,15 @@ const shown: ContentPageResult =
   </Site>
 ) : heroCarries ? (
   <ContentPage result={shown} name="nav.mission">
-    <MissionSeason slot="after-hero" facts={facts} region={region} heading="h2" />
+    <MissionSeason slot="after-hero" facts={facts} region={region} heading="h2">
+      {season !== null && <ShareButton slot="share" season={season} />}
+    </MissionSeason>
     {action !== null && <MainActionButton slot="hero-actions" action={action} anchor />}
   </ContentPage>
 ) : (
   <ContentPage result={shown} name="nav.mission">
-    <MissionSeason slot="before" facts={facts} region={region} action={action} heading="h1" />
+    <MissionSeason slot="before" facts={facts} region={region} action={action} heading="h1">
+      {season !== null && <ShareButton slot="share" season={season} />}
+    </MissionSeason>
   </ContentPage>
 )}

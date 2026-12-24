@@ -28,8 +28,11 @@
  * person whose roles wait, so a reader with nothing waiting costs no call to the provider.
  *
  * With roles activated, the session's verified email is recorded as the person's (`recordOwnAddress`), and so
- * it is on a later visit while someone with an active staff role has no verified address here. Where `?returnTo=` names a page of this service, as the refusal of a page of the panel does, the page leads back
- * there once nothing waits.
+ * it is on a later visit while someone with an active staff role has no verified address here. Where `?returnTo=`
+ * names a page of this service, as the home page and the refusal of a page of the panel do, the page leads on there
+ * once nothing waits. Without it, a person whose roles became active now is led to what those roles open
+ * (components/portal/step.ts), and so is one who comes back from the step to find their roles active: the
+ * provider's event (src/activation.ts) may have activated them before this page was read.
  *
  * A provider that cannot be asked is answered 503 with a sentence to try again; any other failure is
  * logged by its name and code and answered 500. No script.
@@ -53,6 +56,7 @@ import List from '../../components/panel/List.astro';
 import ListRow from '../../components/panel/ListRow.astro';
 import Notice from '../../components/panel/Notice.astro';
 import '../../components/portal/person.css';
+import { staffOpens, stepOpens } from '../../components/portal/step.ts';
 import { SESSIONS_PATH } from '../../components/portal/words.ts';
 import RoleList from '../../components/second-factor/RoleList.astro';
 import { returnOf, stepUpAddress } from '../../components/second-factor/words.ts';
@@ -130,7 +134,7 @@ if (person !== undefined) {
 }
 // A person whose staff role is active reads whether this session has the factor their role asks for, from the
 // actor the layout reads for its navigation anyway (src/portal/actor.ts): no call to the provider beyond that one.
-const actor = found.kind === 'none' && !stepped ? await portalActor(Astro.locals) : undefined;
+const actor = found.kind === 'none' ? await portalActor(Astro.locals) : undefined;
 const staff = actor?.assignments.some((assignment) => assignment.staff) ?? false;
 if (staff && actor?.secondFactor === true) enrolled = true;
 if (found.kind === 'failed') Astro.response.status = 500;
@@ -144,10 +148,18 @@ const on = stepped || enrolled;
 const needed = waits || staff;
 /** What is known of a person whose role is active, or whose factors the provider did not say: not used here. */
 const unused = !on && (staff || found.kind === 'unknown');
-/** The way back to the page that sent them here, once nothing stands between them and it. */
+/** What the roles that became active now, or were active when the person came back from the step, open. */
+const opened =
+  found.kind === 'activated'
+    ? stepOpens(found.roles)
+    : stepped
+      ? staffOpens(actor?.assignments ?? [])
+      : undefined;
+/** The way on: to the page that sent them here, once nothing stands between them and it, else to what opened now. */
 const onward =
   (found.kind === 'activated' || found.kind === 'none') && !unused
-    ? returnOf(Astro.url)
+    ? (returnOf(Astro.url) ??
+      (opened === undefined ? undefined : withQuery(opened.path, Astro.url)))
     : undefined;
 ---
 

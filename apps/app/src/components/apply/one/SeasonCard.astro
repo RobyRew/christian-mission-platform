@@ -9,12 +9,11 @@
  */
 import type { Locale, Translate } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
-import { formatDate } from '@platform/forms/format';
 
-import { daysText } from '../../application/days.ts';
 import type { SeasonCard } from '../one.ts';
 
-import Facts, { type Fact } from './Facts.astro';
+import Facts from './Facts.astro';
+import { factsOf } from './season-facts.ts';
 
 interface Props {
   season: SeasonCard;
@@ -26,44 +25,10 @@ interface Props {
 }
 
 const { season, locale, t, sections = [], editing = false } = Astro.props;
-const { startsOn, endsOn, trainingDay, closesOn, place, costs, photo } = season;
-
-const facts: Fact[] = [];
-if (startsOn !== null) {
-  const days = daysText({ from: startsOn, to: endsOn ?? startsOn }, locale);
-  facts.push({ icon: 'calendar', name: t('applyOne.season.dates'), lines: [days] });
-}
-if (place !== null || trainingDay !== null) {
-  const lines = [trainingDay === null ? null : formatDate(trainingDay, locale), place];
-  facts.push({
-    icon: 'pin',
-    name: t('applyOne.season.training'),
-    lines: lines.filter((line) => line !== null),
-  });
-}
-const amounts = costs.flatMap((cost) => {
-  const amount = cost.amount ?? cost.note;
-  if (amount === null) return [];
-  return [{ amount, region: cost.region }];
-});
-if (closesOn !== null) {
-  facts.push({
-    icon: 'clock',
-    name: t('applyOne.season.closes'),
-    lines: [formatDate(closesOn, locale)],
-  });
-}
+const { photo } = season;
+const facts = factsOf(season, locale, t);
 /** What stands in the strip of a phone: the days, and until when. */
 const first = facts.filter(({ icon }) => icon === 'calendar' || icon === 'clock');
-// The one region's amount says enough; more than one is a line for each, last on the card.
-const [amount] = amounts;
-if (amount !== undefined) {
-  facts.push({
-    icon: 'tag',
-    name: t('applyOne.season.cost'),
-    ...(amounts.length > 1 ? { lines: [], regions: amounts } : { lines: [amount.amount] }),
-  });
-}
 ---
 
 <aside
