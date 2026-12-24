@@ -23,7 +23,7 @@ import { factsOf, type PublicSeason } from '@platform/season/public';
 import { ContentReadError, pageContent } from './content.ts';
 import { blockFeeds } from './feeds.ts';
 import { featuredFor } from './home.ts';
-import { withSeasonLine } from './link-preview.ts';
+import { ownText, withSeasonLine } from './link-preview.ts';
 import { featuredSeason, SeasonReadError } from './season.ts';
 import { pageTitle } from './seo.ts';
 
@@ -166,8 +166,8 @@ export function pageHeading(
 }
 
 /**
- * The page's description: the sentence of the first block when it is a hero whose sentence resolves, in
- * `locale` or else in English; otherwise `fallback` (decision 15).
+ * The page's description: the sentence of the first block when it is a hero whose sentence is written in
+ * `locale` and resolves; otherwise `fallback`, which is written in every language (decision 15).
  */
 export function pageDescription(
   blocks: readonly Block[],
@@ -177,7 +177,7 @@ export function pageDescription(
 ): string {
   const first = blocks[0];
   if (first?.type !== 'hero' || first.sentence === undefined) return fallback;
-  const sentence = resolvedText(first.sentence, locale, values);
+  const sentence = ownText(first.sentence, locale, values);
   return sentence === null || sentence === '' ? fallback : sentence;
 }
 

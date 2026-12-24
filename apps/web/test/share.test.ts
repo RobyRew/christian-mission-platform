@@ -284,8 +284,24 @@ describe('the home page’s description', () => {
     );
   });
 
+  test('takes the state’s sentence where the season’s own is not written in the language', () => {
+    const worded = pictured({
+      words: {
+        headline: { en: 'Come along', ro: 'Vino cu noi' },
+        sentence: { en: 'Ten days together.', es: 'Diez días juntos.' },
+      },
+    });
+    const own = homeSentence(SEASON, hero, 'ro');
+    expect(own).toBeDefined();
+    expect(homeSentence(worded, hero, 'ro')).toBe(own);
+    expect(homeDescription(worded, hero, 'ro')).not.toContain('together');
+    expect(homeSentence(worded, hero, 'es')).toBe('Diez días juntos.');
+    expect(homeSentence(worded, hero, 'en')).toBe('Ten days together.');
+  });
+
   test('is the hero block’s sentence without a season, else the site’s own', () => {
     expect(homeDescription(null, hero, 'en')).toBe('An invented sentence.');
+    expect(homeDescription(null, hero, 'es')).toBe(translate('es', 'preview.home'));
     expect(homeDescription(null, undefined, 'ro')).toBe(translate('ro', 'preview.home'));
   });
 

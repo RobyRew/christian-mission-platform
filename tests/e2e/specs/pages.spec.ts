@@ -178,11 +178,15 @@ interface PageView {
 }
 
 const VIEWS: Record<ContentPageKey, Omit<PageView, 'key' | 'path'>> = {
-  // The first block is a hero whose headline resolves: it carries the `h1` and gives the description, in
-  // English where its sentence has no translation.
+  // The first block is a hero whose headline resolves: it carries the `h1` and gives the description in the
+  // languages its sentence is written in; in another one the page's own stands (decision 15).
   about: {
     h1: ABOUT_HERO.headline,
-    description: { en: ABOUT_HERO.sentence, ro: ABOUT_HERO.sentence, es: ABOUT_HERO.sentence },
+    description: {
+      en: ABOUT_HERO.sentence,
+      ro: 'Cine suntem, ce facem și oamenii care fac acest lucru.',
+      es: 'Quiénes somos, qué hacemos y las personas que lo hacen.',
+    },
     english: [ABOUT_TEAM.en, 'Camp coordinator'],
     romanian: [ABOUT_TEAM.ro],
     untranslated: [ABOUT_HERO.sentence, 'Camp coordinator'],

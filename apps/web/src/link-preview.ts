@@ -8,7 +8,7 @@
  * shape the networks ask for.
  */
 import type { HeroBlock } from '@platform/content/blocks';
-import { resolvedText, type Values } from '@platform/content/values';
+import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
 import { resolveText, seasonValues } from '@platform/core/season/variables';
 import { homeState } from '@platform/home/compose';
 import { type Locale, translate } from '@platform/i18n';
@@ -71,8 +71,22 @@ export function withSeasonLine(
 }
 
 /**
+ * `text` in `locale` with its variables resolved, or `null` when it has no words in that language. On a page the
+ * English words stand in, in an element that names their language; a description is one text in one language,
+ * often with the season's dates before it, so there they do not.
+ */
+export function ownText(
+  text: HeroBlock['headline'],
+  locale: Locale,
+  values: Values | undefined,
+): string | null {
+  return fallbackLang(text, locale) === undefined ? resolvedText(text, locale, values) : null;
+}
+
+/**
  * The hero's sentence of the home page as `HomeHero` chooses it: the season's words for its state, else the
- * state's own; without a season the hero block's. None when it has none.
+ * state's own; without a season the hero block's. None when it has none. A sentence that is not written in
+ * `locale` gives way to the state's own, which is written in every language (`ownText`).
  */
 export function homeSentence(
   season: PublicSeason | null,
@@ -83,9 +97,9 @@ export function homeSentence(
     const values: Values = seasonValues(factsOf(season), locale);
     const { words } = season;
     if (words !== null && resolvedText(words.headline, locale, values) !== null) {
-      return words.sentence === null
-        ? undefined
-        : (resolvedText(words.sentence, locale, values) ?? undefined);
+      if (words.sentence === null) return undefined;
+      const own = ownText(words.sentence, locale, values);
+      if (own !== null) return own;
     }
     const state = homeState(season);
     return state === 'none'
@@ -94,7 +108,7 @@ export function homeSentence(
   }
   if (hero?.sentence === undefined) return undefined;
   if (resolvedText(hero.headline, locale, undefined) === null) return undefined;
-  return resolvedText(hero.sentence, locale, undefined) ?? undefined;
+  return ownText(hero.sentence, locale, undefined) ?? undefined;
 }
 
 /** The home page's description: the dates and place of its season, then its hero's sentence. */

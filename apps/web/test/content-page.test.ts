@@ -361,10 +361,8 @@ describe('test 3: pageDescription', () => {
     expect(pageDescription(blocks, 'en', NO_VALUES, 'fallback')).toBe('An invented sentence.');
   });
 
-  test('gives the English sentence where the locale lacks one', () => {
-    expect(pageDescription([hero({ sentence })], 'es', NO_VALUES, 'fallback')).toBe(
-      'An invented sentence.',
-    );
+  test('gives the fallback, not the English sentence, where the locale lacks one', () => {
+    expect(pageDescription([hero({ sentence })], 'es', NO_VALUES, 'fallback')).toBe('fallback');
   });
 
   test("gives the sentence with the season's variables resolved", () => {
