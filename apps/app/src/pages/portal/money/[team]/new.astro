@@ -42,6 +42,7 @@ import {
   LINK_PARAMETER,
   teamExpensePath,
   teamNewExpensePath,
+  teamReadingPath,
   teamReceiptPath,
   teamReceiptsPath,
   TYPED_PARAMETER,
@@ -180,6 +181,8 @@ const starting =
                   filled={Object.keys(filled?.notes ?? {}).length > 0}
                   photoHref={(receipt) => withQuery(teamReceiptPath(team, receipt), Astro.url)}
                   againHref={withQuery(teamNewExpensePath(team), Astro.url)}
+                  readingHref={posted === undefined ? teamReadingPath(team, capture.id) : undefined}
+                  selfHref={withQuery(teamNewExpensePath(team), Astro.url, { capture: capture.id })}
                   linkHref={`${withQuery(teamNewExpensePath(team), Astro.url, { [LINK_PARAMETER]: 'yes' })}#${LINK_ANCHOR}`}
                 />
               </>

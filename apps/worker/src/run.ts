@@ -6,8 +6,8 @@ import { createPool } from '@platform/db/client';
 
 import { loadConfig, type WorkerConfig } from './config.ts';
 import { startMail } from './mail/start.ts';
-import { handlersFor, schedulesFor } from './queue/kinds.ts';
-import { type Queue, type QueuePool, startQueue } from './queue/loop.ts';
+import { handlersFor, schedulesFor, slowHandlersFor } from './queue/kinds.ts';
+import { type Queue, type QueueOptions, type QueuePool, startQueue } from './queue/loop.ts';
 import { resolveActor } from './queue/resolver.ts';
 import { type SignalSource, untilEnded, untilShutdownSignal } from './shutdown.ts';
 
@@ -50,7 +50,9 @@ const NEVER = new Promise<void>(() => undefined);
  * staff notices, which the worker says once are off otherwise (docs/slices/P1-14.md, ruling 16). Without the
  * address the worker says once that the queue is off. At a stop signal the job in progress ends before
  * `stopped` is logged, and the exit code is 0. With the mail settings the lane sends from the outbox from the
- * start (docs/slices/P0-08.md), and at a stop signal the message in flight ends before `stopped`.
+ * start (docs/slices/P0-08.md), and at a stop signal the message in flight ends before `stopped`. With a
+ * reading service a second queue runs beside the first, on a pool of its own, for the readings of receipts
+ * alone (`slowHandlersFor`), and is stopped with it.
  *
  * When a job's attempt outruns its lease (the queue's `overrun`), before a stop signal or while the job in
  * progress is awaited after one, `stopped` is logged at level `error` with the reason `job overrun` and the
@@ -80,12 +82,19 @@ export async function run(options: RunOptions): Promise<number> {
   }
 
   log.info('started');
-  let pool: QueuePool | undefined;
-  let queue: Queue | undefined;
+  const pools: QueuePool[] = [];
+  const queues: Queue[] = [];
   if (config.queue === undefined) {
     log.info('queue off');
   } else {
-    pool = createPool(config.queue.databaseUrl, QUEUE_POOL_SIZE);
+    const { databaseUrl, pollSeconds } = config.queue;
+    const start = options.startQueue ?? startQueue;
+    const startLane = (lane: Pick<QueueOptions, 'handlers' | 'schedules'>): void => {
+      const pool = createPool(databaseUrl, QUEUE_POOL_SIZE);
+      pools.push(pool);
+      // A job that acts for a person runs as the actor the database gives for that person at each attempt.
+      queues.push(start({ pool, ...lane, resolveActor, pollSeconds, log }));
+    };
     const handlers = handlersFor({
       privateDir: media?.privateDir,
       notices: config.notices,
@@ -93,16 +102,9 @@ export async function run(options: RunOptions): Promise<number> {
       chat: config.chat,
       rates: config.rates,
     });
-    const start = options.startQueue ?? startQueue;
-    queue = start({
-      pool,
-      handlers,
-      schedules: schedulesFor(handlers),
-      // A job that acts for a person runs as the actor the database gives for that person at each attempt.
-      resolveActor,
-      pollSeconds: config.queue.pollSeconds,
-      log,
-    });
+    startLane({ handlers, schedules: schedulesFor(handlers) });
+    const slow = slowHandlersFor({ privateDir: media?.privateDir, reader: config.reader });
+    if (slow.length > 0) startLane({ handlers: slow, schedules: [] });
   }
   if (media === undefined) log.info('media processing off');
   if (config.notices === undefined) log.info('notices off');
@@ -111,15 +113,17 @@ export async function run(options: RunOptions): Promise<number> {
 
   const ending = await untilEnded({
     signal: untilShutdownSignal(options.signals),
-    overrun: queue?.overrun ?? NEVER,
-    stop: () => queue?.stop() ?? Promise.resolve(),
+    overrun: queues.length === 0 ? NEVER : Promise.race(queues.map((queue) => queue.overrun)),
+    stop: async () => {
+      await Promise.all(queues.map((queue) => queue.stop()));
+    },
   });
   if (ending === 'overrun') {
     log.error('stopped', { reason: 'job overrun' });
     return 1;
   }
   await mail?.stop();
-  await pool?.end();
+  await Promise.all(pools.map((pool) => pool.end()));
   log.info('stopped', { signal: ending });
   return 0;
 }

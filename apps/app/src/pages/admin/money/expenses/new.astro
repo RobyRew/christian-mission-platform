@@ -31,6 +31,7 @@ import {
   LINK_ANCHOR,
   LINK_PARAMETER,
   NEW_EXPENSE_PATH,
+  readingPath,
   receiptPath,
   RECEIPTS_PATH,
   TYPED_PARAMETER,
@@ -201,6 +202,8 @@ const originalCategory =
                       filled={Object.keys(filled?.notes ?? {}).length > 0}
                       photoHref={(receipt) => withQuery(receiptPath(receipt), Astro.url)}
                       againHref={startHref()}
+                      readingHref={posted === undefined ? readingPath(capture.id) : undefined}
+                      selfHref={withQuery(NEW_EXPENSE_PATH, Astro.url, { capture: capture.id })}
                       linkHref={`${startHref({ [LINK_PARAMETER]: 'yes' })}#${LINK_ANCHOR}`}
                       team={
                         places.find((place) => place.value === (capture.team ?? POT_FIELD))?.label

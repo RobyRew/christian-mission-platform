@@ -205,6 +205,15 @@ describe('the middleware applies the sign-in limit (ruling 13, decision 26)', ()
  * second bucket counts per address for every token together, so made-up tokens from one address are bounded.
  */
 describe('the links buckets count by address and token, and by address (P2-15.2)', () => {
+  // The clock stands still: a bucket gives tokens back as time passes, and on a slow machine thousands of
+  // requests take long enough for some to come back.
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
   /** The figure of choice 11: 120 requests at once. */
   const LINKS = 120;
 

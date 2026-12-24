@@ -1558,3 +1558,17 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   row without an email; the filters' sheet of a phone keeps its close button when the screen widens (it lay over the
   list as a row with no way to close it); a view saved, opened, renamed and removed. With the undrawn first button
   taken out of the page, the first of the three fails.
+
+### 2026-12-24: staging, and the reading of receipts (P3-02, P-294)
+
+- `ad08635` passed CI and is on staging, its database at 0082: the application on one page and the new look.
+- A photographed receipt can be read by Cloudflare Workers AI, behind `RECEIPT_READER`, which is empty by default:
+  the form comes back at once, the worker asks the service in a lane of its own, and the fields the person has not
+  touched are filled when the answer is there (0083; `docs/slices/P3-02.md`, "The reading service").
+- The service gets a copy of the photograph without its metadata, once, at most 30 times a day and 10 a person. Its
+  raw answer is not kept beyond the ten fields.
+- Not done: no real receipt was read (I-04). Turning it on waits for the owner's word on P-294, since the provider
+  does not promise to process in the EU (P-12), and for the privacy notice to name it.
+- `tests/e2e/specs/receipts.spec.ts`: what is read fills the form and leaves what the person typed; a reading that
+  gave nothing says so. No worker runs beside the browser tests: the test ends the reading through the worker's own
+  functions of the database.

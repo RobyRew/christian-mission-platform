@@ -125,7 +125,7 @@ function capture(): Promise<string> {
       team: north,
       asset: null,
       code: 'EXAMPLE-CODE',
-      answer: { reader: 'none', raw: null, proposal: {} },
+      read: false,
     }),
   );
 }

@@ -51,6 +51,13 @@ describe('the settings the code reads', () => {
     );
   });
 
+  test('the key of the reading service goes to the worker and to no other service', () => {
+    expect(compose.match(/^ *RECEIPT_READER_CLOUDFLARE_TOKEN:/gm)).toHaveLength(1);
+    expect(
+      checkServiceSettings('app', ['RECEIPT_READER_CLOUDFLARE_TOKEN'], compose, example),
+    ).toHaveLength(1);
+  });
+
   test('names are read from a schema on one line, a call and a list, and from no comment', () => {
     expect(
       settingsNamedIn(`
@@ -70,7 +77,7 @@ describe('the settings the code reads', () => {
       'packages/core/src/settings.ts',
       'apps/app/src/stores.ts',
       'apps/app/src/components/chat/load.ts',
-      'apps/app/src/components/finance/receipts.ts',
+      'apps/app/src/components/finance/reader.ts',
       'apps/app/src/components/notifications/load.ts',
       'apps/worker/src/run.ts',
     ]);

@@ -90,20 +90,21 @@ function isUsableSide(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0;
 }
 
+/** An original whose bytes are an image of the accepted format and of a usable size, or why it is not. */
+type Opened =
+  | { state: 'open'; input: Buffer; width: number; height: number }
+  | { state: 'failed'; failure: ProcessFailure };
+
 /**
- * Reads the original's header, then decodes and encodes each variant, writing each to the store as it is
- * made and noting its key in `written`. An original that is not in the store gives `failed` with
- * `missing`; an error of `sharp`, a format other than the accepted one or a header with no usable size
- * gives `failed` with `decode`; an error of the store is thrown.
+ * Reads an original from the store, and its header; its sides are given upright. One that is not in the store
+ * gives `missing`; an error of `sharp`, a format other than the accepted one or a header with no usable size
+ * gives `decode`; an error of the store is thrown.
  */
-async function encode(options: {
-  store: BlobStore;
-  asset: MediaAsset;
-  written: string[];
-}): Promise<Encoded> {
-  const { store, asset, written } = options;
-  const { id } = asset;
-  const original = await store.get(originalKey(id));
+async function openOriginal(
+  store: BlobStore,
+  asset: Pick<MediaAsset, 'id' | 'contentType'>,
+): Promise<Opened> {
+  const original = await store.get(originalKey(asset.id));
   if (original === null) return { state: 'failed', failure: 'missing' };
   const input = await bytesOf(original.body);
 
@@ -127,6 +128,56 @@ async function encode(options: {
   if (!isUsableSide(upright.width) || !isUsableSide(upright.height)) {
     return { state: 'failed', failure: 'decode' };
   }
+  return { state: 'open', input, width: upright.width, height: upright.height };
+}
+
+/** The quality of the copy a reading service is given: small print keeps its edges. */
+const COPY_QUALITY = 82;
+
+/**
+ * An original as a JPEG copy made in memory for a service outside this server (docs/slices/P3-02.md): upright,
+ * at most `side` pixels on its long side, on white where it was transparent, and with no metadata, so that
+ * neither the place nor the phone it was taken with leaves with it. Nothing when it cannot be made; an error
+ * of the store is thrown.
+ */
+export async function jpegCopy(
+  store: BlobStore,
+  asset: Pick<MediaAsset, 'id' | 'contentType'>,
+  side: number,
+): Promise<Buffer | null> {
+  const opened = await openOriginal(store, asset);
+  if (opened.state === 'failed') return null;
+  try {
+    return await sharp(opened.input, {
+      limitInputPixels: MAX_IMAGE_PIXELS,
+      pages: 1,
+      autoOrient: true,
+    })
+      .toColourspace('srgb')
+      .resize({ width: side, height: side, fit: 'inside', withoutEnlargement: true })
+      .flatten({ background: { r: 255, g: 255, b: 255 } })
+      .jpeg({ quality: COPY_QUALITY })
+      .toBuffer();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Opens the original, then decodes and encodes each variant, writing each to the store as it is made and
+ * noting its key in `written`. An original `openOriginal` refuses gives `failed` with its reason, an error of
+ * `sharp` `decode`; an error of the store is thrown.
+ */
+async function encode(options: {
+  store: BlobStore;
+  asset: MediaAsset;
+  written: string[];
+}): Promise<Encoded> {
+  const { store, asset, written } = options;
+  const { id } = asset;
+  const opened = await openOriginal(store, asset);
+  if (opened.state === 'failed') return opened;
+  const { input, ...upright } = opened;
 
   const variants: Variant[] = [];
   try {

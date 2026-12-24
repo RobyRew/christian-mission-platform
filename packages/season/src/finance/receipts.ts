@@ -1,27 +1,23 @@
 /**
  * The photographs of receipts and what was read of them (docs/slices/P3-02.md, FIN-07). A capture is made
  * in a context made for `expenses.enter` that reaches the team or the season: a photograph already in the
- * private store, the code's text, and the reading service's answer; it is read back by its maker alone until
- * an expense is entered from it, when the photograph and the capture join that expense. A photograph is
- * added to an expense by its author while it is revised. What a capture fills in the form of a new expense
+ * private store and the code's text; it is read back by its maker alone until an expense is entered from it,
+ * when the photograph and the capture join that expense. The reading service, when one is on, is asked by the
+ * worker after the capture is kept, and its answer written on the capture (`beginReading`, `endReading`). A
+ * photograph is added to an expense by its author while it is revised. What a capture fills in the form of a new expense
  * is decided here, the code first, then the register's remembered merchant, then the reading service. Every
  * function runs in its caller's transaction and sends raw SQL with bound values only.
  */
 import { isId } from '@platform/core/access/scopes';
 import type { Queryable } from '@platform/db/context';
+import { enqueue, RECEIPT_READING_JOB } from '@platform/db/queue';
 import { recordAccess, recordChange } from '@platform/db/records';
 
 import { FinanceError, refusing } from './errors.ts';
 import { type ExpenseField } from './expenses.ts';
 import { amountInput, rowsOf } from './money.ts';
 import { CODE_TEXT_MOST, type CodeFields, codeFieldsOf, parseReceiptCode } from './receipt-code.ts';
-import {
-  LOW_CONFIDENCE,
-  type ReaderAnswer,
-  READER_NAMES,
-  type ReaderProposal,
-  readProposal,
-} from './reader.ts';
+import { LOW_CONFIDENCE, type ReaderAnswer, type ReaderProposal, readProposal } from './reader.ts';
 
 /** The most photographs an expense has, as 0051_receipts.sql holds it. */
 export const RECEIPT_PHOTOS_MOST = 6;
@@ -69,6 +65,10 @@ export interface Capture {
   /** The reader that read it, as it was then. */
   reader: string;
   proposal: ReaderProposal;
+  /** Whether the reading service is still expected to answer. */
+  waiting: boolean;
+  /** The reading service was asked and gave nothing: it failed, came too late, or saw no field. */
+  unread: boolean;
   /** The merchant confirmed before for the code's register. */
   remembered: string | null;
   expense: string | null;
@@ -113,19 +113,29 @@ interface CaptureSqlRow {
   code_fields: unknown;
   reader: string;
   proposed: unknown;
+  waiting: boolean;
+  reading: string;
   remembered: string | null;
   expense: string | null;
   created_at: Date;
 }
 
+/**
+ * A reading is expected for two minutes after its capture: a worker that is stopped, or a photograph behind
+ * many others, leaves nobody waiting. An answer that comes later still fills the form when it is opened again.
+ */
+const WAITING = `(x.reading in ('asked', 'reading') and x.expense_id is null
+                  and x.created_at > now() - interval '2 minutes')`;
+
 const CAPTURE_SELECT = `
   select x.id::text as id, x.season_id::text as season, x.team_id::text as team,
          x.file_id::text as file, x.captured_by::text as captured_by, x.code_text, x.code_fields,
-         x.reader, x.proposed, m.merchant as remembered, x.expense_id::text as expense, x.created_at
+         x.reader, x.proposed, ${WAITING} as waiting, x.reading, m.merchant as remembered, x.expense_id::text as expense, x.created_at
     from receipt_extraction x
     left join register_merchant m on m.register = x.code_fields ->> 'register'`;
 
 async function captureOf(client: Queryable, row: CaptureSqlRow): Promise<Capture> {
+  const proposal = readProposal(row.proposed);
   let photo: ReceiptPhoto | null = null;
   if (row.file !== null) {
     const [found] = rowsOf<PhotoSqlRow>(
@@ -142,7 +152,9 @@ async function captureOf(client: Queryable, row: CaptureSqlRow): Promise<Capture
     codeText: row.code_text,
     code: codeFieldsOf(row.code_fields),
     reader: row.reader,
-    proposal: readProposal(row.proposed),
+    proposal,
+    waiting: row.waiting,
+    unread: row.reading !== 'none' && !row.waiting && Object.keys(proposal).length === 0,
     remembered: row.remembered,
     expense: row.expense,
     createdAt: row.created_at,
@@ -159,13 +171,14 @@ export interface NewCapture {
   asset: string | null;
   /** The code's text, as `readCodeText` gave it. */
   code: string | null;
-  /** The reading service's answer for the photograph. */
-  answer: ReaderAnswer;
+  /** Asks the reading service to read the photograph, an image, once the capture is kept. */
+  read: boolean;
 }
 
 /**
  * Keeps a capture and gives its id: the photograph as a receipt of the team or the season, the code's raw
- * text and what it fills when it is recognised, the reader's raw answer and proposal. Refused: `invalid` on
+ * text and what it fills when it is recognised. With `read` its reading is queued in the same transaction,
+ * unless the code and the merchant remembered for its register leave the service nothing to fill. Refused: `invalid` on
  * `photo` with neither a photograph nor a code, `not_found` for a team, a season or a file out of reach,
  * `archived`.
  */
@@ -193,16 +206,12 @@ export async function recordCapture(client: Queryable, input: NewCapture): Promi
     file = row.id;
   }
   const fields = input.code === null ? null : parseReceiptCode(input.code);
-  const reader = (READER_NAMES as readonly string[]).includes(input.answer.reader)
-    ? input.answer.reader
-    : 'none';
+  const reads = input.read && file !== null && !(await codeFillsAll(client, fields));
   const [row] = rowsOf<{ id: string }>(
     await refusing(() =>
       client.query(
-        `insert into receipt_extraction (season_id, team_id, file_id, code_text, code_fields, reader,
-                                         reader_answer, proposed)
-         values (coalesce(team_season($2::uuid), $1::uuid), $2, $3, $4, $5::jsonb, $6, $7::jsonb,
-                 $8::jsonb)
+        `insert into receipt_extraction (season_id, team_id, file_id, code_text, code_fields, reading)
+         values (coalesce(team_season($2::uuid), $1::uuid), $2, $3, $4, $5::jsonb, $6)
          returning id::text as id`,
         [
           input.season,
@@ -210,11 +219,7 @@ export async function recordCapture(client: Queryable, input: NewCapture): Promi
           file,
           input.code,
           fields === null ? null : JSON.stringify(fields),
-          reader,
-          input.answer.raw === null || input.answer.raw === undefined
-            ? null
-            : JSON.stringify(input.answer.raw),
-          JSON.stringify(readProposal(input.answer.proposal)),
+          reads ? 'asked' : 'none',
         ],
       ),
     ),
@@ -224,9 +229,98 @@ export async function recordCapture(client: Queryable, input: NewCapture): Promi
     action: 'receipt.capture',
     entity: 'receipt_extraction',
     entityId: row.id,
-    fields: ['file_id', 'code_text', 'code_fields', 'reader', 'reader_answer', 'proposed'],
+    fields: ['file_id', 'code_text', 'code_fields', 'reading'],
   });
+  if (reads) await enqueue(client, RECEIPT_READING_JOB, { capture: row.id, step: 'begin' });
   return row.id;
+}
+
+/** Whether a recognised code, with the merchant confirmed before for its register, fills every field. */
+async function codeFillsAll(client: Queryable, fields: CodeFields | null): Promise<boolean> {
+  if (fields === null) return false;
+  const known = rowsOf<{ found: number }>(
+    await client.query('select 1 as found from register_merchant where register = $1', [
+      fields.register,
+    ]),
+  );
+  return known.length > 0;
+}
+
+/** Whether the reading of the person's own capture is still expected; `not_found` for any other. */
+export async function readingWaits(client: Queryable, id: string, team?: string): Promise<boolean> {
+  if (!isId(id)) throw new FinanceError('not_found');
+  const [row] = rowsOf<{ waiting: boolean }>(
+    await client.query(
+      `select ${WAITING} as waiting from receipt_extraction x
+        where x.id = $1 and x.expense_id is null and ($2::uuid is null or x.team_id = $2)`,
+      [id, team ?? null],
+    ),
+  );
+  if (row === undefined) throw new FinanceError('not_found');
+  return row.waiting;
+}
+
+/**
+ * Begins the reading of a capture in the context of who made it, in the worker, and queues the step that asks
+ * the service; false when it is not to be read (0083_receipt_reading.sql, `receipt_reading_begin`): joined
+ * meanwhile, asked too long ago, or past the day's most.
+ */
+export async function beginReading(
+  client: Queryable,
+  capture: string,
+  most: { all: number; person: number },
+): Promise<boolean> {
+  const [row] = rowsOf<{ begun: boolean }>(
+    await client.query('select receipt_reading_begin($1::uuid, $2, $3) as begun', [
+      capture,
+      most.all,
+      most.person,
+    ]),
+  );
+  if (row?.begun !== true) return false;
+  await enqueue(client, RECEIPT_READING_JOB, { capture, step: 'read' });
+  return true;
+}
+
+/** The file of the photograph of a capture that is being read; nothing for any other. */
+export async function readingPhoto(
+  client: Queryable,
+  capture: string,
+): Promise<string | undefined> {
+  const [row] = rowsOf<{ asset: string | null }>(
+    await client.query('select receipt_reading_photo($1::uuid)::text as asset', [capture]),
+  );
+  return row?.asset ?? undefined;
+}
+
+/**
+ * Ends the reading begun, with the service's answer or, without one, as failed. False when the capture joined
+ * an expense meanwhile: the person entered their own values, and nothing is written.
+ */
+export async function endReading(
+  client: Queryable,
+  capture: string,
+  answer: ReaderAnswer | null,
+): Promise<boolean> {
+  const [row] = rowsOf<{ written: boolean }>(
+    await client.query(
+      'select receipt_reading_end($1::uuid, $2, $3::jsonb, $4::jsonb) as written',
+      [
+        capture,
+        answer?.reader ?? 'none',
+        answer === null ? null : JSON.stringify(answer.raw),
+        JSON.stringify(readProposal(answer?.proposal ?? {})),
+      ],
+    ),
+  );
+  if (row?.written !== true) return false;
+  await recordChange(client, {
+    action: 'receipt.read',
+    entity: 'receipt_extraction',
+    entityId: capture,
+    fields: answer === null ? ['reading'] : ['reading', 'reader', 'reader_answer', 'proposed'],
+  });
+  return true;
 }
 
 /**

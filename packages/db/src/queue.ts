@@ -522,6 +522,29 @@ export const MONEY_PACK_EXPIRY_JOB: JobKind<Record<string, never>> = defineJob<
   transaction: 'own',
 });
 
+/** The two steps of reading a receipt's photograph (docs/slices/P3-02.md, "The reading service"). */
+export const RECEIPT_READING_STEPS = ['begin', 'read'] as const;
+
+/**
+ * The reading of a captured receipt's photograph by the reading service (docs/slices/P3-02.md), as the person
+ * who captured it, under `expenses.enter`. `begin` marks the capture as being read, counted against the day's
+ * most, and queues `read` in its own transaction, so that no lock on the capture is held while the service is
+ * asked: the person may enter the expense meanwhile. One attempt: a service that fails or answers late
+ * proposes nothing and is not asked again.
+ */
+export const RECEIPT_READING_JOB: JobKind<{
+  capture: string;
+  step: (typeof RECEIPT_READING_STEPS)[number];
+}> = defineJob({
+  kind: 'receipt-reading',
+  runsAs: 'person',
+  permission: 'expenses.enter',
+  payload: jobPayload({ capture: field.uuid(), step: field.oneOf(RECEIPT_READING_STEPS) }),
+  maxAttempts: 1,
+  leaseSeconds: 180,
+  transaction: 'job',
+});
+
 /** Every kind of this build. A slice that adds a kind adds it here. */
 export const JOB_KINDS: readonly JobKind<unknown>[] = [
   MEDIA_PROCESSING_JOB,
@@ -546,6 +569,7 @@ export const JOB_KINDS: readonly JobKind<unknown>[] = [
   DELEGATION_NOTICES_JOB,
   MONEY_PACK_JOB,
   MONEY_PACK_EXPIRY_JOB,
+  RECEIPT_READING_JOB,
 ];
 
 // --- queueing -----------------------------------------------------------------------------------------

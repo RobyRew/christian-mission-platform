@@ -2084,6 +2084,12 @@ export const receiptExtraction = pgTable('receipt_extraction', {
     .references(() => expense.id),
   createdAt: instant('created_at').notNull().defaultNow(),
   joinedAt: instant('joined_at'),
+  /** How far the reading of its photograph is (0083_receipt_reading.sql). */
+  reading: text('reading')
+    .$type<'none' | 'asked' | 'reading' | 'read' | 'failed'>()
+    .notNull()
+    .default('none'),
+  readingAt: instant('reading_at'),
 });
 
 /**

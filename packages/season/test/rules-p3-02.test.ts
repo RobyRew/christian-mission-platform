@@ -181,7 +181,6 @@ describe('RECEIPT_READER is none when unset; any other value is a SettingsError'
 });
 
 describe('a capture needs a photo or a code; the code text is one line of at most 2000 characters', () => {
-  const answer = { reader: 'none', raw: null, proposal: {} } as const;
   const SEASON = '5ea50000-0000-4000-8000-000000000001';
 
   function stub(): { client: Queryable; calls: () => number } {
@@ -202,7 +201,7 @@ describe('a capture needs a photo or a code; the code text is one line of at mos
       team: null,
       asset: null,
       code: null,
-      answer,
+      read: false,
     }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(FinanceError);
     expect(error).toMatchObject({ code: 'invalid', fields: ['photo'] });
@@ -216,7 +215,7 @@ describe('a capture needs a photo or a code; the code text is one line of at mos
       team: null,
       asset: null,
       code: 'EXAMPLE-CODE',
-      answer,
+      read: false,
     }).catch(() => undefined);
     expect(calls()).toBeGreaterThan(0);
   });

@@ -75,6 +75,7 @@ Rules:
 ## 3. Reading service
 
 - One provider behind an interface, processing in the EU, switchable per instance, off by default until chosen.
+  *(P-294: the one built, Cloudflare Workers AI, does not promise the EU; it stays off until the owner decides.)*
 - It receives the photograph and returns merchant, date, total, currency, tax and line items where legible,
   with a confidence per field. Low-confidence fields are highlighted for the person.
 - Receipts are in Romanian and Russian, in Latin and Cyrillic script, on thermal paper. The provider is chosen

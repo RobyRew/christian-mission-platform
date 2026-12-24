@@ -312,6 +312,11 @@ services:
       CHAT_ORIGIN: ${CHAT_ORIGIN:-}
       CHAT_SERVICE_SECRET: ${CHAT_SERVICE_SECRET:-}
       FX_RATES_URL: ${FX_RATES_URL:-}
+      # The service that reads a photographed receipt: off when the first is empty; with it on, the worker does
+      # not start without the other two. The token is the worker's alone.
+      RECEIPT_READER: ${RECEIPT_READER:-}
+      RECEIPT_READER_CLOUDFLARE_ACCOUNT_ID: ${RECEIPT_READER_CLOUDFLARE_ACCOUNT_ID:-}
+      RECEIPT_READER_CLOUDFLARE_TOKEN: ${RECEIPT_READER_CLOUDFLARE_TOKEN:-}
       QUEUE_POLL_SECONDS: ${QUEUE_POLL_SECONDS:-}
       LOG_LEVEL: ${LOG_LEVEL:-}
       NODE_OPTIONS: --max-old-space-size=128

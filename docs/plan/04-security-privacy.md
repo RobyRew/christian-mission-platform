@@ -91,7 +91,7 @@ trail.
 | Bot-check provider | A challenge token and the visitor's address on sign-in, application, contact, location-proposal and newsletter forms. |
 | PayPal | The donor leaves the site; the platform sends nothing about the person. |
 | Instagram / Facebook interfaces | Requests for the organisation's own posts. No visitor data. |
-| Receipt-reading provider | Receipt images. |
+| Receipt-reading provider: Cloudflare Workers AI, only while `RECEIPT_READER` is `cloudflare` | A copy of the receipt's photograph without its metadata; no name and nothing of the expense. Where it is processed is not promised (P-294). |
 | National Bank of Moldova | The day whose exchange rates are asked for. No personal data. |
 | Off-site backup storage | Encrypted backups. |
 | Push services of browser vendors | An opaque subscription and a payload without message content. |

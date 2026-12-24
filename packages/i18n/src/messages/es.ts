@@ -2257,6 +2257,11 @@ export const es: Record<MessageKey, string> = {
   'finance.shot.filled': 'Leído del recibo',
   'finance.shot.nothing': 'No se leyó ningún código. Rellena aquí el resto.',
   'finance.shot.check': 'Compruébalo',
+  'finance.shot.reading':
+    'Leyendo la fotografía. Puedes escribir mientras; lo que escribas se queda.',
+  'finance.shot.readingAgain': 'Ver lo leído',
+  'finance.shot.unread': 'No se pudo leer la fotografía. Rellena el resto aquí.',
+  'finance.shot.outside': 'Un servicio externo lee la fotografía para rellenar el formulario.',
   'finance.shot.addNote': 'Añadir una nota',
   'finance.day.today': 'Hoy',
   'finance.day.yesterday': 'Ayer',

@@ -874,6 +874,28 @@ form[data-sends] :is(.fi-start-send, .fi-add-send) {
   margin: 0;
 }
 
+/* The photograph is being read: a point that breathes beside the words, while the form stays in use. */
+.fi-reading {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.fi-reading-mark {
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-block-start: 0.375rem;
+  border-radius: 50%;
+  background: var(--mp-brand);
+  animation: fi-wait 1.2s var(--rw-ease) infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fi-reading-mark {
+    animation: none;
+  }
+}
+
 .fi-read-legend {
   display: flex;
   align-items: center;

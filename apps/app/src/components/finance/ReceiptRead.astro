@@ -5,6 +5,11 @@
  * once), the official receipt behind the code, the way to give the code's link by hand when nothing was read,
  * and the way to start again with another one. That no code was read is said only in a browser that reads codes:
  * in another nobody looked for one.
+ *
+ * While the reading service is awaited (docs/slices/P3-02.md) it says so, and the person types meanwhile: the
+ * script asks every few seconds whether the reading ended, then takes this page again and renews the parts of
+ * the form a reading fills, except one the person has touched or is in. Without a script a link opens the page
+ * again.
  */
 import type { Capture } from '@platform/season/finance/receipts';
 import { type Locale, translator } from '@platform/i18n';
@@ -23,16 +28,26 @@ interface Props {
   againHref: string;
   /** The first step with the field for the code's link in sight. */
   linkHref: string;
+  /** The address that says whether the reading is still awaited; none for a form drawn again after a refusal. */
+  readingHref?: string | undefined;
+  /** This page with the capture, to open it again. */
+  selfHref: string;
   /** Whose expense it is, in the panel, where the capture has fixed it. */
   team?: string | undefined;
 }
 
-const { locale, capture, filled, photoHref, againHref, linkHref, team } = Astro.props;
+const { locale, capture, filled, photoHref, againHref, linkHref, readingHref, selfHref, team } =
+  Astro.props;
 const t = translator(locale);
 const { photo, code } = capture;
 ---
 
-<section class="fi-read" aria-label={t('finance.receipt.photos')}>
+<section
+  class="fi-read"
+  aria-label={t('finance.receipt.photos')}
+  data-reading={capture.waiting ? readingHref : undefined}
+  data-reading-page={selfHref}
+>
   {photo !== null && (
     <ReceiptPhoto photo={photo} href={photoHref(photo.id)} size="small" locale={locale} />
   )}
@@ -45,12 +60,25 @@ const { photo, code } = capture;
         </span>
         {t('finance.shot.filled')}
       </p>
+    ) : capture.waiting ? null : capture.unread ? (
+      <p>{t('finance.shot.unread')}</p>
     ) : (
       <p hidden data-code-looked>
         {t('finance.shot.nothing')}
       </p>
     )}
-    {photo !== null && photo.kind === 'image' && !photo.ready && (
+    {capture.waiting && (
+      <p class="fi-reading">
+        <span class="fi-reading-mark" aria-hidden="true" />
+        <span>
+          {t('finance.shot.reading')}{' '}
+          <noscript>
+            <a href={selfHref}>{t('finance.shot.readingAgain')}</a>
+          </noscript>
+        </span>
+      </p>
+    )}
+    {!capture.waiting && photo !== null && photo.kind === 'image' && !photo.ready && (
       <p class="fi-sub" data-photo-preparing>
         {t('finance.receipt.preparing')}
       </p>
@@ -61,10 +89,11 @@ const { photo, code } = capture;
           {t('finance.receipt.official')}
         </a>
       )}
-      {!filled && <a href={linkHref}>{t('finance.shot.noCode')}</a>}
+      {!filled && !capture.waiting && <a href={linkHref}>{t('finance.shot.noCode')}</a>}
       <a href={againHref}>{t('finance.receipt.again')}</a>
     </p>
   </div>
+  <p class="app-sr" role="status" data-reading-said />
 </section>
 
 <script>
@@ -73,6 +102,68 @@ const { photo, code } = capture;
   if ('BarcodeDetector' in window) {
     for (const said of document.querySelectorAll<HTMLElement>('[data-code-looked]')) {
       said.hidden = false;
+    }
+  }
+
+  const PARTS = '[data-receipt-fills]';
+  /** Between two questions, and the longest a reading is awaited (the server waits two minutes itself). */
+  const EVERY_MS = 3000;
+  const MOST_MS = 150_000;
+
+  const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+  /** Waits for the reading of the receipt at the top of `form`, then renews what nobody touched. */
+  async function follow(
+    read: HTMLElement,
+    form: HTMLFormElement,
+    address: string,
+    self: string,
+  ): Promise<void> {
+    const touched = new Set<string>();
+    const touch = (event: Event): void => {
+      const part = event.target instanceof Element ? event.target.closest(PARTS) : null;
+      const name = part?.getAttribute('data-receipt-fills');
+      if (name) touched.add(name);
+    };
+    form.addEventListener('input', touch);
+    form.addEventListener('change', touch);
+
+    const until = Date.now() + MOST_MS;
+    let waiting = true;
+    while (waiting && Date.now() < until) {
+      await wait(EVERY_MS);
+      try {
+        const answer = await fetch(address, { headers: { accept: 'application/json' } });
+        // Signed out, or no such capture any more: the form stays as it is, for the person to type.
+        if (!answer.ok || answer.redirected) return;
+        waiting = ((await answer.json()) as { waiting: boolean }).waiting;
+      } catch {
+        // Without a connection for a moment: asked again.
+      }
+    }
+    const page = await fetch(self);
+    if (!page.ok || page.redirected) return;
+    const renewed = new DOMParser().parseFromString(await page.text(), 'text/html');
+
+    for (const part of form.querySelectorAll<HTMLElement>(PARTS)) {
+      const name = part.getAttribute('data-receipt-fills') ?? '';
+      const next = renewed.querySelector(`[data-receipt-fills="${name}"]`);
+      if (next === null || touched.has(name) || part.contains(document.activeElement)) continue;
+      part.replaceWith(document.importNode(next, true));
+    }
+    const said = renewed.querySelector('.fi-read-text');
+    if (said === null) return;
+    const text = document.importNode(said, true);
+    read.querySelector('.fi-read-text')?.replaceWith(text);
+    const status = read.querySelector('[data-reading-said]');
+    if (status !== null) status.textContent = text.querySelector('p')?.textContent.trim() ?? '';
+  }
+
+  for (const read of document.querySelectorAll<HTMLElement>('[data-reading]')) {
+    const form = read.closest('form');
+    const { reading: address, readingPage: self } = read.dataset;
+    if (form !== null && address && self) {
+      void follow(read, form, address, self).catch(() => undefined);
     }
   }
 </script>

@@ -194,6 +194,9 @@ export default defineConfig({
       FILES_PUBLIC_DIR: HOME_PUBLIC_DIR,
       APP_TRUSTED_PROXIES: TRUSTED_PROXY,
       APP_SIGNIN_ALLOWED_SUBS: FAKE_IDP.admitted.join(','),
+      // A reading service is on (docs/slices/P3-02.md): `app` queues the reading of a receipt's photograph and
+      // asks nobody; no worker runs here, and specs/receipts.spec.ts ends the reading itself.
+      RECEIPT_READER: 'cloudflare',
       // The master key of the sensitive kinds, invented, under which the guardian's fixture makes the data
       // keys the guardian's page seals its evidence with (docs/slices/P1-12.md, part 2).
       ...GUARDIAN_MASTER_KEY,

@@ -737,6 +737,13 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       methods: { POST: 'permission' },
       page: false,
     },
+    // docs/slices/P3-02.md, "The reading service": whether one's own capture is still being read.
+    { path: '/admin/money/captures/[capture]', methods: { GET: 'permission' }, page: false },
+    {
+      path: '/portal/money/[team]/captures/[capture]',
+      methods: { GET: 'permission' },
+      page: false,
+    },
   ] as const;
 
   test('28: holds the seven entries of decision 22 beside the health route and the routes of later slices, and nothing else', () => {

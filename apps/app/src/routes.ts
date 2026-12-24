@@ -845,6 +845,13 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/admin/money/receipts': { methods: { POST: anywhere('expenses.enter') } },
   '/admin/money/receipts/[receipt]': { methods: { GET: anywhere('money.view') } },
   '/admin/money/expenses/[expense]/receipts': { methods: { POST: anywhere('expenses.enter') } },
+  // Whether the reading of the person's own capture is still awaited.
+  '/admin/money/captures/[capture]': { methods: { GET: anywhere('expenses.enter') } },
+  '/portal/money/[team]/captures/[capture]': {
+    methods: {
+      GET: { kind: 'permission', permission: 'expenses.enter', target: teamTarget('team') },
+    },
+  },
   '/portal/money/[team]/receipts': {
     methods: {
       POST: { kind: 'permission', permission: 'expenses.enter', target: teamTarget('team') },

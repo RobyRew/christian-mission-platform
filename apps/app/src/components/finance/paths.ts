@@ -59,6 +59,16 @@ export function teamExpensePath(team: string, expense: string): string {
 /** Where a capture of a receipt is posted in the control panel (docs/slices/P3-02.md). */
 export const RECEIPTS_PATH = '/admin/money/receipts';
 
+/** Whether the reading of a capture made in the panel is still awaited (docs/slices/P3-02.md). */
+export function readingPath(capture: string): string {
+  return `/admin/money/captures/${capture}`;
+}
+
+/** Whether the reading of a capture made for a team in the portal is still awaited. */
+export function teamReadingPath(team: string, capture: string): string {
+  return `${teamMoneyPath(team)}/captures/${capture}`;
+}
+
 /** One photograph of a receipt, in the control panel. */
 export function receiptPath(receipt: string): string {
   return `${RECEIPTS_PATH}/${encodeURIComponent(receipt)}`;

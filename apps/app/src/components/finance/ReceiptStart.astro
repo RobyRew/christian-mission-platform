@@ -18,6 +18,7 @@ import Icon from '@robyrew/ui/components/Icon.astro';
 import { POT_FIELD } from './actions.ts';
 import { LINK_ANCHOR } from './paths.ts';
 import PhotoPick from './PhotoPick.astro';
+import { readerOn } from './reader.ts';
 
 interface Props {
   locale: Locale;
@@ -80,6 +81,7 @@ const chosen = places.some((place) => place.value === team) ? team : '';
     id="receipt-photo"
     words={t('finance.shot.title')}
     codeText={t('finance.shot.text')}
+    note={readerOn() ? t('finance.shot.outside') : undefined}
     send
   />
   <div class="fi-start-send">

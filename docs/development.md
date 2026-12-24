@@ -1425,7 +1425,8 @@ permission?, maxAttempts?, leaseSeconds?, transaction? })` and add it to `JOB_KI
   `LeaseExpired`, it is `dead` and stays so: running it again is queueing it again. A running job past its
   lease is claimed again as a new attempt. A job keeps the name and code of its last error, never the
   message. The loop deletes done jobs after 7 days and dead ones after 30, at most once an hour.
-- **The loop** runs one job at a time and, with none due, waits `QUEUE_POLL_SECONDS` (default 5). It claims
+- **The loop** runs one job at a time (the readings of receipts have a second loop beside it, on a pool of its
+  own, when a reading service is on: `slowHandlersFor`) and, with none due, waits `QUEUE_POLL_SECONDS` (default 5). It claims
   only kinds it has a handler for. Each schedule, the purge, the expiry of spent leases and the claim are
   tried apart: one that throws is a `queue error` line with `step` (`schedule`, with the schedule's name in
   `schedule`; `purge`; `expire`; `claim`; `job`, with the job's fields, when the outcome of a claimed job

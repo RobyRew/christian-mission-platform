@@ -17,6 +17,7 @@ import {
 import type { PushKeys } from '@platform/email/notify/webpush';
 import type { TemplateSettings } from '@platform/email/settings';
 import type { ChatService } from '@platform/season/chat/settings';
+import type { ReaderService } from '@platform/season/finance/reader-service';
 import type { RateSourceSettings } from '@platform/season/finance/source';
 
 import { NEWSLETTER_CONFIRM_SCHEDULE, newsletterConfirmHandler } from '../campaigns/confirm.ts';
@@ -34,6 +35,7 @@ import {
   moneyPackExpiryHandler,
   moneyPackHandler,
 } from '../finance/packs.ts';
+import { receiptReadingHandler } from '../finance/reading.ts';
 import { mediaHandler } from '../media.ts';
 import { SOCIAL_SYNC_SCHEDULE, socialSyncHandler } from '../social/sync.ts';
 import { alertsHandler, CONTACT_ALERTS_SCHEDULE } from '../notices/alerts.ts';
@@ -126,6 +128,20 @@ export function handlersFor(options: {
   if (options.chat !== undefined) handlers.push(chatProvisioningHandler(options.chat));
   if (options.rates !== undefined) handlers.push(fxRatesHandler(options.rates));
   return handlers;
+}
+
+/**
+ * The handlers of the second lane: the readings of receipts (docs/slices/P3-02.md), whose service may take
+ * forty seconds to answer. The loop runs one job at a time, so in the first lane each reading would hold every
+ * notice, picture and reminder for as long. Without a reading service, or the private store its photographs are
+ * in, there is none and the lane does not run.
+ */
+export function slowHandlersFor(options: {
+  privateDir: string | undefined;
+  reader?: ReaderService | undefined;
+}): readonly JobHandler<unknown>[] {
+  if (options.reader === undefined || options.privateDir === undefined) return [];
+  return [receiptReadingHandler(options.reader, options.privateDir)];
 }
 
 /**

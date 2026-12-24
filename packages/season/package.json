@@ -36,6 +36,7 @@
     "./finance/rates": "./src/finance/rates.ts",
     "./finance/source": "./src/finance/source.ts",
     "./finance/reader": "./src/finance/reader.ts",
+    "./finance/reader-service": "./src/finance/reader-service.ts",
     "./finance/receipt-code": "./src/finance/receipt-code.ts",
     "./finance/receipts": "./src/finance/receipts.ts",
     "./finance/summary": "./src/finance/summary.ts",

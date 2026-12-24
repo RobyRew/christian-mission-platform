@@ -164,6 +164,8 @@ The worker's jobs ([kinds.ts](../apps/worker/src/queue/kinds.ts)). Times are UTC
 | Monday 07:00 | Statistics email to those who chose it (M)                                                                                                                           |
 | 11:00        | Exchange rates (*)                                                                                                                                                   |
 
+A receipt is read a few seconds after it is photographed, when a reading service is on (`RECEIPT_READER`).
+
 (\*) Only with their own settings ([deployment.md](deployment.md#worker)): `PUSH_VAPID_…`, `CHAT_…`,
 `FX_RATES_URL`. Without the last, rates are entered by hand.
 
@@ -317,13 +319,14 @@ Commands run on the server, in the deployment's directory.
   opens a door.
 - **Next:** keep the logs; write what leaked, whose, from when to when; then:
 
-| Leaked                     | Do                                                                                       |
-| -------------------------- | ---------------------------------------------------------------------------------------- |
-| `APP_SESSION_SECRET`       | A new value; everyone is signed out                                                      |
-| A database role's password | A new value in its address; the next deploy sets it. The superuser's: call the developer |
-| A mail or bot-check key    | New at the provider, then in the settings                                                |
-| `C3_MASTER_KEY`            | Do not swap it: a new key does not open what the old one sealed. Call the developer      |
-| A copy, or a dump          | Everyone in it is affected; the sealed answers are not, unless `C3_MASTER_KEY` went too  |
+| Leaked                     | Do                                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------------ |
+| `APP_SESSION_SECRET`       | A new value; everyone is signed out                                                        |
+| A database role's password | A new value in its address; the next deploy sets it. The superuser's: call the developer   |
+| The receipt reader's token | New in Cloudflare (Workers AI only), then in the settings; empty `RECEIPT_READER` stops it |
+| A mail or bot-check key    | New at the provider, then in the settings                                                  |
+| `C3_MASTER_KEY`            | Do not swap it: a new key does not open what the old one sealed. Call the developer        |
+| A copy, or a dump          | Everyone in it is affected; the sealed answers are not, unless `C3_MASTER_KEY` went too    |
 
 - **Whom:** the owner and the legal adviser **the same day**: they know whom the law says to tell, and by
   when. Minors and health details are in this data.

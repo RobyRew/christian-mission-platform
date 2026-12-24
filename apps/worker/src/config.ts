@@ -5,6 +5,7 @@ import type { PushKeys } from '@platform/email/notify/webpush';
 import { readTemplateSettings, type TemplateSettings } from '@platform/email/settings';
 import { readPrivateDir } from '@platform/media/settings';
 import { type ChatService, readChatSettings } from '@platform/season/chat/settings';
+import { type ReaderService, readReaderService } from '@platform/season/finance/reader-service';
 import { type RateSourceSettings, readRateSourceSettings } from '@platform/season/finance/source';
 import { z } from 'zod';
 
@@ -71,6 +72,11 @@ export interface WorkerConfig {
    * and the setting.
    */
   rates?: RateSourceSettings;
+  /**
+   * The service that reads a photographed receipt (docs/slices/P3-02.md): `RECEIPT_READER` with its account
+   * and token; present only with `queue`, the private directory and a reader that is on.
+   */
+  reader?: ReaderService;
 }
 
 /** A setting left empty, as `NAME=` in an environment file, counts as not set, as `readSettings` counts it. */
@@ -163,6 +169,13 @@ export function loadConfig(env: Environment): WorkerConfig {
     collect(error);
   }
 
+  let reader: ReaderService | undefined;
+  try {
+    reader = readReaderService(env);
+  } catch (error) {
+    collect(error);
+  }
+
   if (faults.size > 0 || parsed === undefined) throw new SettingsError([...faults].sort());
 
   const config: WorkerConfig = { logLevel: parsed.LOG_LEVEL };
@@ -179,6 +192,7 @@ export function loadConfig(env: Environment): WorkerConfig {
     if (push !== undefined) config.push = push;
     if (chat !== undefined) config.chat = chat;
     if (rates !== undefined) config.rates = rates;
+    if (reader !== undefined && privateDir !== undefined) config.reader = reader;
   }
   return config;
 }

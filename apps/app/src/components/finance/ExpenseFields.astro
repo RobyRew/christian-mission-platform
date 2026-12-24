@@ -10,7 +10,8 @@
  *   when it holds something already.
  * - A correcting entry takes a signed amount in the currency of what it corrects.
  * - A field filled from a receipt carries a tick (`notes`, docs/slices/P3-02.md), and one the reading service
- *   was not sure of says to check it.
+ *   was not sure of says to check it. The three parts a reading can fill are named (`data-receipt-fills`):
+ *   ReceiptRead.astro renews those nobody touched when a reading ends while the form is open.
  * - The amount is written with the decimal mark of the reader's language, in the field and in its example.
  * - Each part has an id that names its field (`expenseFieldId`), which the line of a refusal leads to.
  * - `plainDay` asks the day as a date alone: a page a device keeps may be opened days later, when its "Today"
@@ -80,7 +81,7 @@ const amountState = notes['currency'] === 'unsure' ? 'unsure' : notes['amount'];
 ---
 
 <div class="fi-fields">
-  <section class="pk-card fi-ask">
+  <section class="pk-card fi-ask" data-receipt-fills="amount">
     <div class="fi-ask-head">
       <label class="fi-ask-label" for={id('amount')}>
         {t('finance.field.amount')}
@@ -174,7 +175,7 @@ const amountState = notes['currency'] === 'unsure' ? 'unsure' : notes['amount'];
   </section>
 
   <section class="pk-card fi-ask fi-ask--parts">
-    <div class="fi-part" id={part('spentOn')}>
+    <div class="fi-part" id={part('spentOn')} data-receipt-fills="spentOn">
       {plainDay ? (
         <>
           <label class="fi-ask-label" for={id('spentOn')}>
@@ -232,7 +233,7 @@ const amountState = notes['currency'] === 'unsure' ? 'unsure' : notes['amount'];
       )}
     </div>
 
-    <div class="fi-part">
+    <div class="fi-part" data-receipt-fills="merchant">
       <div class="fi-ask-head">
         <label class="fi-ask-label" for={id('merchant')}>
           {t('finance.field.merchant')}

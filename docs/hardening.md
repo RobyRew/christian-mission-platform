@@ -712,7 +712,9 @@ Not built in this part, as its builder listed it:
 - Only a recognised mev.sfs.md link fills fields; anything else fills nothing, and the day must exist (DD.MM.YYYY, YYYY-MM-DD, eight digits) - packages/season/src/finance/receipt-code.ts parseReceiptCode
 - captureFill order: the code fills first, then the remembered merchant, then the reader; reader fields under 0.8 confidence are marked unsure - packages/season/src/finance/receipts.ts captureFill
 - A reader's proposal is kept only when its fields have the right kind and a confidence from 0 to 1 - packages/season/src/finance/reader.ts readProposal
-- RECEIPT_READER is 'none' when unset; any other value is a SettingsError - packages/season/src/finance/reader.ts readerName
+- RECEIPT_READER is 'none' when unset, or 'cloudflare'; any other value is a SettingsError - packages/season/src/finance/reader.ts readerName; with a service on, the worker needs its account and token - reader-service.ts readReaderService; tests: reader-service.test.ts
+- A photograph is sent to the service once, by the worker, as a JPEG without metadata; past the day's most, joined or older than ten minutes it is not - 0083_receipt_reading.sql, apps/worker/src/finance/reading.ts; tests: reading.integration.test.ts, jpeg-copy.test.ts
+- An expense entered while the service is asked keeps the person's values and waits for nothing - receipt_reading_end; test: reading.integration.test.ts
 - A capture needs a photo or a code (invalid on 'photo'); the code text is one line of at most 2000 characters - packages/season/src/finance/receipts.ts recordCapture/readCodeText
 - An unjoined receipt_file or receipt_extraction is readable only by its maker; a joined one by whoever reads its expense - 0051_receipts.sql receipt_visible
 - Joining only to the author's own expense in draft, submitted or queried, of the same season and team; nothing else of either row changes - 0051_receipts.sql receipt_join_check, receipt_file_guard, receipt_extraction_guard
@@ -729,7 +731,7 @@ Not built in this part, as its builder listed it:
 Not built or not tried in this part, as its builder listed it:
 
 - No library decodes the code on the phone: the repository has none and none was added. Decoding uses the browser's BarcodeDetector where it exists (Chrome on Android and desktop); on Safari and Firefox, or without script, the person pastes or types the link the code carries, or types the expense by hand
-- No real reading service: the setting RECEIPT_READER takes only 'none' (the stand-in) until the owner chooses a provider (I-04)
+- The reading service (P-294) is built and off: it has been asked on a stand-in only, never on a real receipt (I-04)
 - No removal of a photograph and no retention of captures that were never joined to an expense; the private file of an abandoned capture stays until a retention job exists
 - No live camera preview (getUserMedia): the file field lets the phone take a photo itself
 - The seed has no photographs: the media store of a seeded database is empty, so receipt_file has no seed rows
