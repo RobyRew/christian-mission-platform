@@ -839,6 +839,27 @@
     overflow: hidden;
   }
 
+  /*
+   * The press that closes a sheet reaches nothing of the page: a popover leaves its veil open to the finger, so a pane
+   * without a colour lies under it, over everything else. The pane stays a moment longer than the sheet: Safari closes
+   * the sheet as the finger lifts and only then looks for what the press was on.
+   */
+  html::after {
+    content: '';
+    position: fixed;
+    z-index: 100;
+    inset: 0;
+    visibility: hidden;
+    transition: visibility 0s linear 0.4s;
+  }
+
+  html:has(
+      :is(.sh-pop, .sh-views-list, .sh-also-list, .pn-side, .pk-options, .pk-filters):popover-open
+    )::after {
+    visibility: visible;
+    transition-delay: 0s;
+  }
+
   /* Menu stands on the sand, as the side bar does. What the bar holds is not in it twice. */
   .pn-side:popover-open {
     background: var(--mp-frame);

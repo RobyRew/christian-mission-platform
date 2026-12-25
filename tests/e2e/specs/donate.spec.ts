@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { a11yViolations } from '../support/a11y.ts';
+import { a11yViolations, settled } from '../support/a11y.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { WEB_LIVE_ORIGIN, WEB_ORIGIN } from '../support/servers.ts';
 
@@ -339,6 +339,8 @@ test.describe('accessibility with the donate action', () => {
 
         await page.getByRole('button', { name: menu, exact: true }).click();
         await expect(page.getByRole('dialog')).toBeVisible();
+        // The menu fades in: read halfway, its words have half their colour.
+        await settled(page);
         expect(await a11yViolations(page)).toEqual([]);
       });
     }

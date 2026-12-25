@@ -199,6 +199,38 @@ test.describe('the language and the menus behind the sign-in', { tag: HOME_TAG }
     await expect(menu).toBeFocused();
   });
 
+  test('the sheets of a phone close on a press above them, which reaches nothing of the page', async ({
+    page,
+    request,
+  }) => {
+    await asAna(page, request, '/admin/applications?lang=en');
+    await page.setViewportSize({ width: 390, height: 844 });
+    const at = page.url();
+    for (const [name, sheet] of [
+      [en['app.menu'], page.getByRole('complementary', { name: en['app.menu'], exact: true })],
+      [en['panel.also'], page.locator('.sh-also-list')],
+      [en['panel.filters'], page.locator('.pk-filters[popover]').first()],
+    ] as const) {
+      await page.getByRole('button', { name, exact: true }).click();
+      await expect(sheet).toBeVisible();
+      const pressed = page.evaluate(
+        () =>
+          new Promise<string>((resolve) => {
+            const say = (event: Event): void => {
+              resolve(event.target instanceof Element ? event.target.tagName : '');
+            };
+            document.addEventListener('click', say, { capture: true, once: true });
+          }),
+      );
+      const top = (await sheet.boundingBox())?.y ?? 0;
+      expect(top).toBeGreaterThan(20);
+      await page.touchscreen.tap(340, top / 2);
+      expect(await pressed).toBe('HTML');
+      await expect(sheet).toBeHidden();
+      expect(page.url()).toBe(at);
+    }
+  });
+
   test('the menu of the seasons closes on Escape, with the focus on the name it was opened from', async ({
     page,
     request,

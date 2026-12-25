@@ -143,32 +143,37 @@
 
 /*
  * While a sheet stands over the page with a veil, the press that closes it reaches nothing of the page: a popover
- * leaves its veil open to the finger, and the link under it was followed.
+ * leaves its veil open to the finger, so a pane without a colour lies under it, over everything else. The pane stays a
+ * moment longer than the sheet: Safari closes the sheet as the finger lifts and only then looks for what the press was
+ * on, and the link under it was followed.
  */
+html::after,
+.site-menu::after {
+  content: '';
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  visibility: hidden;
+  transition: visibility 0s linear 0.4s;
+}
+
+.site-menu:has(.site-settings-sheet:popover-open)::after {
+  visibility: visible;
+  transition-delay: 0s;
+}
+
 @media (max-width: 47.99rem) {
   html:has(.site-settings-sheet:popover-open) {
     overflow: hidden;
   }
 
-  body:has(.site-settings--foot :popover-open) > *,
-  .site-menu:has(.site-settings-sheet:popover-open) > * {
-    pointer-events: none;
-  }
-
-  .site-settings-sheet:popover-open {
-    pointer-events: auto;
+  html:has(.site-settings--foot :popover-open)::after {
+    visibility: visible;
+    transition-delay: 0s;
   }
 }
 
 @media (min-width: 48rem) {
-  .site-menu:has(.site-settings-sheet:popover-open) > * {
-    pointer-events: none;
-  }
-
-  .site-settings--menu .site-settings-sheet:popover-open {
-    pointer-events: auto;
-  }
-
   :is(.site-settings--bar, .site-settings--foot) .site-settings-sheet:popover-open {
     width: 17.75rem;
     max-width: calc(100vw - 2 * var(--gutter));
