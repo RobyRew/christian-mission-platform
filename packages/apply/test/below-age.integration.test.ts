@@ -80,7 +80,10 @@ test(
     // Their own age is one short of the stated one; the lowest is in neither reading.
     expect(read?.age).toBe(STATED - 1);
     expect(JSON.stringify([read, rows])).not.toMatch(/lowest/i);
-    expect(JSON.stringify(read?.season)).not.toContain(String(LOWEST));
+    // As a number of its own: the id and the name in the address are drawn by chance and may hold its digits.
+    expect(JSON.stringify(read?.season)).not.toMatch(
+      new RegExp(`(?<![0-9a-f])${String(LOWEST)}(?![0-9a-f])`),
+    );
   },
   LONG_TIMEOUT,
 );

@@ -27,8 +27,12 @@ export async function settled(page: Page): Promise<void> {
   );
 }
 
-/** Runs axe-core on the page as it is now and returns what breaks WCAG 2.2 AA. An empty list means none. */
+/**
+ * Runs axe-core on the page, its fades over, and returns what breaks WCAG 2.2 AA. An empty list means none.
+ * A colour read in the middle of a fade is one that nobody is left with.
+ */
 export async function a11yViolations(page: Page): Promise<A11yViolation[]> {
+  await settled(page);
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   return results.violations.map((violation) => ({
     rule: violation.id,

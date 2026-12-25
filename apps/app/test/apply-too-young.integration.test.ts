@@ -209,8 +209,10 @@ describe('somebody a day short of the lowest age', () => {
     const file = new File(['example'], 'example.txt');
     expect((await send(season, { ...post, 'q.letter.file': file })).outcome).toEqual(REFUSED);
     expect(await kept()).toEqual(before);
+    // Without the ids, which are drawn by chance and may begin with the digits of an age.
+    const logged = lines.replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '');
     for (const typed of [email, season.short, 'Example Church', String(LOWEST), String(STATED)]) {
-      expect(lines, typed).not.toContain(`"${typed}`);
+      expect(logged, typed).not.toContain(`"${typed}`);
     }
   });
 
