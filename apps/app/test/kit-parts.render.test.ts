@@ -384,6 +384,15 @@ describe('the line of what was done', () => {
     expect(markup).toContain('<input type="hidden" name="application" value="1">');
     expect(markup).toMatch(/<button type="submit"[^>]* aria-describedby="done-line">/);
     expect(markup).not.toMatch(/autofocus|tabindex/);
+    expect(markup).not.toContain('data-left');
+  });
+
+  test('names the seconds that are left of the thirty where the page knows them', async () => {
+    const markup = await draw(DoneLine, {
+      done: 'Nadia is accepted.',
+      undo: { action: '/admin/undo', left: 10 },
+    });
+    expect(markup).toMatch(/class="pk-done [^"]*pk-done--undo" data-left="10"/);
   });
 
   test('has no way back where there is none', async () => {
@@ -464,18 +473,25 @@ describe('a list beside its record', () => {
     expect(markup).toMatch(/<div class="pk-beside-body">\s*<p>done<\/p>\s*<p>the record<\/p>/);
   });
 
-  test('draws the question that was asked in the place of the strip, and puts the reader on it', async () => {
+  test('draws the question that was asked over the page, the strip behind it, and puts the reader on it', async () => {
     const markup = await draw(
       Beside,
       { listName: 'What waits', record },
       { ...slots, question: '<section autofocus>Decline Nadia Example?</section>' },
     );
     expect(markup).toMatch(
-      /<div class="pk-foot">\s*<p>done<\/p>\s*<section autofocus>Decline Nadia Example\?<\/section>\s*<\/div>/,
+      /<div class="pk-foot">\s*<p>done<\/p>\s*<p>strip<\/p>\s*<\/div>\s*<\/section>\s*<section autofocus>Decline Nadia Example\?<\/section>\s*<\/div>/,
     );
-    expect(markup).not.toContain('<p>strip</p>');
     // The first `autofocus` of a page gets the focus: the name has none beside a question.
     expect(markup.match(/autofocus/g)).toHaveLength(1);
+    // Without a strip there is no foot either: a phone hides its tab bar for one.
+    const bare = await draw(
+      Beside,
+      { listName: 'What waits', record },
+      { ...slots, strip: '', question: '<section autofocus>Decline Nadia Example?</section>' },
+    );
+    expect(bare).not.toContain('pk-foot');
+    expect(bare).toContain('Decline Nadia Example?');
   });
 
   // `Astro.slots.has` says yes to `{may && <Strip slot="strip" />}` also when the condition is not met. The container
@@ -547,6 +563,15 @@ describe('the sheets of the parts', () => {
   test('take the way back away after 30 seconds', () => {
     const [record] = sheets;
     expect(record?.text).toMatch(/animation: pk-done-over 0s linear 30s forwards;/);
+    // Sooner on a page opened again: a rule for each step of five the page may name.
+    for (const left of [5, 10, 15, 20, 25]) {
+      const seconds = String(left);
+      expect(record?.text).toMatch(
+        new RegExp(
+          `\\[data-left='${seconds}'\\] :is\\(\\.pk-done-then, \\.pk-done-undo\\) \\{\\s*animation-delay: ${seconds}s;`,
+        ),
+      );
+    }
   });
 
   test('let the whole sheet scroll at a desk, so that the keys move it from the name that has the focus', () => {

@@ -14,6 +14,8 @@
  *   of an older step-up included (its `signedInAt` is new, its authentication is not). A person who may not
  *   act is told `forbidden`, not to step up. The class of a step-up opens the staff pages for the same 15
  *   minutes; after them the factor list is asked (ruling 31).
+ * - The second step of docs/slices/P1-22.md, 3.1: a browser whose sign-in grew old under a form is asked for the step
+ *   over the form, and finds what was typed after it, once, on the same page, account and browser alone.
  *
  * The pages are Astro routes and the integration settings compile no `.astro` file, so the file starts the
  * build of `apps/app` (`node .`) and asks it as a browser would. The build must be current: run
@@ -103,6 +105,8 @@ const ACCOUNTS = [
 const ELI = '5eed0035-0000-4000-8000-000000000001';
 const NIA = '5eed0035-0000-4000-8000-000000000002';
 const IVO = '5eed0035-0000-4000-8000-000000000003';
+/** The featured season of the seed. */
+const SUMMER = '5eed0002-0000-4000-8000-000000000001';
 
 /** A revocation of an assignment that does not exist: a post that passed the guard answers 404. */
 const NO_ASSIGNMENT = new URLSearchParams({ action: 'revoke', id: randomUUID() });
@@ -440,6 +444,24 @@ function post(jar: Jar, path: string, body: URLSearchParams): Promise<Answer> {
   });
 }
 
+/** A form sent by a browser, which asks for a page in answer and keeps the cookies it is given. */
+async function press(jar: Jar, path: string, body: URLSearchParams): Promise<Answer> {
+  const answer = await send({
+    method: 'POST',
+    path,
+    headers: {
+      ...cookieHeader(jar),
+      accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+      origin: app.origin,
+      'x-forwarded-for': clientOf(jar),
+      'content-type': 'application/x-www-form-urlencoded',
+    },
+    body: body.toString(),
+  });
+  keepCookies(jar, answer);
+  return answer;
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // A session made in this process, at a moment the test chooses
 // ---------------------------------------------------------------------------------------------------------
@@ -646,15 +668,17 @@ describe('test 35: what the step-up and the ordinary sign-in ask the provider fo
     );
     expect([302, 303]).toContain(callback.status);
     expect(new URL(headerOf(callback, 'location'), app.origin).pathname).toBe('/auth/failed');
-    // No session was made: a page that takes one sends the browser to sign in.
+    // No session was made: a page that takes one sends the browser to the card of the door.
     const account = await browse(jar, '/account/second-factor');
     expect([302, 303]).toContain(account.status);
-    expect(new URL(headerOf(account, 'location'), app.origin).pathname).toBe(IDENTITY_PATHS.signIn);
+    const door = new URL(headerOf(account, 'location'), app.origin);
+    expect(door.pathname).toBe('/');
+    expect(door.searchParams.get('returnTo')).toBe('/account/second-factor');
     const failed = await browse(jar, '/auth/failed');
     expect(failed.status).toBe(200);
     const text = failed.body.replace(/&#39;/g, "'").replace(/&amp;/g, '&');
     expect(text).toContain(t('account.secondFactor.failed.title'));
-    expect(text).toContain(t('account.secondFactor.failed.staff'));
+    expect(text).toContain(t('account.secondFactor.failed.link'));
     expect(failed.body).toMatch(/<a\b[^>]*href="\/account\/second-factor"/);
   });
 
@@ -875,5 +899,308 @@ describe('test 36: the recent-sign-in guard', () => {
     const after = await post(stepped, ROLES_PATH, NO_ASSIGNMENT);
     expect(after.status).toBe(403);
     expect(refusalOf(after)).toBe('forbidden');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// What was typed waits for the step (docs/slices/P1-22.md, 3.1)
+// ---------------------------------------------------------------------------------------------------------
+
+describe('the second step over a form', () => {
+  const REASON = 'Coordinates the example village';
+  const typed = (): URLSearchParams =>
+    new URLSearchParams({
+      action: 'grant',
+      email: 'tia@example.org',
+      role: 'editor',
+      scope: 'org',
+      end: '2099-06-30',
+      reason: REASON,
+    });
+  /** The words of a page, without its marks. */
+  const wordsOf = (answer: Answer): string =>
+    answer.body
+      .replace(/<(style|script)\b[\s\S]*?<\/\1>/g, ' ')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/\s+/g, ' ');
+  const valueOf = (answer: Answer, name: string): string | undefined =>
+    /\svalue="([^"]*)"/.exec(
+      new RegExp(`<input\\b[^>]*\\sname="${name}"[^>]*>`).exec(answer.body)?.[0] ?? '',
+    )?.[1];
+  const heldRows = (): Promise<{ sealed: Buffer }[]> =>
+    withClient(
+      database.urls.admin,
+      async (client) =>
+        (await client.query<{ sealed: Buffer }>('select sealed from held_form')).rows,
+    );
+
+  /** Ana, whose ordinary sign-in is no fresh one, sends the form she filled in. */
+  async function pressed(): Promise<{ jar: Jar; asked: Answer }> {
+    provider.endSession();
+    await withClient(database.urls.admin, (client) => client.query('delete from held_form'));
+    const jar: Jar = new Map();
+    await signInOverHttp(jar, IDENTITY_PATHS.signIn, 'user-ana');
+    return { jar, asked: await press(jar, ROLES_PATH, typed()) };
+  }
+
+  /** The step, from the button of the question to the page the provider sends the browser back to. */
+  async function step(jar: Jar, asked: Answer, account: string): Promise<Answer> {
+    const target = /<form\b[^>]*action="(\/auth\/step-up[^"]*)"/.exec(asked.body)?.[1] ?? '';
+    const begun = await press(jar, target, new URLSearchParams({ confirm: 'yes' }));
+    const callback = new URL(provider.authorize(authorizationOf(begun).href, account));
+    const done = await browse(jar, `${callback.pathname}${callback.search}`);
+    const back = new URL(headerOf(done, 'location'), app.origin);
+    expect(`${back.pathname}${back.hash}`).toBe(`${ROLES_PATH}#grant`);
+    return browse(jar, `${back.pathname}${back.search}`);
+  }
+
+  test('asks over the form as it was typed, does nothing, and holds the text sealed for this browser', async () => {
+    const before = await written();
+    const { jar, asked } = await pressed();
+    expect(asked.status).toBe(403);
+    expect(headerOf(asked, 'content-type')).toContain('text/html');
+    expect(headerOf(asked, 'cache-control')).toContain('no-store');
+    const words = wordsOf(asked);
+    expect(words).toContain(t('secondStep.title'));
+    expect(words).toContain(t('secondStep.kept'));
+    expect(valueOf(asked, 'email')).toBe('tia@example.org');
+    expect(valueOf(asked, 'end')).toBe('2099-06-30');
+    expect(asked.body).toContain(REASON);
+    expect(await written()).toBe(before);
+
+    const cookie = [asked.headers['set-cookie'] ?? []]
+      .flat()
+      .find((each) => each.includes('held-form='));
+    expect(cookie).toMatch(/; *HttpOnly/i);
+    expect(cookie).toMatch(/; *SameSite=Lax/i);
+    expect(cookie).toMatch(/; *Max-Age=900(;|$)/i);
+    expect(jar.size).toBeGreaterThan(1);
+    const rows = await heldRows();
+    expect(rows).toHaveLength(1);
+    const sealed = rows[0]?.sealed.toString('latin1') ?? '';
+    for (const part of ['tia', 'example', REASON]) expect(sealed).not.toContain(part);
+    // Neither the email nor the reason is in the address of the step.
+    expect(asked.body).not.toMatch(/step-up\?[^"]*(tia|Coordinates)/);
+  });
+
+  test('comes back to the same form with the text there, does nothing by itself, and gives it once', async () => {
+    const { jar, asked } = await pressed();
+    const before = await written();
+    const back = await step(jar, asked, 'user-ana');
+    expect(back.status).toBe(200);
+    expect(wordsOf(back)).toContain(t('secondStep.back'));
+    expect(wordsOf(back)).toContain(t('secondStep.again'));
+    expect(wordsOf(back)).not.toContain(t('secondStep.title'));
+    expect(valueOf(back, 'email')).toBe('tia@example.org');
+    expect(back.body).toContain(REASON);
+    expect(await written()).toBe(before);
+    expect(await heldRows()).toHaveLength(0);
+    // The page drawn again has the form empty.
+    const again = await browse(jar, ROLES_PATH);
+    expect(valueOf(again, 'email') ?? '').toBe('');
+    expect(again.body).not.toContain(REASON);
+  });
+
+  test('is done by the button pressed again after the step', async () => {
+    provider.endSession();
+    const path = '/admin/roles/definitions';
+    const name = 'Example Kitchen Lead';
+    const form = new URLSearchParams([
+      ['action', 'add'],
+      ['name', name],
+      ['scope', 'season'],
+      ['scope', 'region'],
+    ]);
+    const roles = async (): Promise<number> =>
+      withClient(database.urls.admin, async (client) =>
+        Number(
+          (
+            await client.query<{ n: string }>(
+              'select count(*)::text as n from role where name = $1',
+              [name],
+            )
+          ).rows[0]?.n,
+        ),
+      );
+    const jar: Jar = new Map();
+    await signInOverHttp(jar, IDENTITY_PATHS.signIn, 'user-ana');
+    const asked = await press(jar, path, form);
+    expect(asked.status).toBe(403);
+    expect(await roles()).toBe(0);
+    await signInOverHttp(jar, `/auth/step-up?returnTo=${encodeURIComponent(path)}`, 'user-ana');
+    const back = await browse(jar, path);
+    expect(valueOf(back, 'name')).toBe(name);
+    expect(await roles()).toBe(0);
+    const done = await press(jar, path, form);
+    expect(done.status, wordsOf(done).slice(-400)).toBe(303);
+    expect(await roles()).toBe(1);
+  });
+
+  test('holds the form of a page that asks for the sign-in itself, the stand-ins, as it does the others', async () => {
+    provider.endSession();
+    const path = '/admin/delegations';
+    const form = new URLSearchParams({
+      action: 'delegate',
+      what: '',
+      email: 'tia@example.org',
+      start: '2099-01-10',
+      end: '2099-01-20',
+    });
+    // A Coordinator may name a stand-in; an Editor and a System Admin hold nothing to delegate.
+    await withClient(database.urls.admin, (client) =>
+      client.query(
+        `insert into role_assignment (id, person_id, role, scope_type, granted_by, reason, active)
+         values ($1, $2, 'coordinator', 'org', $3, 'Example: who names a stand-in', true)`,
+        [randomUUID(), ELI, ANA],
+      ),
+    );
+    const jar: Jar = new Map();
+    await signInOverHttp(jar, IDENTITY_PATHS.signIn, 'user-eli');
+    const before = await written();
+    const asked = await press(jar, path, form);
+    expect(asked.status).toBe(403);
+    expect(wordsOf(asked)).toContain(t('secondStep.title'));
+    expect(asked.body).toContain(
+      `action="/auth/step-up?returnTo=${encodeURIComponent(`${path}#delegate`)}"`,
+    );
+    expect(valueOf(asked, 'email')).toBe('tia@example.org');
+    await signInOverHttp(jar, `/auth/step-up?returnTo=${encodeURIComponent(path)}`, 'user-eli');
+    const back = await browse(jar, path);
+    expect(wordsOf(back)).toContain(t('secondStep.back'));
+    expect(valueOf(back, 'email')).toBe('tia@example.org');
+    expect(valueOf(back, 'end')).toBe('2099-01-20');
+    expect(await written()).toBe(before);
+  });
+
+  test('gives another account that signs in at the same browser nothing', async () => {
+    const { jar } = await pressed();
+    provider.endSession();
+    await withClient(database.urls.admin, (client) =>
+      client.query(
+        `insert into role_assignment (id, person_id, role, scope_type, granted_by, reason, active)
+         values ($1, $2, 'system_admin', 'org', $3, 'Example: a second admin of the held form test', true)`,
+        [randomUUID(), ELI, ANA],
+      ),
+    );
+    await signInOverHttp(
+      jar,
+      `/auth/step-up?returnTo=${encodeURIComponent(ROLES_PATH)}`,
+      'user-eli',
+    );
+    const other = await browse(jar, ROLES_PATH);
+    expect(other.status).toBe(200);
+    expect(valueOf(other, 'email') ?? '').toBe('');
+    expect(other.body).not.toContain(REASON);
+    expect(await heldRows()).toHaveLength(1);
+  });
+
+  test('"Not now" draws the form as it was typed, without a word of the step', async () => {
+    const { jar, asked } = await pressed();
+    const quiet = /<a\b[^>]*pk-button--quiet[^>]*>/.exec(
+      asked.body.slice(asked.body.indexOf('id="second-step"')),
+    )?.[0];
+    expect(quiet).toContain(`href="${ROLES_PATH}#grant"`);
+    const back = await browse(jar, ROLES_PATH);
+    expect(valueOf(back, 'email')).toBe('tia@example.org');
+    expect(wordsOf(back)).not.toContain(t('secondStep.back'));
+    // Pressed again, it asks again and holds it again.
+    const again = await press(jar, ROLES_PATH, typed());
+    expect(again.status).toBe(403);
+    expect(await heldRows()).toHaveLength(1);
+  });
+
+  test('of a page whose form is a tick or a button alone keeps nothing, and comes back to that page', async () => {
+    provider.endSession();
+    await withClient(database.urls.admin, (client) => client.query('delete from held_form'));
+    const jar: Jar = new Map();
+    await signInOverHttp(jar, IDENTITY_PATHS.signIn, 'user-ana');
+    const before = await written();
+    for (const path of [
+      '/admin/requests',
+      `/admin/people/${NIA}/erase`,
+      `/admin/lifecycle/seasons/${SUMMER}`,
+      '/admin/money/export/packs',
+    ]) {
+      const asked = await press(jar, path, new URLSearchParams({ confirm: 'yes', season: SUMMER }));
+      expect(asked.status, path).toBe(403);
+      expect(wordsOf(asked), path).toContain(t('secondStep.title'));
+      expect(wordsOf(asked), path).not.toContain(t('secondStep.kept'));
+      expect(wordsOf(asked), path).not.toContain(t('secondStep.notKept'));
+      expect(asked.body, path).toMatch(
+        new RegExp(`action="/auth/step-up\\?returnTo=${encodeURIComponent(path)}`),
+      );
+    }
+    expect(await heldRows()).toHaveLength(0);
+    expect([...jar.keys()].filter((name) => name.includes('held-form'))).toEqual([]);
+    expect(await written()).toBe(before);
+  });
+
+  test('is offered to nobody who may not act: the smallest staff role, the leader of another season, no role', async () => {
+    const other = randomUUID();
+    await withClient(database.urls.admin, async (client) => {
+      await client.query('delete from held_form');
+      await client.query(
+        `insert into season (id, slug, name, kind, time_zone)
+         values ($1, 'example-elsewhere', '{"en":"Example Elsewhere"}'::jsonb, 'mission', 'UTC')`,
+        [other],
+      );
+      await client.query(
+        `insert into role_assignment (id, person_id, role, scope_type, season_id, granted_by, reason, active)
+         values ($1, $2, 'coordinator', 'season', $3, $4, 'Example: who leads another season', true)`,
+        [randomUUID(), IVO, other, ANA],
+      );
+    });
+    const pages = [
+      ROLES_PATH,
+      `/admin/seasons/${SUMMER}/roles`,
+      '/admin/roles/definitions',
+      '/admin/roles/definitions/editor',
+      '/admin/requests',
+      `/admin/requests/${randomUUID()}`,
+      `/admin/people/${NIA}/erase`,
+      `/admin/lifecycle/seasons/${SUMMER}`,
+      '/admin/money/export/packs',
+    ];
+    for (const account of ['user-ivo', 'user-nia']) {
+      provider.endSession();
+      const jar: Jar = new Map();
+      await signInOverHttp(jar, IDENTITY_PATHS.signIn, account);
+      for (const path of pages) {
+        const answer = await press(jar, path, typed());
+        expect(answer.status, `${account} ${path}`).toBe(403);
+        expect(answer.body, `${account} ${path}`).not.toContain('second-step');
+        expect(answer.body, `${account} ${path}`).not.toContain(REASON);
+      }
+      expect([...jar.keys()].filter((name) => name.includes('held-form'))).toEqual([]);
+    }
+    expect(await heldRows()).toHaveLength(0);
+  });
+
+  test('two presses at once hold one form, and two reads at once give it to one of them', async () => {
+    const { jar } = await pressed();
+    const both = await Promise.all([
+      press(jar, ROLES_PATH, typed()),
+      press(jar, ROLES_PATH, typed()),
+    ]);
+    expect(both.map((answer) => answer.status)).toEqual([403, 403]);
+    expect(await heldRows()).toHaveLength(1);
+    const reads = await Promise.all([1, 2, 3].map(() => browse(jar, ROLES_PATH)));
+    expect(reads.filter((read) => read.body.includes(REASON))).toHaveLength(1);
+    expect(await heldRows()).toHaveLength(0);
+  });
+
+  test('is not given once its 15 minutes are over, though the worker has not removed it yet', async () => {
+    const { jar } = await pressed();
+    await withClient(database.urls.admin, (client) =>
+      client.query(
+        `update held_form set created_at = created_at - interval '15 minutes',
+                              expires_at = expires_at - interval '15 minutes'`,
+      ),
+    );
+    expect(await heldRows()).toHaveLength(1);
+    const late = await browse(jar, ROLES_PATH);
+    expect(late.status).toBe(200);
+    expect(late.body).not.toContain(REASON);
   });
 });

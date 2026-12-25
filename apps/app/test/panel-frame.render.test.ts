@@ -1,144 +1,74 @@
-// The frame of the control panel (src/layouts/Panel.astro; docs/slices/P1-22.md, sections 2, 3.0, 3.1 and 3.9): the
-// places with the thin line between the season's and the organisation's, the season button and its list, the menu of
-// the person's picture, both popovers and no `details`, what waits beside Today and no bell, the list of Settings by
-// guard, and the old address of "More". The database is a stand-in that answers the frame's own reads; every name
-// is invented.
+// The one frame of the app as whoever works in the office has it (src/layouts/One.astro, src/shell/frame.ts;
+// docs/slices/P1-23.md, section 3): the side bar with its three groups, the season's card and the menu of its name,
+// the views on the title's line and "Also here", what waits beside Today and what is not read beside Messages, the bar
+// of a phone, New, the list of Settings by guard, and the old address of "More". portal-nav.render.test.ts holds the
+// same frame for whoever goes. The database is a stand-in that answers the frame's own reads; every name is invented.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import type { Actor } from '@platform/core/access/authorize';
-import { actorOf, PERSONAS, PLACES } from '@platform/core/access/harness';
+import { PLACES } from '@platform/core/access/harness';
 import { type Locale, translator } from '@platform/i18n';
 
 import SeasonPick from '../src/components/panel/SeasonPick.astro';
 import Panel from '../src/layouts/Panel.astro';
-import type { AppServices } from '../src/middleware.ts';
 import MorePage from '../src/pages/admin/more.astro';
 import SettingsPage from '../src/pages/admin/settings/index.astro';
 import { placeOfPath, SECTIONS } from '../src/panel/nav.ts';
-import type * as Waiting from '../src/panel/waiting.ts';
-import { loadSettings } from '../src/settings.ts';
+import type * as PersonOf from '../src/portal/person.ts';
+import { ME_PATH } from '../src/shell/places.ts';
+import { ownScripts } from './support/scripts.ts';
+import {
+  DIRECTOR,
+  LAST_YEAR,
+  NEXT_YEAR,
+  personOf,
+  shellLocals,
+  type Someone,
+  THIS_YEAR,
+  type World,
+} from './support/shell-world.ts';
 
-const counted = vi.hoisted(() => ({
-  waits: undefined as Waiting.Waits | undefined,
-}));
+const opened = vi.hoisted((): { who: Someone | undefined } => ({ who: undefined }));
 
-vi.mock('../src/panel/waiting.ts', async (importOriginal) => {
-  const actual = await importOriginal<typeof Waiting>();
-  return { ...actual, readWaits: () => Promise.resolve(counted.waits) };
-});
-
-const SETTINGS = loadSettings({
-  APP_ORIGIN: 'https://app.example.org',
-  APP_SESSION_SECRET: 'session-secret-of-an-example-0001',
-  IDP_ENDPOINT: 'https://id.example.org',
-  IDP_APP_ID: 'example-app-id',
-  IDP_APP_SECRET: 'example-app-secret-0001',
-  IDP_WEBHOOK_SIGNING_KEY: 'example-signing-key-0001',
-  IDP_READER_APP_ID: 'example-reader-id',
-  IDP_READER_APP_SECRET: 'example-reader-secret-0001',
-  WEB_ORIGIN: 'https://example.org',
-  DATABASE_APP_URL: 'postgresql://app_rw:database-password-0001@db.example.org:5432/platform',
-  ORG_NAME: 'Example Mission',
-});
-
-const DAYS = {
-  registration_opens_on: '2027-02-01',
-  registration_closes_on: '2027-05-31',
-  training_day: '2027-07-10',
-  starts_on: '2027-08-02',
-  ends_on: '2027-08-13',
-  evaluation_day: null,
-};
-const FEATURED = {
-  id: PLACES.seasonA,
-  slug: 'example-2027',
-  name: { en: 'Example Camps 2027', ro: 'Tabere exemplu 2027' },
-  state: 'registration_open',
-  featured: true,
-  today: '2027-03-01',
-  ...DAYS,
-};
-const PAST = {
-  ...FEATURED,
-  id: PLACES.seasonB,
-  slug: 'example-2025',
-  name: { en: 'Example Camps 2025', ro: 'Tabere exemplu 2025' },
-  state: 'archived',
-  featured: false,
-};
-
-/** A database that holds one person's name and `seasons`, and nothing else. */
-function poolWith(seasons: readonly object[]) {
-  const client = {
-    query: (statement: string | { text: string }) => {
-      const text = typeof statement === 'string' ? statement : statement.text;
-      const rows = text.includes('from person where id')
-        ? [{ given_name: 'Ana', family_name: 'Example' }]
-        : /from season\s+order by featured/.test(text)
-          ? seasons
-          : [];
-      return Promise.resolve({ rows, rowCount: rows.length });
-    },
-    release: (): void => undefined,
+vi.mock('../src/portal/person.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof PersonOf>();
+  return {
+    ...actual,
+    portalPerson: () => Promise.resolve(personOf(opened.who ?? ADMIN)),
   };
-  return { connect: () => Promise.resolve(client), query: client.query };
-}
+});
 
-function persona(name: string): Actor {
-  const who = PERSONAS.find((each) => each.name === name);
-  const actor = who === undefined ? undefined : actorOf(who);
-  if (actor === undefined) throw new Error(`The harness has no actor named ${name}`);
-  return actor;
-}
+const as = (persona: string): Someone => ({ persona, given: 'Ana', family: 'Exemplu' });
+const ADMIN = as('system admin');
+const COORDINATOR = as('coordinator of season A');
+const TREASURER = as('treasurer of the organisation');
 
-const ADMIN = persona('system admin');
-
-interface Ask {
-  actor?: Actor;
+interface Ask extends World {
+  who?: Someone;
   path?: string;
-  /** What the database holds; `unread` when it does not answer. */
-  seasons?: readonly object[] | 'unread';
   locale?: Locale;
   page?: unknown;
   props?: Record<string, unknown>;
+  /** The roles of the request, when they are not those of `who`. */
+  actor?: Actor;
 }
 
-function localsOf(actor: Actor, seasons: readonly object[] | 'unread'): App.Locals {
-  return {
-    settings: SETTINGS,
-    requestId: 'example-request-id',
-    access: {
-      session: {
-        sub: 'user-example',
-        signedInAt: 1_800_000_000_000,
-        handle: 'ana_example',
-        verifiedEmail: undefined,
-      },
-      person: actor.person,
-      actor,
-      decision: undefined,
-    },
-    services: () => {
-      if (seasons === 'unread') throw new Error('no database');
-      return { pool: poolWith(seasons) } as unknown as AppServices;
-    },
-  };
-}
-
-/** A page of the panel at `path`, or the layout alone under the title "Example title". */
+/** A page of the office at `path`, or the layout alone under the title "Example title". */
 async function draw(ask: Ask = {}): Promise<{ body: string; locals: App.Locals }> {
-  const { actor = ADMIN, path = '/admin/applications', seasons = [FEATURED, PAST] } = ask;
+  const { who = ADMIN, path = '/admin/applications', page, props, locale = 'en', actor } = ask;
   const url = new URL(path, 'https://app.example.org');
   const place = placeOfPath(url.pathname);
-  if (place === undefined) throw new Error(`${path} is no page of the panel`);
+  if (place === undefined) throw new Error(`${path} is no page of the office`);
+  opened.who = who;
+  const locals = shellLocals(who, ask);
+  if (actor !== undefined) locals.access = { ...locals.access, actor };
   const container = await AstroContainer.create();
-  const locals = localsOf(actor, seasons);
-  const body = await container.renderToString((ask.page ?? Panel) as typeof Panel, {
+  const body = await container.renderToString((page ?? Panel) as typeof Panel, {
     request: new Request(url),
     params: place.params,
     locals,
-    props: ask.props ?? { title: 'Example title', locale: ask.locale ?? 'en' },
+    props: props ?? { title: 'Example title', locale },
   });
   return { body, locals };
 }
@@ -169,209 +99,302 @@ const hrefs = (markup: string): string[] =>
   [...markup.matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map((found) =>
     (found[1] ?? '').replace(/&amp;/g, '&'),
   );
+const paths = (markup: string): string[] => hrefs(markup).map((href) => href.split('?')[0] ?? '');
+
+const side = (body: string): string => element(body, 'aside', 'class="pn-side"');
+const card = (body: string): string => element(side(body), 'div', 'class="sh-season"');
+const pick = (body: string): string => element(card(body), '(?:button|p)', 'class="sh-pick"');
+const menu = (body: string): string => element(body, 'nav', 'id="sh-seasons"');
 
 const t = translator('en');
 
 beforeEach(() => {
-  counted.waits = undefined;
+  opened.who = undefined;
+  // The deployment has a chat: its number is read (components/chat/load.ts).
+  vi.stubEnv('CHAT_SERVICE_SECRET', 'example-chat-service-secret-of-this-test-0001');
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe('the side bar', () => {
-  test('holds the seven places in two lists, the season’s and the organisation’s, with the line between', async () => {
-    const { body } = await draw();
-    const nav = element(body, 'nav', 'class="pn-nav"');
-    const lists = [...nav.matchAll(/<ul class="pn-items">([\s\S]*?)<\/ul>/g)].map((list) =>
-      [...(list[1] ?? '').matchAll(/<li>([\s\S]*?)<\/li>/g)].map((item) => words(item[1] ?? '')),
+  test('holds the person’s, the season’s in its card, and the organisation’s, in this order', async () => {
+    const { body } = await draw({ who: DIRECTOR });
+    const lists = [...side(body).matchAll(/<ul class="pn-items">([\s\S]*?)<\/ul>/g)].map((list) =>
+      [...(list[1] ?? '').matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((item) =>
+        words(item[1] ?? ''),
+      ),
     );
     expect(lists).toEqual([
-      ['Today', 'People', 'Teams', 'Money'],
-      ['Messages', 'Website', 'Settings'],
+      ['Today', 'Messages'],
+      ['Calendar', 'People', 'Teams', 'Money', 'Materials', 'Season settings'],
+      ['All people', 'Website', 'Settings'],
     ]);
-    expect(nav.match(/aria-current="page"/g)).toHaveLength(1);
+    // The season's places stand in its card, its settings last after a line.
+    expect(words(card(body))).toMatch(/^Season: Example Camps 2027 .* Season settings$/);
+    expect(card(body)).toMatch(/<li class="sh-set">/);
+    expect(words(side(body))).toContain('The organisation All people');
+    expect(side(body).match(/aria-current="page"/g)).toHaveLength(1);
+  });
+
+  test('begins with the organisation’s name, which opens the site, and ends with the person', async () => {
+    const { body } = await draw({ who: DIRECTOR });
+    expect(side(body)).toMatch(/<a class="sh-org" href="https:\/\/example\.org\/[^"]*"/);
+    const me = element(side(body), 'a', 'class="sh-me"');
+    expect(hrefs(me)).toEqual([ME_PATH]);
+    expect(words(me)).toMatch(/ME .*Mircea Exemplu Director$/);
+    expect(body.indexOf('class="sh-me"')).toBeGreaterThan(body.indexOf('The organisation'));
+  });
+
+  test('says what the person is by the name their role was given in the role editor', async () => {
+    const KEEPER: Someone = { ...COORDINATOR, made: 'Keeper of the camp shop' };
+    const lineOf = async (who: Someone) => {
+      const { body } = await draw({ who });
+      return words(element(element(side(body), 'a', 'class="sh-me"'), 'small', ''));
+    };
+    expect(await lineOf(KEEPER)).toBe('Keeper of the camp shop');
+    // The control: a role the platform came with has its name in the language of the page.
+    expect(await lineOf(COORDINATOR)).toBe('Coordinator');
   });
 
   test('says beside Today what waits in the season of the frame and in the organisation', async () => {
-    counted.waits = {
+    const waits = {
       seasons: new Map([
         [PLACES.seasonA, 13],
         [PLACES.seasonB, 40],
       ]),
       organisation: 3,
     };
-    const count = (body: string): string =>
-      words(element(element(body, 'nav', 'class="pn-nav"'), 'span', 'class="pf-count"'));
-    expect(count((await draw()).body)).toBe('16 16 wait');
+    const today = (body: string): string => words(element(side(body), 'a', 'class="pn-item"'));
+    expect(today((await draw({ waits })).body)).toBe('Today 16 16 wait');
     // An archived season asks for nothing.
-    const past = await draw({ path: `/admin/applications?season=${PLACES.seasonB}` });
-    expect(count(past.body)).toBe('3 3 wait');
-    counted.waits = { seasons: new Map(), organisation: 0 };
-    expect((await draw()).body).not.toContain('pf-count');
-    // No number is said when one of the readings failed, and there is no bell in any case.
-    counted.waits = undefined;
-    const none = (await draw()).body;
-    expect(none).not.toContain('pf-count');
-    expect(none).not.toMatch(/(class|href)="[^"]*(nb-bell|notifications)/i);
+    const path = `/admin/applications?season=${PLACES.seasonB}`;
+    expect(today((await draw({ waits, path })).body)).toBe('Today 3 3 wait');
+    const none = { seasons: new Map<string, number>(), organisation: 0 };
+    expect(today((await draw({ waits: none })).body)).toBe('Today');
+    // No number is said when one of the readings failed.
+    expect(today((await draw()).body)).toBe('Today');
   });
 
-  test('a phone has the places in the bar and Website and Settings first in the sheet', async () => {
+  test('has no bell: what is not read stands beside Messages, notices and chat together', async () => {
+    const { body } = await draw({ notices: 2, chat: 3 });
+    const [, messages = ''] = [...side(body).matchAll(/<a class="pn-item"[\s\S]*?<\/a>/g)].map(
+      ([link]) => words(link),
+    );
+    expect(messages).toBe('Messages 5 Unread: 5');
+    expect(body).not.toMatch(/nb-bell/);
+    // On its page each view says its own.
+    const inbox = await draw({ notices: 2, chat: 3, path: '/admin/inbox' });
+    expect(words(element(inbox.body, 'nav', 'id="sh-views"'))).toBe(
+      'Inbox For me 2 Unread: 2 Chat 3 Unread: 3 Sent',
+    );
+  });
+
+  test('has no menu behind the picture, no sign-out and no way to another part of the app', async () => {
     const { body } = await draw();
-    expect(
-      hrefs(element(body, 'nav', 'class="pn-tabbar"')).map((href) => href.split('?')[0]),
-    ).toEqual([
-      '/admin',
-      '/admin/applications',
-      `/admin/seasons/${PLACES.seasonA}/teams`,
-      '/admin/money',
-      '/admin/inbox',
-    ]);
-    const sheet = element(body, 'div', 'id="pf-me"');
-    expect(hrefs(sheet).slice(0, 2)).toEqual(['/admin/pages', '/admin/settings']);
-    const treasurer = await draw({ actor: persona('treasurer of the organisation') });
-    expect(element(treasurer.body, 'div', 'id="pf-me"')).not.toContain('pf-menu-places');
+    expect(body).not.toContain('sign-out');
+    expect(body).not.toContain('app-language');
+    expect(hrefs(side(body))).not.toContain('/home');
+    expect(body).not.toMatch(/control panel|portal</i);
   });
 });
 
-describe('the season button', () => {
-  test('says the season on the website, its state and its next day, light', async () => {
+describe('the season’s card', () => {
+  test('says the season, its state and its next day, over its own sea', async () => {
     const { body } = await draw();
-    const button = element(body, 'button', 'popovertarget="pf-seasons"');
-    expect(words(button)).toContain('Example Camps 2027 Registration until 31 May');
-    expect(button).not.toContain('pf-season--other');
+    expect(words(pick(body))).toBe('Season: Example Camps 2027 Registration until 15 May');
+    // The second of three years, so the second colour.
+    expect(card(body)).toMatch(/class="sh-sea" data-season="green"/);
+    // On a phone the name stands on the page only while it is another season than the one that stands anyway.
+    expect(body).not.toContain('sh-carried');
   });
 
-  test('is dark for another season than the one on the website, and says "Archived"', async () => {
+  test('is grey for an archived season, which every link of the frame then carries', async () => {
     const { body } = await draw({ path: `/admin/applications?season=${PLACES.seasonB}` });
-    const button = element(body, 'button', 'popovertarget="pf-seasons"');
-    expect(words(button)).toContain('Example Camps 2025 Archived');
-    expect(button).toContain('pf-season--other');
-    // The season is carried by every link of the frame.
-    for (const href of hrefs(element(body, 'nav', 'class="pn-nav"'))) {
-      expect(href, href).toContain(PLACES.seasonB);
-    }
+    expect(words(pick(body))).toBe('Season: Example Camps 2026 Archived');
+    expect(card(body)).toMatch(/class="sh-sea" data-season="grey"/);
+    expect(words(element(body, 'button', 'class="sh-carried"'))).toBe('Season: Example Camps 2026');
+    for (const href of hrefs(card(body))) expect(href, href).toContain(PLACES.seasonB);
   });
 
-  test('its list leads to the page drawn for the other season, and for whoever may, to a new one', async () => {
-    counted.waits = { seasons: new Map([[PLACES.seasonA, 16]]), organisation: 0 };
-    const { body } = await draw({ path: '/admin/applications?status=accepted&page=3' });
-    const list = element(body, 'nav', 'id="pf-seasons"');
-    expect(hrefs(list)).toEqual([
+  test('opens the seasons: each at the page drawn, with its state and what waits, and New season', async () => {
+    const { body } = await draw({
+      path: '/admin/applications?status=accepted&page=3',
+      waits: {
+        seasons: new Map([
+          [PLACES.seasonA, 16],
+          [PLACES.seasonB, 40],
+        ]),
+        organisation: 0,
+      },
+    });
+    expect(pick(body)).toContain('popovertarget="sh-seasons"');
+    expect(hrefs(menu(body))).toEqual([
       `/admin/applications?status=accepted&season=${PLACES.seasonA}`,
+      `/admin/applications?status=accepted&season=${NEXT_YEAR.id}`,
       `/admin/applications?status=accepted&season=${PLACES.seasonB}`,
       '/admin/seasons/new',
-      `/admin/seasons/${PLACES.seasonA}`,
     ]);
-    expect(words(list)).toContain('Example Camps 2027 Registration until 31 May 16 wait');
-    const coordinator = await draw({ actor: persona('coordinator of season A') });
-    // A season out of reach is not offered, and neither is a new one.
-    const own = element(coordinator.body, 'nav', 'id="pf-seasons"');
-    expect(own).not.toContain('Example Camps 2025');
-    expect(own).not.toContain('/admin/seasons/new');
+    expect(words(menu(body))).toContain('Example Camps 2027 Registration until 15 May 16 wait');
+    // An archived season asks for nothing.
+    expect(words(menu(body))).not.toContain('40');
+    expect(menu(body).match(/aria-current="true"/g)).toHaveLength(1);
+    expect(menu(body).match(/class="sh-sea sh-sea--small"/g)).toHaveLength(3);
   });
 
-  test('a season out of reach in the address is not drawn', async () => {
+  test('has no menu for whoever has one season and may not make another', async () => {
+    const { body } = await draw({ who: COORDINATOR, seasons: [THIS_YEAR] });
+    expect(pick(body)).toMatch(/^<p/);
+    expect(menu(body)).toBe('');
+    // The control: the same season for whoever may make one.
+    const admin = await draw({ seasons: [THIS_YEAR] });
+    expect(pick(admin.body)).toMatch(/^<button/);
+    expect(hrefs(menu(admin.body))).toContain('/admin/seasons/new');
+  });
+
+  test('offers no season out of reach, in the menu or by an address', async () => {
     const { body } = await draw({
-      actor: persona('coordinator of season A'),
+      who: COORDINATOR,
       path: `/admin/applications?season=${PLACES.seasonB}`,
     });
-    expect(body).not.toContain('Example Camps 2025');
-    expect(body).toContain('Example Camps 2027');
+    expect(body).not.toContain('Example Camps 2026');
+    expect(words(pick(body))).toContain('Example Camps 2027');
   });
 
-  test('before the first season its place leads whoever may to a new one, and no list is drawn', async () => {
+  test('before the first season leads whoever may to make one, and names nothing for the others', async () => {
     const { body } = await draw({ seasons: [] });
-    expect(body).not.toContain('pf-season-words');
-    expect(body).not.toContain('id="pf-seasons"');
-    expect(hrefs(element(body, 'div', 'class="pf-where"'))).toEqual(['/admin/seasons/new']);
-    expect(hrefs(element(body, 'div', 'class="pf-top"'))).toEqual(['/admin/seasons/new']);
-    expect(hrefs(element(body, 'nav', 'class="pn-nav"'))).toContain('/admin/applications');
-    const treasurer = await draw({
-      actor: persona('treasurer of the organisation'),
-      seasons: [],
-    });
-    expect(treasurer.body).not.toContain('pf-where');
+    expect(element(card(body), 'a', 'class="sh-pick"')).toContain('href="/admin/seasons/new"');
+    expect(menu(body)).toBe('');
+    expect(paths(card(body))).toContain('/admin/applications');
+    const treasurer = await draw({ who: TREASURER, seasons: [] });
+    expect(card(treasurer.body)).not.toContain('sh-pick');
     expect(treasurer.body).not.toContain('/admin/seasons/new');
+    expect(paths(card(treasurer.body))).toContain('/admin/money');
   });
 
-  test('a frame that could not be read offers no new season', async () => {
+  test('a frame that could not be read offers no new season, and keeps the places', async () => {
     const { body } = await draw({ seasons: 'unread' });
-    expect(body).not.toContain('pf-where');
-    expect(hrefs(element(body, 'nav', 'class="pn-nav"'))).toContain('/admin/applications');
+    expect(card(body)).not.toContain('sh-pick');
+    expect(paths(card(body))).toContain('/admin/applications');
   });
 });
 
-describe('the menu of the picture', () => {
-  test('holds the stand-in, the portal, the account, the language and the sign-out', async () => {
-    const { body } = await draw();
-    const menu = element(body, 'div', 'id="pf-me"');
-    expect(hrefs(menu)).toEqual(
-      expect.arrayContaining(['/admin/delegations', '/home', '/account']),
-    );
-    expect(menu.match(/class="app-language-button"/g)).toHaveLength(1);
-    expect(menu).toMatch(
-      /<form[^>]+method="post"[^>]+action="\/auth\/sign-out"|<form[^>]+action="\/auth\/sign-out"[^>]+method="post"/,
-    );
-    expect(words(menu)).toContain(t('account.signOut'));
-    expect(body).toMatch(/<span class="pf-face"[^>]*>\s*AE\s*<\/span>/);
+describe('a phone', () => {
+  const bar = (body: string): string => element(body, 'nav', 'class="pn-tabbar"');
+
+  test('has four places and Menu, which opens the side bar with the same groups', async () => {
+    const { body } = await draw({ who: DIRECTOR });
+    expect(paths(bar(body))).toEqual([
+      '/',
+      '/admin/inbox',
+      '/admin/applications',
+      `/admin/seasons/${PLACES.seasonA}/teams`,
+    ]);
+    expect(bar(body)).toMatch(/<button[^>]*popovertarget="sh-menu"/);
+    expect(side(body)).toMatch(/^<aside[^>]*id="sh-menu"[^>]*popover="auto"/);
+    // Menu is marked on a page whose place is not in the bar, and not on one whose place is.
+    const button = (markup: string) => element(bar(markup), 'button', '');
+    expect(button(body)).not.toContain('aria-current');
+    const money = await draw({ who: DIRECTOR, path: '/admin/money' });
+    expect(button(money.body)).toContain('aria-current="true"');
   });
 
-  test('every menu of the frame is a popover its button names, and none a details element', async () => {
-    const { body } = await draw();
-    for (const id of ['pf-seasons', 'pf-me', 'app-languages-list']) {
-      expect(body, id).toMatch(
-        new RegExp(
-          `<(nav|div)\\b[^>]*id="${id}"[^>]*popover="auto"|<(nav|div)\\b[^>]*popover="auto"[^>]*id="${id}"`,
-        ),
-      );
-      expect(body, id).toContain(`popovertarget="${id}"`);
-    }
-    expect(body).not.toContain('<details');
-    expect(body).not.toMatch(/<script\b/i);
-    // The list of the languages stands inside the menu that opens it, so that opening it leaves the menu open.
-    expect(element(body, 'div', 'id="pf-me"')).toContain('id="app-languages-list"');
+  test('has every place in the bar of whoever has five at most, and no Menu', async () => {
+    const { body } = await draw({ who: TREASURER, path: '/admin/money' });
+    expect(words(bar(body))).toBe('Today Messages Calendar Money Materials');
+    expect(body).not.toContain('popovertarget="sh-menu"');
+    expect(side(body)).not.toMatch(/^<aside[^>]*popover/);
   });
 
-  test('the language is saved on the person and comes back to the page, without the one it names', async () => {
-    const { body } = await draw({
-      path: '/admin/applications?lang=ro&status=accepted',
-      locale: 'ro',
-    });
-    const form = element(element(body, 'nav', 'id="app-languages-list"'), 'form', '');
-    expect(form).toContain('action="/admin/settings/language"');
-    expect(form).toContain('value="/admin/applications?status=accepted"');
+  test('has the season under the title of Today', async () => {
+    const { body } = await draw({ who: DIRECTOR, path: '/admin' });
+    expect(words(element(body, 'button', 'class="sh-strip"'))).toBe(
+      'Season: Example Camps 2027 Registration until 15 May',
+    );
+    expect((await draw({ who: DIRECTOR })).body).not.toContain('sh-strip"');
   });
 });
 
-describe('the page under the frame', () => {
-  test('a tab of a place has the place’s title and tabs, and "Also here" the pages not merged yet', async () => {
+describe('the title', () => {
+  test('is the place’s, with its views, and "Also here" holds the pages not merged yet', async () => {
     const { body } = await draw({
       props: { title: t('panel.page.applications'), locale: 'en' },
     });
     expect(words(element(body, 'h1', ''))).toBe('People');
-    const tabs = element(body, 'nav', 'class="pk-tabs');
-    expect(words(tabs)).toBe('List Arrivals Figures');
-    const also = element(body, 'nav', 'class="pf-also-row"');
-    expect(hrefs(also).map((href) => href.split('?')[0])).toContain('/admin/people');
-    expect(hrefs(also).join(' ')).not.toContain('/export');
+    expect(words(element(body, 'nav', 'id="sh-views"'))).toBe('Table Arrivals Figures');
+    expect(element(body, 'nav', 'id="sh-views"').match(/aria-current="page"/g)).toHaveLength(1);
+    const also = element(body, 'nav', 'id="sh-also"');
+    expect(words(also)).toContain('Rules and checklists');
+    // All people is a place of its own, and a file is no page.
+    expect(hrefs(also).join(' ')).not.toMatch(/\/admin\/people|\/export/);
   });
 
-  test('a page of a section stands beside the sections, with the link back to them', async () => {
+  test('on a page that is none of the views, the button of a phone has the name of the place', async () => {
+    const button = (body: string) => words(element(body, 'button', 'class="sh-views-button"'));
+    const subscribers = await draw({ path: '/admin/newsletter' });
+    expect(button(subscribers.body)).toBe('Messages');
+    expect(element(subscribers.body, 'nav', 'id="sh-views"')).not.toContain('aria-current');
+    // The control: on a view it has the name of the view, and says to a reader what it is a view of.
+    expect(button((await draw({ path: '/admin/inbox' })).body)).toBe('Messages: Inbox');
+  });
+
+  test('of a page inside a place has the way back before it, and no views', async () => {
+    const { body } = await draw({ path: `/admin/people/${PLACES.seasonA}` });
+    expect(body).toMatch(/<a class="pn-back" href="\/admin\/people"[^>]*title="All people"/);
+    expect(body).not.toContain('id="sh-views"');
+    expect((await draw()).body).not.toContain('class="pn-back"');
+  });
+
+  test('of Today ends with New, a menu of what the person may make', async () => {
+    const make = (body: string) => element(body, 'nav', 'id="sh-new"');
+    const director = make((await draw({ who: DIRECTOR, path: '/admin' })).body);
+    expect(words(director)).toBe(
+      'New message New event New team New expense New material New testimonial New survey Close',
+    );
+    // The two that are made on a list ask that page for its form.
+    expect(hrefs(director)).toContain('/admin/campaigns?add=campaign#campaign-new');
+    const treasurer = make((await draw({ who: TREASURER, path: '/admin' })).body);
+    expect(treasurer).toContain('/admin/money/expenses/new');
+    expect(words(treasurer)).not.toContain('New team');
+    expect((await draw({ who: DIRECTOR })).body).not.toContain('id="sh-new"');
+  });
+
+  test('a page of a section of Settings stands beside the sections', async () => {
     const { body } = await draw({ path: '/admin/audit' });
-    const sections = element(body, 'nav', 'class="pf-sections"');
+    const sections = element(body, 'nav', 'class="sh-sections"');
     expect(words(sections)).toContain(t(SECTIONS.history.label));
     expect(sections.match(/aria-current="page"/g)).toHaveLength(1);
     expect(body).toMatch(/<a class="pn-back" href="\/admin\/settings"/);
-    expect((await draw()).body).not.toContain('pf-sections');
+    expect((await draw()).body).not.toContain('sh-sections');
   });
+});
+
+test('every menu of the frame is a popover its button names, and nothing needs a script but the search', async () => {
+  const today = await draw({ who: DIRECTOR, path: '/admin' });
+  const people = await draw({ who: DIRECTOR });
+  for (const id of ['sh-menu', 'sh-seasons', 'sh-new', 'sh-views', 'sh-also', 'pf-search']) {
+    const { body } = id === 'sh-new' ? today : people;
+    expect(body, id).toMatch(
+      new RegExp(
+        `<(\\w+)\\b[^>]*id="${id}"[^>]*popover="auto"|<(\\w+)\\b[^>]*popover="auto"[^>]*id="${id}"`,
+      ),
+    );
+    expect(body, id).toContain(`popovertarget="${id}"`);
+  }
+  for (const { body } of [today, people]) {
+    expect(body).not.toContain('<details');
+    expect(ownScripts(body)).toEqual([]);
+  }
 });
 
 describe('SeasonPick under the frame', () => {
   const offered = [
-    { id: PLACES.seasonA, name: FEATURED.name },
-    { id: PLACES.seasonB, name: PAST.name },
+    { id: PLACES.seasonA, name: THIS_YEAR.name },
+    { id: PLACES.seasonB, name: LAST_YEAR.name },
   ];
 
   /** The choice as a page draws it, after its layout read the frame. */
-  async function pick(
+  async function choice(
     season: string,
     path: string,
     seasons: readonly { id: string; name: { en: string; ro?: string } }[] = offered,
@@ -385,47 +408,49 @@ describe('SeasonPick under the frame', () => {
   }
 
   test('says nothing where the frame says the season', async () => {
-    expect((await pick(PLACES.seasonA, '/admin/money')).trim()).toBe('');
-    expect((await pick(PLACES.seasonA, '/admin/money', offered.slice(0, 1))).trim()).toBe('');
+    expect((await choice(PLACES.seasonA, '/admin/money')).trim()).toBe('');
+    expect((await choice(PLACES.seasonA, '/admin/money', offered.slice(0, 1))).trim()).toBe('');
   });
 
   test('stands where a page shows another season, or offers more', async () => {
-    expect(await pick(PLACES.seasonB, '/admin/money')).toContain('Example Camps 2025');
+    expect(await choice(PLACES.seasonB, '/admin/money')).toContain('Example Camps 2026');
     const every = [{ id: '', name: { en: 'Every season' } }, ...offered];
-    expect(await pick(PLACES.seasonA, '/admin/statistics', every)).toContain('Every season');
+    expect(await choice(PLACES.seasonA, '/admin/statistics', every)).toContain('Every season');
   });
 });
 
 describe('/admin/settings', () => {
-  const rows = async (actor: Actor): Promise<string> => {
-    const { body } = await draw({ actor, path: '/admin/settings', page: SettingsPage, props: {} });
-    return element(body, 'div', 'class="pf-settings"');
+  const rows = async (who: Someone): Promise<string> => {
+    const { body } = await draw({ who, path: '/admin/settings', page: SettingsPage, props: {} });
+    return element(body, 'div', 'class="sh-settings"');
   };
 
-  test('lists the sections that open for the person, and says which season', async () => {
+  test('lists the sections of the organisation that open for the person, and none of a season', async () => {
     const admin = await rows(ADMIN);
     for (const section of Object.values(SECTIONS)) expect(words(admin)).toContain(t(section.label));
-    expect(words(admin)).toContain('Example Camps 2027');
-    const coordinator = await rows(persona('coordinator of season A'));
-    expect(words(coordinator)).toContain(t(SECTIONS.season.label));
+    expect(admin).not.toContain('/admin/seasons');
+    const coordinator = await rows(as('coordinator of the organisation'));
     expect(words(coordinator)).not.toContain(t(SECTIONS.health.label));
     expect(hrefs(coordinator)).not.toContain('/admin/system');
   });
 
   test('says so to a person for whom none opens', async () => {
-    const actor: Actor = {
-      ...ADMIN,
-      assignments: ADMIN.assignments.map((each) => ({ ...each, grants: [] })),
-    };
-    const { body } = await draw({ actor, path: '/admin/settings', page: SettingsPage, props: {} });
+    const { actor } = shellLocals(ADMIN).access;
+    if (actor === undefined) throw new Error('The admin has roles');
+    const { body } = await draw({
+      actor: { ...actor, assignments: actor.assignments.map((each) => ({ ...each, grants: [] })) },
+      path: '/admin/settings',
+      page: SettingsPage,
+      props: {},
+    });
     expect(words(body)).toContain(t('panel.settings.none'));
-    expect(body).not.toContain('pf-settings');
+    expect(body).not.toContain('sh-settings');
   });
 });
 
 describe('/admin/more', () => {
-  test('leads on to Today, in the language of the address', async () => {
+  test('leads to the start of the app, in the language of the address (P1-23, 2)', async () => {
     const { locals } = await draw({ path: '/admin/more?lang=ro', page: MorePage, props: {} });
-    expect(locals.seeOther).toBe('/admin?lang=ro');
+    expect(locals.seeOther).toBe('/?lang=ro');
   });
 });

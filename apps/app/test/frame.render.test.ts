@@ -1,6 +1,6 @@
 // docs/slices/P1-12.md, part 2 (acceptance 26 and 27): the frame of `app`'s pages (`App.astro`: the mark,
 // the language switch, a main region, a footer with the public site's legal links), drawn through the
-// account's page with the container API, since the frame replaces `Plain.astro` for every page of `app`;
+// person's own settings with the container API, since the frame replaces `Plain.astro` for every page of `app`;
 // and the settings part 2 adds: `ORG_NAME` (required, as `web` requires it: ruling 30 after the review of
 // part 2), the C3 master key and its id (optional for `app`'s start, read through `readKeySettings`), each
 // refused when out of form by its name and never its value. Ruling 37 draws the frame through `/admin` and
@@ -20,14 +20,16 @@ import { IDENTITY_PATHS, LEGAL_PATHS } from '@platform/core/identity';
 import { SettingsError } from '@platform/core/settings';
 import { type Locale, LOCALE_NAMES, LOCALES, translator } from '@platform/i18n';
 
+import { filePage } from '../src/components/apply-file/answer.ts';
 import type { Access, Session } from '../src/guard.ts';
 import App from '../src/layouts/App.astro';
 import { frameDocument, frameOf } from '../src/layouts/frame.ts';
 import type { AppServices } from '../src/middleware.ts';
-import AccountPage from '../src/pages/account.astro';
 import AdminPage from '../src/pages/admin/index.astro';
+import OwnPage from '../src/pages/me/index.astro';
 import { notAdmittedPage } from '../src/session.ts';
 import { loadSettings } from '../src/settings.ts';
+import { ownScripts } from './support/scripts.ts';
 
 const APP_ORIGIN = 'https://app.example.org';
 const WEB_ORIGIN = 'https://example.org';
@@ -144,7 +146,7 @@ function targetOf(link: Element, page: string): URL {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// The account's page in the frame
+// The person's own settings in the frame
 // ---------------------------------------------------------------------------------------------------------
 
 const SESSION: Session = {
@@ -172,8 +174,8 @@ const STAFF_SIGNED_IN: Access = {
 };
 
 /**
- * A pool whose every statement answers no row, and every count none: the overview's numbers read through it
- * (src/panel/overview.ts) as an empty database.
+ * A pool whose every statement answers no row, and every count none: what waits is read through it
+ * (src/panel/queue/queue.ts) as from an empty database.
  */
 const EMPTY_POOL = (() => {
   const client = {
@@ -199,7 +201,7 @@ interface Drawn {
  * with a staff role, on a database that holds nothing.
  */
 async function drawPage(
-  component: typeof AccountPage,
+  component: typeof OwnPage,
   path: string,
   env: Readonly<Record<string, string>> = FULL,
 ): Promise<Drawn> {
@@ -219,9 +221,9 @@ async function drawPage(
   return { status: response.status, body: await response.text(), page };
 }
 
-/** The account's page at `path`, signed in, on a deployment with `env`. */
-function drawAccount(path: string, env: Readonly<Record<string, string>> = FULL): Promise<Drawn> {
-  return drawPage(AccountPage, path, env);
+/** The person's own settings at `path`, signed in, on a deployment with `env`. */
+function drawOwn(path: string, env: Readonly<Record<string, string>> = FULL): Promise<Drawn> {
+  return drawPage(OwnPage, path, env);
 }
 
 /**
@@ -233,8 +235,8 @@ function expectFrame(drawn: Drawn, locale: Locale): void {
   const t = translator(locale);
   const [html] = elements(drawn.body, 'html');
   expect(html?.attributes.get('lang')).toBe(locale);
-  // The light theme is declared on the root element (docs/plan/05-design.md §1.6).
-  expect(html?.attributes.get('data-theme')).toBe('light');
+  // Without a choice of light or dark there is no attribute, and the device decides (docs/slices/P1-23.md, 6).
+  expect(html?.attributes.get('data-theme')).toBeUndefined();
 
   // The first link of the page skips to the main region, in the page's language.
   const [skip] = elements(drawn.body, 'a');
@@ -282,7 +284,7 @@ async function drawRefusal(
   env: Readonly<Record<string, string>> = FULL,
 ): Promise<Drawn> {
   const settings = loadSettings(env);
-  const response = notAdmittedPage(locale, settings.webOrigin, settings.organisation);
+  const response = notAdmittedPage(locale, settings.webOrigin);
   // The callback's own address, which the page is the answer of.
   const page = new URL('/auth/callback', APP_ORIGIN).href;
   return { status: response.status, body: await response.text(), page };
@@ -326,7 +328,7 @@ describe('test 26: the frame of app', () => {
   test.each(LOCALES)(
     'draws the page in %s, with its name, a main region and a footer',
     async (locale) => {
-      const drawn = await drawAccount(`/account?lang=${locale}`);
+      const drawn = await drawOwn(`/me?lang=${locale}`);
       expect(drawn.status).toBe(200);
       const [html] = elements(drawn.body, 'html');
       expect(html?.attributes.get('lang')).toBe(locale);
@@ -335,14 +337,14 @@ describe('test 26: the frame of app', () => {
       expect(textOf(drawn.body)).toContain(ORG_NAME);
       // The page itself is still drawn inside the frame.
       const [main] = elements(drawn.body, 'main');
-      expect(main?.text).toContain(translator(locale)('portal.page.data'));
+      expect(main?.text).toContain(translator(locale)('you.data'));
     },
   );
 
   test.each(LOCALES)(
     'in %s, the footer links the legal pages of the public site',
     async (locale) => {
-      const drawn = await drawAccount(`/account?lang=${locale}`);
+      const drawn = await drawOwn(`/me?lang=${locale}`);
       const t = translator(locale);
       const [footer] = elements(drawn.body, 'footer');
       const links = elements(footer?.inner ?? '', 'a');
@@ -361,7 +363,7 @@ describe('test 26: the frame of app', () => {
   );
 
   test('takes WEB_ORIGIN written with its closing slash, and links the legal pages without a double slash', async () => {
-    const drawn = await drawAccount('/account?lang=en', envWith({ WEB_ORIGIN: `${WEB_ORIGIN}/` }));
+    const drawn = await drawOwn('/me?lang=en', envWith({ WEB_ORIGIN: `${WEB_ORIGIN}/` }));
     const hrefs = elements(drawn.body, 'a').map((link) => link.attributes.get('href') ?? '');
     expect(hrefs.some((href) => href.startsWith(`${WEB_ORIGIN}${LEGAL_PATHS.privacy}`))).toBe(true);
     expect(hrefs.some((href) => href.includes('//privacy') || href.includes('//terms'))).toBe(
@@ -372,7 +374,7 @@ describe('test 26: the frame of app', () => {
   test.each(LOCALES)(
     'in %s, the language switch links each language by its own name',
     async (locale) => {
-      const drawn = await drawAccount(`/account?lang=${locale}`);
+      const drawn = await drawOwn(`/me?lang=${locale}`);
       // The switch's links are this service's, each naming a language by `hreflang`: a legal link may
       // carry the language to the public site, a link within the page keeps the page's own address, and
       // a link to another page of this service keeps the page's language (the account's link to its
@@ -388,7 +390,7 @@ describe('test 26: the frame of app', () => {
       for (const { link, target } of switches) {
         const other = target.searchParams.get('lang') as Locale;
         // Each link is this page in the other language.
-        expect(target.pathname).toBe('/account');
+        expect(target.pathname).toBe('/me');
         expect(link.text).toContain(LOCALE_NAMES[other]);
         expect(link.attributes.get('hreflang')).toBe(other);
       }
@@ -397,25 +399,28 @@ describe('test 26: the frame of app', () => {
     },
   );
 
-  // docs/slices/P2-02.md: the account's page is drawn in the portal, whose account menu, at the foot of the
-  // side bar, names the account and holds the sign-out, as the control panel's does.
+  // docs/slices/P1-23.md, section 3: the menu behind the picture is gone, and its things are at the top of the
+  // person's own page: who is signed in, and the sign-out.
   test.each(LOCALES)(
-    "in %s, the account's menu of a page behind a session names the account's handle and holds the sign-out",
+    "in %s, the person's own settings name the account's handle and hold the sign-out",
     async (locale) => {
-      const drawn = await drawAccount(`/account?lang=${locale}`);
+      const drawn = await drawOwn(`/me?lang=${locale}`);
       const t = translator(locale);
-      const [side] = elements(drawn.body, 'aside');
-      expect(side?.text).toContain(t('account.signedInAs'));
-      expect(side?.text).toContain(`@${SESSION.handle}`);
-      // The sign-out is a form that posts to the sign-out route, with its one button.
-      const forms = elements(side?.inner ?? '', 'form');
-      expect(forms).toHaveLength(1);
-      const [form] = forms;
-      expect(form?.attributes.get('method')).toBe('post');
-      expect(form?.attributes.get('action')).toBe(IDENTITY_PATHS.signOut);
-      const buttons = elements(form?.inner ?? '', 'button');
-      expect(buttons.map((button) => button.attributes.get('type'))).toEqual(['submit']);
-      expect(buttons.map((button) => button.text)).toEqual([t('account.signOut')]);
+      const [main] = elements(drawn.body, 'main');
+      expect(main?.text).toContain(`@${SESSION.handle}`);
+      // The sign-out is a form that posts to the sign-out route, with its one button. It stands under the list of the
+      // sections at a desk and at the foot of the page on a phone: one of the two is drawn (components/you/you.css).
+      const forms = elements(drawn.body, 'form').filter(
+        (each) => each.attributes.get('action') === IDENTITY_PATHS.signOut,
+      );
+      expect(forms).toHaveLength(2);
+      for (const form of forms) {
+        expect(form.attributes.get('method')).toBe('post');
+        expect(form.attributes.get('action')).toBe(IDENTITY_PATHS.signOut);
+        const buttons = elements(form.inner, 'button');
+        expect(buttons.map((button) => button.attributes.get('type'))).toEqual(['submit']);
+        expect(buttons.map((button) => button.text)).toEqual([t('account.signOut')]);
+      }
     },
   );
 
@@ -443,6 +448,7 @@ describe('test 26: the frame of app', () => {
       title: 'Example page',
       style: '',
       main: '<h1>Example page</h1>',
+      appearance: undefined,
     });
     const [nav] = languageSwitches(given);
     const links = elements(nav?.inner ?? '', 'a');
@@ -508,23 +514,25 @@ describe('test 26: the frame of app', () => {
 
   test('draws the organisation name as text, never as markup', async () => {
     const name = 'Lantern <b>Hollow</b>';
-    const drawn = await drawAccount('/account?lang=en', envWith({ ORG_NAME: name }));
+    const drawn = await drawOwn('/me?lang=en', envWith({ ORG_NAME: name }));
     expect(textOf(drawn.body)).toContain(name);
     // An attribute's value may hold `<` as it is; outside attribute values none is markup.
     expect(withoutAttributeValues(drawn.body)).not.toContain('<b>Hollow');
   });
 
-  test('holds no script element and no style attribute', async () => {
+  test('holds no script element but the page’s own, and no style attribute', async () => {
     for (const locale of LOCALES) {
-      const drawn = await drawAccount(`/account?lang=${locale}`);
-      expect(drawn.body).not.toMatch(/<script\b/i);
+      const drawn = await drawOwn(`/me?lang=${locale}`);
+      expect(
+        ownScripts(drawn.body).filter((tag) => !tag.includes('/pages/me/index.astro?')),
+      ).toEqual([]);
       expect(drawn.body).not.toMatch(/<[^>]+\sstyle\s*=/i);
     }
   });
 
   test('draws the frame without the C3 settings as well', async () => {
-    const drawn = await drawAccount(
-      '/account?lang=en',
+    const drawn = await drawOwn(
+      '/me?lang=en',
       envWith({ C3_MASTER_KEY: undefined, C3_MASTER_KEY_ID: undefined }),
     );
     expect(drawn.status).toBe(200);
@@ -537,26 +545,24 @@ describe('test 26: the frame of app', () => {
 // ---------------------------------------------------------------------------------------------------------
 
 describe('ruling 37: the frame through every hand that draws it', () => {
-  // docs/slices/P2-02.md: the account's page is drawn in the portal (Portal.astro), whose mark is the
-  // organisation's name alone and whose footer is the frame's.
-  test.each(LOCALES)('through /account in %s: the portal (P2-02)', async (locale) => {
-    const drawn = await drawAccount(`/account?lang=${locale}`);
+  // docs/slices/P1-23.md, section 3: every page behind the sign-in is drawn in the one frame (One.astro), whose
+  // mark is the organisation's name, and the person's own page has the legal links at its foot.
+  test.each(LOCALES)('through /me in %s: the one frame (P1-23)', async (locale) => {
+    const drawn = await drawOwn(`/me?lang=${locale}`);
     expect(drawn.status).toBe(200);
     const t = translator(locale);
     const [html] = elements(drawn.body, 'html');
     expect(html?.attributes.get('lang')).toBe(locale);
-    expect(html?.attributes.get('data-theme')).toBe('light');
+    expect(html?.attributes.get('data-theme')).toBeUndefined();
     const [skip] = elements(drawn.body, 'a');
     expect(skip?.attributes.get('href')).toBe('#main');
     expect(skip?.text).toBe(t('app.frame.skip'));
     const [main] = elements(drawn.body, 'main');
     expect(main?.attributes.get('id')).toBe('main');
     // The layout draws the page's one title.
-    expect(elements(main?.inner ?? '', 'h1').map((heading) => heading.text)).toEqual([
-      t('account.title'),
-    ]);
+    expect(elements(main?.inner ?? '', 'h1').map((heading) => heading.text)).toEqual([t('app.me')]);
     const [mark, ...others] = elements(drawn.body, 'a').filter(
-      (link) => link.attributes.get('class') === 'pn-mark',
+      (link) => link.attributes.get('class') === 'sh-org',
     );
     expect(others).toEqual([]);
     const [markName] = elements(mark?.inner ?? '', 'span');
@@ -585,14 +591,14 @@ describe('ruling 37: the frame through every hand that draws it', () => {
   });
 
   test.each(LOCALES)(
-    'through /admin in %s: the control panel, with its own title and the one language control (P1-18)',
+    'through /admin in %s: the one frame, with its own title and no menu behind the picture (P1-23)',
     async (locale) => {
       const drawn = await drawPage(AdminPage, `/admin?lang=${locale}`);
       expect(drawn.status).toBe(200);
       const t = translator(locale);
       const [html] = elements(drawn.body, 'html');
       expect(html?.attributes.get('lang')).toBe(locale);
-      expect(html?.attributes.get('data-theme')).toBe('light');
+      expect(html?.attributes.get('data-theme')).toBeUndefined();
       const [skip] = elements(drawn.body, 'a');
       expect(skip?.attributes.get('href')).toBe('#main');
       expect(skip?.text).toBe(t('app.frame.skip'));
@@ -604,43 +610,45 @@ describe('ruling 37: the frame through every hand that draws it', () => {
       ]);
       // The mark names the organisation and leads to the public site in the page's language.
       const [mark] = elements(drawn.body, 'a').filter(
-        (link) => link.attributes.get('class') === 'pf-name',
+        (link) => link.attributes.get('class') === 'sh-org',
       );
       expect(mark?.text).toBe(ORG_NAME);
       const home = mark === undefined ? undefined : targetOf(mark, drawn.page);
       expect(home?.origin).toBe(WEB_ORIGIN);
       expect(home?.searchParams.get('lang')).toBe(locale);
-      // One language control in the menu of the person's picture (docs/slices/P1-22.md, section 3.0), each language
-      // a button of the form that saves it on the person, the one in use marked.
-      const [languages, ...others] = languageSwitches(drawn.body);
-      expect(others).toEqual([]);
-      const [save] = elements(languages?.inner ?? '', 'form');
-      expect(save?.attributes.get('action')).toBe('/admin/settings/language');
-      expect(save?.attributes.get('method')).toBe('post');
-      const rows = elements(languages?.inner ?? '', 'button');
-      expect(rows.map((row) => row.attributes.get('name'))).toEqual(rows.map(() => 'locale'));
-      expect(rows.map((row) => row.attributes.get('value')).sort()).toEqual([...LOCALES].sort());
-      expect(
-        rows
-          .filter((row) => row.attributes.get('aria-current') === 'true')
-          .map((row) => row.attributes.get('value')),
-      ).toEqual([locale]);
-      // The sign-out is a form that posts to the sign-out route.
+      // The person's picture opens their own page, which has the language and the sign-out (section 3).
+      expect(languageSwitches(drawn.body)).toEqual([]);
+      const own = elements(drawn.body, 'a').filter((link) =>
+        (link.attributes.get('class') ?? '').startsWith('sh-me'),
+      );
+      expect(own.length).toBeGreaterThan(0);
+      for (const link of own) {
+        const target = targetOf(link, drawn.page);
+        expect(target.pathname).toBe('/me');
+        expect(target.searchParams.get('lang')).toBe(locale);
+      }
       const signOut = elements(drawn.body, 'form').filter(
         (form) => form.attributes.get('action') === IDENTITY_PATHS.signOut,
       );
-      expect(signOut.map((form) => form.attributes.get('method'))).toEqual(['post']);
-      expect(drawn.body).not.toMatch(/<script\b/i);
+      expect(signOut).toEqual([]);
+      // Its one script of its own registers the service worker, which answers `/` without a connection.
+      expect(
+        ownScripts(drawn.body).filter((tag) => !tag.includes('/components/door/Worker.astro?')),
+      ).toEqual([]);
       expect(drawn.body).not.toMatch(/<[^>]+\sstyle\s*=/i);
     },
   );
 
+  // The card of the door (docs/slices/P1-23.md, section 2) and no frame: no bar, no footer, no menu.
   test.each(LOCALES)(
-    'through the page of a refused sign-in in %s, with its status and its words (P0-02c)',
+    'the page of a refused sign-in is the card of the door in %s, with its status and its words (P0-02c)',
     async (locale) => {
       const drawn = await drawRefusal(locale);
       expect(drawn.status).toBe(403);
-      expectFrame(drawn, locale);
+      expect(drawn.body).toMatch(new RegExp(`<html lang="${locale}"`));
+      expect(drawn.body).toContain('<body class="door"');
+      expect(elements(drawn.body, 'footer')).toEqual([]);
+      expect(elements(drawn.body, 'nav')).toEqual([]);
       const t = translator(locale);
       const [main] = elements(drawn.body, 'main');
       expect(elements(main?.inner ?? '', 'h1').map((heading) => heading.text)).toEqual([
@@ -649,23 +657,21 @@ describe('ruling 37: the frame through every hand that draws it', () => {
       expect(main?.text).toContain(t('account.notAdmitted.text'));
       const back = elements(main?.inner ?? '', 'a');
       expect(back.map((link) => link.text)).toEqual([t('account.notAdmitted.back')]);
-      expect(back.map((link) => targetOf(link, drawn.page).href)).toEqual([`${WEB_ORIGIN}/`]);
-      // Its language switch is left out: its links would lead back to the callback, which answers once.
-      const switches = elements(drawn.body, 'nav').filter(
-        (nav) => nav.attributes.get('class') === 'app-languages',
-      );
-      expect(switches).toEqual([]);
+      expect(back.map((link) => targetOf(link, drawn.page).href)).toEqual([
+        `${WEB_ORIGIN}/?lang=${locale}`,
+      ]);
       expect(drawn.body).not.toMatch(/<script\b/i);
     },
   );
 
-  test('the page of a refused sign-in writes the organisation name as text, never as markup', async () => {
+  test('the frame written as text writes the organisation name as text, never as markup', async () => {
     const name = 'Lantern <em>Hollow</em>';
-    const drawn = await drawRefusal('en', envWith({ ORG_NAME: name }));
+    const settings = loadSettings(envWith({ ORG_NAME: name }));
+    const body = await filePage(settings, 'en', '/apply').text();
     // The name is written in the mark, its label and the footer's line: each time with its `<` escaped.
-    expect(drawn.body).not.toContain('<em');
-    expect(drawn.body).toContain('Lantern &lt;em&gt;Hollow&lt;/em&gt;');
-    const [footer] = elements(drawn.body, 'footer');
+    expect(body).not.toContain('<em');
+    expect(body).toContain('Lantern &lt;em&gt;Hollow&lt;/em&gt;');
+    const [footer] = elements(body, 'footer');
     expect(footer?.text).toContain(name);
   });
 
@@ -673,13 +679,12 @@ describe('ruling 37: the frame through every hand that draws it', () => {
     const name = 'Example Missions';
     const env = envWith({ ORG_NAME: name });
     for (const drawn of [
-      await drawPage(AccountPage, '/account?lang=en', env),
+      await drawPage(OwnPage, '/me?lang=en', env),
       await drawPage(AdminPage, '/admin?lang=en', env),
-      await drawRefusal('en', env),
     ]) {
-      // The frame's mark, the portal's, or the name over the control panel's side bar.
-      const [mark] = elements(drawn.body, 'a').filter((link) =>
-        ['app-mark', 'pn-mark', 'pf-name'].includes(link.attributes.get('class') ?? ''),
+      // The name over the menu of the one frame.
+      const [mark] = elements(drawn.body, 'a').filter(
+        (link) => link.attributes.get('class') === 'sh-org',
       );
       const [markName] = elements(mark?.inner ?? '', 'span');
       expect(markName?.text ?? mark?.text).toBe(name);

@@ -138,14 +138,20 @@ describe('settle sets sync-recorded: refused and throws the domain error; seen r
 
 describe('reasonKey maps a remembered reason to the sentence of its page', () => {
   test('finance and tasks reasons are the pages’ own refusal sentences', () => {
-    expect(reasonKey('finance.stale')).toBe('finance.refused.stale');
+    expect(reasonKey('finance.archived')).toBe('finance.refused.archived');
     expect(reasonKey('tasks.archived')).toBe('tasks.refused.archived');
   });
 
   test('a checklist reason is its page’s sentence, except not_on_list, which has its own', () => {
-    expect(reasonKey('checklists.stale')).toBe(REFUSAL_WORDS.stale);
+    expect(reasonKey('checklists.archived')).toBe(REFUSAL_WORDS.archived);
     expect(reasonKey('checklists.not_on_list')).toBe('sync.refused.notOnList');
     expect(REFUSAL_WORDS.not_on_list).not.toBe('sync.refused.notOnList');
+  });
+
+  test('what somebody changed meanwhile has one sentence, whatever it is of', () => {
+    for (const reason of ['finance.stale', 'tasks.stale', 'checklists.stale']) {
+      expect(reasonKey(reason)).toBe('sync.refused.stale');
+    }
   });
 
   test('an unknown subject, code, or a reason without a code is the plain sentence', () => {

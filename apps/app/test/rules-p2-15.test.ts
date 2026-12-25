@@ -77,7 +77,13 @@ function persona(name: string, secondFactor = true): Actor {
 }
 
 function trip(id: string, over: Partial<OwnTrip>): OwnTrip {
-  return { application: id, open: true, travel: null, ...over } as unknown as OwnTrip;
+  return {
+    application: id,
+    open: true,
+    travel: null,
+    contribution: { state: 'pending', expected: null, note: null },
+    ...over,
+  } as unknown as OwnTrip;
 }
 
 function summary(id: string, state: string, items: number): OwnSeasonSummary {

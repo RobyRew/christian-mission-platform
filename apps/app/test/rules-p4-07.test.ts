@@ -28,7 +28,10 @@ import {
 import { POST as uploadRoute } from '../src/pages/admin/gallery/upload.ts';
 import { acceptImage, FORM_OVERHEAD_BYTES, UPLOAD_BUCKET } from '../src/upload.ts';
 
-const stand = vi.hoisted(() => ({ setCampaigns: vi.fn<(...given: unknown[]) => Promise<void>>() }));
+const stand = vi.hoisted(() => ({
+  setCampaigns: vi.fn<(...given: unknown[]) => Promise<void>>(),
+  setReminders: vi.fn<(...given: unknown[]) => Promise<void>>(),
+}));
 
 vi.mock('@platform/db/actor', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -37,7 +40,9 @@ vi.mock('@platform/db/actor', async (importOriginal) => {
 
 vi.mock('@platform/email/campaigns/choice', () => ({
   campaignsOn: () => Promise.resolve(true),
+  remindersOn: () => Promise.resolve(true),
   setCampaigns: (...given: unknown[]) => stand.setCampaigns(...given),
+  setReminders: (...given: unknown[]) => stand.setReminders(...given),
 }));
 
 vi.mock('@platform/media/assets', async (importOriginal) => {
@@ -127,6 +132,8 @@ describe("switchNotice accepts 'campaigns' for any person and refuses the staff 
   beforeEach(() => {
     stand.setCampaigns.mockReset();
     stand.setCampaigns.mockResolvedValue(undefined);
+    stand.setReminders.mockReset();
+    stand.setReminders.mockResolvedValue(undefined);
     vi.mocked(readActor).mockImplementation((_client, _id, options) =>
       Promise.resolve({ ...PERSON, secondFactor: options.secondFactor }),
     );
@@ -147,6 +154,19 @@ describe("switchNotice accepts 'campaigns' for any person and refuses the staff 
     expect(choice).toEqual({ kind: 'campaigns', enabled });
     expect(stand.setCampaigns).toHaveBeenCalledTimes(1);
     expect(stand.setCampaigns).toHaveBeenCalledWith(CLIENT, PERSON.person, enabled);
+    expect(stand.setReminders).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['off', 'false', false],
+    ['on', 'true', true],
+  ])('and the reminders of their own trip %s (P1-22)', async (_name, text, enabled) => {
+    const choice = await post({ kind: 'trip_reminder', enabled: text });
+
+    expect(choice).toEqual({ kind: 'trip_reminder', enabled });
+    expect(stand.setReminders).toHaveBeenCalledTimes(1);
+    expect(stand.setReminders).toHaveBeenCalledWith(CLIENT, PERSON.person, enabled);
+    expect(stand.setCampaigns).not.toHaveBeenCalled();
   });
 
   test('a staff kind the person does not receive is refused, and nothing is written', async () => {

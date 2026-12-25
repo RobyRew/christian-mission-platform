@@ -1,6 +1,6 @@
-// The places of the portal as data (src/portal/nav.ts; docs/slices/P1-22.md, sections 2, 3.1 and 6): which a person is
-// drawn, who has the Receipt button and the way to the control panel, and that every page of the portal has a way to
-// it. A refusal has its control beside it. Every id and name is invented.
+// The menu of somebody who goes, as data (src/portal/nav.ts, src/shell/frame.ts; docs/slices/P1-23.md, section 3): the
+// places each person is drawn, the bar of their phone, who has the Receipt button and a part in the office, and that
+// every page of a person's own stands under Today. A refusal has its control beside it. Every id and name is invented.
 import { describe, expect, test } from 'vitest';
 
 import type { Actor, Assignment } from '@platform/core/access/authorize';
@@ -8,21 +8,26 @@ import { actorOf, PERSONAS, PLACES } from '@platform/core/access/harness';
 import { translator } from '@platform/i18n';
 
 import {
+  backOf,
+  chainOf,
+  currentPlace,
+  type NavContext,
+  PANEL_HOME,
+  placesOf,
+} from '../src/panel/nav.ts';
+import {
   ALSO_IN_TRIP,
+  hasMenu,
   opensPanel,
+  ownPages,
+  PORTAL_HOME,
   PORTAL_PAGES,
-  PORTAL_PLACES,
   portalAlso,
-  portalBackOf,
-  portalBar,
-  portalChainOf,
-  type PortalNavContext,
-  portalPlaces,
+  portalPageOf,
   portalReceipt,
-  portalSide,
-  portalTrailOf,
 } from '../src/portal/nav.ts';
 import { initialsOf, ledTeams, type PortalPerson } from '../src/portal/person.ts';
+import { barOf } from '../src/shell/frame.ts';
 
 const t = translator('en');
 const URL_HERE = new URL('https://app.example.org/home?lang=ro');
@@ -53,51 +58,103 @@ function person(roles: Actor | undefined, more: Partial<PortalPerson> = {}): Por
   };
 }
 
-function at(
-  pattern: string,
-  who: PortalPerson | undefined,
-  more: Partial<PortalNavContext> = {},
-): PortalNavContext {
+/** Where `who` stands on the page of `pattern`: nobody of the office, with a chat or without. */
+function at(pattern: string, who: PortalPerson | undefined, chat = true): NavContext {
   return {
-    actor: who?.roles,
-    who,
-    chat: true,
+    actor: { person: 'example', secondFactor: false, assignments: [] },
+    own: ownPages(who, chat),
     place: { pattern, params: {} },
     t,
     url: URL_HERE,
-    ...more,
   };
 }
 
+const placesAt = (who: PortalPerson | undefined, chat = true) =>
+  placesOf(at(PORTAL_HOME, who, chat)).map((link) => link.place);
+
+/** The places of a phone's bar for `who`. */
+const barFor = (who: PortalPerson | undefined, chat = true) =>
+  barOf(placesOf(at(PORTAL_HOME, who, chat)), {
+    office: false,
+    leads: (who?.leads.length ?? 0) > 0,
+  });
+const names = ({ bar }: ReturnType<typeof barOf>) => bar.map((link) => link.place);
+
 describe('the places of a person', () => {
-  test('somebody who applied and waits has none', () => {
-    expect(portalPlaces(person(APPLICANT), true)).toEqual({ bar: [], side: [] });
-    expect(portalPlaces(person(undefined), true)).toEqual({ bar: [], side: [] });
+  test('somebody who applied and waits has no menu', () => {
+    expect(hasMenu(person(APPLICANT))).toBe(false);
+    expect(hasMenu(person(undefined))).toBe(false);
+    // The control: whoever goes, and whoever came before, who keeps it when they apply again.
+    expect(hasMenu(person(MISSIONARY))).toBe(true);
+    expect(hasMenu(person(persona('alumni of season B')))).toBe(true);
+    expect(hasMenu(person(persona('alumni of season B', 'applicant of season A')))).toBe(true);
   });
 
-  test('somebody who goes has Today, My trip, Materials and Chat, and Team once it is published', () => {
-    const before = portalPlaces(person(MISSIONARY), true);
-    expect(before.bar).toEqual(['today', 'trip', 'materials', 'chat']);
-    const after = portalPlaces(person(MISSIONARY, { team: true }), true);
-    expect(after.bar).toEqual(['today', 'trip', 'team', 'materials', 'chat']);
-    expect(after.side).toEqual(after.bar);
+  test('somebody who goes has My trip and Materials in the season, and Team once it is published', () => {
+    expect(placesAt(person(MISSIONARY))).toEqual(['today', 'messages', 'trip', 'materials']);
+    expect(placesAt(person(MISSIONARY, { team: true }))).toEqual([
+      'today',
+      'messages',
+      'trip',
+      'teams',
+      'materials',
+    ]);
   });
 
-  test('a leader has Money in the place of My trip, which stands last in the side bar', () => {
-    const places = portalPlaces(person(LEADER, { team: true }), true);
-    expect(places.bar).toEqual(['today', 'team', 'money', 'materials', 'chat']);
-    expect(places.side).toEqual([...places.bar, 'trip']);
+  test('a leader has Money too', () => {
+    expect(placesAt(person(LEADER, { team: true }))).toEqual([
+      'today',
+      'messages',
+      'trip',
+      'teams',
+      'money',
+      'materials',
+    ]);
   });
 
-  test('a deployment without a chat has no Chat', () => {
-    expect(portalPlaces(person(LEADER, { team: true }), false).bar).not.toContain('chat');
+  test('a deployment without a chat has Messages all the same, for what the platform tells', () => {
+    expect(placesAt(person(MISSIONARY), false)).toContain('messages');
   });
 
   test('a person whose roles could not be read has what a session opens', () => {
-    expect(portalPlaces(undefined, true).bar).toEqual(['today', 'trip', 'team']);
+    expect(placesAt(undefined)).toEqual(['today', 'messages', 'trip', 'teams']);
+  });
+});
+
+describe('the bar of a phone', () => {
+  test('has every place of whoever goes, in the order of docs/slices/P1-23.md, and no Menu', () => {
+    const goes = barFor(person(MISSIONARY, { team: true }));
+    expect(names(goes)).toEqual(['today', 'trip', 'teams', 'materials', 'messages']);
+    expect(goes.menu).toBe(false);
   });
 
-  test('nobody has more than five in the bar of a phone', () => {
+  test('of a leader has Money in the place of My trip, which opens from Today', () => {
+    const leads = barFor(person(LEADER, { team: true }));
+    expect(names(leads)).toEqual(['today', 'teams', 'money', 'materials', 'messages']);
+    expect(leads.menu).toBe(false);
+  });
+
+  test('of the office has four places and Menu, and one of five places or fewer has them all', () => {
+    const office = (...roles: string[]) => {
+      const actor = persona(...roles);
+      return barOf(
+        placesOf({
+          ...at(PANEL_HOME, person(actor)),
+          actor,
+          season: { id: PLACES.seasonA, carried: false },
+        }),
+        { office: true, leads: false },
+      );
+    };
+    const director = office('director');
+    expect(names(director)).toEqual(['today', 'messages', 'people', 'teams']);
+    expect(director.menu).toBe(true);
+    const treasurer = office('treasurer of the organisation');
+    expect(names(treasurer)).toEqual(['today', 'messages', 'calendar', 'money', 'materials']);
+    expect(treasurer.menu).toBe(false);
+  });
+
+  test('has no more than five places for anybody', () => {
     const all = PERSONAS.flatMap((each) => {
       const actor = actorOf(each);
       return actor === undefined ? [] : [actor];
@@ -105,11 +162,11 @@ describe('the places of a person', () => {
     const everything = { ...LEADER, assignments: all.flatMap((actor) => actor.assignments) };
     for (const roles of [...all, everything]) {
       for (const team of [true, false]) {
-        expect(portalPlaces(person(roles, { team }), true).bar.length).toBeLessThanOrEqual(5);
+        expect(barFor(person(roles, { team })).bar.length).toBeLessThanOrEqual(5);
       }
     }
-    // The control: the places are more than a bar holds.
-    expect(PORTAL_PLACES.length).toBeGreaterThan(5);
+    // The control: the places of the last one are more than a bar holds.
+    expect(placesAt(person(everything, { team: true })).length).toBeGreaterThan(5);
   });
 });
 
@@ -123,27 +180,28 @@ describe('the teams a person leads', () => {
 });
 
 describe('the place a page is in', () => {
-  const placeOf = (pattern: string, who: PortalPerson) =>
-    portalSide(at(pattern, who)).flatMap((link) => (link.current ? [link.place] : []));
+  const placeOf = (pattern: string, who: PortalPerson) => currentPlace(at(pattern, who));
 
   test('is marked, for its own page and for those under it', () => {
     const who = person(MISSIONARY, { team: true });
-    expect(placeOf('/home', who)).toEqual(['today']);
-    expect(placeOf('/trip/[season]', who)).toEqual(['trip']);
-    expect(placeOf('/calendar/feed', who)).toEqual(['trip']);
-    expect(placeOf('/portal/team/tasks/[task]', who)).toEqual(['team']);
-    expect(placeOf('/portal/resources/[resource]', who)).toEqual(['materials']);
+    expect(placeOf('/home', who)).toBe('today');
+    expect(placeOf('/trip/[season]', who)).toBe('trip');
+    expect(placeOf('/calendar/feed', who)).toBe('trip');
+    expect(placeOf('/portal/team/tasks/[task]', who)).toBe('teams');
+    expect(placeOf('/portal/resources/[resource]', who)).toBe('materials');
+    expect(placeOf('/notifications', who)).toBe('messages');
+    expect(placeOf('/chat', who)).toBe('messages');
   });
 
-  test('is none for the account, which stands behind the picture', () => {
+  test('is none for their own settings, which stand behind the picture', () => {
     const who = person(MISSIONARY, { team: true });
-    for (const pattern of ['/account', '/account/sessions', '/portal/sync']) {
-      expect([pattern, placeOf(pattern, who)]).toEqual([pattern, []]);
+    for (const pattern of ['/me', '/account', '/notifications/settings', '/portal/sync']) {
+      expect([pattern, placeOf(pattern, who)]).toEqual([pattern, undefined]);
     }
   });
 
   test('every link keeps the language of the address', () => {
-    for (const link of portalBar(at('/home', person(LEADER, { team: true })))) {
+    for (const link of placesOf(at('/home', person(LEADER, { team: true })))) {
       expect(link.href).toMatch(/\?lang=ro$/);
     }
   });
@@ -151,9 +209,11 @@ describe('the place a page is in', () => {
 
 describe('the Receipt button', () => {
   const leader = person(LEADER, { team: true });
+  const receipt = (who: PortalPerson | undefined, actor = who?.roles) =>
+    portalReceipt({ actor, who, url: URL_HERE });
 
   test('leads a leader to the new receipt of their team', () => {
-    expect(portalReceipt(at('/home', leader))).toBe(`/portal/money/${PLACES.teamA}/new?lang=ro`);
+    expect(receipt(leader)).toBe(`/portal/money/${PLACES.teamA}/new?lang=ro`);
   });
 
   test('leads the leader of several teams to choose one', () => {
@@ -170,32 +230,31 @@ describe('the Receipt button', () => {
       ],
     };
     const who = person(roles, { leads: ledTeams(roles, [PLACES.teamA, PLACES.teamB]) });
-    expect(portalReceipt(at('/home', who))).toBe('/portal/money?lang=ro');
+    expect(receipt(who)).toBe('/portal/money?lang=ro');
   });
 
   test('is not drawn in a session without the second step, nor for whoever may not enter expenses', () => {
-    const waiting = at('/home', leader, { actor: { ...LEADER, secondFactor: false } });
-    expect(portalReceipt(waiting)).toBeUndefined();
-    expect(portalReceipt(at('/home', person(MISSIONARY, { team: true })))).toBeUndefined();
-    expect(portalReceipt(at('/home', person(APPLICANT)))).toBeUndefined();
-    expect(portalReceipt(at('/home', undefined))).toBeUndefined();
+    expect(receipt(leader, { ...LEADER, secondFactor: false })).toBeUndefined();
+    expect(receipt(person(MISSIONARY, { team: true }))).toBeUndefined();
+    expect(receipt(person(APPLICANT))).toBeUndefined();
+    expect(receipt(undefined)).toBeUndefined();
   });
 });
 
-describe('the way to the control panel', () => {
-  test('is offered to staff, before their second step too', () => {
+describe('a part in the office', () => {
+  test('have staff, before their second step too', () => {
     expect(opensPanel(persona('director'))).toBe(true);
     expect(opensPanel(persona('coordinator without a second factor'))).toBe(true);
   });
 
-  test('is not offered to a person whose only staff role is Team Leader (repair 44)', () => {
+  test('has nobody whose only staff role is Team Leader (docs/slices/P1-22.md, repair 44)', () => {
     expect(opensPanel(persona('team leader of team A'))).toBe(false);
     expect(opensPanel(LEADER)).toBe(false);
     // The control: a leader who holds another staff role has it.
     expect(opensPanel(persona('team leader of team A', 'editor'))).toBe(true);
   });
 
-  test('is offered to nobody else', () => {
+  test('has nobody else', () => {
     expect(opensPanel(MISSIONARY)).toBe(false);
     expect(opensPanel(APPLICANT)).toBe(false);
     expect(opensPanel(undefined)).toBe(false);
@@ -205,7 +264,7 @@ describe('the way to the control panel', () => {
 describe('the way to every page', () => {
   test('each stands under Today, by its own chain', () => {
     for (const [pattern, page] of Object.entries(PORTAL_PAGES)) {
-      const chain = portalChainOf(pattern);
+      const chain = chainOf(pattern, portalPageOf);
       expect([pattern, chain.at(-1), chain[0]]).toEqual([pattern, pattern, '/home']);
       if (pattern !== '/home') expect([pattern, page.parent]).not.toEqual([pattern, undefined]);
     }
@@ -221,66 +280,38 @@ describe('the way to every page', () => {
 
   test('"Also here" holds what the guards open to the person', () => {
     const links = (actor: Actor | undefined) =>
-      portalAlso(actor, t, URL_HERE).map((link) => link.href.replace('?lang=ro', ''));
+      portalAlso(actor, t, URL_HERE).map((link) => {
+        // The applications are asked for by name: the bare address leads to Today (src/door.ts).
+        if (link.href.startsWith('/applications')) {
+          expect(link.href).toBe('/applications?list=all&lang=ro');
+        }
+        return link.href.replace(/\?.*/, '');
+      });
     expect(links(MISSIONARY)).toEqual([...ALSO_IN_TRIP]);
     // Somebody who waits has no travel to give, no tasks and no season behind them.
     expect(links(APPLICANT)).toEqual(['/calendar', '/checklists', '/surveys', '/applications']);
   });
-
-  // docs/slices/P2-02.md, decision 3: the lists of "More", which was the way to all of these.
-  test('every page "More" listed is a place, in "Also here", or behind the picture', () => {
-    const listed = [
-      '/home',
-      '/calendar',
-      '/checklists',
-      '/travel',
-      '/portal/resources',
-      '/surveys',
-      '/portal/team',
-      '/portal/tasks',
-      '/chat',
-      '/portal/money',
-      '/applications',
-      '/portal/testimonials',
-      '/portal/seasons',
-      '/account',
-    ];
-    const placed = portalSide(at('/home', person(LEADER, { team: true }))).map((link) =>
-      link.href.replace('?lang=ro', ''),
-    );
-    const ways = [...placed, ...ALSO_IN_TRIP, '/account'];
-    expect(listed.filter((path) => !ways.includes(path))).toEqual([]);
-  });
 });
 
-describe('the trail and the link back', () => {
+describe('the way back', () => {
   const who = person(MISSIONARY, { team: true });
+  const back = (pattern: string, whose = who) => backOf(at(pattern, whose), {}, undefined);
 
-  test('a place of the bar has neither', () => {
+  test('a page of the menu has none', () => {
     for (const pattern of ['/home', '/trip', '/portal/team', '/portal/resources', '/chat']) {
-      expect([pattern, portalBackOf(at(pattern, who)), portalTrailOf(at(pattern, who))]).toEqual([
-        pattern,
-        undefined,
-        [],
-      ]);
+      expect([pattern, back(pattern)]).toEqual([pattern, undefined]);
     }
   });
 
-  test('a page under a place leads to it, and the trail begins there', () => {
-    expect(portalBackOf(at('/calendar', who))).toEqual({
-      label: t('portal.place.trip'),
-      href: '/trip?lang=ro',
-    });
-    expect(portalTrailOf(at('/calendar', who)).map(({ label }) => label)).toEqual([
-      t('portal.place.trip'),
-      t('events.portal.title'),
-    ]);
+  test('a page under a place leads to it', () => {
+    expect(back('/calendar')).toEqual({ label: t('portal.place.trip'), href: '/trip?lang=ro' });
   });
 
-  test('a leader, whose bar has no My trip, comes back to Today from their season', () => {
-    const leader = person(LEADER, { team: true });
-    expect(portalBackOf(at('/trip/[season]', leader))?.href).toBe('/home?lang=ro');
-    expect(portalBackOf(at('/trip/[season]', who))).toBeUndefined();
+  test('whoever waits is led back to their one page from every other', () => {
+    const waits = person(APPLICANT);
+    expect(back('/calendar', waits)?.href).toBe('/trip?lang=ro');
+    expect(back('/trip', waits)?.href).toBe('/?lang=ro');
+    expect(back('/home', waits)).toBeUndefined();
   });
 });
 

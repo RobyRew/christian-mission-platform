@@ -67,18 +67,10 @@ function localsOf(): App.Locals {
   };
 }
 
-/** The trail of a drawn page: each step's words, with its address when it links. */
-function trailOf(markup: string): string[] {
-  const nav = /<nav class="pn-trail"[^>]*>([\s\S]*?)<\/nav>/.exec(markup)?.[1] ?? '';
-  return [...nav.matchAll(/<(a|span)\b([^>]*)>([^<]*)<\/\1>/g)].map((found) => {
-    const href = /href="([^"]*)"/.exec(found[2] ?? '')?.[1];
-    return href === undefined ? (found[3] ?? '') : `${found[3] ?? ''} → ${href}`;
-  });
-}
-
-/** The address of the link back on a phone. */
+/** The way back before the title: its name and its address. */
 function backOf(markup: string): string | undefined {
-  return /<a class="pn-back" href="([^"]*)"/.exec(markup)?.[1];
+  const found = /<a class="pn-back" href="([^"]*)" title="([^"]*)"/.exec(markup);
+  return found === null ? undefined : `${found[2] ?? ''} → ${found[1] ?? ''}`;
 }
 
 /** The items of the side bar marked as holding the page drawn, by their address. */
@@ -106,9 +98,8 @@ describe('a refused post of an application’s action', () => {
           locale: 'en',
         },
       });
-      expect(trailOf(body)).toEqual(['People → /admin/applications', 'Application']);
       expect(markedOf(body)).toContain('/admin/applications');
-      expect(backOf(body)).toMatch(/^\/admin\/applications\b/);
+      expect(backOf(body)).toMatch(/^People → \/admin\/applications\b/);
     });
   }
 });
@@ -128,7 +119,6 @@ describe('a refused selection drawn again at /admin/applications/status', () => 
       },
     });
     // The table is the first tab of People: no trail over it, and the place and its tab marked.
-    expect(trailOf(body)).toEqual([]);
     expect(markedOf(body)).toContain('/admin/applications');
     expect(backOf(body)).toBeUndefined();
   });

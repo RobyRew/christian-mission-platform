@@ -4,6 +4,8 @@
 // waits. The script runs in a context of its own with stand-ins of what a browser gives a worker.
 import { runInNewContext } from 'node:vm';
 
+import { type Appearance, APPEARANCES } from '@platform/ui/appearance';
+import { themeColours } from '@platform/ui/theme-colour';
 import { describe, expect, test } from 'vitest';
 
 import { serviceWorkerScript, WRITING_CACHE } from '../src/portal/worker.ts';
@@ -261,6 +263,42 @@ describe('without a connection the pages the device holds are found', () => {
     expect(text).toContain('<ul><li>Sarcinile mele</li><li>Listă de verificare</li></ul>');
     // A page named but not kept has no row.
     expect(text).not.toContain('Cheltuială nouă');
+  });
+
+  // docs/slices/P1-23.md, section 6. The page is kept at the install without a cookie, so it follows the device.
+  describe('the offline page is drawn in the light or dark the person chose', () => {
+    /** The colours of the browser's bars, written as the layouts write them (appearance.render.test.ts holds the form). */
+    const colours = (appearance?: Appearance): string =>
+      themeColours(appearance)
+        .map(({ colour, media }) =>
+          media === undefined
+            ? `<meta name="theme-color" content="${colour}">`
+            : `<meta name="theme-color" content="${colour}" media="${media}">`,
+        )
+        .join('');
+    const offline = async (own: string): Promise<string> =>
+      (
+        await open('/more', {
+          kept: {
+            '/portal/sync': own,
+            '/offline?lang=ro': `<html lang="ro"><head>${colours()}</head>Fără semnal</html>`,
+          },
+        })
+      ).text;
+
+    test.each(APPEARANCES)('%s, with its one colour for the browser’s bars', async (chosen) => {
+      const own = sync.replace('<html lang="ro">', `<html lang="ro" data-theme="${chosen}">`);
+      expect(await offline(own)).toBe(
+        `<html data-theme="${chosen}" lang="ro"><head>${colours(chosen)}</head>Fără semnal</html>`,
+      );
+    });
+
+    test('and as the device asks when they chose nothing, or their page names no such choice', async () => {
+      const kept = `<html lang="ro"><head>${colours()}</head>Fără semnal</html>`;
+      const other = sync.replace('<html lang="ro">', '<html lang="ro" data-theme="blue">');
+      expect(await offline(sync)).toBe(kept);
+      expect(await offline(other)).toBe(kept);
+    });
   });
 
   test('/portal/sync lists them once', async () => {

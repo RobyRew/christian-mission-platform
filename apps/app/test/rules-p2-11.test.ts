@@ -48,6 +48,7 @@ vi.mock('../src/components/roles/load.ts', async (importOriginal) => {
 
 vi.mock('@platform/email/campaigns/choice', () => ({
   campaignsOn: () => Promise.resolve(true),
+  remindersOn: () => Promise.resolve(true),
   setCampaigns: () => Promise.resolve(),
 }));
 

@@ -182,9 +182,10 @@ describe('/trip/[season]', () => {
     expect(html).toContain('220 days left');
     expect(html).toContain('/portal/team?lang=en#team-team-a');
     // Every page of today that belongs to a season has its way from here.
-    for (const path of ['/calendar', '/travel', '/checklists', '/surveys', '/applications']) {
+    for (const path of ['/calendar', '/travel', '/checklists', '/surveys']) {
       expect(html).toContain(`href="${path}?lang=en"`);
     }
+    expect(html).toMatch(/href="\/applications\?list=all&(?:amp;|#38;)?lang=en"/);
     expect(html).toContain(`href="/trip/${PAST.slug}?lang=en"`);
     // The seasons take a second line, or the one chosen would be out of sight in a row that scrolls sideways.
     expect(html).toContain('class="mp-chips"');
@@ -226,6 +227,6 @@ describe('/trip/[season]', () => {
   });
 });
 
-test('/more leads on to the account, where what it listed is', async () => {
-  expect((await open(More, '/more?lang=ro')).to).toBe('/account?lang=ro');
+test('/more leads to the start of the app (P1-23, 2)', async () => {
+  expect((await open(More, '/more?lang=ro')).to).toBe('/?lang=ro');
 });

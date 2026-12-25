@@ -4,7 +4,6 @@
  * names, and the number beside Today, which is what the rows of Today say and never more. The staff are the seed's.
  */
 import type { Actor } from '@platform/core/access/authorize';
-import { authorize } from '@platform/core/access/authorize';
 import { loadActor } from '@platform/db/actor';
 import { createPool, withClient } from '@platform/db/client';
 import type pg from 'pg';
@@ -16,10 +15,10 @@ import {
   type MigratedDatabase,
   migratedDatabase,
 } from '../../../packages/db/test/support/database.ts';
-import { placeOfPath, sees } from '../src/panel/nav.ts';
-import { readOverview, type SeasonCount } from '../src/panel/overview.ts';
+import { placeOfPath } from '../src/panel/nav.ts';
+import { QUEUE_KINDS, type QueueKind, readQueue } from '../src/panel/queue/queue.ts';
 import { panelFrame } from '../src/panel/season.ts';
-import { readWaits } from '../src/panel/waiting.ts';
+import { readWaits, waitsToday } from '../src/panel/waiting.ts';
 
 const LONG_TIMEOUT = 180_000;
 const SEASON = '5eed0002-0000-4000-8000-000000000001';
@@ -115,55 +114,42 @@ describe('the season of the frame', () => {
   });
 });
 
-/** The rows of a number of Today, or none where the person is not asked. */
-function rowsOf(reading: SeasonCount[] | 'failed' | undefined): SeasonCount[] {
-  if (reading === 'failed') throw new Error('A number of Today was not read');
-  return reading ?? [];
-}
-
-function numberOf(reading: number | 'failed' | undefined): number {
-  if (reading === 'failed') throw new Error('A number of Today was not read');
-  return reading ?? 0;
-}
+/** What stands in one row of Today for all of its kind, which is one thing to do. */
+const ONE_ROW: readonly QueueKind[] = [
+  'parents',
+  'cash',
+  'travel',
+  'unplaced',
+  'contributions',
+  'jobs',
+];
+/** What waits in the organisation, whatever the season of the frame. */
+const ORGANISATION: readonly QueueKind[] = [
+  'requests',
+  'messages',
+  'testimonials',
+  'pages',
+  'materials',
+  'jobs',
+];
 
 describe('the number beside Today', () => {
   test.each(NAMES)('for %s is what the rows of Today say', async (name) => {
     const actor = actorNamed(name);
-    const today = await readOverview(
-      app,
-      actor,
-      (pattern, params = {}) => sees(actor, pattern, params),
-      'example-request',
-    );
-    const seasons = new Map<string, number>();
-    const add = (rows: SeasonCount[], count: (row: SeasonCount) => number): void => {
-      for (const row of rows) seasons.set(row.season, (seasons.get(row.season) ?? 0) + count(row));
-    };
-    const each = (row: SeasonCount): number => row.count;
-    const once = (row: SeasonCount): number => Math.min(row.count, 1);
-    add(
-      rowsOf(today.toDecide).filter(
-        ({ season }) => authorize(actor, 'applications.decide', { season }).allowed,
-      ),
-      each,
-    );
-    add(rowsOf(today.consentMissing), once);
-    add(rowsOf(today.expenses), each);
-    add(rowsOf(today.advances), once);
-    add(rowsOf(today.tasks), each);
-    if (today.requests === 'failed') throw new Error('The requests were not read');
-    const organisation =
-      numberOf(today.newMessages) +
-      (today.requests?.count ?? 0) +
-      numberOf(today.testimonials) +
-      numberOf(today.pageDrafts) +
-      numberOf(today.unpublishedResources) +
-      Math.min(numberOf(today.failedJobs), 1);
+    const { queue } = await readQueue(app, actor, SEASON, 'example-request');
+    const things = (of: (kind: QueueKind) => boolean): number =>
+      QUEUE_KINDS.filter(of).reduce((sum, kind) => {
+        const read = queue[kind];
+        if (read === 'failed') throw new Error(`${kind} was not read`);
+        return sum + (ONE_ROW.includes(kind) ? Math.min(read?.count ?? 0, 1) : (read?.count ?? 0));
+      }, 0);
 
     const waits = await readWaits(app, actor, 'example-request');
-    expect(waits?.organisation).toBe(organisation);
-    const counted = [...(waits?.seasons ?? [])].filter(([, count]) => count > 0).sort();
-    expect(counted).toEqual([...seasons].filter(([, count]) => count > 0).sort());
+    expect(waits?.organisation).toBe(things((kind) => ORGANISATION.includes(kind)));
+    expect(waits?.seasons.get(SEASON) ?? 0).toBe(things((kind) => !ORGANISATION.includes(kind)));
+    expect(waitsToday(waits, SEASON)).toBe(things(() => true));
+    // A season in the past asks for nothing.
+    expect(waits?.seasons.get(past.id)).toBeUndefined();
   });
 
   test('is more than nothing for the System Admin of the seed', async () => {

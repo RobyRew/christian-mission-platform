@@ -1,8 +1,8 @@
 // Rule of P2-02 (docs/hardening.md, "P2-02 — the portal's shell") that lives in the page apps/app/src/
-// pages/account.astro: a post saves the language and goes back to the page without `?lang`, so that the
+// pages/account.astro: a post saves the language and leads to the person's settings without `?lang`, so that the
 // language saved is the one drawn; an account with no person gets a 400 and saves nothing. The page is
-// drawn with the container API; the save and the load are stand-ins that record their calls, and the
-// transaction is a stand-in that runs its work. Every name is invented.
+// drawn with the container API; the save is a stand-in that records its calls, and the transaction is a
+// stand-in that runs its work. Every name is invented.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -10,7 +10,6 @@ import type { Actor } from '@platform/core/access/authorize';
 import { actorOf, PERSONAS } from '@platform/core/access/harness';
 
 import { saveLanguage } from '../src/components/portal/actions.ts';
-import { loadAccount } from '../src/components/portal/load.ts';
 import type { Session } from '../src/guard.ts';
 import type { AppServices } from '../src/middleware.ts';
 import AccountPage from '../src/pages/account.astro';
@@ -19,11 +18,6 @@ import { loadSettings } from '../src/settings.ts';
 vi.mock('../src/components/portal/actions.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
   return { ...actual, saveLanguage: vi.fn() };
-});
-
-vi.mock('../src/components/portal/load.ts', async (importOriginal) => {
-  const actual: object = await importOriginal();
-  return { ...actual, loadAccount: vi.fn() };
 });
 
 vi.mock('../src/applicant.ts', async (importOriginal) => {
@@ -105,18 +99,16 @@ async function post(
 
 beforeEach(() => {
   vi.mocked(saveLanguage).mockReset();
-  vi.mocked(loadAccount).mockReset();
   vi.mocked(saveLanguage).mockResolvedValue('ro');
-  vi.mocked(loadAccount).mockResolvedValue(null);
 });
 
 describe('/account POST (account.astro)', () => {
-  test('saves the language of the form for the person and leads back to the page without ?lang', async () => {
+  test('saves the language of the form for the person and leads to their settings without ?lang', async () => {
     const done = await post(PERSON.person, 'locale=ro');
     expect(vi.mocked(saveLanguage)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(saveLanguage).mock.calls[0]?.[1]).toBe(PERSON.person);
     expect(vi.mocked(saveLanguage).mock.calls[0]?.[2].get('locale')).toBe('ro');
-    expect(done.locals.seeOther).toBe('/account?done=language');
+    expect(done.locals.seeOther).toBe('/me?done=language#language');
     expect(done.locals.seeOther).not.toMatch(/[?&]lang=/);
     expect(done.status).toBe(200);
   });

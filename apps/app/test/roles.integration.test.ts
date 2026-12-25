@@ -836,14 +836,14 @@ async function waitingMessagesTo(email: string): Promise<number> {
 // Test 23
 // ---------------------------------------------------------------------------------------------------------
 
-/** What a caller sees of an answer: the guard's refusal, the redirect to the sign-in, or the page. */
+/** What a caller sees of an answer: the guard's refusal, the redirect to the card of the door, or the page. */
 type Seen = { refused: string; status: number } | { signIn: true } | { page: true };
 
 function seenOf(answer: Answer): Seen {
   const refused = refusalOf(answer);
   if (refused !== undefined) return { refused, status: answer.status };
   const location = headerOf(answer, 'location');
-  if (answer.status === 303 && location.startsWith(IDENTITY_PATHS.signIn)) return { signIn: true };
+  if (answer.status === 303 && location.startsWith('/?returnTo=')) return { signIn: true };
   return { page: true };
 }
 

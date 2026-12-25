@@ -8,11 +8,11 @@ import { LOCALES, type Locale, translator } from '@platform/i18n';
 
 import StatusView from '../src/components/application/StatusView.astro';
 import Applications from '../src/components/apply/one/Applications.astro';
-import Enter from '../src/components/apply/one/Enter.astro';
 import OneForm from '../src/components/apply/one/OneForm.astro';
 import Sent from '../src/components/apply/one/Sent.astro';
 import type { EnterDrawn, OnePage } from '../src/components/apply/one.ts';
-import { PORTAL_HOME } from '../src/portal/nav.ts';
+import CodePage from '../src/components/door/CodePage.astro';
+import { DOOR_PATH } from '../src/components/door/paths.ts';
 import { loadSettings } from '../src/settings.ts';
 
 import {
@@ -401,6 +401,108 @@ describe('a refusal', () => {
   });
 });
 
+// docs/slices/P1-22.md, P-297: what the season promises, once each, and the refusal of a birth date.
+describe('what the season promises', () => {
+  const PROMISED = {
+    ...onePage('en').season,
+    statedAge: 16,
+    answersOn: '2027-06-10',
+    contributionDueOn: '2027-06-30',
+    travelDueOn: '2027-07-01',
+  };
+
+  test.each(LOCALES)('%s: the card beside the form says each once', async (locale) => {
+    const { page } = await drawForm({ season: PROMISED }, locale);
+    const t = translator(locale);
+    // The card and the strip of a phone say the same; the sheet draws one of them.
+    const [facts] = all(page, (each) => get(each, 'class') === 'one-season-body');
+    const said = wordsOf(there(facts)).replace(/\s+/g, ' ');
+    const days = { en: '10 June 2027', ro: '10 iunie 2027', es: '10 de junio de 2027' };
+    for (const text of [
+      t('home.facts.who'),
+      t('applyOne.season.answer'),
+      t('applyOne.season.travel'),
+      days[locale],
+    ]) {
+      expect(said.split(text).length - 1, text).toBe(1);
+    }
+    expect(said).toContain(
+      { en: 'From 16 years', ro: 'De la 16 ani', es: 'A partir de 16 años' }[locale],
+    );
+    // The contribution's day stands with its amount.
+    expect(said).toMatch(/€120.{1,40}30/);
+  });
+
+  test('a season that promises nothing draws none of it', async () => {
+    const { page } = await drawForm();
+    const t = translator('en');
+    const said = wordsOf(page);
+    for (const text of [
+      t('home.facts.who'),
+      t('applyOne.season.answer'),
+      t('applyOne.season.travel'),
+    ]) {
+      expect(said).not.toContain(text);
+    }
+  });
+
+  test('a contribution’s day is said for a season whose amounts are not set', async () => {
+    const { page } = await drawForm({ season: { ...PROMISED, costs: [] } });
+    expect(wordsOf(page)).toContain('30 June 2027');
+  });
+
+  test('a birth date the season does not take is refused with the stated age and no other word of it', async () => {
+    const sentence = {
+      en: 'This mission is for people of 16 years and over.',
+      ro: 'Misiunea este pentru cei de la 16 ani în sus.',
+      es: 'Esta misión es para personas de 16 años en adelante.',
+    };
+    for (const locale of LOCALES) {
+      const { page, form } = await drawForm(
+        { season: PROMISED, errors: [{ field: 'birthDate', code: 'too_young' }] },
+        locale,
+      );
+      const plain = (text: string): string => text.replace(/\s+/g, ' ');
+      expect(plain(besideField(page, form, 'birthDate.year')), locale).toContain(sentence[locale]);
+      // Nothing is missing, so the sentence heads the summary too, over the one link to the field.
+      const summary = there(all(page, (each) => has(each, 'data-summary'))[0]);
+      const heading = all(summary, (each) => each.tag === 'h2').map(wordsOf);
+      expect(heading.map(plain), locale).toEqual([sentence[locale]]);
+      expect(all(summary, (each) => each.tag === 'a')).toHaveLength(1);
+      // The script says the same sentence, and drops what the device kept.
+      const drawn = there(all(page, (each) => has(each, 'data-one-form'))[0]);
+      const words = JSON.parse(get(drawn, 'data-words')) as { faults: Record<string, string> };
+      expect(plain(words.faults['apply.error.too_young'] ?? ''), locale).toBe(sentence[locale]);
+      expect(has(drawn, 'data-refused')).toBe(true);
+    }
+  });
+
+  test('a form nobody was refused in says nothing to the script, and a minor of the stated age meets no remark', async () => {
+    const { page } = await drawForm({ season: PROMISED, minor: true });
+    const drawn = there(all(page, (each) => has(each, 'data-one-form'))[0]);
+    expect(has(drawn, 'data-refused')).toBe(false);
+    expect(wordsOf(page)).not.toMatch(/below|and over/i);
+  });
+
+  test('the page after sending says the day of the answer in the line of the answer', async () => {
+    const page = await draw(Sent, {
+      t: translator('en'),
+      name: 'Ana',
+      season: 'Example Camp 2027',
+      answersBy: '10 June 2027',
+      guardian: false,
+      calendar: undefined,
+      href: '/apply/example-2027',
+      account: { state: 'none' },
+      token: 'example-token',
+      leaves: false,
+    });
+    const lines = all(page, (each) => each.tag === 'li').map(wordsOf);
+    expect(lines.at(-1)).toBe('We email you our answer by 10 June 2027.');
+    expect(lines).not.toContain(translator('en')('applyOne.sent.answer'));
+  });
+});
+
 describe('the code', () => {
   test('is one field of six digits, posted with the answers it stands above', async () => {
     const { page, form } = await drawForm({
@@ -492,8 +594,7 @@ describe('after sending, and coming back', () => {
   });
 
   const enter = (more: Partial<Extract<EnterDrawn, { view: 'enter' }>>): Promise<Element> =>
-    draw(Enter, {
-      t: translator('en'),
+    draw(CodePage, {
       drawn: {
         view: 'enter',
         locale: 'en',
@@ -538,9 +639,8 @@ describe('after sending, and coming back', () => {
     ]);
 
     const asked = await draw(
-      Enter,
+      CodePage,
       {
-        t,
         drawn: {
           view: 'enter',
           locale: 'ro',
@@ -555,7 +655,8 @@ describe('after sending, and coming back', () => {
       },
       '/applications?season=example-2027&lang=ro',
     );
-    expect(all(asked, (each) => each.tag === 'a').map((each) => get(each, 'href'))).toEqual([
+    const another = all(asked, (each) => has(each, 'data-code-change'));
+    expect(another.map((each) => get(each, 'href'))).toEqual([
       '/applications?season=example-2027&lang=ro',
     ]);
   });
@@ -589,6 +690,10 @@ describe('after sending, and coming back', () => {
             startsOn: null,
             endsOn: null,
             evaluationDay: null,
+            answersOn: null,
+            contributionDueOn: null,
+            travelDueOn: null,
+            statedAge: null,
             accepts: true,
           },
           url,
@@ -624,11 +729,12 @@ describe('after sending, and coming back', () => {
       });
       return all(page, (each) => each.tag === 'a')
         .map((each) => get(each, 'href'))
-        .filter((href) => href === '/applications' || href === PORTAL_HOME);
+        .filter((href) => href.startsWith('/applications') || href === DOOR_PATH);
     };
-    expect(await way(true, true)).toEqual(['/applications']);
-    expect(await way(false, true)).toEqual([PORTAL_HOME]);
-    expect(await way(true, false)).toEqual(['/applications']);
+    // By name: the bare address leads somebody signed in to Today (src/door.ts, `startInstead`).
+    expect(await way(true, true)).toEqual(['/applications?list=all']);
+    expect(await way(false, true)).toEqual([DOOR_PATH]);
+    expect(await way(true, false)).toEqual(['/applications?list=all']);
     expect(await way(false, false)).toEqual([]);
   });
 

@@ -13,7 +13,6 @@ import { actorOf, PERSONAS, PLACES, type Persona } from '@platform/core/access/h
 import { ROLE_GRANTS } from '@platform/core/access/matrix';
 import { ORGANISATION, type Scope, type Target } from '@platform/core/access/scopes';
 import type { OriginAnswer } from '@platform/core/http/origin-check';
-import { IDENTITY_PATHS } from '@platform/core/identity';
 
 import { type Loaders, type Outcome, type Session, guard, refusal } from '../src/guard.ts';
 import { type Guard, type Params, type RouteEntry, seasonTarget } from '../src/routes.ts';
@@ -265,17 +264,17 @@ describe('a public or webhook route', () => {
 describe('a request without a session', () => {
   const page = entryOf({ GET: SESSION_GUARD, POST: permission(PLAIN_STAFF, organisation) }, true);
 
-  test('is redirected from a GET and a HEAD of a page to the sign-in path, returning to the address', async () => {
+  test('is redirected from a GET and a HEAD of a page to the door, returning to the address', async () => {
     for (const method of ['GET', 'HEAD']) {
       const { loaders, calls } = counting({ session: undefined });
       const outcome = await run(page, loaders, { method });
       expect(outcome.pass).toBe(false);
       if (outcome.pass || !('redirect' in outcome)) throw new Error('No redirect was given.');
       const target = new URL(outcome.redirect, 'https://app.example.org');
-      expect(target.pathname).toBe(IDENTITY_PATHS.signIn);
+      expect(target.pathname).toBe('/');
       expect([...target.searchParams.keys()]).toEqual(['returnTo']);
       expect(target.searchParams.get('returnTo')).toBe(URL_OF.pathname + URL_OF.search);
-      // One encoded value: the query of the address does not become parameters of the sign-in address.
+      // One encoded value: the query of the address does not become parameters of the door's.
       expect(outcome.redirect).toContain(encodeURIComponent(URL_OF.pathname + URL_OF.search));
       expect(calls.person).toEqual([]);
       expect(calls.actor).toEqual([]);
@@ -491,10 +490,10 @@ describe('the address a page reader comes back to after the sign-in', () => {
 
   test('is the path and query of the request, when the path begins with one slash', async () => {
     expect(await redirectOf('https://app.example.org/account?tab=2')).toBe(
-      `${IDENTITY_PATHS.signIn}?returnTo=${encodeURIComponent('/account?tab=2')}`,
+      `/?returnTo=${encodeURIComponent('/account?tab=2')}`,
     );
     expect(await redirectOf('https://app.example.org/')).toBe(
-      `${IDENTITY_PATHS.signIn}?returnTo=${encodeURIComponent('/')}`,
+      `/?returnTo=${encodeURIComponent('/')}`,
     );
   });
 
@@ -505,7 +504,7 @@ describe('the address a page reader comes back to after the sign-in', () => {
       'https://app.example.org/\\elsewhere.example/account',
       'https://app.example.org///elsewhere.example',
     ]) {
-      expect(await redirectOf(address), address).toBe(IDENTITY_PATHS.signIn);
+      expect(await redirectOf(address), address).toBe('/');
     }
   });
 });
@@ -952,7 +951,7 @@ describe('every refusal the guard can give', () => {
     }
   });
 
-  test('is a 303 to the sign-in path for the redirect', async () => {
+  test('is a 303 to the door for the redirect', async () => {
     const outcome = await run(
       entryOf({ GET: SESSION_GUARD }, true),
       counting({ session: undefined }).loaders,
@@ -962,7 +961,7 @@ describe('every refusal the guard can give', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(await response.text()).toBe('');
     const location = response.headers.get('location') ?? '';
-    expect(new URL(location, 'https://app.example.org').pathname).toBe(IDENTITY_PATHS.signIn);
+    expect(new URL(location, 'https://app.example.org').pathname).toBe('/');
   });
 });
 

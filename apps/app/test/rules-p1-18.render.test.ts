@@ -1,7 +1,7 @@
 // Rules of P1-18 (docs/hardening.md, "the control panel") for the layout and the language control: the
 // panel's layout refuses a page reached without a session and an actor, the language control marks the
-// language in use with aria-current and a check, and panel.css holds its breakpoints, the 44 px targets of a
-// phone and the reduced-motion rule. The style sheet is read as text: a browser would be needed to measure
+// language in use with aria-current and a check, and the frame's sheets hold the breakpoint of the side bar, the
+// 44 px targets of a phone and the reduced-motion rule. The style sheets are read as text: a browser would be needed to measure
 // it. Every name is invented.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -80,7 +80,7 @@ describe('the language control', () => {
       organisation: 'Example Mission',
     });
     if (frame.languages === undefined) throw new Error('the frame has no languages');
-    const markup = languageMenu(frame.languages, 'ro', 'bar');
+    const markup = languageMenu(frame.languages, 'ro');
     const rows = [...markup.matchAll(/<a class="app-language"[^>]*>[\s\S]*?<\/a>/g)].map(
       (found) => found[0],
     );
@@ -95,17 +95,17 @@ describe('the language control', () => {
   });
 });
 
-const CSS = readFileSync(
-  fileURLToPath(new URL('../src/layouts/panel.css', import.meta.url)),
-  'utf8',
+/** The two sheets that draw a page behind the sign-in, the frame's and the kit's. */
+const [ONE = '', KIT = ''] = ['one', 'panel'].map((name) =>
+  readFileSync(fileURLToPath(new URL(`../src/layouts/${name}.css`, import.meta.url)), 'utf8'),
 );
 const TOKENS = readFileSync(
   fileURLToPath(new URL('../../../packages/ui/src/tokens.css', import.meta.url)),
   'utf8',
 );
 
-/** The bodies of every `@media` block whose condition is exactly `condition`, joined. */
-function mediaOf(condition: string): string {
+/** The bodies of every `@media` block of `CSS` whose condition is exactly `condition`, joined. */
+function mediaOf(CSS: string, condition: string): string {
   const head = `@media ${condition} {`;
   let found = '';
   let from = CSS.indexOf(head);
@@ -124,23 +124,28 @@ function mediaOf(condition: string): string {
   return found;
 }
 
-describe('panel.css', () => {
-  test('draws the side bar column from 1024 px (64rem), as a rail from 768 px', () => {
-    expect(mediaOf('(min-width: 64rem)')).toMatch(/grid-template-columns:\s*var\(--pn-side\)/);
-    expect(mediaOf('(min-width: 48rem)')).toMatch(/grid-template-columns:\s*var\(--pn-rail\)/);
-    // The rail is the side bar compacted between 768 and 1023 px.
-    expect(mediaOf('(min-width: 48rem) and (max-width: 63.999rem)')).toContain('.pn-side-head');
-    // Below 768 px the phone's rules apply; none of the above is outside a width condition.
-    expect(CSS).not.toMatch(/^\.pn-shell\s*\{[^}]*grid-template-columns/m);
+describe('the sheets of the frame', () => {
+  test('draw the side bar as a column of the page from 1024 px (64rem) alone', () => {
+    expect(mediaOf(ONE, '(min-width: 64rem)')).toMatch(
+      /grid-template-columns:\s*var\(--pn-side\) minmax\(0, 1fr\)/,
+    );
+    // Under it the side bar is the sheet Menu opens: the page has one column.
+    expect(ONE).not.toMatch(/^\.pn-shell\s*\{[^}]*grid-template-columns/m);
+    expect(mediaOf(ONE, '(min-width: 48rem)')).not.toContain('--pn-side');
   });
 
-  test('gives the touch targets of a phone 44 px', () => {
+  test('give the targets of a finger 44 px, on a desk with a touch screen too', () => {
     expect(TOKENS).toMatch(/--mp-target:\s*2\.75rem/);
-    expect(mediaOf('(max-width: 47.999rem)')).toMatch(/min-height:\s*var\(--mp-target\)/);
+    // The places of the bar and Receipt beside it, and the places of the side bar.
+    const tab = /\.pn-tab\s*\{[^}]*min-height:\s*([\d.]+)rem/.exec(ONE)?.[1];
+    expect(Number(tab)).toBeGreaterThanOrEqual(2.75);
+    expect(mediaOf(ONE, '(min-width: 64rem) and (pointer: coarse)')).toMatch(
+      /min-height:\s*var\(--mp-target\)/,
+    );
   });
 
-  test('takes every transition away under prefers-reduced-motion', () => {
-    expect(mediaOf('(prefers-reduced-motion: reduce)')).toMatch(/transition-duration:\s*0s/);
-    expect(mediaOf('(prefers-reduced-motion: reduce)')).toMatch(/animation:\s*none/);
+  test('take every movement away under prefers-reduced-motion', () => {
+    expect(mediaOf(KIT, '(prefers-reduced-motion: reduce)')).toMatch(/transition-duration:\s*0s/);
+    expect(mediaOf(ONE, '(prefers-reduced-motion: reduce)')).toMatch(/animation:\s*none/);
   });
 });

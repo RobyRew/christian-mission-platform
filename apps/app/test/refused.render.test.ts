@@ -126,7 +126,8 @@ const CASES: Case[] = [
     refused: { status: 404, error: 'not-found' },
     title: 'refusedPage.notFound.title',
     lines: [t('refusedPage.notFound.text')],
-    links: [{ text: t('refusedPage.home'), href: `${WEB_ORIGIN}/?lang=en` }],
+    // The start of the app, which is the card of the door for somebody not signed in.
+    links: [{ text: t('refusedPage.home'), href: '/?lang=en' }],
   },
   {
     refused: { status: 403, error: 'forbidden' },
@@ -169,7 +170,7 @@ const CASES: Case[] = [
     refused: { status: 503, error: 'identity-provider-unavailable' },
     title: 'refusedPage.provider.title',
     lines: [t('refusedPage.provider.text')],
-    links: [],
+    links: [{ text: t('door.step.again'), href: ASKED }],
   },
 ];
 
@@ -186,7 +187,7 @@ describe('ruling 51: the page of each refusal', () => {
       );
       expect(drawn.lines).toEqual(lines);
       expect(drawn.links).toEqual(links);
-      // The account is named in the frame, with the sign-out; its id and its address are on no page.
+      // The account is named under the card, with the sign-out; its id and its address are on no page.
       expect(wordsOf(drawn.markup)).toContain(`@${SESSION.handle}`);
       expect(drawn.markup).toContain(`action="${IDENTITY_PATHS.signOut}"`);
       expect(drawn.markup).not.toContain(SESSION.sub);
@@ -222,7 +223,7 @@ describe('ruling 51: the page of each refusal', () => {
     expect(ro.links.map((link) => link.href)).toEqual(['/account/second-factor?lang=ro']);
     const gone = await draw('/nothing?lang=es', { status: 404, error: 'not-found' }, null);
     expect(gone.markup).toMatch(/<html[^>]*\blang="es"/);
-    expect(gone.links.map((link) => link.href)).toEqual([`${WEB_ORIGIN}/?lang=es`]);
+    expect(gone.links.map((link) => link.href)).toEqual(['/?lang=es']);
   });
 
   test('forbidden without a handle names no account', async () => {

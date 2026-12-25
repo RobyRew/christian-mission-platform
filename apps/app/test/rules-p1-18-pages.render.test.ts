@@ -153,21 +153,10 @@ function anchorsOf(markup: string): Anchor[] {
   return found;
 }
 
-/** The words of the panel's trail, in order. */
-function trailOf(markup: string): string[] {
-  const trail = /<nav class="pn-trail"[^>]*>([\s\S]*?)<\/nav>/.exec(markup)?.[1] ?? '';
-  return [...trail.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((item) =>
-    (item[1] ?? '')
-      .replace(/<[^>]*>/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim(),
-  );
-}
-
-/** The link back of the phone's row. */
-function backOf(markup: string): string | undefined {
-  return anchorsOf(markup).find((anchor) => anchor.classes.includes('pn-back'))?.href;
-}
+/** The way back before the title. */
+const wayBack = (markup: string) =>
+  anchorsOf(markup).find((anchor) => anchor.classes.includes('pn-back'));
+const backOf = (markup: string): string | undefined => wayBack(markup)?.href;
 
 beforeEach(() => {
   vi.mocked(withContext).mockImplementation((async (
@@ -177,7 +166,7 @@ beforeEach(() => {
   ) => {
     // The layout reads the season of the frame and the person's name in their own context: none here.
     if ((context as { actor?: { purpose?: string } }).actor?.purpose === '')
-      return Promise.resolve(0);
+      return Promise.resolve(undefined);
     return work(standIn.client);
   }) as unknown as typeof withContext);
 });
@@ -352,6 +341,10 @@ function season(): Season {
     startsOn: null,
     endsOn: null,
     evaluationDay: null,
+    answersOn: null,
+    contributionDueOn: null,
+    travelDueOn: null,
+    statedAge: null,
     startHour: null,
     trainingVenue: null,
     trainingAddress: null,
@@ -430,8 +423,8 @@ describe('the preview of a version of the questions', () => {
     expect(backOf(none.body)).toBe(`${QUESTIONS}/1`);
   });
 
-  // The season stands in the frame (docs/slices/P1-22.md, section 2): the trail begins at the section it is set in.
-  test('the trail names the version, under the questions of Settings', async () => {
+  // The season stands in the frame (docs/slices/P1-23.md, section 3), so that the way back does not say it.
+  test('the way back names the version', async () => {
     questionsHold();
     const drawn = await draw(
       QuestionsPreview,
@@ -440,28 +433,23 @@ describe('the preview of a version of the questions', () => {
       coordinator,
     );
     expect(drawn.status).toBe(200);
-    const crumbs = trailOf(drawn.body);
-    expect(crumbs.slice(0, 2)).toEqual([t('panel.place.settings'), t('panel.page.questions')]);
-    expect(crumbs).toContain(t('questions.versions.number', { number: '1' }));
-    expect(crumbs).not.toContain('Example Season');
+    expect(wayBack(drawn.body)?.text).toBe(t('questions.versions.number', { number: '1' }));
   });
 });
 
 // ---------------------------------------------------------------------------------------------------------
-// The trail of the pages
+// The names of the records
 // ---------------------------------------------------------------------------------------------------------
 
-describe('the trail of the panel', () => {
-  test('names a page by its name under /admin/pages/[key]', async () => {
+describe('a record is called by its own name', () => {
+  test('a page of the site, in the way back from its preview', async () => {
     pagesHold(DRAFT, CURRENT);
     const drawn = await draw(PagePreview, `${PREVIEW}?revision=draft&lang=en`, { key: KEY });
     expect(drawn.status).toBe(200);
-    const crumbs = trailOf(drawn.body);
-    expect(crumbs).toContain(t('content.page.home'));
-    expect(crumbs.join(' ')).not.toContain(KEY);
+    expect(wayBack(drawn.body)?.text).toBe(t('content.page.home'));
   });
 
-  test('names a resource by its title under /admin/resources/[resource]', async () => {
+  test('a resource, by its title in the heading', async () => {
     const id = '5eed0097-0000-4000-8000-000000000001';
     vi.mocked(getResource).mockResolvedValue({
       id,
@@ -482,8 +470,8 @@ describe('the trail of the panel', () => {
     vi.mocked(taggableSeasons).mockResolvedValue([]);
     const drawn = await draw(ResourcePage, `/admin/resources/${id}?lang=en`, { resource: id });
     expect(drawn.status).toBe(200);
-    const crumbs = trailOf(drawn.body);
-    expect(crumbs).toContain('Example lesson of the sheep');
-    expect(crumbs.join(' ')).not.toContain(id);
+    const heading = /<h1\b[^>]*>([\s\S]*?)<\/h1>/.exec(drawn.body)?.[1] ?? '';
+    expect(heading).toContain('Example lesson of the sheep');
+    expect(heading).not.toContain(id);
   });
 });

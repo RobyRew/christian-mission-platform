@@ -96,4 +96,6 @@ test('a notification leads to the place of what it is about', () => {
   expect(placeOf('task_due', 'one')).toBe('/portal/team/tasks/one');
   expect(placeOf('survey_open', 'one')).toBe('/surveys/one');
   expect(placeOf('team_published', 'one')).toBe('/portal/team');
+  // By name: the bare address leads somebody signed in to Today (src/door.ts), which would open another page.
+  expect(placeOf('application_status', 'one')).toBe('/applications?list=all');
 });

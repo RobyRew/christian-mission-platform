@@ -831,7 +831,8 @@ describe('the pass: editing what was sent, and nothing else', () => {
           expect(with_.status, `${method} ${pattern}`).toBe(without.status);
           expect([303, 401], `${method} ${pattern}`).toContain(with_.status);
           if (with_.status === 303) {
-            expect(locationOf(with_, world.app)).toMatch(/^\/auth\/sign-in/);
+            // The card of the door, with the address to come back to.
+            expect(locationOf(with_, world.app)).toMatch(/^\/\?returnTo=/);
           }
           asked += 1;
         }
@@ -943,7 +944,11 @@ describe('the flow, 4 and 6: coming back, leaving and an account', () => {
     expect(await adminRow(world, 'select account_sub from person where id = $1', [person])).toEqual(
       { account_sub: sub },
     );
-    expect(locationOf(await visitor.get('/applications'), world.app)).toBe(`/apply/${season.slug}`);
+    // Whoever is signed in has one front page (docs/slices/P1-23.md, section 2); their application keeps its own.
+    expect(locationOf(await visitor.get('/applications'), world.app)).toBe('/');
+    expect(textOf(mainOf((await visitor.get(`/apply/${season.slug}`)).body))).toContain(
+      words('apply.status.submitted'),
+    );
   });
 
   test('the page of the application offers the tie as well, and a button with nothing to fill in is pressed at once', async () => {
@@ -983,7 +988,11 @@ describe('the flow, 4 and 6: coming back, leaving and an account', () => {
     world.provider.addUser({ id: sub, username: 'example_same', primaryEmail: email });
     const visitor = new Visitor();
     await visitor.signIn(sub);
-    expect(locationOf(await visitor.get('/applications'), world.app)).toBe(`/apply/${season.slug}`);
+    // Whoever is signed in has one front page (docs/slices/P1-23.md, section 2); their application keeps its own.
+    expect(locationOf(await visitor.get('/applications'), world.app)).toBe('/');
+    expect(textOf(mainOf((await visitor.get(`/apply/${season.slug}`)).body))).toContain(
+      words('apply.status.submitted'),
+    );
     expect(await adminRow(world, 'select account_sub from person where id = $1', [person])).toEqual(
       { account_sub: sub },
     );

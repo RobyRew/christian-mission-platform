@@ -8,7 +8,6 @@ import type { DashboardSeason } from '@platform/apply/portal/dashboard';
 import type { Announcement } from '@platform/email/campaigns/announcements';
 import { translator } from '@platform/i18n';
 
-import NoticeSwitch from '../src/components/notifications/NoticeSwitch.astro';
 import News from '../src/components/portal/News.astro';
 import SeasonCard from '../src/components/portal/SeasonCard.astro';
 import WaitingRow from '../src/components/portal/WaitingRow.astro';
@@ -52,6 +51,7 @@ describe('News', () => {
     expect(before.split('<details').length - before.split('</details>').length).toBe(2);
     expect(before.lastIndexOf('</summary>')).toBeGreaterThan(before.lastIndexOf('<details'));
     expect(html.slice(place, place + 200)).toContain('Words old');
+    expect(html).not.toContain('·');
   });
 });
 
@@ -86,22 +86,9 @@ describe('SeasonCard', () => {
   });
 });
 
-describe('NoticeSwitch', () => {
-  const given = { id: 'notice-a', name: 'Example', text: 'What it stops', on: true, action: '/x' };
-
-  test('draws what the notice is about when asked, and else gives it to a screen reader alone', async () => {
-    const shown = await drawn(NoticeSwitch, { ...given, shown: true, fields: {} });
-    expect(shown).toContain('class="pk-row-description" id="notice-a-text"');
-    expect(shown).not.toContain('pn-hidden');
-    const hidden = await drawn(NoticeSwitch, { ...given, fields: {} });
-    expect(hidden).toContain('class="pn-hidden" id="notice-a-text"');
-    for (const html of [shown, hidden]) expect(html).toContain('aria-describedby="notice-a-text"');
-  });
-});
-
 describe('WaitingRow', () => {
   test('a checklist with a season to tell it by draws the name over its bar', async () => {
-    const row = { label: 'Packing', href: '/x', icon: 'check', progress: { done: 1, all: 6 } };
+    const row = { label: 'Packing', href: '/x', progress: { done: 1, all: 6 } };
     const named = await drawn(WaitingRow, { row: { ...row, description: 'Summer' }, locale: 'en' });
     const name = named.indexOf('<span class="pk-row-description">Summer</span>');
     expect(name).toBeGreaterThan(0);
@@ -114,13 +101,14 @@ describe('WaitingRow', () => {
       row: {
         label: 'Meeting',
         href: '/x',
-        icon: 'calendar',
         description: 'Hall',
         detail: '16 Jan',
       },
       locale: 'en',
     });
-    expect(html).toMatch(/class="pe-day">\s*16 Jan\u00a0·/);
+    expect(html).toContain('<span class="pk-row-description pe-day">16 Jan</span>');
+    // docs/slices/P1-22.md, 3.0: no two facts joined by a dot.
+    expect(html).not.toContain('·');
     expect(html).toContain('<span class="pk-row-detail">16 Jan</span>');
   });
 });

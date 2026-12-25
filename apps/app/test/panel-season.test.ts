@@ -166,7 +166,8 @@ describe('a press on another season', () => {
     );
     const address = addressInSeason(own, PLACES.seasonB, PLACES.seasonA);
     expect(address).not.toContain('/state');
-    expect(address.startsWith('/admin')).toBe(true);
+    // Today, at the root of the app, is what is left.
+    expect(address).toBe(`/?season=${PLACES.seasonB}`);
   });
 
   test('says no season on a page of the organisation when it is the one shown unasked', () => {

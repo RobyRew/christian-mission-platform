@@ -27,7 +27,7 @@ import { countSubscribers, requestNewsletterNotice } from '@platform/email/campa
 import { translator } from '@platform/i18n';
 import { type ChangeResult, changeState } from '@platform/season/change';
 import type { ReadinessItem } from '@platform/season/errors';
-import { getSeason, type Season } from '@platform/season/store';
+import { getSeason, listSeasons, type Season } from '@platform/season/store';
 import { type Candidate, statsOf } from '@platform/season/teams/board';
 import { TeamError } from '@platform/season/teams/errors';
 import { publishAssignments, readUntold } from '@platform/season/teams/publish';
@@ -59,7 +59,7 @@ vi.mock('@platform/db/context', async (importOriginal) => {
 vi.mock('@platform/apply/staff/ask', () => ({ askStatus: vi.fn() }));
 vi.mock('@platform/apply/staff/decide', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, changeStatus: vi.fn() };
+  return { ...actual, changeStatus: vi.fn(), undoable: vi.fn() };
 });
 vi.mock('../src/components/applications/load.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -89,7 +89,7 @@ vi.mock('@platform/season/change', async (importOriginal) => {
 });
 vi.mock('@platform/season/store', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, getSeason: vi.fn() };
+  return { ...actual, getSeason: vi.fn(), listSeasons: vi.fn() };
 });
 vi.mock('../src/components/season-editor/load.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -218,14 +218,17 @@ function plainText(markup: string): string {
 
 /** The question a page drew, or undefined. */
 function questionOf(markup: string): Asked | undefined {
-  const start = markup.search(/<section[^>]*\bpk-question\b/);
+  const start = markup.search(/<dialog[^>]*\bpk-question\b/);
   if (start < 0) return undefined;
   const section = markup.slice(start, markup.indexOf('</form>', start));
-  const buttons = [...section.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)].map((found) => ({
-    value: attribute(found[0], 'value'),
-    words: plainText(found[0]),
-    classes: attribute(found[0], 'class') ?? '',
-  }));
+  // Not the button without a word, which only takes the Enter pressed in a field.
+  const buttons = [...section.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)]
+    .map((found) => ({
+      value: attribute(found[0], 'value'),
+      words: plainText(found[0]),
+      classes: attribute(found[0], 'class') ?? '',
+    }))
+    .filter((button) => button.words !== '');
   return {
     title: plainText(/<h2[^>]*>([\s\S]*?)<\/h2>/.exec(section)?.[1] ?? ''),
     text: plainText(section),
@@ -286,16 +289,58 @@ describe('the question', () => {
     });
   }
 
-  test('names itself by the act, says what follows, and takes the focus where a repeated Enter answers nothing', async () => {
+  test('is a sheet the server draws open, names itself by the act and says what follows', async () => {
     const markup = await draw();
-    const opening = /<section[^>]*>/.exec(markup)?.[0] ?? '';
+    const opening = /<dialog[^>]*>/.exec(markup)?.[0] ?? '';
+    expect(opening).toMatch(/\sopen\b/);
+    expect(opening).not.toMatch(/\spopover/);
     expect(opening).toMatch(/aria-labelledby="question"/);
     expect(opening).toMatch(/aria-describedby="question-lines"/);
-    expect(opening).toMatch(/tabindex="-1"/);
-    expect(opening).toMatch(/\sautofocus/);
-    expect(markup.match(/\sautofocus/g)).toHaveLength(1);
     expect(markup).toMatch(/<h2[^>]*id="question"[^>]*>\s*Remove this\?/);
     expect(markup).toMatch(/id="question-lines"[^>]*>\s*<p[^>]*>It cannot be undone\.<\/p>/);
+  });
+
+  test('takes the focus on its title, where a repeated Enter answers nothing', async () => {
+    const markup = await draw();
+    const title = /<h2[^>]*>/.exec(markup)?.[0] ?? '';
+    expect(title).toMatch(/tabindex="-1"/);
+    expect(title).toMatch(/\sautofocus/);
+    expect(markup.match(/\sautofocus/g)).toHaveLength(1);
+  });
+
+  test.each(['the sheet of a page', 'that of a row'])(
+    '%s begins its form with a button that sends nothing, for Enter in a field',
+    async (which) => {
+      const container = await AstroContainer.create();
+      const markup =
+        which === 'that of a row'
+          ? await container.renderToString(QuestionFold, {
+              props: { ...props, opens: 'Remove', id: 'example-ask' },
+            })
+          : await draw();
+      const form = markup.slice(markup.indexOf('<form'));
+      const first = /<(?:button|input)\b[^>]*>/.exec(form)?.[0] ?? '';
+      expect(first).toMatch(/^<button\b/);
+      expect(first).toMatch(/type="submit"/);
+      expect(first).toMatch(/formmethod="dialog"/);
+      expect(first).toMatch(/tabindex="-1"/);
+      expect(first).toMatch(/aria-hidden="true"/);
+      // A button that is switched off is passed over by a browser, which presses the next one: the act.
+      expect(first).not.toMatch(/\s(?:disabled|name|value)\b/);
+    },
+  );
+
+  test('puts the email it shows over what follows from the act', async () => {
+    const container = await AstroContainer.create();
+    const markup = await container.renderToString(Question, {
+      props,
+      slots: { about: '<p>The email.</p>', default: '<p>The box.</p>' },
+    });
+    const places = ['The email.', 'It cannot be undone.', 'The box.', 'value="yes"'].map((words) =>
+      markup.indexOf(words),
+    );
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
   });
 
   test('posts the fields of the first press and what stands in it, with the answer of the button', async () => {
@@ -318,19 +363,29 @@ describe('the question', () => {
     expect(question?.back).toBe('/admin/example?lang=ro');
   });
 
-  test('waits folded in a row: the button of the act unfolds it, takes no focus, and folds it again', async () => {
+  test('waits closed in a row: the button of the act opens its sheet, and the way back closes it', async () => {
     const container = await AstroContainer.create();
     const markup = await container.renderToString(QuestionFold, {
       props: { ...props, opens: 'Remove', id: 'example-ask' },
     });
-    expect(markup).toMatch(/<details class="pk-ask"(?! open)/);
-    const summary = /<summary[^>]*>([\s\S]*?)<\/summary>/.exec(markup)?.[1] ?? '';
-    expect(plainText(summary)).toBe(`Remove ${t('panel.question.no')}`);
-    expect(markup).not.toMatch(/autofocus|tabindex/);
+    const sheet = /<dialog[^>]*>/.exec(markup)?.[0] ?? '';
+    expect(sheet).not.toMatch(/\sopen\b/);
+    expect(sheet).toMatch(/popover="auto"/);
+    expect(sheet).toMatch(/id="example-ask-sheet"/);
+    expect(sheet).toMatch(/aria-labelledby="example-ask"/);
+    const opener = /<button[^>]*>([\s\S]*?)<\/button>/.exec(markup);
+    expect(opener?.[0]).toMatch(/type="button"[^>]*popovertarget="example-ask-sheet"/);
+    expect(plainText(opener?.[1] ?? '')).toBe('Remove');
+    // Its way back posts nothing, and no script has a part in it.
     const question = questionOf(markup);
-    expect(question?.buttons.map((button) => button.value)).toEqual(['yes']);
-    expect(question?.back).toBeUndefined();
-    expect(markup).toContain('aria-labelledby="example-ask"');
+    expect(question?.buttons.map((button) => [button.value, button.words])).toEqual([
+      ['yes', 'Remove'],
+      [undefined, t('panel.question.no')],
+    ]);
+    expect(markup).toMatch(
+      /<button type="button" popovertarget="example-ask-sheet" popovertargetaction="hide"/,
+    );
+    expect(markup).not.toContain('<script');
   });
 
   test('an answer is one of its two words, and the kept fields leave out the answer and what is drawn', () => {
@@ -403,6 +458,7 @@ function rowOf(id: string): Row {
     church: null,
     age: 30,
     minor: false,
+    belowAge: false,
     consentMissing: false,
     returning: false,
     dependents: 0,
@@ -424,6 +480,7 @@ function detailScreen(): DetailScreen {
           slug: 'example-summer',
           name: { en: 'Example Summer' },
           startsOn: '2027-07-01',
+          answersOn: null,
           state: 'registration_open',
         },
         region: null,
@@ -433,6 +490,7 @@ function detailScreen(): DetailScreen {
         consentMissing: false,
         returning: false,
         email: 'elena.example@example.org',
+        language: 'ro',
         submittedAt: new Date('2027-01-10T10:00:00Z'),
         updatedAt: new Date('2027-01-10T10:00:00Z'),
         withdrawnAt: null,
@@ -481,7 +539,7 @@ describe('the status of applications', () => {
                 application: first.id,
                 locale: 'ro',
                 subject: 'Un subiect exemplu',
-                text: 'Un text exemplu.',
+                text: 'Example Mission\n\nUn titlu exemplu\n\nUn text exemplu.\n\nUn subsol exemplu.\n',
               },
       });
     });
@@ -518,18 +576,23 @@ describe('the status of applications', () => {
       expect(changeStatus).not.toHaveBeenCalled();
       const question = asked(first);
       expect(question.title).toBe(t(`applications.ask.one.${to}`, { name: 'Elena Example' }));
-      expect(question.text).toContain(t('panel.question.sent'));
-      // The email is read before it goes, in the person's language.
+      expect(question.text).toContain(t('applications.ask.later'));
+      // The email is read before it goes, in the person's language: its own words, without the frame of every email.
+      expect(first.body).not.toMatch(/Un titlu exemplu|Un subsol exemplu/);
       expect(first.body).toMatch(/lang="ro"[\s\S]*Un subiect exemplu[\s\S]*Un text exemplu\./);
       expect(question.buttons[0]?.words).toBe(
         t(to === 'declined' ? 'applications.move.decline' : 'applications.move.withdraw'),
       );
-      // The status card and the phone's bar wait while the question stands.
-      expect(first.body).not.toContain('id="ap-status-form"');
-      expect(first.body).not.toContain('id="ap-status-bar"');
+      // The record it was asked from stands behind it, with its strip.
+      expect(first.body).toContain('id="ap-answer"');
 
       const done = await post(DetailStatus, RECORD, params, question.answer('yes'));
-      expect(done.seeOther).toBe(`/admin/applications/${ELENA}?status=in_review&done=status`);
+      // The page that opens says of whom something was done; after an answer with nobody left, that too.
+      expect(done.seeOther).toBe(
+        `/admin/applications/${ELENA}?status=in_review&changed=${ELENA}${
+          to === 'declined' ? '&done=last' : ''
+        }`,
+      );
       expect(changeStatus).toHaveBeenCalledTimes(1);
       expect(vi.mocked(changeStatus).mock.calls[0]?.[1]).toMatchObject({
         application: ELENA,
@@ -552,14 +615,18 @@ describe('the status of applications', () => {
     expect(back.status).toBe(200);
     expect(questionOf(back.body)).toBeUndefined();
     expect(changeStatus).not.toHaveBeenCalled();
-    expect(back.body).toMatch(/<input type="checkbox" name="email" id="ap-status-form-email">/);
+    const box = /<input[^>]*\sid="ap-strip-email"[^>]*>/.exec(back.body)?.[0] ?? '';
+    expect(box).toMatch(/\sname="email"/);
+    expect(box).not.toMatch(/\schecked\b/);
+    // The button they pressed takes the focus again.
+    expect(back.body).toMatch(/<button[^>]*\svalue="declined"[^>]*\sautofocus/);
   });
 
   test.each(['accepted', 'waitlisted'] as const)(
     'one person to %s is one press, from the record and from the list',
     async (to) => {
       const one = await post(DetailStatus, RECORD, { application: ELENA }, record(to));
-      expect(one.seeOther).toContain('done=status');
+      expect(one.seeOther).toContain(`changed=${ELENA}`);
       const row = await post(SelectionStatus, LIST, {}, selection(to, [ELENA]));
       expect(row.seeOther).toContain('done=status&count=1');
       expect(changeStatus).toHaveBeenCalledTimes(2);
@@ -652,7 +719,11 @@ describe('the status of applications', () => {
       expect(question.buttons[0]?.words).toBe(t('applications.move.reopen'));
     }
     expect(changeStatus).not.toHaveBeenCalled();
-    for (const drawn of await reopen(false)) expect(drawn.seeOther).toContain('done=status');
+    const [fromRecord, fromList] = await reopen(false);
+    expect(fromRecord?.seeOther).toBe(
+      `/admin/applications/${ELENA}?status=in_review&changed=${ELENA}`,
+    );
+    expect(fromList?.seeOther).toContain('done=status');
     expect(changeStatus).toHaveBeenCalledTimes(2);
   });
 
@@ -728,8 +799,9 @@ describe('the state of a season', () => {
     state: Season['state'],
     target: Season['state'],
     items: ReadinessItem[] = [],
+    over: Partial<Season> = {},
   ): void {
-    const season = seasonIn(state);
+    const season = { ...seasonIn(state), ...over };
     const blocked = items.some((item) => item.weight === 'blocking');
     vi.mocked(getSeason).mockResolvedValue(season);
     vi.mocked(loadStatePage).mockResolvedValue({
@@ -752,6 +824,7 @@ describe('the state of a season', () => {
     vi.mocked(changeState).mockResolvedValue({ notWithdrawn: [] } as unknown as ChangeResult);
     vi.mocked(countSubscribers).mockResolvedValue(24);
     vi.mocked(requestNewsletterNotice).mockResolvedValue(undefined as never);
+    vi.mocked(listSeasons).mockResolvedValue([]);
     at('2027-02-01');
   });
   afterEach(() => {
@@ -797,11 +870,95 @@ describe('the state of a season', () => {
     expect(requestNewsletterNotice).toHaveBeenCalledTimes(1);
   });
 
-  test('with no subscriber there is no box', async () => {
+  test('with no subscriber there is no box, and the question says that nobody gets an email', async () => {
     vi.mocked(countSubscribers).mockResolvedValue(0);
     draftPage('draft', 'announced');
     const question = asked(await post(StatePage, PATH, params, step('announced')));
     expect(question.answer('yes').has('notify')).toBe(false);
+    expect(question.text).toContain(t('panel.question.nobody'));
+  });
+
+  test('a step that tells nobody says so, and one that tells subscribers does not', async () => {
+    draftPage('registration_open', 'preparation');
+    const closing = asked(await post(StatePage, PATH, params, step('preparation')));
+    expect(closing.text).toContain(t('panel.question.nobody'));
+    draftPage('draft', 'announced');
+    const announcing = asked(await post(StatePage, PATH, params, step('announced')));
+    expect(announcing.text).not.toContain(t('panel.question.nobody'));
+  });
+
+  test('announcing says what the home page shows then, where that changes with it', async () => {
+    const another = (state: Season['state']): Season => ({
+      ...seasonIn(state),
+      id: '5eed0118-0000-4000-8000-0000000000a2',
+      name: { en: 'Example Winter' },
+      featured: true,
+    });
+    const [alone, instead] = [
+      t('season.ask.after.show'),
+      t('season.ask.after.instead', { other: 'Example Winter' }),
+    ];
+    const says = async (shown: Season[]): Promise<string> => {
+      vi.mocked(listSeasons).mockResolvedValue([seasonIn('draft'), ...shown]);
+      draftPage('draft', 'announced');
+      return asked(await post(StatePage, PATH, params, step('announced'))).text;
+    };
+    // The change moves the feature here when no season has it, or one that is being thanked.
+    expect(await says([])).toContain(alone);
+    expect(await says([{ ...another('thanks'), featured: false }])).toContain(alone);
+    expect(await says([another('thanks')])).toContain(instead);
+    const underWay = await says([another('registration_open')]);
+    expect(underWay).not.toContain(alone);
+    expect(underWay).not.toContain(instead);
+  });
+
+  test('archiving the season of the home page says that the page shows none then', async () => {
+    draftPage('thanks', 'archived');
+    const other = asked(await post(StatePage, PATH, params, step('archived')));
+    expect(other.text).not.toContain(t('season.ask.after.hide'));
+    draftPage('thanks', 'archived', [], { featured: true });
+    const shown = asked(await post(StatePage, PATH, params, step('archived')));
+    expect(shown.text).toContain(t('season.ask.after.hide'));
+  });
+
+  test('says it in three lines at most: what happens, what is missing, that it is final', async () => {
+    draftPage('draft', 'announced', [
+      { code: 'name_untranslated', weight: 'warning', field: 'name', locale: 'es' },
+      { code: 'hero_missing', weight: 'warning', field: 'hero_asset_id' },
+    ]);
+    vi.mocked(countSubscribers).mockResolvedValue(0);
+    const { body } = await post(StatePage, PATH, params, step('announced'));
+    const lines = /id="question-lines"[^>]*>([\s\S]*?)<\/div>/.exec(body)?.[1] ?? '';
+    const said = [...lines.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map((line) =>
+      plainText(line[1] ?? ''),
+    );
+    expect(said).toHaveLength(3);
+    expect(said[0]).toMatch(new RegExp(`^${t('season.ask.after.announced')}`));
+    expect(said[1]).toContain(t('season.item.hero_missing'));
+    expect(said[2]).toBe(`${t('panel.question.nobody')} ${t('panel.question.final')}`);
+  });
+
+  test('stands over the page it was asked from and says what is missing, two kinds and the number of the rest', async () => {
+    draftPage('draft', 'announced', [
+      { code: 'name_untranslated', weight: 'warning', field: 'name', locale: 'ro' },
+      { code: 'name_untranslated', weight: 'warning', field: 'name', locale: 'es' },
+      { code: 'cost_missing', weight: 'warning', region: 'example-coast' },
+      { code: 'cost_missing', weight: 'warning', region: 'example-hills' },
+      { code: 'hero_missing', weight: 'warning', field: 'hero_asset_id' },
+      { code: 'words_missing', weight: 'warning' },
+      { code: 'start_hour_default', weight: 'warning' },
+    ]);
+    const drawn = await post(StatePage, PATH, params, step('announced'));
+    const question = asked(drawn);
+    expect(question.text).toContain('The name is not translated (Romanian and Spanish).');
+    expect(question.text).toContain(
+      'A region has no contribution (example-coast and example-hills).',
+    );
+    expect(question.text).toContain(t('season.ask.more', { count: '3' }));
+    expect(question.text).not.toContain(t('season.item.hero_missing'));
+    // The step itself, its items and the history are behind the question.
+    expect(drawn.body).toContain('id="step-announced"');
+    expect(plainText(drawn.body)).toContain(t('season.item.start_hour_default'));
   });
 
   test('archiving asks for the name of the season, in any of its languages', async () => {
@@ -926,13 +1083,18 @@ describe('an announcement', () => {
     expect(writeAnnouncement).not.toHaveBeenCalled();
     const question = asked(first);
     expect(question.title).toBe(t('announcement.ask.write', { title: 'Boots & "socks"' }));
-    expect(question.text).toContain(t('announcement.ask.everyone', { season: 'Example Summer' }));
+    expect(question.text).toContain(
+      t('announcement.ask.readers.other', { count: '15', season: 'Example Summer' }),
+    );
     expect(question.text).toContain(t('announcement.ask.email.other', { count: '13' }));
     expect(question.text).toContain(t('panel.question.unreached', { who: '2' }));
     expect(question.text).toContain(
       t('announcement.ask.missing', { languages: t('season.language.es') }),
     );
     expect(question.text).toContain(t('panel.question.sent'));
+    // The page it was asked from stands behind it, with what was typed.
+    expect(first.body).toContain('id="write"');
+    expect(first.body).toMatch(/<input[^>]*\sname="title\.ro"[^>]*\svalue="Cizme"/);
 
     const done = await post(Announcements, PATH, { season: SEASON }, question.answer('yes'));
     expect(done.seeOther).toBe(`${PATH}?done=write.emailed`);
@@ -955,8 +1117,8 @@ describe('an announcement', () => {
     );
     expect(back.status).toBe(200);
     expect(writeAnnouncement).not.toHaveBeenCalled();
-    // No question stands on the page: the one of each removal is folded on its announcement.
-    expect(back.body).not.toMatch(/\sautofocus/);
+    // No question stands over the page: the one of each removal is folded on its announcement.
+    expect(back.body).not.toMatch(/<dialog[^>]*\bpk-question\b[^>]*\sopen\b/);
     expect(decoded(back.body)).toContain('Boots & "socks"');
     expect(back.body).toContain('value="Cizme"');
     expect(back.body).toMatch(/Second line\./);
@@ -976,7 +1138,7 @@ describe('an announcement', () => {
     const typed = await post(Announcements, PATH, { season: SEASON }, asked(drawn).answer('no'));
     // Folded on the announcement itself, beside the form with what was typed: opening it posts nothing.
     expect(typed.body).toContain('value="Cizme"');
-    const fold = /<details class="pk-ask"[\s\S]*?<\/details>/.exec(typed.body)?.[0] ?? '';
+    const fold = /<div class="pk-ask"[\s\S]*?<\/dialog>/.exec(typed.body)?.[0] ?? '';
     expect(plainText(fold)).toContain(t('announcement.ask.remove', { title: 'An older one' }));
     expect(plainText(fold)).toContain(t('announcement.ask.removeText'));
     const answer = questionOf(fold)?.answer('yes') ?? new URLSearchParams();

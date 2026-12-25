@@ -259,7 +259,8 @@ async function draw(
 const WITH_CHAT = { ...FULL, CHAT_ORIGIN };
 const MISSIONARY = persona('missionary of season A');
 const APPLICANT = persona('applicant of season A');
-const BADGE = /class="ch-count"/;
+/** What is not read in the chat, beside its name among the views of Messages (docs/slices/P1-23.md, section 3). */
+const BADGE = /Chat\s*<b aria-hidden="true">\s*7\s*<\/b>/;
 
 describe('/chat', () => {
   test('says the chat is not available yet and draws no frame without the settings', async () => {
@@ -294,11 +295,12 @@ describe('the frame of the chat and a notice above it', () => {
   });
 });
 
-describe('the badge of the Chat tab', () => {
+describe('the number of the chat among the views of Messages', () => {
   test('is drawn with the unread total when the chat is set up and the tab is drawn for the person', async () => {
     const drawn = await draw(MISSIONARY, WITH_CHAT, SECRET);
     expect(drawn.body).toMatch(BADGE);
-    expect(drawn.body).toMatch(/class="ch-count"[^>]*>\s*7\s*</);
+    // And beside Messages in the menu, with what is not read in the notices.
+    expect(drawn.body).toMatch(/Messages<\/span>\s*<span class="sh-count[^"]*"[^>]*>\s*7\s*</);
   });
 
   test('is not drawn, and not read, when the chat is not set up', async () => {

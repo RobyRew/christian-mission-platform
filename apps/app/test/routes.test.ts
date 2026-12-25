@@ -173,12 +173,15 @@ describe('the health route in the manifest', () => {
 describe('the routes of the session in the manifest (P0-02c acceptance 28)', () => {
   /** Each route of decision 22: its methods and their guards, and whether it is a page. */
   const EXPECTED = [
-    { path: '/', methods: { GET: 'public' }, page: false },
+    // The door (docs/slices/P1-23.md, section 2): it reads the session or the pass, and asks for neither.
+    { path: '/', methods: { GET: 'applicant' }, page: true },
     { path: '/auth/sign-in', methods: { GET: 'public' }, page: false },
     { path: '/auth/callback', methods: { GET: 'public' }, page: false },
     { path: '/auth/sign-out', methods: { POST: 'public' }, page: false },
     { path: '/hooks/idp', methods: { POST: 'webhook' }, page: false },
-    // docs/slices/P2-02.md: the account's page also saves the person's language.
+    // docs/slices/P1-23.md, section 5.1: a person's own settings.
+    { path: '/me', methods: { GET: 'session', POST: 'session' }, page: true },
+    // docs/slices/P2-02.md: the account's address also saves the person's language.
     { path: '/account', methods: { GET: 'session', POST: 'session' }, page: true },
     // docs/slices/P1-18.md, decision 10: the overview of the control panel is opened with a staff role.
     { path: '/admin', methods: { GET: 'staff' }, page: true },
@@ -194,6 +197,11 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/admin/more', methods: { GET: 'staff' }, page: true },
     { path: '/admin/settings', methods: { GET: 'staff' }, page: true },
     { path: '/admin/settings/language', methods: { POST: 'staff' }, page: false },
+    // The search of the panel (3.2), whose words are posted.
+    { path: '/admin/search', methods: { GET: 'staff', POST: 'staff' }, page: true },
+    // docs/slices/P1-23.md, section 9: the answers of a field that completes, posted as the words of the search are.
+    { path: '/admin/complete/people', methods: { POST: 'permission' }, page: false },
+    { path: '/admin/complete/places', methods: { POST: 'permission' }, page: false },
     // docs/slices/P1-01.md, part 2: the season editor and the regions (ruling 24).
     { path: '/admin/seasons', methods: { GET: 'permission' }, page: true },
     { path: '/admin/seasons/new', methods: { GET: 'permission', POST: 'permission' }, page: true },
@@ -311,7 +319,7 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     },
     { path: '/admin/delegations', methods: { GET: 'staff', POST: 'staff' }, page: true },
     { path: '/account/second-factor', methods: { GET: 'session' }, page: true },
-    { path: '/auth/step-up', methods: { GET: 'public' }, page: false },
+    { path: '/auth/step-up', methods: { GET: 'public', POST: 'public' }, page: false },
     // docs/slices/P1-13.md, part 2: what staff do with applications.
     {
       path: '/admin/applications',
@@ -319,6 +327,8 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       page: true,
     },
     { path: '/admin/applications/status', methods: { POST: 'permission' }, page: false },
+    // docs/slices/P1-22.md, section 4: Remind.
+    { path: '/admin/applications/remind', methods: { POST: 'permission' }, page: false },
     // docs/slices/P1-S4.md: the saved views of the table.
     {
       path: '/admin/applications/views',
@@ -335,6 +345,11 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/admin/applications/[application]', methods: { GET: 'permission' }, page: true },
     {
       path: '/admin/applications/[application]/status',
+      methods: { POST: 'permission' },
+      page: false,
+    },
+    {
+      path: '/admin/applications/[application]/undo',
       methods: { POST: 'permission' },
       page: false,
     },
@@ -387,7 +402,7 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/admin/people/[person]/suspension', methods: { POST: 'permission' }, page: false },
     { path: '/admin/churches', methods: { GET: 'permission', POST: 'permission' }, page: true },
     // docs/slices/P2-02.md (the route table): the portal, its install, the requests about one's data.
-    { path: '/home', methods: { GET: 'session' }, page: true },
+    { path: '/home', methods: { GET: 'session', POST: 'session' }, page: true },
     { path: '/more', methods: { GET: 'session' }, page: true },
     // docs/slices/P1-22.md, section 4: My trip, whose page of a season answers 404 for one that is not theirs.
     { path: '/trip', methods: { GET: 'session' }, page: true },
@@ -785,7 +800,7 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
   );
 
   test('28: the public routes and the receiver use the shared guards', () => {
-    expect(routeOf('/')?.methods.GET).toEqual(PUBLIC);
+    expect(routeOf('/')?.methods.GET).toEqual({ kind: 'applicant', open: true });
     expect(routeOf(IDENTITY_PATHS.signIn)?.methods.GET).toEqual(PUBLIC);
     expect(routeOf(IDENTITY_PATHS.callback)?.methods.GET).toEqual(PUBLIC);
     expect(routeOf(IDENTITY_PATHS.signOut)?.methods.POST).toEqual(PUBLIC);

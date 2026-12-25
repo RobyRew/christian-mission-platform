@@ -786,7 +786,7 @@ describe('the accounts a deployment admits (decision 32, at the callback)', () =
     }
   });
 
-  test("32: the callback's refusal names the organisation by ORG_NAME, never by the public site's host", async () => {
+  test("32: the callback's refusal is the card of the door, and names no account, no list and no host in words", async () => {
     const { pool } = memoryPool();
     const auth = authFor(HTTP_ORIGIN, pool, { ...ALLOWED, ORG_NAME: 'Example Fellowship' });
     const jar = cookieJar();
@@ -795,13 +795,10 @@ describe('the accounts a deployment admits (decision 32, at the callback)', () =
     const body = await finished.text();
 
     expect(finished.status).toBe(403);
-    const marks = [...body.matchAll(/<a class="app-mark"[^>]*>([^<]*)<\/a>/g)].map(
-      (found) => found[1] ?? '',
-    );
-    expect(marks).toEqual(['Example Fellowship']);
-    const line = /<p class="app-line">([^<]*)<\/p>/.exec(body)?.[1] ?? '';
-    expect(line).toContain('Example Fellowship');
-    expect(line).not.toContain('www.example.org');
+    expect(body).toContain('<div class="door-card"><h1>');
+    const words = body.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]*>/g, ' ');
+    expect(words).not.toContain('www.example.org');
+    expect(words).not.toContain('acct-');
   });
 
   test('32: unset, every account of the provider is admitted', async () => {
@@ -816,12 +813,13 @@ describe('the accounts a deployment admits (decision 32, at the callback)', () =
     expect(session?.sub).toBe('acct-outsider-05');
   });
   test("32: the refusal's page carries the theme's tokens in one style element allowed by its hash", async () => {
-    const page = notAdmittedPage('ro', 'https://web.example.org', 'Example Missions');
+    const page = notAdmittedPage('ro', 'https://web.example.org');
     const html = await page.text();
     const styles = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((found) => found[1] ?? '');
 
     expect(page.status).toBe(403);
-    expect(html).toContain('<html lang="ro" data-theme="light">');
+    // Nobody chose light or dark: the device decides (docs/slices/P1-23.md, section 6).
+    expect(html).toContain('<html lang="ro">');
     expect(styles).toHaveLength(1);
     const [style = ''] = styles;
     expect(style).toContain('--ground:');
@@ -829,9 +827,8 @@ describe('the accounts a deployment admits (decision 32, at the callback)', () =
     // The system font stack only: the page fetches no font file (docs/slices/P1-12.md, ruling 35).
     expect(style).not.toContain('@font-face');
     expect(style).not.toMatch(/url\(/);
-    expect(html).toContain('Example Missions');
     const hash = createHash('sha256').update(style).digest('base64');
     expect(page.headers.get('content-security-policy')).toBe(`style-src 'sha256-${hash}'`);
-    expect(html).toContain('href="https://web.example.org/"');
+    expect(html).toContain('href="https://web.example.org/?lang=ro"');
   });
 });

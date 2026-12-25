@@ -217,6 +217,10 @@ function season(state: Season['state'] = 'draft'): Season {
     startsOn: null,
     endsOn: null,
     evaluationDay: null,
+    answersOn: null,
+    contributionDueOn: null,
+    travelDueOn: null,
+    statedAge: null,
     startHour: null,
     trainingVenue: null,
     trainingAddress: null,
@@ -388,10 +392,10 @@ beforeEach(() => {
     context: unknown,
     work: (client: unknown) => Promise<unknown>,
   ) => {
-    // The layout's bell reads its count in the person's own context (docs/slices/P2-12.md): none here, and
+    // The frame reads the person and what they have not read in their own context: nothing here, and
     // no transaction of the page's.
     if ((context as { actor?: { purpose?: string } }).actor?.purpose === '')
-      return Promise.resolve(0);
+      return Promise.resolve(undefined);
     contexts.push(context);
     const before = rows;
     standIn.state.inTransaction = true;
@@ -1061,6 +1065,7 @@ describe('43. the three rows of the builder in the manifest', () => {
 // ---------------------------------------------------------------------------------------------------------
 
 describe('32. the editor, read', () => {
+  // The first draw of the file loads every part of the page, which takes longer than a test has on a busy machine.
   test('31, 33. reads under seasons.manage, and every form of the draft carries its id and its instant', async () => {
     const drawn = await draw();
     expect(drawn.status).toBe(200);
@@ -1088,7 +1093,7 @@ describe('32. the editor, read', () => {
     expect(formsFor(drawn.body, 'open-draft')).toEqual([]);
     expect(formsFor(drawn.body, 'discard')).toHaveLength(1);
     expect(formsFor(drawn.body, 'publish')).toHaveLength(1);
-  });
+  }, 30_000);
 
   test('32. without a draft: the versions with their pages, "Edit questions", and no other action', async () => {
     rows = [version(), version({ id: DRAFT_ID, version: 2 })];

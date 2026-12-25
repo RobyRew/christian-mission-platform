@@ -24,6 +24,7 @@ import { describe, expect, test } from 'vitest';
 
 import { IDENTITY_PATHS } from '@platform/core/identity';
 
+import { SHELF } from '../src/components/finance/photo-shelf.ts';
 import { SESSIONS_PATH } from '../src/components/portal/words.ts';
 import { SYNC_PATH } from '../src/components/sync/paths.ts';
 import { PORTAL_PAGES } from '../src/portal/nav.ts';
@@ -35,6 +36,7 @@ import {
   READING_LIST,
   serviceWorkerScript,
   SIGN_OUT_EVERYWHERE,
+  START_PATHS,
   WRITING_CACHE,
 } from '../src/portal/worker.ts';
 import { routeOf } from '../src/routes.ts';
@@ -316,7 +318,76 @@ describe('the paths the worker answers without a connection', () => {
   });
 
   test('are pages the service has', () => {
-    for (const path of OFFLINE_PATHS) expect([path, routeOf(path)?.page]).toEqual([path, true]);
+    for (const path of [...OFFLINE_PATHS, ...START_PATHS]) {
+      expect([path, routeOf(path)?.page]).toEqual([path, true]);
+    }
+  });
+
+  // docs/slices/P1-23.md, section 2: the app starts at the door, and an installed copy or an old link at the addresses
+  // that lead there.
+  test('without a connection /, /home and /admin are answered alike, with the page of what works now', async () => {
+    const running = startWorker(() => {
+      throw new TypeError('no network');
+    });
+    await keptFor(running, FIRST, 60 * 1000);
+    const cache = await running.caches.open(OFFLINE_CACHE);
+    await cache.put(
+      '/offline?lang=en',
+      new Response('<html lang="en">the page without one</html>'),
+    );
+    const answers: string[] = [];
+    for (const path of ['/', '/?lang=en', '/home', '/admin']) {
+      const answer = (await running.dispatch('fetch', navigation(path))) as Response | undefined;
+      answers.push((await answer?.text()) ?? `${path} was not answered`);
+    }
+    expect(new Set(answers)).toEqual(new Set(['<html lang="en">the page without one</html>']));
+  });
+
+  test('the rest of the office is not the worker’s', async () => {
+    const running = startWorker(() => new Response('<p>people</p>'));
+    expect(await running.dispatch('fetch', navigation('/admin/people'))).toBeUndefined();
+  });
+
+  test('with a connection / is the server’s answer, read anew each time and kept nowhere', async () => {
+    let person = 'one';
+    const running = startWorker((path) =>
+      path === SYNC_PATH ? syncPage(FIRST) : new Response(`<p>Today of ${person}</p>`),
+    );
+    await keptFor(running, FIRST, 60 * 1000);
+    const today = async (): Promise<string> =>
+      ((await running.dispatch('fetch', navigation('/'))) as Response).text();
+    expect(await today()).toBe('<p>Today of one</p>');
+    person = 'another';
+    expect(await today()).toBe('<p>Today of another</p>');
+    for (const [name, cache] of running.caches.named) {
+      expect([name, [...cache.entries.keys()].filter((each) => each === `${ORIGIN}/`)]).toEqual([
+        name,
+        [],
+      ]);
+    }
+  });
+});
+
+// docs/slices/P1-23.md, section 5.1: who the person is, their devices and their data are on it.
+describe('a person’s own settings', () => {
+  test('are the server’s answer and kept nowhere, and without a connection the page of what works now', async () => {
+    let connected = true;
+    const running = startWorker((path) => {
+      if (!connected) throw new TypeError('no network');
+      return path === SYNC_PATH ? syncPage(FIRST) : new Response(`<p>${path}</p>`);
+    });
+    await keptFor(running, FIRST, 60 * 1000);
+    const offline = await running.caches.open(OFFLINE_CACHE);
+    await offline.put('/offline?lang=en', new Response('<html lang="en">what works now</html>'));
+    const settings = async (): Promise<string> =>
+      ((await running.dispatch('fetch', navigation('/me?lang=en'))) as Response).text();
+    expect(await settings()).toBe('<p>/me</p>');
+    for (const [name, cache] of running.caches.named) {
+      const kept = [...cache.entries.keys()].filter((each) => new URL(each).pathname === '/me');
+      expect([name, kept]).toEqual([name, []]);
+    }
+    connected = false;
+    expect(await settings()).toBe('<html lang="en">what works now</html>');
   });
 });
 
@@ -523,6 +594,21 @@ describe('the device forgets what the session leaves and keeps what its person w
     expect(running.fetched).toContainEqual({ path: SESSIONS_PATH, method: 'POST' });
   });
 
+  test("a sign-out takes a receipt's photograph on its way too, from either page (P1-22)", async () => {
+    const everywhere = new Request(new URL(SESSIONS_PATH, ORIGIN), {
+      method: 'POST',
+      body: new URLSearchParams({ action: SIGN_OUT_EVERYWHERE }),
+    });
+    const here = new Request(new URL(IDENTITY_PATHS.signOut, ORIGIN), { method: 'POST' });
+    for (const request of [here, everywhere]) {
+      Object.defineProperty(request, 'mode', { value: 'navigate' });
+      const running = startWorker(() => new Response(null, { status: 303 }));
+      await running.caches.open(SHELF);
+      await running.dispatch('fetch', { request });
+      expect(running.caches.named.has(SHELF), request.url).toBe(false);
+    }
+  });
+
   test('a post to the sessions page that names another action forgets nothing (P2-02.1)', async () => {
     const running = startWorker(() => new Response(null, { status: 400 }));
     await keptFor(running, FIRST, 60 * 1000);
@@ -554,5 +640,63 @@ describe('the device forgets what the session leaves and keeps what its person w
     expect(running.caches.named.has(READING_CACHE)).toBe(false);
     expect(running.caches.named.has(OFFLINE_CACHE)).toBe(true);
     expect(running.queue.has('w1')).toBe(true);
+  });
+});
+
+describe('a tick on Today (P1-22, 3.11)', () => {
+  const TASK = '44444444-4444-4444-8444-444444444444';
+  const tick = (path: string, fields: Record<string, string>): { request: Request } => {
+    const request = new Request(new URL(path, ORIGIN), {
+      method: 'POST',
+      body: new URLSearchParams({ sync_owner: FIRST, sync_label: 'A task', ...fields }),
+    });
+    Object.defineProperty(request, 'mode', { value: 'navigate' });
+    return { request };
+  };
+  const done = { action: 'task.state', task: TASK, expected: '3', state: 'done' };
+
+  test('without a connection is kept with its person, and leads to "My tasks" at the task', async () => {
+    const running = startWorker(() => {
+      throw new TypeError('no network');
+    });
+    const answer = (await running.dispatch('fetch', tick('/home?lang=ro', done))) as Response;
+
+    expect(answer.status).toBe(303);
+    expect(answer.headers.get('location')).toBe(`${ORIGIN}/portal/tasks?lang=ro#task-${TASK}`);
+    const [kept, ...others] = [...running.queue.values()];
+    expect(others).toEqual([]);
+    expect(kept).toMatchObject({ owner: FIRST, path: '/home?lang=ro', state: 'waiting' });
+    expect(kept?.fields).toContainEqual(['state', 'done']);
+  });
+
+  test('after the session ended asks for a page, as the browser did, and is not kept', async () => {
+    const asked: unknown[] = [];
+    const running = startWorker((_, init) => {
+      asked.push(init?.headers);
+      return new Response('<p>The card of the door</p>', { status: 401 });
+    });
+    const answer = (await running.dispatch('fetch', tick('/home', done))) as Response;
+
+    // The middleware answers such a post with the card, and any other client with one word.
+    expect(asked).toEqual([{ accept: 'text/html' }]);
+    expect(answer.status).toBe(401);
+    expect(await answer.text()).toContain('The card of the door');
+    expect(running.queue.size).toBe(0);
+  });
+
+  test('waits no longer once Today is opened with a connection: it is sent before the page is read', async () => {
+    const running = startWorker((path, init) => {
+      if (init?.method === 'POST') return landed();
+      return path === SYNC_PATH ? syncPage(FIRST) : new Response('<p>Today</p>');
+    });
+    await keptFor(running, FIRST, 60 * 1000);
+    running.queue.set('t1', { ...waitingOf(FIRST, 't1'), path: '/home' });
+
+    await running.dispatch('fetch', navigation('/home'));
+
+    expect(running.queue.size).toBe(0);
+    const order = running.fetched.map(({ path, method }) => `${method} ${path}`);
+    expect(order.indexOf('POST /home')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('POST /home')).toBeLessThan(order.lastIndexOf('GET /home'));
   });
 });

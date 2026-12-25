@@ -134,8 +134,10 @@ describe('/checklists/[season]', () => {
     expect(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(kept.html)?.[1]?.trim()).toContain(
       t('checklists.title'),
     );
-    // Its way back is the home page, and not a page of the same list.
-    expect(/<a[^>]*class="[^"]*pn-back[^"]*"[^>]*>/.exec(kept.html)?.[0]).toContain('href="/home');
+    // Its way back is the start of the app, and not a page of the same list.
+    expect(/<a[^>]*class="[^"]*pn-back[^"]*"[^>]*>/.exec(kept.html)?.[0]).toContain(
+      'href="/?lang=en"',
+    );
   });
 
   test('a tick comes back to its item on that page, from whichever page it was sent', async () => {

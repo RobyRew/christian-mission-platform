@@ -227,10 +227,10 @@ beforeEach(() => {
     context: unknown,
     work: (client: unknown) => Promise<unknown>,
   ) => {
-    // The layout's bell reads its count in the person's own context (docs/slices/P2-12.md): none here, and
+    // The frame reads the person and what they have not read in their own context: nothing here, and
     // no transaction of the page's.
     if ((context as { actor?: { purpose?: string } }).actor?.purpose === '')
-      return Promise.resolve(0);
+      return Promise.resolve(undefined);
     contexts.push(context);
     standIn.inTransaction = true;
     try {
@@ -978,6 +978,10 @@ describe('32. a refused action draws the editor again with its status', () => {
       .filter((id) => id !== '')
       .map((id) => textOfId(drawn.body, id));
     expect(described.join(' | ')).toContain(t('content.fault.too_long'));
+    // What was posted is stored nowhere, so its form alone is marked as not saved (docs/slices/P1-22.md, repair 8).
+    expect(form.attributes.has('data-unsaved')).toBe(true);
+    const others = formsOf(drawn.body).filter((each) => each.attributes.has('data-unsaved'));
+    expect(others).toHaveLength(1);
   });
 
   test('32. a fault of an item field is drawn beside that field', async () => {

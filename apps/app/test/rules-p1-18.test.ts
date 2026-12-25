@@ -12,14 +12,13 @@ import type * as Routes from '../src/routes.ts';
 import {
   backOf,
   type NavContext,
-  phonePlaces,
   placeOfPath,
   placesOf,
   sees,
   setTabs,
   tabsUnderTitle,
-  trailOf,
 } from '../src/panel/nav.ts';
+import { barOf } from '../src/shell/frame.ts';
 
 // A switch for one test: the route of the inbox answers its GET with a webhook guard while it is on.
 const override = vi.hoisted(() => ({ webhook: false }));
@@ -126,9 +125,7 @@ describe('placesOf', () => {
       placesOf(contextOf(DIRECTOR, pattern, params))
         .filter((link) => link.current)
         .map((link) => link.place);
-    expect(marked('/admin/seasons/[season]/state', { season: PLACES.seasonA })).toEqual([
-      'settings',
-    ]);
+    expect(marked('/admin/seasons/[season]/state', { season: PLACES.seasonA })).toEqual(['season']);
     expect(marked('/admin/applications')).toEqual(['people']);
     expect(marked('/admin/applications/[application]', { application: PLACES.seasonA })).toEqual([
       'people',
@@ -137,15 +134,14 @@ describe('placesOf', () => {
   });
 });
 
-describe('phonePlaces', () => {
-  test('puts at most five in the bar, the rest in the sheet of the picture', () => {
+describe('barOf (shell/frame.ts)', () => {
+  test('puts four in the bar and Menu after them, which holds every place', () => {
     const places = placesOf(contextOf(DIRECTOR, '/admin', { season: PLACES.seasonA }));
-    const { bar, sheet } = phonePlaces(places);
-    expect(bar.length).toBeLessThanOrEqual(5);
-    expect([...bar, ...sheet].map((link) => link.place).sort()).toEqual(
-      places.map((link) => link.place).sort(),
-    );
-    expect(phonePlaces([])).toEqual({ bar: [], sheet: [] });
+    const { bar, menu } = barOf(places, { office: true, leads: false });
+    expect(menu).toBe(true);
+    expect(bar).toHaveLength(4);
+    for (const link of bar) expect(places).toContain(link);
+    expect(barOf([], { office: true, leads: false })).toEqual({ bar: [], menu: false });
   });
 });
 
@@ -167,11 +163,11 @@ describe('backOf', () => {
     );
   });
 
-  test('leads a page of a section back to Settings, and one of the picture’s menu to Today', () => {
+  test('leads a page of a section back to Settings, and the stand-in, opened from the account, to Today', () => {
     expect(backOf(contextOf(DIRECTOR, '/admin/roles'), {}, undefined)?.href).toBe(
       '/admin/settings',
     );
-    expect(backOf(contextOf(DIRECTOR, '/admin/delegations'), {}, undefined)?.href).toBe('/admin');
+    expect(backOf(contextOf(DIRECTOR, '/admin/delegations'), {}, undefined)?.href).toBe('/');
   });
 
   test('draws an explicit back under the word Back, whatever the parent', () => {
@@ -216,12 +212,10 @@ describe('setTabs', () => {
 describe('tabsUnderTitle', () => {
   const season = { season: PLACES.seasonA };
 
-  test('a season\'s settings: at most five tabs before "More", its own page first, the one drawn marked', () => {
+  test('a season’s settings: four views at most, its own page first, the one drawn marked', () => {
     const tabs = tabsUnderTitle(contextOf(DIRECTOR, '/admin/seasons/[season]/state', season));
-    const first = tabs.filter((tab) => tab.later !== true);
-    expect(first.length).toBeLessThanOrEqual(5);
-    expect(first[0]?.pattern).toBe('/admin/seasons/[season]');
-    expect(tabs.length).toBeGreaterThan(first.length);
+    expect(tabs.length).toBeLessThanOrEqual(4);
+    expect(tabs[0]?.pattern).toBe('/admin/seasons/[season]');
     expect(tabs.filter((tab) => tab.current).map((tab) => tab.pattern)).toEqual([
       '/admin/seasons/[season]/state',
     ]);
@@ -240,30 +234,24 @@ describe('tabsUnderTitle', () => {
   });
 });
 
-describe('trailOf', () => {
+describe('the name and the address of the way back', () => {
   const params = { season: PLACES.seasonA, version: PLACES.seasonA };
   const version = '/admin/seasons/[season]/questions/[version]';
   const preview = `${version}/preview`;
   const address = 'https://app.example.org/admin/seasons?lang=ro';
 
-  test('leaves the last crumb without an href and takes record names by pattern', () => {
-    const trail = trailOf(contextOf(DIRECTOR, preview, params, address), {
-      [version]: 'Example version',
-    });
-    expect(trail.at(-1)?.href).toBeUndefined();
-    expect(trail.map((crumb) => crumb.label)).toContain('Example version');
-    expect(trail.slice(0, -1).every((crumb) => crumb.href !== undefined)).toBe(true);
-    // Without a name, the crumb is the manifest's words.
-    const plain = trailOf(contextOf(DIRECTOR, preview, params, address), {});
-    expect(plain.map((crumb) => crumb.label)).not.toContain('Example version');
+  test('are a record’s when the page gives them by its pattern, and the manifest’s words else', () => {
+    const at = contextOf(DIRECTOR, preview, params, address);
+    expect(backOf(at, { [version]: 'Example version' }, undefined)?.label).toBe('Example version');
+    expect(backOf(at, {}, undefined)?.label).not.toBe('Example version');
   });
 
-  test('keeps ?lang= on every link', () => {
-    const trail = trailOf(contextOf(DIRECTOR, preview, params, address), {});
-    const linked = trail.flatMap((crumb) => (crumb.href === undefined ? [] : [crumb.href]));
-    expect(linked.length).toBeGreaterThan(1);
-    for (const href of linked) expect(href).toContain('lang=ro');
-    const bare = trailOf(contextOf(DIRECTOR, preview, params), {});
-    for (const crumb of bare) expect(crumb.href ?? '').not.toContain('lang=');
+  test('keep ?lang=', () => {
+    expect(backOf(contextOf(DIRECTOR, preview, params, address), {}, undefined)?.href).toContain(
+      'lang=ro',
+    );
+    expect(backOf(contextOf(DIRECTOR, preview, params), {}, undefined)?.href).not.toContain(
+      'lang=',
+    );
   });
 });

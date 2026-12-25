@@ -4,7 +4,6 @@
  * decisions 3, 5, 7 and 8). It imports nothing of the code that decides access in production: a test that
  * compares the guard with it compares two readings of the plan.
  */
-import { IDENTITY_PATHS } from '@platform/core/identity';
 import { ROLES } from '@platform/core/access/catalogue';
 import {
   expectedAccess,
@@ -44,8 +43,9 @@ function guardFor(entry: RouteEntry, method: string): Guard | undefined {
   return method === 'HEAD' ? entry.methods.GET : undefined;
 }
 
-function signInRedirect(url: URL): Expected {
-  const target = new URL(IDENTITY_PATHS.signIn, url);
+/** The card of the door (docs/slices/P1-23.md, section 2), with the address to come back to. */
+function doorRedirect(url: URL): Expected {
+  const target = new URL('/', url);
   target.searchParams.set('returnTo', `${url.pathname}${url.search}`);
   return { redirect: target.href };
 }
@@ -69,7 +69,7 @@ export function expectedOutcome(
       : { status: 401, error: 'unauthenticated' };
   }
   if (who.person === undefined) {
-    if (entry.page === true && (method === 'GET' || method === 'HEAD')) return signInRedirect(url);
+    if (entry.page === true && (method === 'GET' || method === 'HEAD')) return doorRedirect(url);
     return { status: 401, error: 'unauthenticated' };
   }
   if (guard.kind === 'session') return { pass: true };

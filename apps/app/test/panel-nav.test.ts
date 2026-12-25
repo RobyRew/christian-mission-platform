@@ -1,7 +1,7 @@
-// The manifest of the control panel (src/panel/nav.ts) against the routes of the service (src/routes.ts) and the
-// matrix of the roles: docs/slices/P1-18.md, decision 13, and docs/slices/P1-22.md, sections 2, 3.9 and 4. Every page
-// route under /admin has one entry, every entry one home, and every page is reached from a place by each role that
-// may open it, in the season of the frame.
+// The manifests of the app's pages (src/panel/nav.ts, src/portal/nav.ts) and its places (src/shell/places.ts) against
+// the routes of the service (src/routes.ts) and the matrix of the roles: docs/slices/P1-23.md, section 3, and
+// docs/slices/P1-22.md, sections 3.9 and 4. Every page route under /admin has one entry, every entry one home, and every
+// page of the app, the office's and a person's own, is reached from the menu by each role that may open it.
 import { beforeAll, describe, expect, test } from 'vitest';
 
 import type { Actor, Assignment } from '@platform/core/access/authorize';
@@ -25,20 +25,29 @@ import {
   PANEL_PAGES,
   PANEL_PLACES,
   PANEL_SETTINGS,
-  phonePlaces,
+  type PanelPlace,
   PLACE_LABELS,
   placeOfPath,
   placesOf,
-  SEASON_PLACES,
   SECTIONS,
   sees,
   SETTINGS_SECTIONS,
   settingsSections,
   STAND_IN,
   tabsUnderTitle,
-  trailOf,
 } from '../src/panel/nav.ts';
+import {
+  opensPanel,
+  ownPages,
+  PORTAL_HOME,
+  PORTAL_PAGES,
+  portalAlso,
+  portalSees,
+  tripPath,
+} from '../src/portal/nav.ts';
+import { ledTeams, type PortalPerson } from '../src/portal/person.ts';
 import { ROUTES } from '../src/routes.ts';
+import { ME_PATH, PLACE, VIEWS } from '../src/shell/places.ts';
 
 /** The page routes under /admin: the patterns a person opens. */
 const ADMIN_PAGES = Object.entries(ROUTES)
@@ -81,6 +90,37 @@ function at(
   };
 }
 
+/** The roles that come with a team, once it is known. */
+const OF_A_TEAM: readonly string[] = ['missionary', 'assistant_leader', 'team_leader'];
+
+/** Who `actor` is to the frame, as src/portal/person.ts reads them: with the roles that wait for the second step. */
+function personOf(actor: Actor): PortalPerson {
+  const roles = { ...actor, secondFactor: true };
+  return {
+    name: undefined,
+    roles,
+    team: roles.assignments.some((each) => OF_A_TEAM.includes(each.role)),
+    leads: ledTeams(roles, [PLACES.teamA]),
+  };
+}
+
+/** Works in the office, as the frame asks it. */
+const isOffice = (actor: Actor): boolean => actor.secondFactor && opensPanel(actor);
+
+/** Where `actor` stands in the app: with their own pages, and with the office's when they have a part in it. */
+function inApp(
+  actor: Actor,
+  pattern: string,
+  season?: { id: string; carried: boolean },
+): NavContext {
+  return {
+    ...at(isOffice(actor) ? actor : { ...actor, assignments: [] }, pattern, season),
+    own: ownPages(personOf(actor), true, { office: isOffice(actor) }),
+  };
+}
+
+const homeOf = (actor: Actor): string => (isOffice(actor) ? PANEL_HOME : PORTAL_HOME);
+
 /** A person of one assignment, with the second factor. */
 function holder(role: RoleKey, scope: Assignment['scope'], permission?: string): Actor {
   return {
@@ -110,7 +150,13 @@ function persona(name: string): Actor {
 const ADMIN = persona('system admin');
 const COORDINATOR_A = persona('coordinator of season A');
 const TREASURER = persona('treasurer of the organisation');
-const EDITOR = persona('editor');
+
+/** Everybody the harness knows by a role, whether they work in the office or go. */
+const people = (): { name: string; actor: Actor }[] =>
+  PERSONAS.flatMap((who) => {
+    const actor = actorOf(who);
+    return actor === undefined ? [] : [{ name: who.name, actor }];
+  });
 
 /** Whoever may open the panel: the harness's staff, and a stand-in for each permission of a role of staff. */
 function everyone(): { name: string; actor: Actor }[] {
@@ -160,22 +206,22 @@ describe('the manifest of the panel and the routes', () => {
     const keys: (string | undefined)[] = [
       ...Object.values(PLACE_LABELS),
       ...Object.values(SECTIONS).flatMap((section) => [section.label, section.about]),
-      ...Object.values(PANEL_PAGES).flatMap((page) => [
-        page.label,
-        page.tab,
-        page.title,
-        page.heading,
-      ]),
+      ...Object.values(PANEL_PAGES).flatMap((page) => [page.label, page.tab, page.title]),
+      ...Object.values(PORTAL_PAGES).map((page) => page.label),
+      ...Object.values(PLACE).flatMap((place) =>
+        place.pages.flatMap((page) => [page.view, page.also, page.place]),
+      ),
     ];
     expect(keys.filter((key) => key !== undefined && !isEnglishKey(key))).toEqual([]);
   });
 
-  test('a page has one home: a place, a section of Settings, the menu of the picture or its parent', () => {
+  test('a page has one home: a place, a section of Settings, the menu of the picture, the field or its parent', () => {
     for (const [pattern, page] of Object.entries(PANEL_PAGES)) {
       const homes = [
         page.place !== undefined,
         page.section !== undefined,
         page.menu === true,
+        page.field === true,
         page.leadsOn === true,
       ].filter(Boolean).length;
       expect(homes, pattern).toBeLessThanOrEqual(1);
@@ -186,47 +232,86 @@ describe('the manifest of the panel and the routes', () => {
     }
   });
 
-  test('the seven places, the season’s first', () => {
-    expect(PANEL_PLACES).toEqual([
-      'today',
-      'people',
-      'teams',
-      'money',
-      'messages',
-      'website',
-      'settings',
+  test('the places in their three groups, the order and the names of docs/slices/P1-23.md, section 3', () => {
+    const inGroup = (group: string) =>
+      PANEL_PLACES.filter((place) => PLACE[place].group === group).map((place) =>
+        t(PLACE_LABELS[place]),
+      );
+    expect(inGroup('yours')).toEqual(['Today', 'Messages']);
+    expect(inGroup('season')).toEqual([
+      'My trip',
+      'Calendar',
+      'People',
+      'Teams',
+      'Money',
+      'Materials',
+      'Season settings',
     ]);
-    expect([...SEASON_PLACES]).toEqual(['today', 'people', 'teams', 'money']);
+    expect(inGroup('organisation')).toEqual(['All people', 'Website', 'Settings']);
+    // The groups follow one another in the list, which is the order of the menu too.
+    expect(PANEL_PLACES.map((place) => PLACE[place].group).join(' ')).toMatch(
+      /^(yours ?)+(season ?)+(organisation ?)+$/,
+    );
+  });
+
+  test('a page stands in one place, and every page of a place has an entry', () => {
+    const pages = PANEL_PLACES.flatMap((place) => PLACE[place].pages.map((each) => each.page));
+    expect(new Set(pages).size).toBe(pages.length);
+    expect(
+      pages.filter(
+        (page) => !Object.hasOwn(PANEL_PAGES, page) && !Object.hasOwn(PORTAL_PAGES, page),
+      ),
+    ).toEqual([]);
   });
 });
 
+/** The page an address of the app opens: the door draws Today at its root, for the office and for whoever goes. */
+function pageAt(actor: Actor, href: string): string {
+  const { pathname } = new URL(href, 'https://app.example.org');
+  if (pathname === '/') return homeOf(actor);
+  const office = placeOfPath(pathname);
+  if (office !== undefined) return office.pattern;
+  const own = Object.keys(PORTAL_PAGES)
+    .filter((pattern) => new RegExp(`^${pattern.replace(/\[\w+\]/g, '[^/]+')}$`).test(pathname))
+    .sort((a, b) => a.split('[').length - b.split('[').length)[0];
+  if (own === undefined) throw new Error(`The frame links ${href}, which is no page`);
+  return own;
+}
+
 /**
- * The pages a person reaches by the links the frame draws, page after page from the places of the side bar, and
- * from each page the pages under it, which its rows and its buttons open.
+ * The pages a person reaches by the links the frame draws, page after page from the places of the menu and from the
+ * page of their own settings, and from each page the pages under it, which its rows and its buttons open.
  */
 function reached(actor: Actor, season = { id: PLACES.seasonA, carried: false }): Set<string> {
   const found = new Set<string>();
-  const start = at(actor, PANEL_HOME, season);
-  const open = placesOf(start).map((place) => place.href);
+  const start = inApp(actor, homeOf(actor), season);
+  // Whoever waits has no menu: their one page, and their picture (layouts/One.astro).
+  const open = [homeOf(actor), ...placesOf(start).map((place) => place.href), ME_PATH];
+  // "Let someone stand in for me" is on the page of their own settings (src/pages/account.astro).
   const standIn = linkTo(start, STAND_IN);
   if (standIn !== undefined) open.push(standIn.href);
   for (let href = open.pop(); href !== undefined; href = open.pop()) {
-    const place = placeOfPath(new URL(href, 'https://app.example.org').pathname);
-    if (place === undefined) throw new Error(`The frame links ${href}, which is no page`);
-    if (found.has(place.pattern)) continue;
-    found.add(place.pattern);
-    const context = at(actor, place.pattern, season);
+    const page = pageAt(actor, href);
+    if (found.has(page)) continue;
+    found.add(page);
+    const context = inApp(actor, page, season);
     open.push(
       ...tabsUnderTitle(context).map((link) => link.href),
       ...alsoHere(context).map((link) => link.href),
       ...settingsSections(context)
         .filter(() => currentPlace(context) === 'settings')
         .map((link) => link.href),
+      // The row "Also here" of My trip (components/trip-steps).
+      ...(page === '/trip'
+        ? portalAlso(personOf(actor).roles, t, context.url).map((link) => link.href)
+        : []),
+      // The menu of the season's card and the person's years lead to a season of theirs (src/shell/frame.ts).
+      ...(linkTo(start, '/trip') === undefined ? [] : [tripPath('example-2027')]),
     );
-    for (const [pattern, page] of Object.entries(PANEL_PAGES)) {
-      const under = at(actor, pattern, season);
-      if (page.parent !== place.pattern || isFirstLevel(under)) continue;
-      if (!sees(actor, pattern, under.place.params)) continue;
+    for (const [pattern, { parent }] of Object.entries({ ...PORTAL_PAGES, ...PANEL_PAGES })) {
+      const under = inApp(actor, pattern, season);
+      if (parent !== page || isFirstLevel(under)) continue;
+      if (!opensInApp(actor, pattern)) continue;
       open.push(
         Object.entries(under.place.params).reduce(
           (path, [name, value]) => path.replace(`[${name}]`, value ?? ''),
@@ -238,25 +323,61 @@ function reached(actor: Actor, season = { id: PLACES.seasonA, carried: false }):
   return found;
 }
 
+/** Whether the guard of a page lets `actor` in, as the frame asks it of a page of either kind. */
+function opensInApp(actor: Actor, pattern: string): boolean {
+  if (Object.hasOwn(PANEL_PAGES, pattern)) {
+    return isOffice(actor) && sees(actor, pattern, paramsOf(pattern));
+  }
+  return portalSees(personOf(actor).roles, pattern, paramsOf(pattern));
+}
+
+/**
+ * The pages of a trip that hold only what somebody who applied has: their season, their application, their travel, the
+ * years behind them. A person of the office who never applied finds nothing there, and no link leads to it.
+ */
+const OF_WHOEVER_APPLIED = ['/trip', '/travel', '/applications', '/portal/seasons'];
+
+/** Whether a page of a person's own has something for them: a team page for whoever has a team, and so on. */
+function hasSomething(actor: Actor, pattern: string): boolean {
+  const { roles, team, leads } = personOf(actor);
+  const within = (top: string) => pattern === top || pattern.startsWith(`${top}/`);
+  const goes = portalSees(roles, '/portal/resources', {});
+  if (OF_WHOEVER_APPLIED.some(within) && linkTo(inApp(actor, PORTAL_HOME), '/trip') === undefined) {
+    return false;
+  }
+  if (within('/travel') || within('/portal/tasks')) return goes;
+  if (within('/portal/team')) return team;
+  return within('/portal/money') ? leads.length > 0 : true;
+}
+
 /**
  * The erasure of one person's data for a stand-in who holds `seasons.delete_data` alone. Its address names a person,
  * and they see no list of people to come from: whoever let them stand in gives them the address, as before.
  */
 const BY_ITS_ADDRESS = '/admin/people/[person]/erase';
 
-describe('every page is reached from a place', () => {
-  // The walk of each person is made once, for both questions, with time for a machine that is busy.
+describe('every page is reached from the menu', () => {
+  // The walk of each person is made once, for every question, with time for a machine that is busy.
   let walks: { name: string; actor: Actor; found: Set<string> }[] = [];
   beforeAll(() => {
-    walks = everyone().map(({ name, actor }) => ({ name, actor, found: reached(actor) }));
+    const office = everyone();
+    const others = people().filter(({ name }) => office.every((each) => each.name !== name));
+    walks = [...office, ...others].map(({ name, actor }) => ({
+      name,
+      actor,
+      found: reached(actor),
+    }));
   }, 120_000);
 
   test('by each role that may open it, the pages of a season in the season of the frame', () => {
     const lost: string[] = [];
     let pages = 0;
     for (const { name, actor, found } of walks) {
+      if (!isOffice(actor)) continue;
       for (const [pattern, page] of Object.entries(PANEL_PAGES)) {
-        if (page.leadsOn === true || !sees(actor, pattern, paramsOf(pattern))) continue;
+        // The search stands in the frame itself, as a field and not as a link (components/search).
+        if (page.leadsOn === true || page.field === true) continue;
+        if (!sees(actor, pattern, paramsOf(pattern))) continue;
         if (pattern === PANEL_SETTINGS && !hasSettings(at(actor, PANEL_HOME))) continue;
         if (
           pattern === BY_ITS_ADDRESS &&
@@ -272,11 +393,28 @@ describe('every page is reached from a place', () => {
     expect(lost).toEqual([]);
   }, 60_000);
 
+  test('by each person, whoever works in the office too, the pages that are their own', () => {
+    const lost: string[] = [];
+    let pages = 0;
+    for (const { name, actor, found } of walks) {
+      for (const pattern of Object.keys(PORTAL_PAGES)) {
+        // The door draws one Today for each person, and the office's is another page (src/door.ts).
+        if (pattern === PORTAL_HOME && isOffice(actor)) continue;
+        if (!portalSees(personOf(actor).roles, pattern, paramsOf(pattern))) continue;
+        if (!hasSomething(actor, pattern)) continue;
+        pages += 1;
+        if (!found.has(pattern)) lost.push(`${name}: ${pattern}`);
+      }
+    }
+    expect(pages).toBeGreaterThan(1000);
+    expect(lost).toEqual([]);
+  }, 60_000);
+
   test('and none is linked that the person may not open', () => {
     const refused: string[] = [];
     for (const { name, actor, found } of walks) {
       for (const pattern of found) {
-        if (!sees(actor, pattern, paramsOf(pattern))) refused.push(`${name}: ${pattern}`);
+        if (!opensInApp(actor, pattern)) refused.push(`${name}: ${pattern}`);
       }
     }
     expect(refused).toEqual([]);
@@ -318,50 +456,86 @@ describe('every page is reached from a place', () => {
 });
 
 describe('the places by role', () => {
-  const placesFor = (actor: Actor) => placesOf(at(actor, PANEL_HOME)).map((link) => link.place);
+  const placesFor = (actor: Actor) =>
+    placesOf(inApp(actor, homeOf(actor))).map((link) => link.place);
+  const OF_A_SEASON: readonly PanelPlace[] = [
+    'calendar',
+    'people',
+    'teams',
+    'money',
+    'materials',
+    'season',
+  ];
 
-  test('a System Admin has the seven; on a phone Website and Settings stand in the sheet of the picture', () => {
-    const places = placesOf(at(ADMIN, PANEL_HOME));
-    expect(places.map((link) => link.place)).toEqual([...PANEL_PLACES]);
-    const phone = phonePlaces(places);
-    expect(phone.bar.map((link) => link.place)).toEqual([
-      'today',
-      'people',
-      'teams',
-      'money',
-      'messages',
-    ]);
-    expect(phone.sheet.map((link) => link.place)).toEqual(['website', 'settings']);
-  });
-
-  test('each role has the places of the table of docs/slices/P1-22.md, section 2, and no other', () => {
+  test('each role has the places of the table of docs/slices/P1-23.md, section 3, and no other', () => {
+    const whole = ['today', 'messages', ...OF_A_SEASON, 'everyone', 'website', 'settings'];
     const table: Record<string, readonly string[]> = {
-      director: PANEL_PLACES,
-      'coordinator of the organisation': PANEL_PLACES,
-      'coordinator of season A': PANEL_PLACES,
-      'treasurer of the organisation': ['today', 'money', 'messages'],
-      'treasurer of season A': ['today', 'money', 'messages'],
-      'regional coordinator of region A': ['today', 'people', 'messages'],
-      editor: ['today', 'website'],
-      'team leader of team A': ['today', 'money'],
+      'applicant of season A': ['today'],
+      'missionary of season A': ['today', 'messages', 'trip', 'teams', 'materials'],
+      'assistant leader of team A': ['today', 'messages', 'trip', 'teams', 'materials'],
+      'team leader of team A': ['today', 'messages', 'trip', 'teams', 'money', 'materials'],
+      'regional coordinator of region A': ['today', 'messages', 'calendar', 'people', 'materials'],
+      'treasurer of the organisation': ['today', 'messages', 'calendar', 'money', 'materials'],
+      'treasurer of season A': ['today', 'messages', 'calendar', 'money', 'materials'],
+      // The table gives an Editor no Messages; what the platform tells them stands there, since there is no bell.
+      editor: ['today', 'messages', 'calendar', 'materials', 'website'],
+      'coordinator of season A': ['today', 'messages', ...OF_A_SEASON, 'website'],
+      'coordinator of the organisation': whole,
+      director: whole,
+      'system admin': whole,
     };
     for (const [name, places] of Object.entries(table)) {
       expect(placesFor(persona(name)), name).toEqual(places);
     }
-    // Today has the Calendar beside it for the two of them who prepare events.
-    const calendar = (name: string) =>
-      tabsUnderTitle(at(persona(name), PANEL_HOME)).map((link) => link.pattern);
-    for (const name of ['editor', 'regional coordinator of region A']) {
-      expect(calendar(name), name).toEqual([PANEL_HOME, '/admin/events']);
-    }
-    expect(calendar('treasurer of the organisation')).toEqual([]);
   });
 
-  test('whoever has five at most has them all in the bar, and nothing in the sheet', () => {
-    for (const actor of [TREASURER, EDITOR]) {
-      const places = placesOf(at(actor, PANEL_HOME));
-      expect(places.length).toBeLessThanOrEqual(5);
-      expect(phonePlaces(places)).toEqual({ bar: places, sheet: [] });
+  test('what somebody without a trip is asked for in their own name stands under Messages, and is no place', () => {
+    const waiting = persona('coordinator without a second factor');
+    expect(portalSees(personOf(waiting).roles, '/portal/testimonials', {})).toBe(true);
+    const places = placesFor(waiting);
+    expect(places).not.toContain('trip');
+    expect(places).not.toContain('website');
+    const also = alsoHere(inApp(waiting, '/notifications')).map((link) => link.pattern);
+    expect(also).toEqual(expect.arrayContaining(['/surveys', '/portal/testimonials']));
+  });
+
+  test('somebody of one team has "Team", and whoever keeps the list of them "Teams"', () => {
+    const called = (actor: Actor) =>
+      placesOf(inApp(actor, homeOf(actor))).find((link) => link.place === 'teams')?.label;
+    expect(called(persona('missionary of season A'))).toBe('Team');
+    expect(called(persona('director'))).toBe('Teams');
+  });
+
+  test('Tasks belong to Calendar, community and the list of all people to All people', () => {
+    const director = persona('director');
+    const calendar = tabsUnderTitle(inApp(director, '/admin/events'));
+    expect(calendar.map((link) => link.label)).toEqual(['Calendar', 'Tasks']);
+    expect(currentPlace(inApp(director, '/admin/people'))).toBe('everyone');
+    expect(currentPlace(inApp(director, '/admin/people/[person]'))).toBe('everyone');
+    expect(currentPlace(inApp(director, '/admin/applications'))).toBe('people');
+  });
+
+  test('Messages holds what the platform tells the person, the chat, and the office’s for whoever may', () => {
+    const views = (name: string, page: string) =>
+      tabsUnderTitle(inApp(persona(name), page)).map((link) => link.label);
+    expect(views('director', '/admin/inbox')).toEqual(['Inbox', 'For me', 'Chat', 'Sent']);
+    expect(alsoHere(inApp(persona('director'), '/admin/inbox'))[0]?.label).toBe('Surveys');
+    expect(views('coordinator of season A', '/notifications')).toEqual([
+      'For me',
+      'Chat',
+      'Sent',
+      'Surveys',
+    ]);
+    expect(views('missionary of season A', '/notifications')).toEqual(['For me', 'Chat']);
+  });
+
+  test('a title has four views at most, and the pages after them stand first in "Also here"', () => {
+    for (const { name, actor } of people()) {
+      for (const link of placesOf(inApp(actor, homeOf(actor)))) {
+        const views = tabsUnderTitle(inApp(actor, link.pattern));
+        expect(views.length, `${name}: ${link.place}`).toBeLessThanOrEqual(VIEWS);
+        expect(views.length, `${name}: ${link.place}`).not.toBe(1);
+      }
     }
   });
 
@@ -377,8 +551,12 @@ describe('the places by role', () => {
     expect(currentPlace(at(ADMIN, '/admin/money/rates'))).toBe('settings');
   });
 
-  test('a person without the second factor has no place, and a stand-in the one of what they stand in for', () => {
-    expect(placesFor(persona('coordinator without a second factor'))).toEqual([]);
+  test('a person without the second factor has no page of the office, and a stand-in the one of what they stand in for', () => {
+    const waiting = persona('coordinator without a second factor');
+    expect(placesOf(at(waiting, PANEL_HOME))).toEqual([]);
+    const own = placesOf(inApp(waiting, PORTAL_HOME));
+    expect(own.map((link) => link.place)).toContain('messages');
+    expect(own.filter((link) => Object.hasOwn(PANEL_PAGES, link.pattern))).toEqual([]);
     const entering = holder('treasurer', { type: 'org' }, 'expenses.enter');
     expect(placesFor(entering)).toContain('money');
     expect(placesFor(entering)).not.toContain('people');
@@ -401,11 +579,29 @@ describe('the places by role', () => {
 });
 
 describe('Settings', () => {
-  test('has the sections of a System Admin in their order, each at its first page', () => {
+  test('has the sections of a System Admin in their order, each at its first page, and none of a season', () => {
     const sections = settingsSections(at(ADMIN, PANEL_SETTINGS));
     expect(sections.map((section) => section.section)).toEqual([...SETTINGS_SECTIONS]);
-    expect(sections[0]?.href).toBe(`/admin/seasons/${PLACES.seasonA}`);
+    expect(sections[0]?.href).toBe('/admin/roles');
     expect(sections.every((section) => !section.current)).toBe(true);
+    expect(sections.filter((section) => section.href.includes('/seasons'))).toEqual([]);
+  });
+
+  test('of a season stand in its card, as the views of "Season settings"', () => {
+    const context = at(ADMIN, '/admin/seasons/[season]');
+    expect(tabsUnderTitle(context).map((link) => link.label)).toEqual([
+      'Details',
+      'Questions',
+      'Who runs it',
+      'State',
+    ]);
+    expect(alsoHere(context).map((link) => link.label)).toEqual([
+      'Emails of this season',
+      'Thanks and archive',
+      'Clone',
+      'All seasons',
+    ]);
+    expect(currentPlace(context)).toBe('season');
   });
 
   test('draws a section for whoever sees a page of it, and no other', () => {
@@ -434,12 +630,11 @@ describe('Settings', () => {
     expect(about(persona('coordinator of the organisation'))['data']).toBe(
       t('panel.page.requests'),
     );
-    // Before the first season the section leads to the list of them, and says so.
-    const none = settingsSections({ ...at(ADMIN, PANEL_SETTINGS), season: undefined });
-    expect(none.find((section) => section.section === 'season')).toMatchObject({
-      about: t('panel.page.seasons'),
-      href: '/admin/seasons',
-    });
+  });
+
+  test('before the first season "Season settings" leads to the list of them', () => {
+    const none = placesOf({ ...at(ADMIN, PANEL_SETTINGS), season: undefined });
+    expect(none.find((link) => link.place === 'season')?.href).toBe('/admin/seasons');
   });
 
   test('is a place only when two of its sections open', () => {
@@ -477,9 +672,9 @@ describe('the title of a page', () => {
   test('a page that gave the season’s name, which the frame says, has its own', () => {
     const teams = at(ADMIN, '/admin/seasons/[season]/teams');
     expect(headingOf(teams, 'Example Season', 'Example Season')).toBe('Teams');
-    // The season's settings are the page of the season itself.
+    // The season's own page is its settings.
     const own = at(ADMIN, '/admin/seasons/[season]');
-    expect(headingOf(own, 'Example Season', 'Example Season')).toBe('Example Season');
+    expect(headingOf(own, 'Example Season', 'Example Season')).toBe('Season settings');
   });
 
   test('a title of its own, a refusal’s, stands', () => {
@@ -488,16 +683,14 @@ describe('the title of a page', () => {
   });
 });
 
-// Hardening review H2, P1-18.1: the trail and the link back on a phone lead only to pages the person sees.
-// They used to link every page above the page drawn, so a Coordinator of one season was led to the list of
+// Hardening review H2, P1-18.1: the way back leads only to pages the person sees.
+// It used to link every page above the page drawn, so a Coordinator of one season was led to the list of
 // seasons and a delegate of one permission to pages their delegation does not open, each a refusal.
-describe('the trail and the link back', () => {
-  test('a page of the frame has no trail, and a link back only inside Settings', () => {
+describe('the way back', () => {
+  test('a page of the menu has none, but one of Settings', () => {
     for (const pattern of [PANEL_HOME, '/admin/applications', '/admin/people']) {
-      expect(trailOf(at(ADMIN, pattern), {}), pattern).toEqual([]);
       expect(backOf(at(ADMIN, pattern), {}, undefined), pattern).toBeUndefined();
     }
-    expect(trailOf(at(ADMIN, '/admin/audit'), {})).toEqual([]);
     expect(backOf(at(ADMIN, '/admin/audit'), {}, undefined)).toEqual({
       label: 'Settings',
       href: PANEL_SETTINGS,
@@ -506,39 +699,43 @@ describe('the trail and the link back', () => {
 
   test('a page under one is led back to it, by the name of its place', () => {
     const context = at(COORDINATOR_A, '/admin/seasons/[season]/teams/[team]');
-    expect(trailOf(context, { '/admin/seasons/[season]/teams/[team]': 'Example Hill' })).toEqual([
-      { label: 'Teams', href: `/admin/seasons/${PLACES.seasonA}/teams` },
-      { label: 'Example Hill', href: undefined },
-    ]);
     expect(backOf(context, {}, undefined)).toEqual({
       label: 'Teams',
       href: `/admin/seasons/${PLACES.seasonA}/teams`,
     });
   });
 
-  test('a stand-in for expenses.enter is led back past the pages of money they do not see', () => {
+  test('a stand-in for expenses.enter is not led to the pages of money they do not see', () => {
     const entering = holder('treasurer', { type: 'season', id: PLACES.seasonA }, 'expenses.enter');
     const context = at(entering, '/admin/money/expenses/new');
-    for (const crumb of trailOf(context, {})) {
-      const place =
-        crumb.href === undefined ? undefined : placeOfPath(crumb.href.split('?')[0] ?? '');
-      if (place !== undefined) expect(sees(entering, place.pattern, place.params)).toBe(true);
-    }
+    // Money is closed to them, and the form is the page their menu opens under that name: nothing is above it.
+    expect(sees(entering, '/admin/money', {})).toBe(false);
+    expect(backOf(context, {}, undefined)).toBeUndefined();
+    const director = at(persona('director'), '/admin/money/expenses/new');
+    expect(backOf(director, {}, undefined)?.href).toMatch(/^\/admin\/money\/expenses\?/);
   });
 
-  test('every linked step and every link back is a page the person sees, for every role', () => {
+  test('the stand-in, opened from the page of the person’s own settings, leads back to it', () => {
+    const director = persona('director');
+    expect(backOf(inApp(director, STAND_IN), {}, undefined)?.href).toBe(ME_PATH);
+    // The control: another page of the office leads to the one above it.
+    expect(backOf(inApp(director, '/admin/people/[person]'), {}, undefined)?.href).toBe(
+      '/admin/people',
+    );
+  });
+
+  test('leads to a page the person sees, for every role', () => {
     const refused: string[] = [];
     for (const { name, actor } of everyone()) {
       for (const pattern of Object.keys(PANEL_PAGES)) {
         const context = at(actor, pattern);
         if (!sees(actor, pattern, context.place.params)) continue;
-        const links = [...trailOf(context, {}), backOf(context, {}, undefined)];
-        for (const link of links) {
-          if (link?.href === undefined) continue;
-          const place = placeOfPath(link.href.split('?')[0] ?? '');
-          if (place === undefined || !sees(actor, place.pattern, place.params)) {
-            refused.push(`${name} @ ${pattern}: ${link.href}`);
-          }
+        const link = backOf(context, {}, undefined);
+        // The root of the app is Today, which the door draws for everybody (src/door.ts).
+        if (link === undefined || link.href === '/') continue;
+        const place = placeOfPath(link.href.split('?')[0] ?? '');
+        if (place === undefined || !sees(actor, place.pattern, place.params)) {
+          refused.push(`${name} @ ${pattern}: ${link.href}`);
         }
       }
     }
@@ -549,7 +746,10 @@ describe('the trail and the link back', () => {
 describe('what the panel opens', () => {
   test('is every page of the frame but Today, by its place, and nothing for a role that opens none', () => {
     const groups = directory(at(ADMIN, PANEL_HOME));
-    expect(groups.map((group) => group.place)).toEqual([...PANEL_PLACES]);
+    // My trip is nobody's of the office but of whoever goes, and is asked for with their own pages.
+    expect(groups.map((group) => group.place)).toEqual(
+      PANEL_PLACES.filter((place) => place !== 'today' && place !== 'trip'),
+    );
     expect(groups.flatMap((group) => group.items).map((item) => item.pattern)).not.toContain(
       PANEL_HOME,
     );

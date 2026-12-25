@@ -112,16 +112,19 @@ describe('the acts of the history', () => {
   test('use every verb and every thing the messages hold', () => {
     const acts = Object.values(CHANGES);
     const subjects = Object.values(SUBJECTS);
-    const dids = new Set([...acts.map((each) => each.did), 'opened', 'exported']);
+    const dids = new Set([...acts.map((each) => each.did), 'opened', 'exported', 'searched']);
     const whats = new Set([
       ...acts.map((each) => each.what),
       ...subjects.flatMap((each) => [
         each.whole,
+        ...(each.sought === undefined ? [] : [each.sought]),
         ...Object.values(each.one ?? {}).map((one) => one.what),
       ]),
       'draft',
       'consentRequest',
       'other',
+      // Two of the things looked for, in one line (src/components/audit/lines.ts).
+      'soughtBoth',
     ]);
     const held = Object.keys(MESSAGES.en);
     const verbs = held.filter((key) => key.startsWith('history.did.'));
@@ -189,6 +192,26 @@ describe('what a record says', () => {
       if (one['person_id'] === undefined || one['season_id'] === undefined) continue;
       expect(read(subject).ids, subject).toEqual([ID]);
     }
+  });
+
+  test('of a search says that one was made, and nothing of what it looked in or found', () => {
+    const search = (subject: string, filter: Record<string, unknown> = {}) =>
+      readTold({ kind: 'read', subject, filter: { search: true, ...filter } });
+    for (const subject of ['application', 'person', 'contribution', 'contact_message']) {
+      expect(search(subject), subject).toEqual({ did: 'searched', what: 'soughtPeople', ids: [] });
+    }
+    // The season it looked in and, were one recorded, the person it found make no sentence of their own.
+    expect(search('team_member', { season_id: [OTHER], person_id: ID })).toEqual({
+      did: 'searched',
+      what: 'soughtPeople',
+      ids: [],
+    });
+    expect(search('expense', { season_id: [OTHER] }).what).toBe('soughtExpenses');
+    expect(readTold({ kind: 'read', subject: 'application', filter: { recent: true } }).did).toBe(
+      'searched',
+    );
+    const file = readTold({ kind: 'export', subject: 'application', filter: { search: true } });
+    expect(file).toMatchObject({ did: 'exported', what: 'applications' });
   });
 
   test('is a copy of their data for the file of everything held about one person', () => {

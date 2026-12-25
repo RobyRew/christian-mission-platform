@@ -23,6 +23,7 @@ vi.mock('@platform/db/actor', async (importOriginal) => {
 
 vi.mock('@platform/email/campaigns/choice', () => ({
   campaignsOn: () => Promise.resolve(true),
+  remindersOn: () => Promise.resolve(true),
   setCampaigns: () => Promise.resolve(),
 }));
 

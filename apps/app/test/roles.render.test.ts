@@ -36,7 +36,6 @@ import {
   TARGET_B,
 } from '@platform/core/access/harness';
 import { ORGANISATION, type Target } from '@platform/core/access/scopes';
-import { IDENTITY_PATHS } from '@platform/core/identity';
 import { METHODS } from '@platform/core/routes';
 import { withContext } from '@platform/db/context';
 import {
@@ -284,7 +283,8 @@ function aimOf(pattern: string, target: Target): Target {
  * What the plan gives (decision 2, rulings 15 and 25), written from `expectedAccess` and the kinds of the
  * routes of part 2, not from the guard's entries: the roles screen is `roles.assign` at its target, its
  * posts ask for a recent sign-in after every other check, `/account/second-factor` takes a session and the
- * step-up and the failed sign-in are public.
+ * step-up and the failed sign-in are public. The step-up is also the button of the question "Confirm it is you"
+ * (docs/slices/P1-22.md, 3.1), so it answers a post.
  */
 function planned(
   pattern: string,
@@ -295,13 +295,14 @@ function planned(
 ): Seen {
   const screen = pattern === ORG_PATH || pattern === SEASON_PATTERN;
   const reads = method === 'GET' || method === 'HEAD';
-  const answers = screen ? reads || method === 'POST' : reads;
+  const posts = screen || pattern === STEP_UP_PATH;
+  const answers = reads || (posts && method === 'POST');
   if (!answers) return { status: 405, error: 'method-not-allowed' };
   if (pattern === STEP_UP_PATH || pattern === SIGN_IN_FAILED_PATH) return { pass: true };
   if (who.person === undefined) {
     if (reads) {
       return {
-        redirect: `${IDENTITY_PATHS.signIn}?returnTo=${encodeURIComponent(`${urlOf(pattern, target).pathname}?from=roles`)}`,
+        redirect: `/?returnTo=${encodeURIComponent(`${urlOf(pattern, target).pathname}?from=roles`)}`,
       };
     }
     return { status: 401, error: 'unauthenticated' };
@@ -597,6 +598,10 @@ const SEASON_A: Season = {
   startsOn: null,
   endsOn: null,
   evaluationDay: null,
+  answersOn: null,
+  contributionDueOn: null,
+  travelDueOn: null,
+  statedAge: null,
   startHour: null,
   trainingVenue: null,
   trainingAddress: null,

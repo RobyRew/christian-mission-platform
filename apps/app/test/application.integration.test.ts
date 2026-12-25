@@ -387,7 +387,7 @@ describe('ruling 53: a deployment that lacks what applying needs', () => {
       const who = await sent({ season });
       const instance = await world.start({ APP_FORM_SECRET: '' });
       const there = browser({ ...world, app: instance }, await signIn(world, who.sub));
-      for (const path of ['/apply', '/applications']) {
+      for (const path of ['/apply', '/applications?list=all']) {
         const answer = await there.get(path);
         expect(answer.status, path).toBe(503);
         const page = read(answer, path);
@@ -1457,7 +1457,7 @@ describe('ruling 50: /applications', () => {
     'empty, for an account with no person and for a person with none: the way to /apply',
     async () => {
       for (const who of [await account(world), await member(world)]) {
-        const page = await open(who, '/applications');
+        const page = await open(who, '/applications?list=all');
         expect(lines(page)).toEqual([]);
         expect(page.links.map((link) => link.href.pathname)).toContain('/apply');
       }
@@ -1471,7 +1471,9 @@ describe('ruling 50: /applications', () => {
       const applying = await sent();
       const { season } = applying;
       for (const [address, leads] of [
-        ['/applications', `/apply/${season.slug}`],
+        ['/applications?list=all', `/apply/${season.slug}`],
+        // The bare address leads to Today for a session (docs/slices/P1-23.md, section 2).
+        ['/applications?lang=ro', '/?lang=ro'],
         [`/applications?season=${season.slug}&lang=ro`, `/apply/${season.slug}?lang=ro`],
       ] as const) {
         const answer = await applying.get(address);
@@ -1500,7 +1502,7 @@ describe('ruling 50: /applications', () => {
       expect(asked.text).toContain(words);
       expect(asked.text).not.toContain(applying.season.name);
       // Nobody who comes without a season's address has another application to look for.
-      expect((await open(another, '/applications')).text).not.toContain(words);
+      expect((await open(another, '/applications?list=all')).text).not.toContain(words);
     },
     LONG_TIMEOUT,
   );
@@ -1520,7 +1522,7 @@ describe('ruling 50: /applications', () => {
       });
       const other = await sent();
 
-      const page = await open(who, '/applications');
+      const page = await open(who, '/applications?list=all');
 
       const expected = [newest, middle.season, oldest.season];
       expect([...new Set(lines(page))]).toEqual(expected.map((season) => `/apply/${season.slug}`));
@@ -1543,7 +1545,7 @@ describe('ruling 50: /applications', () => {
       expect(Math.max(...(order[1] ?? []))).toBeLessThan(Math.min(...(order[2] ?? [])));
       expect(page.text).not.toContain(other.season.name);
 
-      const romanian = await open(who, '/applications?lang=ro');
+      const romanian = await open(who, '/applications?list=all&lang=ro');
       expect(romanian.text).toContain(newest.name.replace('Example season', 'Sezonul exemplu'));
       expect(romanian.text).toContain(translator('ro')('apply.status.declined'));
     },

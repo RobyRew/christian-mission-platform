@@ -8,7 +8,7 @@
 // (400, 413, 415, 422) records nothing (ruling 32). The integration test (guardian.integration.test.ts) runs
 // the same route against the database's definer functions.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 
 import {
   confirmGuardianConsent,
@@ -176,6 +176,10 @@ const SEASON_ROW = {
   starts_on: '2027-08-02',
   ends_on: '2027-08-13',
   evaluation_day: null,
+  answers_on: '2027-06-10',
+  contribution_due_on: '2027-06-30',
+  travel_due_on: '2027-07-01',
+  stated_age: 16,
   accepts: true,
 };
 
@@ -668,6 +672,11 @@ describe('test 26: the page of a live link', () => {
   });
 
   test("the season's facts stand before what is asked, and nothing but its name when none or several have it", async () => {
+    // A day that has gone by is not promised any more: the page is read before all of them.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-03-01T12:00:00Z') });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const { token } = newGuardianToken();
     const slugs: { slug: string }[] = [];
     standIn.rows.mockImplementation((text, values) => {
@@ -694,6 +703,11 @@ describe('test 26: the page of a live link', () => {
     }
     // They have applied: the last day to apply is not theirs to know.
     expect(text).not.toContain(translator('en')('applyOne.season.closes'));
+    // What the season promises is said once each, before what is asked (docs/slices/P1-22.md, P-297).
+    for (const fact of ['From 16 years', 'By 30 June 2027', 'By 1 July 2027', 'By 10 June 2027']) {
+      expect(text.split(fact).length - 1, fact).toBe(1);
+      expect(text.indexOf(fact), fact).toBeLessThan(asked);
+    }
     expectPlain(one, token);
 
     slugs.push({ slug: 'another-2027' });

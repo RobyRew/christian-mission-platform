@@ -26,10 +26,11 @@ const OPENED: Readonly<Record<string, readonly Method[]>> = {
   '/apply/[season]/dates.ics': ['GET'],
   '/apply/[season]/file/[asset]': ['GET'],
   '/applications': ['GET', 'POST'],
+  '/': ['GET'],
 };
 
-/** The ones anyone opens: the form, its posts and the page that asks for a code. */
-const OPEN_TO_ALL = ['/apply', '/apply/[season]', '/applications'];
+/** The ones anyone opens: the form, its posts, the page that asks for a code, and the door (src/door.ts). */
+const OPEN_TO_ALL = ['/apply', '/apply/[season]', '/applications', '/'];
 
 interface Asked {
   pass: number;

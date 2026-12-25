@@ -844,10 +844,12 @@ describe('32. every route of the editor is content.manage for the organisation',
     expect(await draftOf('terms')).toBeNull();
   });
 
-  test('32. a visitor is sent to the sign-in from a page, and refused a post with 401', async () => {
+  test('32. a visitor is sent to the card of the door from a page, and refused a post with 401', async () => {
     const read = await send(app, { path: '/admin/pages' });
     expect([302, 303]).toContain(read.status);
-    expect(new URL(headerOf(read, 'location'), app.origin).pathname).toBe(IDENTITY_PATHS.signIn);
+    const door = new URL(headerOf(read, 'location'), app.origin);
+    expect(door.pathname).toBe('/');
+    expect(door.searchParams.get('returnTo')).toBe('/admin/pages');
     const write = await send(app, {
       method: 'POST',
       path: editor('terms'),
@@ -1137,7 +1139,10 @@ describe('33. the other actions check their input (422 out of form, 404 for what
   test('33. every form of the editor but open carries expected, the version of the draft', async () => {
     const draft = await draftOf('home');
     const drawn = await view(ana, editor('home'));
-    const forms = formsOf(ownPartOf(drawn.body));
+    // The sheet that asks before typed text is left waits in a template (docs/slices/P1-22.md, repair 8): it is no form of
+    // the page, and its script answers it without a post.
+    const page = ownPartOf(drawn.body).replace(/<template data-leaving>[\s\S]*?<\/template>/, '');
+    const forms = formsOf(page);
     expect(forms.length).toBeGreaterThan(0);
     for (const form of forms) {
       const name = form.action ?? form.attributes.get('action') ?? '';

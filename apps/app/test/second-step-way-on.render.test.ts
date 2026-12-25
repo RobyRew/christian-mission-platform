@@ -117,10 +117,10 @@ describe('the page of the second step, once the roles are active', () => {
     expect(page.onward).toBe('/portal/tasks?lang=en');
   });
 
-  test('with no page named, leads a team’s leader to the team’s money and any other role to the panel', async () => {
+  test('with no page named, leads a team’s leader to the team’s money and any other role to the start of the app', async () => {
     expect((await open(`${PAGE}?lang=en`, [LEADS])).onward).toBe('/portal/money?lang=en');
-    expect((await open(`${PAGE}?lang=en`, [EDITS])).onward).toBe('/admin?lang=en');
-    expect((await open(`${PAGE}?lang=en`, [LEADS, EDITS])).onward).toBe('/admin?lang=en');
+    expect((await open(`${PAGE}?lang=en`, [EDITS])).onward).toBe('/?lang=en');
+    expect((await open(`${PAGE}?lang=en`, [LEADS, EDITS])).onward).toBe('/?lang=en');
   });
 
   test('leads nowhere for a role that has not begun, which opens nothing yet', async () => {
@@ -138,7 +138,7 @@ describe('the page of the second step, once the roles are active', () => {
     expect(named.onward).toBe('/portal/tasks');
 
     vi.mocked(portalActor).mockResolvedValue(persona('coordinator of season A'));
-    expect((await open(PAGE, [], true, STEPPED)).onward).toBe('/admin');
+    expect((await open(PAGE, [], true, STEPPED)).onward).toBe('/');
     // Read later, from the account's page, the state is all it says.
     expect((await open(PAGE, [])).onward).toBeUndefined();
     // Somebody who holds no staff role is led nowhere.

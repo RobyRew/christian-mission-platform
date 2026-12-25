@@ -4,7 +4,6 @@ import { describe, expect, test } from 'vitest';
 
 import { METHODS } from '@platform/core/routes';
 import { ROLES } from '@platform/core/access/catalogue';
-import { IDENTITY_PATHS } from '@platform/core/identity';
 import {
   actorOf,
   PERSONAS,
@@ -129,11 +128,11 @@ describe('the named cases of the route matrix', () => {
   const inbox = FIXTURE['/inbox'];
   const closed = FIXTURE['/inbox-closed'];
 
-  test('redirects the visitor from a page to the sign-in path with the address as returnTo', async () => {
+  test('redirects the visitor from a page to the door with the address as returnTo', async () => {
     const outcome = await call('/account', account, 'GET', persona('visitor'));
     expect(outcome.pass).toBe(false);
     const url = urlFor('/account', TARGET_A);
-    const expected = new URL(IDENTITY_PATHS.signIn, url);
+    const expected = new URL('/', url);
     expected.searchParams.set('returnTo', '/account?from=matrix');
     expect(reduce(outcome, url)).toEqual({ redirect: expected.href });
     expect(reduce(await call('/account', account, 'HEAD', persona('visitor')), url)).toEqual({

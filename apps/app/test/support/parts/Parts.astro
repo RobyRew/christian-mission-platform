@@ -1,0 +1,404 @@
+---
+/**
+ * The parts of the kit that make moving and completing quick, on one page (docs/slices/P1-23.md, sections 8 and 9),
+ * with invented people, so that they can be looked at beside their drawings and pressed in a browser before a page of
+ * the product has them. It is drawn by parts.render.test.ts, kept as tests/e2e/support/parts.html, and is no route.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Tick from '@platform/ui/components/Tick.astro';
+
+import Action from '../../../src/components/panel/Action.astro';
+import Complete from '../../../src/components/panel/Complete.astro';
+import DragArea from '../../../src/components/panel/DragArea.astro';
+import Face from '../../../src/components/panel/Face.astro';
+import type { TeamColour } from '../../../src/components/panel/faces.ts';
+import Grip from '../../../src/components/panel/Grip.astro';
+import PickBar from '../../../src/components/panel/PickBar.astro';
+import Target from '../../../src/components/panel/Target.astro';
+import type { Found as Result } from '../../../src/components/search/find.ts';
+import Found from '../../../src/components/search/Found.astro';
+import Search from '../../../src/components/search/Search.astro';
+import SearchButton from '../../../src/components/search/SearchButton.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = translator(locale);
+
+interface Person {
+  id: string;
+  name: string;
+  line: string;
+  team?: TeamColour;
+  ticked?: boolean;
+}
+const PEOPLE: Person[] = [
+  { id: 'carmen', name: 'Carmen Encinal', line: '42, Spanish, English', ticked: true },
+  { id: 'ilinca', name: 'Ilinca Brad', line: '27, Romanian, French', ticked: true },
+  { id: 'mihai', name: 'Mihai Dobre', line: '17, Romanian' },
+  { id: 'victor', name: 'Victor Carpen', line: '34, Romanian, Russian', ticked: true },
+  { id: 'lina', name: 'Lina Harrow', line: '24, English, French', team: 'aqua' },
+  { id: 'radu', name: 'Radu Câmpie', line: '22, Romanian, English', team: 'aqua' },
+  { id: 'sara', name: 'Sara Meadowe', line: '31, English', team: 'blue' },
+  { id: 'tomas', name: 'Tomas Vereda', line: '29, Spanish, Romanian', team: 'green' },
+];
+interface Team {
+  id: string;
+  name: string;
+  team: TeamColour;
+  has: number;
+  of: number;
+  note: string;
+}
+const TEAMS: Team[] = [
+  {
+    id: 'fantani',
+    name: 'Trei Fântâni',
+    team: 'blue',
+    has: 7,
+    of: 8,
+    note: 'One place left, Miriam is here',
+  },
+  { id: 'lunca', name: 'Lunca Mare', team: 'green', has: 5, of: 8, note: 'Tomas Vereda leads' },
+  {
+    id: 'podul',
+    name: 'Podul Vechi',
+    team: 'pink',
+    has: 6,
+    of: 8,
+    note: 'Vera is here, as Carmen wishes',
+  },
+  { id: 'moara', name: 'Moara de Jos', team: 'violet', has: 6, of: 7, note: 'No leader yet' },
+  { id: 'livada', name: 'Livada Veche', team: 'aqua', has: 8, of: 8, note: 'Radu Câmpie leads' },
+];
+const teamOf = (colour: TeamColour | undefined): Team | undefined =>
+  TEAMS.find((team) => team.team === colour);
+const lettersOf = (name: string): string =>
+  name
+    .split(' ')
+    .map((word) => word.slice(0, 1))
+    .join('');
+const firstOf = (name: string): string => name.split(' ')[0] ?? name;
+const FOUND: Result = {
+  typed: 'mar',
+  words: ['mar'],
+  every: false,
+  near: [],
+  broken: false,
+  groups: [
+    {
+      label: t('panel.place.people'),
+      hits: [
+        {
+          key: '1',
+          name: 'Ruth Marsh',
+          face: { initials: 'RM', team: 'pink' },
+          detail: `26, ${t('search.in', { team: 'Podul Vechi' })}`,
+          href: '#ruth',
+          call: 'tel:+447700900200',
+          write: 'mailto:ruth@example.org',
+        },
+        {
+          key: '2',
+          name: 'Maria Toma',
+          face: { initials: 'MT' },
+          detail: t('search.noApplication'),
+          href: '#maria',
+        },
+      ],
+    },
+    {
+      label: t('search.teams'),
+      hits: [
+        {
+          key: '3',
+          name: 'Lunca Mare',
+          face: { icon: 'flag', team: 'green' },
+          detail: `${t('search.people.few', { count: '5' })}, ${t('search.ledBy', { name: 'Tomas Vereda' })}`,
+          href: '#lunca',
+        },
+      ],
+    },
+    {
+      label: t('search.do'),
+      hits: [
+        {
+          key: '4',
+          name: t('search.do.paid'),
+          face: { icon: 'money' },
+          detail: t('panel.place.money'),
+          href: '#paid',
+        },
+        {
+          key: '5',
+          name: t('search.do.appearance'),
+          face: { icon: 'moon' },
+          detail: t('search.do.appearance.about'),
+          href: '#appearance',
+        },
+      ],
+    },
+  ],
+};
+---
+
+<main class="pn-main parts">
+  <h1>People, teams and places</h1>
+  <div class="parts-top">
+    <SearchButton t={t} here={false} />
+  </div>
+  <Search locale={locale} action="/admin/search" over from="/admin">
+    <Found locale={locale} found={FOUND} season="Summer Camps 2027" wider />
+  </Search>
+
+  <form id="moving" method="post" action="/moved"></form>
+
+  <section id="people" aria-labelledby="people-title">
+    <h2 id="people-title">{t('panel.place.people')}</h2>
+    <DragArea locale={locale} class="parts-people">
+      <div class="pk-hold" data-pick>
+        <ul class="parts-rows" role="list">
+          {PEOPLE.map((person) => (
+            <li
+              data-pick-row
+              data-drag={person.id}
+              data-name={person.name}
+              data-short={firstOf(person.name)}
+              data-from={teamOf(person.team)?.id}
+            >
+              <Tick
+                id={`tick-${person.id}`}
+                name="person"
+                value={person.id}
+                label={person.name}
+                labelHidden
+                form="moving"
+                checked={person.ticked === true}
+              />
+              <Face initials={lettersOf(person.name)} team={person.team} />
+              <span class="parts-text">
+                <a href={`#${person.id}`}>{person.name}</a>
+                <small>{person.line}</small>
+              </span>
+              <span class="parts-team">
+                {person.team === undefined ? (
+                  '\u2013'
+                ) : (
+                  <span class="pk-team" data-team={person.team}>
+                    {teamOf(person.team)?.name}
+                  </span>
+                )}
+              </span>
+              <Grip
+                locale={locale}
+                person={person.name}
+                form="moving"
+                name="only"
+                value={person.id}
+              />
+            </li>
+          ))}
+        </ul>
+        <PickBar
+          locale={locale}
+          count={PEOPLE.filter((person) => person.ticked === true).length}
+          clear="?nobody"
+        >
+          <span data-pick-key="m">
+            <Action kind="primary" type="button">
+              Move to
+            </Action>
+          </span>
+        </PickBar>
+      </div>
+      <aside class="pk-rail" aria-labelledby="move-title">
+        <h2 id="move-title">Move 3 people to</h2>
+        <Complete
+          locale={locale}
+          source="/admin/complete/places"
+          icon="search"
+          placeholder="Type a team or a place"
+          add={{ name: 'new-place', text: t('complete.place.add') }}
+        >
+          <select name="place" aria-label="Team or place" form="moving">
+            <option value=""></option>
+            {TEAMS.map((team) => (
+              <option value={team.id} data-detail={team.note}>
+                {team.name}
+              </option>
+            ))}
+          </select>
+        </Complete>
+        <ul class="pk-targets" role="list">
+          {TEAMS.map(({ id, ...team }) => (
+            <li>
+              <Target locale={locale} form="moving" field="team" value={id} {...team} />
+            </li>
+          ))}
+          <li>
+            <Target
+              locale={locale}
+              form="moving"
+              field="team"
+              value="new"
+              name={t('search.do.newTeam')}
+              note={t('search.do.newTeam.about')}
+              fresh
+            />
+          </li>
+        </ul>
+      </aside>
+    </DragArea>
+  </section>
+
+  <section id="teams" aria-labelledby="teams-title">
+    <h2 id="teams-title">{t('panel.place.teams')}</h2>
+    <DragArea locale={locale} field="person" class="parts-board">
+      <ul class="parts-pool" role="list">
+        {PEOPLE.slice(0, 4).map((person) => (
+          <li
+            data-drag={person.id}
+            data-drag-anywhere
+            data-name={person.name}
+            data-short={firstOf(person.name)}
+            data-detail={person.line}
+            class="parts-card"
+          >
+            <Face initials={lettersOf(person.name)} small />
+            <span class="parts-text">
+              <b>{person.name}</b>
+              <small>{person.line}</small>
+            </span>
+            <Grip
+              locale={locale}
+              person={person.name}
+              form="moving"
+              name="only"
+              value={person.id}
+            />
+          </li>
+        ))}
+      </ul>
+      {TEAMS.slice(0, 3).map((team) => (
+        <section
+          class="parts-column"
+          aria-labelledby={`column-${team.id}`}
+          data-team={team.team}
+          data-drop={team.id}
+          data-name={team.name}
+          data-has={team.has}
+          data-of={team.of}
+          data-refuses={team.id === 'podul' ? 'This team is closed' : undefined}
+        >
+          <h3 id={`column-${team.id}`}>
+            <span class="pk-team">{team.name}</span>
+            <small>{t('drag.places', { count: String(team.has), of: String(team.of) })}</small>
+          </h3>
+          <p>{team.note}</p>
+          <p class="pk-slot" data-drop-note hidden></p>
+          <button
+            type="submit"
+            class="pk-button"
+            form="moving"
+            name="team"
+            value={team.id}
+            data-drop-go
+          >
+            {t('drag.hereMany', { count: '1' })}
+          </button>
+        </section>
+      ))}
+    </DragArea>
+  </section>
+
+  <section id="phone" aria-labelledby="phone-title">
+    <h2 id="phone-title">Move 3 people to</h2>
+    <ul class="pk-targets pk-targets--sheet" role="list">
+      {TEAMS.map(({ id, ...team }) => (
+        <li>
+          <Target locale={locale} form="moving" field="team" value={id} {...team} left />
+        </li>
+      ))}
+      <li>
+        <Target
+          locale={locale}
+          form="moving"
+          field="team"
+          value="new"
+          name={t('search.do.newTeam')}
+          note={t('search.do.newTeam.about')}
+          fresh
+        />
+      </li>
+    </ul>
+  </section>
+
+  <section id="new-team" aria-labelledby="new-title">
+    <h2 id="new-title">{t('search.do.newTeam')}</h2>
+    <form class="parts-sheet" method="post" action="/made">
+      <label for="team-place">Which place is it for?</label>
+      <Complete
+        locale={locale}
+        source="/admin/complete/places"
+        icon="pin"
+        inline
+        add={{ name: 'new-place', text: t('complete.place.add') }}
+      >
+        <select id="team-place" name="location" required>
+          <option value=""></option>
+          <option value="nucilor">Dealul Nucilor</option>
+          <option value="mare">Dealul Mare</option>
+        </select>
+      </Complete>
+      <div class="parts-end">
+        <Action kind="primary">Make the team</Action>
+      </div>
+    </form>
+  </section>
+
+  <section id="fields" aria-labelledby="fields-title">
+    <h2 id="fields-title">Fields</h2>
+    <form class="parts-sheet" method="post" action="/kept">
+      <label for="kind">Kind of expense</label>
+      <Complete locale={locale}>
+        <select id="kind" name="kind">
+          <option value="">Choose</option>
+          <option value="food" data-detail="Shops and markets">
+            Food
+          </option>
+          <option value="fuel" data-detail="Cars and vans" selected>
+            Fuel
+          </option>
+          <option value="paper" data-detail="Pens, paint, paper">
+            Paper and paint
+          </option>
+          <option value="rooms">Rooms</option>
+        </select>
+      </Complete>
+      <label for="shop">Shop</label>
+      <Complete locale={locale} source="/admin/complete/shops">
+        <input id="shop" type="text" name="shop" />
+      </Complete>
+      <div class="parts-end">
+        <Action>Keep</Action>
+      </div>
+    </form>
+  </section>
+</main>
+
+{/* The bar at a phone's foot, as components/shell/Dock.astro draws it. */}
+<div class="sh-dock">
+  <nav class="pn-tabbar" aria-label="Places">
+    <ul>
+      {['Today', 'Messages', 'People', 'Teams'].map((name) => (
+        <li>
+          <a class="pn-tab" href={`#${name}`}>
+            <span class="pn-tab-name">{name}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+</div>

@@ -1477,7 +1477,7 @@ describe('36. the questions of an archived season are read only', () => {
 // 37. The preview, and the script of the pages
 // ---------------------------------------------------------------------------------------------------------
 
-describe('37. the preview is the one page with a script', () => {
+describe('37. the preview is the one page with a script of its own', () => {
   let season: string;
 
   beforeAll(async () => {
@@ -1489,11 +1489,13 @@ describe('37. the preview is the one page with a script', () => {
   const scriptsOf = (markup: string): ReturnType<typeof elementsOf> =>
     elementsOf(markup, (tag) => tag === 'script');
 
-  test('37. the editor and the versions carry no script', async () => {
+  // The frame around every page of the panel carries the script of its search, outside of `main`
+  // (docs/slices/P1-22.md, 3.2; search.render.test.ts).
+  test('37. the editor and the versions carry no script of their own', async () => {
     for (const path of ['', '?add=single_choice', '/1', '/2']) {
       const answer = await view(ana, `${editor(season)}${path}`);
       expect(answer.status, path).toBe(200);
-      expect(scriptsOf(answer.body), path).toEqual([]);
+      expect(scriptsOf(mainOf(answer.body)), path).toEqual([]);
     }
   });
 
@@ -1594,7 +1596,12 @@ describe('37. the preview is the one page with a script', () => {
       querySelector: (selector: string) => (selector === 'form[data-preview]' ? target : null),
       querySelectorAll: () => [],
     };
-    for (const { run } of await codesOf(body)) runInNewContext(run, { document, URL });
+    // The page's own script is the one the build wrote to a file; the frame's, of its keys, stands in the page.
+    const own = scriptsOf(body).filter((script) => script.attributes.has('src'));
+    expect(own).toHaveLength(1);
+    for (const { run } of await codesOf(own.map((script) => script.markup).join(''))) {
+      runInNewContext(run, { document, URL });
+    }
     expect(target.dispatchEvent(new Event('submit', { cancelable: true }))).toBe(false);
     expect(drawn.textContent).toBe(words);
     target.dispatchEvent(new Event('input'));

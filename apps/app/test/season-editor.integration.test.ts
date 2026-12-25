@@ -1768,7 +1768,7 @@ async function featureRow(season: string): Promise<{ featured: boolean; version:
   });
 }
 
-/** The form of the list that features or unfeatures `season`, as the list draws it now. */
+/** The form of the question that features or unfeatures `season`, as the list draws it now; its act is `confirm`. */
 async function featureForm(season: string): Promise<Form> {
   const drawn = await view(ana, '/admin/seasons');
   expect(drawn.status).toBe(200);
@@ -1797,14 +1797,16 @@ describe('ruling 36. the feature route of the list', () => {
     const off = await featureForm(SEASON_A);
     expect(controlOf(off, 'featured').value).toBe('false');
     const unfeatured = await followed(
-      await post(ana, targetOf(off, '/admin/seasons'), bodyOf(off)),
+      await post(ana, targetOf(off, '/admin/seasons'), bodyOf(off, { confirm: 'yes' })),
     );
     expect(unfeatured.location.searchParams.get('done')).toBe('feature');
     expect((await featureRow(SEASON_A)).featured).toBe(false);
 
     const on = await featureForm(SEASON_A);
     expect(controlOf(on, 'featured').value).toBe('true');
-    const featured = await followed(await post(ana, targetOf(on, '/admin/seasons'), bodyOf(on)));
+    const featured = await followed(
+      await post(ana, targetOf(on, '/admin/seasons'), bodyOf(on, { confirm: 'yes' })),
+    );
     expect(featured.location.searchParams.get('done')).toBe('feature');
     expect(featured.location.searchParams.get('error')).toBeNull();
     expect((await featureRow(SEASON_A)).featured).toBe(true);
@@ -1812,11 +1814,25 @@ describe('ruling 36. the feature route of the list', () => {
     expect(roleText(featured.list.body, 'status')).toContain(t('season.done.feature'));
   });
 
+  test('36. a post without the answer of the question goes back to the season’s line, and nothing changes', async () => {
+    // docs/slices/P1-22.md, 3.1: showing a season on the website and taking it off ask first.
+    const before = await featureRow(SEASON_A);
+    const form = await featureForm(SEASON_A);
+    const answer = await post(
+      ana,
+      targetOf(form, '/admin/seasons'),
+      bodyOf(form, { confirm: null }),
+    );
+    expect(answer.status).toBe(303);
+    expect(headerOf(answer, 'location')).toBe(`/admin/seasons#season-${SEASON_A}`);
+    expect(await featureRow(SEASON_A)).toEqual(before);
+  });
+
   test('36. a stale expected answers 303 with ?error=feature.stale, said in a status region, and nothing changes', async () => {
     const before = await featureRow(SEASON_A);
     const form = await featureForm(SEASON_A);
     expect(controlOf(form, 'expected').value).toBe(String(before.version));
-    const body = bodyOf(form, { expected: String(before.version - 1) });
+    const body = bodyOf(form, { expected: String(before.version - 1), confirm: 'yes' });
     const answer = await followed(await post(ana, targetOf(form, '/admin/seasons'), body));
     expect(answer.location.searchParams.get('error')).toBe('feature.stale');
     expect(answer.location.searchParams.get('done')).toBeNull();
@@ -1826,12 +1842,26 @@ describe('ruling 36. the feature route of the list', () => {
     expect(roleText(answer.list.body, 'status')).not.toContain(t('season.done.feature'));
   });
 
+  test('36. a question that named another season to give way on the home page is stale, and nothing changes', async () => {
+    const off = await featureForm(SEASON_A);
+    await post(ana, targetOf(off, '/admin/seasons'), bodyOf(off, { confirm: 'yes' }));
+    const on = await featureForm(SEASON_A);
+    expect(controlOf(on, 'instead').value).toBe('');
+    const before = await featureRow(SEASON_A);
+    const body = bodyOf(on, { confirm: 'yes', instead: seasonB });
+    const answer = await followed(await post(ana, targetOf(on, '/admin/seasons'), body));
+    expect(answer.location.searchParams.get('error')).toBe('feature.stale');
+    expect(await featureRow(SEASON_A)).toEqual(before);
+    await post(ana, targetOf(on, '/admin/seasons'), bodyOf(on, { confirm: 'yes' }));
+    expect((await featureRow(SEASON_A)).featured).toBe(true);
+  });
+
   test("36. a season named in the body that is not the address's is 400, and nothing changes", async () => {
     const a = await featureRow(SEASON_A);
     const b = await featureRow(seasonB);
     const form = await featureForm(SEASON_A);
     for (const changes of [{ season: seasonB }, { season: null }]) {
-      const body = bodyOf(form, { ...changes, featured: 'false' });
+      const body = bodyOf(form, { ...changes, featured: 'false', confirm: 'yes' });
       const answer = await post(ana, targetOf(form, '/admin/seasons'), body);
       expect(answer.status, JSON.stringify(changes)).toBe(400);
       expect(headerOf(answer, 'location')).toBe('');

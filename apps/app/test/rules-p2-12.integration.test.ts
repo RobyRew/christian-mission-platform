@@ -76,7 +76,7 @@ describe('/notifications/<id>', () => {
 
     const own = await open(FIRST, mine);
     expect(own.status).toBe(303);
-    expect(own.headers.get('Location')).toBe('/applications');
+    expect(own.headers.get('Location')).toBe('/applications?list=all');
 
     const other = await open(FIRST, theirs);
     expect(other.status).toBe(404);

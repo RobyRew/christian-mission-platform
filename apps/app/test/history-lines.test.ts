@@ -310,6 +310,28 @@ describe('records that follow each other', () => {
       ]),
     ).toEqual(['Ana Example opened the history | 4 times']);
   });
+
+  test('of a search are one line for all it looked among, without a number and without a name', () => {
+    const search = (who: RecordActor, time: string, ...subjects: string[]): Entry[] =>
+      subjects.map((subject) => opened(who, time, subject, { search: true }));
+    const typed = ['expense', 'contact_message', 'team_member', 'application'];
+    const entries = [...search(ANA, '09:14', ...typed), ...search(ANA, '09:13', ...typed)];
+    expect(told(entries)).toEqual(['Ana Example searched for people and expenses']);
+    expect(told(entries, FOUND, 'ro')).toEqual(['Ana Example a căutat oameni și cheltuieli']);
+    expect(told(entries, FOUND, 'es')).toEqual(['Ana Example buscó personas y gastos']);
+    expect(days(entries)[0]?.lines[0]?.entries).toEqual(entries);
+    expect(
+      told([
+        ...search(DAN, '09:15', 'expense'),
+        ...search(ANA, '09:14', 'contribution', 'application'),
+        opened(ANA, '09:12', 'application', application(MIHAI)),
+      ]),
+    ).toEqual([
+      'Dan Example searched for expenses',
+      'Ana Example searched for people',
+      "Ana Example opened Mihai Example's application",
+    ]);
+  });
 });
 
 describe('a reason', () => {

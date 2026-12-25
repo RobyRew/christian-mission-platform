@@ -5,7 +5,7 @@
  * and 25) and `/auth/callback` only, and answers the 21st from one address with 429 and `Retry-After`.
  * limit.test.ts tests the bucket itself; this file tests that the middleware hands it the three routes and
  * no other. It also tests the two other things the middleware does
- * past the guard: it answers `/` itself (decision 22), and the receiver it makes for `/hooks/idp` is given
+ * past the guard: it draws the door at `/` (docs/slices/P1-23.md, section 2), and the receiver it makes for `/hooks/idp` is given
  * the deployment's list (decision 32, ruling 9).
  *
  * The framework's `astro:middleware` is replaced by the two functions the middleware takes from it, each as
@@ -67,6 +67,9 @@ const ENV: Readonly<Record<string, string>> = {
 /** The figure of decision 26: twenty sign-ins at once from one address. */
 const CAPACITY = 20;
 
+/** The cookies of a browser that holds none. */
+const NO_COOKIES = { get: () => undefined, set: () => undefined, delete: () => undefined };
+
 /** What the route answers once the middleware lets the request through. */
 const ROUTE_STATUS = 299;
 
@@ -85,6 +88,7 @@ function contextOf(pattern: string, method: string, peer: string): APIContext {
     params: {},
     routePattern: pattern,
     locals: {},
+    cookies: NO_COOKIES,
     clientAddress: peer,
   };
   return context as unknown as APIContext;
@@ -109,12 +113,17 @@ async function answer(context: APIContext, next: MiddlewareNext): Promise<Respon
   return given;
 }
 
+// The clock stands still from the first request on, since the middleware makes its buckets then and each keeps the
+// clock it was made with: a bucket gives tokens back as time passes, and on a slow machine thousands of requests take
+// long enough for some to come back.
 beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date', 'performance'] });
   for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value);
 });
 
 afterAll(() => {
   vi.unstubAllEnvs();
+  vi.useRealTimers();
 });
 
 describe('the middleware applies the sign-in limit (ruling 13, decision 26)', () => {
@@ -205,15 +214,6 @@ describe('the middleware applies the sign-in limit (ruling 13, decision 26)', ()
  * second bucket counts per address for every token together, so made-up tokens from one address are bounded.
  */
 describe('the links buckets count by address and token, and by address (P2-15.2)', () => {
-  // The clock stands still: a bucket gives tokens back as time passes, and on a slow machine thousands of
-  // requests take long enough for some to come back.
-  beforeAll(() => {
-    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
-  });
-  afterAll(() => {
-    vi.useRealTimers();
-  });
-
   /** The figure of choice 11: 120 requests at once. */
   const LINKS = 120;
 
@@ -230,6 +230,7 @@ describe('the links buckets count by address and token, and by address (P2-15.2)
       params: feed ? { token } : {},
       routePattern: feed ? '/feeds/[token].ics' : '/unsubscribe',
       locals: {},
+      cookies: NO_COOKIES,
       clientAddress: peer,
     };
     return context as unknown as APIContext;
@@ -298,6 +299,7 @@ describe('the page of an invitation is limited by address and token (H6, P1-S5.5
       params: { token },
       routePattern: '/invite/[token]',
       locals: {},
+      cookies: NO_COOKIES,
       clientAddress: peer,
     };
     return context as unknown as APIContext;
@@ -324,15 +326,18 @@ describe('the page of an invitation is limited by address and token (H6, P1-S5.5
 });
 
 describe('the middleware past the guard (decisions 22 and 32)', () => {
-  test('22: `/` is answered by the middleware with 303 to WEB_ORIGIN, and the route is not reached', async () => {
+  test('P1-23, 2: `/` without a session and without a pass draws the card, and is kept by no cache', async () => {
     const { next, reached } = route();
+    const context = contextOf('/', 'GET', '198.51.100.31');
 
-    const response = await answer(contextOf('/', 'GET', '198.51.100.31'), next);
+    const response = await answer(context, next);
 
-    expect(response.status).toBe(303);
-    expect(response.headers.get('location')).toBe('https://example.org/');
+    expect(response.status).toBe(ROUTE_STATUS);
+    expect(response.headers.get('location')).toBeNull();
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(reached()).toBe(0);
+    expect(context.locals.door).toBe('card');
+    expect(context.locals.access.session).toBeUndefined();
+    expect(reached()).toBe(1);
   });
 
   /**
@@ -366,6 +371,7 @@ describe('the middleware past the guard (decisions 22 and 32)', () => {
       params: {},
       routePattern: '/hooks/idp',
       locals: {},
+      cookies: NO_COOKIES,
       clientAddress: '198.51.100.32',
     } as unknown as APIContext;
     return answer(context, () => Promise.resolve(receiveEvent(context)));
@@ -397,12 +403,12 @@ describe('the middleware past the guard (decisions 22 and 32)', () => {
 /**
  * docs/slices/P1-01.md, part 2: nothing this service answers is for a search engine, so every answer leaves
  * with `X-Robots-Tag: noindex`, whatever wrote it: a page or endpoint, the guard's refusal, the bucket's
- * 429, the redirect of `/`, and the 303 the middleware writes after a post.
+ * 429, the card of the door, and the 303 the middleware writes after a post.
  */
 describe('every answer says noindex', () => {
   test.each([
     ['an answer of a route', '/healthz', 'GET', '198.51.100.41'],
-    ['the redirect of `/`', '/', 'GET', '198.51.100.42'],
+    ['the card of the door', '/', 'GET', '198.51.100.42'],
     ['the refusal of a route not in the manifest', '/nowhere', 'GET', '198.51.100.43'],
     [
       'the refusal of a method the route does not answer',
@@ -454,7 +460,7 @@ describe('every answer says noindex', () => {
 describe('every answer is marked not to be stored', () => {
   test.each([
     ['an answer of a route', '/healthz', 'GET', '198.51.100.51'],
-    ['the redirect of `/`', '/', 'GET', '198.51.100.52'],
+    ['the card of the door', '/', 'GET', '198.51.100.52'],
     ['the refusal of a route not in the manifest', '/nowhere', 'GET', '198.51.100.53'],
     [
       'the refusal of a method the route does not answer',

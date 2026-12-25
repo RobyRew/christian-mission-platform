@@ -29,9 +29,11 @@ import {
   listRegions,
   listSeasons,
   listWords,
+  readLowestAge,
   type Region,
   saveRegion,
   type Season,
+  setAges,
   setHeroAsset,
   setWords,
 } from '@platform/season/store';
@@ -45,6 +47,7 @@ import ListPage from '../src/pages/admin/seasons/index.astro';
 import { languageName, stateName } from '../src/components/season-editor/words.ts';
 import type * as WaitingModule from '../src/panel/waiting.ts';
 import { loadSettings } from '../src/settings.ts';
+import { ownScripts } from './support/scripts.ts';
 
 /** The stand-ins: a connection that answers every statement with no row, and a pool that hands it out. */
 const standIn = vi.hoisted(() => {
@@ -90,6 +93,8 @@ vi.mock('@platform/season/store', async (importOriginal) => {
     contactCandidates: vi.fn(),
     setWords: vi.fn(),
     setHeroAsset: vi.fn(),
+    readLowestAge: vi.fn(),
+    setAges: vi.fn(),
     history: vi.fn(),
     // The read of the list of seasons (decision 8, rulings 26 and 36).
     listSeasons: vi.fn(),
@@ -188,10 +193,10 @@ beforeEach(() => {
     context: unknown,
     work: (client: unknown) => Promise<unknown>,
   ) => {
-    // The layout's bell reads its count in the person's own context (docs/slices/P2-12.md): none here, and
+    // The frame reads the person and what they have not read in their own context: nothing here, and
     // no transaction of the page's.
     if ((context as { actor?: { purpose?: string } }).actor?.purpose === '')
-      return Promise.resolve(0);
+      return Promise.resolve(undefined);
     contexts.push(context);
     return work(standIn.client);
   }) as unknown as typeof withContext);
@@ -465,7 +470,7 @@ describe('ruling 24. the regions screen, read', () => {
     const drawn = await draw({ path: `${PATH}?lang=ro` });
     expect(drawn.headers.get('cache-control')).toContain('no-store');
     expect(drawn.headers.get('x-robots-tag')).toContain('noindex');
-    expect(tags(drawn.body, 'script')).toEqual([]);
+    expect(ownScripts(drawn.body)).toEqual([]);
     expect(drawn.body).toMatch(/<html\b[^>]*lang="ro"/);
     const ro = translator('ro');
     const headings = [...drawn.body.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)].map((match) =>
@@ -777,6 +782,10 @@ function exampleSeason(overrides: Partial<Season> = {}): Season {
     startsOn: '2031-07-01',
     endsOn: '2031-07-14',
     evaluationDay: null,
+    answersOn: null,
+    contributionDueOn: null,
+    travelDueOn: null,
+    statedAge: null,
     startHour: null,
     trainingVenue: null,
     trainingAddress: null,
@@ -869,6 +878,8 @@ beforeEach(() => {
   vi.mocked(getAsset).mockResolvedValue(HERO);
   vi.mocked(setWords).mockResolvedValue(undefined as never);
   vi.mocked(setHeroAsset).mockResolvedValue(undefined as never);
+  vi.mocked(readLowestAge).mockResolvedValue(null);
+  vi.mocked(setAges).mockResolvedValue(undefined as never);
   vi.mocked(history).mockResolvedValue([]);
   vi.mocked(readiness).mockImplementation((_client, _season, target) =>
     Promise.resolve(target === 'announced' ? WARNINGS.map((item) => ({ ...item })) : []),
@@ -1101,6 +1112,99 @@ describe('ruling 47. a one-line text drawn in a text area', () => {
     expect(describedBy(drawn.body, sentence?.attributes)).toContain(
       t('season.fault.control_character'),
     );
+  });
+});
+
+// docs/slices/P1-22.md, P-297. The ages are made up for the tests.
+describe('what a season promises, and its ages', () => {
+  const STATED = 40;
+  const LOWEST = 38;
+  const agesForm = (markup: string): Form => onlyForm(markup, 'ages.set');
+  const post = (ages: Record<string, string>): Promise<Drawn> =>
+    drawAt(SeasonPage, {
+      path: SEASON_PATH,
+      body: new URLSearchParams({ action: 'ages.set', expected: '7', ...ages }),
+    });
+
+  test('the three days are fields of the dates, empty for a season that promises none', async () => {
+    const empty = onlyForm((await drawAt(SeasonPage, { path: SEASON_PATH })).body, 'save');
+    vi.mocked(getSeason).mockResolvedValue(
+      exampleSeason({
+        answersOn: '2031-05-20',
+        contributionDueOn: '2031-06-01',
+        travelDueOn: '2031-06-10',
+      }),
+    );
+    const drawn = await drawAt(SeasonPage, { path: SEASON_PATH });
+    const form = onlyForm(drawn.body, 'save');
+    for (const [name, day] of [
+      ['answers_on', '2031-05-20'],
+      ['contribution_due_on', '2031-06-01'],
+      ['travel_due_on', '2031-06-10'],
+    ] as const) {
+      expect(empty.inputs.get(name)?.get('value') ?? '', name).toBe('');
+      expect(form.inputs.get(name)?.get('type'), name).toBe('date');
+      expect(form.inputs.get(name)?.get('value'), name).toBe(day);
+    }
+    expect(textOf(form.markup)).toContain(t('season.hint.promises'));
+  });
+
+  test('the closed row says the stated age; the lowest stands in the value of its field and nowhere else', async () => {
+    vi.mocked(getSeason).mockResolvedValue(exampleSeason({ statedAge: STATED }));
+    vi.mocked(readLowestAge).mockResolvedValue(LOWEST);
+    const drawn = await drawAt(SeasonPage, { path: SEASON_PATH });
+    const part = drawn.body.slice(drawn.body.indexOf('id="ages"'));
+    const row = textOf(part.slice(part.indexOf('<summary'), part.indexOf('</summary>')));
+    expect(row).toContain(t('season.section.ages'));
+    expect(row).toContain('From 40 years');
+    expect(row).not.toContain(String(LOWEST));
+    const { inputs } = agesForm(drawn.body);
+    expect(inputs.get('stated_age')?.get('value')).toBe(String(STATED));
+    expect(inputs.get('lowest_age')?.get('value')).toBe(String(LOWEST));
+    expect(describedBy(drawn.body, inputs.get('lowest_age'))).toContain(
+      t('season.hint.lowest_age'),
+    );
+    expect(drawn.body.split(`"${String(LOWEST)}"`)).toHaveLength(2);
+    expect(textOf(drawn.body)).not.toMatch(new RegExp(`\\b${String(LOWEST)}\\b`));
+  });
+
+  test('a season that says no age says so in its row', async () => {
+    const drawn = await drawAt(SeasonPage, { path: SEASON_PATH });
+    expect(textOf(drawn.body)).toContain(t('season.ages.none'));
+    expect(agesForm(drawn.body).inputs.get('stated_age')?.get('value') ?? '').toBe('');
+  });
+
+  test('a post is written against the version it was drawn with, and says it was saved', async () => {
+    const drawn = await post({ stated_age: String(STATED), lowest_age: String(LOWEST) });
+    expect(drawn.seeOther).toBe(`${SEASON_PATH}?done=ages.set`);
+    expect(setAges).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      id: SEASON_ID,
+      input: { statedAge: String(STATED), lowestAge: String(LOWEST) },
+      expected: 7,
+    });
+    // The address the browser is sent to, which its history and a log keep, names no age.
+    expect(drawn.seeOther).not.toMatch(/=\d/);
+    const after = await drawAt(SeasonPage, { path: `${SEASON_PATH}?done=ages.set` });
+    expect(textOf(after.body)).toContain(t('season.done.ages.set'));
+  });
+
+  test('a refused post opens the part, says what is wrong beside the field and keeps what was typed', async () => {
+    const cases = [
+      [{ stated_age: '', lowest_age: '38' }, 'stated_age', 'season.fault.blank'],
+      [{ stated_age: '40', lowest_age: '41' }, 'lowest_age', 'season.fault.above'],
+      [{ stated_age: '4x', lowest_age: '' }, 'stated_age', 'season.fault.range'],
+    ] as const;
+    for (const [ages, field, sentence] of cases) {
+      const drawn = await post(ages);
+      expect(drawn.status).toBe(422);
+      expect(setAges).not.toHaveBeenCalled();
+      expect(drawn.body).toMatch(/<details\b[^>]*id="ages"[^>]*\bopen\b/);
+      const { inputs } = agesForm(drawn.body);
+      expect(inputs.get(field)?.get('aria-invalid'), sentence).toBe('true');
+      expect(describedBy(drawn.body, inputs.get(field)), sentence).toContain(t(sentence));
+      expect(inputs.get('lowest_age')?.get('value') ?? '').toBe(ages.lowest_age);
+      expect(drawn.body).toContain(`href="#ages-${field}"`);
+    }
   });
 });
 

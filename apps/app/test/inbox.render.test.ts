@@ -56,6 +56,7 @@ import RoutesPage from '../src/pages/admin/inbox/routes.astro';
 import type * as WaitingModule from '../src/panel/waiting.ts';
 import { routeOf } from '../src/routes.ts';
 import { loadSettings } from '../src/settings.ts';
+import { ownScripts } from './support/scripts.ts';
 
 /** A connection that answers every statement with no row, and the pool that hands it out. */
 const standIn = vi.hoisted(() => {
@@ -313,10 +314,10 @@ beforeEach(() => {
     context: unknown,
     work: (client: unknown) => Promise<unknown>,
   ) => {
-    // The layout's bell reads its count in the person's own context (docs/slices/P2-12.md): none here, and
+    // The frame reads the person and what they have not read in their own context: nothing here, and
     // no transaction of the page's.
     if ((context as { actor?: { purpose?: string } }).actor?.purpose === '')
-      return Promise.resolve(0);
+      return Promise.resolve(undefined);
     contexts.push(context as Opened);
     return work(standIn.client);
   }) as unknown as typeof withContext);
@@ -864,7 +865,7 @@ describe('25. the list, as the store gives it', () => {
     expect(filterAsked()).toEqual({});
     expectActed(DIRECTOR, []);
     expect(changes()).toEqual([]);
-    expect(drawn.body).not.toMatch(/<script\b/i);
+    expect(ownScripts(drawn.body)).toEqual([]);
   });
 
   test('25. a row says who wrote, what, to whom, its assignee, its replies and its time in the organisation’s zone', async () => {
@@ -1145,7 +1146,7 @@ describe('26. a message', () => {
     expect(changes()).toEqual([]);
     expectActed(DIRECTOR, []);
     expect(drawn.seeOther).toBeUndefined();
-    expect(drawn.body).not.toMatch(/<script\b/i);
+    expect(ownScripts(drawn.body)).toEqual([]);
   });
 
   test('26. a Treasurer reads it under addressed_to_actor, coordinating a season or not', async () => {
@@ -1412,8 +1413,10 @@ describe('26. a message', () => {
     vi.mocked(readMessage).mockResolvedValue(null);
     const hidden = await drawMessage({ actor: TREASURER });
     expect([wrong.status, hidden.status]).toEqual([404, 404]);
-    expect(textOf(hidden.main)).toBe(textOf(wrong.main));
-    expect(textOf(hidden.main)).not.toBe('');
+    // The page under the title: on a phone the search stands beside a treasurer's title, who has no Menu.
+    const pageOf = ({ main }: Drawn) => textOf(main.slice(main.indexOf('class="pn-page"')));
+    expect(pageOf(hidden)).toBe(pageOf(wrong));
+    expect(pageOf(hidden)).not.toBe('');
     expect(formsOf(hidden.main).filter(isPost)).toEqual([]);
   });
 });
@@ -1879,7 +1882,7 @@ describe('28. the routes, read', () => {
     expect(drawn.status).toBe(200);
     expectActed(DIRECTOR, []);
     expect(saveRoute).not.toHaveBeenCalled();
-    expect(drawn.body).not.toMatch(/<script\b/i);
+    expect(ownScripts(drawn.body)).toEqual([]);
     const keys = formsOf(drawn.main)
       .filter((form) => !removes(form) && valueOf(form, 'expected') !== undefined)
       .map((form) => valueOf(form, 'key'));

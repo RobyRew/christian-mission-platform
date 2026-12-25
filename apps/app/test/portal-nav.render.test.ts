@@ -1,8 +1,9 @@
-// The portal's frame (src/layouts/Portal.astro; docs/slices/P1-22.md, sections 2 and 3.1), drawn at the address of
-// every page of the manifest. The reads of the actor and of who the person is are stand-ins that give a persona of the
-// access harness; portal-places.test.ts holds the rules of the places themselves. Every id and name is invented.
+// The one frame of the app as somebody who goes has it (src/layouts/One.astro; docs/slices/P1-23.md, section 3), drawn
+// at the address of every page of their own. The reads of the actor and of who the person is are stand-ins that give a
+// persona of the access harness; portal-places.test.ts holds the rules of the places themselves, and
+// panel-frame.render.test.ts the frame of the office. Every id and name is invented.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
-import { describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import type { Actor } from '@platform/core/access/authorize';
 import { actorOf, PERSONAS, PLACES } from '@platform/core/access/harness';
@@ -11,15 +12,11 @@ import { translator } from '@platform/i18n';
 
 import Portal from '../src/layouts/Portal.astro';
 import type { AppServices } from '../src/middleware.ts';
-import { pathOf } from '../src/panel/nav.ts';
-import {
-  PORTAL_PAGES,
-  portalBackOf,
-  type PortalNavContext,
-  portalTrailOf,
-} from '../src/portal/nav.ts';
+import { backOf, type NavContext, pathOf } from '../src/panel/nav.ts';
+import { ownPages, PORTAL_PAGES } from '../src/portal/nav.ts';
 import { ledTeams, portalPerson, type PortalPerson } from '../src/portal/person.ts';
 import type { AppSettings } from '../src/settings.ts';
+import { LAST_YEAR, NEXT_YEAR, THIS_YEAR } from './support/shell-world.ts';
 
 vi.mock('@platform/db/actor', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -65,19 +62,27 @@ function reads(actor: Actor, secondFactor = false): void {
 
 // The layout reads the actor itself when a page gives it none (src/portal/actor.ts): fourteen pages gave none, and
 // the tab bar went from five tabs to three from one page to the next.
-describe('the portal draws one navigation for one person, whatever the page', () => {
-  /** A pool whose statements answer no row: the counts of the bell and of the chat are then none. */
-  const pool = (() => {
+describe('the app draws one menu for one person, whatever the page', () => {
+  /** A pool that knows `seasons` and nothing else: what is not read, in the notices and in the chat, is then none. */
+  const poolWith = (seasons: readonly object[]) => {
     const client = {
-      query: () => Promise.resolve({ rows: [], rowCount: 0 }),
+      query: (statement: string | { text: string }) => {
+        const text = typeof statement === 'string' ? statement : statement.text;
+        const rows = /from season\s+order by featured/.test(text) ? seasons : [];
+        return Promise.resolve({ rows, rowCount: rows.length });
+      },
       release: () => undefined,
     };
     return { connect: () => Promise.resolve(client), query: client.query };
-  })();
+  };
+  let pool = poolWith([THIS_YEAR, NEXT_YEAR, LAST_YEAR]);
+  beforeEach(() => {
+    pool = poolWith([THIS_YEAR, NEXT_YEAR, LAST_YEAR]);
+  });
 
   const ID = '5ca1e0ff-0000-4000-8000-000000000009';
 
-  /** The page at `path` in the portal's frame, given no actor, as the pages of the account give none. */
+  /** The page at `path` in the frame, given no actor, as the pages of the account give none. */
   async function draw(path: string, props: Record<string, unknown> = {}): Promise<string> {
     const container = await AstroContainer.create();
     const answer = await container.renderToResponse(Portal, {
@@ -116,33 +121,68 @@ describe('the portal draws one navigation for one person, whatever the page', ()
   const tabsOf = (markup: string) => linksOf(markup, '<nav class="pn-tabbar');
   const sideOf = (markup: string) => linksOf(markup, '<nav class="pn-nav"');
 
-  const PLACES_OF_A_LEADER = ['/home', '/portal/team', '/portal/money', '/portal/resources'];
+  const MESSAGES = '/notifications';
+  const BAR_OF_A_LEADER = ['/', '/portal/team', '/portal/money', '/portal/resources', MESSAGES];
+  const SIDE_OF_A_LEADER = [
+    '/',
+    MESSAGES,
+    '/trip',
+    '/portal/team',
+    '/portal/money',
+    '/portal/resources',
+  ];
 
-  test('a leader is drawn the same places on every page, My trip last in the side bar', async () => {
+  test('a leader is drawn the same places on every page, My trip in the side bar alone', async () => {
     reads(LEADER);
     for (const pattern of Object.keys(PORTAL_PAGES)) {
       const names = [...pattern.matchAll(/\[(\w+)\]/g)].map(([, name]) => name ?? '');
       const path = pathOf(pattern, Object.fromEntries(names.map((name) => [name, ID])));
       const page = await draw(path ?? '');
-      expect(tabsOf(page), pattern).toEqual(PLACES_OF_A_LEADER);
-      expect(sideOf(page), pattern).toEqual([...PLACES_OF_A_LEADER, '/trip']);
+      expect(tabsOf(page), pattern).toEqual(BAR_OF_A_LEADER);
+      expect(sideOf(page), pattern).toEqual(SIDE_OF_A_LEADER);
     }
   });
 
-  test('a missionary has My trip in the bar, and no page called More', async () => {
+  test('a missionary has My trip in the bar, and neither a page called More nor Menu', async () => {
     reads(MISSIONARY);
     const home = await draw('/home');
-    expect(tabsOf(home)).toEqual(['/home', '/trip', '/portal/team', '/portal/resources']);
+    expect(tabsOf(home)).toEqual(['/', '/trip', '/portal/team', '/portal/resources', MESSAGES]);
     expect(home).not.toContain('href="/more');
+    expect(home).not.toContain('popovertarget="sh-menu"');
   });
 
-  test('somebody who applied and waits has no bar and no side bar, and keeps the bell and the picture', async () => {
+  test('the season’s card names the season of whoever goes, without a menu while they have one', async () => {
+    reads(MISSIONARY);
+    const home = await draw('/home');
+    expect(home).toMatch(/<p class="sh-pick">[\s\S]*?Example Camps 2027/);
+    expect(home).not.toContain('id="sh-seasons"');
+    expect(home).not.toContain('New season');
+    expect(home).not.toContain('Example Camps 2028');
+    // With a second season of theirs the name opens the menu, and each leads to the trip of that season.
+    const LATER = { ...NEXT_YEAR, state: 'announced' };
+    pool = poolWith([THIS_YEAR, LATER, LAST_YEAR]);
+    reads({
+      ...MISSIONARY,
+      assignments: MISSIONARY.assignments.flatMap((each) => [
+        each,
+        { ...each, scope: { type: 'season' as const, id: LATER.id } },
+      ]),
+    });
+    const two = await draw('/home');
+    expect(two).toMatch(/<button class="sh-pick"[^>]*popovertarget="sh-seasons"/);
+    expect(linksOf(two, '<nav class="sh-pop sh-pop--seasons"')).toEqual([
+      '/trip/example-2027',
+      '/trip/example-2028',
+    ]);
+  });
+
+  test('somebody who applied and waits has no menu at all, and keeps their picture', async () => {
     reads(APPLICANT);
     const page = await draw('/trip');
     expect(page).not.toContain('pn-tabbar');
     expect(page).not.toContain('class="pn-nav"');
-    expect(page).toContain('nb-bell');
-    expect(page).toContain('class="pt-me"');
+    expect(page).not.toContain('popovertarget');
+    expect(page).toMatch(/<a class="sh-me sh-me--small" href="\/me"/);
     expect(page).toMatch(/<body class="[^"]*pt--one/);
     // The control: whoever goes has both bars.
     reads(MISSIONARY);
@@ -154,7 +194,28 @@ describe('the portal draws one navigation for one person, whatever the page', ()
   test('a read that fails draws what a session alone opens', async () => {
     vi.mocked(readActor).mockRejectedValue(new Error('example'));
     vi.mocked(portalPerson).mockResolvedValue(undefined);
-    expect(tabsOf(await draw('/calendar'))).toEqual(['/home', '/trip', '/portal/team']);
+    expect(tabsOf(await draw('/calendar'))).toEqual(['/', '/trip', '/portal/team', MESSAGES]);
+  });
+
+  test('between two seasons the card says so, with the next date, and under it stand their own years', async () => {
+    const CAME = persona('alumni of season B');
+    reads(CAME);
+    const NEXT = { ...NEXT_YEAR, state: 'announced' };
+    pool = poolWith([NEXT, LAST_YEAR]);
+    const announced = await draw('/home');
+    expect(announced).toMatch(/<strong>No season now<\/strong>\s*<small>[^<]*7 Feb/);
+    expect(announced).not.toContain('Come again');
+    expect(announced).toMatch(/class="sh-years"[\s\S]*?href="\/trip\/example-2026"/);
+    // Today and Messages are the places left; a phone has the card on Today, since its bar has no Menu to hold it.
+    expect(sideOf(announced).filter((href) => !href.startsWith('/trip/'))).toEqual(['/', MESSAGES]);
+    expect(announced).toContain('sh-season--phone');
+    expect(await draw('/me')).not.toContain('sh-season--phone');
+    // While the next season takes applications the way to come again stands in the card.
+    pool = poolWith([{ ...NEXT, state: 'registration_open' }, LAST_YEAR]);
+    expect(await draw('/home')).toMatch(/href="\/apply\/example-2028"[^>]*>\s*Come again/);
+    // Without a next season no date is said.
+    pool = poolWith([LAST_YEAR]);
+    expect(await draw('/home')).toMatch(/<strong>No season now<\/strong>\s*<\/p>/);
   });
 
   test('the Receipt button stands at the end of the bar of whoever may enter expenses', async () => {
@@ -170,41 +231,33 @@ describe('the portal draws one navigation for one person, whatever the page', ()
     expect(await draw('/portal/team')).not.toContain('pt-receipt');
   });
 
-  test('the picture opens the account, the language and the sign-out, and the panel for staff alone', async () => {
+  test('the person stands at the foot of the menu and opens their own settings, not a menu of things', async () => {
     reads(LEADER, true);
-    const menuOf = (markup: string) => {
-      const from = markup.indexOf('<details class="pt-me"');
-      return markup.slice(from, markup.indexOf('</details>', from));
-    };
-    const leader = menuOf(await draw('/home'));
-    expect(leader).toContain('Nadia Example');
-    expect(leader).toMatch(/aria-hidden="true">\s*NE\s*</);
-    expect(leader).toContain('href="/account"');
-    expect(leader).toMatch(/href="\/account#[\w-]+"/);
-    expect(leader).toMatch(/<form class="pt-menu-out" method="post" action="[^"]*sign-out"/);
-    // docs/slices/P1-22.md, repair 44: a leader's work is in the portal.
-    expect(leader).not.toContain('href="/admin"');
-    reads(persona('director'), true);
-    expect(menuOf(await draw('/home'))).toContain('href="/admin"');
+    const leader = await draw('/home');
+    const me = /<a class="sh-me" href="([^"]*)"[\s\S]*?<\/a>/.exec(leader);
+    expect(me?.[1]).toBe('/me');
+    expect(me?.[0]).toContain('Nadia Example');
+    expect(me?.[0]).toMatch(/aria-hidden="true">\s*NE\s*</);
+    // On a phone the picture alone stands at the upper end of the page.
+    expect(leader).toMatch(/<a class="sh-me sh-me--small" href="\/me"/);
+    expect(leader).not.toContain('sign-out');
+    expect(leader).not.toContain('app-language');
+    // On their own settings the link says that it is the page drawn, and so it does on the pages that have a step of
+    // their own under them.
+    for (const path of ['/me', '/account/second-factor', '/account/data', '/portal/sync']) {
+      expect(await draw(path), path).toMatch(/<a class="sh-me" href="\/me" aria-current="page"/);
+    }
   });
 
-  test('an account without a person chooses the page’s language in the menu, since it has none to save', async () => {
-    reads(APPLICANT);
-    vi.mocked(portalPerson).mockResolvedValue({
-      name: undefined,
-      roles: undefined,
-      team: false,
-      leads: [],
-    });
-    const nobody = await draw('/home');
-    expect(nobody).toContain('app-language-menu--menu');
-    expect(nobody).toContain('href="?lang=ro"');
-    expect(nobody).not.toMatch(/href="\/account#/);
-    // The control: a person's language is the one of their account.
-    reads(APPLICANT);
-    const person = await draw('/home');
-    expect(person).not.toContain('app-language-menu--menu');
-    expect(person).toMatch(/href="\/account#/);
+  test('nobody is led to another part of the app: whoever works in the office has its menu on their own pages', async () => {
+    reads(LEADER, true);
+    expect(await draw('/home')).not.toMatch(/href="\/admin/);
+    reads(persona('director'), true);
+    const director = await draw('/me');
+    expect(sideOf(director)).toContain('/admin/applications?season=' + PLACES.seasonA);
+    // Before the second step they have their own.
+    reads(persona('director'));
+    expect(sideOf(await draw('/me')).join(' ')).not.toContain('/admin');
   });
 
   test('the kept copy of "My tasks" has no link back, which would lead to itself', async () => {
@@ -216,30 +269,30 @@ describe('the portal draws one navigation for one person, whatever the page', ()
 
   test('a step of a page leads back to the page it was opened from', async () => {
     reads(LEADER);
-    const backOf = (markup: string) =>
-      /<a class="pn-back" href="([^"]*)">[\s\S]*?<span>([^<]*)<\/span>/.exec(markup)?.slice(1);
-    const back = { label: 'Your data', href: '/account/data' };
-    expect(backOf(await draw('/account/data', { back }))).toEqual([back.href, back.label]);
+    const wayBack = (markup: string) =>
+      /<a class="pn-back" href="([^"]*)" title="([^"]*)"/.exec(markup)?.slice(1);
+    const back = { label: 'Example step', href: '/me#data' };
+    expect(wayBack(await draw('/account/data', { back }))).toEqual([back.href, back.label]);
     // The control: the page itself leads to the one above it.
-    expect(backOf(await draw('/account/data'))?.[0]).toBe('/account');
+    expect(wayBack(await draw('/account/data'))?.[0]).toBe('/me');
   });
 
-  test('a record has its own name on the trail and in the link back', () => {
-    const at = (names?: Record<string, string>): PortalNavContext => ({
-      actor: LEADER,
-      who: undefined,
-      chat: true,
-      place: { pattern: '/portal/money/[team]/new', params: { team: ID } },
+  test('a record has its own name in the way back', () => {
+    const roles = { ...LEADER, secondFactor: true };
+    const context: NavContext = {
+      actor: { ...LEADER, assignments: [] },
+      own: ownPages({ name: undefined, roles, team: true, leads: [PLACES.teamA] }, true),
+      place: { pattern: '/portal/money/[team]/new', params: { team: PLACES.teamA } },
       t: translator('en'),
       url: new URL('https://app.example.org/'),
-      names,
+    };
+    const named = { '/portal/money/[team]': 'Example Team' };
+    expect(backOf(context, named, undefined)).toEqual({
+      label: 'Example Team',
+      href: `/portal/money/${PLACES.teamA}`,
     });
-    const labels = (context: PortalNavContext) => portalTrailOf(context).map(({ label }) => label);
-    const named = at({ '/portal/money/[team]': 'Example Team' });
-    expect(portalBackOf(named)).toEqual({ label: 'Example Team', href: `/portal/money/${ID}` });
-    expect(labels(named)).toEqual(['Money', 'Example Team', 'New expense']);
     // The control: without the name the manifest's stands there.
-    expect(labels(at())).toEqual(['Money', 'Team money', 'New expense']);
+    expect(backOf(context, {}, undefined)?.label).toBe('Team money');
   });
 
   test('the frame of a page a device keeps names nobody, and dims the places that need a connection', async () => {
@@ -247,18 +300,17 @@ describe('the portal draws one navigation for one person, whatever the page', ()
     const kept = await draw(`/portal/resources/${ID}/offline`, { offline: true });
     expect(kept).not.toContain('example-handle');
     expect(kept).not.toContain('Nadia');
-    expect(kept).not.toContain('nb-bell');
-    expect(kept).not.toContain('pt-me');
-    expect(tabsOf(kept)).toEqual(PLACES_OF_A_LEADER);
-    const dimmed = [...kept.matchAll(/class="pn-tab pt-dimmed" href="([^"]*)"/g)].map(
+    expect(kept).not.toContain('class="sh-me');
+    expect(kept).not.toContain('Example Camps');
+    expect(tabsOf(kept)).toEqual(BAR_OF_A_LEADER);
+    const dimmed = [...kept.matchAll(/class="pn-tab sh-dimmed" href="([^"]*)"/g)].map(
       ([, to]) => to,
     );
-    expect(dimmed).toEqual(['/home', '/portal/team', '/portal/money']);
-    // The control: the same page in the ordinary frame has the name, the bell and the menu, and dims nothing.
+    expect(dimmed).toEqual(BAR_OF_A_LEADER.filter((href) => href !== '/portal/resources'));
+    // The control: the same page in the ordinary frame has the name and the season, and dims nothing.
     const page = await draw(`/portal/resources/${ID}`);
     expect(page).toContain('Nadia Example');
-    expect(page).toContain('nb-bell');
-    expect(page).toContain('pt-me');
-    expect(page).not.toContain('pt-dimmed');
+    expect(page).toContain('Example Camps 2027');
+    expect(page).not.toContain('sh-dimmed');
   });
 });

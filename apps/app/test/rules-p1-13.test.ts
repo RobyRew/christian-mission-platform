@@ -48,7 +48,12 @@ import {
   mayUse,
   readGroups,
 } from '../src/components/applications/load.ts';
-import { asksFirst, movesOf, nextMove } from '../src/components/applications/moves.ts';
+import {
+  answersOf,
+  asksFirst,
+  movesOf,
+  rareMovesOf,
+} from '../src/components/applications/moves.ts';
 import { tableAddress, viewAddress, viewOfUrl } from '../src/components/applications/paths.ts';
 import { refusalOf } from '../src/components/applications/refusal.ts';
 import { FieldFaults } from '../src/components/staff/form.ts';
@@ -305,16 +310,24 @@ describe('the moves of an application', () => {
     ).not.toEqual([]);
   });
 
-  test('the next step is in_review from submitted, accepted from in_review or waitlisted', () => {
-    const all = (status: Status): Status[] => movesOf({ ...free, status });
-    expect(nextMove('submitted', all('submitted'))).toBe('in_review');
-    expect(nextMove('in_review', all('in_review'))).toBe('accepted');
-    expect(nextMove('waitlisted', all('waitlisted'))).toBe('accepted');
-    expect(nextMove('declined', all('declined'))).toBeUndefined();
-    // Acceptance is no next step when it is not among the moves.
-    expect(
-      nextMove('in_review', movesOf({ ...free, status: 'in_review', consentMissing: true })),
-    ).toBeUndefined();
+  test('the answers are three, for an application that waits for one, and the rest is rare', () => {
+    const answered = (status: Status): Status[] => answersOf({ ...free, status });
+    const rare = (status: Status): Status[] => rareMovesOf({ ...free, status });
+    // Refusing first and accepting last, as the strip shows them.
+    expect(answered('submitted')).toEqual(['declined', 'waitlisted', 'accepted']);
+    expect(answered('in_review')).toEqual(['declined', 'waitlisted', 'accepted']);
+    expect(answered('waitlisted')).toEqual(['declined', 'accepted']);
+    for (const status of ['accepted', 'declined', 'withdrawn'] as const) {
+      expect(answered(status), status).toEqual([]);
+      expect(rare(status), status).toEqual(movesOf({ ...free, status }));
+    }
+    expect(rare('submitted')).toEqual(['in_review', 'withdrawn']);
+    expect(rare('in_review')).toEqual(['withdrawn']);
+    // Acceptance is no answer when it is not among the moves.
+    expect(answersOf({ ...free, status: 'in_review', consentMissing: true })).toEqual([
+      'declined',
+      'waitlisted',
+    ]);
   });
 });
 

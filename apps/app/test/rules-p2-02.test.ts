@@ -5,16 +5,19 @@
 // guard of /admin/requests. Each refusal has its control beside it, the same call for someone the rule lets
 // through. Every name is invented.
 import { runInNewContext } from 'node:vm';
+import { inflateSync } from 'node:zlib';
 
 import { describe, expect, test } from 'vitest';
 
 import type { Actor } from '@platform/core/access/authorize';
 import { actorOf, PERSONAS } from '@platform/core/access/harness';
 import { translator } from '@platform/i18n';
+import { colourIn } from '@platform/ui/theme-colour';
 import tokens from '@platform/ui/tokens.css?raw';
 
 import { signOutEverywhere } from '../src/components/portal/actions.ts';
 import { GET as getIcon } from '../src/pages/icons/[icon].ts';
+import { backOf, type NavContext } from '../src/panel/nav.ts';
 import {
   hexOf,
   installColours,
@@ -23,9 +26,10 @@ import {
   manifestOf,
   pictureOf,
   SPLASH_SCREENS,
+  splashLinks,
   splashName,
 } from '../src/portal/install.ts';
-import { opensPanel, type PortalNavContext, portalBackOf, portalSees } from '../src/portal/nav.ts';
+import { opensPanel, ownPages, portalSees } from '../src/portal/nav.ts';
 import { OFFLINE_CACHE, serviceWorkerScript } from '../src/portal/worker.ts';
 import { type Guard, organisation, routeOf } from '../src/routes.ts';
 
@@ -41,12 +45,13 @@ function persona(name: string): Actor {
 const DIRECTOR = persona('director');
 const NO_ROLE = persona('account without a role');
 const NO_FACTOR = persona('coordinator without a second factor');
+const GOES = persona('missionary of season A');
 
-function contextOf(actor: Actor | undefined, pattern: string): PortalNavContext {
+function contextOf(actor: Actor, pattern: string): NavContext {
+  const who = { name: undefined, roles: actor, team: false, leads: [] };
   return {
-    actor,
-    who: undefined,
-    chat: false,
+    actor: { ...actor, assignments: [] },
+    own: ownPages(who, false),
     place: { pattern, params: {} },
     t,
     url: new URL('https://app.example.org/home'),
@@ -83,23 +88,26 @@ describe('opensPanel (nav.ts)', () => {
   });
 });
 
-describe('portalBackOf (nav.ts)', () => {
-  test('the account and the notifications, opened from every page, lead back to Today', () => {
-    expect(portalBackOf(contextOf(NO_ROLE, '/account'))).toEqual({
-      label: t('portal.page.home'),
-      href: '/home',
+const wayBack = (context: NavContext) => backOf(context, {}, undefined);
+
+describe('the way back of a person’s own pages (panel/nav.ts)', () => {
+  test('the person’s own settings, opened from every page, lead back to Today', () => {
+    expect(wayBack(contextOf(NO_ROLE, '/me'))).toEqual({
+      label: t('panel.place.today'),
+      href: '/',
     });
-    expect(portalBackOf(contextOf(NO_ROLE, '/notifications'))?.href).toBe('/home');
   });
 
   test('a page whose parent is another page goes back to it, and a place of the bar has no link back', () => {
-    expect(portalBackOf(contextOf(NO_ROLE, '/account/sessions'))?.href).toBe('/account');
-    expect(portalBackOf(contextOf(NO_ROLE, '/notifications/settings'))?.href).toBe(
-      '/notifications',
-    );
-    for (const pattern of ['/home', '/trip', '/portal/team']) {
-      expect([pattern, portalBackOf(contextOf(NO_ROLE, pattern))]).toEqual([pattern, undefined]);
+    // The steps of the settings, and the addresses their sections had, stand under the settings.
+    for (const pattern of ['/account/second-factor', '/account/data', '/notifications/settings']) {
+      expect([pattern, wayBack(contextOf(NO_ROLE, pattern))?.href]).toEqual([pattern, '/me']);
     }
+    for (const pattern of ['/home', '/trip', '/portal/team', '/notifications']) {
+      expect([pattern, wayBack(contextOf(GOES, pattern))]).toEqual([pattern, undefined]);
+    }
+    // Whoever waits has no menu, so that every page but their one leads back to it.
+    expect(wayBack(contextOf(NO_ROLE, '/trip'))?.href).toBe('/');
   });
 });
 
@@ -112,6 +120,7 @@ describe(
       'icon-512.png',
       'apple-touch-icon.png',
       ...SPLASH_SCREENS.map((screen) => splashName(screen)),
+      ...SPLASH_SCREENS.map((screen) => splashName(screen, 'dark')),
     ];
 
     test('serves only the listed names, each a PNG (three of them drawn)', () => {
@@ -119,6 +128,35 @@ describe(
       for (const name of ['icon-192.png', 'apple-touch-icon.png', SERVED[3] ?? '']) {
         const file = pictureOf(name);
         expect(file?.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+      }
+    });
+
+    // docs/slices/P1-23.md, section 6: the first thing an installed app shows, before its first page.
+    test('draws a splash picture on the canvas of its set', () => {
+      const [screen] = SPLASH_SCREENS;
+      if (screen === undefined) throw new Error('No screen');
+      // The first pixel of the first row: after the length of the row's filter, one byte.
+      const corner = (name: string): string => {
+        const file = pictureOf(name) ?? Buffer.alloc(0);
+        const at = file.indexOf('IDAT');
+        const rows = inflateSync(file.subarray(at + 4, at + 4 + file.readUInt32BE(at - 4)));
+        return `#${rows.subarray(1, 4).toString('hex')}`;
+      };
+      expect(corner(splashName(screen))).toBe(colourIn('light', '--ground'));
+      expect(corner(splashName(screen, 'dark'))).toBe(colourIn('dark', '--ground'));
+    });
+
+    test('links the pictures of the choice, and those of both sets where nobody chose', () => {
+      const chosen = splashLinks('dark');
+      expect(chosen.map(({ href }) => href)).toEqual(
+        SPLASH_SCREENS.map((screen) => `/icons/${splashName(screen, 'dark')}`),
+      );
+      expect(chosen.some(({ media }) => media.includes('prefers-color-scheme'))).toBe(false);
+      const both = splashLinks(undefined);
+      expect(both).toHaveLength(2 * SPLASH_SCREENS.length);
+      for (const { href, media } of both) {
+        const set = href.includes('-dark-') ? 'dark' : 'light';
+        expect(media).toContain(`and (prefers-color-scheme: ${set})`);
       }
     });
 
@@ -167,19 +205,23 @@ describe('manifestOf (install.ts)', () => {
     return `#${found.toLowerCase()}`;
   };
 
-  test('names the portal after ORG_NAME', () => {
+  test('names the app after ORG_NAME, and starts it at the door (P1-23, 2)', () => {
     const manifest = manifestOf('Example Team', 'en');
-    expect(manifest['name']).toBe('Example Team: your portal');
-    expect(manifest['start_url']).toBe('/home');
+    expect(manifest['name']).toBe('Example Team');
+    expect(manifest['start_url']).toBe('/');
+    // The identity a phone knows an installed copy by is the one it was installed with: a new one would be a second app.
+    expect(manifest['id']).toBe('/home');
   });
 
-  test('keeps the organisation as short name up to 12 graphemes and falls back to Your portal past them', () => {
+  test('keeps the organisation as short name up to 12 graphemes, and the words that fit past them', () => {
     expect(manifestOf('Example Team', 'en')['short_name']).toBe('Example Team');
-    expect(manifestOf('Example Teams', 'en')['short_name']).toBe('Your portal');
+    expect(manifestOf('Example Teams', 'en')['short_name']).toBe('Example');
+    expect(manifestOf('One of the many', 'en')['short_name']).toBe('One of the');
+    expect(manifestOf('Extraordinarily', 'en')['short_name']).toBe('Extraordinarily');
     // Counted as a reader sees letters: a letter with its accent is one, though it is two code points.
     const accented = 'é'.repeat(12);
     expect(manifestOf(accented, 'en')['short_name']).toBe(accented);
-    expect(manifestOf(`${accented}e`, 'en')['short_name']).toBe('Your portal');
+    expect(manifestOf(`${accented} e`, 'en')['short_name']).toBe(accented);
   });
 
   test('takes its colours from the tokens of the theme', () => {

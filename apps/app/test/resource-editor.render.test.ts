@@ -63,6 +63,7 @@ import NewPage from '../src/pages/admin/resources/new.astro';
 import type * as WaitingModule from '../src/panel/waiting.ts';
 import { loadSettings } from '../src/settings.ts';
 import { FORM_MAX_BYTES } from '../src/staff.ts';
+import { ownScripts } from './support/scripts.ts';
 
 /**
  * The stand-ins: a connection inside a transaction, a second one that the pool hands out outside any, and
@@ -356,10 +357,10 @@ beforeEach(() => {
     context: unknown,
     work: (client: unknown) => Promise<unknown>,
   ) => {
-    // The layout's bell reads its count in the person's own context (docs/slices/P2-12.md): none here, and
+    // The frame reads the person and what they have not read in their own context: nothing here, and
     // no transaction of the page's.
     if ((context as { actor?: { purpose?: string } }).actor?.purpose === '')
-      return Promise.resolve(0);
+      return Promise.resolve(undefined);
     contexts.push(context);
     standIn.inTransaction = true;
     try {
@@ -1023,7 +1024,7 @@ describe('18. the list shows the resources by kind and position', () => {
     expectContentManage();
     expect(writes).toEqual([]);
     expect(drawn.headers.get('cache-control')).toContain('no-store');
-    expect(drawn.body).not.toMatch(/<script\b/i);
+    expect(ownScripts(drawn.body)).toEqual([]);
   });
 
   test('18. an entry names its seasons, the one in draft marked "not shown until announced" and no other', async () => {
@@ -1388,7 +1389,7 @@ describe('19. a new resource', () => {
     expect(offered(form, 'kind')).toEqual(expect.arrayContaining([...RESOURCE_KINDS]));
     for (const name of TEXT_FIELDS) expect(valueOf(form, name), name).toBe('');
     expect(drawn.headers.get('cache-control')).toContain('no-store');
-    expect(drawn.body).not.toMatch(/<script\b/i);
+    expect(ownScripts(drawn.body)).toEqual([]);
     expect(writes).toEqual([]);
   });
 
@@ -1546,7 +1547,7 @@ describe('20. the page of a resource holds a form per action', () => {
     expectContentManage();
     expect(writes).toEqual([]);
     expect(drawn.headers.get('cache-control')).toContain('no-store');
-    expect(body).not.toMatch(/<script\b/i);
+    expect(ownScripts(body)).toEqual([]);
   });
 
   test('20. published: unpublish is offered; publish and delete are not', async () => {

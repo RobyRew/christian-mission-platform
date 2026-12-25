@@ -880,9 +880,10 @@ describe('25. the guard of the three routes, end to end', () => {
     for (const path of [LIST, `${LIST}/${NORA}`, ROUTES_PATH]) {
       const answer = await send(app, { path });
       expect([302, 303], path).toContain(answer.status);
-      expect(new URL(headerOf(answer, 'location'), app.origin).pathname).toBe(
-        IDENTITY_PATHS.signIn,
-      );
+      // The card of the door, which knows the way back (docs/slices/P1-23.md, section 2).
+      const door = new URL(headerOf(answer, 'location'), app.origin);
+      expect(door.pathname, path).toBe('/');
+      expect(door.searchParams.get('returnTo'), path).toBe(path);
     }
     const written = await send(app, {
       method: 'POST',

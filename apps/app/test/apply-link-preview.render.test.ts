@@ -51,6 +51,10 @@ const SEASON: ApplySeason = {
   startsOn: '2031-08-03',
   endsOn: '2031-08-14',
   evaluationDay: null,
+  answersOn: null,
+  contributionDueOn: null,
+  travelDueOn: null,
+  statedAge: null,
   accepts: false,
 };
 

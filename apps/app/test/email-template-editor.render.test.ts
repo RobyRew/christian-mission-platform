@@ -162,9 +162,9 @@ beforeEach(() => {
     context: unknown,
     work: (client: unknown) => Promise<unknown>,
   ) => {
-    // The layout's bell reads its count in the person's own context: none here.
+    // The frame reads the person and what they have not read in their own context: nothing here.
     if ((context as { actor?: { purpose?: string } }).actor?.purpose === '')
-      return Promise.resolve(0);
+      return Promise.resolve(undefined);
     return work(standIn.client);
   }) as unknown as typeof withContext);
 });

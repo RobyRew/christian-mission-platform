@@ -112,9 +112,12 @@ beforeEach(() => {
   vi.mocked(savedLocale).mockResolvedValue('ro');
 });
 
+/** A page any member of staff opens. A read of `/admin` leads to `/`, whose own page is asked below. */
+const PAGE = '/admin/settings';
+
 describe('a page of the panel', () => {
   test('is in the language the person saved, whatever the browser asks for', async () => {
-    const context = contextOf('/admin');
+    const context = contextOf(PAGE);
     await pass(context);
     expect(vi.mocked(savedLocale).mock.calls.map(([, person]) => person)).toEqual([PERSON]);
     const { locale, t } = staffRequest(context as unknown as Parameters<typeof staffRequest>[0]);
@@ -123,21 +126,21 @@ describe('a page of the panel', () => {
   });
 
   test('is in the language its address names, and the saved one is not read', async () => {
-    const context = contextOf('/admin?lang=es');
+    const context = contextOf(`${PAGE}?lang=es`);
     await pass(context);
     expect(savedLocale).not.toHaveBeenCalled();
     expect(staffLocale(context as unknown as Parameters<typeof staffLocale>[0])).toBe('es');
   });
 
   test('takes the saved one when the address names no language there is', async () => {
-    const context = contextOf('/admin?lang=xx');
+    const context = contextOf(`${PAGE}?lang=xx`);
     await pass(context);
     expect(staffLocale(context as unknown as Parameters<typeof staffLocale>[0])).toBe('ro');
   });
 
   test("is in the browser's language when the saved one cannot be read", async () => {
     vi.mocked(savedLocale).mockResolvedValue(undefined);
-    const context = contextOf('/admin');
+    const context = contextOf(PAGE);
     await pass(context);
     expect(staffLocale(context as unknown as Parameters<typeof staffLocale>[0])).toBe('en');
   });

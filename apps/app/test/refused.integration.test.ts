@@ -2,7 +2,9 @@
  * The refusals of `app` as a browser is shown them (docs/slices/P1-12.md, part 3, ruling 51; acceptance test
  * 32), over HTTP against the built service: a read that asks for HTML is drawn a page with the refusal's
  * status at the address asked for; every other request is answered the one word; the words of a 404 are the
- * same for what does not exist and for what is not the reader's; `/refused` by its own address is the 404.
+ * same for what does not exist and for what is not the reader's; `/refused` by its own address is the 404. The one
+ * post answered with a page is that of a form whose sign-in grew old: its own page asks for the second step over it
+ * (docs/slices/P1-22.md, 3.1; step-up.integration.test.ts).
  *
  * The build must be current: run `npm run build -w @platform/app` before this file. The staff of this file
  * hold a role written past the services; whether the account has a second factor is what the stand-in of
@@ -333,7 +335,10 @@ describe('ruling 51: the pages of the other refusals', () => {
       pageOf(answer, 403);
       expectFrameOf(answer, unenrolled);
       expect(pathsOf(answer, '/admin')).toContain(SECOND_FACTOR);
-      expect((await admin.get('/admin')).status).toBe(200);
+      // Let through, `/admin` leads to the app's one address, whose page it draws.
+      const passed = await admin.get('/admin');
+      expect([passed.status, headerOf(passed, 'location')]).toEqual([303, '/']);
+      expect((await admin.get('/')).status).toBe(200);
     },
     LONG_TIMEOUT,
   );
@@ -412,8 +417,8 @@ describe('ruling 51: every other answer stays the one word', () => {
         [await applicant.post('/nothing-at-all', body), 404, 'not-found'],
         [await applicant.post('/admin/seasons/new', body), 403, 'forbidden'],
         [await unenrolled.post('/admin/seasons/new', body), 403, 'second-factor'],
-        [await admin.post('/admin/roles', body), 403, 'recent-sign-in'],
-        [await applicant.post('/home', body), 405, 'method-not-allowed'],
+        [await admin.post('/admin/roles', body, { accept: '*/*' }), 403, 'recent-sign-in'],
+        [await applicant.post('/more', body), 405, 'method-not-allowed'],
         [
           await applicant.post('/apply/no-such-season', body, {
             origin: 'https://elsewhere.example.org',
@@ -421,11 +426,24 @@ describe('ruling 51: every other answer stays the one word', () => {
           403,
           'origin',
         ],
-        [await nobody.post('/account', body), 401, 'unauthenticated'],
+        [await nobody.post('/account', body, { accept: '*/*' }), 401, 'unauthenticated'],
       ] as const;
       for (const [answer, status, error] of answers) {
         expect([answer.status, wordOf(answer)]).toEqual([status, { error }]);
       }
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'but for a form sent after its session ended, which is the card of the door with that status',
+    async () => {
+      const answer = await nobody.post('/account?lang=en', new URLSearchParams({ action: 'send' }));
+      expect([answer.status, headerOf(answer, 'cache-control')]).toEqual([401, 'no-store']);
+      expect(answer.body).toContain('Nothing was saved.');
+      expect(answer.body).toContain(
+        `/auth/sign-in?returnTo=${encodeURIComponent('/account?lang=en')}`,
+      );
     },
     LONG_TIMEOUT,
   );

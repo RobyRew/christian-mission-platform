@@ -237,7 +237,7 @@ describe('the loaders of a request (acceptance 38)', () => {
   test('38: a public route reads none of them', async () => {
     const { order, loaders, pool } = setUp(SIGNED_IN);
 
-    expect((await run('/', 'GET', loaders)).pass).toBe(true);
+    expect((await run('/healthz', 'GET', loaders)).pass).toBe(true);
     expect((await run('/auth/sign-in', 'GET', loaders)).pass).toBe(true);
     expect((await run('/auth/callback', 'GET', loaders)).pass).toBe(true);
 
