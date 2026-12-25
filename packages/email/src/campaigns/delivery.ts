@@ -234,6 +234,8 @@ export async function deliverCampaigns(
                 r.subscription_id::text as subscription_id, r.email, r.locale, r.region_key, r.given_name
            from campaign_recipient r
           where r.campaign_id = $1 and r.state = 'waiting'
+            -- A message for a team waits for each person until they have opened theirs (0090).
+            and not campaign_recipient_waits(r.id)
           order by r.created_at, r.id
           limit $2
           for update of r skip locked`,

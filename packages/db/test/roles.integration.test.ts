@@ -352,9 +352,19 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO team_member (team_id, season_id, person_id, function) VALUES ($1, $2, $3, 'leader')`,
       [must(placed.rows[0]).id, seasonId, personId],
     );
+    // docs/slices/P1-24.md: who opened the team, who planned the opening, and a last move of the person's place.
     await client.query(
-      `INSERT INTO team_publication (season_id, published_by, announced_by) VALUES ($1, $2, $2)`,
+      `INSERT INTO team_opening (season_id, participants, set_by) VALUES ($1, 'placed', $2)`,
       [seasonId, personId],
+    );
+    await client.query(`UPDATE team SET opened_at = now(), opened_by = $2 WHERE id = $1`, [
+      must(placed.rows[0]).id,
+      personId,
+    ]);
+    await client.query(
+      `INSERT INTO team_move (member_id, team_id, function, updated_at, moved_by)
+       SELECT id, team_id, 'helper', updated_at, $2 FROM team_member WHERE person_id = $2 AND team_id = $1`,
+      [must(placed.rows[0]).id, personId],
     );
     // docs/slices/P3-05.md: a task of the team, given to the person placed in it, with one checklist item.
     const tasked = await client.query<{ id: string }>(

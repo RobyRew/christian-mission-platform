@@ -490,19 +490,25 @@ export async function readPickable(client: Queryable, id: string): Promise<Picka
   }));
 }
 
-/** A team an audience may name, with its season. */
+/** A team an audience may name, with its season, and whether it is out or still a secret. */
 export interface AudienceTeam {
   team: string;
   season: string;
   name: string;
+  out: boolean;
 }
 
 export async function readAudienceTeams(client: Queryable): Promise<AudienceTeam[]> {
-  return rowsOf<{ team: string; season: string; name: string }>(
+  return rowsOf<AudienceTeam>(
     await client.query(
-      `select team::text as team, season::text as season, name from campaign_teams()`,
+      `select team::text as team, season::text as season, name, is_out as out from campaign_teams()`,
     ),
   );
+}
+
+/** Whether `audience` names a team that is still a secret: nothing is sent to it, by nobody. */
+export function namesSecret(audience: Audience, teams: readonly AudienceTeam[]): boolean {
+  return teams.some((team) => !team.out && audience.teams.includes(team.team));
 }
 
 /**
@@ -560,6 +566,12 @@ async function readyToGo(
   ];
   if (unknown.length > 0) throw new CampaignError('unknown_variable', unknown);
   const moment = await momentOf(client, input.at, campaign.timeZone ?? 'UTC');
+  // Before the count: nobody is counted through such a team, and "nobody" would not be the reason.
+  if (campaign.audience.teams.length > 0) {
+    if (namesSecret(campaign.audience, await readAudienceTeams(client))) {
+      throw new CampaignError('secret_team', ['teams']);
+    }
+  }
 
   const members = await readAudienceMembers(client, campaign.id);
   const reachable = members.filter((member) => member.email !== null && !member.optedOut).length;

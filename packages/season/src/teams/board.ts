@@ -5,9 +5,9 @@
  * for `teams.manage`. Raw SQL with bound values only. A drawing of the board records one read of personal
  * data; a change records the names of the fields it wrote.
  *
- * The database holds what a bug here must not break (0033_teams.sql): only an accepted person is placed,
- * once a season, never by themselves; an archived season does not change; a change of team or function is
- * not yet told; the roles of TEA-06 follow the published functions.
+ * The database holds what a bug here must not break (0033_teams.sql, 0089_team_opening.sql): only an accepted
+ * person is placed, once a season, never by themselves; an archived season does not change; whoever is moved has a
+ * secret again; the roles of TEA-06 follow the functions of the teams that are open to their people.
  */
 import type { Queryable } from '@platform/db/context';
 import { recordAccess, recordChange } from '@platform/db/records';
@@ -61,7 +61,7 @@ export interface Board {
   teams: BoardTeam[];
   /** The accepted people in no team, by name. */
   unassigned: Candidate[];
-  /** The members whose team or function has not been told: all before publication, the changes after. */
+  /** The members nobody has written to about their team: all before the opening, the changes after. */
   untold: number;
   regions: { id: string; key: string; name: Record<string, string> }[];
 }
@@ -222,11 +222,17 @@ async function refuseTeam(client: Queryable, season: string, team: string): Prom
 /**
  * Places a person in a team of the season with a function, or moves them there when they are in another:
  * a membership is one a season. The database refuses a person who is not accepted (`not_candidate`), the
- * actor themselves (`self`) and an archived season (`archived`).
+ * actor themselves (`self`) and an archived season (`archived`). Whoever knew their team is told of a move by the
+ * database's job, and whoever did not is moved without a word (docs/slices/P1-24.md, rule 8).
  */
 export async function place(
   client: Queryable,
-  change: { season: string; person: string; team: string; function: TeamFunction },
+  change: {
+    season: string;
+    person: string;
+    team: string;
+    function: TeamFunction;
+  },
 ): Promise<void> {
   const { season, person, team } = change;
   await refuseTeam(client, season, team);
@@ -272,6 +278,21 @@ export async function place(
     entityId: added.id,
     fields: ['team_id', 'person_id', 'function'],
   });
+}
+
+/**
+ * Puts a member back where they were before their last move, for whoever moved them and within thirty seconds: the
+ * team, the function, and that they had opened it (`team_move_undo` of 0089_team_opening.sql). `late` once the
+ * seconds are over, `changed` when somebody moved them again, `none` for no move of the actor's within reach.
+ */
+export async function undoMove(
+  client: Queryable,
+  member: string,
+): Promise<'undone' | 'late' | 'changed' | 'none'> {
+  const [row] = rowsOf<{ outcome: 'undone' | 'late' | 'changed' | 'none' }>(
+    await refusing(() => client.query(`select team_move_undo($1) as outcome`, [member])),
+  );
+  return row?.outcome ?? 'none';
 }
 
 /** Gives a member of the season another function. */

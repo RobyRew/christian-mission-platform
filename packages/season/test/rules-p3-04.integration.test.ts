@@ -151,7 +151,9 @@ describe('send back needs a note (invalid on note); the leader then confirms aga
 
   beforeAll(async () => {
     await admin(
-      `insert into team_member (team_id, season_id, person_id, function) values ($1, $2, $3, 'leader')`,
+      // Their team is open to them: a leader for whom it is a secret does nothing of its money.
+      `insert into team_member (team_id, season_id, person_id, function, opened_at, opened_how)
+       values ($1, $2, $3, 'leader', now(), 'pressed')`,
       [hill, season, person(leader)],
     );
     await asApp(ownContext(person(leader)), (client) =>

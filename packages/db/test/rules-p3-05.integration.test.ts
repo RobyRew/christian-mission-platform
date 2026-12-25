@@ -96,9 +96,9 @@ async function archive(client: pg.Client): Promise<void> {
   await client.query('alter table season enable always trigger season_guard');
 }
 
-/** Takes the publication of the season's teams away, as the superuser. */
-async function unpublish(client: pg.Client): Promise<void> {
-  await client.query(`delete from team_publication where season_id = $1`, [SUMMER_CAMPS]);
+/** Takes the opening of the season's teams away, as the superuser: they are a secret again. */
+async function closeTeams(client: pg.Client): Promise<void> {
+  await client.query(`delete from team_opening where season_id = $1`, [SUMMER_CAMPS]);
 }
 
 /**
@@ -238,7 +238,7 @@ describe('a tasks.manage context reads and writes the tasks of its season reach 
 
 describe('a member reads every task of their published team in their own context', () => {
   test(
-    'a member reads their team and nothing of another; nothing once the teams are unpublished',
+    'a member reads their team and nothing of another; nothing once the teams are closed',
     async () => {
       const nadia = await inContext({ person: NADIA }, async (client) => ({
         ids: await idsOf(client, TASKS),
@@ -250,7 +250,7 @@ describe('a member reads every task of their published team in their own context
       expect(sara).toEqual([FORMS]);
 
       const after = await inContext({ person: NADIA }, (client) => idsOf(client, TASKS), {
-        setup: unpublish,
+        setup: closeTeams,
       });
       expect(after).toEqual([]);
     },
@@ -453,9 +453,11 @@ describe('task_assigned goes to the assigned person unless they assigned themsel
   );
 
   test(
-    'nobody is told before the season teams are published',
+    'a task of a team that is a secret is given to nobody, so nobody is told (docs/slices/P1-24.md, rule 5)',
     async () => {
-      expect(await told(SEASON_MANAGER, HELPER, unpublish)).toEqual([]);
+      expect(await refusalOf(told(SEASON_MANAGER, HELPER, closeTeams))).toMatchObject({
+        code: '42501',
+      });
     },
     LONG_TIMEOUT,
   );
@@ -547,7 +549,7 @@ describe('task_due_notices tells each assignee once per due date', () => {
   );
 
   test(
-    'a done task, an unpublished season and an archived season tell nobody',
+    'a done task, a season whose teams are closed and an archived season tell nobody',
     async () => {
       const done = await inContext({ system: 'reminders' }, (client) => run(client), {
         setup: async (client) => {
@@ -558,14 +560,14 @@ describe('task_due_notices tells each assignee once per due date', () => {
       });
       // Only the overdue task of Iris remains once the task due today is done.
       expect(done).toEqual({ told: 1, notices: 1 });
-      const unpublished = await inContext({ system: 'reminders' }, (client) => run(client), {
+      const closed = await inContext({ system: 'reminders' }, (client) => run(client), {
         setup: async (client) => {
           await dated(client);
-          await unpublish(client);
+          await closeTeams(client);
         },
         role: 'worker_rw',
       });
-      expect(unpublished).toEqual({ told: 0, notices: 0 });
+      expect(closed).toEqual({ told: 0, notices: 0 });
       const archived = await inContext({ system: 'reminders' }, (client) => run(client), {
         setup: async (client) => {
           await dated(client);

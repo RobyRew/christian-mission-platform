@@ -11,6 +11,7 @@
  * - `under_budget`: the total would fall below the allocations, and no reason was given.
  * - `currency_fixed`: the budget's currency does not change once something is allocated or lined.
  * - `not_leader`: an advance goes to a leader of its team.
+ * - `untold`: an advance goes to a leader whose team is open to them (docs/slices/P1-24.md, 2.3).
  * - `self`: nobody records an advance to themselves, and nobody reviews their own expense.
  * - `not_yours`: only the leader confirms an advance; only its author revises, submits or answers an expense.
  * - `done`: the advance was confirmed or voided already.
@@ -36,6 +37,7 @@ export type FinanceErrorCode =
   | 'under_budget'
   | 'currency_fixed'
   | 'not_leader'
+  | 'untold'
   | 'self'
   | 'not_yours'
   | 'done'
@@ -60,6 +62,7 @@ const MESSAGES: Readonly<Record<FinanceErrorCode, string>> = {
   under_budget: 'The total would fall below the allocations without a reason',
   currency_fixed: 'The currency of a budget with allocations or lines does not change',
   not_leader: 'An advance goes to a leader of its team',
+  untold: 'An advance goes to a leader whose team is open to them',
   self: 'Nobody records an advance to themselves or reviews their own expense',
   not_yours: 'This is done by the leader or the author alone',
   done: 'The advance is confirmed or voided already',
@@ -104,6 +107,7 @@ const GUARDS: Readonly<Record<string, [FinanceErrorCode, string?]>> = {
   budget_under: ['under_budget', 'reason'],
   budget_currency: ['currency_fixed', 'currency'],
   cash_advance_leader: ['not_leader', 'leader'],
+  cash_advance_untold: ['untold', 'leader'],
   cash_advance_self: ['self'],
   cash_advance_confirm: ['not_yours'],
   cash_advance_done: ['done'],

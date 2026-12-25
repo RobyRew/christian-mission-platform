@@ -1,7 +1,7 @@
 /**
  * The rules of P2-03 (docs/hardening.md, "P2-03 — teams and the assignment board") that live in the functions
  * of packages/season/src/teams, written from their sentences. The pure readers and the board's counts run
- * without a database; the rest runs on the seed (the featured season: live, its teams published, Example
+ * without a database; the rest runs on the seed (the featured season: live, its teams open, Example
  * Village North and Example Riverside with people, Example Hill empty, four accepted people in no team, and an
  * archived season without teams). Each question runs on one connection as the superuser, which writes what the
  * question needs outside any context, then becomes `app_rw` with a context written by hand as `withContext`
@@ -14,12 +14,23 @@ import type { Queryable } from '../../db/src/context.ts';
 import { withClient } from '../../db/src/client.ts';
 import { seed } from '../../db/src/seed/seed.ts';
 import { type MigratedDatabase, migratedDatabase } from '../../db/test/support/database.ts';
-import { place, readBoard, statsOf, type Candidate } from '../src/teams/board.ts';
+import { place, readBoard, statsOf, type Candidate, undoMove } from '../src/teams/board.ts';
 import { TeamError, teamRefusalOf } from '../src/teams/errors.ts';
 import { readAgeGroups, readTeam as readTeamValues } from '../src/teams/input.ts';
 import { addLocation, saveLocation } from '../src/teams/locations.ts';
+import {
+  chooseWhoKnows,
+  closeOpening,
+  endEvening,
+  openNextTeam,
+  openOwnTeam,
+  openTeam,
+  planOpening,
+  readOpening,
+  readOpenings,
+  readOwnDoors,
+} from '../src/teams/opening.ts';
 import { readOwnTeams } from '../src/teams/portal.ts';
-import { publishAssignments, readUntold } from '../src/teams/publish.ts';
 import { addTeam, readTeam, removeTeam, saveTeam } from '../src/teams/teams.ts';
 
 const LONG_TIMEOUT = 90_000;
@@ -157,12 +168,6 @@ let toldMember: string;
 let toldPerson: string;
 let actor: string;
 let unplaced: string[] = [];
-
-const SETTINGS = {
-  orgName: 'Example Mission',
-  allowedOrigins: ['https://app.example.org', 'https://www.example.org'],
-  appOrigin: 'https://app.example.org',
-};
 
 function manage(seasons: string[]): Hand {
   return { person: actor, purpose: 'teams.manage', seasons };
@@ -604,180 +609,259 @@ describe('place() (board.ts)', () => {
   });
 });
 
-describe('publishAssignments (publish.ts)', () => {
-  const href = 'https://app.example.org/portal/team';
-  const unpublish = async (client: pg.Client): Promise<void> => {
-    await client.query('delete from team_publication where season_id = $1', [season]);
-    await client.query('update team_member set notified_at = null where season_id = $1', [season]);
-    // One member whose address is not verified.
+// docs/slices/P1-24.md, sections 2 and 4. What the database decides is asked in
+// packages/db/test/rules-p1-24.integration.test.ts; here is what the functions make of it and what they record.
+describe('the opening of the teams (opening.ts)', () => {
+  /** Nothing is planned and nobody has opened anything. */
+  const closed = async (client: pg.Client): Promise<void> => {
+    await client.query('delete from team_opening where season_id = $1', [season]);
     await client.query(
-      `update person_contact set verified_at = null where person_id =
-         (select person_id from team_member where team_id = $1 order by id limit 1)`,
+      `update team_member set opened_at = null, opened_how = null, notified_at = null
+        where season_id = $1`,
+      [season],
+    );
+    // The last leader of one team is gone, and one member's address is not verified.
+    await client.query(
+      `update team_member set function = 'helper' where team_id = $1 and function = 'leader'`,
       [riverside],
     );
+    await client.query(`update person_contact set verified_at = null where person_id = $1`, [
+      toldPerson,
+    ]);
   };
+  /** The refusal of the database `work` ends in; the transaction goes on after it. */
+  const refusedIn = async (
+    client: pg.Client,
+    work: () => Promise<unknown>,
+  ): Promise<TeamError | undefined> => {
+    await client.query('savepoint refused');
+    const refusal = await refusedWith(work());
+    await client.query(refusal ? 'rollback to savepoint refused' : 'release savepoint refused');
+    return refusal;
+  };
+  /** Writes the context of the person's own over the one the work runs in. */
+  const become = (client: pg.Client, person: string, purpose = '', reach = ''): Promise<unknown> =>
+    client.query(
+      `select set_config('platform.person', $1, true), set_config('platform.purpose', $2, true),
+              set_config('platform.seasons', $3, true)`,
+      [person, purpose, reach],
+    );
 
-  test('the first call publishes and tells each member, the later one announces the untold', async () => {
-    const result = await inContext(manage([season]), unpublish, async (client) => {
-      const members = await asSuperuser(client, async () => ({
-        all: (
-          await rowsIn<{ n: number }>(
-            client,
-            'select count(*)::integer as n from team_member where season_id = $1',
-            [season],
-          )
-        )[0]?.n,
-        withAddress: (
-          await rowsIn<{ n: number }>(
-            client,
-            `select count(distinct m.id)::integer as n from team_member m
-               join person_contact c on c.person_id = m.person_id and c.verified_at is not null
-              where m.season_id = $1`,
-            [season],
-          )
-        )[0]?.n,
-        outbox: (
-          await rowsIn<{ n: number }>(client, 'select count(*)::integer as n from email_outbox')
-        )[0]?.n,
-      }));
-      const first = await publishAssignments(client, { season, href, settings: SETTINGS });
-      const after = await asSuperuser(client, async () => ({
-        untold: (
-          await rowsIn<{ n: number }>(
-            client,
-            'select count(*)::integer as n from team_member where season_id = $1 and notified_at is null',
-            [season],
-          )
-        )[0]?.n,
-        publications: (
-          await rowsIn<{ n: number }>(
-            client,
-            'select count(*)::integer as n from team_publication where season_id = $1',
-            [season],
-          )
-        )[0]?.n,
-        outbox: (
-          await rowsIn<{ n: number }>(client, 'select count(*)::integer as n from email_outbox')
-        )[0]?.n,
-      }));
-      // A later change: one more member, and the announcement moment set back so that the update is seen.
-      await asSuperuser(client, async () => {
-        await client.query(
-          `update team_publication set announced_at = now() - interval '1 day' where season_id = $1`,
-          [season],
-        );
-        await client.query(
-          `insert into team_member (team_id, season_id, person_id, function) values ($1, $2, $3, 'helper')`,
-          [hill, season, unplacedPerson(0)],
-        );
-      });
-      const second = await publishAssignments(client, { season, href, settings: SETTINGS });
-      const announced = await asSuperuser(client, async () =>
-        rowsIn<{ moved: boolean; same: boolean; untold: number }>(
-          client,
-          `select announced_at > now() - interval '1 hour' as moved, published_at = now() as same,
-                  (select count(*)::integer from team_member where season_id = $1 and notified_at is null) as untold
-             from team_publication where season_id = $1`,
-          [season],
-        ),
+  test('what is planned is read with what is not ready, and a plan is made from the version read', async () => {
+    const result = await inContext(manage([season]), closed, async (client) => {
+      const before = await readOpening(client, season);
+      const hour = new Date(before.now.getTime() + 86_400_000);
+      const plan = { season, way: 'hour', opensAt: hour, countdown: true } as const;
+      const past = await refusedIn(client, () =>
+        planOpening(client, { ...plan, opensAt: before.now, version: 0 }),
       );
-      return { members, first, after, second, announced };
+      const version = await planOpening(client, { ...plan, version: before.version });
+      const stale = await refusedIn(client, () =>
+        planOpening(client, { ...plan, version: before.version }),
+      );
+      return {
+        before,
+        hour,
+        past,
+        version,
+        stale,
+        after: await readOpening(client, season),
+        records: await auditOf(client, 'team_opening.plan'),
+      };
     });
-    expect(result.first.first).toBe(true);
-    expect(result.first.told + result.first.unreachable).toBe(result.members.all);
-    expect(result.first.told).toBe(result.members.withAddress);
-    expect(result.first.unreachable).toBeGreaterThan(0);
-    expect(result.after.untold).toBe(0);
-    expect(result.after.publications).toBe(1);
-    expect((result.after.outbox ?? 0) - (result.members.outbox ?? 0)).toBe(result.first.told);
-    expect(result.second.first).toBe(false);
-    expect(result.second.told + result.second.unreachable).toBe(1);
-    expect(result.announced).toEqual([{ moved: true, same: true, untold: 0 }]);
+    expect(result.before).toMatchObject({
+      participants: 'secret',
+      leaders: 'with_all',
+      way: null,
+      opensAt: null,
+      version: 0,
+      closable: true,
+      opened: 0,
+      told: 0,
+      people: 8,
+      teams: 3,
+      teamsOut: 0,
+      leaderless: expect.arrayContaining([riverside, hill]) as unknown,
+      unreachable: [toldMember],
+    });
+    expect(result.before.waiting).toBe(unplaced.length);
+    expect(result.past).toMatchObject({ code: 'invalid', fields: ['opensAt'] });
+    expect(result.version).toBe(1);
+    expect(result.stale?.code).toBe('stale');
+    expect(result.after).toMatchObject({
+      way: 'hour',
+      opensAt: result.hour,
+      countdown: true,
+      version: 1,
+    });
+    expect(result.records).toEqual([{ fields: ['way', 'opens_at', 'countdown', 'leaders_at'] }]);
   });
 
-  test('the question says whom the publication then tells, and its answer is taken once', async () => {
-    const result = await inContext(manage([season]), unpublish, async (client) => {
-      const emails = async () =>
-        asSuperuser(
-          client,
-          async () =>
-            (
-              await rowsIn<{ n: number }>(client, 'select count(*)::integer as n from email_outbox')
-            )[0]?.n ?? 0,
-        );
-      const asked = await readUntold(client, season);
-      const send = () =>
-        publishAssignments(client, { season, href, settings: SETTINGS, asked: asked.stamp });
-      const first = await send();
-      const once = await emails();
-      const again = await refusedWith(send());
-      const twice = await emails();
-      // One more member after the question was drawn: the number it said no longer holds.
-      const later = await readUntold(client, season);
-      await asSuperuser(client, async () => {
-        await client.query(
-          `insert into team_member (team_id, season_id, person_id, function) values ($1, $2, $3, 'helper')`,
-          [hill, season, unplacedPerson(0)],
-        );
-        await client.query(`update person_contact set verified_at = null where person_id = $1`, [
-          unplacedPerson(0),
-        ]);
-      });
-      const changed = await refusedWith(
-        publishAssignments(client, { season, href, settings: SETTINGS, asked: later.stamp }),
-      );
-      const now = await readUntold(client, season);
-      return { asked, first, once, again, twice, later, changed, now, emails: await emails() };
+  test('now is thirty seconds ahead, and is closed again by who planned it with nobody to name', async () => {
+    const result = await inContext(manage([season]), closed, async (client) => {
+      await planOpening(client, { season, way: 'now', version: 0 });
+      const soon = await readOpening(client, season);
+      const quicker = await closeOpening(client, { season });
+      return {
+        soon,
+        quicker,
+        after: await readOpening(client, season),
+        records: [
+          await auditOf(client, 'team_opening.open'),
+          await auditOf(client, 'team_opening.close'),
+        ],
+      };
     });
-    expect(result.asked).toMatchObject({ first: true, unreachable: undefined });
-    expect(result.asked.members).toHaveLength(result.first.told + result.first.unreachable);
-    expect(result.again?.code).toBe('stale');
-    expect(result.twice).toBe(result.once);
-    expect(result.later).toMatchObject({ first: false, members: [], unreachable: [] });
-    expect(result.changed?.code).toBe('stale');
-    expect(result.now.members).toHaveLength(1);
-    expect(result.now.unreachable).toEqual(result.now.members);
-    expect(result.emails).toBe(result.once);
+    expect(result.soon.opensAt?.getTime()).toBe(result.soon.now.getTime() + 30_000);
+    expect(result.soon.undoUntil).toEqual(result.soon.opensAt);
+    expect(result.quicker).toEqual([]);
+    expect(result.after).toMatchObject({ way: null, opensAt: null, version: 2 });
+    expect(result.records.map((each) => each.length)).toEqual([1, 1]);
   });
 
-  test('a suspended member is told nothing, so the question of a later announcement does not count them', async () => {
-    const change = async (client: pg.Client): Promise<void> => {
-      await client.query(`update team_member set notified_at = null where season_id = $1`, [
-        season,
-      ]);
+  test('an evening opens one team a press, and what was opened too early is closed for the quicker too', async () => {
+    const result = await inContext(manage([season]), closed, async (client) => {
+      await planOpening(client, { season, way: 'room', version: 0 });
+      const first = await openNextTeam(client, season, 0);
+      const twice = await refusedIn(client, () => openNextTeam(client, season, 0));
+      const second = await openNextTeam(client, season, 1);
+      const none = await openNextTeam(client, season, 2);
+      const again = await openTeam(client, north);
+      const opened = await auditOf(client, 'team.open');
+      // The person opens theirs, in a context of their own.
+      await become(client, toldPerson);
+      const door = await readOwnDoors(client);
+      const pressed = [await openOwnTeam(client, season), await openOwnTeam(client, 'no season')];
+      await become(client, actor, 'teams.manage', season);
+      const reads = await accessEvents(client, 'team_member');
+      const quicker = await closeOpening(client, { season, team: north });
+      const read = (await accessEvents(client, 'team_member')) - reads;
+      return { first, twice, second, none, again, opened, door, pressed, quicker, read };
+    });
+    expect([result.first, result.second].sort()).toEqual([north, riverside].sort());
+    expect(result.twice?.code).toBe('stale');
+    expect(result.none).toBeNull();
+    expect(result.again).toBe(false);
+    expect(result.opened).toHaveLength(2);
+    expect(result.door).toMatchObject([{ season, state: 'ready', opensAt: null }]);
+    expect(result.pressed).toEqual([true, false]);
+    expect(result.quicker).toMatchObject([
+      { member: toldMember, person: toldPerson, state: 'closed', openedAt: null },
+    ]);
+    expect(result.quicker[0]?.knewAt).toBeInstanceOf(Date);
+    expect(result.read).toBe(1);
+  });
+
+  test('an evening is ended once, and who has opened theirs is read by name with one record', async () => {
+    const result = await inContext(manage([season]), closed, async (client) => {
+      const early = await endEvening(client, season);
+      await planOpening(client, { season, way: 'room', version: 0 });
+      const ended = [await endEvening(client, season), await endEvening(client, season)];
+      const before = await accessEvents(client, 'team_member');
+      const people = await readOpenings(client, season);
+      const recorded = (await accessEvents(client, 'team_member')) - before;
+      return { early, ended, people, recorded };
+    });
+    expect(result.early).toBe(false);
+    expect(result.ended).toEqual([true, false]);
+    expect(result.people).toHaveLength(8);
+    expect(result.people.every((each) => each.state === 'closed' && each.how === null)).toBe(true);
+    expect(result.recorded).toBe(1);
+  });
+
+  test('the two choices of the season are written once, and recorded when they change', async () => {
+    const result = await inContext(manage([season]), closed, async (client) => {
+      const choice = { season, participants: 'placed', leaders: 'with_all' } as const;
+      const first = await chooseWhoKnows(client, { ...choice, version: 0 });
+      const same = await chooseWhoKnows(client, { ...choice, version: first });
+      return {
+        versions: [first, same],
+        read: await readOpening(client, season),
+        records: await auditOf(client, 'team_opening.choose'),
+      };
+    });
+    expect(result.versions).toEqual([1, 1]);
+    expect(result.read).toMatchObject({ participants: 'placed', opened: 8, closable: true });
+    expect(result.records).toHaveLength(1);
+  });
+
+  test('a move is put back by who made it, once', async () => {
+    const result = await inContext(manage([season]), nothing, async (client) => {
+      const teamOf = async (): Promise<string | undefined> =>
+        (
+          await rowsIn<{ team: string }>(
+            client,
+            'select team_id::text as team from team_member where id = $1',
+            [toldMember],
+          )
+        )[0]?.team;
+      await place(client, { season, person: toldPerson, team: hill, function: 'helper' });
+      const moved = await teamOf();
+      const outcomes = [await undoMove(client, toldMember), await undoMove(client, toldMember)];
+      return { moved, outcomes, back: await teamOf() };
+    });
+    expect(result).toEqual({ moved: hill, outcomes: ['undone', 'none'], back: north });
+  });
+
+  test('a leader who knows first reads the numbers of their team, and of its people those who lead', async () => {
+    const early = async (client: pg.Client): Promise<void> => {
+      await closed(client);
       await client.query(
-        `update person set suspended_at = now(), suspended_by = $2 where id = $1`,
-        [toldPerson, actor],
+        `update team_member set function = 'leader' where person_id = $1 and season_id = $2`,
+        [toldPerson, season],
+      );
+      await client.query(
+        `insert into team_opening (season_id, leaders, way, opens_at, leaders_at)
+         values ($1, 'before', 'hour', now() + interval '1 day', now() - interval '1 hour')`,
+        [season],
       );
     };
-    const result = await inContext(manage([season]), change, async (client) => {
-      const asked = await readUntold(client, season);
-      const told = await publishAssignments(client, {
-        season,
-        href,
-        settings: SETTINGS,
-        asked: asked.stamp,
-      });
-      return { asked, told, later: await readUntold(client, season) };
+    const result = await inContext({ person: toldPerson }, early, async (client) => {
+      const before = await readOwnTeams(client, toldPerson);
+      await openOwnTeam(client, season);
+      return { before, after: await readOwnTeams(client, toldPerson) };
     });
-    expect(result.asked.first).toBe(false);
-    expect(result.asked.members.length).toBeGreaterThan(1);
-    expect(result.asked.members).toHaveLength(result.told.told + result.told.unreachable);
-    expect(result.asked.members).not.toContain(toldMember);
-    // They stay untold, for the day the suspension ends; until then the question says that nobody is told.
-    expect(result.later).toMatchObject({ first: false, members: [], unreachable: [] });
+    expect(result.before).toEqual([]);
+    expect(result.after).toMatchObject([{ team: north, secret: true, numbers: { people: 5 } }]);
+    expect(new Set(result.after[0]?.roster.map((row) => row.function))).toEqual(
+      new Set(['leader', 'assistant_leader']),
+    );
+    const open = await inContext({ person: toldPerson }, nothing, (client) =>
+      readOwnTeams(client, toldPerson),
+    );
+    expect(open).toMatchObject([{ team: north, secret: false, numbers: null }]);
+    expect(open[0]?.roster).toHaveLength(5);
   });
 
-  test('an archived season is refused before anything is written', async () => {
+  test('a season out of reach is not found, and one that is archived is refused before anything is written', async () => {
+    const away = await inContext(manage([hill]), nothing, async (client) => [
+      (await refusedIn(client, () => readOpening(client, season)))?.code,
+      (await refusedIn(client, () => planOpening(client, { season, way: 'now', version: 1 })))
+        ?.code,
+      (await refusedIn(client, () => openTeam(client, north)))?.code,
+      (await readOpenings(client, season)).length,
+    ]);
+    expect(away).toEqual(['not_found', 'not_found', 'not_found', 0]);
     const result = await inContext(manage([season]), archiveSeason, async (client) => {
       const sent = recording(client);
-      const refused = await refusedWith(
-        publishAssignments(sent.queryable, { season, href, settings: SETTINGS }),
-      );
-      return { refused, writes: sent.statements.filter(isWrite) };
+      const refused = [
+        await refusedWith(planOpening(sent.queryable, { season, way: 'now', version: 1 })),
+        await refusedWith(closeOpening(sent.queryable, { season })),
+        await refusedWith(
+          chooseWhoKnows(sent.queryable, {
+            season,
+            participants: 'placed',
+            leaders: 'placed',
+            version: 1,
+          }),
+        ),
+      ];
+      return { refused, statements: sent.statements };
     });
-    expect(result.refused?.code).toBe('archived');
-    expect(result.writes).toEqual([]);
+    expect(result.refused.map((each) => each?.code)).toEqual(['archived', 'archived', 'archived']);
+    expect(
+      result.statements.filter((text) => isWrite(text) || text.includes('team_opening_')),
+    ).toEqual([]);
   });
 });
 

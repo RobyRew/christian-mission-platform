@@ -72,7 +72,7 @@ import {
   seasonStateText,
   team,
   teamMember,
-  teamPublication,
+  teamOpening,
   task,
   taskAssignee,
   taskCheckItem,
@@ -153,7 +153,7 @@ export type SeedTable =
   | 'location'
   | 'team'
   | 'team_member'
-  | 'team_publication'
+  | 'team_opening'
   | 'task'
   | 'task_assignee'
   | 'task_check_item'
@@ -330,8 +330,8 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     location: data.teams.locations.map((row) => row.id),
     team: data.teams.teams.map((row) => row.id),
     team_member: data.teams.members.map((row) => row.id),
-    // A season's publication is named by its season.
-    team_publication: data.teams.publications.map((row) => row.seasonId),
+    // A season's opening is named by its season.
+    team_opening: data.teams.openings.map((row) => row.seasonId),
     // docs/slices/P3-05.md: tasks and their items by their ids, an assignee named by the task.
     task: data.tasks.tasks.map((row) => row.id),
     task_assignee: [...new Set(data.tasks.assignees.map((row) => row.taskId))],
@@ -548,7 +548,7 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['season_setlist', seasonSetlist, seasonSetlist.seasonId, ids.season],
       // A version of a season's questions, a draft a Coordinator of the seed opened later included.
       ['form_definition', formDefinition, formDefinition.seasonId, ids.season],
-      ['team_publication', teamPublication, teamPublication.seasonId, ids.season],
+      ['team_opening', teamOpening, teamOpening.seasonId, ids.season],
       // An assignee of a task of the seed, one a leader of the seed gave later included.
       ['task_assignee', taskAssignee, taskAssignee.taskId, ids.task],
       // The recipients of a campaign of the seed, those a later schedule of its draft fixed included.
@@ -726,7 +726,7 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       location: 0,
       team: 0,
       team_member: 0,
-      team_publication: 0,
+      team_opening: 0,
       task: 0,
       task_assignee: 0,
       task_check_item: 0,
@@ -1052,8 +1052,7 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
 
     // The teams of the featured season (docs/slices/P2-03.md), after everything they name. The people and
     // their roles go in before their applications, as above; the members before the roles their functions
-    // give, and those before the publication, so that the database's triggers find each role already held
-    // and write none of their own.
+    // give, and those before the opening, so that the database's triggers write no role of their own.
     const teams = data.teams;
     if (teams.people.length > 0) {
       const written = await db
@@ -1149,13 +1148,13 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .returning({ id: roleAssignment.id });
       inserted.role_assignment += written.length;
     }
-    if (teams.publications.length > 0) {
+    if (teams.openings.length > 0) {
       const written = await db
-        .insert(teamPublication)
-        .values([...teams.publications])
-        .onConflictDoNothing({ target: teamPublication.seasonId })
-        .returning({ id: teamPublication.seasonId });
-      inserted.team_publication = written.length;
+        .insert(teamOpening)
+        .values([...teams.openings])
+        .onConflictDoNothing({ target: teamOpening.seasonId })
+        .returning({ id: teamOpening.seasonId });
+      inserted.team_opening = written.length;
     }
 
     // The tasks (docs/slices/P3-05.md), after the teams and the members they name: the guard of 0045_tasks.sql

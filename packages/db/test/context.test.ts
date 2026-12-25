@@ -60,8 +60,10 @@ describe('withContext', () => {
     // the unsubscribe link's (docs/slices/P2-08.md), the pages' schedule's (docs/slices/P2-10.md) and web
     // push's (docs/slices/P2-12.md), the newsletter box's confirmations (docs/slices/P1-S3.md), and the chat
     // service's (docs/slices/P2-14.md), the exchange rates' (docs/slices/P3-03.md), the calendar feed's
-    // (the hardening review H5, P2-07.3) and the season's pictures' (docs/slices/P1-21.md).
-    expect(SYSTEM_CONTEXTS).toHaveLength(23);
+    // (the hardening review H5, P2-07.3), the season's pictures' (docs/slices/P1-21.md) and the teams' that were
+    // opened (docs/slices/P1-24.md).
+    expect(SYSTEM_CONTEXTS).toHaveLength(24);
+    expect(SYSTEM_CONTEXTS).toContain('team-opening');
     expect(SYSTEM_CONTEXTS).toContain('season-pictures');
     expect(SYSTEM_CONTEXTS).toContain('applicant-code');
     expect(SYSTEM_CONTEXTS).toContain('calendar-feed');

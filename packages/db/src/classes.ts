@@ -134,12 +134,14 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   visit_day: 'C1',
   system_probe: 'C1',
   // The teams of a season and who is in which (docs/slices/P2-03.md, choice 10): a location's note may name
-  // its host, a team holds the link of an album of photos of its camp, a publication names who published
-  // and gates what members see, and a membership is a person's. Each is read by its row security.
+  // its host, a team holds the link of an album of photos of its camp, and a membership is a person's. An
+  // opening names who opened and holds an hour that is a secret for the season's people, and a move kept for its
+  // Undo is a membership (0089_team_opening.sql). Each is read by its row security.
   location: 'C2',
   team: 'C2',
-  team_publication: 'C2',
+  team_opening: 'C2',
   team_member: 'C2',
+  team_move: 'C2',
   // The tasks of a team, their assignees and checklist items (docs/slices/P3-05.md, choice 1): an assignee is
   // a person, and a description may name one. Each is read by its row security.
   task: 'C2',

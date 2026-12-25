@@ -150,11 +150,11 @@ describe('travel_details_team opens the travel of the members of the teams the c
     return rows;
   }
 
-  const published = async (client: pg.ClientBase): Promise<void> => {
+  const opened = async (client: pg.ClientBase): Promise<void> => {
     await client.query(
-      `insert into team_publication (season_id, published_by, announced_by) values ($1, $2, $2)
-       on conflict do nothing`,
-      [season, actor],
+      `insert into team_opening (season_id, participants) values ($1, 'placed')
+       on conflict (season_id) do nothing`,
+      [season],
     );
   };
 
@@ -164,16 +164,16 @@ describe('travel_details_team opens the travel of the members of the teams the c
   });
 
   test("a leader's context reads the travel of the members of the team it names and of nobody else", async () => {
-    const read = await readIn(leader(), published);
+    const read = await readIn(leader(), opened);
     expect(read).toEqual(inTeam);
     for (const other of elsewhere) expect(read).not.toContain(other);
   });
 
-  test('the same context reads nothing while the season has no published assignments', async () => {
-    const unpublished = async (client: pg.ClientBase): Promise<void> => {
-      await client.query(`delete from team_publication where season_id = $1`, [season]);
+  test('the same context reads nothing while the teams of the season are closed', async () => {
+    const closed = async (client: pg.ClientBase): Promise<void> => {
+      await client.query(`delete from team_opening where season_id = $1`, [season]);
     };
-    expect(await readIn(leader(), unpublished)).toEqual([]);
+    expect(await readIn(leader(), closed)).toEqual([]);
   });
 
   test('a context made for another permission, or naming no team, reads none of it', async () => {
@@ -183,11 +183,11 @@ describe('travel_details_team opens the travel of the members of the teams the c
           teams: [team],
           conditions: LEADER_CONDITIONS,
         }),
-        published,
+        opened,
       ),
     ).toEqual([]);
     expect(
-      await readIn(made('applications.read', [], { conditions: LEADER_CONDITIONS }), published),
+      await readIn(made('applications.read', [], { conditions: LEADER_CONDITIONS }), opened),
     ).toEqual([]);
   });
 });

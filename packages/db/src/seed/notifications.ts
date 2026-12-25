@@ -1,7 +1,7 @@
 /**
  * The invented notifications and push device of the seed (docs/slices/P2-12.md): Nadia, leader of the North
  * team, was told of the two announcements of the featured season (she read the first), of her acceptance (read)
- * and of her team (not read), of the information evening the day before it (read) and of the leader evaluation
+ * and that her team was ready (not read), of the information evening the day before it (read) and of the leader evaluation
  * sent to her (not read; docs/slices/P4-07.md), and receives push on one phone. Every notification is marked pushed, so that a
  * worker with push keys sends nothing to the invented device.
  *
@@ -22,7 +22,6 @@ export interface SeedNotifications {
 const SUMMER_CAMPS = '5eed0002-0000-4000-8000-000000000001';
 const NADIA = '5eed0203-0001-4000-8000-000000000001';
 const NADIA_APPLICATION = '5eed0203-0009-4000-8000-000000000001';
-const TEAM_NORTH = '5eed0203-0021-4000-8000-000000000001';
 const TRAINING_DAY = '5eed0208-0005-4000-8000-000000000001';
 const PACKING_LIST = '5eed0208-0005-4000-8000-000000000002';
 const INFORMATION_EVENING = '5eed0207-0001-4000-8000-000000000001';
@@ -48,10 +47,8 @@ export const SEED_NOTIFICATION_ROWS: readonly SeedNotification[] = [
   {
     id: id('0001', 2),
     personId: NADIA,
-    kind: 'team_published',
+    kind: 'team_ready',
     seasonId: SUMMER_CAMPS,
-    subjectId: TEAM_NORTH,
-    detail: 'leader',
     createdAt: new Date('2026-12-02T09:00:00.000Z'),
     readAt: null,
     pushedAt: new Date('2026-12-02T09:00:30.000Z'),

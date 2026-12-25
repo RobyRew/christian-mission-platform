@@ -468,7 +468,8 @@ describe('startQueue, a job of the job transaction', () => {
     ]);
 
     await vi.waitFor(async () => {
-      expect((await row(id)).attempts).toBe(1);
+      // Counted when the job is claimed, waiting again once the attempt has failed.
+      expect(await row(id)).toMatchObject({ attempts: 1, state: 'pending' });
     }, WAIT);
     // The retry is 30 seconds away; the second attempt is brought forward.
     await admin.query("update job set run_at = now() where id = $1 and state = 'pending'", [id]);

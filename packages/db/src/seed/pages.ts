@@ -53,7 +53,7 @@ const HOME_BLOCKS: readonly unknown[] = [
     },
     link: {
       label: { en: 'See the mission', ro: 'Vezi misiunea', es: 'Ver la misión' },
-      href: '/mission',
+      href: '/#mission',
     },
   },
   {
@@ -396,11 +396,11 @@ const GET_INVOLVED_BLOCKS: readonly unknown[] = [
       en:
         '## Other ways to give\n\n' +
         'A bank transfer, materials for the camps, or an hour of your time in the office. ' +
-        'Write to us through the [contact page](/contact) and we answer by email.',
+        'Write to us through the [contact page](/about#write) and we answer by email.',
       es:
         '## Otras formas de dar\n\n' +
         'Una transferencia, materiales para los campamentos o una hora de tu tiempo en la oficina. ' +
-        'Escríbenos desde la [página de contacto](/contact) y respondemos por correo electrónico.',
+        'Escríbenos desde la [página de contacto](/about#write) y respondemos por correo electrónico.',
     },
   },
   {

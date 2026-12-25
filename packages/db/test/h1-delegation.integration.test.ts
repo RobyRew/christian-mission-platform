@@ -318,12 +318,10 @@ describe("a survey's audience by role (P2-11.8)", () => {
 describe("the chat's roster question (P2-14.2)", () => {
   test('answers only under chat.reset_access or the chat service', async () => {
     const season = await addSeason('preparation', 'example-h1-chat');
-    const publisher = await addPerson('Paula');
     await asAdmin((client) =>
-      client.query(
-        `insert into team_publication (season_id, published_by, announced_by) values ($1, $2, $2)`,
-        [season, publisher],
-      ),
+      client.query(`insert into team_opening (season_id, participants) values ($1, 'placed')`, [
+        season,
+      ]),
     );
     const staff = await addPerson('Kilo');
     await give({ person: staff, role: 'coordinator', season });

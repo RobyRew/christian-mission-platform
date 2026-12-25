@@ -154,9 +154,9 @@ describe('readTeamTravel', () => {
     );
     if (chosen === undefined) throw new Error('The seed gives no team whose members gave travel');
     await adminRows(
-      `insert into team_publication (season_id, published_by, announced_by) values ($1, $2, $2)
+      `insert into team_opening (season_id, participants) values ($1, 'placed')
        on conflict do nothing`,
-      [chosen.season, actor],
+      [chosen.season],
     );
     const members = (
       await adminRows<{ person: string }>(

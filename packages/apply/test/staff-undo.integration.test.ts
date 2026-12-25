@@ -194,13 +194,15 @@ async function place(row: Row): Promise<{ team: string; task: string; delegate: 
       [season.id, location, `Example Team ${randomBytes(4).toString('hex')}`],
     );
     await client.query(
-      `insert into team_publication (season_id, published_by, announced_by) values ($1, $2, $2)
-       on conflict do nothing`,
+      `insert into team_opening (season_id, way, opens_at, set_by, version)
+       values ($1, 'now', now() - interval '5 days', $2, 1) on conflict do nothing`,
       [season.id, coordinator],
     );
     await client.query(
-      `insert into team_member (team_id, season_id, person_id, function, placed_by, notified_at, created_at)
-       values ($1, $2, $3, 'leader', $4, now() - interval '3 days', now() - interval '4 days')`,
+      `insert into team_member (team_id, season_id, person_id, function, placed_by, opened_at, opened_how,
+                                notified_at, created_at)
+       values ($1, $2, $3, 'leader', $4, now() - interval '3 days', 'pressed', now() - interval '3 days',
+               now() - interval '4 days')`,
       [team, season.id, row.person, coordinator],
     );
     // The role waits for the second factor of its person: this one has passed it.

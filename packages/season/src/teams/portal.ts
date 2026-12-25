@@ -1,8 +1,8 @@
 /**
- * A member's own teams (docs/slices/P2-03.md, TEA-05): each team they are in of a season whose assignments
- * are published, with its roster, the leaders' contact and the album's address. Read in the person's own
- * context through `own_teams` and `team_roster` (0033_teams.sql), which give nothing in any other. Records one
- * read of `team_roster` with the number of people listed.
+ * A member's own teams (docs/slices/P2-03.md, TEA-05): each team that is open to them (docs/slices/P1-24.md), with
+ * its roster, the leaders' contact and the album's address. Read in the person's own context through `own_teams` and
+ * `team_roster` (0089_team_opening.sql), which give nothing in any other and nothing of a team that is still a
+ * secret for them. Records one read of `team_roster` with the number of people listed.
  */
 import type { SeasonState } from '@platform/core/season/states';
 import type { Queryable } from '@platform/db/context';
@@ -22,6 +22,14 @@ export interface RosterEntry {
   own: boolean;
 }
 
+/** How many go with a team, and how many of them have each age, language and T-shirt size. It names nobody. */
+export interface TeamNumbers {
+  people: number;
+  ages: Record<string, number>;
+  languages: Record<string, number>;
+  shirts: Record<string, number>;
+}
+
 export interface OwnTeam {
   team: string;
   season: { id: string; slug: string; name: Record<string, string>; state: SeasonState };
@@ -34,6 +42,10 @@ export interface OwnTeam {
   function: TeamFunction;
   /** The reader's Team Leader role there waits for a second sign-in step. */
   leaderWaits: boolean;
+  /** The reader knows it before the others: the team is still a secret for them. */
+  secret: boolean;
+  /** What a leader prepares with while it is a secret for the others, whose names the roster leaves out. */
+  numbers: TeamNumbers | null;
   roster: RosterEntry[];
 }
 
@@ -41,7 +53,7 @@ function rowsOf<R>(result: unknown): R[] {
   return (result as { rows: R[] }).rows;
 }
 
-/** The person's published teams, the newest season first, each with its roster. */
+/** The teams that are open to the person, the newest season first, each with its roster. */
 export async function readOwnTeams(client: Queryable, person: string): Promise<OwnTeam[]> {
   const teams = rowsOf<{
     team: string;
@@ -56,12 +68,13 @@ export async function readOwnTeams(client: Queryable, person: string): Promise<O
     expected_children: number | null;
     age_groups: AgeGroup[];
     function: TeamFunction;
+    is_out: boolean;
     leader_waits: boolean;
   }>(
     await client.query(
       `select o.team::text as team, o.season::text as season, o.season_slug, o.season_name,
               o.season_state, o.team_name, o.location_name, o.location_place, o.album_url,
-              o.expected_children, o.age_groups, o.function,
+              o.expected_children, o.age_groups, o.function, o.is_out,
               exists (
                 select from role_assignment a
                  where a.person_id = $1 and a.team_id = o.team and a.role = 'team_leader'
@@ -90,6 +103,13 @@ export async function readOwnTeams(client: Queryable, person: string): Promise<O
       ),
     );
     listed += roster.length;
+    const [numbers] = team.is_out
+      ? []
+      : rowsOf<TeamNumbers>(
+          await client.query(`select people, ages, languages, shirts from own_team_numbers($1)`, [
+            team.team,
+          ]),
+        );
     result.push({
       team: team.team,
       season: {
@@ -105,6 +125,8 @@ export async function readOwnTeams(client: Queryable, person: string): Promise<O
       ageGroups: team.age_groups,
       function: team.function,
       leaderWaits: team.leader_waits,
+      secret: !team.is_out,
+      numbers: numbers ?? null,
       roster: roster.map((row) => ({
         person: row.person,
         givenName: row.given_name,

@@ -11,6 +11,7 @@
  * - `no_questions`: the season has no published survey questions to ask.
  * - `unsupported_question`: the questions hold a sensitive or a file question (choice 2).
  * - `no_audience`: the audience reaches nobody.
+ * - `secret_team`: the audience names a team that is still a secret (docs/slices/P1-24.md, 2.3).
  * - `closed`: the survey takes no answers now.
  * - `sent`: the response was sent and does not change.
  * - `too_soon`: a reminder went out less than 20 hours ago (choice 5).
@@ -28,6 +29,7 @@ export const SURVEY_ERROR_CODES = [
   'no_questions',
   'unsupported_question',
   'no_audience',
+  'secret_team',
   'closed',
   'sent',
   'too_soon',
@@ -73,6 +75,7 @@ const GUARDS: Readonly<Record<string, { code: SurveyErrorCode; fields?: readonly
   survey_fixed: { code: 'not_draft' },
   survey_questions: { code: 'no_questions' },
   survey_assignment_open: { code: 'not_open' },
+  team_audience_secret: { code: 'secret_team', fields: ['teams'] },
   // The people of a survey are fixed when it opens: an assignment keeps its survey, person and team.
   survey_assignment_fixed: { code: 'not_draft' },
   // An assignment names a person of the survey's audience (0069): one who left it since the page was read.

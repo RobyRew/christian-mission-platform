@@ -107,6 +107,7 @@ describe('handlersFor', () => {
       'statistics-report',
       'survey-reminders',
       'delegation-notices',
+      'team-openings',
     ]);
     expect(kinds()).toEqual([
       'season-advance',
@@ -220,6 +221,7 @@ describe('schedulesFor', () => {
       'erasure',
       'survey-reminders',
       'delegation-notices',
+      'team-openings',
       'money-pack-expiry',
     ]);
     expect(names()).toEqual([

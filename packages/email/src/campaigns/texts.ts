@@ -279,10 +279,10 @@ export function linkOrigins(settings: TemplateSettings): LinkOrigins {
   return { app: settings.appOrigin, web: web ?? settings.appOrigin };
 }
 
-/** The address of each link, for a campaign of the season `slug` (the resources filtered by it) or of none. */
+/** The address of each link, for a campaign of the season `slug` (the materials of Get ready filtered by it) or of none. */
 export function linkValues(origins: LinkOrigins, slug: string | null): Map<string, string> {
   const resources = (kind: string): string => {
-    const url = new URL('/resources', origins.web);
+    const url = new URL('/rules#materials', origins.web);
     if (slug !== null) url.searchParams.set('season', slug);
     url.searchParams.set('kind', kind);
     return url.href;
@@ -294,7 +294,7 @@ export function linkValues(origins: LinkOrigins, slug: string | null): Map<strin
     ['link.songs', resources('song')],
     ['link.planning', resources('planning')],
     ['link.rules', new URL('/rules', origins.web).href],
-    ['link.mission', new URL('/mission', origins.web).href],
+    ['link.mission', new URL('/#mission', origins.web).href],
   ]);
 }
 

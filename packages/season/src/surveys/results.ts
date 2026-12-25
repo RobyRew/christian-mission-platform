@@ -35,6 +35,8 @@ export interface Respondent {
   familyName: string;
   team: string | null;
   teamName: string | null;
+  /** They are in a team that is still a secret: all that is said of it here. */
+  placed: boolean;
   invitedAt: Date | null;
   remindedAt: Date | null;
   /** `none` before a first save. */
@@ -49,6 +51,7 @@ interface RespondentRow {
   family_name: string;
   team: string | null;
   team_name: string | null;
+  placed: boolean;
   invited_at: Date | null;
   reminded_at: Date | null;
   state: string | null;
@@ -61,7 +64,7 @@ export async function readRespondents(client: Queryable, id: string): Promise<Re
   const rows = rowsOf<RespondentRow>(
     await client.query(
       `select assignment::text as assignment, person::text as person, given_name, family_name,
-              team::text as team, team_name, invited_at, reminded_at, state, sent_at
+              team::text as team, team_name, placed, invited_at, reminded_at, state, sent_at
          from survey_respondents($1)`,
       [id],
     ),
@@ -79,6 +82,7 @@ export async function readRespondents(client: Queryable, id: string): Promise<Re
     familyName: row.family_name,
     team: row.team,
     teamName: row.team_name,
+    placed: row.placed,
     invitedAt: row.invited_at,
     remindedAt: row.reminded_at,
     state: row.state === 'sent' || row.state === 'draft' ? row.state : 'none',
@@ -264,9 +268,11 @@ export function questionResult(
 
 /** One team's line of the results: its people, who sent, and the mean of each rating question. */
 export interface TeamResult {
-  /** The team's id, or null for the people in no team. */
+  /** The team's id, or null for the people in no team, and for those whose team is still a secret. */
   team: string | null;
   name: string | null;
+  /** Somebody of a secret team is among them, so the line does not say "no team". */
+  secret: boolean;
   people: number;
   sent: number;
   /** By the key of each rating question, in their order. */
@@ -324,11 +330,13 @@ export async function surveyResults(
     const group = groups.get(key) ?? {
       team: each.team,
       name: each.teamName,
+      secret: false,
       people: 0,
       sent: 0,
       averages: [],
     };
     group.people += 1;
+    group.secret ||= each.placed;
     if (each.state === 'sent') group.sent += 1;
     groups.set(key, group);
   }
@@ -339,9 +347,11 @@ export async function surveyResults(
       return result.kind === 'rating' ? result.average : null;
     });
   }
-  const teams = [...groups.values()].sort((a, b) =>
+  const sorted = [...groups.values()].sort((a, b) =>
     a.name === null ? 1 : b.name === null ? -1 : a.name.localeCompare(b.name),
   );
+  // While every team is a secret there is nothing to tell apart: the results are those of everybody.
+  const teams = sorted.every((group) => group.team === null && group.secret) ? [] : sorted;
   return {
     survey,
     definition,

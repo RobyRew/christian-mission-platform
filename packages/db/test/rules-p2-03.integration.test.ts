@@ -1,7 +1,7 @@
 /**
  * The rules of P2-03 (docs/hardening.md, "P2-03 — teams and the assignment board") that live in the database
  * (0033_teams.sql and what later migrations made of it) or in the actor's reading of a team role, written from
- * their sentences. The seed gives the featured season (live, its teams published: Example Village North with
+ * their sentences. The seed gives the featured season (live, its teams open: Example Village North with
  * a waiting Team Leader, Example Riverside with an active Team Leader and a member not yet told, Example Hill
  * empty), four accepted people in no team and an archived season without teams. Each question runs on one
  * connection as the superuser, which writes what the question needs outside any context, then becomes
@@ -107,9 +107,16 @@ async function archiveSeason(client: pg.Client): Promise<void> {
   throw new Error('The season did not reach archived');
 }
 
-/** Takes the publication of the featured season away, and the marks of its members. */
-async function unpublish(client: pg.Client): Promise<void> {
-  await client.query('delete from team_publication where season_id = $1', [season]);
+/** Takes the opening of the featured season away: its teams are a secret. */
+async function closeTeams(client: pg.Client): Promise<void> {
+  await client.query('delete from team_opening where season_id = $1', [season]);
+}
+
+/** Makes the featured season one without a secret: whoever is placed knows (docs/slices/P1-24.md, section 2.1). */
+async function withoutSecret(client: pg.Client): Promise<void> {
+  await client.query(`update team_opening set participants = 'placed' where season_id = $1`, [
+    season,
+  ]);
 }
 
 /** The refusal `work` ends in, or null when it went through. */
@@ -134,7 +141,6 @@ let hill: string;
 let lakeside: string;
 let toldMember: string;
 let toldPerson: string;
-let untoldMember: string;
 let raduPerson: string;
 let actor: string;
 let outsider: string;
@@ -225,10 +231,6 @@ beforeAll(async () => {
   if (first === undefined) throw new Error('The seed gives no told helper');
   toldMember = first.id;
   toldPerson = first.person;
-  untoldMember = await adminValue<string>(
-    `select id::text as value from team_member where team_id = $1 and notified_at is null`,
-    [riverside],
-  );
   raduPerson = await adminValue<string>(
     `select person_id::text as value from role_assignment
       where team_id = $1 and role = 'team_leader' and active and revoked_at is null`,
@@ -338,35 +340,32 @@ describe('who is placed, and where (team_member_candidate, team_member_one_team,
 });
 
 describe('a change of team or function clears the mark of being told', () => {
-  test('a new function and a new team each clear notified_at', async () => {
-    const result = await inContext(manage([season]), nothing, async (client) => {
-      const [before] = await rowsIn<{ told: boolean }>(
+  const told = (
+    setup: (client: pg.Client) => Promise<unknown>,
+    change: string,
+  ): Promise<boolean | undefined> =>
+    inContext(manage([season]), setup, async (client) => {
+      await client.query(`update team_member set ${change} where id = $1`, [toldMember]);
+      const [row] = await rowsIn<{ told: boolean }>(
         client,
         'select notified_at is not null as told from team_member where id = $1',
         [toldMember],
       );
-      await client.query(`update team_member set function = 'teacher' where id = $1`, [toldMember]);
-      const [afterFunction] = await rowsIn<{ told: boolean }>(
-        client,
-        'select notified_at is not null as told from team_member where id = $1',
-        [toldMember],
-      );
-      await client.query('update team_member set notified_at = now() where id = $1', [toldMember]);
-      await client.query('update team_member set team_id = $2 where id = $1', [toldMember, hill]);
-      const [afterTeam] = await rowsIn<{ told: boolean }>(
-        client,
-        'select notified_at is not null as told from team_member where id = $1',
-        [toldMember],
-      );
-      return [before?.told, afterFunction?.told, afterTeam?.told];
+      return row?.told;
     });
-    expect(result).toEqual([true, false, false]);
+
+  test('a new team clears it; a new function does where the email names the function', async () => {
+    expect(await told(nothing, 'function = function')).toBe(true);
+    expect(await told(nothing, `team_id = '${hill}'`)).toBe(false);
+    // The email of a season with the secret says that a team is ready, and nothing of the function.
+    expect(await told(nothing, `function = 'teacher'`)).toBe(true);
+    expect(await told(withoutSecret, `function = 'teacher'`)).toBe(false);
   });
 });
 
-describe('team roles follow the published functions (team_roles_sync)', () => {
-  test('a published leader gets an inactive Team Leader role, an assistant an active role, a helper none', async () => {
-    const result = await inContext(manage([season]), nothing, async (client) => {
+describe('team roles follow the functions of the teams that are open (team_roles_sync)', () => {
+  test('a leader gets an inactive Team Leader role, an assistant an active role, a helper none', async () => {
+    const result = await inContext(manage([season]), withoutSecret, async (client) => {
       const leader = unplacedPerson(0);
       const assistant = unplacedPerson(1);
       const helper = unplacedPerson(2);
@@ -387,7 +386,7 @@ describe('team roles follow the published functions (team_roles_sync)', () => {
   });
 
   test('a change of function, a move and a removal each revoke the role', async () => {
-    const result = await inContext(manage([season]), nothing, async (client) => {
+    const result = await inContext(manage([season]), withoutSecret, async (client) => {
       const leader = unplacedPerson(0);
       const mover = unplacedPerson(1);
       const leaving = unplacedPerson(2);
@@ -418,14 +417,14 @@ describe('team roles follow the published functions (team_roles_sync)', () => {
     });
   });
 
-  test('nothing is given before the publication, and the publication gives it', async () => {
-    const result = await inContext(manage([season]), unpublish, async (client) => {
+  test('nothing is given while the teams are closed, and a season without a secret gives it at once', async () => {
+    const result = await inContext(manage([season]), closeTeams, async (client) => {
       const leader = unplacedPerson(0);
       const assistant = unplacedPerson(1);
       await placement(leader, hill, 'leader')(client);
       await placement(assistant, hill, 'assistant_leader')(client);
       const before = [await rolesOf(client, leader), await rolesOf(client, assistant)];
-      await client.query('insert into team_publication (season_id) values ($1)', [season]);
+      await client.query(`select team_opening_choose($1, 'placed', 'with_all', 0)`, [season]);
       const after = [await rolesOf(client, leader), await rolesOf(client, assistant)];
       return { before, after };
     });
@@ -542,44 +541,6 @@ describe('what a context reads of the teams', () => {
     expect(await read({ person: actor })).toEqual([]);
   });
 
-  const announced = (
-    hand: Hand,
-    setup: (client: pg.Client) => Promise<unknown> = nothing,
-  ): Promise<string[]> =>
-    inContext(hand, setup, async (client) =>
-      (
-        await rowsIn<{ member: string }>(
-          client,
-          'select member::text as member from team_announcements($1)',
-          [season],
-        )
-      ).map((row) => row.member),
-    );
-
-  test('team_announcements gives the untold members of a published season, in a manage context in reach', async () => {
-    expect(await announced(manage([season]))).toEqual([untoldMember]);
-    const withAddress = await inContext(manage([season]), nothing, (client) =>
-      rowsIn<{ email: string | null }>(client, 'select email from team_announcements($1)', [
-        season,
-      ]),
-    );
-    expect(withAddress.map((row) => row.email?.endsWith('@example.org'))).toEqual([true]);
-    expect(await announced({ person: actor, purpose: 'teams.read', seasons: [season] })).toEqual(
-      [],
-    );
-    expect(await announced(manage([hill]))).toEqual([]);
-    // The permission held for the organisation is no purpose: a context made for another one gets no address.
-    expect(
-      await announced({
-        person: actor,
-        purpose: 'teams.read',
-        permissions: ['teams.manage'],
-        seasons: [season],
-      }),
-    ).toEqual([]);
-    expect(await announced(manage([season]), unpublish)).toEqual([]);
-  });
-
   const own = (person: string, hand: Hand = {}): Promise<{ teams: string[]; roster: string[] }> =>
     inContext({ person, ...hand }, nothing, async (client) => ({
       teams: (
@@ -592,7 +553,7 @@ describe('what a context reads of the teams', () => {
       ).map((row) => row.given_name),
     }));
 
-  test('own_teams and team_roster give the published teams of the context person, in an own context only', async () => {
+  test('own_teams and team_roster give the open teams of the context person, in an own context only', async () => {
     const mine = await own(toldPerson);
     expect(mine.teams).toEqual([north]);
     expect(mine.roster.length).toBeGreaterThan(1);
@@ -603,11 +564,11 @@ describe('what a context reads of the teams', () => {
     // Someone of another team reads no roster of this one.
     expect((await own(raduPerson)).roster).toEqual([]);
     expect((await own(raduPerson)).teams).toEqual([riverside]);
-    const unpublished = await inContext({ person: toldPerson }, unpublish, async (client) => ({
+    const closed = await inContext({ person: toldPerson }, closeTeams, async (client) => ({
       teams: await rowsIn(client, 'select team from own_teams()'),
       roster: await rowsIn(client, 'select person from team_roster($1)', [north]),
     }));
-    expect(unpublished).toEqual({ teams: [], roster: [] });
+    expect(closed).toEqual({ teams: [], roster: [] });
   });
 
   test('the roster gives an address and a phone to leaders and assistant leaders alone', async () => {
@@ -638,13 +599,13 @@ describe('what a context reads of the teams', () => {
     expect(others.every((line) => line.email === null && line.phone === null)).toBe(true);
   });
 
-  test('a member reads their own membership only after the publication', async () => {
+  test('a member reads no row of the table, open or closed: own_teams is what they are given', async () => {
     const readOwn = (setup: (client: pg.Client) => Promise<unknown>): Promise<unknown[]> =>
       inContext({ person: toldPerson }, setup, (client) =>
         rowsIn(client, 'select id from team_member where person_id = $1', [toldPerson]),
       );
-    expect(await readOwn(nothing)).toHaveLength(1);
-    expect(await readOwn(unpublish)).toEqual([]);
+    expect(await readOwn(nothing)).toEqual([]);
+    expect(await readOwn(closeTeams)).toEqual([]);
   });
 
   test('a Team Leader with teams.read reads the members of their team only', async () => {

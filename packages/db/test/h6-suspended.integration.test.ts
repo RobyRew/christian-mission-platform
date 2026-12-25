@@ -137,7 +137,7 @@ const FIXTURE_TABLES = [
   'team',
   'application',
   'team_member',
-  'team_publication',
+  'team_opening',
   'role_assignment',
   'push_subscription',
 ];
@@ -184,8 +184,9 @@ beforeAll(async () => {
         [T, S, X, Y],
       );
       await client.query(
-        `insert into team_publication (season_id, published_by, announced_by) values ($1, $2, $2)`,
-        [S, G],
+        `insert into team_opening (season_id, participants, chosen_at)
+       values ($1, 'placed', now() - interval '1 day')`,
+        [S],
       );
       await client.query(
         `insert into role_assignment (person_id, role, scope_type, season_id, active)
@@ -411,17 +412,13 @@ describe('X-suspended.5: surveys', () => {
   });
 });
 
-describe('X-suspended.6: a team publication', () => {
-  test('team_announcements lists no suspended member', async () => {
+describe('X-suspended.6: the opening of the teams', () => {
+  test('team_openings_tell tells no suspended member', async () => {
     await rolledBack(db.urls.admin, async (client) => {
-      await writeContext(client, {
-        person: G,
-        purpose: 'teams.manage',
-        permissions: ['teams.manage'],
-      });
-      expect(await names(client, `select given_name from team_announcements($1)`, [S])).toEqual([
-        'Yan',
-      ]);
+      // Placed the day before: what was done in the last thirty seconds is told by nobody yet.
+      await client.query(`update team_member set updated_at = now() - interval '1 day'`);
+      await writeContext(client, { system: 'team-opening' });
+      expect(await names(client, `select given_name from team_openings_tell()`)).toEqual(['Yan']);
     });
   });
 });

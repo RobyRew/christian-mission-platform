@@ -52,6 +52,7 @@ import {
   DELEGATION_NOTICES_SCHEDULE,
   delegationNoticesHandler,
 } from '../notices/delegation-notices.ts';
+import { TEAM_OPENINGS_SCHEDULE, teamOpeningsHandler } from '../notices/team-openings.ts';
 import { seasonAdvanceHandler } from './season-advance.ts';
 import {
   type PicturesConfig,
@@ -133,6 +134,8 @@ export function handlersFor(options: {
     handlers.push(surveyRemindersHandler(options.notices));
     // The emails of delegations are written from them too (docs/slices/P4-07.md).
     handlers.push(delegationNoticesHandler(options.notices));
+    // The word that a team is ready is written from them too (docs/slices/P1-24.md).
+    handlers.push(teamOpeningsHandler(options.notices));
   }
   if (options.push !== undefined) handlers.push(pushHandler(options.push));
   if (options.chat !== undefined) handlers.push(chatProvisioningHandler(options.chat));
@@ -196,6 +199,8 @@ export const SCHEDULES: readonly Schedule<unknown>[] = [
   SURVEY_REMINDERS_SCHEDULE,
   // docs/slices/P4-07.md: the emails of delegations, every 60 seconds.
   DELEGATION_NOTICES_SCHEDULE,
+  // docs/slices/P1-24.md: the word that a team is ready, every 60 seconds.
+  TEAM_OPENINGS_SCHEDULE,
   // docs/slices/P4-09.md: the packs of receipt photographs past their day, every hour.
   MONEY_PACK_EXPIRY_SCHEDULE,
   // docs/slices/P1-21.md: the pictures of the featured season, every 30 seconds.

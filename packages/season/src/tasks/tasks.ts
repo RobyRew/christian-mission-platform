@@ -16,6 +16,8 @@ import type { TaskState, TaskValues } from './input.ts';
 export interface TaskTeam {
   id: string;
   name: string;
+  /** Whether the reader is given its people: nobody stands beside a team that is still a secret. */
+  namesPeople: boolean;
   season: {
     id: string;
     slug: string;
@@ -48,6 +50,8 @@ export interface TaskCard {
   /** Not done and due today. */
   dueToday: boolean;
   assignees: TaskPerson[];
+  /** Whether `assignees` says who has it; without it nobody is named, and nothing is said about it. */
+  namesPeople: boolean;
   checks: { done: number; all: number };
   /** Whether the reader is one of its assignees. */
   mine: boolean;
@@ -94,9 +98,11 @@ export async function listTaskTeams(client: Queryable, season: string | null): P
     season_slug: string;
     season_name: Record<string, string>;
     season_state: string;
+    names_people: boolean;
   }>(
     await client.query(
-      `select team::text as team, season::text as season, name, season_slug, season_name, season_state
+      `select team::text as team, season::text as season, name, season_slug, season_name, season_state,
+              names_people
          from task_teams($1::uuid)`,
       [season],
     ),
@@ -104,6 +110,7 @@ export async function listTaskTeams(client: Queryable, season: string | null): P
   return rows.map((row) => ({
     id: row.team,
     name: row.name,
+    namesPeople: row.names_people,
     season: {
       id: row.season,
       slug: row.season_slug,
@@ -192,10 +199,10 @@ async function cardsOf(
   rows: readonly CardRow[],
   reader: string | undefined,
 ): Promise<{ cards: TaskCard[]; people: Map<string, TaskPerson[]> }> {
-  const teams = new Map<string, string>();
+  const teams = new Map<string, TaskTeam>();
   const people = new Map<string, TaskPerson[]>();
   if (rows.length > 0) {
-    for (const team of await listTaskTeams(client, null)) teams.set(team.id, team.name);
+    for (const team of await listTaskTeams(client, null)) teams.set(team.id, team);
     let named = 0;
     for (const team of new Set(rows.map((row) => row.team))) {
       const found = await teamPeople(client, team);
@@ -209,7 +216,7 @@ async function cardsOf(
     return {
       id: row.id,
       team: row.team,
-      teamName: teams.get(row.team) ?? '',
+      teamName: teams.get(row.team)?.name ?? '',
       season: row.season,
       title: row.title,
       dueOn: row.due_on,
@@ -221,6 +228,7 @@ async function cardsOf(
         const found = members.find((member) => member.person === person);
         return found === undefined ? [] : [found];
       }),
+      namesPeople: teams.get(row.team)?.namesPeople ?? false,
       checks: { done: row.checks_done, all: row.checks_all },
       mine: reader !== undefined && row.assignees.includes(reader),
       attachment: row.attachment,

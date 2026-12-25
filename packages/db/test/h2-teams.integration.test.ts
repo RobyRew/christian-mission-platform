@@ -1,7 +1,7 @@
 /**
  * The hardening reviews H2 and H3 on the teams (docs/hardening.md, "Hardening review H2 and H3": P2-03.1 to
  * P2-03.5, P4-01.1 and P4-01.2), each as a test of 0066_team_access.sql. The seed gives the featured season
- * (live, its teams published: Example Village North with a waiting Team Leader and an active Assistant
+ * (live, its teams open: Example Village North with a waiting Team Leader and an active Assistant
  * Leader, Example Riverside with an active Team Leader and a member not yet told, Example Hill empty) and an
  * archived season without teams. Each question runs on one connection as the superuser, which writes what
  * the question needs outside any context, then becomes `app_rw` with a context written by hand as
@@ -12,7 +12,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { financeRefusalOf } from '../../season/src/finance/errors.ts';
 import { teamRefusalOf } from '../../season/src/teams/errors.ts';
-import { publishAssignments } from '../../season/src/teams/publish.ts';
 import { withClient } from '../src/client.ts';
 import { seed } from '../src/seed/seed.ts';
 import { type MigratedDatabase, migratedDatabase } from './support/database.ts';
@@ -337,107 +336,49 @@ describe("a team's row is read through a role on it that stands, in one's own co
   });
 });
 
-describe("a member's mark is set once, and nothing of an archived season changes (P2-03.4)", () => {
-  test('a mark is not cleared, nor set to another moment', async () => {
-    const cleared = await inContext(manage([season]), nothing, (client) =>
-      refusalOf(
-        client.query('update team_member set notified_at = null where id = $1', [toldMember]),
-      ),
-    );
-    expect(cleared).toEqual({ code: '23514', constraint: 'team_member_guard' });
-    const moved = await inContext(manage([season]), nothing, (client) =>
-      refusalOf(
-        client.query(
-          `update team_member set notified_at = now() - interval '1 day' where id = $1`,
-          [untoldMember],
-        ),
-      ),
-    );
-    expect(moved).toEqual({ code: '23514', constraint: 'team_member_guard' });
+// 0089_team_opening.sql took the mark out of the reach of `app`: the job of the openings alone writes it.
+describe('no staff context writes the mark of being told, nor its own function (P2-03.4)', () => {
+  test('a mark is neither set, dated nor cleared, whoever it is of', async () => {
+    const own = manage([season], { person: await personOf(untoldMember) });
+    for (const hand of [manage([season]), own]) {
+      for (const [value, member] of [
+        ['now()', untoldMember],
+        [`now() - interval '1 day'`, untoldMember],
+        ['null', toldMember],
+      ] as const) {
+        const refusal = await inContext(hand, nothing, (client) =>
+          refusalOf(
+            client.query(`update team_member set notified_at = ${value} where id = $1`, [member]),
+          ),
+        );
+        expect(refusal?.code).toBe('42501');
+      }
+    }
   });
 
-  test('a member not yet told is marked now (the control)', async () => {
-    const marked = await inContext(manage([season]), nothing, (client) =>
-      rowsIn(client, 'update team_member set notified_at = now() where id = $1 returning id', [
-        untoldMember,
-      ]),
-    );
-    expect(marked).toHaveLength(1);
-  });
-
-  test('no mark is written in an archived season', async () => {
-    const refusal = await inContext(manage([season]), archiveSeason, (client) =>
-      refusalOf(
-        client.query('update team_member set notified_at = now() where id = $1', [untoldMember]),
-      ),
-    );
-    expect(refusal).toEqual({ code: '23514', constraint: 'team_member_archived' });
-  });
-
-  test('nobody chooses their own function, nor dates or clears their own mark', async () => {
-    const untoldPerson = await personOf(untoldMember);
-    const own = manage([season], { person: untoldPerson });
+  test('nobody chooses their own function', async () => {
+    const own = manage([season], { person: await personOf(untoldMember) });
     const moved = await inContext(own, nothing, (client) =>
       refusalOf(
         client.query(`update team_member set function = 'teacher' where id = $1`, [untoldMember]),
       ),
     );
     expect(moved).toEqual({ code: '23514', constraint: 'team_member_self' });
-    // The first mark of one's own row passes the self check with nothing else of the row changed.
-    const markedWithMore = await inContext(own, nothing, (client) =>
-      refusalOf(
-        client.query(
-          `update team_member set notified_at = now(), updated_at = now() - interval '1 hour'
-            where id = $1`,
-          [untoldMember],
-        ),
-      ),
-    );
-    expect(markedWithMore).toEqual({ code: '23514', constraint: 'team_member_self' });
-    const dated = await inContext(own, nothing, (client) =>
-      refusalOf(
-        client.query(
-          `update team_member set notified_at = now() - interval '1 day' where id = $1`,
-          [untoldMember],
-        ),
-      ),
-    );
-    expect(dated).toEqual({ code: '23514', constraint: 'team_member_guard' });
-    const told = await personOf(toldMember);
-    const cleared = await inContext(manage([season], { person: told }), nothing, (client) =>
-      refusalOf(
-        client.query('update team_member set notified_at = null where id = $1', [toldMember]),
-      ),
-    );
-    expect(cleared).toEqual({ code: '23514', constraint: 'team_member_self' });
   });
 
-  test('an announcement by a staff member placed in a team of the season completes, their own mark too', async () => {
-    // The announcer is Riverside's member not yet told, in a context made for teams.manage; the season's
-    // assignments are published by the seed, so this is an announcement.
-    const announcer = await personOf(untoldMember);
-    const result = await inContext(
-      manage([season], { person: announcer }),
-      nothing,
-      async (client) => {
-        const announcement = await publishAssignments(client, {
-          season,
-          href: 'https://app.example.org/portal/teams',
-          settings: {
-            orgName: 'Example Mission',
-            allowedOrigins: ['https://app.example.org', 'https://www.example.org'],
-            appOrigin: 'https://app.example.org',
-          },
-        });
-        const marks = await rowsIn<{ marked: boolean }>(
+  test('a staff member placed in a team opens the teams of their own season too', async () => {
+    const opener = await personOf(untoldMember);
+    const opened = await inContext(
+      manage([season], { person: opener }),
+      (client) => client.query('delete from team_opening where season_id = $1', [season]),
+      (client) =>
+        rowsIn<{ version: number }>(
           client,
-          'select notified_at is not null as marked from team_member where id = $1',
-          [untoldMember],
-        );
-        return { reached: announcement.told + announcement.unreachable, marks };
-      },
+          `select team_opening_set($1, 'now', null, false, null, 0) as version`,
+          [season],
+        ),
     );
-    expect(result).toEqual({ reached: 1, marks: [{ marked: true }] });
+    expect(opened).toEqual([{ version: 1 }]);
   });
 });
 
@@ -543,25 +484,24 @@ describe('a team role changes only by the sync of its team (P2-03.5)', () => {
   });
 });
 
-describe('no publication or announcement in an archived season (P4-01.1)', () => {
-  test('a publication of an archived season is refused', async () => {
-    const refusal = await inContext(manage([archived]), nothing, (client) =>
-      refusalOf(client.query('insert into team_publication (season_id) values ($1)', [archived])),
-    );
-    expect(refusal).toEqual({ code: '23514', constraint: 'team_publication_archived' });
-  });
-
-  test('an announcement of a season archived since its publication is refused', async () => {
-    const refusal = await inContext(manage([season]), archiveSeason, (client) =>
-      refusalOf(
-        client.query(
-          `update team_publication set announced_at = now(), announced_by = ctx_person()
-              where season_id = $1`,
-          [season],
-        ),
-      ),
-    );
-    expect(refusal).toEqual({ code: '23514', constraint: 'team_publication_archived' });
+describe('no opening in an archived season (P4-01.1)', () => {
+  test('one is neither planned, chosen nor closed, for one archived before or since', async () => {
+    for (const [target, setup] of [
+      [archived, nothing],
+      [season, archiveSeason],
+    ] as const) {
+      for (const act of [
+        `team_opening_set($1, 'now', null, false, null, 0)`,
+        `team_opening_choose($1, 'placed', 'with_all', 0)`,
+        'team_opening_close($1)',
+        'team_opening_end($1)',
+      ]) {
+        const refusal = await inContext(manage([target]), setup, (client) =>
+          refusalOf(client.query(`select ${act}`, [target])),
+        );
+        expect([act, refusal]).toEqual([act, { code: '23514', constraint: 'team_archived' }]);
+      }
+    }
   });
 });
 
@@ -619,7 +559,7 @@ describe('a team of an archived season is not added, changed or removed (P4-01.2
 });
 
 describe('the refusals of 0066 and 0068 are named where the code maps them (second round)', () => {
-  test('the teams map gives archived for a team or a publication of an archived season', async () => {
+  test('the teams map gives archived for a team or an opening of an archived season', async () => {
     const team = await inContext(manage([archived]), nothing, (client) =>
       refusalOf(
         client.query(
@@ -628,10 +568,10 @@ describe('the refusals of 0066 and 0068 are named where the code maps them (seco
         ),
       ),
     );
-    const publication = await inContext(manage([archived]), nothing, (client) =>
-      refusalOf(client.query('insert into team_publication (season_id) values ($1)', [archived])),
+    const opening = await inContext(manage([archived]), nothing, (client) =>
+      refusalOf(client.query('select team_opening_close($1)', [archived])),
     );
-    expect([teamRefusalOf(team)?.code, teamRefusalOf(publication)?.code]).toEqual([
+    expect([teamRefusalOf(team)?.code, teamRefusalOf(opening)?.code]).toEqual([
       'archived',
       'archived',
     ]);

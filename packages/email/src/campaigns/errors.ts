@@ -10,6 +10,7 @@
  * - `not_scheduled`: only a scheduled campaign goes back to a draft.
  * - `incomplete`: a campaign is scheduled with a subject and a text in its fallback language.
  * - `no_audience`: the audience reaches nobody with an address.
+ * - `secret_team`: the audience names a team that is still a secret (docs/slices/P1-24.md, 2.3).
  * - `out_of_reach`: the season or region is not one the sender reaches.
  * - `no_address`: the sender has no verified address for a test.
  * - `too_many_tests`: a campaign takes 20 tests.
@@ -26,6 +27,7 @@ export type CampaignErrorCode =
   | 'not_scheduled'
   | 'incomplete'
   | 'no_audience'
+  | 'secret_team'
   | 'out_of_reach'
   | 'no_address'
   | 'too_many_tests'
@@ -41,6 +43,7 @@ const MESSAGES: Readonly<Record<CampaignErrorCode, string>> = {
   not_scheduled: 'The campaign is not scheduled',
   incomplete: 'The campaign has no subject or text in its fallback language',
   no_audience: 'The audience reaches nobody with an address',
+  secret_team: 'A team of the audience is still a secret',
   out_of_reach: 'The season or the region is not within reach',
   no_address: 'The sender has no verified address',
   too_many_tests: 'The campaign has had its tests',
@@ -72,6 +75,7 @@ const GUARDS: Readonly<Record<string, CampaignErrorCode>> = {
   campaign_draft: 'not_draft',
   campaign_state: 'not_draft',
   campaign_words: 'incomplete',
+  team_audience_secret: 'secret_team',
   newsletter_notice_state: 'not_state',
   newsletter_subscription_guard: 'not_found',
 };

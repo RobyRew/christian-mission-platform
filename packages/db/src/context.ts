@@ -57,6 +57,9 @@ export const SYSTEM_CONTEXTS = [
   // The job that draws the pictures of the season people share (docs/slices/P1-21.md; migrations/
   // 0084_season_pictures.sql): the rows of the pictures drawn open only under it.
   'season-pictures',
+  // The job that tells people their team is ready, and opens it to them the morning after the first day
+  // (docs/slices/P1-24.md; migrations/0089_team_opening.sql).
+  'team-opening',
 ] as const;
 
 export type SystemContext = (typeof SYSTEM_CONTEXTS)[number];

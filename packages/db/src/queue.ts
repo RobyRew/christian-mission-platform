@@ -500,6 +500,21 @@ export const DELEGATION_NOTICES_JOB: JobKind<Record<string, never>> = defineJob<
   transaction: 'job',
 });
 
+/**
+ * The openings of teams (docs/slices/P1-24.md, section 5): each run tells whoever's team was opened thirty seconds
+ * ago or more, and opens it to everybody from the morning after the first day. The marks, the notices, the emails and the
+ * job's `done` commit together, so all of a run carries one moment, and a failed run tells nobody and the next slot
+ * does.
+ */
+export const TEAM_OPENINGS_JOB: JobKind<Record<string, never>> = defineJob<Record<string, never>>({
+  kind: 'team-openings',
+  runsAs: 'team-opening',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 120,
+  transaction: 'job',
+});
+
 /** The two steps of making a pack of receipt photographs (docs/slices/P4-09.md, choice 3). */
 export const MONEY_PACK_STEPS = ['begin', 'make'] as const;
 
@@ -583,6 +598,7 @@ export const JOB_KINDS: readonly JobKind<unknown>[] = [
   SURVEY_REMINDERS_JOB,
   EVENT_REMINDERS_JOB,
   DELEGATION_NOTICES_JOB,
+  TEAM_OPENINGS_JOB,
   MONEY_PACK_JOB,
   MONEY_PACK_EXPIRY_JOB,
   RECEIPT_READING_JOB,

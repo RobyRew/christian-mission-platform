@@ -222,6 +222,17 @@ export async function listOwnExports(client: Queryable, person: string): Promise
   return rows.map((row) => exportOf({ ...row, made_by_name: '' }));
 }
 
+/**
+ * Whether a copy of `person`'s data made now leaves out a team that is still a secret (0090), for the office's own
+ * screen: the copy itself says the same to everybody.
+ */
+export async function exportWaits(client: Queryable, person: string): Promise<boolean> {
+  const [row] = rowsOf<{ waits: boolean | null }>(
+    await client.query('select lifecycle_export_waits($1) as waits', [person]),
+  );
+  return row?.waits === true;
+}
+
 export interface ExportFile {
   id: string;
   person: string;

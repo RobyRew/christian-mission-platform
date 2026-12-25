@@ -1210,9 +1210,15 @@ export const team = pgTable('team', {
   version: integer('version').notNull().default(1),
   createdAt: instant('created_at').notNull().defaultNow(),
   updatedAt: instant('updated_at').notNull().defaultNow(),
+  /** When the office opened this team by itself (docs/slices/P1-24.md), and who. */
+  openedAt: instant('opened_at'),
+  openedBy: uuid('opened_by').references(() => person.id),
 });
 
-/** A person in a team, with their function (TEA-02); `notifiedAt` is when they were told of it. */
+/**
+ * A person in a team, with their function (TEA-02); `notifiedAt` is when they were told of it, `openedAt` when they
+ * opened it (docs/slices/P1-24.md). The marks of an opening are written by the database's functions alone.
+ */
 export const teamMember = pgTable('team_member', {
   id: uuid('id').primaryKey().defaultRandom(),
   teamId: uuid('team_id').notNull(),
@@ -1227,21 +1233,50 @@ export const teamMember = pgTable('team_member', {
   notifiedAt: instant('notified_at'),
   createdAt: instant('created_at').notNull().defaultNow(),
   updatedAt: instant('updated_at').notNull().defaultNow(),
+  openedAt: instant('opened_at'),
+  /** `pressed` by the person, or `day`: from the morning after the season's first day in its place. */
+  openedHow: text('opened_how'),
+  /** When they had opened it before the office closed it again. */
+  knewAt: instant('knew_at'),
 });
 
-/** That a season's assignments are published, and when its changes were last announced (TEA-03). */
-export const teamPublication = pgTable('team_publication', {
+/** Who may know a season's teams, and how the office opens them (docs/slices/P1-24.md, sections 2 and 4). */
+export const teamOpening = pgTable('team_opening', {
   seasonId: uuid('season_id')
     .primaryKey()
     .references(() => season.id),
-  publishedAt: instant('published_at').notNull().defaultNow(),
-  publishedBy: uuid('published_by')
+  participants: text('participants').notNull().default('secret'),
+  leaders: text('leaders').notNull().default('with_all'),
+  chosenAt: instant('chosen_at').notNull().defaultNow(),
+  way: text('way'),
+  opensAt: instant('opens_at'),
+  countdown: boolean('countdown').notNull().default(false),
+  leadersAt: instant('leaders_at'),
+  endedAt: instant('ended_at'),
+  setBy: uuid('set_by').references(() => person.id),
+  setAt: instant('set_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(0),
+});
+
+/** A membership as it stood before its last move, for the seconds of its Undo; the owner's functions alone read it. */
+export const teamMove = pgTable('team_move', {
+  memberId: uuid('member_id')
+    .primaryKey()
+    .references(() => teamMember.id, { onDelete: 'cascade' }),
+  teamId: uuid('team_id')
     .notNull()
-    .references(() => person.id),
-  announcedAt: instant('announced_at').notNull().defaultNow(),
-  announcedBy: uuid('announced_by')
+    .references(() => team.id, { onDelete: 'cascade' }),
+  function: text('function').notNull(),
+  notifiedAt: instant('notified_at'),
+  openedAt: instant('opened_at'),
+  openedHow: text('opened_how'),
+  knewAt: instant('knew_at'),
+  updatedAt: instant('updated_at').notNull(),
+  movedBy: uuid('moved_by')
     .notNull()
-    .references(() => person.id),
+    .references(() => person.id, { onDelete: 'cascade' }),
+  movedAt: instant('moved_at').notNull().defaultNow(),
+  undoing: transaction('undoing'),
 });
 
 /** A task of a team (docs/slices/P3-05.md, TSK-01): its words, due date, state and one optional file. */
@@ -1264,7 +1299,10 @@ export const task = pgTable('task', {
   doneAt: instant('done_at'),
 });
 
-/** A member of the task's team given the task (TSK-01); `dueToldOn` is the due date they were told of. */
+/**
+ * A member of the task's team given the task (TSK-01); `dueToldOn` is the due date they were told of, and `waits` that
+ * they were not told of the task yet, because their team is not open to them (0090).
+ */
 export const taskAssignee = pgTable(
   'task_assignee',
   {
@@ -1276,6 +1314,7 @@ export const taskAssignee = pgTable(
     assignedBy: uuid('assigned_by').references(() => person.id),
     createdAt: instant('created_at').notNull().defaultNow(),
     dueToldOn: date('due_told_on'),
+    waits: boolean('waits').notNull().default(false),
   },
   (table) => [primaryKey({ columns: [table.taskId, table.personId] })],
 );
@@ -1947,7 +1986,10 @@ export const survey = pgTable('survey', {
   updatedAt: instant('updated_at').notNull().defaultNow(),
 });
 
-/** Someone a survey was sent to when it opened, with their team then (docs/slices/P3-07.md). */
+/**
+ * Someone a survey was sent to when it opened, with their team then (docs/slices/P3-07.md); none while it was a secret,
+ * and `waits` while the team the survey is for is not open to them (0090).
+ */
 export const surveyAssignment = pgTable('survey_assignment', {
   id: uuid('id').primaryKey().defaultRandom(),
   surveyId: uuid('survey_id').notNull(),
@@ -1959,6 +2001,7 @@ export const surveyAssignment = pgTable('survey_assignment', {
   invitedAt: instant('invited_at'),
   remindedAt: instant('reminded_at'),
   createdAt: instant('created_at').notNull().defaultNow(),
+  waits: boolean('waits').notNull().default(false),
 });
 
 /** A person's named answers to a survey and their notes per mission day (docs/slices/P3-07.md, SUR-01). */
@@ -2455,7 +2498,8 @@ export const TABLES = {
   location,
   team,
   team_member: teamMember,
-  team_publication: teamPublication,
+  team_move: teamMove,
+  team_opening: teamOpening,
   task,
   task_assignee: taskAssignee,
   task_check_item: taskCheckItem,

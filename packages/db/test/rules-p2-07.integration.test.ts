@@ -172,11 +172,9 @@ async function addTeam(season: string, published: boolean): Promise<string> {
     [season, location, slug('Example team')],
   );
   if (published) {
-    const by = await addPerson('Publisher');
-    await adminRows(
-      `insert into team_publication (season_id, published_by, announced_by) values ($1, $2, $2)`,
-      [season, by],
-    );
+    await adminRows(`insert into team_opening (season_id, participants) values ($1, 'placed')`, [
+      season,
+    ]);
   }
   return team;
 }
@@ -185,7 +183,7 @@ async function addTeam(season: string, published: boolean): Promise<string> {
 async function addMember(team: string, season: string, person: string): Promise<void> {
   await withClient(database.urls.admin, async (client) => {
     await client.query('begin');
-    for (const name of ['team_member_guard', 'team_member_roles', 'team_member_notify']) {
+    for (const name of ['team_member_guard', 'team_member_marks', 'team_member_roles']) {
       await client.query(`alter table team_member disable trigger ${name}`);
     }
     await client.query(

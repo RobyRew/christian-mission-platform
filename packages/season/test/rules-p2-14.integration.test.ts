@@ -151,10 +151,9 @@ async function addSeason(
   );
   if (published) {
     await admin((client) =>
-      client.query(
-        `insert into team_publication (season_id, published_by, announced_by) values ($1, $2, $2)`,
-        [row.id, adminPerson],
-      ),
+      client.query(`insert into team_opening (season_id, participants) values ($1, 'placed')`, [
+        row.id,
+      ]),
     );
   }
   return row.id;

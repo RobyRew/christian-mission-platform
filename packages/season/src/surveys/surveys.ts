@@ -483,6 +483,8 @@ export interface AudienceMember {
   familyName: string;
   team: string | null;
   teamName: string | null;
+  /** They are in a team that is still a secret: all that is said of it here. */
+  placed: boolean;
   /** Whether the person has a verified address an invitation can go to. */
   reachable: boolean;
 }
@@ -495,13 +497,16 @@ interface AudienceRow {
   email: string | null;
   team: string | null;
   team_name: string | null;
+  placed: boolean;
+  /** They have not opened the team the survey is for, so nothing is sent to them now; never drawn. */
+  waits: boolean;
 }
 
 async function audienceRows(client: Queryable, id: string): Promise<AudienceRow[]> {
   return rowsOf<AudienceRow>(
     await client.query(
       `select person::text as person, given_name, family_name, locale, email, team::text as team,
-              team_name
+              team_name, placed, waits
          from survey_audience($1)`,
       [id],
     ),
@@ -527,6 +532,7 @@ export async function readAudienceMembers(
     familyName: row.family_name,
     team: row.team,
     teamName: row.team_name,
+    placed: row.placed,
     reachable: row.email !== null,
   }));
 }
@@ -548,12 +554,30 @@ export async function readPeople(client: Queryable, id: string): Promise<Pickabl
   ).map((row) => ({ id: row.person, name: `${row.given_name} ${row.family_name}` }));
 }
 
+/** A team an audience may pick, and whether it is out or still a secret. */
+export interface PickableTeam extends Pickable {
+  out: boolean;
+}
+
 /** The teams of the survey's season (`survey_teams`). */
-export async function readTeams(client: Queryable, id: string): Promise<Pickable[]> {
+export async function readTeams(client: Queryable, id: string): Promise<PickableTeam[]> {
   if (!isId(id)) return [];
-  return rowsOf<{ team: string; name: string }>(
-    await client.query(`select team::text as team, name from survey_teams($1)`, [id]),
-  ).map((row) => ({ id: row.team, name: row.name }));
+  return rowsOf<{ team: string; name: string; is_out: boolean }>(
+    await client.query(`select team::text as team, name, is_out from survey_teams($1)`, [id]),
+  ).map((row) => ({ id: row.team, name: row.name, out: row.is_out }));
+}
+
+/** Refuses an audience that names a team that is still a secret (`secret_team`): nobody sends a survey to it. */
+export async function refuseSecretTeams(
+  client: Queryable,
+  id: string,
+  audience: Pick<SurveyAudience, 'teams'>,
+): Promise<void> {
+  if (audience.teams.length === 0) return;
+  const teams = await readTeams(client, id);
+  if (teams.some((team) => !team.out && audience.teams.includes(team.id))) {
+    throw new SurveyError('secret_team', ['teams']);
+  }
 }
 
 /** What the questions of a survey are: the version it asks, or for a draft the one it would ask now. */
@@ -621,6 +645,7 @@ export async function openSurvey(
   if (unsupportedQuestions(current.definition).length > 0) {
     throw new SurveyError('unsupported_question');
   }
+  await refuseSecretTeams(client, survey.id, survey.audience);
   const people = await audienceRows(client, survey.id);
   if (people.length === 0) throw new SurveyError('no_audience');
 
@@ -647,12 +672,14 @@ export async function openSurvey(
   for (const person of people) {
     await refusing(async () =>
       client.query(
-        `insert into survey_assignment (survey_id, season_id, person_id, team_id, invited_at)
-         values ($1, $2, $3, $4, case when $5 then now() end)`,
-        [survey.id, survey.season, person.person, person.team, person.email !== null],
+        `insert into survey_assignment (survey_id, season_id, person_id, invited_at)
+         values ($1, $2, $3, case when $4 then now() end)`,
+        [survey.id, survey.season, person.person, person.email !== null],
       ),
     );
-    if (person.email === null) continue;
+    // Whoever has not opened the team it is for is told by their own press. The day stands on their row all the same:
+    // the list of the answers would say otherwise who has not opened theirs.
+    if (person.email === null || person.waits) continue;
     const locale: Locale = isLocale(person.locale) ? person.locale : 'en';
     await sendTemplate(
       client,

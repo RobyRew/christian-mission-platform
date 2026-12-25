@@ -1,9 +1,9 @@
 /**
  * The invented teams of the featured season (docs/slices/P2-03.md): twelve people accepted for it, all named
  * Example, with their addresses, their automatic roles and their applications; five locations, one of them
- * archived; three teams, two with people and one empty; the season's assignments published, one change since
- * not yet told; and the roles the leaders' functions give. Four accepted people are in no team, so that the
- * board has someone to place.
+ * archived; three teams, two with people and one empty; the season's teams opened (docs/slices/P1-24.md) and
+ * opened by their people, one move since that nobody was told of; and the roles the leaders' functions give. Four
+ * accepted people are in no team, so that the board has someone to place.
  *
  * Nadia, the leader of the first team, has an account of the stand-in identity provider's form (`user-nadia`)
  * and no second factor: her Team Leader role waits, as 03 §4 says it does, and her team page says so.
@@ -28,7 +28,7 @@ import type {
   roleAssignment,
   team,
   teamMember,
-  teamPublication,
+  teamOpening,
 } from '../schema.ts';
 
 export type SeedTeamPerson = typeof person.$inferInsert & { id: string };
@@ -39,7 +39,7 @@ export type SeedTeamConsent = typeof consent.$inferInsert & { id: string };
 export type SeedLocation = typeof location.$inferInsert & { id: string };
 export type SeedTeam = typeof team.$inferInsert & { id: string };
 export type SeedTeamMember = typeof teamMember.$inferInsert & { id: string };
-export type SeedTeamPublication = typeof teamPublication.$inferInsert;
+export type SeedTeamOpening = typeof teamOpening.$inferInsert;
 
 /** What the teams of the seed add, in the order `seed.ts` writes it. */
 export interface SeedTeams {
@@ -53,9 +53,9 @@ export interface SeedTeams {
   locations: readonly SeedLocation[];
   teams: readonly SeedTeam[];
   members: readonly SeedTeamMember[];
-  /** The roles the published functions give, written after the members and before the publication. */
+  /** The roles the functions of an open team give, written after the members and before the opening. */
   teamRoles: readonly SeedTeamRole[];
-  publications: readonly SeedTeamPublication[];
+  openings: readonly SeedTeamOpening[];
 }
 
 /** The featured season, its published questions, Sam its Coordinator and the regions, as data.ts has them. */
@@ -71,7 +71,7 @@ function id(kind: string, number: number): string {
 const SENT_AT = new Date('2026-11-15T10:00:00.000Z');
 const DECIDED_AT = new Date('2026-11-25T10:00:00.000Z');
 const VERIFIED_AT = new Date('2026-11-14T09:00:00.000Z');
-const PUBLISHED_AT = new Date('2026-12-02T09:00:00.000Z');
+const OPENED_AT = new Date('2026-12-02T09:00:00.000Z');
 const MOVED_AT = new Date('2026-12-05T09:00:00.000Z');
 
 interface Invented {
@@ -402,15 +402,15 @@ export const SEED_TEAMS_OF_SEASON: readonly SeedTeam[] = [
   },
 ];
 
-/** Who is where: Tudor was moved after the publication and is not yet told. */
+/** Who is where: Tudor was placed after the opening, so his team is ready and he is not told yet. */
 const PLACED: readonly [number, string, SeedTeamMember['function'], Date | null][] = [
-  [1, TEAM_NORTH, 'leader', PUBLISHED_AT],
-  [2, TEAM_NORTH, 'assistant_leader', PUBLISHED_AT],
-  [3, TEAM_NORTH, 'teacher', PUBLISHED_AT],
-  [4, TEAM_NORTH, 'helper', PUBLISHED_AT],
-  [5, TEAM_NORTH, 'helper', PUBLISHED_AT],
-  [6, TEAM_RIVERSIDE, 'leader', PUBLISHED_AT],
-  [7, TEAM_RIVERSIDE, 'teacher', PUBLISHED_AT],
+  [1, TEAM_NORTH, 'leader', OPENED_AT],
+  [2, TEAM_NORTH, 'assistant_leader', OPENED_AT],
+  [3, TEAM_NORTH, 'teacher', OPENED_AT],
+  [4, TEAM_NORTH, 'helper', OPENED_AT],
+  [5, TEAM_NORTH, 'helper', OPENED_AT],
+  [6, TEAM_RIVERSIDE, 'leader', OPENED_AT],
+  [7, TEAM_RIVERSIDE, 'teacher', OPENED_AT],
   [8, TEAM_RIVERSIDE, 'helper', null],
 ];
 
@@ -423,13 +423,15 @@ export const SEED_TEAM_MEMBERS: readonly SeedTeamMember[] = PLACED.map(
     function: role,
     placedBy: SAM,
     notifiedAt: told,
+    openedAt: told,
+    openedHow: told === null ? null : 'pressed',
     createdAt: number === 8 ? MOVED_AT : DECIDED_AT,
     updatedAt: number === 8 ? MOVED_AT : DECIDED_AT,
   }),
 );
 
 /**
- * The roles the published functions give: Nadia's Team Leader waits for her second factor, Radu's is active,
+ * The roles the functions of an open team give: Nadia's Team Leader waits for her second factor, Radu's is active,
  * Iris's Assistant Leader needs none.
  */
 export const SEED_TEAM_ROLES: readonly SeedTeamRole[] = [
@@ -459,13 +461,15 @@ export const SEED_TEAM_ROLES: readonly SeedTeamRole[] = [
   },
 ];
 
-export const SEED_TEAM_PUBLICATIONS: readonly SeedTeamPublication[] = [
+export const SEED_TEAM_OPENINGS: readonly SeedTeamOpening[] = [
   {
     seasonId: SUMMER_CAMPS,
-    publishedAt: PUBLISHED_AT,
-    publishedBy: SAM,
-    announcedAt: PUBLISHED_AT,
-    announcedBy: SAM,
+    chosenAt: DECIDED_AT,
+    way: 'now',
+    opensAt: OPENED_AT,
+    setBy: SAM,
+    setAt: OPENED_AT,
+    version: 1,
   },
 ];
 
@@ -479,7 +483,7 @@ export const SEED_TEAMS: SeedTeams = {
   teams: SEED_TEAMS_OF_SEASON,
   members: SEED_TEAM_MEMBERS,
   teamRoles: SEED_TEAM_ROLES,
-  publications: SEED_TEAM_PUBLICATIONS,
+  openings: SEED_TEAM_OPENINGS,
 };
 
 /** No teams: for data that leaves them out, such as a test's few rows. */
@@ -493,5 +497,5 @@ export const NO_TEAMS: SeedTeams = {
   teams: [],
   members: [],
   teamRoles: [],
-  publications: [],
+  openings: [],
 };

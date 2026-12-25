@@ -5,14 +5,14 @@
  * - `not_found`: no such season, location, team, member or person within reach, or a change no context made
  *   for `teams.manage` reaches (a person's row but their level, a team role by hand).
  * - `invalid`: the input does not pass; `fields` says which.
- * - `stale`: the location, the team or what is told of the teams changed since the caller read it.
+ * - `stale`: the location, the team or the opening of the season's teams changed since the caller read it.
  * - `taken`: the name is another location's or another team's of the season, or the location already has a
  *   team in the season; `fields` says which.
  * - `not_candidate`: the person is not accepted for the season.
  * - `self`: nobody places themselves, chooses their own function or sets their own level.
  * - `archived`: the teams of an archived season do not change.
  * - `in_use`: a team that has people, or once gave a role, is not removed.
- * - `not_published`: there is nothing to announce before the season's assignments are published.
+ * - `known`: somebody knows their team already, so it is not closed again (docs/slices/P1-24.md, section 4).
  */
 
 export type TeamErrorCode =
@@ -24,7 +24,7 @@ export type TeamErrorCode =
   | 'self'
   | 'archived'
   | 'in_use'
-  | 'not_published';
+  | 'known';
 
 const MESSAGES: Readonly<Record<TeamErrorCode, string>> = {
   not_found: 'There is no such season, location, team or person within reach',
@@ -35,7 +35,7 @@ const MESSAGES: Readonly<Record<TeamErrorCode, string>> = {
   self: 'Nobody places themselves or sets their own level',
   archived: 'The teams of an archived season do not change',
   in_use: 'The team has people, or gave a role',
-  not_published: 'The season’s assignments are not published',
+  known: 'Somebody knows their team: it is not closed again',
 };
 
 export class TeamError extends Error {
@@ -71,9 +71,11 @@ const GUARDS: Readonly<Record<string, TeamErrorCode>> = {
   team_member_candidate: 'not_candidate',
   team_member_archived: 'archived',
   person_experience_guard: 'self',
-  // 0066 (hardening review H2, P4-01): a team, a publication or an announcement of an archived season.
+  // 0066 (hardening review H2, P4-01): a team or, from 0089 on, an opening of an archived season.
   team_archived: 'archived',
-  team_publication_archived: 'archived',
+  // 0089: an opening read before somebody else changed it, and one that would close a team somebody knows.
+  team_opening_stale: 'stale',
+  team_opening_known: 'known',
   // 0066 (P2-03.1 and P2-03.5): a change that is out of every hand's reach under teams.manage, as row
   // security keeps a row out of reach: a column of a person but the level, the level but through
   // `team_set_level`, and a team role but through the sync of its team. Unnamed, they were `invalid`, which
@@ -82,10 +84,17 @@ const GUARDS: Readonly<Record<string, TeamErrorCode>> = {
   role_assignment_team: 'not_found',
 };
 
+/** The field of an opening's form a named check of 0089_team_opening.sql stands for. */
+const FIELDS: Readonly<Record<string, string>> = {
+  team_opening_hour: 'opensAt',
+  team_opening_way: 'way',
+  team_opening_leaders_hour: 'leadersAt',
+};
+
 /**
  * The refusal a database error stands for, or nothing for one this module does not name: a unique name or
- * place (`taken`), a named guard of 0033 or 0066 (`self`, `not_candidate`, `archived`, `not_found`), another
- * check (`invalid`), a
+ * place (`taken`), a named guard of 0033, 0066 or 0089 (`self`, `not_candidate`, `archived`, `stale`, `known`,
+ * `not_found`), another check (`invalid`), a
  * foreign key (`not_found` for a member's team or person, `in_use` for what still refers to a row), row
  * security (`not_found`: what the context does not reach is not there for it), and a value the database
  * cannot read (`invalid`). The driver's message is never passed on.
@@ -101,7 +110,8 @@ export function teamRefusalOf(error: unknown): TeamError | undefined {
     }
     case '23514': {
       const guard = GUARDS[name];
-      return new TeamError(guard ?? 'invalid');
+      const field = FIELDS[name];
+      return new TeamError(guard ?? 'invalid', field === undefined ? undefined : [field]);
     }
     case '23503':
       return new TeamError(name.startsWith('team_member') ? 'not_found' : 'in_use');

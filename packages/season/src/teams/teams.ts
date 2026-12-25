@@ -12,7 +12,7 @@ import { recordAccess, recordChange } from '@platform/db/records';
 import { refusing, TeamError } from './errors.ts';
 import type { AgeGroup, TeamFunction, TeamValues } from './input.ts';
 
-/** The season of a teams page, and whether its assignments are published. */
+/** The season of a teams page. Whether its teams are open is `readOpening` of opening.ts. */
 export interface SeasonFacts {
   id: string;
   slug: string;
@@ -21,8 +21,6 @@ export interface SeasonFacts {
   state: SeasonState;
   /** `YYYY-MM-DD`, the first day, against which ages are counted. */
   startsOn: string | null;
-  /** When the assignments were published and when changes were last announced; null before. */
-  published: { at: Date; announcedAt: Date } | null;
 }
 
 export interface Team {
@@ -43,10 +41,7 @@ function rowsOf<R>(result: unknown): R[] {
   return (result as { rows: R[] }).rows;
 }
 
-/**
- * The season by id with what a teams page says of it. `not_found` for none. The publication is read under
- * the caller's context: a context that reaches the season for the teams reads it.
- */
+/** The season by id with what a teams page says of it. `not_found` for none. */
 export async function seasonFacts(client: Queryable, season: string): Promise<SeasonFacts> {
   const [row] = rowsOf<{
     id: string;
@@ -54,15 +49,10 @@ export async function seasonFacts(client: Queryable, season: string): Promise<Se
     name: Record<string, string>;
     state: SeasonState;
     starts_on: string | null;
-    published_at: Date | null;
-    announced_at: Date | null;
   }>(
     await client.query(
-      `select s.id::text as id, s.slug, s.name, s.state, s.starts_on::text as starts_on,
-              p.published_at, p.announced_at
-         from season s
-         left join team_publication p on p.season_id = s.id
-        where s.id = $1`,
+      `select s.id::text as id, s.slug, s.name, s.state, s.starts_on::text as starts_on
+         from season s where s.id = $1`,
       [season],
     ),
   );
@@ -73,10 +63,6 @@ export async function seasonFacts(client: Queryable, season: string): Promise<Se
     name: row.name,
     state: row.state,
     startsOn: row.starts_on,
-    published:
-      row.published_at === null || row.announced_at === null
-        ? null
-        : { at: row.published_at, announcedAt: row.announced_at },
   };
 }
 

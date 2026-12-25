@@ -225,7 +225,7 @@ export function noticeLayout(options: {
     paragraphs: words.paragraphs,
     action: {
       label: words.action,
-      href: new URL('/mission', linkOrigins(options.settings).web).href,
+      href: new URL('/#mission', linkOrigins(options.settings).web).href,
     },
     footerLink: {
       label: translate(options.locale, 'campaign.mail.unsubscribe'),
@@ -297,7 +297,7 @@ export function eventNoticeLayout(options: {
     paragraphs,
     action: {
       label: translate(locale, 'newsletter.notice.event.action'),
-      href: new URL('/calendar', linkOrigins(options.settings).web).href,
+      href: new URL('/rules#dates', linkOrigins(options.settings).web).href,
     },
     footerLink: {
       label: translate(locale, 'campaign.mail.unsubscribe'),
