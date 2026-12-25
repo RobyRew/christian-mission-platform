@@ -12,3 +12,15 @@ import type { Locale } from './locales.ts';
 export function siteDateLocale(locale: Locale): string {
   return locale === 'en' ? 'en-GB' : locale;
 }
+
+/**
+ * A number of years with its word: "16 years", "16 ani", "16 años". The word is the language's own business:
+ * Romanian writes "21 de ani" from twenty on.
+ */
+export function yearsText(years: number, locale: Locale): string {
+  return new Intl.NumberFormat(siteDateLocale(locale), {
+    style: 'unit',
+    unit: 'year',
+    unitDisplay: 'long',
+  }).format(years);
+}

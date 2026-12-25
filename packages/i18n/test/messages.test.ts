@@ -21,9 +21,14 @@ const KEYS = Object.keys(MESSAGES.en) as MessageKey[];
  * and of the packages, found by reading the components.
  */
 const BUTTON_LABELS: MessageKey[] = [
-  // The frame: the apply pill, the donate action, the menu button and the sheet's close button.
+  // The frame: the apply pill, the donate action, the way into the app, the page's editor, the settings, the menu
+  // button and the sheet's close button.
   'shell.apply',
   'shell.donate',
+  'shell.signIn',
+  'shell.openApp',
+  'shell.editPage',
+  'shell.settings',
   'shell.menu',
   'shell.close',
   // The bar's links (BAR_LINK of apps/web/src/components/looks.ts): any page of the site can stand there.
@@ -40,10 +45,9 @@ const BUTTON_LABELS: MessageKey[] = [
   'home.action.signIn',
   'home.action.notify',
   'home.action.applyFor',
-  // The contact page and its forms: the send buttons, the way to a proposal and the thanks' way back.
+  // The two forms of "Write to us": the send buttons, the thanks' way back and the added field.
   'contact.send',
   'proposal.send',
-  'contact.location.action',
   'contact.thanks.again',
   'proposal.thanks.again',
   'proposal.phone.add',
@@ -101,6 +105,10 @@ const BUTTON_LABELS: MessageKey[] = [
   'roles.button.grant',
   'roles.button.end',
   'roles.button.revoke',
+  // The question of the second step, and the campaign's button with the one of its question.
+  'secondStep.go',
+  'campaign.button.send',
+  'campaign.send.yes',
   'account.secondFactor.action',
   'account.secondFactor.failed.signIn',
   'resources.admin.button.new',
@@ -142,7 +150,8 @@ const BUTTON_LABELS: MessageKey[] = [
   'applyOne.send',
   'applyOne.code.confirm',
   'applyOne.enter.send',
-  'applyOne.enter.open',
+  'door.continue',
+  'door.step.act',
   'applyOne.account.title',
   'applyOne.edit',
   'applicationPage.title',
@@ -228,6 +237,7 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'panel.page.moneyExport': 'Romanian says "Export", as English does.',
     'panel.tab.calendar': 'Romanian says "Calendar", as English does.',
     'invite.email': 'Romanian says "Email", as English does.',
+    'you.tell.email': 'Romanian says "Email", as English does.',
     'inbox.handle.spam': 'Romanian names unwanted mail "Spam", as in English.',
     'inbox.message.spamBy': 'The text holds only its holes, a name and a time.',
     'applicationPage.dates.event': 'The text holds only its holes, a season and one of its dates.',

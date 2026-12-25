@@ -1,6 +1,6 @@
 /**
- * The language cookie: the one cookie the public site sets (docs/plan/02-architecture.md §3). It holds a
- * locale and nothing else. The language switch is a link with `?lang=`; the server sets the cookie when it
+ * The language cookie, one of the two the public site sets (docs/plan/02-architecture.md §3; the other holds light or
+ * dark, packages/ui/src/appearance.ts). It holds a locale and nothing else. The language switch is a link with `?lang=`; the server sets the cookie when it
  * answers that link, so no script reads or writes it.
  */
 import type { Locale } from './locales.ts';
