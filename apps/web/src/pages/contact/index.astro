@@ -1,191 +1,51 @@
 ---
 /**
- * Contact (docs/slices/P1-09.md, decision 19; PUB-10): the page's head, then the people of the published page
- * `contact` and the contact form, side by side from 64 rem, with the way to propose a location under the
- * people; then the page's other blocks.
+ * The address a message is posted to (docs/slices/P1-09.md, decision 19; docs/slices/P1-22.md, 3.14 and section 4).
+ * The form stands on About us; its answer is drawn here.
  *
- * The introduction is a hero without a picture as the first block: its headline is the page's `h1` and its
- * sentence the line under it (PageHeader.astro). A page whose first block is not such a hero has the page's
- * name as its `h1`. `?to=<route>`, the link of a person's button, opens the form with that route chosen; any
- * other value is read as none.
+ * A post runs the guards of decision 8 (`handleContactPost`) before anything else is read, and its answer is this
+ * page: the thanks, or the form with what is to be corrected, never a redirect. The status is the form state's, and
+ * a refusal of the limit sends `Retry-After`. Every answer is `Cache-Control: no-store` (`answerWith`).
  *
- * The page answers `GET` and `POST`. A post runs the guards of decision 8 (`handleContactPost`) before
- * anything else is read, and its answer is this page drawn again, with the faults or with the thanks view,
- * never a redirect: the status is the form state's, and a refusal of the limit sends `Retry-After`. Every
- * answer is `Cache-Control: no-store`: each holds a form token made for one drawing, and the answer to a
- * post holds what the visitor typed.
+ * A message posted with the subject "A place for a mission" (a browser without the page's script, whose visitor
+ * pressed Enter on the subject) is not a refusal: the page answers with the fields of the offer, and what was typed
+ * for the message stands in the ones that ask the same.
  *
- * A failed reading of the blocks or of the season leaves the blocks out and keeps the form, which is what
- * the page is for: the error page would hide a post's answer, and a visitor who saw it would send again.
- * Each reader has logged its failure by its name and code. Without the form settings the page shows the
- * blocks and the sentence that the form is not available.
+ * `?to=<route>`, the link of a person's button, opens the form with that route chosen, and `?subject=place` the
+ * offer of a place; any other value is read as none.
  */
-import Blocks from '@platform/content/components/Blocks.astro';
-import type { Block } from '@platform/content/blocks';
-import type { PublicImage } from '@platform/content/public';
-import { fallbackLang, pageValues, resolvedText, type Values } from '@platform/content/values';
-import { type PublicRoute, readRoutes } from '@platform/contact/submit';
 import { translator } from '@platform/i18n';
-import { factsOf, type PublicSeason } from '@platform/season/public';
-import Button from '@platform/ui/components/Button.astro';
 
-import ContactForm from '../../components/contact/ContactForm.astro';
-import Contacts from '../../components/contact/Contacts.astro';
-import { routeChoices } from '../../components/contact/form-view.ts';
-import PageHeader from '../../components/PageHeader.astro';
-import { ContentReadError, pageContent } from '../../content.ts';
-import { pageDescription, pageHeading } from '../../content-page.ts';
-import { failureFields, webDatabase } from '../../database.ts';
-import { visitFrom } from '../../donate.ts';
+import { askedSubject, PLACE } from '../../components/contact/form-view.ts';
+import WritePage from '../../components/contact/WritePage.astro';
 import { freshState, handleContactPost } from '../../forms/post.ts';
-import { featuredFor } from '../../home.ts';
-import Site from '../../layouts/Site.astro';
-import { siteActions } from '../../site-actions.ts';
-import { SeasonReadError } from '../../season.ts';
+import { answerWith, listedRoutes, nearCountries } from '../../forms/write.ts';
 
 export const prerender = false;
 
 const { locale, settings } = Astro.locals;
 const t = translator(locale);
-const src = (name: string): string => `/files/${name}`;
 
 // The post first: what it stores or refuses depends on nothing else the page reads.
-const state =
+const answered =
   Astro.request.method === 'POST'
     ? await handleContactPost(Astro, 'message')
     : freshState('message', settings);
-Astro.response.status = state.status;
-Astro.response.headers.set('Cache-Control', 'no-store');
-if (state.retryAfter !== undefined) {
-  Astro.response.headers.set('Retry-After', String(state.retryAfter));
-}
-
-interface Read {
-  blocks: Block[];
-  images: Map<string, PublicImage>;
-  season: PublicSeason | null;
-}
-
-/** The page's blocks and the featured season; none of either when a reading failed. */
-async function read(): Promise<Read> {
-  try {
-    const [page, season] = await Promise.all([pageContent('contact'), featuredFor(Astro.locals)]);
-    return {
-      blocks: page?.blocks ?? [],
-      images: page?.images ?? new Map<string, PublicImage>(),
-      season,
-    };
-  } catch (failure) {
-    if (failure instanceof ContentReadError || failure instanceof SeasonReadError) {
-      return { blocks: [], images: new Map<string, PublicImage>(), season: null };
-    }
-    throw failure;
-  }
-}
-
-/**
- * The listed routes, for the form's choice; only while a form is drawn. A failed reading draws the form
- * without a choice, and a message then takes `general`; it is logged by its name and code.
- */
-async function listedRoutes(): Promise<PublicRoute[]> {
-  if (state.view !== 'form') return [];
-  const database = webDatabase();
-  try {
-    const pool = database.pool?.();
-    if (pool === undefined) return [];
-    return await readRoutes(pool);
-  } catch (failure) {
-    database.log.error('contact routes failed', failureFields(failure));
-    return [];
-  }
-}
-
-const [found, listed] = await Promise.all([read(), listedRoutes()]);
-const routes = routeChoices(listed, locale, t);
-const name = t('nav.contact');
-const values: Values =
-  found.season === null ? new Map() : pageValues(factsOf(found.season), locale);
-// A hero without a picture is the page's head; one with a picture is drawn as a hero.
-const [opening] = found.blocks;
-const head =
-  opening?.type === 'hero' &&
-  opening.picture === undefined &&
-  pageHeading(found.blocks, locale, values, name) === null
-    ? opening
-    : undefined;
-const headed = opening?.type === 'hero' && head === undefined;
-/**
- * Whether the page answers a message with its thanks, which on a phone then stand before the people and right
- * under the page's name: the invitation to write is not repeated.
- */
-const sent = state.view === 'thanks';
-const people = found.blocks.find((block) => block.type === 'people');
-const others = found.blocks.filter(
-  (block) => block !== head && block !== people && !(headed && block === opening),
-);
-const description = pageDescription(found.blocks, locale, values, t('contact.description'));
-const actions = {
-  apply: siteActions(found.season, settings).apply,
-  donateButtonId: settings.donate?.paypalButtonId,
-  from: visitFrom(Astro.request, settings.origin),
-};
+const offers = answered.values['route'] === PLACE;
+const message = offers ? freshState('message', settings) : answered;
+const { name = '', email = '', body = '' } = answered.values;
+const place = freshState('location', settings);
+answerWith(Astro.response, message);
+const [listed, near] =
+  message.view === 'form' ? await Promise.all([listedRoutes(), nearCountries()]) : [[], []];
 ---
 
-<Site title={name} description={description}>
-  <div>
-    {headed && opening !== undefined ? (
-      <Blocks
-        blocks={[opening]}
-        locale={locale}
-        images={found.images}
-        src={src}
-        actions={actions}
-        values={values}
-      />
-    ) : (
-      <PageHeader
-        title={head === undefined ? name : (resolvedText(head.headline, locale, values) ?? name)}
-        titleLang={head === undefined ? undefined : fallbackLang(head.headline, locale)}
-        text={
-          sent || head?.sentence === undefined
-            ? undefined
-            : (resolvedText(head.sentence, locale, values) ?? undefined)
-        }
-        textLang={head === undefined ? undefined : fallbackLang(head.sentence, locale)}
-      />
-    )}
-    <div class="frame grid min-w-0 gap-12 pt-10 lg:grid-cols-[2fr_3fr] lg:grid-rows-[auto_1fr] lg:gap-x-12 lg:pt-14">
-      {people !== undefined && !sent && (
-        <Contacts block={people} images={found.images} values={values} routes={listed} />
-      )}
-      <div class="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <ContactForm
-          state={state}
-          routes={routes}
-          chosen={Astro.url.searchParams.get('to') ?? undefined}
-        />
-      </div>
-      {people !== undefined && sent && (
-        <Contacts block={people} images={found.images} values={values} routes={listed} />
-      )}
-      <section aria-labelledby="contact-location" class="min-w-0 lg:col-start-1">
-        <div class="flex flex-col items-start gap-4 rounded-card bg-ground-2 p-5 sm:p-6">
-          <h2 id="contact-location" class="text-heading text-balance text-ink">
-            {t('contact.location.heading')}
-          </h2>
-          <Button variant="secondary" href="/contact/location" class="max-w-full whitespace-normal">
-            {t('contact.location.action')}
-          </Button>
-        </div>
-      </section>
-    </div>
-    <Blocks
-      blocks={others}
-      locale={locale}
-      images={found.images}
-      src={src}
-      actions={actions}
-      values={values}
-    />
-  </div>
-</Site>
+<WritePage
+  title={t('nav.contact')}
+  description={t('contact.description')}
+  message={message}
+  place={offers ? { ...place, values: { name, email, aim: body } } : place}
+  listed={listed}
+  near={near}
+  asked={offers ? PLACE : askedSubject(Astro.url.searchParams)}
+/>

@@ -3,7 +3,8 @@
  * A testimonial (docs/slices/P2-09.md; 05 §5 row 6) as a card: the words in the visitor's language or
  * English, in that language's quotation marks and in the weight of running text; then who said them, with a
  * portrait in a round frame cropped with the eyes at about 40 % of its height, or the first letter of the
- * name on a tint; the first name; the place and the year. What is missing is left out, never drawn as a dash.
+ * name on a tint; the first name; the year. What is missing is left out, never drawn as a dash. The village somebody was in is
+ * not given to the site (P-299).
  *
  * `lead`, for the newest one with a portrait: the full width of the page, the portrait large beside the words.
  *
@@ -25,7 +26,6 @@ interface Props {
 const { testimonial, locale, lead = false } = Astro.props;
 const t = translator(locale);
 const quote = wordsIn(testimonial.quote, locale);
-const place = testimonial.place === null ? null : wordsIn(testimonial.place, locale);
 const season = testimonial.season === null ? null : seasonYear(testimonial.season, locale);
 const initial = [...testimonial.name][0] ?? '';
 const src = (name: string): string => `/files/${name}`;
@@ -86,13 +86,9 @@ const large = lead && testimonial.photo !== null;
         ))}
       <span class="flex min-w-0 flex-col">
         <span class="text-body font-semibold text-ink wrap-break-word">{testimonial.name}</span>
-        {(season !== null || place !== null) && (
-          <span class="text-small text-ink-2 wrap-break-word">
-            {place !== null && (
-              <span lang={place.lang === locale ? undefined : place.lang}>{place.text}</span>
-            )}
-            {place !== null && season !== null && ', '}
-            {season !== null && <span lang={season.lang}>{season.text}</span>}
+        {season !== null && (
+          <span lang={season.lang} class="text-small text-ink-2 wrap-break-word">
+            {season.text}
           </span>
         )}
       </span>

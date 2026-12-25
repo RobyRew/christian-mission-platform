@@ -34,6 +34,10 @@ function season(overrides: Partial<PublicSeason> = {}): PublicSeason {
     startsOn: '2027-07-11',
     endsOn: '2027-07-25',
     evaluationDay: '2027-09-05',
+    answersOn: null,
+    contributionDueOn: null,
+    travelDueOn: null,
+    statedAge: null,
     startHour: '10:00',
     startsAt: new Date('2027-07-11T07:00:00Z'),
     trainingVenue: 'Hall of the Example Church',
@@ -271,6 +275,44 @@ describe('the rows of the dates and the large facts', () => {
     ]);
     expect(rows[0]?.value).toBe('1 Nov 2026');
     expect(rows[1]?.value).toBe('31 May');
+  });
+
+  // docs/slices/P1-22.md, P-297: the days a season promises stand among the others, each only when there is one.
+  test('the days a season promises are rows of their own, and an empty one is none', () => {
+    const labels = (featured: PublicSeason) =>
+      missionFacts(featured, 'en', valuesFor(featured, 'en'), NOW).rows.map(({ label }) => label);
+    const promised = season({
+      answersOn: '2027-06-10',
+      contributionDueOn: '2027-06-30',
+      travelDueOn: '2027-07-01',
+    });
+    expect(labels(promised)).toEqual([
+      'Registration opens',
+      translate('en', 'home.facts.applyBy'),
+      'All answers sent',
+      'Training day',
+      'Contribution due',
+      'Travel details due',
+      ...labels(season()).slice(-3),
+    ]);
+    expect(labels(season())).not.toContain('All answers sent');
+  });
+
+  test('the age is a large fact until applications close, with what a minor needs under it', () => {
+    const who = (state: PublicSeason['state'], statedAge: number | null) => {
+      const featured = season({ state, statedAge });
+      return missionFacts(featured, 'en', valuesFor(featured, 'en'), NOW).large.find(
+        ({ key }) => key === 'who',
+      );
+    };
+    expect(who('registration_open', 16)).toMatchObject({
+      value: 'From 16 years',
+      note: translate('en', 'home.facts.minors'),
+    });
+    expect(who('announced', 21)).toMatchObject({ value: 'From 21 years' });
+    expect(who('announced', 21)).not.toHaveProperty('note');
+    expect(who('preparation', 16)).toBeUndefined();
+    expect(who('registration_open', null)).toBeUndefined();
   });
 
   test('the days gone by are past, and one alone is next', () => {

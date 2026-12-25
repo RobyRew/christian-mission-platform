@@ -1,9 +1,9 @@
 /**
  * Where a post refused for its fields leaves the visitor (docs/slices/P1-09.md, decision 8 step 6), run in
- * the browser by the script of each form (ContactForm.astro, LocationForm.astro).
+ * the browser by the script of the two forms (Write.astro).
  *
- * The markup holds focus on the first field at fault (or on the group of its chips), which carries `autofocus`, and the summary of faults
- * first in the form: that is the reading without script. The browser scrolls a focused field to the middle
+ * The markup holds focus on the first field at fault, or on the group of its chips, which carries `autofocus`,
+ * and the summary of faults first in the form: that is the reading without script. The browser scrolls a focused field to the middle
  * of the screen, which on a phone can leave the summary under the fixed bar or above the screen. This
  * moves focus without a scroll before the browser's own autofocus runs, which keeps that autofocus from
  * moving focus or scrolling afterwards, and then scrolls the summary to the top of the screen, below the bar

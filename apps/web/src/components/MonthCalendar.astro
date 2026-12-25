@@ -7,8 +7,10 @@
  * to its beginning. Today is marked by a ring and in words. No script: the links carry the month in the
  * address; theme tokens only.
  *
- * What fits is asked of the grid's own width in `rem`, so that enlarged text counts as a narrow screen: the
- * weekdays are then their one letter and the days stand without the space between them.
+ * What fits is asked of the grid's own width in `rem`, so that enlarged text counts as a narrow screen, and so
+ * does the part of a page that is narrower than the window: under 40 rem a day holds its number and its titles are
+ * read, not drawn; in the least of rooms the weekdays are their one letter and the days stand without the space
+ * between them. A title takes three lines of its day at most: the row it leads to has it whole.
  */
 import { translator } from '@platform/i18n';
 import {
@@ -30,21 +32,24 @@ interface Props {
   next: string;
   /** The address of the present month; nothing while it is the one drawn. */
   today: string | undefined;
+  /** The level of the month's name: 3 inside a part of a page. */
+  level?: 2 | 3;
 }
 
-const { month, weeks, mission, previous, next, today } = Astro.props;
+const { month, weeks, mission, previous, next, today, level = 2 } = Astro.props;
 const { locale } = Astro.locals;
 const t = translator(locale);
 const names = weekdayNames(locale);
+const Heading = level === 2 ? 'h2' : 'h3';
 const step =
   'inline-flex min-h-target min-w-target shrink-0 items-center justify-center rounded-full border border-control-line text-small font-semibold text-ink no-underline hover:bg-fill';
 ---
 
-<div class="flex flex-col gap-4">
+<div class="flex w-full min-w-0 flex-col gap-4">
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <h2 id="month-title" class="text-heading text-ink first-letter:uppercase">
+    <Heading id="month-title" class="text-sub text-ink first-letter:uppercase">
       {monthTitle(month, locale)}
-    </h2>
+    </Heading>
     <div class="flex max-w-full flex-wrap gap-2">
       <a class={step} href={previous} aria-label={t('events.month.previous')}>
         <Icon name="chevronLeft" size={18} />
@@ -70,7 +75,7 @@ const step =
             <th
               scope="col"
               abbr={name.long}
-              class="py-2 text-center text-small font-semibold text-ink-2 md:px-3 md:text-start"
+              class="py-2 text-center text-small font-semibold text-ink-2 @min-[40rem]:px-3 @min-[40rem]:text-start"
             >
               <span class="@max-[16rem]:hidden">{name.short}</span>
               <span class="hidden @max-[16rem]:inline">{name.narrow}</span>
@@ -87,7 +92,7 @@ const step =
               const target = day.inMonth ? (first?.id ?? between?.id) : undefined;
               const held = target !== undefined;
               const inner = [
-                'flex min-h-target w-full min-w-0 flex-col items-center gap-1 rounded-ctl p-1 @max-[16rem]:px-0 md:min-h-24 md:items-start md:p-2',
+                'flex min-h-target w-full min-w-0 flex-col items-center gap-1 rounded-ctl p-1 @max-[16rem]:px-0 @min-[40rem]:min-h-24 @min-[40rem]:items-start @min-[40rem]:p-2',
                 held && 'bg-ground-2 text-ink no-underline hover:bg-hair',
               ];
               return (
@@ -108,7 +113,7 @@ const step =
                         <span
                           lang={item.titleLang}
                           class:list={[
-                            'sr-only text-small leading-snug wrap-break-word md:not-sr-only md:w-full',
+                            'sr-only text-small leading-snug wrap-break-word @min-[40rem]:not-sr-only @min-[40rem]:line-clamp-3 @min-[40rem]:w-full @min-[40rem]:hyphens-auto',
                             item.cancelled && 'text-ink-2 line-through',
                           ]}
                         >

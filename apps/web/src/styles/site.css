@@ -23,6 +23,15 @@
 }
 
 /*
+ * Fields are white on the warm ground (docs/slices/P1-22.md, 3.14): the design system fills them with a grey wash,
+ * which on the paper read as a field that is off. Its line and its states stay as packages/ui gives them. The
+ * colour alone, as the chevron of a list is a background too.
+ */
+.rw-field {
+  background-color: var(--panel);
+}
+
+/*
  * The sticky bar covers the top of the screen, safe area included. A fragment link, a field that takes focus
  * and a script's scroll to the start of an element stop below it, a little clear of its edge.
  */
@@ -47,22 +56,23 @@ html {
   html:has([data-apply-anchor]) [data-site-bar]:not([data-pill-ready]) [data-bar-apply] {
     animation: bar-pill-wait 0s 4s both;
   }
-  html:has([data-apply-anchor]) [data-site-bar]:not([data-pill-ready]) [data-bar-links] {
-    animation: bar-links-wait 0s 4s both;
+}
+
+/*
+ * The bar takes its glass from a script once the page has scrolled. Where scripts are off it has the glass from the
+ * start: the words of the page had passed under a clear bar, and stood among the organisation's name and the links.
+ */
+@media (scripting: none) {
+  [data-site-bar] > [aria-hidden='true'] {
+    opacity: 1;
   }
 }
 
-/* The pill as `pill-hidden:` draws it, and the links as it places them (SiteHeader.astro). */
+/* The pill as `pill-hidden:` draws it (SiteHeader.astro). */
 @keyframes bar-pill-wait {
   from {
     visibility: hidden;
     opacity: 0;
     order: -1;
-  }
-}
-
-@keyframes bar-links-wait {
-  from {
-    translate: 0.9375rem 0;
   }
 }

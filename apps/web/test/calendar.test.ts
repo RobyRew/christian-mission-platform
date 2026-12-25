@@ -60,6 +60,10 @@ function season(overrides: Partial<PublicSeason> = {}): PublicSeason {
     startsOn: '2027-07-15',
     endsOn: '2027-07-25',
     evaluationDay: '2027-09-05',
+    answersOn: '2027-06-10',
+    contributionDueOn: '2027-06-30',
+    travelDueOn: '2027-07-05',
+    statedAge: null,
     startHour: '09:30',
     startsAt: new Date('2027-07-15T06:30:00Z'),
     trainingVenue: 'Hall of the Example Church',
@@ -86,6 +90,10 @@ function autumn(overrides: Partial<PublicSeason> = {}): PublicSeason {
     startsOn: '2027-10-10',
     endsOn: '2027-10-17',
     evaluationDay: null,
+    answersOn: null,
+    contributionDueOn: null,
+    travelDueOn: null,
+    statedAge: null,
     startHour: null,
     startsAt: new Date('2027-10-10T07:00:00Z'),
     ...overrides,
@@ -124,7 +132,7 @@ afterEach(() => {
 // ---------------------------------------------------------------------------------------------------------
 
 describe('SEASON_DAYS', () => {
-  test('holds the six days of SEA-01 in the order of the Mission page, each with its field and label', () => {
+  test('holds the six days of SEA-01, then the three a season promises, each with its field and label', () => {
     expect(SEASON_DAYS.map(({ variable, label, field }) => [variable, label, field])).toEqual([
       ['season.registration_opens', 'mission.date.registrationOpens', 'registrationOpensOn'],
       ['season.registration_closes', 'mission.date.registrationCloses', 'registrationClosesOn'],
@@ -132,6 +140,10 @@ describe('SEASON_DAYS', () => {
       ['season.start', 'mission.date.start', 'startsOn'],
       ['season.end', 'mission.date.end', 'endsOn'],
       ['season.evaluation_day', 'mission.date.evaluationDay', 'evaluationDay'],
+      // docs/slices/P1-22.md, P-297.
+      ['season.answers_by', 'mission.date.answersBy', 'answersOn'],
+      ['season.contribution_due', 'mission.date.contributionDue', 'contributionDueOn'],
+      ['season.travel_due', 'mission.date.travelDue', 'travelDueOn'],
     ]);
   });
 });
@@ -145,7 +157,10 @@ describe('test 2: the order of the days', () => {
     expect(lines(keyDates(season(), 'en', BEFORE).dates)).toEqual([
       ['2027-01-15', 'mission.date.registrationOpens'],
       ['2027-05-31', 'mission.date.registrationCloses'],
+      ['2027-06-10', 'mission.date.answersBy'],
       ['2027-06-20', 'mission.date.trainingDay'],
+      ['2027-06-30', 'mission.date.contributionDue'],
+      ['2027-07-05', 'mission.date.travelDue'],
       ['2027-07-15', 'mission.date.start'],
       ['2027-07-25', 'mission.date.end'],
       ['2027-09-05', 'mission.date.evaluationDay'],
@@ -154,7 +169,7 @@ describe('test 2: the order of the days', () => {
 
   test('a training day and a start on one date keep the training first', () => {
     const { dates } = keyDates(season({ trainingDay: '2027-07-15' }), 'en', BEFORE);
-    expect(lines(dates).slice(2, 4)).toEqual([
+    expect(lines(dates).slice(5, 7)).toEqual([
       ['2027-07-15', 'mission.date.trainingDay'],
       ['2027-07-15', 'mission.date.start'],
     ]);
@@ -169,6 +184,9 @@ describe('test 2: the order of the days', () => {
         trainingDay: day,
         endsOn: day,
         evaluationDay: day,
+        answersOn: day,
+        contributionDueOn: day,
+        travelDueOn: day,
       }),
       'en',
       BEFORE,
@@ -186,6 +204,9 @@ describe('test 2: the order of the days', () => {
       ['2027-01-15', 'mission.date.registrationOpens'],
       ['2027-03-02', 'mission.date.evaluationDay'],
       ['2027-05-31', 'mission.date.registrationCloses'],
+      ['2027-06-10', 'mission.date.answersBy'],
+      ['2027-06-30', 'mission.date.contributionDue'],
+      ['2027-07-05', 'mission.date.travelDue'],
       ['2027-07-15', 'mission.date.start'],
       ['2027-07-25', 'mission.date.end'],
       ['2027-08-01', 'mission.date.trainingDay'],
@@ -252,7 +273,10 @@ describe('test 4: a day already gone', () => {
   const UNTIL_TRAINING: MessageKey[] = [
     'mission.date.registrationOpens',
     'mission.date.registrationCloses',
+    'mission.date.answersBy',
     'mission.date.trainingDay',
+    'mission.date.contributionDue',
+    'mission.date.travelDue',
   ];
   const WITH_START: MessageKey[] = [...UNTIL_TRAINING, 'mission.date.start'];
 
@@ -278,8 +302,8 @@ describe('test 4: a day already gone', () => {
 
   test('a day after today is not past, and with every day gone each one is', () => {
     expect(pastLabels(season(), '2027-01-14T12:00:00Z')).toEqual([]);
-    expect(pastLabels(season(), '2028-01-01T12:00:00Z')).toEqual(
-      SEASON_DAYS.map(({ label }) => label),
+    expect(pastLabels(season(), '2028-01-01T12:00:00Z').sort()).toEqual(
+      SEASON_DAYS.map(({ label }) => label).sort(),
     );
   });
 

@@ -1,6 +1,7 @@
 /**
  * What every request to the public site passes through (docs/slices/P1-05.md): the methods a visitor may
- * use, the redirect of an old address (docs/slices/P1-15.md, decision 12), and the language of the answer.
+ * use, the redirect of an old address (docs/slices/P1-15.md, decision 12), the language of the answer, the light or
+ * dark it is drawn in (docs/slices/P1-23.md, section 6), and whether somebody is signed in to the app (section 2).
  */
 import {
   isLocale,
@@ -18,12 +19,20 @@ import {
   redirectSource,
   redirectTargetPath,
 } from '@platform/core/redirects';
+import {
+  APPEARANCE_COOKIE,
+  APPEARANCE_PARAMETER,
+  appearanceCookie,
+  appearanceOf,
+  askedAppearance,
+} from '@platform/ui/appearance';
 import { defineMiddleware, sequence } from 'astro:middleware';
 
 import { redirectMap } from './redirects.ts';
 import { methodsFor, PAGE_PATHS, ROUTES } from './routes.ts';
 import { routePath } from './seo.ts';
 import { loadSettings } from './settings.ts';
+import { SIGNED_IN_COOKIE, signedInOf } from './signed-in.ts';
 
 // Read once, when the server takes its first request. A setting at fault fails every request, the health
 // probe included, so a deployment with a wrong environment is not put into service.
@@ -102,6 +111,45 @@ const language = defineMiddleware(async (context, next) => {
   return response;
 });
 
+/**
+ * Light, dark or the device's choice (docs/slices/P1-23.md, section 6): read from this device's cookie, and set or
+ * taken away by the answer to a link that names it, as the language is. The same address drawn for another choice is
+ * another page, which the `Vary` of the language says already, as the choice is a cookie. An answer that is no page
+ * has no colours, and sets none.
+ */
+const appearance = defineMiddleware(async (context, next) => {
+  const asked = askedAppearance(context.url.searchParams.get(APPEARANCE_PARAMETER));
+  context.locals.appearance =
+    asked === undefined ? appearanceOf(context.cookies.get(APPEARANCE_COOKIE)?.value) : asked.value;
+  const response = await next();
+  if (asked !== undefined && isPage(context.routePattern, response)) {
+    response.headers.append('Set-Cookie', appearanceCookie(asked.value, settings.secure));
+  }
+  return response;
+});
+
+/**
+ * Whether somebody is signed in to the app, by the one word it left for the site (src/signed-in.ts). The site asks
+ * nobody whether the word is true, as it changes two links of the frame alone.
+ *
+ * A page drawn for such a word is another page than a visitor's. The `Vary` of the language says so to a cache that
+ * reads it, as the word is a cookie. A cache that passes `Vary` over is told by `private` to keep no such page, so a
+ * visitor is never handed one with "Open the app"; a page that says something of its own about caches keeps that.
+ */
+const signedIn = defineMiddleware(async (context, next) => {
+  const word = signedInOf(context.cookies.get(SIGNED_IN_COOKIE)?.value);
+  context.locals.signedIn = word;
+  const response = await next();
+  if (
+    word !== undefined &&
+    isPage(context.routePattern, response) &&
+    !response.headers.has('Cache-Control')
+  ) {
+    response.headers.set('Cache-Control', 'private');
+  }
+  return response;
+});
+
 /** What the policy of an answer is made from: the same for every answer of this process. */
 const POLICY_OPTIONS: PolicyOptions = {
   service: 'web',
@@ -118,10 +166,11 @@ const POLICY_OPTIONS: PolicyOptions = {
  */
 const policyOf = answerPolicy(POLICY_OPTIONS);
 
-// P1-09: the two form pages load the bot check's widget from its origin and show it in a frame
-// (docs/slices/P1-09.md, decision 19). Their policy alone names that origin, and only when the forms are
-// drawn.
+// P1-09: the pages that draw a form load the bot check's widget from its origin and show it in a frame
+// (docs/slices/P1-09.md, decision 19; About us holds the forms since docs/slices/P1-22.md, 3.14). Their policy
+// alone names that origin, and only when the forms are drawn.
 const FORM_PATTERNS: ReadonlySet<string> = new Set([
+  '/about',
   '/contact',
   '/contact/location',
   '/newsletter',
@@ -219,4 +268,13 @@ const redirects = defineMiddleware(async (context, next) => {
   });
 });
 
-export const onRequest = sequence(requestIds, policy, methods, origin, redirects, language);
+export const onRequest = sequence(
+  requestIds,
+  policy,
+  methods,
+  origin,
+  redirects,
+  language,
+  appearance,
+  signedIn,
+);

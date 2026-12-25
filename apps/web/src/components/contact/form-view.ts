@@ -8,7 +8,7 @@
  */
 import { type FieldError, LIMITS, OTHER_COUNTRY } from '@platform/contact/fields';
 import type { PublicRoute } from '@platform/contact/submit';
-import type { Locale, Translate } from '@platform/i18n';
+import { type CountryName, LANGUAGE_PARAMETER, type Locale, type Translate } from '@platform/i18n';
 
 import type { FormNotice } from '../../forms/post.ts';
 
@@ -155,53 +155,71 @@ export function typed(values: Readonly<Record<string, string>>, field: string): 
   return Object.hasOwn(values, field) ? (values[field] ?? '') : '';
 }
 
-/** The country a form drawn again shows: the chip chosen, and the country chosen in the list under it. */
-export interface CountryChoice {
-  /** One of the countries near, `OTHER_COUNTRY`, or empty while nothing is chosen. */
-  chip: string;
-  listed: string;
-}
-
-/** The choice `values` hold, `near` being the countries that have a chip. */
-export function countryChoice(
-  values: Readonly<Record<string, string>>,
-  near: readonly string[],
-): CountryChoice {
+/**
+ * The country a form drawn again shows. A form drawn while the countries near had chips and every other one a list
+ * of its own posts `other` and the country of that list.
+ */
+export function chosenCountry(values: Readonly<Record<string, string>>): string {
   const posted = typed(values, 'country');
-  if (posted === '') return { chip: '', listed: '' };
-  if (posted === OTHER_COUNTRY) return { chip: posted, listed: typed(values, 'countryOther') };
-  return near.includes(posted)
-    ? { chip: posted, listed: '' }
-    : { chip: OTHER_COUNTRY, listed: posted };
+  return posted === OTHER_COUNTRY ? typed(values, 'countryOther') : posted;
 }
 
 /**
- * The send button: the theme's primary button, the one main action of a page that is a form. The form marks
- * it with `data-apply-anchor`, as a page marks an apply action of its own, so that the bar's orange pill steps
- * aside while it is on screen and one action is orange at a time (docs/plan/05-design.md §9, item 6).
+ * The countries in the order the form lists them: the ones of the organisation's regions, `near`, then every other
+ * one by its name; each is offered once.
+ */
+export function listedCountries(
+  countries: readonly CountryName[],
+  near: readonly string[],
+): { near: CountryName[]; others: CountryName[] } {
+  const first = near.flatMap((code) => countries.filter((country) => country.code === code));
+  return { near: first, others: countries.filter((country) => !first.includes(country)) };
+}
+
+/**
+ * The send button: the theme's primary button, the one main action of a page that is a form. The page marks it, or
+ * the box of its two forms (Write.astro), with `data-apply-anchor`, as a page marks an apply action of its own, so
+ * that the bar's orange pill steps aside while it is on screen and one action is orange at a time
+ * (docs/plan/05-design.md §9, item 6).
  */
 export const SEND_BUTTON =
   'rw-btn rw-btn--primary rw-btn--lg cursor-pointer self-start rounded-full px-7 text-body whitespace-normal shadow-none max-sm:w-full';
 
 /** The class of a text field and of a list. */
-export const FIELD = 'rw-field min-h-target w-full';
+export const FIELD = 'rw-field min-h-13 w-full';
 
 /** The class of a text area: four lines or so, and more as it is written in. */
-export const TEXTAREA = 'rw-field rw-field--grow min-h-32 w-full';
+export const TEXTAREA = 'rw-field rw-field--grow min-h-24 w-full';
+
+/** A field with its label above it and its fault under it. */
+export const FIELD_BOX = 'flex min-w-0 flex-col gap-1.5';
+
+/** The label of a field, as bold as the legend of a choice (ChoiceChips.astro). */
+export const LABEL = 'text-small font-bold text-ink';
+
+/** Two short fields beside each other, under each other on a phone and with enlarged text. */
+export const FIELD_PAIR =
+  'grid min-w-0 gap-5 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))]';
 
 /** A form as a white card on the page's ground, its parts apart by the one distance. */
 export const FORM_CARD = 'flex min-w-0 flex-col gap-6 rounded-card bg-panel p-5 sm:p-8';
 
-/** A route as the contact form offers it: its key and its label in the page's language. */
+/** A subject as the form offers it: the key it posts and its words in the page's language. */
 export interface RouteChoice {
   key: string;
   label: string;
 }
 
 /**
- * The listed routes as the form's choice: each label in `locale`, or in English when that language has
- * none; a built-in route without a label takes the words of `contact.route.<key>` (decision 3). A route
- * with neither is left out: a choice without words cannot be chosen.
+ * The subject that opens the other form, the offer of a place: the key of the built-in route its messages go to,
+ * which is listed for no message, so no route of the choice has it.
+ */
+export const PLACE = 'location';
+
+/**
+ * The listed routes as subjects: each label in `locale`, or in English when that language has none; the built-in
+ * route `general` without a label is "A question" (docs/slices/P1-22.md, 3.14). Any other route without a label is
+ * left out: a choice without words cannot be chosen.
  */
 export function routeChoices(
   routes: readonly PublicRoute[],
@@ -213,7 +231,7 @@ export function routeChoices(
     const label =
       route.label === null
         ? route.key === 'general'
-          ? t('contact.route.general')
+          ? t('contact.subject.question')
           : undefined
         : (route.label[locale] ?? route.label.en);
     if (label !== undefined && label !== '') choices.push({ key: route.key, label });
@@ -221,5 +239,34 @@ export function routeChoices(
   return choices;
 }
 
-/** The most routes drawn as chips; a longer list is a `select`. */
+/**
+ * What the form may be about: the listed routes, then "A place for a mission". Without a route (none listed, or
+ * none that could be read) a message is "A question" and posts no route, which the server reads as `general`.
+ */
+export function subjectsOf(
+  routes: readonly PublicRoute[],
+  locale: Locale,
+  t: Translate,
+): RouteChoice[] {
+  const choices = routeChoices(routes, locale, t);
+  return [
+    ...(choices.length === 0 ? [{ key: '', label: t('contact.subject.question') }] : choices),
+    { key: PLACE, label: t('contact.subject.place') },
+  ];
+}
+
+/** The most subjects drawn as chips; a longer list is a `select`. */
 export const CHIP_ROUTES = 5;
+
+/**
+ * The subject an address asks for: `?subject=place`, or `?to=` and a route, as the links of the people write it.
+ * Whether it is offered is the form's to say.
+ */
+export function askedSubject(parameters: URLSearchParams): string | undefined {
+  return parameters.get('subject') === 'place' ? PLACE : (parameters.get('to') ?? undefined);
+}
+
+/** Where a form posts: the two addresses that take it, in the language the page's address names, if it names one. */
+export function postAddress(path: string, requested: Locale | undefined): string {
+  return requested === undefined ? path : `${path}?${LANGUAGE_PARAMETER}=${requested}`;
+}

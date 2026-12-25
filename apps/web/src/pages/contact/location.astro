@@ -1,59 +1,40 @@
 ---
 /**
- * Propose a location (docs/slices/P1-09.md, decision 19; PUB-17), reached from the contact page: a heading
- * and the form that proposes a location. The countries of the organisation's own regions are offered first;
- * when they cannot be read the form offers the list of every country alone.
+ * The address an offer of a place is posted to (docs/slices/P1-09.md, decision 19, PUB-17; docs/slices/P1-22.md,
+ * 3.14 and section 4). The form stands on About us, under "A place for a mission"; its answer is drawn here.
  *
- * The page answers `GET` and `POST`. A post runs the guards of decision 8 (`handleContactPost`), and its
- * answer is this page drawn again, with the faults or with the thanks view, never a redirect: the status is
- * the form state's, and a refusal of the limit sends `Retry-After`. Every answer is
- * `Cache-Control: no-store`: each holds a form token made for one drawing, and the answer to a post holds
- * what the visitor typed. Without the form settings the page shows the sentence that the form is not
- * available.
+ * A post runs the guards of decision 8 (`handleContactPost`), and its answer is this page: the thanks, or the form
+ * with what is to be corrected, never a redirect. The status is the form state's, and a refusal of the limit sends
+ * `Retry-After`. Every answer is `Cache-Control: no-store` (`answerWith`).
  */
 import { translator } from '@platform/i18n';
 
-import LocationForm from '../../components/contact/LocationForm.astro';
-import PageHeader from '../../components/PageHeader.astro';
+import { PLACE } from '../../components/contact/form-view.ts';
+import WritePage from '../../components/contact/WritePage.astro';
 import { freshState, handleContactPost } from '../../forms/post.ts';
-import Site from '../../layouts/Site.astro';
-import { regions, SeasonReadError } from '../../season.ts';
+import { answerWith, listedRoutes, nearCountries } from '../../forms/write.ts';
 
 export const prerender = false;
 
 const { locale, settings } = Astro.locals;
 const t = translator(locale);
 
-const state =
+// The post first: what it stores or refuses depends on nothing else the page reads.
+const place =
   Astro.request.method === 'POST'
     ? await handleContactPost(Astro, 'location')
     : freshState('location', settings);
-Astro.response.status = state.status;
-Astro.response.headers.set('Cache-Control', 'no-store');
-if (state.retryAfter !== undefined) {
-  Astro.response.headers.set('Retry-After', String(state.retryAfter));
-}
-
-/** The most countries offered as chips. */
-const NEAR = 6;
-
-/** The countries of the regions, each once, in the order of the regions; only while a form is drawn. */
-async function nearCountries(): Promise<string[]> {
-  if (state.view !== 'form') return [];
-  try {
-    return [...new Set((await regions()).flatMap((region) => region.countries))].slice(0, NEAR);
-  } catch (failure) {
-    // The reader has logged it by its name and code.
-    if (failure instanceof SeasonReadError) return [];
-    throw failure;
-  }
-}
-const near = await nearCountries();
+answerWith(Astro.response, place);
+const [listed, near] =
+  place.view === 'form' ? await Promise.all([listedRoutes(), nearCountries()]) : [[], []];
 ---
 
-<Site title={t('proposal.heading')} description={t('proposal.description')}>
-  <PageHeader title={t('proposal.heading')} />
-  <div class="frame pt-8 md:pt-10">
-    <LocationForm state={state} near={near} />
-  </div>
-</Site>
+<WritePage
+  title={t('proposal.heading')}
+  description={t('proposal.description')}
+  message={freshState('message', settings)}
+  place={place}
+  listed={listed}
+  near={near}
+  asked={PLACE}
+/>

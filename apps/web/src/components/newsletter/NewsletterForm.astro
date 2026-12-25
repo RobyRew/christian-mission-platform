@@ -8,7 +8,8 @@
  * the version stored with the request (`NEWSLETTER_CONSENT_VERSION`). As the contact form: no `required` and
  * `novalidate` (the server's messages replace the browser's), a fault under its field, the form token made for
  * this drawing, the honeypot out of view and the bot check's widget. With one field, its message is the whole
- * summary, so no list of faults stands above it.
+ * summary, so no list of faults stands above it. One field stands on the page's ground, without a card around it
+ * (docs/slices/P1-22.md, 3.14).
  */
 import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
@@ -19,7 +20,6 @@ import BotCheck from '../contact/BotCheck.astro';
 import FieldError from '../contact/FieldError.astro';
 import {
   EMAIL_MAX,
-  FORM_CARD,
   faultsOf,
   fieldAttributes,
   fieldIds,
@@ -43,7 +43,7 @@ const notice = noticeText(state.notice, t);
 const ids = fieldIds(FORM, 'email');
 ---
 
-<div class="flex w-full max-w-[44rem] flex-col gap-8">
+<div class="flex w-full max-w-[40rem] flex-col gap-8">
   {state.view === 'thanks' ? (
     <section class="flex flex-col items-start gap-4" data-newsletter-thanks>
       <h2 tabindex="-1" autofocus class="text-title text-ink outline-none">
@@ -61,13 +61,18 @@ const ids = fieldIds(FORM, 'email');
       {t('contact.unavailable')}
     </p>
   ) : (
-    <form method="post" novalidate class={FORM_CARD} data-contact-form="newsletter">
+    <form
+      method="post"
+      novalidate
+      class="flex min-w-0 flex-col gap-6"
+      data-contact-form="newsletter"
+    >
       {notice !== undefined && (
         <p
           role="alert"
           tabindex="-1"
           autofocus={faults.first === undefined ? true : undefined}
-          class="rounded-card bg-ground-2 p-4 text-body text-ink outline-none"
+          class="rounded-card bg-panel p-4 text-body text-ink outline-none"
         >
           {notice}
         </p>
@@ -89,8 +94,8 @@ const ids = fieldIds(FORM, 'email');
         <label for={ids.id} class="text-body font-semibold text-ink">
           {t('contact.label.email')}
         </label>
-        <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start">
-          <div class="flex min-w-0 flex-1 flex-col gap-2">
+        <div class="flex min-w-0 flex-wrap items-start gap-3">
+          <div class="flex min-w-[min(100%,16rem)] flex-1 flex-col gap-2">
             <input
               type="email"
               {...fieldAttributes(FORM, 'email', faults, true)}

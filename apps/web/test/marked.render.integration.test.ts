@@ -4,7 +4,7 @@
 // message's holes. A text node, a visible attribute or a `data-*` attribute a script may draw may then hold
 // only marked texts, the content of a row the listed pages read (ruling 24: never a text equal to a
 // message in any language), the organisation's name, a language's own name, and what `Intl` writes
-// (dates, figures, month, day, country and currency names); a letter left over is a word written into a
+// (dates, figures, ages, month, day, country and currency names); a letter left over is a word written into a
 // component, and the test names the page and the text.
 //
 // The stand-in translator is the Romanian table of `MESSAGES` itself, every key set to its marked text for
@@ -115,7 +115,8 @@ async function rowTexts(webUrl: string): Promise<Set<string>> {
     } else if (Array.isArray(value)) {
       for (const item of value) collect(item);
     } else if (typeof value === 'object' && value !== null) {
-      for (const item of Object.values(value)) collect(item);
+      // The type of a block is a name the library reads and never draws.
+      for (const [name, item] of Object.entries(value)) if (name !== 'type') collect(item);
       // A person of a people block whose button names a subject is called there by the given name alone.
       if ('contact' in value && 'name' in value && typeof value.name === 'string') {
         texts.add(value.name.split(/\s+/u)[0] ?? '');
@@ -150,7 +151,22 @@ function messageTexts(): Set<string> {
 /** The mark set after a translation equal to a message: no message ends with it. */
 const APART = ' ·';
 
-/** `value` with each translation (the text of a language's code) equal to a message followed by `APART`. */
+/**
+ * `text` with each line equal to a message followed by `APART`: a rich text holds a heading or an item on a line of
+ * its own ("## Who we are"), which the page draws apart from the rest.
+ */
+function linesApart(text: string, messages: ReadonlySet<string>): string {
+  return text
+    .split('\n')
+    .map((line) =>
+      messages.has(squeezed(line.replace(/^\s*(?:#{1,6}|[-*>]|\d+\.)\s+/, '')))
+        ? `${line}${APART}`
+        : line,
+    )
+    .join('\n');
+}
+
+/** `value` with each translation (the text of a language's code) set apart from the messages (`linesApart`). */
 function apart(value: unknown, messages: ReadonlySet<string>): unknown {
   if (Array.isArray(value)) return value.map((item) => apart(item, messages));
   if (typeof value !== 'object' || value === null) return value;
@@ -158,9 +174,7 @@ function apart(value: unknown, messages: ReadonlySet<string>): unknown {
     Object.entries(value).map(([name, item]) => [
       name,
       typeof item === 'string' && (LOCALES as readonly string[]).includes(name)
-        ? messages.has(squeezed(item))
-          ? `${item}${APART}`
-          : item
+        ? linesApart(item, messages)
         : apart(item, messages),
     ]),
   );
@@ -248,8 +262,8 @@ async function setApart(adminUrl: string, messages: ReadonlySet<string>): Promis
 }
 
 /**
- * The names `Intl` writes that a page can show: months, days, countries and currencies, in Romanian and in
- * the languages a row's text falls back to or is written in (a value filled into an English text is
+ * The names `Intl` writes that a page can show: months, days, countries, currencies and the word for years, in
+ * Romanian and in the languages a row's text falls back to or is written in (a value filled into an English text is
  * written in English).
  */
 function intlNames(): string[] {
@@ -283,6 +297,16 @@ function intlNames(): string[] {
           .find((part) => part.type === 'currency')?.value;
         if (sign !== undefined) names.add(sign);
       }
+    }
+    // The word of an age, as `yearsText` of @platform/i18n writes "16 ani" or "20 de ani" for {season.age}.
+    const years = new Intl.NumberFormat(locale, {
+      style: 'unit',
+      unit: 'year',
+      unitDisplay: 'long',
+    });
+    for (const age of [1, 2, 16, 20]) {
+      const unit = years.formatToParts(age).find((part) => part.type === 'unit');
+      if (unit !== undefined) names.add(unit.value);
     }
   }
   return [...names].filter((name) => name.trim() !== '');
@@ -419,14 +443,16 @@ const DATA_ATTRIBUTE = /\s(data-[a-z0-9-]+)="([^"]*)"/gi;
 
 /**
  * The `data-*` attributes whose value is a name a script, a style or the bot check reads and never draws:
- * the theme, a countdown's unit and icon, a rule card's tone, the language's code, the bot check's action,
- * look, callback, key and field, a contact form's kind, the apply action's markers, the start as an
+ * the theme, a countdown's unit and icon, a rule card's tone, the state of a step on the dated line (whose word
+ * stands beside it as a text), the language's code, the bot check's action,
+ * look, callback, key, field and script, a contact form's kind, the apply action's markers, the start as an
  * instant, the titles of a resource as the search compares them, the route a person's button chooses, the id
- * of a picture, the address of the Share popup's panel, and the mark Astro sets for a component's scoped styles. Any other `data-*` value that holds
+ * of a picture, the address of the Share popup's panel, the place a Settings sheet
+ * stands at, and the mark Astro sets for a component's scoped styles. Any other `data-*` value that holds
  * a letter is read as a text the page shows.
  */
 const NAME_ATTRIBUTE =
-  /^data-(?:theme|unit|icon|tone|locale|language|action|appearance|callback|sitekey|response-field-name|contact-form|apply-anchor|bar-apply|starts-at|search-key|write-to|gallery-open|gallery-slide|share-open|astro-cid-[a-z0-9]+)$/;
+  /^data-(?:theme|unit|icon|tone|state|locale|language|action|appearance|callback|sitekey|response-field-name|contact-form|apply-anchor|bar-apply|starts-at|search-key|write-to|script|gallery-open|gallery-slide|share-open|site-settings|astro-cid-[a-z0-9]+)$/;
 
 /** A message's hole as a marked text carries it, which a client script fills before it draws the text. */
 const HOLE = /\{[a-z][A-Za-z0-9]*\}/g;

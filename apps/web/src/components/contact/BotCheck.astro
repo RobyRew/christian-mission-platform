@@ -6,8 +6,15 @@
  * hidden field of the form named `cf-turnstile-response`, and calls the function `callback` names, which the
  * form's script defines to send a post it held.
  *
- * Without script no token exists, so a `<noscript>` sentence says that the form needs script. Only the two
- * form pages name the vendor's origin in their policy (src/middleware.ts).
+ * `at` says when the vendor's script is asked for: with the page (`load`), or when the visitor first touches the
+ * form (`touch`, wake.ts). A page that holds a form at its foot is read by many who never write: they reach the
+ * vendor's origin only when they do (docs/slices/P1-22.md, 3.14).
+ *
+ * The widget follows the device; where somebody chose light or dark (docs/slices/P1-23.md, section 6), `data-theme` tells
+ * it which.
+ *
+ * Without script no token exists, so a `<noscript>` sentence says that the form needs script. Only the pages that
+ * draw a form name the vendor's origin in their policy (src/middleware.ts).
  */
 import { translator } from '@platform/i18n';
 
@@ -23,10 +30,12 @@ interface Props {
   action: string;
   /** The name of the global function the widget calls with its token (the form's script defines it). */
   callback: string;
+  /** When the vendor's script is asked for: with the page, or at the first touch of the form. */
+  at?: 'load' | 'touch';
 }
 
-const { siteKey, origin, action, callback } = Astro.props;
-const { locale } = Astro.locals;
+const { siteKey, origin, action, callback, at = 'load' } = Astro.props;
+const { appearance, locale } = Astro.locals;
 const t = translator(locale);
 const script = new URL(TURNSTILE_SCRIPT_PATH, origin).href;
 ---
@@ -36,16 +45,18 @@ const script = new URL(TURNSTILE_SCRIPT_PATH, origin).href;
   place in the form's column, so an empty widget leaves no second gap before the send button.
 */}
 <div
-  class="cf-turnstile contents"
+  class:list={['contents', at === 'load' && 'cf-turnstile']}
   data-bot-check
+  data-script={at === 'touch' ? script : undefined}
   data-sitekey={siteKey}
   data-action={action}
   data-language={locale}
+  data-theme={appearance}
   data-callback={callback}
   data-response-field-name={CHALLENGE_FIELD}
   data-appearance="interaction-only"
 ></div>
-<script is:inline async defer src={script}></script>
+{at === 'load' && <script is:inline async defer src={script}></script>}
 <noscript>
   <p class="max-w-measure text-body font-semibold text-ink">{t('contact.noscript')}</p>
 </noscript>

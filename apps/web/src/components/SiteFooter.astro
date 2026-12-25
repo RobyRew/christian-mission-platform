@@ -1,8 +1,8 @@
 ---
 /**
  * The footer (docs/plan/05-design.md §5, row 11): "Get notified" and the organisation's pages on the networks,
- * the pages of the site with donate and the sign-in at their end, and one last line with the legal pages, the
- * language control and the organisation's name.
+ * the pages of the site with donate and the way into the app at their end, and one last line with the legal pages,
+ * one quiet Settings (SiteSettings.astro; docs/slices/P1-23.md, section 5) and the organisation's name.
  *
  * On a phone the links stand in two columns; from 64 rem the name and the actions stand at the left and the
  * links beside them, so that a laptop's footer is one band and not a list down its left edge. It repeats the
@@ -20,9 +20,10 @@ import Button from '@platform/ui/components/Button.astro';
 
 import { NEWSLETTER_PATH } from '../forms/newsletter.ts';
 import type { Navigation } from '../navigation.ts';
+import AppDoor from './AppDoor.astro';
 import Donate from './Donate.astro';
-import LanguageSwitch from './LanguageSwitch.astro';
 import { FOOTER_LINK } from './looks.ts';
+import SiteSettings from './SiteSettings.astro';
 
 interface Props {
   navigation: Navigation;
@@ -31,7 +32,7 @@ interface Props {
   donates: boolean;
   /** The host of the other site the visitor came from, counted with a click of the donate action. */
   from?: string | undefined;
-  /** The address of the sign-in: the portal's home in app. */
+  /** The app's one address: the sign-in card, or Today for whoever is signed in. */
   signIn: string;
 }
 
@@ -121,23 +122,20 @@ const hasActions = notifies || networks.length > 0;
             <Donate look="footer" from={from} />
           </li>
         )}
-        {/* The sign-in is not a page of the site: it closes the list. */}
+        {/* The app is not a page of the site: it closes the list. */}
         <li class="min-w-0">
-          <a href={signIn} class={FOOTER_LINK} data-sign-in>
-            {t('shell.signIn')}
-          </a>
+          <AppDoor look="footer" href={signIn} />
         </li>
       </ul>
     </nav>
-    <div class="@container border-t border-hair pt-2 lg:col-span-12">
+    <div class="border-t border-hair pt-2 lg:col-span-12">
       <div class="flex flex-wrap items-center gap-x-5">
         {navigation.legal.map((page) => (
           <a href={page.path} class={FOOTER_LINK}>
             {t(page.name)}
           </a>
         ))}
-        {/* A line of its own where enlarged text would open its list past the edge of the screen. */}
-        <LanguageSwitch at="footer" class="-mx-3 @max-[12rem]:basis-full" />
+        <SiteSettings at="foot" />
         <p class="text-small text-ink-3 lg:ms-auto">
           © {year} {organisation}
         </p>

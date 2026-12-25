@@ -1,7 +1,7 @@
 ---
 /**
- * The newsletter box's page (docs/slices/P1-S3.md, decisions 3, 5 and 14; PUB-11): a heading, a sentence of
- * what is sent (notices of seasons and events, D-19), and the form, the one place an address is typed: every
+ * The newsletter box's page (docs/slices/P1-S3.md, decisions 3, 5 and 14; PUB-11): a heading with a sentence of
+ * what is sent (notices of seasons and events, D-19), and the form beside it at a desk, the one place an address is typed: every
  * "Get notified" of the site leads here. A post of an older footer, which had a field of its own, is still
  * answered with its address in the form (forms/newsletter.ts).
  *
@@ -13,7 +13,7 @@
 import { translator } from '@platform/i18n';
 
 import NewsletterForm from '../components/newsletter/NewsletterForm.astro';
-import PageHeader from '../components/PageHeader.astro';
+import SplitPage from '../components/SplitPage.astro';
 import { freshNewsletter, handleNewsletterPost } from '../forms/newsletter.ts';
 import Site from '../layouts/Site.astro';
 
@@ -32,8 +32,7 @@ if (state.retryAfter !== undefined) {
 ---
 
 <Site title={t('newsletter.box.heading')} description={t('newsletter.box.intro')}>
-  <PageHeader title={t('newsletter.box.heading')} text={t('newsletter.box.intro')} />
-  <div class="frame pt-8 md:pt-10">
+  <SplitPage title={t('newsletter.box.heading')} text={t('newsletter.box.intro')}>
     <NewsletterForm state={state} />
-  </div>
+  </SplitPage>
 </Site>

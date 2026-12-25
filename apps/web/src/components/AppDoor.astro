@@ -1,0 +1,60 @@
+---
+/**
+ * The way into the app (docs/slices/P1-23.md, section 2): "Sign in" for a visitor and, in the same spot, "Open the app"
+ * for whoever is signed in. Both lead to the app's one address, which is the sign-in card or Today.
+ *
+ * `look` is the place it stands in: the bar, on a phone beside the menu button and again at the top of the open menu; or
+ * the footer. In a bar too narrow for the words they are read and not drawn, and a person stands for them.
+ */
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { BAR_BUTTON, FOOTER_LINK } from './looks.ts';
+
+interface Props {
+  look: 'bar' | 'footer';
+  /** The app's one address. */
+  href: string;
+}
+
+const { look, href } = Astro.props;
+const { locale, signedIn } = Astro.locals;
+const known = signedIn !== undefined;
+const words = translator(locale)(known ? 'shell.openApp' : 'shell.signIn');
+---
+
+{look === 'footer' ? (
+  <a href={href} class={FOOTER_LINK} data-sign-in>
+    {words}
+  </a>
+) : known ? (
+  <a
+    href={href}
+    class:list={[
+      BAR_BUTTON,
+      '@max-[22rem]:w-[min(var(--mp-target),16cqw)] @max-[22rem]:px-0 @max-[18rem]:min-h-[min(var(--mp-target),16cqw)] @min-[76rem]:ps-1.5',
+    ]}
+    data-sign-in
+  >
+    <span class="hidden items-center justify-center @max-[22rem]:inline-flex @min-[76rem]:inline-flex @min-[76rem]:size-7 @min-[76rem]:rounded-full @min-[76rem]:bg-ink @min-[76rem]:text-ground">
+      <Icon name="contact" size={20} class="size-5 @max-[18rem]:size-[min(1.25rem,8cqw)]" />
+    </span>
+    <span class="@max-[22rem]:sr-only">{words}</span>
+  </a>
+) : (
+  <a
+    href={href}
+    class:list={[
+      BAR_BUTTON,
+      '@max-[18rem]:min-h-[min(var(--mp-target),16cqw)] @max-[18rem]:w-[min(var(--mp-target),16cqw)] @max-[18rem]:px-0',
+    ]}
+    data-sign-in
+  >
+    <Icon
+      name="contact"
+      size={20}
+      class="hidden @max-[18rem]:block @max-[18rem]:size-[min(1.25rem,8cqw)]"
+    />
+    <span class="@max-[18rem]:sr-only">{words}</span>
+  </a>
+)}

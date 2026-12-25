@@ -1,0 +1,40 @@
+---
+/**
+ * Dates of Get ready that wait behind their name (docs/slices/P1-22.md, 3.14): the ones gone by, and the later ones
+ * of a long list, so that what to bring does not stand under all of them. A `<details>`, so it needs no script; with
+ * one, a link to a row inside opens it (Agenda.astro).
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { AgendaItem } from '../../calendar.ts';
+import Agenda from '../Agenda.astro';
+
+interface Props {
+  name: string;
+  items: AgendaItem[];
+  /** The level of the heading the rows stand under. */
+  level: 2 | 3;
+  zoned: (item: AgendaItem) => boolean;
+}
+
+const { name, items, level, zoned } = Astro.props;
+---
+
+<details class="group/fold w-full min-w-0">
+  <summary class="inline-flex min-h-target cursor-pointer list-none items-center gap-1.5 text-body font-semibold text-ink [&::-webkit-details-marker]:hidden">
+    {name}
+    <Icon
+      name="chevronDown"
+      size={18}
+      class="flex-none transition-transform group-open/fold:rotate-180 motion-reduce:transition-none"
+    />
+  </summary>
+  <div class="pt-2 pb-3">
+    <Agenda
+      months={[{ key: 'fold', title: '', items }]}
+      headed={false}
+      level={level}
+      zoned={zoned}
+    />
+  </div>
+</details>

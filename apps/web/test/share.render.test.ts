@@ -332,12 +332,25 @@ describe('the head', () => {
     expect(meta(none, 'og:description')).toEqual(['A sentence.']);
   });
 
-  test('has the icons and the colour of the ground, on an error page too', async () => {
+  test('has the icons and the colour of the ground in light and in dark, on an error page too', async () => {
     for (const markup of [await site({}), await site({ error: true })]) {
       const links = tags(markup, 'link').map((tag) => attribute(tag, 'href'));
       expect(links).toContain('/icons/icon-192.png');
       expect(links).toContain('/icons/apple-touch-icon.png');
-      expect(meta(markup, 'theme-color')).toEqual(['#fbf8f3']);
+      expect(meta(markup, 'theme-color')).toEqual(['#fbf8f3', '#1e1b18']);
+    }
+  });
+
+  test('carries the choice of light or dark on the root element, with the one colour that goes with it', async () => {
+    const root = (markup: string): string => tags(markup, 'html')[0] ?? '';
+    expect(attribute(root(await site({})), 'data-theme')).toBeUndefined();
+    for (const [appearance, ground] of [
+      ['light', '#fbf8f3'],
+      ['dark', '#1e1b18'],
+    ] as const) {
+      const markup = await site({}, {}, { ...locals({}), appearance });
+      expect(attribute(root(markup), 'data-theme')).toBe(appearance);
+      expect(meta(markup, 'theme-color')).toEqual([ground]);
     }
   });
 

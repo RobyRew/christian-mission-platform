@@ -265,7 +265,7 @@ export async function loadCalendarPage(options: {
 }
 
 /** The id of the row of a key date: `date-<season>-<day>`. */
-function dateId(slug: string, label: MessageKey): string {
+export function dateId(slug: string, label: MessageKey): string {
   return `date-${slug}-${label.slice(label.lastIndexOf('.') + 1)}`;
 }
 
@@ -340,6 +340,34 @@ function spanText(days: readonly string[], dateLocale: string): string | null {
     month: 'short',
     timeZone: 'UTC',
   }).formatRange(new Date(`${first}T00:00:00.000Z`), new Date(`${last}T00:00:00.000Z`));
+}
+
+/** From how far away a day is written with its year: eleven months. */
+const FAR_MS = 335 * DAY_MS;
+
+/**
+ * The days from `first` to `last` in words, "31 May" or "2–13 August", for a reader on the day `today`: with the
+ * year when they lie eleven months away or more, and with the weekday, "Saturday 16 January", when it is asked for.
+ * A `last` before `first`, or none, is one day.
+ */
+export function daysInWords(
+  first: string,
+  last: string | null,
+  locale: Locale,
+  options: { today: string; weekday?: boolean },
+): string {
+  const at = (day: string): Date => new Date(`${day}T00:00:00.000Z`);
+  const far = Math.abs(at(first).getTime() - at(options.today).getTime()) > FAR_MS;
+  const format = new Intl.DateTimeFormat(siteDateLocale(locale), {
+    ...(options.weekday === true ? { weekday: 'long' } : {}),
+    day: 'numeric',
+    month: 'long',
+    ...(far ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  });
+  return last === null || last <= first
+    ? format.format(at(first))
+    : format.formatRange(at(first), at(last));
 }
 
 /** How far the clocks of `timeZone` stand from UTC at `at`, in milliseconds. */

@@ -1,0 +1,73 @@
+---
+/**
+ * The season from the form to the day everybody looks back on (docs/slices/P1-22.md, 3.14, "How it goes"), as the
+ * dated line of the platform, standing down: each step with its name, its day, where it is and one sentence, and the
+ * sun at today. The steps are `seasonLine`'s (src/ready.ts); the drawing is DatedLine's.
+ *
+ * The sentence of a step is plain here: it tells what the day is, where the line's own note is what waits for
+ * somebody. So it stands in the step's slot, under its name at every width, and carries its own language. Its width is
+ * the measure of the page's text and not of its own smaller type, which would break a short sentence in two.
+ */
+import { translator } from '@platform/i18n';
+import DatedLine from '@platform/ui/components/DatedLine.astro';
+import LineStep from '@platform/ui/components/LineStep.astro';
+
+import type { ReadyStep } from '../../ready.ts';
+
+interface Props {
+  steps: readonly ReadyStep[];
+}
+
+const { steps } = Astro.props;
+const t = translator(Astro.locals.locale);
+---
+
+<div class="season-line w-full min-w-0">
+  <DatedLine label={t('ready.line')} t={t} direction="down">
+    {steps.map(({ name, nameLang, when, state, today, place, note, noteLang }) => {
+      const Place = (place?.map ?? null) === null ? 'span' : 'a';
+      return place === undefined && note === undefined ? (
+        <LineStep name={name} nameLang={nameLang} when={when} state={state} today={today} t={t} />
+      ) : (
+        <LineStep name={name} nameLang={nameLang} when={when} state={state} today={today} t={t}>
+          <div class="max-w-measure text-body">
+            <p class="text-small leading-snug text-pretty text-ink-2">
+              {place !== undefined && (
+                <>
+                  <Place
+                    href={place.map ?? undefined}
+                    rel={place.map === null ? undefined : 'noopener noreferrer'}
+                    class:list={[
+                      // Its layer takes the height of a finger in the space around the text; the ring stays on the words.
+                      place.map !== null &&
+                        'relative text-ink-2 underline decoration-control-line decoration-1 underline-offset-2 after:absolute after:-inset-y-3.5 after:inset-x-0 hover:text-ink',
+                    ]}
+                  >
+                    {place.parts.map((part, index) => (
+                      <>
+                        {index > 0 && ', '}
+                        <span>{part}</span>
+                      </>
+                    ))}
+                  </Place>
+                  {'. '}
+                </>
+              )}
+              {note !== undefined && <span lang={noteLang}>{note}</span>}
+            </p>
+          </div>
+        </LineStep>
+      );
+    })}
+  </DatedLine>
+</div>
+
+<style>
+  /*
+   * The line sets what a step holds beside its name where it has 34 rem, as a record is read. Here it is a sentence
+   * about the day, and stays under it.
+   */
+  .season-line :global(.mp-line--down .mp-step:has(.mp-step-holds) .mp-step-text) {
+    display: block;
+  }
+</style>

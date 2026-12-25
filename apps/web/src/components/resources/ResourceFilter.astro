@@ -14,7 +14,7 @@ import {
 } from '@platform/resources/listing';
 import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
-import { filterHref } from '../../resources.ts';
+import { filterHref, type ResourcePlace } from '../../resources.ts';
 
 interface Props {
   /** Every published resource. */
@@ -24,29 +24,32 @@ interface Props {
   query?: string;
   /** The visitor's language; the request's when not given. */
   locale?: Locale;
+  /** Where the links lead; the page of the resources when not given. */
+  place?: ResourcePlace | undefined;
 }
 
-const { resources, filter, query = '' } = Astro.props;
+const { resources, filter, query = '', place } = Astro.props;
 const t = translator(Astro.props.locale ?? Astro.locals.locale);
 const offered = kindsOffered(resources, filter.season);
 ---
 
 {offered.length > 1 && (
-  <div class="min-w-0" data-search-kinds>
+  <div class="w-full min-w-0" data-search-kinds>
     <ChoiceChips
       name="kind"
       legend={t('resources.public.kinds')}
+      wrap
       options={[
         {
           value: 'all',
           label: t('resources.public.allKinds'),
-          href: filterHref(filter.season, 'all', query),
+          href: filterHref(filter.season, 'all', query, place),
           checked: filter.kind === 'all',
         },
         ...offered.map((kind) => ({
           value: kind,
           label: t(`resources.public.kind.${kind}`),
-          href: filterHref(filter.season, kind, query),
+          href: filterHref(filter.season, kind, query, place),
           checked: filter.kind === kind,
         })),
       ]}

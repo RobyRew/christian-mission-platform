@@ -1,6 +1,6 @@
 /**
  * The six content pages of the public site (docs/slices/P1-07.md, decisions 3 to 6 and 15): About, Mission,
- * Rules & preparation, Get involved, Privacy and Terms; and the blocks of the key dates (`calendar.ts`,
+ * Get ready, Donate (`get-involved`), Privacy and Terms; and the blocks of the key dates (`calendar.ts`,
  * docs/slices/P1-S2.md, decision 11). Each page file names its page key and its name; this
  * module reads the page and the featured season, and decides what the frame (`ContentPage.astro`) draws: the
  * published page, the page "being written" when it has no published revision, or the error page when a
@@ -53,6 +53,8 @@ export interface ContentPageView {
   images: Map<string, PublicImage>;
   values: Values;
   season: PublicSeason | null;
+  /** When the revision drawn was published, or null for a page that has none and draws content of its own. */
+  publishedAt: Date | null;
   /** The items of the page's fed blocks. */
   feeds: BlockFeeds;
 }
@@ -144,6 +146,7 @@ export async function loadContentPage(options: {
       images,
       values,
       season,
+      publishedAt: page?.publishedAt ?? null,
       feeds,
     },
   };

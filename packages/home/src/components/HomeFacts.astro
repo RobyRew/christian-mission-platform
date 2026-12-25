@@ -6,9 +6,9 @@
  * their own; with neither, nothing is drawn.
  *
  * - The season's own facts come first, as on the Mission page: "When", its deadline ("Registration opens" in
- *   `announced`, "Apply by" in `registration_open`) and the contribution; then the items of the first `facts`
- *   block (where, who). The deadline had stood last, a screen below the heading on a phone. A missing day
- *   leaves its fact out, never shown as a dash.
+ *   `announced`, "Apply by" in `registration_open`), who can come and the contribution; then the items of the
+ *   first `facts` block (where, in which language). The deadline had stood last, a screen below the heading on a
+ *   phone. A missing day leaves its fact out, never shown as a dash.
  * - One column on a phone, two from 40 rem, three from 64 rem; the last fact takes the cells its row leaves,
  *   so the grid ends on a full row (five facts: the last spans two of three columns).
  * - The contribution, in `announced`, `registration_open` and `preparation`: the regions as chips and the one
@@ -93,10 +93,11 @@ const note = 'mt-2 max-w-measure text-small text-ink-3';
   >
     {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
     <dl class="grid grid-cols-1 border-t border-ink sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-3">
-      {dated.map(({ label: name, value: text }, index) => (
+      {dated.map(({ label: name, value: text, note: under }, index) => (
         <div class:list={[fact, lastIs === 'dated' && index === dated.length - 1 && lastSpan]}>
           <dt class={label}>{name}</dt>
           <dd class={value}>{text}</dd>
+          {under !== undefined && <dd class={note}>{under}</dd>}
         </div>
       ))}
       {hasContribution && (

@@ -1,7 +1,8 @@
 ---
 /**
  * The frame of every public page: the head, the skip link, the navigation, the page itself and the footer
- * (docs/slices/P1-05.md). The page declares the light theme, which the design system's tokens need.
+ * (docs/slices/P1-05.md). The root element carries the choice of light or dark this device made, and nothing
+ * where nobody chose (docs/slices/P1-23.md, section 6).
  *
  * The bar's apply action follows the featured season (docs/slices/P1-06.md, decision 7), read once per
  * request through `featuredFor`, which the home page shares. A failed reading gives no apply action: the
@@ -30,6 +31,7 @@ import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import { navigation as navigationOf, type Navigation } from '../navigation.ts';
 import { shownPages } from '../shown-pages.ts';
+import { editorPath } from '../signed-in.ts';
 
 interface Props {
   /** The page's own title; without it the title is the organisation's name. */
@@ -72,7 +74,7 @@ const {
   indexed = true,
   preview,
 } = Astro.props;
-const { locale, settings } = Astro.locals;
+const { appearance, locale, path, settings, signedIn } = Astro.locals;
 const t = translator(locale);
 
 /** The featured season, or `null` when none is featured or its reading failed. */
@@ -107,13 +109,16 @@ const notify = settings.forms === undefined ? undefined : NEWSLETTER_PATH;
 // Where the visitor came from, for the counter of the donate action.
 const from = cameFrom(Astro.request, Astro.url, settings.origin);
 const organisation = preview?.organisation ?? settings.organisation;
-// The way in for the team and the volunteers: the portal's home in app, which sends a visitor without a
-// session to the sign-in and back, and leads a person whose roles open it on to the control panel.
-const signIn = new URL('/home', settings.appOrigin).href;
+// The way in for the team and the volunteers: the app's one address (docs/slices/P1-23.md, section 2), which is the card
+// that leads to the sign-in for a visitor without a session, and Today for whoever has one.
+const signIn = new URL('/', settings.appOrigin).href;
+// The editor of this page, for whoever the app said may edit; the editor asks its own guard. An error is no page.
+const editor = signedIn === 'edit' && !error ? editorPath(path) : undefined;
+const edit = editor === undefined ? undefined : new URL(editor, settings.appOrigin).href;
 ---
 
 <!doctype html>
-<html lang={locale} data-theme="light">
+<html lang={locale} data-theme={appearance}>
   <head>
     <Head
       title={title}
@@ -139,6 +144,7 @@ const signIn = new URL('/home', settings.appOrigin).href;
       notify={notify}
       donates={donates}
       signIn={signIn}
+      edit={edit}
       from={from}
       organisation={organisation}
     />

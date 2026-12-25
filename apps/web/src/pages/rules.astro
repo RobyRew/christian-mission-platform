@@ -1,32 +1,243 @@
 ---
 /**
- * Rules & preparation (docs/slices/P1-07.md, decision 8): the page `rules` drawn from its blocks, for
- * reading. Conduct, dress, preparation and what to bring are `rule_cards` blocks in their still form: no
- * script, no checkbox, no state of a person.
+ * Get ready (docs/slices/P1-22.md, 3.14), at the address of Rules & packing (docs/slices/P1-07.md, decision 8): one
+ * long page with its parts linked at the top, for whoever comes with us.
  *
- * Without a published revision the page answers 200 with its name and one sentence, and asks not to be
- * indexed; a failed reading answers with the error page and status 500 (decision 5).
+ * - How it goes (`#dates`): the line of the featured season with the sun at today, its days as one calendar file, and
+ *   the other dates as rows, or as a month where the address asks for one (`?view=month`, `?month=YYYY-MM`). What the
+ *   page `/calendar` listed (docs/slices/P2-07.md) and the steps of "How to take part".
+ * - What to bring (`#bring`) and The rules (`#rules`): the cards and the texts of the page `rules`, for reading. No
+ *   script, no checkbox, no state of a person.
+ * - A letter for your supporters (`#letter`): one file for each language, while the featured season has one.
+ * - Materials (`#materials`): the published resources (docs/slices/P1-08.md), with the season, the kind and the words
+ *   searched for in the address.
+ *
+ * A part with nothing in it is not drawn, and its link neither. A part whose reading failed says so in its place;
+ * the page's own text or the featured season failing answers with the error page and status 500. With nothing to
+ * show at all the page answers 200 with its name and one sentence, and asks not to be indexed (P1-07, decision 5).
  */
+import Blocks from '@platform/content/components/Blocks.astro';
+import RichText from '@platform/content/components/RichText.astro';
+import { fallbackLang } from '@platform/content/values';
+import { dayIn } from '@platform/core/season/time';
 import { translator } from '@platform/i18n';
+import { listed, readFilter } from '@platform/resources/listing';
+import {
+  monthGrid,
+  monthText,
+  monthTitle,
+  readMonth,
+  shiftMonth,
+} from '@platform/season/events/calendar';
+import Button from '@platform/ui/components/Button.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
+import {
+  type AgendaItem,
+  agendaItems,
+  calendarSeasons,
+  calendarViewOf,
+  inMonth,
+  missionDays,
+  nextAfter,
+  openingMonth,
+} from '../calendar.ts';
+import Agenda from '../components/Agenda.astro';
+import CalendarViews from '../components/CalendarViews.astro';
 import ContentPage from '../components/ContentPage.astro';
 import ErrorMessage from '../components/ErrorMessage.astro';
-import { loadContentPage, readersFor } from '../content-page.ts';
+import MonthCalendar from '../components/MonthCalendar.astro';
+import PagePart from '../components/PagePart.astro';
+import PageParts from '../components/PageParts.astro';
+import DatesFold from '../components/ready/DatesFold.astro';
+import Failed from '../components/ready/Failed.astro';
+import Letter from '../components/ready/Letter.astro';
+import Lists from '../components/ready/Lists.astro';
+import SeasonLine from '../components/ready/SeasonLine.astro';
+import ResourceFilter from '../components/resources/ResourceFilter.astro';
+import ResourceList from '../components/resources/ResourceList.astro';
+import ResourceSearch from '../components/resources/ResourceSearch.astro';
+import ResourceSeason from '../components/resources/ResourceSeason.astro';
+import { SEARCH_ABOVE, SEARCH_MAX } from '../components/resources/search.ts';
+import { visitFrom } from '../donate.ts';
 import Site from '../layouts/Site.astro';
+import { hasWords, type PartLink } from '../page-parts.ts';
+import {
+  daysAhead,
+  firstDates,
+  firstMaterials,
+  letterOf,
+  loadReady,
+  READY_PATH,
+  READY_PARTS,
+  type ReadyPart,
+  readyBlocks,
+  readyReadersFor,
+  seasonLine,
+} from '../ready.ts';
+import type { ResourcePlace } from '../resources.ts';
+import { siteActions } from '../site-actions.ts';
+
+export const prerender = false;
 
 const { locale, settings } = Astro.locals;
 const t = translator(locale);
-const result = await loadContentPage({
-  key: 'rules',
-  name: 'nav.rules',
+const src = (name: string): string => `/files/${name}`;
+const now = new Date();
+const asked = Astro.url.searchParams;
+const view = calendarViewOf(Astro.url, now);
+const { result, dates, resources, steps } = await loadReady({
   locale,
   organisation: settings.organisation,
-  readers: readersFor(Astro.locals),
+  now,
+  view,
+  readers: readyReadersFor(Astro.locals),
 });
 if (result.state === 'failed') {
   Astro.response.status = 500;
   Astro.response.statusText = 'Internal Server Error';
 }
+const page = result.state === 'published' ? result.view : null;
+const season = page?.season ?? null;
+const values = page?.values ?? new Map<string, string>();
+
+// ---- The address: what one part asks for stays while another is used ----
+
+/** The address of the page at `anchor`, a part of it or a row, asking for `query`. */
+function hrefOf(query: Record<string, string>, anchor: string): string {
+  const text = new URLSearchParams(query).toString();
+  return `${READY_PATH}${text === '' ? '' : `?${text}`}#${anchor}`;
+}
+/** What the address asks for among `names`, as it was written. */
+const kept = (...names: string[]): Record<string, string> =>
+  Object.fromEntries(
+    names.flatMap((name) => {
+      const value = asked.get(name);
+      return value === null || value === '' ? [] : [[name, value.slice(0, SEARCH_MAX)]];
+    }),
+  );
+const ofMaterials = kept('season', 'kind', 'q');
+const ofDates = view.view === 'month' ? kept('view', 'month') : {};
+
+// ---- How it goes ----
+
+const line = season === null ? [] : seasonLine(season, steps, { locale, values, now, t });
+const seasonFile =
+  season !== null && line.length > 0 && daysAhead(season, { locale, now, t }).length > 0
+    ? `/calendar/season-${season.slug}.ics`
+    : undefined;
+
+const seasons = calendarSeasons(dates?.seasons ?? [], locale, now);
+/** Every date of the site, the featured season's days among them: what a month shows. */
+const items = agendaItems(seasons, dates?.events ?? [], { locale, now, t });
+/** The dates that are not on the line, a key date always with the name of its season. */
+const others = agendaItems(
+  seasons.filter((one) => line.length === 0 || one.id !== season?.id),
+  dates?.events ?? [],
+  { locale, now, t },
+).map((item) => (line.length === 0 ? item : { ...item, seasonNamed: item.season !== null }));
+const coming = others.filter((item) => !item.past);
+const gone = others.filter((item) => item.past);
+const soon = firstDates(coming);
+const later = coming.slice(soon.length);
+/** Whether the rows have a name of their own, "Other dates": beside the line, while one of them is to come. */
+const named = line.length > 0 && coming.length > 0;
+
+const zonesOf = (list: readonly AgendaItem[]): Set<string> =>
+  new Set(list.flatMap((item) => item.zoneName ?? []));
+const zones = zonesOf(items);
+/** The zone a reader takes an hour for: the one the season's own days are in. */
+const ownZones = zonesOf(items.filter((item) => item.kind === 'date'));
+/** An hour says its zone where a reader could take it for another: beside other zones, and online. */
+const saysZone = (item: AgendaItem): boolean =>
+  item.zoneName !== null &&
+  ((item.kind === 'event' && item.map === null) ||
+    (ownZones.size === 1 ? !ownZones.has(item.zoneName) : zones.size > 1));
+
+const present = calendarViewOf(new URL('?view=month', Astro.url), now);
+const month =
+  view.view === 'list' || items.length === 0
+    ? undefined
+    : readMonth(asked.get('month')) !== undefined
+      ? view.month
+      : openingMonth(items, now);
+const monthItems = month === undefined ? [] : items.filter((item) => inMonth(item, month));
+const ahead = month === undefined ? undefined : nextAfter(items, month);
+/** The month's own place on the page: from the start of the part a phone shows the season's line, and no month. */
+const MONTH = 'month';
+const monthHref = (text: string): string => hrefOf({ month: text, ...ofMaterials }, MONTH);
+
+/** The public events as a file of `app`, in the page's language, and the same address to subscribe to. */
+const file = new URL(`/events.ics?lang=${locale}`, settings.appOrigin).href;
+const subscribe = file.startsWith('https:') ? `webcal:${file.slice(6)}` : file;
+const offers = coming.some((item) => item.kind === 'event');
+
+// ---- What to bring, The rules ----
+
+const names: Record<ReadyPart, string> = {
+  dates: t('ready.dates'),
+  bring: t('getInvolved.packing'),
+  rules: t('ready.rules'),
+  letter: t('getInvolved.letter.title'),
+  materials: t('ready.materials'),
+};
+const english = translator('en');
+/** The names of the two parts an editor may have written again: in the page's language and in English. */
+const twice = {
+  bring: [names.bring, english('getInvolved.packing')],
+  rules: [names.rules, english('ready.rules')],
+};
+const {
+  hero,
+  bring,
+  rules,
+  words,
+  others: rest,
+} = readyBlocks(page?.blocks ?? [], {
+  locale,
+  values,
+  names: twice,
+  taken: line.length > 0 ? steps : null,
+});
+const texts = words.filter((block) => hasWords(block, locale, values));
+
+// ---- The letter and the materials ----
+
+const letter = letterOf(resources, season);
+const materials = (resources ?? []).filter((resource) => resource !== letter);
+const filter = readFilter(asked, materials, season?.slug ?? null);
+const list = listed(materials, filter).flatMap((group) => group.resources);
+// The songs of the season, whatever the kind chosen: the field does not come and go with a chip.
+const songs = listed(materials, { ...filter, kind: 'song' }).flatMap((group) => group.resources);
+const searched = songs.length > SEARCH_ABOVE;
+const query = searched ? (asked.get('q') ?? '').trim().slice(0, SEARCH_MAX) : '';
+const first = asked.has('kind') || query !== '' ? undefined : firstMaterials(list);
+const place: ResourcePlace = { path: READY_PATH, anchor: 'materials', keep: ofDates };
+
+// ---- The parts that are drawn ----
+
+const drawn: Record<ReadyPart, boolean> = {
+  dates: dates === null || line.length > 0 || items.length > 0,
+  bring: bring.length > 0,
+  rules: rules.length > 0 || texts.length > 0,
+  letter: letter !== null,
+  materials: resources === null || materials.length > 0,
+};
+const shown = READY_PARTS.filter((part) => drawn[part]);
+const parts = shown.map((part): PartLink => ({ id: part, name: names[part] }));
+const after = (part: ReadyPart): 'head' | 'part' => (shown[0] === part ? 'head' : 'part');
+const blocksOf = {
+  locale,
+  images: page?.images ?? new Map(),
+  src,
+  actions: {
+    apply: siteActions(season, settings).apply,
+    donateButtonId: settings.donate?.paypalButtonId,
+    from: visitFrom(Astro.request, settings.origin),
+  },
+  values,
+  feeds: page?.feeds,
+};
 ---
 
 {result.state === 'failed' ? (
@@ -34,5 +245,193 @@ if (result.state === 'failed') {
     <ErrorMessage kind="server" />
   </Site>
 ) : (
-  <ContentPage result={result} name="nav.rules" />
+  <ContentPage result={result} name="ready.title">
+    <Fragment slot="page">
+      {hero.length > 0 ? (
+        <>
+          <Blocks blocks={hero} {...blocksOf} />
+          <div class="frame">
+            <PageParts parts={parts} />
+          </div>
+        </>
+      ) : (
+        <div class="frame pt-5 md:pt-12" data-page-header>
+          <h1 class="text-display text-balance wrap-break-word text-ink">{t('ready.title')}</h1>
+          <PageParts parts={parts} />
+        </div>
+      )}
+
+      {drawn.dates && (
+        <PagePart id="dates" name={names.dates} after={after('dates')}>
+          {line.length > 0 && <SeasonLine steps={line} />}
+          {seasonFile !== undefined && (
+            <a
+              href={seasonFile}
+              class="inline-flex min-h-target items-center gap-1.5 text-body font-semibold text-ink underline decoration-control-line decoration-1 underline-offset-4 hover:decoration-ink"
+            >
+              <Icon name="calendar" size={18} class="flex-none" />
+              {t('ready.addDates')}
+            </a>
+          )}
+          {dates === null ? (
+            <Failed again={hrefOf(kept('view', 'month', 'season', 'kind', 'q'), 'dates')} />
+          ) : (
+            <>
+              {month !== undefined ? (
+                <>
+                  <div id={MONTH} class="mt-3 w-full min-w-0">
+                    <MonthCalendar
+                      level={3}
+                      month={month}
+                      weeks={monthGrid(month, items, (item) => item.days, dayIn(now, 'UTC'))}
+                      mission={missionDays(seasons, month)}
+                      previous={monthHref(monthText(shiftMonth(month, -1)))}
+                      next={monthHref(monthText(shiftMonth(month, 1)))}
+                      today={
+                        present.view === 'month' && monthText(present.month) !== monthText(month)
+                          ? monthHref(monthText(present.month))
+                          : undefined
+                      }
+                    />
+                  </div>
+                  {monthItems.length > 0 ? (
+                    <Agenda
+                      months={[
+                        {
+                          key: monthText(month),
+                          title: monthTitle(month, locale),
+                          items: monthItems,
+                        },
+                      ]}
+                      headed={false}
+                      level={3}
+                      zoned={saysZone}
+                    />
+                  ) : (
+                    <>
+                      <p class="text-body text-ink-2">{t('events.month.none')}</p>
+                      {ahead !== undefined && (
+                        <Button
+                          variant="secondary"
+                          href={hrefOf({ month: ahead.day.slice(0, 7), ...ofMaterials }, ahead.id)}
+                          class="max-w-full whitespace-normal"
+                        >
+                          {t('events.month.toNext', {
+                            date: `${ahead.block.number} ${ahead.block.month}`,
+                            title: ahead.title,
+                          })}
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  {named && <h3 class="mt-3 text-sub text-ink">{t('ready.other')}</h3>}
+                  {coming.length > 0 && (
+                    <Agenda
+                      months={[{ key: 'coming', title: '', items: soon }]}
+                      headed={false}
+                      level={named ? 3 : 2}
+                      zoned={saysZone}
+                    />
+                  )}
+                </>
+              )}
+              <div class="flex w-full min-w-0 flex-col empty:hidden">
+                {month === undefined &&
+                  (
+                    [
+                      ['ready.later', later],
+                      ['ready.past', gone],
+                    ] as const
+                  ).map(
+                    ([key, folded]) =>
+                      folded.length > 0 && (
+                        <DatesFold
+                          name={t(key)}
+                          items={folded}
+                          level={named ? 3 : 2}
+                          zoned={saysZone}
+                        />
+                      ),
+                  )}
+                {items.length > 0 && (
+                  <CalendarViews
+                    view={month === undefined ? 'list' : 'month'}
+                    list={hrefOf(ofMaterials, 'dates')}
+                    month={hrefOf({ view: 'month', ...ofMaterials }, MONTH)}
+                    subscribe={offers ? subscribe : undefined}
+                    download={offers ? file : undefined}
+                  />
+                )}
+              </div>
+            </>
+          )}
+        </PagePart>
+      )}
+
+      {drawn.bring && (
+        <PagePart id="bring" name={names.bring} after={after('bring')}>
+          {bring.map((group) => (
+            <Lists group={group} part={twice.bring} columns={3} />
+          ))}
+        </PagePart>
+      )}
+
+      {drawn.rules && (
+        <PagePart id="rules" name={names.rules} after={after('rules')}>
+          {rules.map((group) => (
+            <Lists group={group} part={twice.rules} columns={2} />
+          ))}
+          {texts.map((block) => (
+            <div
+              id={block.key}
+              lang={fallbackLang(block.body, locale)}
+              class="flex w-full max-w-measure flex-col gap-3 text-body text-pretty wrap-break-word text-ink-2 [&_a]:font-semibold [&_a]:text-ink [&_a]:underline [&_a]:underline-offset-4 [&_h3]:mt-2 [&_h3]:text-sub! [&_h3:first-child]:mt-0"
+            >
+              <RichText block={block} locale={locale} values={values} />
+            </div>
+          ))}
+        </PagePart>
+      )}
+
+      {letter !== null && (
+        <PagePart id="letter" name={names.letter} after={after('letter')}>
+          <Letter letter={letter} />
+        </PagePart>
+      )}
+
+      {drawn.materials && (
+        <PagePart id="materials" name={names.materials} after={after('materials')}>
+          {resources !== null && (
+            <Fragment slot="beside">
+              <ResourceSeason resources={materials} filter={filter} place={place} />
+            </Fragment>
+          )}
+          {resources === null ? (
+            <Failed again={hrefOf(kept('view', 'month', 'season', 'kind', 'q'), 'materials')} />
+          ) : (
+            <>
+              <div class="flex w-full min-w-0 flex-col gap-3 empty:hidden">
+                {searched && <ResourceSearch filter={filter} query={query} place={place} />}
+                <ResourceFilter resources={materials} filter={filter} query={query} place={place} />
+              </div>
+              <ResourceList
+                resources={materials}
+                filter={filter}
+                query={query}
+                first={first}
+                searched={searched}
+                place={place}
+                level={3}
+              />
+            </>
+          )}
+        </PagePart>
+      )}
+
+      {rest.length > 0 && <Blocks blocks={rest} {...blocksOf} opens={false} />}
+    </Fragment>
+  </ContentPage>
 )}

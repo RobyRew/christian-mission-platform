@@ -29,6 +29,10 @@ interface DayRow {
   starts_on: string | null;
   ends_on: string | null;
   evaluation_day: string | null;
+  /** What the season promises (docs/slices/P1-22.md, P-297): the seeded one alone names them. */
+  answers_on: string | null;
+  contribution_due_on: string | null;
+  travel_due_on: string | null;
 }
 
 const ANNOUNCED = 'example-autumn-2027';
@@ -74,7 +78,8 @@ beforeAll(async () => {
     }
     const found = await client.query<DayRow>(
       `select slug, registration_opens_on::text, registration_closes_on::text, training_day::text,
-              starts_on::text, ends_on::text, evaluation_day::text from season`,
+              starts_on::text, ends_on::text, evaluation_day::text, answers_on::text,
+              contribution_due_on::text, travel_due_on::text from season`,
     );
     return new Map(found.rows.map((row) => [row.slug, row]));
   });
@@ -95,6 +100,9 @@ function daysOf(slug: string): [string, string][] {
     [row.starts_on, 'mission.date.start'],
     [row.ends_on, 'mission.date.end'],
     [row.evaluation_day, 'mission.date.evaluationDay'],
+    [row.answers_on, 'mission.date.answersBy'],
+    [row.contribution_due_on, 'mission.date.contributionDue'],
+    [row.travel_due_on, 'mission.date.travelDue'],
   ];
   return labelled
     .filter((line): line is [string, string] => line[0] !== null)

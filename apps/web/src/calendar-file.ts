@@ -1,7 +1,8 @@
 /**
- * One row of the calendar as a calendar file (RFC 5545), for "Add to calendar" on `/calendar`: a public event
- * or a key date, as the agenda gives it. The whole list is a file and a feed of `app` (`/events.ics`), which
- * takes the released generator; one entry of a few lines needs none of it here.
+ * One row of the calendar as a calendar file (RFC 5545), for "Add to my calendar" on a date: a public event
+ * or a key date, as the agenda gives it; or the days of a season in one file, for "Add the dates to my calendar"
+ * on Get ready. The whole list is a file and a feed of `app` (`/events.ics`), which takes the released generator;
+ * a few entries of a few lines need none of it here.
  *
  * An event has the id the feed gives it (`event-<id>@<host of app>`), so a calendar that is subscribed too
  * holds it once. A date without an hour is written as a whole day, one with an instant in UTC. A key date
@@ -46,11 +47,17 @@ function dayText(day: string, step = 0): string {
   return at.toISOString().slice(0, 10).replaceAll('-', '');
 }
 
-/** The file of `item`, stamped at `now`; `host` makes its id and `end` is its last instant, when it has one. */
-export function calendarFile(
-  item: AgendaItem,
-  options: { host: string; now: Date; end: Date | null },
-): string {
+interface EntryOptions {
+  /** What makes the id of an entry, `<id>@<host>`. */
+  host: string;
+  /** The moment the entry is stamped at. */
+  now: Date;
+  /** The last instant of the entry, when it has one. */
+  end: Date | null;
+}
+
+/** The lines of one entry. */
+function entryOf(item: AgendaItem, options: EntryOptions): string[] {
   const last = item.days.at(-1) ?? item.day;
   const when =
     item.instant === null
@@ -61,10 +68,6 @@ export function calendarFile(
         ];
   const title = item.season === null ? item.title : `${item.title} · ${item.season}`;
   return [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Christian mission platform//Calendar//EN',
-    'METHOD:PUBLISH',
     'BEGIN:VEVENT',
     `UID:${item.id}@${options.host}`,
     `DTSTAMP:${instantText(options.now)}`,
@@ -76,9 +79,33 @@ export function calendarFile(
       : [`DESCRIPTION:${escaped(item.description)}`]),
     `STATUS:${item.cancelled ? 'CANCELLED' : 'CONFIRMED'}`,
     'END:VEVENT',
+  ];
+}
+
+/** The file that holds `entries`. */
+function fileOf(entries: readonly string[][]): string {
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Christian mission platform//Calendar//EN',
+    'METHOD:PUBLISH',
+    ...entries.flat(),
     'END:VCALENDAR',
     '',
   ]
     .map((line) => folded(line))
     .join('\r\n');
+}
+
+/** The file of `item`, stamped at `now`; `host` makes its id and `end` is its last instant, when it has one. */
+export function calendarFile(item: AgendaItem, options: EntryOptions): string {
+  return fileOf([entryOf(item, options)]);
+}
+
+/** One file with an entry for each of `items`, the days of a season: each under the id its own file gives it. */
+export function daysFile(
+  items: readonly AgendaItem[],
+  options: Pick<EntryOptions, 'host' | 'now'>,
+): string {
+  return fileOf(items.map((item) => entryOf(item, { ...options, end: null })));
 }

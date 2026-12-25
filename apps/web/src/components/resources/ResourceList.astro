@@ -1,18 +1,21 @@
 ---
 /**
- * The list of the public page (docs/slices/P1-08.md, decision 13): what `listed` keeps under the filter, one
- * section per kind with resources in the order lesson, song, planning, game, support letter
- * (`RESOURCE_KINDS`), each labelled by its heading, its resources as the rows of one white list.
+ * The list of the materials (docs/slices/P1-08.md, decision 13; docs/slices/P1-22.md, 3.14): what `listed` keeps
+ * under the filter as one list of rows, in the order lesson, song, planning, game, support letter
+ * (`RESOURCE_KINDS`), each row with the icon of its kind.
  *
- * Under a search every row is drawn and the ones that do not match are `hidden` (ResourceSearch.astro).
+ * - With `first` the list shows those rows alone and ends with "All … materials", which asks for the rest by the
+ *   address. While the search field is drawn the rows left out are in the page, hidden, so that the field finds them
+ *   (ResourceSearch.astro); otherwise they are not sent.
+ * - Under a search every row is drawn and the ones that do not match are `hidden`.
  *
  * The empty states (docs/plan/05-design.md §7): no resource at all, a sentence; nothing under the filter, a
  * sentence and the link to every season; nothing under the search, a sentence.
  */
-import { type Locale, translator } from '@platform/i18n';
+import { type Locale, plural, translator } from '@platform/i18n';
 import { listed, type PublicResource, type ResourceFilter } from '@platform/resources/listing';
 
-import { filterHref } from '../../resources.ts';
+import { filterHref, type ResourcePlace } from '../../resources.ts';
 import ResourceCard from './ResourceCard.astro';
 import { matches, searchKey } from './search.ts';
 
@@ -24,57 +27,62 @@ interface Props {
   query?: string;
   /** The visitor's language; the request's when not given. */
   locale?: Locale;
+  /** The rows of a first visit, when there are more; every one when not given. */
+  first?: readonly PublicResource[] | undefined;
+  /** Whether the search field is drawn above the list. */
+  searched?: boolean;
+  /** Where the links lead; the page of the resources when not given. */
+  place?: ResourcePlace | undefined;
+  /** The level of the titles. */
+  level?: 2 | 3;
 }
 
-const { resources, filter, query = '' } = Astro.props;
+const { resources, filter, query = '', first, searched = false, place, level = 2 } = Astro.props;
 const locale = Astro.props.locale ?? Astro.locals.locale;
 const t = translator(locale);
-const groups = listed(resources, filter).map((group) => {
-  const rows = group.resources.map((resource) => {
-    const key = searchKey(Object.values(resource.title).join(' '));
-    return { resource, key, hidden: !matches(key, query) };
-  });
-  return { kind: group.kind, rows, hidden: rows.every((row) => row.hidden) };
+const all = listed(resources, filter).flatMap((group) => group.resources);
+const folded = first !== undefined && query === '' && first.length < all.length;
+const rows = (folded && !searched ? first : all).map((resource) => {
+  const key = searchKey(Object.values(resource.title).join(' '));
+  const hidden = folded ? !first.includes(resource) : !matches(key, query);
+  return { resource, key, hidden };
 });
+const LINK =
+  'inline-flex min-h-target items-center text-body font-semibold text-ink underline decoration-control-line decoration-1 underline-offset-4 hover:decoration-ink';
 ---
 
 {resources.length === 0 ? (
   <p class="max-w-measure text-ink-2">{t('resources.public.emptyAll')}</p>
-) : groups.length === 0 ? (
-  <div class="flex max-w-measure flex-col items-start gap-4">
+) : all.length === 0 ? (
+  <div class="flex max-w-measure flex-col items-start">
     <p class="text-ink-2">{t('resources.public.emptySeason')}</p>
-    <a
-      href={filterHref('all')}
-      class="inline-flex min-h-target items-center rounded-full border border-ink px-5 text-small font-semibold text-ink no-underline hover:bg-fill"
-    >
+    <a href={filterHref('all', 'all', '', place)} class={LINK}>
       {t('resources.public.toAllSeasons')}
     </a>
   </div>
 ) : (
-  <div class="flex flex-col gap-10">
-    {groups.map((group) => (
-      <section
-        aria-labelledby={`resources-${group.kind}`}
-        hidden={group.hidden}
-        class="flex min-w-0 flex-col gap-4 [&[hidden]]:hidden"
-        data-search-group
-      >
-        <h2 id={`resources-${group.kind}`} class="text-heading text-ink wrap-break-word">
-          {t(`resources.public.kind.${group.kind}`)}
-        </h2>
-        <ul class="min-w-0 rounded-card bg-panel [&>li:not([hidden])~li:not([hidden])]:border-t [&>li:not([hidden])~li:not([hidden])]:border-hair">
-          {group.rows.map((row) => (
-            <li class="min-w-0" hidden={row.hidden} data-search-key={row.key}>
-              <ResourceCard resource={row.resource} locale={locale} />
-            </li>
-          ))}
-        </ul>
-      </section>
-    ))}
+  <div class="flex w-full min-w-0 flex-col items-start gap-3">
+    <ul
+      role="list"
+      class="w-full min-w-0 list-none ps-0 [&>li:not([hidden])~li:not([hidden])]:border-t [&>li:not([hidden])~li:not([hidden])]:border-hair"
+      data-search-list
+      data-folded={folded ? '' : undefined}
+    >
+      {rows.map((row) => (
+        <li class="min-w-0" hidden={row.hidden} data-search-key={row.key}>
+          <ResourceCard resource={row.resource} locale={locale} level={level} />
+        </li>
+      ))}
+    </ul>
+    {folded && (
+      <a href={filterHref(filter.season, 'all', '', place)} class={LINK} data-search-all>
+        {t(plural(locale, 'ready.all', all.length), { count: String(all.length) })}
+      </a>
+    )}
     <p
       role="status"
       class="text-body text-ink-2"
-      hidden={groups.some((group) => !group.hidden)}
+      hidden={folded || rows.some((row) => !row.hidden)}
       data-search-none
     >
       {t('resources.public.noMatch')}

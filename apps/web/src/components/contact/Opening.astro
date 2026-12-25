@@ -1,0 +1,53 @@
+---
+/**
+ * What each of the two forms starts with (docs/slices/P1-09.md, decisions 8 and 11): the sentence of a refusal
+ * that is not of a field, which takes focus; the summary of the fields at fault; the form token made for this
+ * drawing; and the honeypot, a text field out of view, in an element hidden from assistive technology, that a
+ * person leaves empty.
+ */
+import type { FieldError } from '@platform/contact/fields';
+import { translator } from '@platform/i18n';
+
+import { HONEYPOT_FIELD, TOKEN_FIELD } from '../../forms/post.ts';
+import ErrorSummary from './ErrorSummary.astro';
+
+interface Props {
+  /** The form's name in the ids: `contact` or `location`. */
+  form: string;
+  token: string;
+  notice: string | undefined;
+  errors: readonly FieldError[];
+  /** The label of each field, as the form shows it. */
+  labels: Readonly<Record<string, string>>;
+  /** The level of the summary's heading: one below the heading the form stands under. */
+  level: 2 | 3;
+}
+
+const { form, token, notice, errors, labels, level } = Astro.props;
+const t = translator(Astro.locals.locale);
+const honeypot = `${form}-${HONEYPOT_FIELD}`;
+---
+
+{notice !== undefined && (
+  <p
+    role="alert"
+    tabindex="-1"
+    autofocus={errors.length === 0 ? true : undefined}
+    class="rounded-card bg-ground-2 p-4 text-body text-ink outline-none"
+  >
+    {notice}
+  </p>
+)}
+<ErrorSummary form={form} errors={errors} labels={labels} level={level} />
+<input type="hidden" name={TOKEN_FIELD} value={token} />
+<div aria-hidden="true" class="sr-only">
+  <label for={honeypot}>{t('contact.honeypot')}</label>
+  <input
+    type="text"
+    id={honeypot}
+    name={HONEYPOT_FIELD}
+    value=""
+    tabindex="-1"
+    autocomplete="off"
+  />
+</div>

@@ -1,0 +1,88 @@
+---
+/**
+ * The people of About us (docs/slices/P1-22.md, 3.14): a round portrait or the letters of the name, the name, the
+ * role with the region, and "Write to Dan" for whoever a subject of the form belongs to. Four beside each other at a
+ * desk, a row each on a phone.
+ *
+ * The link leads to the form with that subject chosen, so it needs no script; with one the page stays where it is
+ * and the form takes the focus (contact/Write.astro). It is drawn only where the form offers the subject.
+ */
+import Picture from '@platform/content/components/Picture.astro';
+import { translator } from '@platform/i18n';
+
+import type { Person } from '../../about.ts';
+
+interface Props {
+  people: readonly Person[];
+}
+
+const { people } = Astro.props;
+const { locale } = Astro.locals;
+const t = translator(locale);
+const src = (name: string): string => `/files/${name}`;
+/** The room of a portrait, whether a picture or the letters stand in it. */
+const PORTRAIT = 'aspect-square w-full max-w-36 overflow-clip rounded-full';
+
+/** The first letters of the first and of the last word of a name, in capitals of the page's language. */
+function monogram(name: string): string {
+  const words = name.split(/\s+/u).filter((word) => word !== '');
+  const ends = words.length > 1 ? [words.at(0), words.at(-1)] : [words.at(0)];
+  return ends
+    .map((word) => Array.from(word ?? '').at(0) ?? '')
+    .join('')
+    .toLocaleUpperCase(locale);
+}
+---
+
+<ul
+  role="list"
+  class="grid w-full list-none gap-5 ps-0 md:grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] xl:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] xl:gap-8"
+>
+  {people.map((person) => (
+    <li class="grid min-w-0 grid-cols-[min(5rem,30%)_minmax(0,1fr)] items-center gap-4 md:flex md:flex-col md:items-start">
+      {person.image === undefined ? (
+        <span
+          aria-hidden="true"
+          class:list={[
+            PORTRAIT,
+            'flex items-center justify-center bg-ground-2 text-unit text-ink-2 md:text-title',
+          ]}
+        >
+          {monogram(person.name)}
+        </span>
+      ) : (
+        <div class={PORTRAIT}>
+          <Picture
+            image={person.image}
+            alt={person.alt}
+            sizes="(min-width: 48rem) 9rem, 5rem"
+            src={src}
+            class="size-full object-cover object-[50%_40%]"
+          />
+        </div>
+      )}
+      {/* The width is said: in a column that starts at the left a box is as wide as its longest word. */}
+      <div class="w-full min-w-0">
+        <p class="text-body leading-snug font-semibold wrap-break-word text-ink">{person.name}</p>
+        <p class="text-small wrap-break-word text-ink-2">
+          <span lang={person.roleLang}>{person.role}</span>
+          {person.region !== '' && (
+            <Fragment>
+              {', '}
+              <span lang={person.regionLang}>{person.region}</span>
+            </Fragment>
+          )}
+        </p>
+        {person.route !== undefined && (
+          <a
+            href={`/about?to=${encodeURIComponent(person.route)}#write`}
+            class="-mb-2 inline-flex min-h-target max-w-full items-center text-small font-semibold wrap-break-word text-ink underline decoration-control-line decoration-1 underline-offset-4 hover:decoration-ink"
+            data-write-to={person.route}
+          >
+            {t('contact.person.write', { name: person.given })}
+          </a>
+        )}
+      </div>
+    </li>
+  ))}
+</ul>

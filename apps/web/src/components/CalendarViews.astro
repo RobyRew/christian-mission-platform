@@ -1,49 +1,48 @@
 ---
 /**
- * The controls of the calendar's head: List and Month as two halves of one control, the one in use filled and
- * ticked, and beside them the one button that subscribes the visitor's own calendar to the public events.
- * Links, so no script.
+ * What the dates offer beside their rows (docs/slices/P2-07.md, choices 8 and 9; docs/slices/P1-22.md, 3.14), as
+ * plain links on one line: the other view, by month or as a list; the public events subscribed in the visitor's own
+ * calendar; and the same events as a file, for a calendar that takes no subscription. Links, so no script.
  */
 import { translator } from '@platform/i18n';
-import Button from '@platform/ui/components/Button.astro';
-import Icon from '@robyrew/ui/components/Icon.astro';
 
 interface Props {
   view: 'list' | 'month';
   /** The feed's address; nothing while no public event is to come. */
   subscribe: string | undefined;
+  /** The address of the file of the public events, where the page does not offer it elsewhere. */
+  download?: string | undefined;
+  /** The addresses of the two views. */
+  list?: string;
+  month?: string;
 }
 
-const { view, subscribe } = Astro.props;
+const {
+  view,
+  subscribe,
+  download,
+  list = '/calendar',
+  month = '/calendar?view=month',
+} = Astro.props;
 const t = translator(Astro.locals.locale);
-const views = [
-  { label: t('events.view.list'), href: '/calendar', current: view === 'list' },
-  { label: t('events.view.month'), href: '/calendar?view=month', current: view === 'month' },
+const links = [
+  view === 'list'
+    ? { label: t('ready.byMonth'), href: month }
+    : { label: t('ready.byList'), href: list },
+  ...(subscribe === undefined ? [] : [{ label: t('ready.subscribe'), href: subscribe }]),
+  ...(download === undefined ? [] : [{ label: t('events.public.download'), href: download }]),
 ];
 ---
 
-<nav aria-label={t('events.view.label')}>
-  <ul class="inline-flex max-w-full flex-wrap gap-1 rounded-[1.75rem] bg-ground-2 p-1">
-    {views.map((one) => (
-      <li>
-        <a
-          href={one.href}
-          aria-current={one.current ? 'page' : undefined}
-          class:list={[
-            'inline-flex min-h-target items-center gap-1.5 rounded-full px-4 text-small font-semibold no-underline',
-            one.current ? 'bg-ink text-ground' : 'text-ink hover:bg-fill',
-          ]}
-        >
-          {one.current && <Icon name="check" size={16} />}
-          {one.label}
-        </a>
-      </li>
-    ))}
-  </ul>
-</nav>
-{subscribe !== undefined && (
-  <Button variant="secondary" href={subscribe} class="max-w-full whitespace-normal">
-    <Icon name="calendar" size={16} />
-    {t('events.public.subscribe')}
-  </Button>
-)}
+<ul role="list" class="flex max-w-full list-none flex-wrap gap-x-5 ps-0">
+  {links.map((link) => (
+    <li class="min-w-0">
+      <a
+        href={link.href}
+        class="inline-flex min-h-target items-center py-1.5 text-body font-semibold text-ink underline decoration-control-line decoration-1 underline-offset-4 hover:decoration-ink"
+      >
+        {link.label}
+      </a>
+    </li>
+  ))}
+</ul>

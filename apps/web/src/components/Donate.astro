@@ -1,27 +1,28 @@
 ---
 /**
- * "Donate" in the frame: a link to the giving section of Get involved, which says what a gift pays for, names
- * the payment provider and holds the button that posts to it (docs/plan/05-design.md §7). It had been that
+ * "Donate" in the frame: a link to the page of that name, whose head says what a gift pays for, names the
+ * payment provider and holds the button that posts to it (docs/plan/05-design.md §7). It had been that
  * button itself, drawn as a link, and one tap sent a visitor to the provider without a word.
  *
- * `look` is the place it stands in, whose links it looks like (looks.ts): the bar and the menu's last line, or
+ * `look` is the place it stands in, whose links it looks like (looks.ts): the bar, the large rows of the menu, or
  * the footer.
  */
 import { giveHref } from '@platform/content/components/give.ts';
 import { translator } from '@platform/i18n';
 
-import { BAR_LINK, FOOTER_LINK } from './looks.ts';
+import { BAR_LINK, FOOTER_LINK, MENU_ROW } from './looks.ts';
 
 interface Props {
-  look: 'bar' | 'footer';
+  look: 'bar' | 'menu' | 'footer';
   /** The host of the other site the visitor came from, kept in the address for the count of a click. */
   from?: string | undefined;
 }
 
 const { look, from } = Astro.props;
 const t = translator(Astro.locals.locale);
+const LOOKS = { bar: BAR_LINK, menu: MENU_ROW, footer: FOOTER_LINK } as const;
 ---
 
-<a href={giveHref(from)} class={look === 'bar' ? BAR_LINK : FOOTER_LINK} data-donate>
+<a href={giveHref(from)} class={LOOKS[look]} data-donate>
   {t('shell.donate')}
 </a>

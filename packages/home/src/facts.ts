@@ -7,6 +7,7 @@ import { daysText, dayText } from '@platform/content/dates';
 import { fallbackLang } from '@platform/content/values';
 import { seasonValues } from '@platform/core/season/variables';
 import { translate, type Locale, type MessageKey } from '@platform/i18n';
+import { yearsText } from '@platform/i18n/dates';
 import { factsOf, type PublicSeason } from '@platform/season/public';
 
 import type { HomeState } from './compose.ts';
@@ -15,9 +16,11 @@ import type { HomeState } from './compose.ts';
 export { dayRange } from '@platform/content/dates';
 
 export interface SeasonFact {
-  key: 'when' | 'registration_opens' | 'apply_by' | 'contribution';
+  key: 'when' | 'registration_opens' | 'apply_by' | 'who' | 'contribution';
   label: string;
   value: string;
+  /** A line under the value. */
+  note?: string;
 }
 
 /** A region's contribution as the facts draw it. */
@@ -48,10 +51,14 @@ export const CONTRIBUTION_STATES: ReadonlySet<HomeState> = new Set([
   'preparation',
 ]);
 
+/** The age of majority (APL-08): under it a parent or guardian agrees first. */
+const ADULT_AGE = 18;
+
 const LABELS: Record<SeasonFact['key'], MessageKey> = {
   when: 'home.facts.when',
   registration_opens: 'home.facts.registrationOpens',
   apply_by: 'home.facts.applyBy',
+  who: 'home.facts.who',
   contribution: 'home.facts.contribution',
 };
 
@@ -62,7 +69,8 @@ function fact(key: SeasonFact['key'], value: string, locale: Locale): SeasonFact
 /**
  * The season's dated facts for `state` (decision 9), without the contribution: "When" from the start day
  * to the end day (the start day alone without an end day), "Registration opens" in `announced`, "Apply by"
- * in `registration_open`. None in `thanks` or without a featured season.
+ * in `registration_open`, and in both of them the age the season says (docs/slices/P1-22.md, P-297), with what a
+ * minor needs under it. None in `thanks` or without a featured season.
  */
 export function seasonFacts(season: PublicSeason, state: HomeState, locale: Locale): SeasonFact[] {
   if (!FACT_STATES.has(state)) return [];
@@ -79,6 +87,15 @@ export function seasonFacts(season: PublicSeason, state: HomeState, locale: Loca
   const closes = dayText(season.registrationClosesOn, locale);
   if (state === 'registration_open' && closes !== null) {
     facts.push(fact('apply_by', closes, locale));
+  }
+
+  // Who may come is asked before applying, and no more once applications have closed.
+  if ((state === 'announced' || state === 'registration_open') && season.statedAge !== null) {
+    const age = yearsText(season.statedAge, locale);
+    facts.push({
+      ...fact('who', translate(locale, 'season.fromAge', { age }), locale),
+      ...(season.statedAge < ADULT_AGE ? { note: translate(locale, 'home.facts.minors') } : {}),
+    });
   }
 
   return facts;

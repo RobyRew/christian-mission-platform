@@ -1,37 +1,243 @@
 ---
 /**
- * About (docs/slices/P1-07.md, decision 13): the page `about` drawn from its blocks alone: the vision,
- * what the organisation does and the people.
+ * About us (docs/slices/P1-22.md, 3.14): one long page with its parts linked at the top. It opens as the home page
+ * does, lower: the picture of the season, or the one of the Editor's hero, with the page's name cut into it and the
+ * hero's sentence under it. Then who we are, the people, any other block of the page, and "Write to us": the form
+ * for a message and the one that offers a place (components/contact/Write.astro).
  *
- * Without a published revision the page answers 200 with its name and one sentence, and asks not to be
- * indexed; a failed reading answers with the error page and status 500 (decision 5).
+ * - The parts are the blocks published under `about`; the people and the words of the page `contact`, whose form
+ *   stands here now, stand with them (src/about.ts).
+ * - `?subject=place` opens the form with "A place for a mission" chosen, and `?to=<route>` with that subject.
+ * - The page answers `GET` alone: the forms post to `/contact` and `/contact/location`, which draw the answer. An
+ *   answer that holds a form is `Cache-Control: no-store`, as the token in it is made for one drawing.
+ * - It ends with the form, so it does not repeat the season's button.
+ *
+ * Without a published revision the page is its name and the form; without the form settings either, it says that it
+ * is being written and asks not to be indexed. A failed reading of the page or of the season answers with the error
+ * page and status 500 (docs/slices/P1-07.md, decision 5); one of the people who answer, of the picture, of the
+ * subjects or of the countries leaves out what it would have given.
  */
+import type { Block } from '@platform/content/blocks';
+import Blocks from '@platform/content/components/Blocks.astro';
+import RichText from '@platform/content/components/RichText.astro';
+import { safeHref } from '@platform/content/links';
+import type { PublicImage, PublishedPage } from '@platform/content/public';
+import { fallbackLang, resolvedText } from '@platform/content/values';
 import { translator } from '@platform/i18n';
+import type { PublicSeason } from '@platform/season/public';
 
+import { type AboutPart, aboutParts, openingOf, PART_IDS } from '../about.ts';
+import People from '../components/about/People.astro';
+import Words from '../components/about/Words.astro';
+import { askedSubject, PLACE, subjectsOf } from '../components/contact/form-view.ts';
+import Write from '../components/contact/Write.astro';
 import ContentPage from '../components/ContentPage.astro';
 import ErrorMessage from '../components/ErrorMessage.astro';
+import PageHeader from '../components/PageHeader.astro';
+import PagePart from '../components/PagePart.astro';
+import { ContentReadError, pageContent } from '../content.ts';
 import { loadContentPage, readersFor } from '../content-page.ts';
+import { cameFrom } from '../donate.ts';
+import { freshState } from '../forms/post.ts';
+import { listedRoutes, nearCountries } from '../forms/write.ts';
+import { HomeReadError, seasonImages } from '../home.ts';
 import Site from '../layouts/Site.astro';
+import type { PartLink } from '../page-parts.ts';
+import { siteActions } from '../site-actions.ts';
+
+const NAME = 'pages.about.title';
 
 const { locale, settings } = Astro.locals;
 const t = translator(locale);
+const src = (name: string): string => `/files/${name}`;
+const forms = settings.forms !== undefined;
+
+/** What was published under `contact`; none when it could not be read, which its reader has logged. */
+async function contactPage(): Promise<PublishedPage | null> {
+  try {
+    return await pageContent('contact');
+  } catch (failure) {
+    if (failure instanceof ContentReadError) return null;
+    throw failure;
+  }
+}
+
+/** The picture of the season's hero; none when it could not be read, which its reader has logged. */
+async function pictureOf(
+  season: PublicSeason | null,
+): Promise<{ image: PublicImage; alt: string } | undefined> {
+  const hero = season?.hero ?? null;
+  if (hero === null) return undefined;
+  try {
+    const image = (await seasonImages(season)).get(hero.asset);
+    const alt = hero.alt === null ? '' : resolvedText(hero.alt, locale, values);
+    return image === undefined || alt === null ? undefined : { image, alt };
+  } catch (failure) {
+    if (failure instanceof HomeReadError) return undefined;
+    throw failure;
+  }
+}
+
+const [contact, listed, near] = await Promise.all([
+  contactPage(),
+  forms ? listedRoutes() : [],
+  forms ? nearCountries() : [],
+]);
 const result = await loadContentPage({
   key: 'about',
-  name: 'nav.about',
+  name: NAME,
   locale,
   organisation: settings.organisation,
+  ownContent: forms || (contact?.blocks.length ?? 0) > 0,
   readers: readersFor(Astro.locals),
 });
 if (result.state === 'failed') {
   Astro.response.status = 500;
   Astro.response.statusText = 'Internal Server Error';
+} else if (forms) {
+  Astro.response.headers.set('Cache-Control', 'no-store');
 }
+
+const view = result.state === 'published' ? result.view : undefined;
+const values = view?.values ?? new Map<string, string>();
+const images = new Map([...(contact?.images ?? []), ...(view?.images ?? [])]);
+
+// The head: the Editor's hero gives the name, the sentence, the link and the picture it has.
+const hero = openingOf(view?.blocks ?? []).hero;
+const headline = hero === undefined ? null : resolvedText(hero.headline, locale, values);
+const named = headline !== null && headline !== '';
+const sentence = hero?.sentence === undefined ? null : resolvedText(hero.sentence, locale, values);
+const own = hero?.picture;
+const ownImage = own === undefined ? undefined : images.get(own.asset);
+const ownAlt =
+  own === undefined || own.decorative === true ? '' : resolvedText(own.alt, locale, values);
+const picture =
+  ownImage !== undefined && ownAlt !== null
+    ? { image: ownImage, alt: ownAlt }
+    : await pictureOf(view?.season ?? null);
+const label = hero?.link === undefined ? null : resolvedText(hero.link.label, locale, values);
+const target = hero?.link === undefined ? undefined : safeHref(hero.link.href);
+const link =
+  label !== null && label !== '' && target !== undefined && 'href' in target
+    ? { label, href: target.href, lang: fallbackLang(hero?.link?.label, locale) }
+    : undefined;
+
+// The parts, and under the form the words of the page `contact`.
+const { parts, answers } = aboutParts({
+  about: view?.blocks ?? [],
+  contact: contact?.blocks ?? [],
+  images,
+  values,
+  locale,
+  routes: subjectsOf(listed, locale, t).flatMap(({ key }) => (key === PLACE ? [] : [key])),
+  names: { who: t('pages.about.who'), people: t('pages.about.people') },
+});
+const links: PartLink[] = [
+  ...parts.flatMap((part) =>
+    part.kind === 'block' || part.name === undefined
+      ? []
+      : [{ id: part.id, name: part.name, lang: part.lang }],
+  ),
+  { id: PART_IDS.write, name: t('contact.form.heading') },
+];
+
+/** What stands above the part at `index`: a block keeps the distance of a section. */
+const above = (index: number): 'head' | 'part' | 'section' =>
+  index === 0 ? 'head' : parts[index - 1]?.kind === 'block' ? 'section' : 'part';
+const blocksOf = (part: AboutPart): Block[] => (part.kind === 'block' ? [part.block] : []);
+const actions = {
+  apply: siteActions(view?.season ?? null, settings).apply,
+  donateButtonId: settings.donate?.paypalButtonId,
+  from: cameFrom(Astro.request, Astro.url, settings.origin),
+};
 ---
 
 {result.state === 'failed' ? (
   <Site title={t('error.server.title')} error>
     <ErrorMessage kind="server" />
   </Site>
+) : view === undefined ? (
+  <ContentPage result={result} name={NAME} />
 ) : (
-  <ContentPage result={result} name="nav.about" />
+  <Site title={t(NAME)} description={view.description}>
+    <PageHeader
+      title={named ? headline : t(NAME)}
+      titleLang={named ? fallbackLang(hero?.headline, locale) : undefined}
+      text={sentence ?? undefined}
+      textLang={fallbackLang(hero?.sentence, locale)}
+      id={hero?.key}
+      picture={picture}
+      parts={links}
+    >
+      {link !== undefined && (
+        <a
+          href={link.href}
+          lang={link.lang}
+          class="inline-flex min-h-target items-center font-semibold text-ink underline decoration-control-line decoration-1 underline-offset-4 hover:decoration-ink"
+        >
+          {link.label}
+        </a>
+      )}
+    </PageHeader>
+    {parts.map((part, index) =>
+      part.kind === 'block' ? (
+        <Blocks
+          blocks={blocksOf(part)}
+          locale={locale}
+          images={images}
+          src={src}
+          actions={actions}
+          values={values}
+          feeds={view.feeds}
+        />
+      ) : (
+        <PagePart
+          id={part.id}
+          name={part.name}
+          nameLang={part.lang}
+          after={above(index)}
+          anchor={part.anchor}
+        >
+          {part.kind === 'people' ? (
+            <People people={part.people} />
+          ) : (
+            part.words.block !== null && (
+              <Words block={part.words.block} values={values} lang={part.words.lang} />
+            )
+          )}
+        </PagePart>
+      ),
+    )}
+    <PagePart
+      id={PART_IDS.write}
+      name={t('contact.form.heading')}
+      after={above(parts.length)}
+      anchor="contact-form"
+    >
+      {forms && (
+        <p slot="beside" class="mt-2 max-w-measure text-body text-pretty text-ink-2">
+          {t('contact.form.answer')}
+        </p>
+      )}
+      <Write
+        message={freshState('message', settings)}
+        place={freshState('location', settings)}
+        listed={listed}
+        near={near}
+        asked={askedSubject(Astro.url.searchParams)}
+        level={3}
+      />
+      {answers.map(
+        ({ name, lang, block }) =>
+          block !== null && (
+            <div lang={lang} class="flex max-w-measure min-w-0 flex-col gap-1.5 pt-3">
+              {name !== null && <h3 class="text-sub text-ink">{name}</h3>}
+              <div class="flex flex-col gap-3 text-body text-pretty wrap-break-word text-ink-2 [&_a]:text-ink [&_a]:underline [&_a]:underline-offset-4 [&_h3]:text-sub">
+                <RichText block={block} locale={locale} values={values} />
+              </div>
+            </div>
+          ),
+      )}
+    </PagePart>
+  </Site>
 )}

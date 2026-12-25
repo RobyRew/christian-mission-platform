@@ -1,0 +1,70 @@
+---
+/**
+ * The lists of one block of the page `rules` (docs/slices/P1-22.md, 3.14): What to bring in three columns, We do and
+ * We do not in two; under one another on a phone and where enlarged text leaves no room, since the room is asked of
+ * the part itself in `rem`. A list is its name and its lines, without a mark: the name says what the lines are.
+ *
+ * A list whose name is a name of its part (`part`) says it once: it opens the part, without a heading, on two
+ * columns where there is room.
+ */
+import { type ReadyLists, sameWords } from '../../ready.ts';
+
+interface Props {
+  group: ReadyLists;
+  /** The names of the part the lists stand in, as `sameWords` takes them. */
+  part: readonly string[];
+  columns: 2 | 3;
+}
+
+const { group, part, columns } = Astro.props;
+const { key, heading, headingLang, lists } = group;
+const plain = lists.filter((list) => sameWords(list.title, part));
+const named = lists.filter((list) => !plain.includes(list));
+const Name = heading === null ? 'h3' : 'h4';
+---
+
+<div id={key} class="@container flex w-full min-w-0 flex-col gap-6">
+  {heading !== null && (
+    <h3 lang={headingLang} class="text-heading text-ink wrap-break-word">
+      {heading}
+    </h3>
+  )}
+  {plain.map((list) => (
+    <ul
+      id={list.id}
+      role="list"
+      aria-label={part[0]}
+      class="list-none gap-x-8 ps-0 @min-[24rem]:columns-2"
+    >
+      {list.items.map((item) => (
+        <li lang={item.lang} class="break-inside-avoid py-1.5 text-body text-ink wrap-break-word">
+          {item.text}
+        </li>
+      ))}
+    </ul>
+  ))}
+  {named.length > 0 && (
+    <div
+      class:list={[
+        'grid gap-6 md:gap-8',
+        '@min-[24rem]:grid-cols-2',
+        columns === 3 && '@min-[36rem]:grid-cols-3',
+      ]}
+    >
+      {named.map((list) => (
+        <div id={list.id} class="min-w-0" data-tone={list.tone}>
+          <Name lang={list.titleLang} class="mb-1 text-sub text-ink wrap-break-word">
+            {list.title}
+          </Name>
+          <ul role="list" class="list-none ps-0">
+            {list.items.map((item) => (
+              <li lang={item.lang} class="py-1.5 text-body text-ink wrap-break-word">
+                {item.text}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  )}
+</div>

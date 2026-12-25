@@ -1,0 +1,88 @@
+---
+/**
+ * A page read for what it says, Privacy and Terms (docs/slices/P1-22.md, 3.14): the title, with the day its text was
+ * published and the links to its parts, beside the words, which are as wide as a line of 65 letters.
+ *
+ * Every part is a section with an address (page-parts.ts), and no landmark of its own: a notice of 17 parts would
+ * give a screen reader 17 more, where its headings and the list of links already lead. Another type of block an
+ * editor put on the page is drawn under the words, as on any page. The day is that of the revision drawn, as the
+ * site knows no other: a correction of one letter moves it.
+ */
+import { dayText } from '@platform/content/dates';
+import type { Block } from '@platform/content/blocks';
+import Blocks from '@platform/content/components/Blocks.astro';
+import RichText from '@platform/content/components/RichText.astro';
+import { translator } from '@platform/i18n';
+
+import type { ContentPageView } from '../content-page.ts';
+import { partLinks, textParts } from '../page-parts.ts';
+import PageHeader from './PageHeader.astro';
+import SplitPage from './SplitPage.astro';
+
+interface Props {
+  view: ContentPageView;
+  src: (name: string) => string;
+  actions: {
+    apply?: string | undefined;
+    donateButtonId?: string | undefined;
+    from?: string | undefined;
+  };
+}
+
+const { view, src, actions } = Astro.props;
+const { locale } = Astro.locals;
+const t = translator(locale);
+
+const parts = view.blocks.flatMap((block) =>
+  block.type === 'rich_text' ? textParts(block, locale, view.values) : [],
+);
+const others: Block[] = view.blocks.filter((block) => block.type !== 'rich_text');
+const since =
+  view.publishedAt === null ? null : dayText(view.publishedAt.toISOString().slice(0, 10), locale);
+---
+
+{view.heading === null ? (
+  /* A page that opens with a hero of the editor's keeps it whole. */
+  <Blocks
+    blocks={view.blocks}
+    locale={locale}
+    images={view.images}
+    src={src}
+    actions={actions}
+    values={view.values}
+    feeds={view.feeds}
+  />
+) : parts.length === 0 ? (
+  <PageHeader title={view.heading} />
+) : (
+  <SplitPage
+    title={view.heading}
+    note={since === null ? undefined : t('pages.since', { day: since })}
+    parts={partLinks(parts)}
+  >
+    <div class="flex max-w-measure min-w-0 flex-col gap-7 text-body text-ink md:text-[1.125rem]">
+      {parts.map(({ id, name, lang, block }) => (
+        <section
+          id={id}
+          lang={lang}
+          class="flex flex-col gap-3 wrap-break-word [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-ink-2 [&_h3]:mt-2 [&_h3]:text-body!"
+        >
+          {name !== null && <h2 class="-mb-1 text-sub text-ink">{name}</h2>}
+          {block !== null && <RichText block={block} locale={locale} values={view.values} />}
+        </section>
+      ))}
+    </div>
+  </SplitPage>
+)}
+{view.heading !== null && others.length > 0 && (
+  <Blocks
+    blocks={others}
+    locale={locale}
+    images={view.images}
+    src={src}
+    actions={actions}
+    values={view.values}
+    feeds={view.feeds}
+    opens={false}
+  />
+)}

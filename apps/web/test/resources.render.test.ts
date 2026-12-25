@@ -1,6 +1,6 @@
 /**
  * Acceptance test 25 of docs/slices/P1-08.md, drawn through Astro's container API (after the review, ruling
- * 13): the list's sections per kind, a PDF as a link to its public file with its download name and size, a
+ * 13): the list as rows in the order of the kinds (docs/slices/P1-22.md, 3.14), a PDF as a link to its public file with its download name and size, a
  * link as stored without a target, the season names in the visitor's language or English with an archived
  * one marked, a description as typed, the active filter marked `aria-current`, and the two empty states.
  * Ruling 12: the page keeps only the resources with an item, so one without draws no card, offers no season
@@ -140,6 +140,10 @@ function featured(season: { slug: string; name: { en: string; ro?: string } }): 
     startsOn: null,
     endsOn: null,
     evaluationDay: null,
+    answersOn: null,
+    contributionDueOn: null,
+    travelDueOn: null,
+    statedAge: null,
     startHour: null,
     startsAt: null,
     trainingVenue: null,
@@ -210,6 +214,13 @@ function elements(markup: string, tag: string): Element[] {
 /** The links of `markup` whose address is `href`. */
 function linksTo(markup: string, href: string): Element[] {
   return elements(markup, 'a').filter((link) => link.attributes.get('href') === href);
+}
+
+/** What a link says of itself beside its words: the text of the element its `aria-describedby` names. */
+function describedBy(markup: string, link: Element | undefined): string {
+  const id = link?.attributes.get('aria-describedby') ?? '';
+  const [found] = elements(markup, 'span').filter((span) => span.attributes.get('id') === id);
+  return found?.text ?? '';
 }
 
 /** The cards drawn: one `article` for each resource. */
@@ -304,32 +315,41 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------------------------------------
 
 describe('test 25: the list', () => {
-  test('one section per kind, labelled by its heading, in the order lesson, song, game', async () => {
+  test('one list of rows in the order lesson, song, game, each with its title as a heading', async () => {
     const markup = await renderList(ALL_RESOURCES, { season: 'all', kind: 'all' });
-    const sections = elements(markup, 'section');
-    expect(sections.map((section) => section.attributes.get('aria-labelledby'))).toEqual([
-      'resources-lesson',
-      'resources-song',
-      'resources-game',
+    expect(cards(markup).map((card) => elements(card.inner, 'h2')[0]?.text)).toEqual([
+      LESSON.title.en,
+      SONG.title.en,
+      // The two games by position.
+      PAST_GAME.title.en,
+      UNTAGGED_GAME.title.en,
     ]);
-    const headings = elements(markup, 'h2');
-    expect(headings.map((heading) => [heading.attributes.get('id'), heading.text])).toEqual([
-      ['resources-lesson', t('resources.public.kind.lesson')],
-      ['resources-song', t('resources.public.kind.song')],
-      ['resources-game', t('resources.public.kind.game')],
+    // The kind is the row's icon and the chip above the list: no section and no heading repeats it.
+    expect(elements(markup, 'section')).toEqual([]);
+    expect(textOf(markup)).not.toContain(t('resources.public.kind.song'));
+  });
+
+  test('folds to the ones a page gives as the first, with one link to them all', async () => {
+    const container = await AstroContainer.create();
+    const place = { path: '/rules', anchor: 'materials' };
+    const markup = await container.renderToString(ResourceList, {
+      props: {
+        resources: ALL_RESOURCES,
+        filter: { season: 'all', kind: 'all' },
+        first: [LESSON],
+        place,
+      },
+      locals: testLocals('en', { path: '/rules' }),
+      partial: true,
+    });
+    expect(cards(markup).map((card) => elements(card.inner, 'h2')[0]?.text)).toEqual([
+      LESSON.title.en,
     ]);
-    const [lessons, songs, games] = sections;
-    expect(cards(lessons?.inner ?? '').map((card) => card.text)).toEqual([
-      expect.stringContaining(LESSON.title.en),
-    ]);
-    expect(cards(songs?.inner ?? '').map((card) => card.text)).toEqual([
-      expect.stringContaining(SONG.title.en),
-    ]);
-    // The two games share their kind's section, by position.
-    expect(cards(games?.inner ?? '').map((card) => card.text)).toEqual([
-      expect.stringContaining(PAST_GAME.title.en),
-      expect.stringContaining(UNTAGGED_GAME.title.en),
-    ]);
+    expect(
+      elements(markup, 'a')
+        .filter((link) => link.text.includes(String(ALL_RESOURCES.length)))
+        .map((link) => link.attributes.get('href')),
+    ).toEqual(['/rules?season=all&kind=all#materials']);
   });
 
   test('without a resource: the sentence that nothing is published, and no section', async () => {
@@ -371,8 +391,11 @@ describe('test 25: a card', () => {
     expect(english?.attributes.get('download')).toBe('Morning river song (EN).pdf');
     expect(english?.attributes.get('type')).toBe('application/pdf');
     expect(english?.attributes.has('target')).toBe(false);
-    expect(english?.text).toMatch(/\b2\s?kB\b/);
-    expect(english?.text).toContain(t('resources.public.language.en'));
+    expect(english?.text).toBe(SONG.title.en);
+    expect(describedBy(markup, english)).toMatch(/\b2\s?kB\b/);
+    expect(describedBy(markup, english)).toContain(t('resources.public.language.en'));
+    // In the small line of the row, for everybody.
+    expect(textOf(markup)).toMatch(/PDF, 2\s?kB/);
 
     const [romanian] = linksTo(markup, '/files/a1b2c3.pdf');
     // The title in the item's language.
@@ -392,7 +415,7 @@ describe('test 25: a card', () => {
       '/files/a1b2c3.pdf',
       '/files/d4e5f6.pdf',
     ]);
-    expect(linksTo(markup, '/files/a1b2c3.pdf')[0]?.text).toMatch(/1,5\s?MB/);
+    expect(describedBy(markup, linksTo(markup, '/files/a1b2c3.pdf')[0])).toMatch(/1,5\s?MB/);
   });
 
   test('a link keeps its address as stored, with no target and no download', async () => {
@@ -404,29 +427,53 @@ describe('test 25: a card', () => {
       expect(link?.attributes.has('download')).toBe(false);
       expect(link?.attributes.get('hreflang')).toBe(item.locale);
     }
-    expect(linksTo(markup, LESSON.items[0]?.href ?? '')[0]?.text).toContain(
+    expect(describedBy(markup, linksTo(markup, LESSON.items[0]?.href ?? '')[0])).toContain(
       t('resources.public.language.en'),
     );
   });
 
-  test('one button in the visitor’s language, the others by their codes, each said whole', async () => {
-    const links = elements(await renderCard(LESSON, 'ro'), 'a');
+  test('the row opens the visitor’s language, and a link by its name each other one, said whole', async () => {
+    const markup = await renderCard(LESSON, 'ro');
+    const links = elements(markup, 'a');
     const words = translator('ro');
     expect(links).toHaveLength(2);
     expect(links[0]?.attributes.get('hreflang')).toBe('ro');
-    expect(links[0]?.text).toContain(words('resources.public.open'));
-    expect(links[1]?.text).toContain('EN');
+    expect(describedBy(markup, links[0])).toBe(
+      words('resources.public.openIn', { language: words('resources.public.language.ro') }),
+    );
+    expect(links[1]?.text).toContain(words('resources.public.language.en'));
     expect(links[1]?.text).toContain(
       words('resources.public.openIn', { language: words('resources.public.language.en') }),
     );
   });
 
-  test('without the visitor’s language the button names the one it opens', async () => {
-    const markup = await renderCard(UNTAGGED_GAME, 'es');
-    const [link] = elements(markup, 'a');
-    expect(link?.text).toContain(`${translator('es')('resources.public.open')} · EN`);
-    // On a phone the button is its icon, and the code stands under the title.
-    expect(markup).toMatch(/sm:hidden[^>]*>\s*EN\s*</);
+  test('without the visitor’s language the row says which one it opens, at every width', async () => {
+    const words = translator('es');
+    const language = words('resources.public.language.en');
+    expect(textOf(await renderCard(UNTAGGED_GAME, 'es'))).toContain(
+      words('resources.public.link', { language }),
+    );
+    // Nothing to say where it is the visitor's own.
+    expect(textOf(await renderCard(UNTAGGED_GAME))).not.toContain(
+      t('resources.public.link', { language: t('resources.public.language.en') }),
+    );
+  });
+
+  test('a description without a full stop is parted from what the row opens', async () => {
+    const said = async (text: string): Promise<string> =>
+      textOf(await renderCard({ ...SONG, description: { en: text } }));
+    expect(await said('Words and chords')).toContain('Words and chords . PDF, 2');
+    expect(await said('For ages 6 to 9.')).toContain('For ages 6 to 9. PDF, 2');
+  });
+
+  test('the icon of its kind has the name of the kind, which nothing else on the row says', async () => {
+    const romanian = translator('ro');
+    expect(await renderCard(SONG)).toMatch(
+      new RegExp(`<svg[^>]*aria-label="${t('resources.public.kind.song')}"`),
+    );
+    expect(await renderCard(LESSON, 'ro')).toMatch(
+      new RegExp(`<svg[^>]*aria-label="${romanian('resources.public.kind.lesson')}"`),
+    );
   });
 
   test('the seasons of a resource are no pill on it: the season is chosen in one place', async () => {
@@ -444,7 +491,7 @@ describe('test 25: a card', () => {
     ]);
     const [first] = paragraphs;
     expect(first?.inner.match(/<br\s*\/?>/g)).toHaveLength(1);
-    expect(first?.inner.replace(/<br\s*\/?>/g, '')).not.toMatch(/</);
+    expect(first?.inner.replace(/<br\s*\/?>|<\/?span>/g, '')).not.toMatch(/</);
   });
 
   test('a description written as markup stays text', async () => {
@@ -493,10 +540,14 @@ describe('test 25: the filter', () => {
     ]);
   });
 
-  test('the seasons as one control that names the one in use and lists the others, past ones apart', async () => {
+  test('the seasons as one sentence that names the one in use and one control with the others, past ones apart', async () => {
     const markup = await renderSeasons(ALL_RESOURCES, { season: CURRENT.slug, kind: 'song' });
-    const [summary] = elements(markup, 'summary');
-    expect(summary?.text).toContain(CURRENT.name.en);
+    const [sentence] = elements(markup, 'p');
+    expect(sentence?.text).toContain(CURRENT.name.en);
+    // The newest is in use, so every other one is an earlier one.
+    expect(elements(markup, 'summary')[0]?.text).toBe(t('ready.earlier'));
+    const older = await renderSeasons(ALL_RESOURCES, { season: PAST.slug, kind: 'all' });
+    expect(elements(older, 'summary')[0]?.text).toBe(t('ready.otherSeasons'));
     expect(drawn(markup)).toEqual([
       { href: '/resources?season=all', current: null, text: t('resources.public.allSeasons') },
       { href: `/resources?season=${CURRENT.slug}`, current: 'true', text: CURRENT.name.en },
@@ -506,7 +557,7 @@ describe('test 25: the filter', () => {
     // No Romanian name: the English one, marked as such.
     const romanian = await renderSeasons(
       [{ ...SONG, seasons: [LONELY] }],
-      { season: 'all', kind: 'all' },
+      { season: LONELY.slug, kind: 'all' },
       'ro',
     );
     expect(romanian).toMatch(new RegExp(`<span lang="en">\\s*${LONELY.name.en}`));
@@ -538,9 +589,6 @@ describe('ruling 12: the page works from the resources with an item', () => {
     expect(markup).not.toContain(LONELY.name.en);
     expect(markup).not.toContain(`season=${LONELY.slug}`);
     expect(markup).not.toContain('kind=planning');
-    expect(
-      elements(markup, 'section').map((section) => section.attributes.get('aria-labelledby')),
-    ).not.toContain('resources-planning');
     // The featured season is carried by the empty resource alone, so the default is every season. The
     // language switch of the frame marks its own link; the filter's links lead to `/resources?…`.
     const current = elements(markup, 'a').filter(
@@ -564,11 +612,9 @@ describe('ruling 12: the page works from the resources with an item', () => {
     expect(markup).not.toContain(EMPTY_PLANNING.title.en);
     // The default of decision 13: the featured season, which a resource with an item carries.
     expect(cardOf(markup, LESSON.title.en).text).not.toBe('');
-    expect(
-      elements(markup, 'summary')
-        .map((summary) => summary.text)
-        .join(),
-    ).toContain(CURRENT.name.en);
+    expect(elements(markup, 'p').map((paragraph) => paragraph.text)).toContainEqual(
+      expect.stringContaining(CURRENT.name.en),
+    );
     expect(markup).not.toContain(UNTAGGED_GAME.title.en);
   });
 

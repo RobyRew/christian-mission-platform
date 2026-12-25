@@ -1,0 +1,49 @@
+---
+/**
+ * The words of a part of About us (docs/slices/P1-22.md, 3.14), as the drawing sets them: the sentence the part opens
+ * with, larger and bolder, then the words under it; and what stands under a `### ` heading as a column beside the
+ * next one, under each other on a phone.
+ *
+ * It draws the elements of a rich text through `RichText.astro` of `@platform/content`, so the marks, the lists and the
+ * links are those of every page.
+ */
+import type { RichTextBlock } from '@platform/content/blocks';
+import RichText from '@platform/content/components/RichText.astro';
+import type { Values } from '@platform/content/values';
+
+import { wordsOf } from '../../about.ts';
+
+interface Props {
+  block: RichTextBlock;
+  values: Values;
+  lang?: 'en' | undefined;
+}
+
+const { block, values, lang } = Astro.props;
+const { locale } = Astro.locals;
+const { lead, text, columns } = wordsOf(block, locale);
+const WORDS =
+  'flex max-w-measure min-w-0 flex-col gap-3 text-body text-pretty wrap-break-word text-ink [&_a]:underline [&_a]:underline-offset-4 [&_h3]:text-sub';
+---
+
+<div lang={lang} class="flex w-full min-w-0 flex-col gap-6">
+  {lead !== undefined && (
+    <div class="max-w-[24em] text-sub font-semibold text-pretty wrap-break-word text-ink [&_a]:underline [&_a]:underline-offset-4">
+      <RichText block={lead} locale={locale} values={values} />
+    </div>
+  )}
+  {text !== undefined && (
+    <div class={WORDS}>
+      <RichText block={text} locale={locale} values={values} />
+    </div>
+  )}
+  {columns.length > 0 && (
+    <div class="grid min-w-0 gap-6 md:grid-cols-[repeat(auto-fit,minmax(13rem,1fr))]">
+      {columns.map((column) => (
+        <div class={WORDS}>
+          <RichText block={column} locale={locale} values={values} />
+        </div>
+      ))}
+    </div>
+  )}
+</div>

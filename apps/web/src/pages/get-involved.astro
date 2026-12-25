@@ -1,139 +1,183 @@
 ---
 /**
- * Get involved (docs/slices/P1-07.md, decisions 10 to 12 and ruling 20): the way in for someone who has yet to
- * choose one. The hero carries the main action of the season's state; under it stand the three ways as cards
- * (join a team, donate, offer a place); then the page's blocks, whose donate block is the giving section every
- * "Donate" of the site leads to (`#give`).
+ * Donate (docs/slices/P1-22.md, 3.14), at the address it had as Get involved (docs/slices/P1-07.md, decisions 10 to
+ * 12): one button, what a gift does, the other ways to give, and how to help without money.
  *
- * What serves a person already accepted is a row each, not a section: "What to bring" leads to the packing list
- * on the Rules page while there is one, and the support letter to its card among the resources while the
- * featured season has one. Both had been drawn here whole, and the page ended in a list of socks. Neither is
- * drawn without a featured season or once the mission is over: nobody is coming then.
+ * - The head opens with the season's photograph, the page's name, the sentence of the `donate` block and the button
+ *   in ink (docs/plan/05-design.md §2), which posts to `/donate`. It is `#give`, where every "Donate" of the site
+ *   leads. While the button is in sight the bar's Apply steps aside for it. Without a donate button there is none, and
+ *   the bar keeps Apply.
+ * - The parts come from the blocks an editor wrote (giving.ts). What nobody has written is not drawn.
+ * - "Help without money" is the page's own: Apply while registration is open, the newsletter while it is not; the
+ *   form that offers a place; the letter for supporters where the featured season has one, until the mission is over.
  *
- * Without a published revision the page still draws the ways and the giving section where the site has a
- * donate action, since "Donate" leads here; without either it answers 200 with its name and one sentence, and
- * asks not to be indexed. A failed reading of either page, of the season or of the resources answers with the
- * error page and status 500 (decision 5).
+ * Without a published revision the page draws its own parts where the site has a donate button, since "Donate" leads
+ * here; without either it answers 200 with its name and one sentence, and asks not to be indexed. A failed reading of
+ * the page or of the season answers with the error page and status 500 (decision 5). A photograph or a letter that
+ * cannot be read is left out: the button does not hang on either (docs/slices/P1-22.md, 3.1, "One part failed").
  */
-import GiveSection from '@platform/content/components/GiveSection.astro';
-import LinkCards from '@platform/content/components/LinkCards.astro';
-import type { PublicImage, PublishedPage } from '@platform/content/public';
+import type { Picture } from '@platform/content/blocks';
+import Blocks from '@platform/content/components/Blocks.astro';
+import { GIVE_ID } from '@platform/content/components/give.ts';
+import GiveButton from '@platform/content/components/GiveButton.astro';
+import RichText from '@platform/content/components/RichText.astro';
+import type { PublicImage } from '@platform/content/public';
 import { safeHref } from '@platform/content/links';
-import { ruleCardId } from '@platform/content/components/rule-card.ts';
-import { SECTION_CLASS, SPLIT_CLASS } from '@platform/content/section';
-import { resolvedText } from '@platform/content/values';
+import { fallbackLang, resolvedText } from '@platform/content/values';
 import { translator } from '@platform/i18n';
 import type { PublicResource } from '@platform/resources/listing';
 
 import ContentPage from '../components/ContentPage.astro';
 import ErrorMessage from '../components/ErrorMessage.astro';
-import MainActionButton from '../components/MainActionButton.astro';
+import PageHeader from '../components/PageHeader.astro';
+import PagePart from '../components/PagePart.astro';
 import WaysIn from '../components/WaysIn.astro';
-import { ContentReadError, pageContent } from '../content.ts';
-import { loadContentPage, packingCards, readersFor } from '../content-page.ts';
+import { loadContentPage, readersFor } from '../content-page.ts';
 import { cameFrom } from '../donate.ts';
 import { NEWSLETTER_PATH } from '../forms/newsletter.ts';
-import { HomeReadError, mainActionOf, seasonImages } from '../home.ts';
+import { givingPage, HELP_ID, joinLine, OTHER_ID, type OtherWays } from '../giving.ts';
+import { HomeReadError, seasonImages } from '../home.ts';
 import Site from '../layouts/Site.astro';
-import { publicResources, ResourceReadError, supportLetter } from '../resources.ts';
+import type { PartLink } from '../page-parts.ts';
+import { letterOf } from '../ready.ts';
+import { publicResources, ResourceReadError } from '../resources.ts';
 import { shownPages } from '../shown-pages.ts';
 import { siteActions } from '../site-actions.ts';
 
 const { locale, settings } = Astro.locals;
 const t = translator(locale);
 const donateButtonId = settings.donate?.paypalButtonId;
+const src = (name: string): string => `/files/${name}`;
 
-/** What the page reads beside its own revision and the featured season. */
-interface Beside {
-  rules: PublishedPage | null;
-  resources: PublicResource[];
-}
-
-/** The published Rules page and the public resources, or null when a reading failed (its reader logged it). */
-async function readBeside(): Promise<Beside | null> {
+/** The public resources, or null when the reading failed (its reader logged it): the page is without its letter. */
+async function readResources(): Promise<PublicResource[] | null> {
   try {
-    const [rules, resources] = await Promise.all([pageContent('rules'), publicResources()]);
-    return { rules, resources };
+    return await publicResources();
   } catch (failure) {
-    if (failure instanceof ContentReadError || failure instanceof ResourceReadError) return null;
+    if (failure instanceof ResourceReadError) return null;
     throw failure;
   }
 }
 
-const [result, beside] = await Promise.all([
+const [result, resources] = await Promise.all([
   loadContentPage({
     key: 'get-involved',
-    name: 'nav.getInvolved',
+    name: 'shell.donate',
     locale,
     organisation: settings.organisation,
     ownContent: donateButtonId !== undefined,
     readers: readersFor(Astro.locals),
   }),
-  readBeside(),
+  readResources(),
 ]);
-// The page as drawn, or null when a reading failed and the error page answers.
-const page = result.state === 'failed' || beside === null ? null : result;
+// The page as drawn, or null when its reading failed and the error page answers.
+const page = result.state === 'failed' ? null : result;
 if (page === null) {
   Astro.response.status = 500;
   Astro.response.statusText = 'Internal Server Error';
 }
 
 const view = page?.state === 'published' ? page.view : undefined;
+const values = view?.values;
 const season = view?.season ?? null;
 const from = cameFrom(Astro.request, Astro.url, settings.origin);
-const action = mainActionOf(season, settings, from);
-const apply = siteActions(season, settings).apply;
-const mission = page !== null && (await shownPages(settings)).has('/mission');
-const heroCarries = view !== undefined && view.heading === null;
+const actions = { apply: siteActions(season, settings).apply, donateButtonId, from };
+const { hero, donate, link, sections, call } = givingPage(view?.blocks ?? [], {
+  locale,
+  values,
+  donates: donateButtonId !== undefined,
+});
 
-/**
- * The photograph of the giving section when its block names none: the season's own. A failed reading leaves
- * the section with its words, as the page's one purpose does not hang on a picture.
- */
-async function seasonPicture(): Promise<{ image: PublicImage; alt: string } | undefined> {
-  const hero = season?.hero ?? null;
-  if (hero === null) return undefined;
+interface Drawn {
+  image: PublicImage;
+  alt: string;
+}
+
+/** A block's own photograph, with its alternative text in the page's language. */
+function ofBlock(picture: Picture | undefined): Drawn | undefined {
+  if (picture === undefined) return undefined;
+  const image = view?.images.get(picture.asset);
+  const alt = picture.decorative === true ? '' : resolvedText(picture.alt, locale, values);
+  return image === undefined || alt === null ? undefined : { image, alt };
+}
+
+/** The photograph of the season, as the home page opens with it. */
+async function ofSeason(): Promise<Drawn | undefined> {
+  const picture = season?.hero ?? null;
+  if (picture === null) return undefined;
   try {
-    const image = (await seasonImages(season)).get(hero.asset);
-    const alt = hero.alt === null ? '' : resolvedText(hero.alt, locale, view?.values);
-    if (image === undefined || image.variants.length === 0 || alt === null) return undefined;
-    return { image, alt };
+    const image = (await seasonImages(season)).get(picture.asset);
+    const alt = picture.alt === null ? '' : resolvedText(picture.alt, locale, values);
+    return image === undefined || image.variants.length === 0 || alt === null
+      ? undefined
+      : { image, alt };
   } catch (failure) {
     if (failure instanceof HomeReadError) return undefined;
     throw failure;
   }
 }
-const picture = view === undefined ? undefined : await seasonPicture();
+const picture =
+  view === undefined
+    ? undefined
+    : (ofBlock(donate?.picture) ?? ofBlock(hero?.picture) ?? (await ofSeason()));
 
-const donateBlock = view?.blocks.find((block) => block.type === 'donate');
-const donates = donateButtonId !== undefined || donateBlock?.link !== undefined;
-// The letter, unless every address it holds is one the site refuses as a link: its card then opens nothing.
-const found = supportLetter(beside?.resources ?? [], season?.slug ?? null);
-const opens = found?.items.some((item) => item.type === 'pdf' || 'href' in safeHref(item.href));
-const letter = opens === true ? found : null;
-const [packing] = packingCards(beside?.rules ?? null);
-const coming = season !== null && season.state !== 'thanks';
-const rows = [
-  ...(packing === undefined
-    ? []
-    : [
-        {
-          href: `/rules#${ruleCardId(packing)}`,
-          icon: 'checklist' as const,
-          name: t('getInvolved.packing'),
-        },
-      ]),
-  ...(letter === null
-    ? []
-    : [
-        {
-          href: `/resources#resource-${letter.id}`,
-          icon: 'fileText' as const,
-          name: t('getInvolved.letter.title'),
-          text: t('getInvolved.letter.text'),
-        },
-      ]),
+const title = (hero === undefined ? null : resolvedText(hero.headline, locale, values)) ?? '';
+/** The first of the blocks' sentences that has words, else the site's own. */
+const said = [donate, hero].flatMap((block) => {
+  const words =
+    block?.sentence === undefined ? '' : (resolvedText(block.sentence, locale, values) ?? '');
+  return words === '' ? [] : [{ words, lang: fallbackLang(block?.sentence, locale) }];
+})[0];
+
+// Where "Come with us" leads: the application; the newsletter while nobody can apply; without that box the mission.
+const join =
+  actions.apply !== undefined && season !== null
+    ? {
+        href: actions.apply,
+        name: call ?? t('closing.apply'),
+        text: joinLine(season, locale) ?? t('getInvolved.join.text'),
+      }
+    : settings.forms !== undefined
+      ? {
+          href: NEWSLETTER_PATH,
+          name: t('closing.apply'),
+          text: t('getInvolved.join.closed'),
+        }
+      : (await shownPages(settings)).has('/mission')
+        ? { href: '/mission', name: t('closing.apply'), text: t('getInvolved.join.text') }
+        : undefined;
+// The letter as Get ready finds it, unless every address it holds is one the site refuses as a link.
+const letter =
+  letterOf(resources, season)?.items.some(
+    (item) => item.type === 'pdf' || 'href' in safeHref(item.href),
+  ) === true;
+
+/** The name of the other ways: the one their text brings, else the page's own. */
+const otherName = (ways: OtherWays): Pick<PartLink, 'name' | 'lang'> =>
+  ways.kind === 'text' && ways.name !== null
+    ? { name: ways.name, lang: ways.lang }
+    : { name: t('getInvolved.other') };
+const parts: PartLink[] = [
+  ...sections.flatMap((section): PartLink[] => {
+    if (section.kind === 'other') return [{ id: OTHER_ID, ...otherName(section.ways) }];
+    if (section.kind === 'blocks') return [];
+    const { name, lang } = section.part;
+    return name === null
+      ? section.id === section.part.id
+        ? []
+        : [{ id: section.id, name: t('getInvolved.does') }]
+      : [{ id: section.id, name, lang }];
+  }),
+  { id: HELP_ID, name: t('getInvolved.help') },
 ];
+const after = (index: number): 'head' | 'part' | 'section' =>
+  index === 0 ? 'head' : sections[index - 1]?.kind === 'blocks' ? 'section' : 'part';
+/**
+ * The words of a part: a link is ink and underlined, and a heading inside them stands under the part's own name. The
+ * number of an account written without spaces breaks where the column ends.
+ */
+const WORDS =
+  'flex w-full max-w-measure flex-col gap-4 text-body text-pretty wrap-break-word text-ink-2 [&_a]:font-semibold [&_a]:text-ink [&_a]:underline [&_a]:underline-offset-4 [&_:is(h2,h3)]:mt-2 [&_:is(h2,h3)]:text-sub! [&_:is(h2,h3):first-child]:mt-0';
 ---
 
 {page === null ? (
@@ -141,35 +185,103 @@ const rows = [
     <ErrorMessage kind="server" />
   </Site>
 ) : (
-  <ContentPage result={page} name="nav.getInvolved" giving={{ picture }}>
-    {action !== null && <MainActionButton slot="hero-actions" action={action} anchor />}
-    <WaysIn
-      slot={heroCarries ? 'after-hero' : 'before'}
-      apply={apply}
-      notify={settings.forms === undefined ? undefined : NEWSLETTER_PATH}
-      mission={mission}
-      donates={donates}
-    />
-    <Fragment slot="before-call">
-      {donateBlock === undefined && (
-        <GiveSection
-          block={null}
-          picture={picture}
-          locale={locale}
-          donateButtonId={donateButtonId}
-          from={from}
-          src={(name: string) => `/files/${name}`}
-          class={SECTION_CLASS}
-        />
-      )}
-      {coming && rows.length > 0 && (
-        <section class={SECTION_CLASS} data-prepared>
-          <div class={SPLIT_CLASS}>
-            <h2 class="text-title text-ink">{t('getInvolved.accepted')}</h2>
-            <LinkCards items={rows} look="rows" sentences />
+  <ContentPage result={page} name="shell.donate">
+    <Fragment slot="page">
+      <PageHeader
+        id={GIVE_ID}
+        title={title === '' ? t('shell.donate') : title}
+        titleLang={title === '' ? undefined : fallbackLang(hero?.headline, locale)}
+        text={said?.words ?? t('give.sentence')}
+        textLang={said?.lang}
+        textId={donate?.key}
+        picture={picture}
+        parts={parts}
+      >
+        {donateButtonId !== undefined && (
+          <div class="mt-5" data-apply-anchor>
+            <GiveButton
+              locale={locale}
+              buttonId={donateButtonId}
+              from={from}
+              noteId={`${GIVE_ID}-opens`}
+              ink
+            />
           </div>
-        </section>
+        )}
+        {link !== undefined && (
+          <p class="mt-3">
+            <a
+              href={link.href}
+              lang={link.lang}
+              class="inline-flex min-h-target items-center font-semibold text-ink underline decoration-control-line decoration-1 underline-offset-4 hover:decoration-ink"
+            >
+              {link.label}
+            </a>
+          </p>
+        )}
+      </PageHeader>
+      {sections.map((section, index) =>
+        section.kind === 'blocks' ? (
+          <Blocks
+            blocks={section.blocks}
+            locale={locale}
+            images={view?.images ?? new Map()}
+            src={src}
+            actions={actions}
+            values={values}
+            feeds={view?.feeds}
+            opens={false}
+          />
+        ) : section.kind === 'other' ? (
+          <PagePart
+            id={OTHER_ID}
+            name={otherName(section.ways).name}
+            nameLang={otherName(section.ways).lang}
+            after={after(index)}
+            anchor={section.ways.kind === 'text' ? section.ways.block.key : undefined}
+          >
+            {section.ways.kind === 'text' ? (
+              <>
+                <div lang={section.ways.lang} class={WORDS}>
+                  <RichText block={section.ways.block} locale={locale} values={values} />
+                </div>
+                {section.ways.asks && (
+                  <p class={WORDS}>
+                    <span>
+                      {t('getInvolved.question')}{' '}
+                      <a href="/about#write">{t('getInvolved.write')}</a>.
+                    </span>
+                  </p>
+                )}
+              </>
+            ) : (
+              <p class={WORDS}>
+                <a href={section.ways.href} lang={section.ways.lang}>
+                  {section.ways.label}
+                </a>
+              </p>
+            )}
+          </PagePart>
+        ) : (
+          <PagePart
+            id={section.id}
+            name={
+              section.part.name ??
+              (section.id === section.part.id ? undefined : t('getInvolved.does'))
+            }
+            nameLang={section.part.name === null ? undefined : section.part.lang}
+            after={after(index)}
+            anchor={section.id === section.part.id ? undefined : section.part.id}
+          >
+            <div lang={section.part.lang} class={WORDS}>
+              <RichText block={section.part.block} locale={locale} values={values} />
+            </div>
+          </PagePart>
+        ),
       )}
+      <PagePart id={HELP_ID} name={t('getInvolved.help')} after={after(sections.length)}>
+        <WaysIn join={join} letter={letter} />
+      </PagePart>
     </Fragment>
   </ContentPage>
 )}

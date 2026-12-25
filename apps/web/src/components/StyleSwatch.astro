@@ -2,7 +2,8 @@
 /**
  * What a style of the shared pictures looks like, small (docs/slices/P1-21.md, "The popup"): the photograph itself, or
  * the waves, the plain colour or the night drawn in the theme's colours. Its name is read and not drawn, by the
- * choice around it.
+ * choice around it. The pictures have one set of colours, the light one, and so has the drawing of each style: on a
+ * dark page it shows what the picture will look like, not the page's own evening.
  *
  * `later`: the photograph's address waits in `data-src` until the popup opens.
  */
@@ -33,6 +34,7 @@ const { style, src, later } = Astro.props;
     preserveAspectRatio="xMidYMid slice"
     aria-hidden="true"
     focusable="false"
+    data-theme="light"
     class:list={['swatch-art', `swatch-art--${style}`]}
   >
     <rect width="56" height="56" class="swatch-ground" />

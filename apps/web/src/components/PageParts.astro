@@ -1,0 +1,79 @@
+---
+/**
+ * The links at the top of a long page to its parts (docs/slices/P1-22.md, 3.14): on one line or more, under the
+ * title. Nothing for one part or none: a link to the one thing under it leads nowhere.
+ *
+ * `beside`: the title stands beside the words and not above them (TextPage.astro). The links stand under each
+ * other there from 48 rem, each as high as a finger under a mouse too (docs/slices/P1-22.md, 3.15); where a notice
+ * has more of them than the window holds, the side scrolls (SplitPage.astro).
+ *
+ * Many parts fold on a phone, where they had pushed the first words off the screen. The fold is a list of its own,
+ * as a `details` cannot be open at one width and shut at another.
+ */
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { PartLink } from '../page-parts.ts';
+
+interface Props {
+  parts: readonly PartLink[];
+  beside?: boolean;
+}
+
+const { parts, beside = false } = Astro.props;
+const t = translator(Astro.locals.locale);
+
+/** The most links a phone shows without a fold: two or three lines of them. */
+const FOLDED_FROM = 7;
+const folds = parts.length >= FOLDED_FROM;
+// A word longer than the screen breaks: the box of a link would else be as wide as the word.
+const LINK =
+  'inline-flex min-h-target min-w-target items-center font-semibold wrap-anywhere text-ink underline decoration-control-line decoration-1 underline-offset-4 hover:decoration-ink';
+---
+
+{parts.length > 1 && (
+  <>
+    {folds && (
+      <details class="group mt-3 border-y border-hair md:hidden">
+        <summary class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 text-body font-semibold text-ink [&::-webkit-details-marker]:hidden">
+          {t('pages.parts')}
+          <Icon name="chevronDown" size={18} class="flex-none text-ink-2 group-open:rotate-180" />
+        </summary>
+        <ul role="list" class="grid list-none ps-0 pb-3">
+          {parts.map((part) => (
+            <li class="min-w-0">
+              <a href={`#${part.id}`} lang={part.lang} class={LINK}>
+                {part.name}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </details>
+    )}
+    <nav
+      aria-label={t('pages.parts')}
+      class:list={[beside ? 'mt-2' : 'mt-3 md:mt-2', folds && 'hidden md:block']}
+      data-page-parts
+    >
+      <ul
+        role="list"
+        class:list={[
+          'flex list-none flex-wrap gap-x-5 ps-0',
+          beside && 'md:flex-col md:flex-nowrap',
+        ]}
+      >
+        {parts.map((part) => (
+          <li class="min-w-0">
+            <a
+              href={`#${part.id}`}
+              lang={part.lang}
+              class:list={[LINK, 'text-small', !beside && 'md:text-body']}
+            >
+              {part.name}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </>
+)}

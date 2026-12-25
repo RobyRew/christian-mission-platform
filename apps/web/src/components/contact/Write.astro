@@ -1,0 +1,152 @@
+---
+/**
+ * "Write to us" (docs/slices/P1-22.md, 3.14): the two forms of the site in one place, as About us draws them and as
+ * the two addresses they post to draw them again with what is to be corrected.
+ *
+ * The visitor says first what it is about. "A place for a mission" shows the fields of an offer in place of those of
+ * a message; any other subject shows the message. The style sheet does it from the choice itself (`:has`): it needs
+ * no script, and what was typed in one form is still there when the visitor comes back to it. A browser that cannot
+ * shows both, the second under its name.
+ *
+ * Each form keeps its own address, token, bot check and sentence about what the answers are for. Without the form
+ * settings one sentence says that they are not available.
+ *
+ * The box is marked `data-apply-anchor`: the bar's orange pill steps aside while it is on screen, as one of its two
+ * send buttons is the action of the page there (docs/plan/05-design.md §9, item 6).
+ */
+import type { PublicRoute } from '@platform/contact/submit';
+import { translator } from '@platform/i18n';
+
+import type { FormState } from '../../forms/post.ts';
+import ContactForm from './ContactForm.astro';
+import { subjectsOf, typed } from './form-view.ts';
+import LocationForm from './LocationForm.astro';
+
+interface Props {
+  message: FormState;
+  place: FormState;
+  /** The listed routes; none when they could not be read. */
+  listed: readonly PublicRoute[];
+  /** The countries of the organisation's regions, first in the list of the offer. */
+  near: readonly string[];
+  /** The subject the address asks for (`askedSubject`); the first one without it. */
+  asked?: string | undefined;
+  /** The level of a heading in it: one below "Write to us", which names a part of About us and the contact page. */
+  level: 2 | 3;
+}
+
+const { message, place, listed, near, asked, level } = Astro.props;
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+const forms = settings.forms;
+const subjects = subjectsOf(listed, locale, t);
+const posted = typed(message.values, 'route');
+const wanted = posted === '' ? asked : posted;
+const chosen = subjects.some((subject) => subject.key === wanted) ? wanted : subjects[0]?.key;
+const closed = Math.max(message.status, place.status) >= 500;
+---
+
+{forms === undefined || message.token === undefined || place.token === undefined ? (
+  <p class="max-w-measure text-body text-ink-2" role={closed ? 'alert' : undefined}>
+    {t('contact.unavailable')}
+  </p>
+) : (
+  <div class="flex w-full max-w-[40rem] min-w-0 flex-col gap-5" data-write data-apply-anchor>
+    <ContactForm
+      state={message}
+      token={message.token}
+      forms={forms}
+      subjects={subjects}
+      chosen={chosen}
+      level={level}
+    />
+    <LocationForm state={place} token={place.token} forms={forms} near={near} level={level} />
+  </div>
+)}
+
+<style is:global>
+  @supports selector(:has(*)) {
+    [data-write]:not(
+        :has(:is(input[name='route'], [name='route'] > option)[value='location']:checked)
+      )
+      [data-place-part],
+    [data-write]:has(:is(input[name='route'], [name='route'] > option)[value='location']:checked)
+      [data-message-part],
+    [data-place-name] {
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  import { landOnSummary } from './land.ts';
+  import { holdSend } from './send.ts';
+  import { wakeBotCheck } from './wake.ts';
+
+  const box = document.querySelector<HTMLElement>('[data-write]');
+  const message = box?.querySelector<HTMLFormElement>('form[data-contact-form="message"]');
+  const place = box?.querySelector<HTMLFormElement>('form[data-contact-form="location"]');
+
+  /** The choice of the subject `key`: a radio button, or an option of the list. */
+  const subject = (key: string | undefined): HTMLInputElement | HTMLOptionElement | undefined =>
+    [
+      ...(message?.querySelectorAll<HTMLInputElement | HTMLOptionElement>(
+        'input[name="route"], select[name="route"] option',
+      ) ?? []),
+    ].find((choice) => choice.value === key);
+
+  const choose = (choice: HTMLInputElement | HTMLOptionElement): void => {
+    if (choice instanceof HTMLOptionElement) choice.selected = true;
+    else choice.checked = true;
+  };
+
+  if (message && place) {
+    // Enter on the subject would send the message, whose fields are away while a place is offered.
+    message.addEventListener('submit', (event) => {
+      if (new FormData(message).get('route') !== 'location') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      place.querySelector<HTMLInputElement>('input[name="site"]')?.focus();
+    });
+
+    for (const form of [message, place]) {
+      wakeBotCheck(form);
+      holdSend(form);
+      landOnSummary(form);
+    }
+
+    // The added field takes the focus of the button that added it.
+    const phone = place.querySelector<HTMLInputElement>('input[name="phone"]');
+    phone
+      ?.closest('details')
+      ?.querySelector('summary')
+      ?.addEventListener('click', () => {
+        requestAnimationFrame(() => {
+          phone.focus();
+        });
+      });
+
+    // A description written for "Other" is not sent for the kind chosen after it.
+    const detail = place.querySelector<HTMLInputElement>('input[name="siteDetail"]');
+    const other = place.querySelector<HTMLInputElement>('input[name="site"][value="other"]');
+    const settle = (): void => {
+      if (detail && other) detail.disabled = !other.checked;
+    };
+    place.addEventListener('change', settle);
+    settle();
+
+    // "Write to Dan" chooses the subject in the form of this page, and what was typed stays.
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-write-to]')) {
+      link.addEventListener('click', (event) => {
+        const choice = subject(link.dataset['writeTo']);
+        const name = message.querySelector<HTMLInputElement>('input[name="name"]');
+        const body = message.querySelector<HTMLTextAreaElement>('textarea[name="body"]');
+        if (!choice || !name || !body) return;
+        event.preventDefault();
+        choose(choice);
+        (box?.closest('section') ?? message).scrollIntoView({ block: 'start' });
+        (name.value === '' ? name : body).focus({ preventScroll: true });
+      });
+    }
+  }
+</script>

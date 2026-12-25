@@ -1,0 +1,21 @@
+---
+/**
+ * A part of the page whose reading failed (docs/slices/P1-22.md, 3.1): it says so in its own place, with the way to
+ * ask for it again, and the rest of the page stands.
+ */
+import { translator } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+interface Props {
+  /** The address that asks for the page again, at this part. */
+  again: string;
+}
+
+const { again } = Astro.props;
+const t = translator(Astro.locals.locale);
+---
+
+<p class="text-body text-ink-2">{t('ready.failed')}</p>
+<Button variant="secondary" href={again}>
+  {t('portal.offline.retry')}
+</Button>

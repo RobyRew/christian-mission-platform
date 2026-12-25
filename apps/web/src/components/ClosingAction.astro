@@ -1,9 +1,9 @@
 ---
 /**
- * The end of a page: one line and the one action of the season's state (Apply, Get notified, Sign in or
- * Donate), so that no page runs out into the footer. ContentPage.astro draws it after a page whose last block
- * is not a call already; a page with a frame of its own puts it last. Nothing is drawn when the state's action
- * leads nowhere, as "Get notified" on a deployment without the newsletter's settings.
+ * The end of the home page: one large line and the one action of the season's state (Apply, Get notified, Sign in or
+ * Donate). The home page alone ends with it; every other page has that action in its bar (docs/slices/P1-22.md, 3.14).
+ * Nothing is drawn when the state's action leads nowhere, as "Get notified" on a deployment without the newsletter's
+ * settings.
  *
  * The default slot is a quiet action on the row of that one, and is drawn alone when there is none: Share, on the home
  * page (docs/slices/P1-21.md).
@@ -31,7 +31,7 @@ const action = mainActionOf(season, settings, cameFrom(Astro.request, Astro.url,
 const beside = Astro.slots.has('default');
 
 const LINES: Readonly<Record<MainAction['kind'], MessageKey>> = {
-  apply: 'home.finalCall.line',
+  apply: 'closing.apply',
   notify: 'closing.notify',
   sign_in: 'closing.signIn',
   donate: 'closing.donate',
@@ -39,11 +39,10 @@ const LINES: Readonly<Record<MainAction['kind'], MessageKey>> = {
 ---
 
 {action !== null ? (
-  <section
-    class:list={[SECTION_CLASS, 'flex flex-col items-start gap-6 md:gap-8']}
-    data-closing-action
-  >
-    <h2 class="max-w-measure text-title text-balance text-ink">{t(LINES[action.kind])}</h2>
+  <section class:list={[SECTION_CLASS, 'flex flex-col items-start gap-5']} data-closing-action>
+    <h2 class="max-w-[15ch] text-split text-balance wrap-break-word text-ink">
+      {t(LINES[action.kind])}
+    </h2>
     {beside ? (
       <div class="flex flex-wrap items-center gap-3">
         <MainActionButton action={action} />

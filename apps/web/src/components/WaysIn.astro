@@ -1,63 +1,55 @@
 ---
 /**
- * The three ways to take part on Get involved, right under its hero: join a team, donate, offer a place. Each
- * is one tap: to the application, to the giving section further down the page, and to the form that proposes a
- * location.
+ * "Help without money" on Donate (docs/slices/P1-22.md, 3.14): a line each to come along, to offer a place and to
+ * the letter for supporters. The whole line is the link, its name underlined and its sentence under it.
  *
- * - While nobody can apply, "Join a team" says so and leads to the newsletter, which writes when applications
- *   open; it had led to the mission's page, where there was nothing to join. Without the newsletter it leads to
- *   the mission while that page has something to show, else the card is left out.
- * - `donates`: whether the page draws the giving section; without it that way is left out.
+ * - `join`: where "Come with us" leads and what stands under it; without one the line is left out. `#join` is the
+ *   address older links have for it.
+ * - `letter`: whether the featured season has a letter to give to supporters, which stands on Get ready.
  */
-import { GIVE_ID } from '@platform/content/components/give.ts';
-import LinkCards from '@platform/content/components/LinkCards.astro';
 import { translator } from '@platform/i18n';
 
 interface Props {
-  /** Where the apply action leads, while registration is open. */
-  apply?: string | undefined;
-  /** The newsletter box, where the site has one. */
-  notify?: string | undefined;
-  /** Whether the Mission page has something to show. */
-  mission: boolean;
-  donates: boolean;
+  join?: { href: string; name: string; text: string } | undefined;
+  letter: boolean;
 }
 
-const { apply, notify, mission, donates } = Astro.props;
+const { join, letter } = Astro.props;
 const t = translator(Astro.locals.locale);
-const join = apply ?? notify ?? (mission ? '/mission' : undefined);
-const closed = apply === undefined && notify !== undefined;
 
-const items = [
-  ...(join === undefined
-    ? []
-    : [
-        {
-          href: join,
-          icon: 'users' as const,
-          name: t('getInvolved.join.name'),
-          text: t(closed ? 'getInvolved.join.closed' : 'getInvolved.join.text'),
-        },
-      ]),
-  ...(donates
-    ? [
-        {
-          href: `#${GIVE_ID}`,
-          icon: 'heart' as const,
-          name: t('shell.donate'),
-          text: t('getInvolved.donate.text'),
-        },
-      ]
-    : []),
+const ways = [
+  ...(join === undefined ? [] : [{ ...join, id: 'join' }]),
   {
-    href: '/contact/location',
-    icon: 'pin' as const,
+    id: undefined,
+    href: '/about?subject=place#write',
     name: t('getInvolved.place.name'),
     text: t('getInvolved.place.text'),
   },
+  ...(letter
+    ? [
+        {
+          id: undefined,
+          href: '/rules#letter',
+          name: t('getInvolved.letter.title'),
+          text: t('getInvolved.letter.text'),
+        },
+      ]
+    : []),
 ];
 ---
 
-<section class="frame pt-10 md:pt-14" aria-label={t('getInvolved.ways')} data-ways-in>
-  <LinkCards items={items} sentences />
-</section>
+<ul role="list" class="w-full list-none ps-0" data-ways-in>
+  {ways.map((way) => (
+    <li id={way.id} class="group/way border-b border-hair">
+      <a
+        href={way.href}
+        class="block min-h-target py-3.5 text-body text-pretty text-ink-2 no-underline group-first/way:pt-0"
+      >
+        <span class="block text-sub text-ink underline decoration-control-line decoration-1 underline-offset-4 [a:hover_&]:decoration-ink">
+          {way.name}
+        </span>
+        {way.text}
+      </a>
+    </li>
+  ))}
+</ul>

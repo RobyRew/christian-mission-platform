@@ -415,9 +415,10 @@ describe('the home page on the seeded database, read as web_ro', () => {
       expect(anchors[0]?.get('href')).toBe(APPLY);
       expect(linksTo(page.main, APPLY).length).toBeGreaterThanOrEqual(1);
 
-      // The facts: the block's items, and the contribution of every region (no region is detected from
-      // a browser that asks for English alone), as the season's costs give them.
-      for (const value of ['Five villages', 'Anyone over 16', 'Eight to twelve people']) {
+      // The facts: the block's items, the age the season says (docs/slices/P1-22.md, P-297), and the contribution
+      // of every region (no region is detected from a browser that asks for English alone), as the season's costs
+      // give them.
+      for (const value of ['Five villages', 'From 16 years', 'Eight to twelve people']) {
         expect(text).toContain(value);
       }
       const money = (minor: number, currency: string): string =>
@@ -433,8 +434,9 @@ describe('the home page on the seeded database, read as web_ro', () => {
       // The steps and the questions of the seeded page.
       for (const words of [
         'How it works',
-        'One form, in about ten minutes.',
+        'One form, on one page.',
         'Hear back',
+        'By 10 June 2027',
         'A coordinator writes to you.',
         'Questions',
         'Do I need to speak Romanian?',
@@ -615,17 +617,17 @@ describe('the home page without DATABASE_WEB_URL', () => {
   }, LONG_TIMEOUT);
 
   test(
-    'the bar, its menu and the footer each lead to the sign-in: the portal at APP_ORIGIN + /home',
+    'the bar, its menu and the footer each lead to the sign-in: the app at APP_ORIGIN',
     async () => {
       const page = await visit(site, '/');
       // The owner, 2026-12-14: the control panel had no way in from the public site.
       const signIns = startTags(page.html, 'a').filter((anchor) => anchor.has('data-sign-in'));
       expect(signIns.map((anchor) => anchor.get('href'))).toEqual([
-        `${APP_ORIGIN}/home`,
-        `${APP_ORIGIN}/home`,
-        `${APP_ORIGIN}/home`,
+        `${APP_ORIGIN}/`,
+        `${APP_ORIGIN}/`,
+        `${APP_ORIGIN}/`,
       ]);
-      expect(linksTo(only(page.html, 'footer'), `${APP_ORIGIN}/home`)).toHaveLength(1);
+      expect(linksTo(only(page.html, 'footer'), `${APP_ORIGIN}/`)).toHaveLength(1);
     },
     LONG_TIMEOUT,
   );

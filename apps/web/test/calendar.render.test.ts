@@ -70,6 +70,10 @@ const SUMMER: PublicSeason = {
   startsOn: '2027-07-15',
   endsOn: '2027-07-25',
   evaluationDay: '2027-09-05',
+  answersOn: null,
+  contributionDueOn: null,
+  travelDueOn: null,
+  statedAge: null,
   startHour: null,
   startsAt: new Date('2027-07-15T07:00:00Z'),
   trainingVenue: 'Hall of the Example Church',
@@ -93,6 +97,10 @@ const AUTUMN: PublicSeason = {
   startsOn: '2027-10-10',
   endsOn: '2027-10-17',
   evaluationDay: null,
+  answersOn: null,
+  contributionDueOn: null,
+  travelDueOn: null,
+  statedAge: null,
   startsAt: new Date('2027-10-10T07:00:00Z'),
 };
 
@@ -273,7 +281,7 @@ describe('test 10: the rows of the agenda', () => {
   });
 
   test.each(LOCALES)(
-    'each key date holds its label, its short weekday and its number in %s',
+    'each key date holds its label, its weekday and its number in %s',
     async (locale) => {
       const t = translator(locale);
       const rows = rowsOf(await renderAgenda([SUMMER], [], locale));
@@ -285,8 +293,7 @@ describe('test 10: the rows of the agenda', () => {
         const [time] = elements(row?.inner ?? '', 'time');
         expect(time?.attributes.get('datetime')).toBe(date.day);
         expect(time?.text).toContain(String(Number(date.day.slice(8))));
-        // The short weekday begins as the long one does.
-        expect(date.weekday.toLowerCase()).toContain((time?.text ?? '').slice(0, 2).toLowerCase());
+        expect(time?.text).toContain(date.weekday);
       });
     },
   );
@@ -310,8 +317,8 @@ describe('test 10: the rows of the agenda', () => {
     const markup = await renderAgenda([SUMMER], [abroad], 'en', NOW, true);
     const summaries = rowsOf(markup).map((row) => elements(row.inner, 'summary')[0]?.text ?? '');
     expect(summaries.filter((text) => text.includes('GMT'))).toEqual([
-      expect.stringContaining('17:00 – 19:00 (GMT+2) · Example Hall'),
-      expect.stringContaining('11:00 (GMT+3) · Hall of the Example Church'),
+      expect.stringContaining('17:00 – 19:00 (GMT+2) , Example Hall'),
+      expect.stringContaining('11:00 (GMT+3) , Hall of the Example Church'),
       expect.stringContaining('10:00 (GMT+3)'),
     ]);
   });
@@ -320,7 +327,8 @@ describe('test 10: the rows of the agenda', () => {
     const [training] = rowsOf(await renderAgenda([SUMMER])).filter((row) =>
       row.text.includes(translator('en')('mission.date.trainingDay')),
     );
-    expect(training?.text).toContain('11:00 · Hall of the Example Church · 12 Meadow Lane');
+    // One sentence with commas (docs/slices/P1-22.md, 3.14), each of its parts an element here.
+    expect(training?.text).toContain('11:00 , Hall of the Example Church , 12 Meadow Lane');
     const maps = elements(training?.inner ?? '', 'a').filter((link) =>
       (link.attributes.get('href') ?? '').startsWith('https://www.google.com/maps/'),
     );
@@ -376,11 +384,11 @@ describe('test 10: the rows of the agenda', () => {
     ]);
   });
 
-  test('a cancelled event stays in its place under its own class of type', async () => {
+  test('a cancelled event stays in its place, struck through, in the type of every other title', async () => {
     const markup = await renderAgenda([SUMMER], [CANCELLED]);
     const [title] = elements(markup, 'h3').filter((heading) => heading.text === 'Example picnic');
-    expect(title?.attributes.get('class')).toContain('text-small');
-    expect(title?.attributes.get('class')).not.toContain('text-heading');
+    expect(title?.attributes.get('class')).toContain('line-through');
+    expect(title?.attributes.get('class')).toContain('text-body');
   });
 
   test('no style attribute and no style element', async () => {

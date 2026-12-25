@@ -6,6 +6,9 @@
  * corner. On a device with a fine pointer that can hover, the tile grows slightly and shows its caption over
  * a scrim, on hover and on keyboard focus; with reduced motion it does not grow, and the caption still
  * shows. Nothing depends on hover: the picture opened holds the caption too.
+ *
+ * The mark and the caption lie on a photograph, which has the same colours in light and in dark: they are drawn in the
+ * light set, ink with paper-coloured words.
  */
 import Picture from '@platform/content/components/Picture.astro';
 import type { Locale } from '@platform/i18n';
@@ -51,12 +54,18 @@ const caption = item.caption === null ? item.postCaption : wordsIn(item.caption,
       class="size-full object-cover motion-safe:transition-transform motion-safe:duration-300 pointer-fine:group-hover:motion-safe:scale-105 pointer-fine:group-focus-visible:motion-safe:scale-105"
     />
     {item.source !== 'upload' && (
-      <span class="absolute end-3 top-3 flex rounded-full bg-ink/70 p-1.5 text-ground">
+      <span
+        data-theme="light"
+        class="absolute end-3 top-3 flex rounded-full bg-ink/70 p-1.5 text-ground"
+      >
         <NetworkMark source={item.source} />
       </span>
     )}
     {caption !== null && (
-      <span class="pointer-events-none absolute inset-x-0 bottom-0 hidden bg-ink/70 p-3 text-small text-ground pointer-fine:group-hover:block pointer-fine:group-focus-visible:block">
+      <span
+        data-theme="light"
+        class="pointer-events-none absolute inset-x-0 bottom-0 hidden bg-ink/70 p-3 text-small text-ground pointer-fine:group-hover:block pointer-fine:group-focus-visible:block"
+      >
         <span class="line-clamp-3 wrap-break-word">{caption}</span>
       </span>
     )}

@@ -1,12 +1,13 @@
 /**
  * The support letter (docs/slices/P1-07.md, acceptance test 26 and rulings 19 to 23), drawn through Astro's
- * container API on the page Get involved: the first public resource, by position, of kind `support_letter`
- * tagged with the featured season, as one row that leads to its card on `/resources`, and nothing without
- * one. Beside it, its place in the list of `/resources`, and the answer of the address a link leads to.
+ * container API on Donate, the page that was Get involved: one line under "Help without money" that leads to the
+ * letter on Get ready (docs/slices/P1-22.md, 3.14), and nothing without one. The letter is the first public
+ * resource, by position, of kind `support_letter` tagged with the featured season. Beside it, its place in the list
+ * of `/resources`, and the answer of the address a link leads to.
  *
  * The page's readers are replaced: `publicResources` gives the invented resources of each test,
- * `pageContent` the page's own revision and the Rules page, and the featured season is handed in through the
- * locals, as `featuredFor` keeps it. Words are read from `@platform/i18n` by key, never copied here.
+ * `pageContent` the page's own revision, and the featured season is handed in through the locals, as
+ * `featuredFor` keeps it. Words are read from `@platform/i18n` by key, never copied here.
  */
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -29,7 +30,7 @@ import GetInvolvedPage from '../src/pages/get-involved.astro';
 import ResourcesPage from '../src/pages/resources.astro';
 import type * as PicturesModule from '../src/pictures.ts';
 import type * as ResourcesModule from '../src/resources.ts';
-import { publicResources, ResourceReadError } from '../src/resources.ts';
+import { publicResources, ResourceReadError, supportLetter } from '../src/resources.ts';
 import { testLocals } from './support/locals.ts';
 
 // Every page reads the drawn pictures for its preview (docs/slices/P1-21.md); these tests draw it without any.
@@ -86,6 +87,10 @@ function featured(tag: Tag): PublicSeason {
     startsOn: null,
     endsOn: null,
     evaluationDay: null,
+    answersOn: null,
+    contributionDueOn: null,
+    travelDueOn: null,
+    statedAge: null,
     startHour: null,
     startsAt: null,
     trainingVenue: null,
@@ -131,25 +136,6 @@ const PAGES: Partial<Record<PageKey, PublishedPage>> = {
     publishedAt: PUBLISHED_AT,
     blocks: [
       { key: 'brich000001', type: 'rich_text', body: { en: 'An invented way to take part.' } },
-    ],
-    skipped: [],
-    images: new Map(),
-  },
-  rules: {
-    key: 'rules',
-    publishedAt: PUBLISHED_AT,
-    blocks: [
-      {
-        key: 'bcards00001',
-        type: 'rule_cards',
-        cards: [
-          {
-            tone: 'bring',
-            title: { en: 'For the night' },
-            items: [{ key: 'ilantern001', text: { en: 'An invented lantern' } }],
-          },
-        ],
-      },
     ],
     skipped: [],
     images: new Map(),
@@ -225,7 +211,7 @@ interface PageOptions {
   state?: PublicSeason['state'];
 }
 
-/** Get involved with the readers giving `resources`, and the season of `season` featured. */
+/** Donate with the readers giving `resources`, and the season of `season` featured. */
 async function renderPage(
   resources: PublicResource[],
   options: PageOptions = {},
@@ -234,7 +220,7 @@ async function renderPage(
   return renderAsRead(options);
 }
 
-/** Get involved with the readers as the test left them. */
+/** Donate with the readers as the test left them. */
 async function renderAsRead(
   options: PageOptions = {},
 ): Promise<{ status: number; markup: string }> {
@@ -262,19 +248,10 @@ async function renderResources(locale: Locale): Promise<string> {
   });
 }
 
-/** The rows of the page that lead to a letter among the resources. */
+/** The lines of the page that lead to the letter. */
 function letterRows(markup: string): Element[] {
-  return elements(markup, 'a').filter((link) =>
-    (link.attributes.get('href') ?? '').startsWith('/resources#resource-'),
-  );
+  return elements(markup, 'a').filter((link) => link.attributes.get('href') === '/rules#letter');
 }
-
-/** The address of `resource` on the page of the resources, as the row of the letter leads to it. */
-const addressOf = (resource: PublicResource): string => `/resources#resource-${resource.id}`;
-
-/** The addresses the letter's rows lead to. */
-const letterHrefs = (markup: string): (string | undefined)[] =>
-  letterRows(markup).map((link) => link.attributes.get('href'));
 
 /** Nothing of a letter in `markup`: neither its words nor a link to a file. */
 function expectNoLetter(markup: string, locale: Locale = 'en'): void {
@@ -296,58 +273,38 @@ beforeEach(() => {
 // Test 26
 // ---------------------------------------------------------------------------------------------------------
 
-describe('test 26: the support letter on Get involved', () => {
+describe('test 26: the support letter on Donate', () => {
   test.each(LOCALES)(
-    'one row in %s, with its words, to its card among the resources',
+    'one line in %s, with its words, to the letter on Get ready',
     async (locale) => {
       const t = translator(locale);
-      const given = letter({ items: [PDF_ES, PDF_RO, PDF_EN] });
-      const { status, markup } = await renderPage([given], { locale });
+      const { status, markup } = await renderPage([letter({ items: [PDF_ES, PDF_RO, PDF_EN] })], {
+        locale,
+      });
       expect(status).toBe(200);
-      expect(letterHrefs(markup)).toEqual([addressOf(given)]);
+      expect(letterRows(markup)).toHaveLength(1);
       const [row] = letterRows(markup);
       expect(row?.text).toContain(t('getInvolved.letter.title'));
       expect(row?.text).toContain(t('getInvolved.letter.text'));
-      // The files themselves are offered where every resource is, once.
+      // The files themselves are offered where the letter is, once.
       expect(markup).not.toContain('href="/files/');
     },
   );
 
-  test('stands under the row of the packing list, which leads to the rules', async () => {
+  test('stands last under "Help without money", after the place', async () => {
     const { markup } = await renderPage([letter()]);
-    const links = elements(markup, 'a');
-    const packing = links.findIndex((link) =>
-      link.text.includes(translator('en')('getInvolved.packing')),
-    );
-    // To the list itself, by the id of its card.
-    expect(links[packing]?.attributes.get('href')).toBe('/rules#rule-ilantern001');
-    expect(links[packing + 1]?.attributes.get('href')).toMatch(/^\/resources#resource-/);
-    // The list itself is the Rules page's.
-    expect(textOf(markup)).not.toContain('An invented lantern');
+    const hrefs = elements(markup, 'a').map((link) => link.attributes.get('href'));
+    expect(hrefs[hrefs.indexOf('/rules#letter') - 1]).toBe('/about?subject=place#write');
   });
 
-  test('neither row shows once the mission is over: nobody is coming then', async () => {
-    const { markup } = await renderPage([letter()], { state: 'thanks' });
-    expect(markup).not.toContain('data-prepared');
-    expect(letterHrefs(markup)).toEqual([]);
-  });
-
-  test('is drawn without a packing list too', async () => {
-    vi.mocked(pageContent).mockImplementation((key) =>
-      Promise.resolve(key === 'rules' ? null : (PAGES[key] ?? null)),
-    );
-    const given = letter();
-    const { status, markup } = await renderPage([given]);
-    expect(status).toBe(200);
-    expect(textOf(markup)).not.toContain(translator('en')('getInvolved.packing'));
-    expect(letterHrefs(markup)).toEqual([addressOf(given)]);
+  test('does not show once the mission is over: nobody asks for support then', async () => {
+    expectNoLetter((await renderPage([letter()], { state: 'thanks' })).markup);
   });
 
   test('a letter whose every address the site refuses as a link is none', async () => {
     const refused: Item = { locale: 'en', type: 'link', href: 'javascript:alert(1)' };
-    const given = letter({ items: [refused, PDF_RO] });
-    const beside = await renderPage([given]);
-    expect(letterHrefs(beside.markup)).toEqual([addressOf(given)]);
+    const beside = await renderPage([letter({ items: [refused, PDF_RO] })]);
+    expect(letterRows(beside.markup)).toHaveLength(1);
 
     const alone = await renderPage([letter({ items: [refused] })]);
     expect(alone.status).toBe(200);
@@ -364,34 +321,27 @@ describe('test 26: the support letter on Get involved', () => {
     expectNoLetter(markup);
   });
 
-  test('the letter of the featured season shows beside the others', async () => {
+  // The line leads to one place whatever letter stands there: which one it is, is the reader's choice.
+  test('is the letter of the featured season, among the others', () => {
     const given = letter({ seasons: [CURRENT], items: [PDF_RO], position: 2 });
-    const { markup } = await renderPage([letter({ seasons: [PAST], items: [PDF_ES] }), given]);
-    expect(letterHrefs(markup)).toEqual([addressOf(given)]);
+    const past = letter({ seasons: [PAST], items: [PDF_ES] });
+    expect(supportLetter([past, given], CURRENT.slug)?.id).toBe(given.id);
+    const both = letter({ seasons: [PAST, CURRENT] });
+    expect(supportLetter([both], CURRENT.slug)?.id).toBe(both.id);
   });
 
-  test('a letter tagged with another season too is the featured season’s', async () => {
-    const given = letter({ seasons: [PAST, CURRENT] });
-    const { markup } = await renderPage([given]);
-    expect(letterHrefs(markup)).toEqual([addressOf(given)]);
-  });
-
-  test('of two letters of the season, the first by position, wherever it was read', async () => {
+  test('of two letters of the season, the first by position, wherever it was read', () => {
     const first = letter({ position: 3, items: [PDF_RO] });
     const second = letter({ position: 12, items: [PDF_ES] });
-    for (const given of [
-      [first, second],
-      [second, first],
-    ]) {
-      const { markup } = await renderPage(given);
-      expect(letterHrefs(markup)).toEqual([addressOf(first)]);
-    }
+    expect(supportLetter([first, second], CURRENT.slug)?.id).toBe(first.id);
+    expect(supportLetter([second, first], CURRENT.slug)?.id).toBe(first.id);
   });
 
   test('a letter without an item to open does not hide the next one (ruling 23)', async () => {
     const given = letter({ position: 2, items: [PDF_RO] });
-    const { markup } = await renderPage([letter({ position: 1, items: [] }), given]);
-    expect(letterHrefs(markup)).toEqual([addressOf(given)]);
+    const empty = letter({ position: 1, items: [] });
+    expect(supportLetter([empty, given], CURRENT.slug)?.id).toBe(given.id);
+    expect(letterRows((await renderPage([empty, given])).markup)).toHaveLength(1);
   });
 
   test('a resource of another kind of the season is no letter', async () => {
@@ -453,18 +403,20 @@ describe('test 26: the support letter on Get involved', () => {
 // Rulings 19 and 20: a failed reading, and the list of the resources
 // ---------------------------------------------------------------------------------------------------------
 
-describe('ruling 20: a failed reading answers the error page', () => {
-  test.each(['the resources', 'the Rules page'])('with status 500 for %s', async (reading) => {
-    if (reading === 'the resources') {
-      vi.mocked(publicResources).mockRejectedValue(new ResourceReadError('ECONNREFUSED'));
-    } else {
-      vi.mocked(publicResources).mockResolvedValue([letter()]);
-      vi.mocked(pageContent).mockImplementation((key) =>
-        key === 'rules'
-          ? Promise.reject(new ContentReadError('rules', 'ECONNREFUSED'))
-          : Promise.resolve(PAGES[key] ?? null),
-      );
-    }
+describe('ruling 20: a failed reading', () => {
+  // docs/slices/P1-22.md, 3.1, "One part failed": the letter is one line of a page whose purpose is the button.
+  test('of the resources leaves out the line of the letter, and the rest stands', async () => {
+    vi.mocked(publicResources).mockRejectedValue(new ResourceReadError('ECONNREFUSED'));
+    const { status, markup } = await renderAsRead();
+    expect(status).toBe(200);
+    expect(textOf(markup)).toContain('An invented way to take part.');
+    expect(textOf(markup)).toContain(translator('en')('getInvolved.place.name'));
+    expectNoLetter(markup);
+  });
+
+  test('of the page answers the error page with status 500', async () => {
+    vi.mocked(publicResources).mockResolvedValue([letter()]);
+    vi.mocked(pageContent).mockRejectedValue(new ContentReadError('get-involved', 'ECONNREFUSED'));
     const { status, markup } = await renderAsRead();
     expect(status).toBe(500);
     expect(textOf(markup)).toContain(translator('en')('error.server.title'));
@@ -475,7 +427,7 @@ describe('ruling 20: a failed reading answers the error page', () => {
 
 describe('ruling 19: the support letter on /resources', () => {
   test.each(LOCALES)(
-    'is the last section of the list, under its own kind, in %s',
+    'is the last row of the list and has a chip of its own kind, in %s',
     async (locale) => {
       const t = translator(locale);
       vi.mocked(publicResources).mockResolvedValue([
@@ -483,14 +435,14 @@ describe('ruling 19: the support letter on /resources', () => {
         letter({ kind: 'game', title: { en: 'Hide the lantern' } }),
       ]);
       const markup = await renderResources(locale);
-      const headings = elements(markup, 'h2').map((heading) => heading.text);
-      const games = headings.indexOf(t('resources.public.kind.game'));
-      expect(games).toBeGreaterThanOrEqual(0);
-      expect(headings.indexOf(t('resources.public.kind.support_letter'))).toBe(games + 1);
       const cards = elements(markup, 'article').map((card) => card.text);
+      expect(cards).toHaveLength(2);
       expect(cards.at(-1)).toContain('Example letter to a sponsor');
-      const kinds = elements(markup, 'a').map((link) => link.attributes.get('href') ?? '');
-      expect(kinds).toContain(`/resources?season=${CURRENT.slug}&kind=support_letter`);
+      const [chip] = elements(markup, 'a').filter(
+        (link) =>
+          link.attributes.get('href') === `/resources?season=${CURRENT.slug}&kind=support_letter`,
+      );
+      expect(chip?.text).toBe(t('resources.public.kind.support_letter'));
     },
   );
 });

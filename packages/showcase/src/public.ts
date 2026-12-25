@@ -27,7 +27,6 @@ export interface PublicTestimonial {
   id: string;
   name: string;
   quote: Words;
-  place: Words | null;
   photo: PublicImage | null;
   season: PublicSeasonName | null;
 }
@@ -80,7 +79,6 @@ interface TestimonialRow {
   id: string;
   name: string;
   quote: Words;
-  place: Words | null;
   photo_asset_id: string | null;
   season_slug: string | null;
   season_name: Words | null;
@@ -99,7 +97,7 @@ export async function readPublicTestimonials(
   const { page, pages } = within(total, asked);
   const rows = rowsOf<TestimonialRow>(
     await client.query(
-      `select id, name, quote, place, photo_asset_id, season_slug, season_name, season_archived
+      `select id, name, quote, photo_asset_id, season_slug, season_name, season_archived
          from testimonial_public
         order by published_at desc, id
         limit $1 offset $2`,
@@ -114,7 +112,6 @@ export async function readPublicTestimonials(
     id: row.id,
     name: row.name,
     quote: row.quote,
-    place: row.place,
     photo:
       row.photo_asset_id === null ? null : (images.get(row.photo_asset_id.toLowerCase()) ?? null),
     season: seasonOf(row),

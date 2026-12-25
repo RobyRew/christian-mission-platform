@@ -1,6 +1,6 @@
 /**
  * The send of a form that carries the bot check (docs/slices/P1-09.md, decision 11), run in the browser by
- * the script of each form (ContactForm.astro, LocationForm.astro).
+ * the script of the two forms (Write.astro) and of the newsletter's (NewsletterForm.astro).
  *
  * - A send before the widget has put its token in the form is held, and goes when the widget calls the
  *   function its element names (`data-callback`), which this defines. A send held longer than

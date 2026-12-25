@@ -1,40 +1,114 @@
 ---
 /**
- * The head of a page that opens without a hero: its `h1`, an optional sentence, and in the default slot the
- * page's one control (a filter, List and Month, a button). From 48 rem the control stands on the title's
- * line; on a phone it follows the words. The first block of the page comes a section below.
+ * The head of a page: its `h1`, an optional sentence, and in the default slot the page's one control (a filter,
+ * List and Month, a button). From 48 rem the control stands on the title's line; on a phone it follows the words.
+ * The first block of the page comes a section below.
+ *
+ * With `picture` the page opens as the home page does, lower (docs/slices/P1-22.md, 3.14, About us and Donate):
+ * the photograph right under the bar, and the title in a panel of the canvas cut into its corner, as wide as the
+ * title. The sentence and the control follow under it, at every width; the control brings its distance from the
+ * sentence with it, so that a page which draws none leaves no gap.
+ *
+ * `parts` are the links to the parts of a long page (PageParts.astro), the last thing of the head. Such a page
+ * without a photograph stands in the same order, its name on the canvas.
  */
+import Picture from '@platform/content/components/Picture.astro';
+import type { PublicImage } from '@platform/content/public';
+
+import { type PartLink, titleSize } from '../page-parts.ts';
+import PageParts from './PageParts.astro';
+
 interface Props {
   title: string;
   /** `en` when the title is an English text standing in for the page's language. */
   titleLang?: 'en' | undefined;
   text?: string | undefined;
   textLang?: 'en' | undefined;
+  /** The id of the sentence, where a link names the block it comes from. */
+  textId?: string | undefined;
+  /** The address of the head on its page. */
+  id?: string | undefined;
+  /** The photograph the page opens with, with its alternative text in the page's language. */
+  picture?: { image: PublicImage; alt: string } | undefined;
+  parts?: readonly PartLink[] | undefined;
 }
 
-const { title, titleLang, text, textLang } = Astro.props;
+const { title, titleLang, text, textLang, textId, id, picture, parts = [] } = Astro.props;
 const hasControl = Astro.slots.has('default');
+const hasText = text !== undefined && text !== '';
+const src = (name: string): string => `/files/${name}`;
+// The frame spans the column: the screen less its gutters, at most the site's width.
+const SIZES = '(min-width: 80rem) 75rem, (min-width: 48rem) calc(100vw - 5rem), calc(100vw - 2rem)';
 ---
 
-<div class="frame pt-10 md:pt-16" data-page-header>
-  <div class="flex flex-col gap-5 md:flex-row md:items-end md:justify-between md:gap-10">
-    <div class="min-w-0">
+{picture === undefined && parts.length === 0 ? (
+  <div id={id} class="frame pt-10 md:pt-16" data-page-header>
+    <div class="flex flex-col gap-5 md:flex-row md:items-end md:justify-between md:gap-10">
+      <div class="min-w-0">
+        <h1
+          lang={titleLang}
+          class="max-w-measure text-title text-balance wrap-break-word text-ink md:text-display"
+        >
+          {title}
+        </h1>
+        {hasText && (
+          <p
+            id={textId}
+            lang={textLang}
+            class="mt-3 max-w-measure text-body text-pretty text-ink-2 md:mt-4"
+          >
+            {text}
+          </p>
+        )}
+      </div>
+      {hasControl && (
+        <div class="flex min-w-0 flex-wrap items-center gap-3 md:flex-none">
+          <slot />
+        </div>
+      )}
+    </div>
+  </div>
+) : (
+  <div
+    id={id}
+    class:list={['@container frame', picture === undefined ? 'pt-5 md:pt-12' : 'pt-1']}
+    data-page-header
+  >
+    {picture !== undefined && (
+      <div class="relative h-page-frame w-full overflow-clip rounded-media bg-ground-2 md:h-page-frame-wide">
+        <Picture
+          image={picture.image}
+          alt={picture.alt}
+          sizes={SIZES}
+          eager
+          src={src}
+          class="absolute inset-0 size-full object-cover object-[50%_45%]"
+        />
+      </div>
+    )}
+    {/* The panel out to the edge of the screen by the gutter, so that the photograph ends at its corner. */}
+    <div
+      class:list={[
+        picture !== undefined && [
+          'relative -ms-gutter -mt-11 min-h-11 w-fit max-w-[calc(100%-min(1.5rem,7.5vw))]',
+          'rounded-tr-media bg-ground ps-gutter pe-[min(1.75rem,7.5vw)] pt-4',
+          'md:-mt-19 md:min-h-19 md:max-w-[min(78%,47.5rem)] md:pe-10 md:pt-5',
+        ],
+      ]}
+    >
       <h1
         lang={titleLang}
-        class="max-w-measure text-title text-balance wrap-break-word text-ink md:text-display"
+        class:list={['text-display text-balance wrap-break-word text-ink', titleSize(title)]}
       >
         {title}
       </h1>
-      {text !== undefined && text !== '' && (
-        <p lang={textLang} class="mt-3 max-w-measure text-body text-pretty text-ink-2 md:mt-4">
-          {text}
-        </p>
-      )}
     </div>
-    {hasControl && (
-      <div class="flex min-w-0 flex-wrap items-center gap-3 md:flex-none">
-        <slot />
-      </div>
+    {hasText && (
+      <p id={textId} lang={textLang} class="mt-2.5 max-w-measure text-body text-pretty text-ink-2">
+        {text}
+      </p>
     )}
+    <slot />
+    <PageParts parts={parts} />
   </div>
-</div>
+)}

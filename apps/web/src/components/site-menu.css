@@ -1,0 +1,53 @@
+/*
+ * The menu of a phone (SiteHeader.astro): a page of its own over the page, whose top line lies exactly over the bar's.
+ * It opens as a modal dialog; `is-closing` is the mark of its way out, written by the design system's script.
+ */
+.site-menu {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top) 0 0;
+  border: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /*
+   * A link that takes the focus stops above the foot, which stays in sight over the end of the list and had covered
+   * it whole. As high as the foot with its three parts, and nothing on the low screens where the foot does not stay
+   * (SiteHeader.astro).
+   */
+  scroll-padding-block-end: clamp(0rem, (100dvh - 34rem) * 1000, 14rem);
+  outline: none;
+}
+
+.site-menu[open] {
+  display: flex;
+  flex-direction: column;
+  animation: site-menu-in var(--rw-dur-1) var(--rw-ease) both;
+}
+
+.site-menu.is-closing {
+  animation: site-menu-out var(--rw-dur-1) var(--rw-ease) both;
+}
+
+/* The page behind does not scroll. */
+html:has(.site-menu[open]) {
+  overflow: hidden;
+}
+
+@keyframes site-menu-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes site-menu-out {
+  to {
+    opacity: 0;
+  }
+}

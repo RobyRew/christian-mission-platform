@@ -440,7 +440,7 @@ describe('a site with the donate button, a database and a trusted proxy that nam
   );
 
   test(
-    'a read of the address leads to the giving section, and is not counted',
+    'a read of the address leads to the button on Donate, and is not counted',
     async () => {
       const answer = await send(site, { path: '/donate?from=search.example' });
 
@@ -456,7 +456,7 @@ describe('a site with the donate button, a database and a trusted proxy that nam
   );
 
   test(
-    'the giving section posts to the site and carries the other site the visitor came from',
+    'the button on Donate posts to the site and carries the other site the visitor came from',
     async () => {
       const drawn = async (referer: string): Promise<{ actions: string[]; page: Answer }> => {
         const page = await send(site, { path: '/get-involved', headers: { referer } });
@@ -505,7 +505,7 @@ describe('a site with the donate button, a database and a trusted proxy that nam
       for (const path of ['/', '/get-involved', '/contact', '/an-address-without-a-page']) {
         const page = await send(site, { path });
         expect(page.headers['content-type']).toContain('text/html');
-        // "Donate" of the frame leads to the giving section, which alone holds the button.
+        // "Donate" of the frame leads to the head of that page, which alone holds the button.
         expect(page.body).toContain('href="/get-involved#give"');
         expect(page.body.includes(BUTTON), path).toBe(path === '/get-involved');
         expect([path, varyOf(page)]).toEqual([path, ['Accept-Language', 'Cookie', 'Referer']]);

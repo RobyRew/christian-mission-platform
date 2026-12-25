@@ -13,7 +13,7 @@
  * organisation (decision 20).
  */
 import { alternates, type Locale, LOCALES } from '@platform/i18n';
-import { hexOf, installColours } from '@platform/ui/icons';
+import ThemeColour from '@platform/ui/components/ThemeColour.astro';
 
 import type { EventData } from '../home.ts';
 import type { PreviewPicture } from '../link-preview.ts';
@@ -49,7 +49,7 @@ const {
   error = false,
   indexed = true,
 } = Astro.props;
-const { locale, path, requestedLocale, settings } = Astro.locals;
+const { appearance, locale, path, requestedLocale, settings } = Astro.locals;
 
 const fullTitle = pageTitle(title, settings.organisation);
 const shown = error ? undefined : picture;
@@ -91,7 +91,7 @@ const eventJson = event === undefined || error ? undefined : jsonForScript(event
 )}
 <link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192" />
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" sizes="180x180" />
-<meta name="theme-color" content={hexOf(installColours().paper)} />
+<ThemeColour appearance={appearance} />
 {(error || !indexed || !settings.indexed) && <meta name="robots" content="noindex, nofollow" />}
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content={settings.organisation} />

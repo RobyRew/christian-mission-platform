@@ -29,6 +29,6 @@ export const POST = ((context) => {
   return answer(307, donatePass());
 }) satisfies APIRoute;
 
-/** A read of the address, from a reload or a link: to the giving section, which holds the ways to give. */
+/** A read of the address, from a reload or a link: to the page Donate, which holds the ways to give. */
 export const GET = (({ locals }) =>
   locals.settings.donate === undefined ? answer(404) : answer(303, giveHref())) satisfies APIRoute;

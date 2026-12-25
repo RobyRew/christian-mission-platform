@@ -74,20 +74,38 @@ export function publicResources(): Promise<PublicResource[]> {
   return shared.publicResources();
 }
 
+/** Where the resources are listed, for the links of their filter. */
+export interface ResourcePlace {
+  /** The address of the page. */
+  path: string;
+  /** The anchor of their part, on a page that holds more than them (Get ready, docs/slices/P1-22.md, 3.14). */
+  anchor?: string | undefined;
+  /** What else the address says that a link of the filter leaves as it is: the month of the dates. */
+  keep?: Readonly<Record<string, string>> | undefined;
+}
+
+/** The page of the resources alone. */
+const RESOURCES_PLACE: ResourcePlace = { path: RESOURCES_PATH };
+
 /**
  * The address of a view of the filter (decision 13): `?season=<slug>` or `?season=all`, then `&kind=<kind>`
  * when a kind is chosen and `&q=<words>` when a title is searched for. It carries no `lang`: the language is
  * the visitor's, never the address's (D-08).
+ *
+ * On a page that holds more than the resources `&kind=all` is written too: that page shows the first few of
+ * them, and whoever chose "All" asked for the rest.
  */
 export function filterHref(
   season: string,
   kind: ResourceKind | 'all' = 'all',
   search = '',
+  place: ResourcePlace = RESOURCES_PLACE,
 ): string {
-  const query = new URLSearchParams({ season });
-  if (kind !== 'all') query.set('kind', kind);
+  const query = new URLSearchParams({ ...place.keep, season });
+  if (kind !== 'all' || place.anchor !== undefined) query.set('kind', kind);
   if (search !== '') query.set('q', search);
-  return `${RESOURCES_PATH}?${query.toString()}`;
+  const anchor = place.anchor === undefined ? '' : `#${place.anchor}`;
+  return `${place.path}?${query.toString()}${anchor}`;
 }
 
 /**

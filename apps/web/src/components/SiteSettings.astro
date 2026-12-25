@@ -1,0 +1,132 @@
+---
+/**
+ * The site's Settings (docs/slices/P1-23.md, section 5): one quiet button, and under it a small sheet with the two
+ * choices a visitor has and nothing else: the language, each in its own name, and light, dark or the same as the
+ * device. Each row is the page one is on with `?lang=` or `?appearance=` alone, as nothing of an address is written into
+ * a page; the server sets the cookie when it answers. The one that counts has a tick and a ground, so it is told by more
+ * than a colour.
+ *
+ * The sheet is a popover: it opens, closes on Escape and on a press beside it, and hands the focus back to its button
+ * without a script. As it opens it takes the focus itself, so its name is read; Tab goes on to its rows.
+ *
+ * `at` says where the button stands, which decides how it looks and from where its sheet comes:
+ * - `bar`: a drawing in the bar of a wide screen; the sheet hangs under it.
+ * - `menu`: a row at the foot of the menu, with the choices that stand; the sheet comes from the bottom. It is inside
+ *   the menu, since a dialog that is open lets nothing outside itself be pressed.
+ * - `foot`: a link of the footer; the sheet stands over it, or comes from the bottom on a phone.
+ *
+ * A browser that does not know popovers draws the footer's choices in the open and no button.
+ */
+import './site-settings.css';
+
+import { LANGUAGE_PARAMETER, LOCALE_NAMES, LOCALES, translator } from '@platform/i18n';
+import { APPEARANCE_OF_DEVICE, APPEARANCE_PARAMETER, APPEARANCES } from '@platform/ui/appearance';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { BAR_ROUND, FOOTER_LINK, MENU_FOOT_ROW } from './looks.ts';
+
+interface Props {
+  at: 'bar' | 'menu' | 'foot';
+  class?: string;
+}
+
+const { at, class: extra } = Astro.props;
+const { locale, appearance } = Astro.locals;
+const t = translator(locale);
+const id = `site-settings-${at}`;
+const name = t('shell.settings');
+const drawn = appearance ?? APPEARANCE_OF_DEVICE;
+
+/** The two parts of the sheet, each a list of links. */
+const parts = [
+  {
+    key: 'language',
+    title: t('shell.language'),
+    rows: LOCALES.map((one) => ({
+      label: LOCALE_NAMES[one],
+      href: `?${LANGUAGE_PARAMETER}=${one}`,
+      lang: one as string | undefined,
+      stands: one === locale,
+    })),
+  },
+  {
+    key: 'appearance',
+    title: t('shell.appearance'),
+    rows: ([...APPEARANCES, APPEARANCE_OF_DEVICE] as const).map((one) => ({
+      label: t(`shell.appearance.${one}`),
+      href: `?${APPEARANCE_PARAMETER}=${one}`,
+      lang: undefined,
+      stands: one === drawn,
+    })),
+  },
+];
+const stands = `${LOCALE_NAMES[locale]}, ${t(`shell.appearance.${drawn}`).toLocaleLowerCase(locale)}`;
+---
+
+<div class:list={['site-settings', `site-settings--${at}`, extra]} data-site-settings={at}>
+  {at === 'bar' && (
+    <button
+      type="button"
+      class={BAR_ROUND}
+      popovertarget={id}
+      aria-haspopup="dialog"
+      aria-label={name}
+      title={name}
+    >
+      <Icon name="sliders" size={20} />
+    </button>
+  )}
+  {at === 'menu' && (
+    <button type="button" class={MENU_FOOT_ROW} popovertarget={id} aria-haspopup="dialog">
+      <Icon name="sliders" size={21} class="flex-none" />
+      <span class="min-w-0 flex-1">
+        <span class="block font-semibold">{name}</span>
+        <span class="block text-small text-ink-3">{stands}</span>
+      </span>
+      <Icon name="chevronRight" size={19} class="flex-none text-ink-3" />
+    </button>
+  )}
+  {at === 'foot' && (
+    <button
+      type="button"
+      class:list={[FOOTER_LINK, 'cursor-pointer']}
+      popovertarget={id}
+      aria-haspopup="dialog"
+    >
+      {name}
+    </button>
+  )}
+  <div
+    id={id}
+    class="site-settings-sheet"
+    popover="auto"
+    role="dialog"
+    aria-label={name}
+    tabindex="-1"
+    autofocus
+  >
+    {parts.map(({ key, title, rows }) => (
+      <section>
+        <h2 id={`${id}-${key}`}>{title}</h2>
+        <ul role="list" aria-labelledby={`${id}-${key}`}>
+          {rows.map((row) => (
+            <li>
+              <a
+                href={row.href}
+                lang={row.lang}
+                hreflang={row.lang}
+                aria-current={row.stands ? 'true' : undefined}
+              >
+                {row.label}
+                {row.stands && <Icon name="check" size={18} />}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+    <button type="button" popovertarget={id} popovertargetaction="hide">
+      {t('shell.close')}
+    </button>
+  </div>
+</div>

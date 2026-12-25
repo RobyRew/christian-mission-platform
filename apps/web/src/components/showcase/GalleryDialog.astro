@@ -11,6 +11,9 @@
  * to say than fits scrolls in its place. A phone held sideways gives the picture the height of the screen and
  * sets its words beside it. Each step is announced by the picture's words and its place.
  *
+ * It is drawn in the light set whatever the page is in: ink under a photograph and paper-coloured words on it, which
+ * the dark set would turn round.
+ *
  * While it is open the address is the picture's own, so that what is copied or shared leads to its page.
  * Without a script, or where the browser has no dialog, each tile is an ordinary link to that page.
  */
@@ -30,6 +33,7 @@ const round =
 <dialog
   aria-label={t('nav.gallery')}
   class="gallery-dialog fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-ink p-0 text-ground open:flex open:flex-col"
+  data-theme="light"
   data-gallery-dialog
 >
   <div class="gallery-head flex flex-none items-center justify-between gap-4">

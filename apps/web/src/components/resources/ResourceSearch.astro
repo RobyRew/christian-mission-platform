@@ -3,25 +3,32 @@
  * The search of the resources by title, drawn while the season has many songs (`SEARCH_ABOVE`), whatever the
  * kind chosen, so that the field and its words stay from one kind to another. Without a script it is a form that asks the same page for `?q=`; with one the rows are hidden and shown as it is typed, and
  * nothing is asked of the server. The page draws every row of the filter either way, the ones that do not
- * match hidden, so that the script starts from whatever the address asked for.
+ * match hidden, so that the script starts from whatever the address asked for. A list that shows its first few rows
+ * keeps them until something is typed; the first letter looks through all of them.
  */
 import { translator } from '@platform/i18n';
 import type { ResourceFilter } from '@platform/resources/listing';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
-import { RESOURCES_PATH } from '../../resources.ts';
+import { type ResourcePlace, RESOURCES_PATH } from '../../resources.ts';
 import { SEARCH_MAX } from './search.ts';
 
 interface Props {
   filter: ResourceFilter;
   query: string;
+  /** Where the form leads without a script; the page of the resources when not given. */
+  place?: ResourcePlace | undefined;
 }
 
-const { filter, query } = Astro.props;
+const { filter, query, place = { path: RESOURCES_PATH } } = Astro.props;
 const t = translator(Astro.locals.locale);
+const action = place.anchor === undefined ? place.path : `${place.path}#${place.anchor}`;
 ---
 
-<form method="get" action={RESOURCES_PATH} role="search" class="max-w-measure" data-resource-search>
+<form method="get" action={action} role="search" class="w-full max-w-[34rem]" data-resource-search>
+  {Object.entries(place.keep ?? {}).map(([name, value]) => (
+    <input type="hidden" name={name} value={value} />
+  ))}
   <input type="hidden" name="season" value={filter.season} />
   {filter.kind !== 'all' && <input type="hidden" name="kind" value={filter.kind} />}
   <label for="resources-q" class="sr-only">
@@ -50,23 +57,23 @@ const t = translator(Astro.locals.locale);
 
   const form = document.querySelector<HTMLFormElement>('[data-resource-search]');
   const field = form?.querySelector<HTMLInputElement>('input[name="q"]');
+  const list = document.querySelector<HTMLElement>('[data-search-list]');
   const none = document.querySelector<HTMLElement>('[data-search-none]');
-  if (form && field && none) {
+  if (form && field && list && none) {
     const settle = (): void => {
+      const words = field.value.trim();
+      // A list of the first few stays as it was sent until something is typed.
+      if (words === '' && list.dataset['folded'] !== undefined) return;
+      delete list.dataset['folded'];
+      document.querySelector('[data-search-all]')?.remove();
       let found = 0;
-      for (const group of document.querySelectorAll<HTMLElement>('[data-search-group]')) {
-        let shown = 0;
-        for (const row of group.querySelectorAll<HTMLElement>('[data-search-key]')) {
-          row.hidden = !matches(row.dataset['searchKey'] ?? '', field.value);
-          if (!row.hidden) shown += 1;
-        }
-        group.hidden = shown === 0;
-        found += shown;
+      for (const row of list.querySelectorAll<HTMLElement>('[data-search-key]')) {
+        row.hidden = !matches(row.dataset['searchKey'] ?? '', field.value);
+        if (!row.hidden) found += 1;
       }
       none.hidden = found > 0;
       for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-search-kinds] a')) {
         const to = new URL(link.href);
-        const words = field.value.trim();
         if (words === '') to.searchParams.delete('q');
         else to.searchParams.set('q', words);
         link.href = to.href;

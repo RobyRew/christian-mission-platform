@@ -96,19 +96,16 @@ export function eventLines(events: readonly PublicEvent[], locale: Locale): Feed
     }));
 }
 
-/** The voices of the newest testimonials: the quote, the name, the season and the place on one line. */
+/** The voices of the newest testimonials: the quote, the name and the season. The village is not among them (P-299). */
 export function voicesOf(testimonials: readonly PublicTestimonial[], locale: Locale): FeedVoice[] {
   return testimonials.map((testimonial) => {
     const quote = wordsIn(testimonial.quote, locale);
-    const where = [
-      testimonial.season === null ? null : wordsIn(testimonial.season.name, locale).text,
-      testimonial.place === null ? null : wordsIn(testimonial.place, locale).text,
-    ].filter((part) => part !== null);
     return {
       name: testimonial.name,
       quote: quote.text,
       lang: quote.lang === locale ? undefined : quote.lang,
-      where: where.length === 0 ? undefined : where,
+      where:
+        testimonial.season === null ? undefined : [wordsIn(testimonial.season.name, locale).text],
       photo: testimonial.photo,
     };
   });

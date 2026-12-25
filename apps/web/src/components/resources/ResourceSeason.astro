@@ -1,12 +1,14 @@
 ---
 /**
- * The season of the public page of resources (docs/slices/P1-08.md, decision 13): one quiet control that
- * names the season in use and opens the list of the others: every season, then the seasons a listed resource
- * carries that are not archived, then the archived ones under "Past seasons", each newest start first
+ * The season of the materials (docs/slices/P1-08.md, decision 13; docs/slices/P1-22.md, 3.14): one quiet sentence
+ * that says where the list is from, and beside it the way to the others: every season, then the seasons a listed
+ * resource carries that are not archived, then the archived ones under "Past seasons", each newest start first
  * (`seasonChoices`). A season's link drops the kind, which may not be offered under it. A `<details>` of
- * links, so it needs no script; with one it closes on a click outside and on Escape.
+ * links, so it needs no script; with one it closes on a click outside and on Escape. Its height of a finger reaches
+ * into the space around the sentence, which keeps the distance of a line of text from the name above it.
  *
- * Nothing is drawn while no resource carries a season: there is nothing to choose.
+ * Nothing is drawn while no resource carries a season: there is nothing to say. The way to the others is not drawn
+ * while they would show the same list.
  */
 import { fallbackLang } from '@platform/content/values';
 import { textIn } from '@platform/forms/definition';
@@ -19,7 +21,7 @@ import {
 } from '@platform/resources/listing';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
-import { filterHref } from '../../resources.ts';
+import { filterHref, type ResourcePlace } from '../../resources.ts';
 
 interface Props {
   /** Every published resource. */
@@ -27,9 +29,11 @@ interface Props {
   filter: ResourceFilter;
   /** The visitor's language; the request's when not given. */
   locale?: Locale;
+  /** Where the links lead; the page of the resources when not given. */
+  place?: ResourcePlace | undefined;
 }
 
-const { resources, filter } = Astro.props;
+const { resources, filter, place } = Astro.props;
 const locale = Astro.props.locale ?? Astro.locals.locale;
 const t = translator(locale);
 
@@ -43,14 +47,14 @@ interface SeasonLink {
 
 const choices = seasonChoices(resources);
 const linkOf = (season: SeasonChoice): SeasonLink => ({
-  href: filterHref(season.slug),
+  href: filterHref(season.slug, 'all', '', place),
   label: textIn(season.name, locale),
   lang: fallbackLang(season.name, locale),
   current: filter.season === season.slug,
 });
 const present: SeasonLink[] = [
   {
-    href: filterHref('all'),
+    href: filterHref('all', 'all', '', place),
     label: t('resources.public.allSeasons'),
     current: filter.season === 'all',
   },
@@ -64,51 +68,73 @@ const groups = [
     ? []
     : [{ id: 'resources-season-past', label: t('resources.public.pastSeasons'), links: past }]),
 ];
+/** Whether another choice lists anything else than the one in use. */
+const others =
+  choices.length > 1 ||
+  resources.some((resource) => !resource.seasons.some((tag) => tag.slug === choices[0]?.slug));
+/** The newest season is in use: every other one is earlier. */
+const newest = filter.season === choices[0]?.slug;
+// The sentence around the name of the season, which may be in another language than the sentence.
+const HOLE = '\n';
+const [before = '', after = ''] = t('ready.from', { season: HOLE }).split(HOLE);
 ---
 
 {choices.length > 0 && inUse !== undefined && (
-  <details class="group/season relative max-w-full" data-season-menu>
-    <summary class="inline-flex min-h-target max-w-full cursor-pointer list-none items-center gap-2 rounded-full border border-control-line px-4 text-small font-semibold text-ink hover:bg-fill [&::-webkit-details-marker]:hidden">
-      <Icon name="calendar" size={16} />
-      <span class="sr-only">{t('resources.public.season')}</span>
-      <span lang={inUse.lang} class="min-w-0 wrap-break-word">
-        {inUse.label}
-      </span>
-      <Icon
-        name="chevronDown"
-        size={14}
-        class="transition-transform group-open/season:rotate-180 motion-reduce:transition-none"
-      />
-    </summary>
-    <nav
-      aria-label={t('resources.public.seasons')}
-      class="absolute start-0 top-full z-20 mt-2 w-max max-w-[calc(100vw-2*var(--gutter))] min-w-full rounded-card border border-hair bg-panel p-2 shadow-e2 md:start-auto md:end-0"
-    >
-      {groups.map((group) => (
-        <Fragment>
-          {group.label !== undefined && (
-            <p id={group.id} class="px-3 pt-3 pb-1 text-small text-ink-2">
-              {group.label}
-            </p>
-          )}
-          <ul aria-labelledby={group.label === undefined ? undefined : group.id}>
-            {group.links.map((link) => (
-              <li>
-                <a
-                  href={link.href}
-                  aria-current={link.current ? 'true' : undefined}
-                  class="flex min-h-target items-center justify-between gap-4 rounded-ctl px-3 text-small font-semibold text-ink-2 no-underline hover:bg-fill aria-[current=true]:text-ink"
-                >
-                  <span lang={link.lang}>{link.label}</span>
-                  {link.current && <Icon name="check" size={16} />}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </Fragment>
-      ))}
-    </nav>
-  </details>
+  <div class="relative mt-2 flex max-w-full flex-wrap items-center gap-1 text-body text-ink-2">
+    <p class="min-w-0 wrap-break-word">
+      {filter.season === 'all' ? (
+        t('ready.fromAll')
+      ) : (
+        <>
+          {before}
+          <span lang={inUse.lang}>{inUse.label}</span>
+          {after}
+        </>
+      )}
+    </p>
+    {others && (
+      <details class="group/season -my-2.5 max-w-full" data-season-menu>
+        <summary class="inline-flex min-h-target max-w-full cursor-pointer list-none items-center gap-0.5 font-semibold text-ink underline decoration-control-line decoration-1 underline-offset-4 hover:decoration-ink [&::-webkit-details-marker]:hidden">
+          {newest ? t('ready.earlier') : t('ready.otherSeasons')}
+          <Icon
+            name="chevronDown"
+            size={16}
+            class="flex-none transition-transform group-open/season:rotate-180 motion-reduce:transition-none"
+          />
+        </summary>
+        <nav
+          aria-label={t('resources.public.seasons')}
+          class="absolute start-0 top-full z-20 mt-1 w-max max-w-[calc(100vw-2*var(--gutter))] rounded-card border border-hair bg-panel p-2 shadow-e2"
+        >
+          {groups.map((group) => (
+            <Fragment>
+              {group.label !== undefined && (
+                <p id={group.id} class="px-3 pt-3 pb-1 text-small text-ink-2">
+                  {group.label}
+                </p>
+              )}
+              <ul role="list" aria-labelledby={group.label === undefined ? undefined : group.id}>
+                {group.links.map((link) => (
+                  <li>
+                    <a
+                      href={link.href}
+                      aria-current={link.current ? 'true' : undefined}
+                      class="flex min-h-target items-center justify-between gap-4 rounded-ctl px-3 py-1.5 text-small font-semibold text-ink-2 no-underline hover:bg-fill aria-[current=true]:text-ink"
+                    >
+                      <span lang={link.lang} class="min-w-0 wrap-break-word">
+                        {link.label}
+                      </span>
+                      {link.current && <Icon name="check" size={16} class="flex-none" />}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </Fragment>
+          ))}
+        </nav>
+      </details>
+    )}
+  </div>
 )}
 
 <script>

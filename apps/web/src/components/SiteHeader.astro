@@ -1,35 +1,45 @@
 ---
 /**
- * The navigation bar and its menu (docs/plan/05-design.md §5, row 0).
+ * The navigation bar and the menu of a phone (docs/slices/P1-23.md, sections 2 and 5; docs/plan/05-design.md §5, row 0).
  *
- * On a wide screen: the wordmark, at most four links, donate and the sign-in as quiet links (the sign-in a
- * person with its words from 80 rem, the person alone below), the language control and, last, the apply
- * pill. On a phone: the wordmark, the apply pill and a menu button that opens a sheet.
+ * On a wide screen: the organisation's name, at most four links and donate; at the other end one quiet Settings, the
+ * sign-in with an outline and, last, the season's button. On a phone: the name, the sign-in and the menu button. The
+ * season's button stands in the bar from 40 rem of it; under that the page itself and the foot of the menu hold it.
  *
- * The sheet stands on the solid canvas, not on glass: with a page's text behind it, its own could not be read
- * at ease. The four pages most visitors look for are large rows, the others small links in two columns, and a
- * foot that never scrolls away holds the site's action (apply, else "Get notified") and, on one line, donate,
- * the sign-in and the language. On a screen lower than 34 rem, as with enlarged text, the foot scrolls with the
- * list, of which it would leave one row in sight. The other pages stand two to a line, one where enlarged text
- * would set two names against each other. The sign-in leads to the portal in app (the owner, 2026-12-14: the control panel had no way in from the public site). The bar is clear at the top of a page and takes the glass
- * material once the page has scrolled: the dense glass, because photographs pass under it.
+ * Whoever is signed in finds "Open the app" where the sign-in stood (AppDoor.astro), and whoever may edit the page they
+ * read "Edit this page" beside Settings. Nothing else of the site changes for them.
  *
- * The apply pill is hidden while the page shows an apply action of its own (the `pill-hidden` variant of
+ * The menu is a page of its own over the page, with the bar's top line at its place: the pages most visitors look for
+ * and donate are large rows, the others small links in two columns, and a foot that never scrolls away holds the site's
+ * action (apply, else "Get notified"), the page's editor and Settings with the choices that stand. On a screen lower
+ * than 34 rem, as with enlarged text, the foot scrolls with the list, of which it would leave one row in sight. The
+ * other pages stand two to a line, one where enlarged text would set two names against each other. As it opens the
+ * menu takes the focus itself where a browser lets a dialog have it, so its name is read and a press draws no ring
+ * around its close button; elsewhere its first link does.
+ *
+ * What the bar draws depends on its own width in the size of the text and not on the window's, so a text twice as large
+ * at a desk gives the bar of a phone. A name too long for its line runs onto a second. In a bar narrower than 18 rem, a
+ * phone with its text enlarged, the name and the controls grow with the bar and no more with the text.
+ *
+ * The bar is clear at the top of a page and takes the glass material once the page has scrolled: the dense glass,
+ * because photographs pass under it.
+ *
+ * The season's button is hidden while the page shows an apply action of its own (the `pill-hidden` variant of
  * src/styles/site.css, and the rules beside it for the time before this script has looked). It keeps its
- * width in the bar meanwhile, so the wordmark and the links beside it never reflow; on a wide screen it
- * stands before the links then, and they end on the edge of the bar. A wordmark too long for its line runs
- * onto a second. In a bar narrower than 18 rem, a phone with its text enlarged, the pill is not drawn: it lay
- * over the wordmark there, and the menu's foot and the page itself hold the same action.
+ * width in the bar meanwhile, so the wordmark and the links beside it never reflow; it stands before the controls
+ * then, and they end on the edge of the bar.
  */
+import './site-menu.css';
+
 import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
-import GlassSheet from '@robyrew/ui/components/GlassSheet.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import { menuOf, type Navigation } from '../navigation.ts';
+import AppDoor from './AppDoor.astro';
 import Donate from './Donate.astro';
-import LanguageSwitch from './LanguageSwitch.astro';
-import { BAR_LINK, MENU_LINK, MENU_ROW } from './looks.ts';
+import { BAR_LINK, MENU_FOOT_ROW, MENU_LINK, MENU_ROW } from './looks.ts';
+import SiteSettings from './SiteSettings.astro';
 
 interface Props {
   navigation: Navigation;
@@ -42,15 +52,25 @@ interface Props {
   donates: boolean;
   /** The host of the other site the visitor came from, counted with a click of the donate action. */
   from?: string | undefined;
-  /** The address of the sign-in: the portal's home in app. */
+  /** The app's one address: the sign-in card, or Today for whoever is signed in. */
   signIn: string;
+  /** The editor of this page in the app, for whoever may edit it. */
+  edit?: string | undefined;
 }
 
-const { navigation, organisation, apply, notify, donates, from, signIn } = Astro.props;
+const { navigation, organisation, apply, notify, donates, from, signIn, edit } = Astro.props;
 const t = translator(Astro.locals.locale);
 const here = Astro.locals.path;
 const MENU = 'site-menu';
 const menu = menuOf(navigation.site);
+
+/** The name, the same in the bar and at the top of the menu, so that nothing moves as the menu opens. */
+const NAME =
+  'inline-flex min-h-target min-w-0 items-center py-1 text-body leading-tight font-bold tracking-tight text-balance wrap-break-word text-ink no-underline @max-[18rem]:text-[min(var(--text-body),7cqw)] @min-[76rem]:text-[1.125rem]';
+/** The last control of a phone's bar: out by its padding and by the margin inside the icon, so what is drawn of it ends on the edge. */
+const LAST =
+  '-me-[0.9125rem] inline-flex min-h-target min-w-target flex-none cursor-pointer items-center justify-center rounded-full text-ink hover:bg-fill @max-[18rem]:-me-[5cqw] @max-[18rem]:min-h-[min(var(--mp-target),16cqw)] @max-[18rem]:min-w-[min(var(--mp-target),16cqw)]';
+const LAST_DRAWING = 'size-5 @max-[18rem]:size-[min(1.25rem,8cqw)]';
 ---
 
 <header class="group @container sticky top-0 z-40 pt-[env(safe-area-inset-top)]" data-site-bar>
@@ -59,17 +79,15 @@ const menu = menuOf(navigation.site);
     aria-hidden="true"
   ></div>
   <div class="frame relative flex min-h-bar items-center gap-2">
-    <a
-      href="/"
-      class="inline-flex min-h-target min-w-0 items-center py-2 text-body leading-tight font-bold tracking-tight text-balance text-ink no-underline"
-      aria-label={t('shell.home', { organisation })}
-      data-wordmark
-    >
+    <a href="/" class={NAME} aria-label={t('shell.home', { organisation })} data-wordmark>
       {organisation}
     </a>
 
-    {navigation.bar.length > 0 && (
-      <nav aria-label={t('shell.main')} class="ms-4 hidden items-center gap-1 lg:flex">
+    {(navigation.bar.length > 0 || donates) && (
+      <nav
+        aria-label={t('shell.main')}
+        class="ms-3 hidden items-center @min-[63rem]:flex @min-[76rem]:ms-4"
+      >
         {navigation.bar.map((page) => (
           <a
             href={page.path}
@@ -83,52 +101,41 @@ const menu = menuOf(navigation.site);
             {t(page.name)}
           </a>
         ))}
+        {donates && <Donate look="bar" from={from} />}
       </nav>
     )}
 
-    <div class="ms-auto flex flex-none items-center gap-1">
-      {/*
-        The last control of the bar ends on the edge by what is drawn of it: these move out by the padding
-        of the language control and by the margin its chevron keeps inside its own box, while no pill stands
-        after them.
-      */}
-      <div
-        class:list={[
-          'hidden items-center gap-1 lg:flex',
-          apply ? 'pill-hidden:translate-x-[0.9375rem]' : 'translate-x-[0.9375rem]',
-        ]}
-        data-bar-links
-      >
-        {donates && <Donate look="bar" from={from} />}
-        {/*
-          A person and the words from 80 rem; the person alone from 64 rem, the words then read by a screen
-          reader only: with donate, the words and the apply pill, Romanian and Spanish pressed the wordmark
-          onto a second line at 1024 px.
-        */}
-        <a
-          href={signIn}
-          class:list={[BAR_LINK, 'min-w-target justify-center gap-1.5']}
-          data-sign-in
-        >
-          <Icon name="contact" size={18} />
-          <span class="sr-only xl:not-sr-only">{t('shell.signIn')}</span>
-        </a>
-        <LanguageSwitch at="bar" />
+    <div class="ms-auto flex flex-none items-center gap-1 @min-[63rem]:gap-2">
+      <div class="flex items-center gap-1 @min-[63rem]:gap-2" data-bar-links>
+        {edit !== undefined && (
+          <a
+            href={edit}
+            class:list={[BAR_LINK, 'min-w-target justify-center gap-2 @max-[63rem]:hidden']}
+            title={t('shell.editPage')}
+            data-edit-page
+          >
+            <Icon name="pencil" size={17} />
+            {/* Its words come after the others: at 76 rem they left the name of the site a third of its line. */}
+            <span class="sr-only @min-[82rem]:not-sr-only">{t('shell.editPage')}</span>
+          </a>
+        )}
+        <SiteSettings at="bar" class="hidden @min-[63rem]:block" />
+        <AppDoor look="bar" href={signIn} />
       </div>
       {apply && (
         <Button
           href={apply}
           size="small"
-          class="transition-[opacity,visibility] duration-interface ease-interface pill-hidden:invisible pill-hidden:-order-1 pill-hidden:opacity-0 pill-hidden:transition-none lg:delay-(--rw-dur-1) @max-[18rem]:hidden"
+          class="transition-[opacity,visibility] duration-interface ease-interface pill-hidden:invisible pill-hidden:-order-1 pill-hidden:opacity-0 pill-hidden:transition-none @max-[40rem]:hidden @min-[63rem]:delay-(--rw-dur-1)"
           data-bar-apply
         >
           {t('shell.apply')}
         </Button>
       )}
-      {/* On a phone the menu icon is last: out by the button's padding and by the margin inside the icon. */}
       <button
         type="button"
-        class="-me-[0.9125rem] inline-flex min-h-target min-w-target cursor-pointer items-center justify-center gap-2 rounded-full px-3 text-small font-semibold text-ink sm:-me-3 lg:hidden"
+        class:list={[LAST, '@min-[63rem]:hidden']}
+        aria-label={t('shell.menu')}
         commandfor={MENU}
         command="show-modal"
         aria-haspopup="dialog"
@@ -136,39 +143,51 @@ const menu = menuOf(navigation.site);
         aria-expanded="false"
         data-menu-button
       >
-        <Icon name="menu" size={20} />
-        <span class="sr-only sm:not-sr-only">{t('shell.menu')}</span>
+        <Icon name="menu" size={20} class={LAST_DRAWING} />
       </button>
     </div>
   </div>
 </header>
 
-<GlassSheet
-  modal
+<dialog
   id={MENU}
-  title={t('shell.menu')}
-  labels={{ close: t('shell.close') }}
-  material="surface"
-  class="bg-ground"
+  class="site-menu bg-ground text-ink"
+  aria-label={t('shell.menu')}
+  data-rw-sheet
+  autofocus
 >
-  <nav aria-label={t('shell.main')} class="flex flex-col gap-3">
-    {menu.main.length > 0 && (
+  <div class="@container flex-none">
+    <div class="frame flex min-h-bar items-center gap-2">
+      <a href="/" class:list={[NAME, 'me-auto']} aria-label={t('shell.home', { organisation })}>
+        {organisation}
+      </a>
+      <form method="dialog" class="flex flex-none items-center gap-1">
+        <AppDoor look="bar" href={signIn} />
+        <button type="submit" value="cancel" class={LAST} aria-label={t('shell.close')}>
+          <Icon name="x" size={20} class={LAST_DRAWING} />
+        </button>
+      </form>
+    </div>
+  </div>
+  <nav aria-label={t('shell.main')} class="frame flex flex-1 flex-col gap-3 pt-4 pb-10">
+    {(menu.main.length > 0 || donates) && (
       <ul role="list" class="grid list-none ps-0">
         {menu.main.map((page) => (
           <li>
             <a
               href={page.path}
               aria-current={page.path === here ? 'page' : undefined}
-              class:list={[
-                MENU_ROW,
-                'aria-[current=page]:underline aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-6',
-              ]}
+              class={MENU_ROW}
             >
               {t(page.name)}
-              <Icon name="chevronRight" size={18} class="flex-none text-ink-3" />
             </a>
           </li>
         ))}
+        {donates && (
+          <li>
+            <Donate look="menu" from={from} />
+          </li>
+        )}
       </ul>
     )}
     {menu.rest.length > 0 && (
@@ -191,28 +210,32 @@ const menu = menuOf(navigation.site);
     )}
   </nav>
   {/*
-    The foot of the sheet stays in sight while the pages above it scroll on a small screen. The distance from
-    the bottom is 0 from 34 rem of screen up; below that it is so far under the edge that the foot never sticks.
-    A length and not a media query, which reads the browser's own text size and not the page's.
+    The foot stays in sight while the pages above it scroll on a small screen. The distance from the bottom is 0
+    from 34 rem of screen up; below that it is so far under the edge that the foot never sticks. A length and not a
+    media query, which reads the browser's own text size and not the page's.
+    Over its edge the pages fade out: cut off at the button, they looked like the end of the list. The fade is as high
+    as the space under the last of them, so it covers no word once the list has come to its end.
   */}
   <div
-    class="sticky bottom-[min(0rem,calc((100dvh-34rem)*1000))] mt-3 flex flex-col gap-1 border-t border-hair bg-ground pt-3"
+    class="sticky bottom-[min(0rem,calc((100dvh-34rem)*1000))] flex-none bg-ground pb-[env(safe-area-inset-bottom)] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-10 before:bg-linear-to-t before:from-ground before:to-transparent"
     data-menu-foot
   >
-    {(apply ?? notify) !== undefined && (
-      <Button href={apply ?? notify ?? ''} class="w-full">
-        {t(apply === undefined ? 'home.action.notify' : 'shell.apply')}
-      </Button>
-    )}
-    <div class="flex flex-wrap items-center justify-between [&>a:first-child]:ps-0">
-      {donates && <Donate look="bar" from={from} />}
-      <a href={signIn} class={BAR_LINK} data-sign-in>
-        {t('shell.signIn')}
-      </a>
-      <LanguageSwitch at="sheet" />
+    <div class="frame pb-2">
+      {(apply ?? notify) !== undefined && (
+        <Button href={apply ?? notify ?? ''} class="mb-4 w-full">
+          {t(apply === undefined ? 'home.action.notify' : 'shell.apply')}
+        </Button>
+      )}
+      {edit !== undefined && (
+        <a href={edit} class={MENU_FOOT_ROW} data-edit-page>
+          <Icon name="pencil" size={21} class="flex-none" />
+          <span class="font-semibold">{t('shell.editPage')}</span>
+        </a>
+      )}
+      <SiteSettings at="menu" />
     </div>
   </div>
-</GlassSheet>
+</dialog>
 
 <script>
   /**
@@ -220,6 +243,10 @@ const menu = menuOf(navigation.site);
    * menu button still opens the sheet where the browser knows the command attribute.
    */
   import { cubicBezier, EASE_INTERFACE, MOTION, REDUCED_MOTION_QUERY } from '@platform/ui/motion';
+  import { initSheets, onReady } from '@robyrew/ui/behaviors.js';
+
+  // The menu's way out, and its opening in a browser that does not know the command attribute.
+  onReady(initSheets);
 
   const bar = document.querySelector<HTMLElement>('[data-site-bar]');
   const links = document.querySelector<HTMLElement>('[data-bar-links]');

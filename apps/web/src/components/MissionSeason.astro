@@ -1,10 +1,10 @@
 ---
 /**
  * The featured season on the Mission page (docs/slices/P1-07.md, decision 7), right after the page's hero: its
- * name, then three large facts (when, the date an applicant needs now, the contribution of the visitor's
- * region) and every date in a disclosure, open where the state leaves no large fact. Seven rows of dates and a table of regions had stood here, and a
- * reader looked for the one of each that was theirs. Drawn from the season, not from blocks, so a new season
- * changes this section and no page.
+ * name, then its large facts (when, the date an applicant needs now, who can come, the contribution of the
+ * visitor's region) and every date in a disclosure, open where the state leaves no large fact. Seven rows of
+ * dates and a table of regions had stood here, and a reader looked for the one of each that was theirs. Drawn
+ * from the season, not from blocks, so a new season changes this section and no page.
  *
  * - `facts`: the season as `missionFacts` gives it; null without a featured season, when the section is one
  *   sentence.
@@ -47,6 +47,7 @@ const COLUMNS: Readonly<Record<number, string>> = {
   1: '',
   2: 'lg:grid-cols-2',
   3: 'lg:grid-cols-3',
+  4: 'lg:grid-cols-2',
 };
 const fact = 'flex min-w-0 flex-col border-b border-hair pt-5 pb-6';
 const label = 'text-small font-semibold text-ink-3';
@@ -74,6 +75,9 @@ const label = 'text-small font-semibold text-ink-3';
             <div class={fact}>
               <dt class={label}>{entry.label}</dt>
               <dd class="mt-1.5 text-title text-balance text-ink">{entry.value}</dd>
+              {entry.note !== undefined && (
+                <dd class="mt-2 max-w-measure text-small text-ink-3">{entry.note}</dd>
+              )}
             </div>
           ))}
           {contributions.length > 0 && (

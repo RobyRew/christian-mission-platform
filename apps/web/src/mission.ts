@@ -35,7 +35,7 @@ export interface MissionFacts {
   name: string;
   /** `en` when the name is the English one standing in for the locale's (the element's `lang`). */
   nameLang?: 'en';
-  /** "When" and the date an applicant needs now ("Registration opens", "Apply by"), as the home page has them. */
+  /** "When", the date an applicant needs now and who can come, as the home page has them. */
   large: SeasonFact[];
   /** Whether the contribution is still asked for: not once the mission has begun. */
   contributes: boolean;
@@ -67,7 +67,10 @@ type SeasonDayField =
   | 'trainingDay'
   | 'startsOn'
   | 'endsOn'
-  | 'evaluationDay';
+  | 'evaluationDay'
+  | 'answersOn'
+  | 'contributionDueOn'
+  | 'travelDueOn';
 
 /** A day of a season: its variable, its label and its field. */
 export interface SeasonDay {
@@ -79,7 +82,8 @@ export interface SeasonDay {
 }
 
 /**
- * The six days of SEA-01 in the order of decision 7, with the labels this page gives them. The key dates of
+ * The six days of SEA-01 in the order of decision 7, then the three a season promises (docs/slices/P1-22.md,
+ * P-297), with the labels this page gives them. The key dates of
  * `/calendar` (docs/slices/P1-S2.md, decision 5) read the same list, so the two pages name a day alike.
  */
 export const SEASON_DAYS: readonly SeasonDay[] = [
@@ -101,6 +105,13 @@ export const SEASON_DAYS: readonly SeasonDay[] = [
     label: 'mission.date.evaluationDay',
     field: 'evaluationDay',
   },
+  { variable: 'season.answers_by', label: 'mission.date.answersBy', field: 'answersOn' },
+  {
+    variable: 'season.contribution_due',
+    label: 'mission.date.contributionDue',
+    field: 'contributionDueOn',
+  },
+  { variable: 'season.travel_due', label: 'mission.date.travelDue', field: 'travelDueOn' },
 ];
 
 /** A text in each language, as the season gives its name and its regions' names. */

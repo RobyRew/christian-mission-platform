@@ -1,0 +1,51 @@
+---
+/**
+ * A part of a long page (docs/slices/P1-22.md, 3.14): its name at the left and what it holds at the right at a
+ * desk, one under another on a phone, under a line that parts it from the one before. The line of the first part
+ * is ink, as the foot of the page's head.
+ *
+ * `anchor` is a second address of the part, where the first is a word of the site and an older link names the
+ * block it comes from.
+ */
+interface Props {
+  id: string;
+  name?: string | undefined;
+  nameLang?: 'en' | undefined;
+  /** What stands above it: the head of the page, another part, or a section with a distance of its own. */
+  after: 'head' | 'part' | 'section';
+  anchor?: string | undefined;
+}
+
+const { id, name, nameLang, after, anchor } = Astro.props;
+---
+
+<div
+  class:list={['frame', after === 'head' && 'pt-6 md:pt-8', after === 'section' && 'pt-section']}
+>
+  <section
+    id={id}
+    class:list={[
+      'grid gap-4 border-t pt-8 pb-8 md:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] md:gap-10 md:pt-12 md:pb-12',
+      after === 'head' ? 'border-ink' : 'border-hair',
+    ]}
+    aria-labelledby={name === undefined ? undefined : `${id}-name`}
+    data-page-part
+  >
+    <div class="min-w-0">
+      {name !== undefined && (
+        <h2
+          id={`${id}-name`}
+          lang={nameLang}
+          class="text-title text-balance wrap-break-word text-ink"
+        >
+          {name}
+        </h2>
+      )}
+      {/* A sentence under the name: when an answer comes, on About us. */}
+      <slot name="beside" />
+    </div>
+    <div id={anchor} class="flex min-w-0 flex-col items-start gap-5">
+      <slot />
+    </div>
+  </section>
+</div>

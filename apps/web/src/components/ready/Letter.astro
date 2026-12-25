@@ -1,0 +1,65 @@
+---
+/**
+ * The letter for supporters (docs/slices/P1-07.md, rulings 19, 20 and 23; docs/slices/P1-22.md, 3.14): what it is
+ * for, and one link for each language it is written in, by the language's name, the visitor's own first. A file is
+ * downloaded under its title, a link opens; an address the site refuses as a link is left out.
+ */
+import { safeHref } from '@platform/content/links';
+import { translator } from '@platform/i18n';
+import {
+  downloadName,
+  itemsInOrder,
+  type PublicResource,
+  sizeLabel,
+} from '@platform/resources/listing';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  letter: PublicResource;
+}
+
+const { letter } = Astro.props;
+const { locale } = Astro.locals;
+const t = translator(locale);
+const items = itemsInOrder(letter.items, locale)
+  .filter((item) => item.type === 'pdf' || 'href' in safeHref(item.href))
+  .map((item) => {
+    const language = t(`resources.public.language.${item.locale}`);
+    return {
+      ...item,
+      language,
+      download: item.type === 'pdf' ? downloadName(letter.title, item.locale) : undefined,
+      words:
+        item.type === 'pdf'
+          ? t('resources.public.downloadIn', { language, size: sizeLabel(item.bytes, locale) })
+          : t('resources.public.openIn', { language }),
+    };
+  });
+---
+
+<div class="flex max-w-measure flex-col gap-2">
+  <p class="text-body text-pretty text-ink-2">{t('ready.letter.text')}</p>
+  <ul role="list" class="flex list-none flex-wrap gap-x-5 ps-0">
+    {items.map((item) => (
+      <li>
+        <a
+          href={item.href}
+          hreflang={item.locale}
+          download={item.download}
+          type={item.download === undefined ? undefined : 'application/pdf'}
+          class="inline-flex min-h-target items-center gap-1.5 text-body font-semibold text-ink underline decoration-control-line decoration-1 underline-offset-4 hover:decoration-ink"
+        >
+          <Icon
+            name={item.download === undefined ? 'external' : 'download'}
+            size={18}
+            class="flex-none"
+          />
+          <span aria-hidden="true" class="inline-block first-letter:uppercase">
+            {item.language}
+          </span>
+          <span class="sr-only">{item.words}</span>
+        </a>
+      </li>
+    ))}
+  </ul>
+</div>

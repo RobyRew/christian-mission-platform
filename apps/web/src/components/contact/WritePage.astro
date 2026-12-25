@@ -1,0 +1,60 @@
+---
+/**
+ * The page of the two addresses the forms post to, `/contact` and `/contact/location` (docs/slices/P1-22.md, 3.14
+ * and section 4): the thanks alone, or the forms again with what is to be corrected. The heading stands at the left
+ * and the forms at the right at a desk, one under another on a phone, as the same part stands on About us.
+ */
+import type { PublicRoute } from '@platform/contact/submit';
+import { translator } from '@platform/i18n';
+
+import type { FormState } from '../../forms/post.ts';
+import Site from '../../layouts/Site.astro';
+import Thanks from './Thanks.astro';
+import Write from './Write.astro';
+
+interface Props {
+  /** The name of the page in the browser's tab. */
+  title: string;
+  description: string;
+  message: FormState;
+  place: FormState;
+  listed: readonly PublicRoute[];
+  near: readonly string[];
+  asked?: string | undefined;
+}
+
+const { title, description, message, place, listed, near, asked } = Astro.props;
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+const sent =
+  message.view === 'thanks' ? 'message' : place.view === 'thanks' ? 'location' : undefined;
+---
+
+<Site title={title} description={description}>
+  {sent !== undefined ? (
+    <Thanks kind={sent} />
+  ) : (
+    <div class="frame grid gap-6 pt-10 md:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] md:gap-10 md:pt-16">
+      <div class="min-w-0" data-page-header>
+        <h1 class="text-title text-balance wrap-break-word text-ink">
+          {t('contact.form.heading')}
+        </h1>
+        {settings.forms !== undefined && (
+          <p class="mt-2 max-w-measure text-body text-pretty text-ink-2">
+            {t('contact.form.answer')}
+          </p>
+        )}
+      </div>
+      <div class="min-w-0" id="contact-form">
+        <Write
+          message={message}
+          place={place}
+          listed={listed}
+          near={near}
+          asked={asked}
+          level={2}
+        />
+      </div>
+    </div>
+  )}
+</Site>

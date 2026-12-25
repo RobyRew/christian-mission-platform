@@ -110,6 +110,8 @@ function textOf(html: string): string {
 
 /** The form of a page that posts, as a browser would send it. */
 interface DrawnForm {
+  /** The address it posts to, without a query. */
+  action: string;
   /** The markup inside the form. */
   html: string;
   /** Every hidden input by name, with its value: the form token among them. */
@@ -118,28 +120,36 @@ interface DrawnForm {
   names: Set<string>;
   /** The value each text input and textarea holds as drawn. */
   values: Map<string, string>;
+  /** The radio button chosen as drawn, by the name of its group. */
+  chosen: Map<string, string>;
 }
 
 /**
- * The forms of a page that post to the page itself; a page of the slice holds at most one. The footer's
- * newsletter box posts to `/newsletter` through its `action` (docs/slices/P1-S3.md) and is left out.
+ * The forms of a page that post to one of the two addresses of this slice: both stand on every page that draws
+ * one (docs/slices/P1-22.md, 3.14). The footer's newsletter box posts to `/newsletter` (docs/slices/P1-S3.md) and
+ * is left out.
  */
 function postForms(html: string): DrawnForm[] {
   const forms: DrawnForm[] = [];
   for (const match of html.matchAll(/<form(?=[\s>])([^>]*)>([\s\S]*?)<\/form>/gi)) {
     const [attributes] = startTags(match[0], 'form');
     if ((attributes?.get('method') ?? '').toLowerCase() !== 'post') continue;
-    if (attributes?.has('action') === true) continue;
+    const action = (attributes?.get('action') ?? '').split('?')[0] ?? '';
+    if (!action.startsWith('/contact')) continue;
     const inner = match[2] ?? '';
     const hidden = new Map<string, string>();
     const names = new Set<string>();
     const values = new Map<string, string>();
+    const chosen = new Map<string, string>();
     for (const input of startTags(inner, 'input')) {
       const name = input.get('name');
       if (name === undefined) continue;
       names.add(name);
-      if ((input.get('type') ?? '').toLowerCase() === 'hidden') {
+      const type = (input.get('type') ?? '').toLowerCase();
+      if (type === 'hidden') {
         hidden.set(name, input.get('value') ?? '');
+      } else if (type === 'radio') {
+        if (input.has('checked')) chosen.set(name, input.get('value') ?? '');
       } else {
         values.set(name, input.get('value') ?? '');
       }
@@ -155,15 +165,17 @@ function postForms(html: string): DrawnForm[] {
       names.add(name);
       values.set(name, decode(area[2] ?? '').replace(/^\n/, ''));
     }
-    forms.push({ html: inner, hidden, names, values });
+    forms.push({ action, html: inner, hidden, names, values, chosen });
   }
   return forms;
 }
 
-/** The one form of a page that posts; the test fails when the page has none or more than one. */
-function onlyForm(html: string): DrawnForm {
-  const forms = postForms(html);
-  if (forms.length !== 1) throw new Error(`The page has ${String(forms.length)} forms that post`);
+/** The one form of a page that posts to `action`; the test fails when the page has none or more than one. */
+function onlyForm(html: string, action = '/contact'): DrawnForm {
+  const forms = postForms(html).filter((form) => form.action === action);
+  if (forms.length !== 1) {
+    throw new Error(`The page has ${String(forms.length)} forms that post to ${action}`);
+  }
   const [form] = forms;
   if (form === undefined) throw new Error('The page has no form that posts');
   return form;
@@ -419,14 +431,14 @@ function sourcesOf(policy: string | null, name: string): string[] {
   return [];
 }
 
-/** What a browser sends for a drawn form: its hidden fields, the empty honeypot, the widget's token. */
+/** What a browser sends for a drawn form: its hidden fields, its choices, the empty honeypot, the widget's token. */
 function filled(
   form: DrawnForm,
   fields: Readonly<Record<string, string>>,
   token: string = PASSING_TOKEN,
 ): URLSearchParams {
   const body = new URLSearchParams();
-  for (const [name, value] of form.hidden) body.set(name, value);
+  for (const [name, value] of [...form.hidden, ...form.chosen]) body.set(name, value);
   body.set('website', '');
   body.set('cf-turnstile-response', token);
   for (const [name, value] of Object.entries(fields)) body.set(name, value);
@@ -605,7 +617,7 @@ describe('the two forms posted to the site with the forms, on a database read as
   const MESSAGE_BODY = 'Bună ziua! Aș vrea să ajut la misiunea din vara viitoare, în satul nostru.';
 
   test(
-    '/contact draws one form that posts, with a token, the honeypot website and the fields of decision 6, and is not cached',
+    '/contact draws the form that posts to it, with a token, the honeypot website and the fields of decision 6, and is not cached',
     async () => {
       const page = await visit(site, '/contact', '198.51.100.1');
       expect(page.status).toBe(200);
@@ -615,8 +627,16 @@ describe('the two forms posted to the site with the forms, on a database read as
       for (const name of ['name', 'email', 'body', 'website']) {
         expect([name, form.names.has(name)]).toEqual([name, true]);
       }
-      // Only the route general is listed: the form shows no choice.
-      expect(form.names.has('route')).toBe(false);
+      // Only the route general is listed: a message is a question, and the other subject is the offer of a place,
+      // whose own form stands beside this one with a token of its own.
+      expect(form.chosen.get('route')).toBe('general');
+      expect(
+        startTags(form.html, 'input')
+          .filter((input) => input.get('name') === 'route')
+          .map((input) => input.get('value')),
+      ).toEqual(['general', 'location']);
+      const place = onlyForm(page.html, '/contact/location');
+      expect(tokenOf(place).value).not.toBe(tokenOf(form).value);
       const [honeypot] = startTags(form.html, 'input').filter(
         (input) => input.get('name') === 'website',
       );
@@ -690,6 +710,60 @@ describe('the two forms posted to the site with the forms, on a database read as
   );
 
   test(
+    'About us draws both forms, each with the address it posts to, and asks for the bot check at no load; a message from it is stored',
+    async () => {
+      const client = '198.51.100.30';
+      const page = await visit(site, '/about', client);
+      expect(page.status).toBe(200);
+      expect(page.headers.get('cache-control') ?? '').toContain('no-store');
+      expect(sourcesOf(page.headers.get('content-security-policy'), 'frame-src')).toContain(
+        standIn.origin,
+      );
+      expect(postForms(page.html).map((form) => form.action)).toEqual([
+        '/contact',
+        '/contact/location',
+      ]);
+      // The vendor is reached when the visitor touches a form, not by reading who we are.
+      expect(
+        startTags(page.html, 'script').filter((script) =>
+          (script.get('src') ?? '').startsWith(standIn.origin),
+        ),
+      ).toEqual([]);
+      expect(page.html).toContain(`data-script="${standIn.origin}/turnstile/v0/api.js"`);
+
+      await sleep(FILL_WAIT_MS);
+      const answer = await post(
+        site,
+        '/contact',
+        filled(onlyForm(page.html), {
+          name: 'Adela Example',
+          email: 'adela.visitor@example.org',
+          body: MESSAGE_BODY,
+        }),
+        { client },
+      );
+      expect(answer.status).toBe(200);
+      expect(await storedFrom('adela.visitor@example.org')).toHaveLength(1);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'a message posted with the subject "A place for a mission" is answered with the fields of the offer, not a refusal',
+    async () => {
+      const client = '198.51.100.31';
+      const form = onlyForm((await visit(site, '/contact', client)).html);
+      await sleep(FILL_WAIT_MS);
+      const answer = await post(site, '/contact', filled(form, { route: 'location' }), { client });
+      expect(answer.status).toBe(200);
+      expect(onlyForm(answer.html).chosen.get('route')).toBe('location');
+      expect(textOf(answer.html)).not.toContain(translator('en')('contact.summary'));
+      expect(standIn.verifications).toEqual([]);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
     '9: the same form posted twice stores one message, and both answers are the thanks view',
     async () => {
       const client = '198.51.100.3';
@@ -722,7 +796,7 @@ describe('the two forms posted to the site with the forms, on a database read as
       expect(sourcesOf(page.headers.get('content-security-policy'), 'frame-src')).toContain(
         standIn.origin,
       );
-      const form = onlyForm(page.html);
+      const form = onlyForm(page.html, '/contact/location');
       for (const name of [
         'name',
         'email',
@@ -932,7 +1006,10 @@ describe('the two forms posted to the site with the forms, on a database read as
     async () => {
       const client = '198.51.100.8';
       const form = onlyForm((await visit(site, '/contact', client)).html);
-      const other = onlyForm((await visit(site, '/contact/location', client)).html);
+      const other = onlyForm(
+        (await visit(site, '/contact/location', client)).html,
+        '/contact/location',
+      );
       await sleep(FILL_WAIT_MS);
       const token = tokenOf(form);
       const fields = {
@@ -1158,9 +1235,9 @@ describe('23: the site with a database and without the form settings', () => {
   }, LONG_TIMEOUT);
 
   test(
-    '/contact shows the people cards beside the sentence that the form is not available, and no form that posts',
+    'About us shows the people beside the sentence that the form is not available, and no form that posts',
     async () => {
-      const page = await visit(site, '/contact', '198.51.100.20');
+      const page = await visit(site, '/about', '198.51.100.20');
       expect(page.status).toBe(200);
       const text = textOf(page.html);
       for (const name of CARD_NAMES) expect(text).toContain(name);
@@ -1173,12 +1250,14 @@ describe('23: the site with a database and without the form settings', () => {
   );
 
   test(
-    '/contact/location shows the sentence that the form is not available',
+    '/contact and /contact/location show the sentence that the form is not available',
     async () => {
-      const page = await visit(site, '/contact/location', '198.51.100.21');
-      expect(page.status).toBe(200);
-      expect(textOf(page.html)).toContain(translator('en')('contact.unavailable'));
-      expect(postForms(page.html)).toEqual([]);
+      for (const path of ['/contact', '/contact/location']) {
+        const page = await visit(site, path, '198.51.100.21');
+        expect([path, page.status]).toEqual([path, 200]);
+        expect(textOf(page.html)).toContain(translator('en')('contact.unavailable'));
+        expect(postForms(page.html)).toEqual([]);
+      }
     },
     LONG_TIMEOUT,
   );

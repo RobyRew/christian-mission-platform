@@ -2,22 +2,19 @@
 /**
  * The frame of the content pages (docs/slices/P1-07.md, decisions 4, 5, 11 and 18), inside `Site`.
  *
- * - `published`: the page's name in the head of the page unless the first block's hero carries the `h1`, the
- *   slot `before`, the page's blocks, then the slot `after`. The slots `after-hero`, `before-call` and
- *   `hero-actions` go on to the blocks (Blocks.astro): right after a first block that is a hero, before a last
- *   block that is a call, and the hero's main action. The blocks take the page's images, the site's files,
- *   the season's values and the site's actions (the apply address while registration is open, the donate
- *   button of the settings).
- * - The page ends with the action of the season's state (ClosingAction.astro), unless its last block is a call
- *   that is drawn: a page that stops at the footer leaves a reader with nothing to press. The legal pages,
- *   read for what they say, take none; nor does a page that gives `closing={false}`.
+ * - `published`: a legal page is a page of text (TextPage.astro). A page that draws itself gives the slot `page`
+ *   and nothing else of this frame is drawn: Donate. On any other the page's name stands in the head of the page
+ *   unless the first block's hero carries the `h1`, then the slot `before`, the page's blocks and the slot `after`.
+ *   The slots `after-hero` and `hero-actions` go on to the blocks (Blocks.astro): right after a first block that is
+ *   a hero, and the hero's main action. The blocks take the page's images, the site's files, the season's values and
+ *   the site's actions (the apply address while registration is open, the donate button of the settings).
+ * - No page ends with the season's action (docs/slices/P1-22.md, 3.14): the bar carries it on every page, and the
+ *   home page alone says it once more at its end. A call an editor wrote is drawn where they put it.
  * - `empty`: the page has no published revision. Its name, one plain sentence, the mission where that page has
  *   something to show, "Get notified", and the head asks not to be indexed while keeping the page's address.
  * - `failed`: the page file draws the error page itself with status 500; drawn here the same way.
  */
-import type { Block } from '@platform/content/blocks';
 import Blocks from '@platform/content/components/Blocks.astro';
-import type { PublicImage } from '@platform/content/public';
 import { type MessageKey, translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 
@@ -27,21 +24,17 @@ import { NEWSLETTER_PATH } from '../forms/newsletter.ts';
 import Site from '../layouts/Site.astro';
 import { shownPages } from '../shown-pages.ts';
 import { siteActions } from '../site-actions.ts';
-import ClosingAction from './ClosingAction.astro';
 import ErrorMessage from './ErrorMessage.astro';
 import PageHeader from './PageHeader.astro';
+import TextPage from './TextPage.astro';
 
 interface Props {
   result: ContentPageResult;
   /** The page's name in the messages: the title the frame gives the head. */
   name: MessageKey;
-  /** False for a page that ends with an action of its own. */
-  closing?: boolean;
-  /** Get involved alone: its donate block is drawn as the giving section, with this picture (Blocks.astro). */
-  giving?: { picture?: { image: PublicImage; alt: string } | undefined } | undefined;
 }
 
-const { result, name, closing = true, giving } = Astro.props;
+const { result, name } = Astro.props;
 const { locale, settings } = Astro.locals;
 const t = translator(locale);
 const src = (file: string): string => `/files/${file}`;
@@ -59,13 +52,8 @@ const description =
   view !== null ? view.description : result.state === 'empty' ? result.description : '';
 const describedBy = description === '' ? {} : { description };
 
-/** Whether `block` is a call that is drawn: an apply call while registration is open, any other always. */
-function isDrawnCall(block: Block | undefined): boolean {
-  if (block?.type !== 'call_to_action') return false;
-  if (block.action.kind === 'apply') return actions.apply !== undefined;
-  return block.action.kind === 'link' || actions.donateButtonId !== undefined;
-}
 const LEGAL: ReadonlySet<string> = new Set(['privacy', 'terms']);
+const drawsItself = Astro.slots.has('page');
 /** Whether an empty page offers the mission: never from one empty page to another. */
 const offersMission =
   result.state === 'empty' &&
@@ -73,7 +61,8 @@ const offersMission =
   (await shownPages(settings)).has('/mission');
 /** Whether the way home is an empty page's only one. */
 const alone = !offersMission && settings.forms === undefined;
-const closes = closing && view !== null && !LEGAL.has(view.key) && !isDrawnCall(view.blocks.at(-1));
+/** A button whose words take two lines where one is wider than the screen, at twice the size of text. */
+const WRAPS = 'max-w-full text-center whitespace-normal';
 ---
 
 {result.state === 'failed' ? (
@@ -85,20 +74,38 @@ const closes = closing && view !== null && !LEGAL.has(view.key) && !isDrawnCall(
     <PageHeader title={result.heading} text={t('pages.empty.text')} />
     <div class="frame flex flex-wrap items-center gap-3 pt-8">
       {offersMission && (
-        <Button variant="secondary" size="large" href="/mission">
+        <Button variant="secondary" size="large" href="/mission" class={WRAPS}>
           {t('pages.empty.mission')}
         </Button>
       )}
       {settings.forms !== undefined && (
-        <Button variant="secondary" size="large" href={NEWSLETTER_PATH}>
+        <Button variant="secondary" size="large" href={NEWSLETTER_PATH} class={WRAPS}>
           {t('home.action.notify')}
         </Button>
       )}
-      {/* Alone it has the outline: a quiet button at the edge of the column reads as text out of line. */}
-      <Button variant={alone ? 'secondary' : 'quiet'} size="large" href="/">
-        {t('error.home')}
-      </Button>
+      {/* Beside another action it is a link, as on the error page: the box of a quiet button had set its words out of
+          line where it wraps under the others. */}
+      {alone ? (
+        <Button variant="secondary" size="large" href="/" class={WRAPS}>
+          {t('error.home')}
+        </Button>
+      ) : (
+        <a
+          href="/"
+          class="inline-flex min-h-target items-center text-body font-semibold text-ink underline underline-offset-4 sm:ms-3"
+        >
+          {t('error.home')}
+        </a>
+      )}
     </div>
+  </Site>
+) : drawsItself ? (
+  <Site title={t(name)} {...describedBy}>
+    <slot name="page" />
+  </Site>
+) : LEGAL.has(result.view.key) ? (
+  <Site title={t(name)} {...describedBy}>
+    <TextPage view={result.view} src={src} actions={actions} />
   </Site>
 ) : (
   <Site title={t(name)} {...describedBy}>
@@ -113,14 +120,11 @@ const closes = closing && view !== null && !LEGAL.has(view.key) && !isDrawnCall(
         actions={actions}
         values={result.view.values}
         feeds={result.view.feeds}
-        giving={giving}
       >
         <slot name="hero-actions" slot="hero-actions" />
         <slot name="after-hero" slot="after-hero" />
-        <slot name="before-call" slot="before-call" />
       </Blocks>
       <slot name="after" />
-      {closes && <ClosingAction locale={locale} season={result.view.season} />}
     </div>
   </Site>
 )}

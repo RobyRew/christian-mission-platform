@@ -6,6 +6,7 @@ import { siteDateLocale } from '@platform/content/dates';
 import type { Locale } from '@platform/i18n';
 import type { PublicSeason, PublicSeasonCost } from '@platform/season/public';
 
+import type { HomeState } from '../src/compose.ts';
 import { contributionOf, dayRange, seasonFacts } from '../src/facts.ts';
 
 const LOCALES: readonly Locale[] = ['en', 'ro', 'es'];
@@ -54,6 +55,10 @@ function season(overrides: Partial<PublicSeason> = {}): PublicSeason {
     startsOn: '2027-07-05',
     endsOn: '2027-07-18',
     evaluationDay: '2027-08-01',
+    answersOn: null,
+    contributionDueOn: null,
+    travelDueOn: null,
+    statedAge: null,
     startHour: null,
     startsAt: new Date('2027-07-05T07:00:00Z'),
     trainingVenue: null,
@@ -216,6 +221,29 @@ describe('acceptance 3: seasonFacts', () => {
       expect(by?.value, locale).toContain('31');
       expect(by?.value.toLowerCase(), locale).toContain(month('2027-05-31').toLowerCase());
     }
+  });
+
+  // docs/slices/P1-22.md, P-297: the age the season says, asked before applying.
+  test('gives "Who can come" from the season, in announced and registration_open alone', () => {
+    type Shown = Extract<HomeState, PublicSeason['state']>;
+    const who = (state: Shown, statedAge: number | null, locale: Locale = 'en') =>
+      seasonFacts(season({ state, statedAge }), state, locale).find(({ key }) => key === 'who');
+    expect(who('announced', null)).toBeUndefined();
+    expect(who('preparation', 16)).toBeUndefined();
+    expect(who('in_mission', 16)).toBeUndefined();
+    const minors = { en: /^Under 18/, ro: /^Sub 18/, es: /^Si tienes menos de 18/ };
+    const from = { en: 'From 16 years', ro: 'De la 16 ani', es: 'A partir de 16 años' };
+    for (const locale of LOCALES) {
+      const fact = who('registration_open', 16, locale);
+      expect(plain(fact?.value ?? ''), locale).toBe(from[locale]);
+      expect(fact?.note, locale).toMatch(minors[locale]);
+    }
+    // A mission of adults asks no parent.
+    expect(who('announced', 18)).toEqual({
+      key: 'who',
+      label: 'Who can come',
+      value: 'From 18 years',
+    });
   });
 
   test('leaves out a fact whose day is missing', () => {
