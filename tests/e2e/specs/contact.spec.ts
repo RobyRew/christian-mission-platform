@@ -863,6 +863,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     await waitForFillTime(drawnAt);
     const fault = await answerTo(page, CONTACT, () => fields.send.click());
     expect(fault.status()).toBe(422);
+    await expect(page.getByText(en['contact.summary'])).toBeVisible();
     expect(await a11yViolations(page)).toEqual([]);
 
     drawnAt = Date.now();

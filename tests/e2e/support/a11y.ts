@@ -12,19 +12,31 @@ export interface A11yViolation {
   targets: string[];
 }
 
+/** What a page says of a question it was asked as the answer to a form took its place. */
+const REPLACED = /Execution context was destroyed|navigation/;
+
 /**
  * Waits until the short fade of what came is over, before its colours are read: two seconds at the most, since
- * WebKit never ends an animation of a part that is not drawn.
+ * WebKit never ends an animation of a part that is not drawn. When another page takes the place of the one that
+ * was asked, the new one is asked.
  */
 export async function settled(page: Page): Promise<void> {
-  await page.evaluate(() =>
-    Promise.race([
-      Promise.all(
-        document.getAnimations().map((animation) => animation.finished.catch(() => null)),
-      ),
-      new Promise((resolve) => setTimeout(resolve, 2_000)),
-    ]).then(() => undefined),
-  );
+  const over = (): Promise<void> =>
+    page.evaluate(() =>
+      Promise.race([
+        Promise.all(
+          document.getAnimations().map((animation) => animation.finished.catch(() => null)),
+        ),
+        new Promise((resolve) => setTimeout(resolve, 2_000)),
+      ]).then(() => undefined),
+    );
+  try {
+    await over();
+  } catch (error) {
+    if (!(error instanceof Error) || !REPLACED.test(error.message)) throw error;
+    await page.waitForLoadState();
+    await over();
+  }
 }
 
 /**
