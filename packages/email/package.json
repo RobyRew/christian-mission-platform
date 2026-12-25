@@ -24,6 +24,7 @@
     "./notices/delegations": "./src/notices/delegations.ts",
     "./notices/digest": "./src/notices/digest.ts",
     "./notices/instance": "./src/notices/instance.ts",
+    "./notices/openings": "./src/notices/openings.ts",
     "./notices/recipients": "./src/notices/recipients.ts",
     "./notifications": "./src/notifications.ts",
     "./notify/delivery": "./src/notify/delivery.ts",

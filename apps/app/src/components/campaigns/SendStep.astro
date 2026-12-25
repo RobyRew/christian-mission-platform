@@ -15,10 +15,12 @@ import type { AudienceMember, Campaign } from '@platform/email/campaigns/campaig
 
 import Action from '../panel/Action.astro';
 import Question from '../panel/Question.astro';
+import { secretLines } from '../panel/secret-words.ts';
 import Stat from '../panel/Stat.astro';
 import { withQuery } from '../staff/paths.ts';
 import { languageInText, utcText } from '../staff/words.ts';
 
+import type { CampaignSecrets } from './load.ts';
 import { askOf, askQuery, momentOf } from './paths.ts';
 import '../makers/makers.css';
 
@@ -28,6 +30,8 @@ interface Props {
   path: string;
   /** Who it is for: those with an address that takes campaigns get it, the others are named by their number. */
   members: readonly AudienceMember[];
+  /** A team it is for, or a name in its words, that is still a secret. */
+  secrets: CampaignSecrets;
   locale: Locale;
   /** The id of the form that edits the draft, when it stands on the page. */
   draft?: string | undefined;
@@ -38,7 +42,7 @@ interface Props {
   atFault?: boolean | undefined;
 }
 
-const { campaign, path, members, locale, draft, subject, atFault = false } = Astro.props;
+const { campaign, path, members, secrets, locale, draft, subject, atFault = false } = Astro.props;
 const t = translator(locale);
 const self = withQuery(path, Astro.url);
 const asked = askOf(Astro.url);
@@ -59,6 +63,7 @@ function askLines(moment: string): string[] {
   const stopped = members.filter((member) => member.email !== null && member.optedOut).length;
   const unreached = members.filter((member) => member.email === null).length;
   return [
+    ...secretLines(t, locale, secrets.names),
     // The moment is in the campaign's zone already: it is read and written as one of UTC, which moves nothing.
     ...(moment === ''
       ? []
@@ -86,7 +91,9 @@ function askLines(moment: string): string[] {
 ---
 
 {campaign.state === 'draft' ? (
-  readers.length === 0 ? (
+  secrets.team ? (
+    <p>{t('campaign.refused.secret_team')}</p>
+  ) : readers.length === 0 ? (
     <p>{t('campaign.refused.no_audience')}</p>
   ) : asked !== undefined && subject === undefined ? (
     <p role="alert" id="question" tabindex="-1">
@@ -110,6 +117,7 @@ function askLines(moment: string): string[] {
             ['at', asked.at],
             ['reaches', String(readers.length)],
           ]}
+          keeps={secrets.names.length === 0 ? undefined : t('secretWords.change')}
           back={`${withQuery(path, Astro.url, at === '' ? {} : { at })}#send`}
           locale={locale}
         />

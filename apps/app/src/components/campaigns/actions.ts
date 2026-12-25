@@ -33,6 +33,7 @@ import { useUnsubscribe } from '@platform/email/campaigns/unsubscribe';
 import { type Queryable, withContext } from '@platform/db/context';
 import type { SendSettings } from '@platform/email/templates/render';
 import { isLocale, LOCALES, type Locale } from '@platform/i18n';
+import { findSecrets, type SecretName } from '@platform/season/teams/secret';
 import type pg from 'pg';
 
 import { answerOf } from '../panel/question.ts';
@@ -186,6 +187,8 @@ export interface AnnouncementQuestion {
   reach: Reach;
   /** The languages of the platform it is not written in whole. */
   missing: Locale[];
+  /** The villages, teams and leaders it names that are still a secret (docs/slices/P1-24.md, rule 6). */
+  secrets: SecretName[];
 }
 
 /**
@@ -209,6 +212,10 @@ export async function askAnnouncement(
     missing: LOCALES.filter(
       (locale) => words.title[locale] === undefined || words.body[locale] === undefined,
     ),
+    secrets: await findSecrets(client, season, [
+      ...LOCALES.map((locale) => words.title[locale]),
+      ...LOCALES.map((locale) => words.body[locale]),
+    ]),
   };
 }
 

@@ -30,6 +30,7 @@ import List from '../../../../components/panel/List.astro';
 import ListRow from '../../../../components/panel/ListRow.astro';
 import Notice from '../../../../components/panel/Notice.astro';
 import SaveBar from '../../../../components/panel/SaveBar.astro';
+import { secretLines } from '../../../../components/panel/secret-words.ts';
 import Field from '../../../../components/staff/Field.astro';
 import Translated from '../../../../components/staff/Translated.astro';
 import { dayText } from '../../../../components/season-editor/words.ts';
@@ -48,7 +49,7 @@ import {
   surveyQuestionsPath,
 } from '../../../../components/surveys/paths.ts';
 import { isMissing, type Refusal, refusalOf } from '../../../../components/surveys/refusal.ts';
-import { stateText, stateTone } from '../../../../components/surveys/words.ts';
+import { stateText, stateTone, teamText } from '../../../../components/surveys/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
 import { templateSettings } from '../../../../mail.ts';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
@@ -193,7 +194,8 @@ const groups = [
     legend: t('campaign.audience.teams'),
     options: (page?.teams ?? []).map((team) => ({
       value: team.id,
-      label: team.name,
+      // Nothing is sent to a team that is still a secret.
+      label: team.out ? team.name : t('secretWords.marked', { name: team.name }),
       checked: ticked('teams', team.id),
     })),
   },
@@ -392,7 +394,7 @@ const reachable = page?.audience.filter((member) => member.reachable).length ?? 
                       {page.audience.map((member) => (
                         <ListRow
                           label={`${member.givenName} ${member.familyName}`}
-                          detail={member.teamName ?? t('survey.page.noTeam')}
+                          detail={teamText(t, member)}
                           description={member.reachable ? undefined : t('survey.page.noAddress')}
                         />
                       ))}
@@ -465,10 +467,14 @@ const reachable = page?.audience.filter((member) => member.reachable).length ?? 
               {confirm === 'open' ? (
                 <Ask
                   does="open"
-                  text={t('survey.confirm.openText', {
-                    people: String(page.audience.length),
-                    emailed: String(reachable),
-                  })}
+                  text={[
+                    ...secretLines(t, locale, page.secrets),
+                    t('survey.confirm.openText', {
+                      people: String(page.audience.length),
+                      emailed: String(reachable),
+                    }),
+                  ].join(' ')}
+                  keeps={page.secrets.length === 0 ? undefined : t('secretWords.change')}
                   self={self}
                   version={version}
                   locale={locale}

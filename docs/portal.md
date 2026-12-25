@@ -45,13 +45,13 @@ look is docs/slices/P1-23.md, section 5: tokens of `packages/ui` only, and a pag
 
 The places of a person who has no part in the office (docs/slices/P1-23.md, section 3):
 
-| Who                          | The phone's bar                                          | The side bar              |
-| ---------------------------- | -------------------------------------------------------- | ------------------------- |
-| Has applied and waits        | None: one page, with the picture                         | None                      |
-| Goes                         | Today, My trip, Team once published, Materials, Messages | The same                  |
-| Leads a team                 | Today, Team, Money, Materials, Messages, and Receipt     | The same, and My trip     |
-| Is between two seasons       | Today, Messages; the season's card stands on Today       | The same, and their years |
-| Roles that could not be read | Today, My trip, Team, Messages                           | The same                  |
+| Who                          | The phone's bar                                           | The side bar              |
+| ---------------------------- | --------------------------------------------------------- | ------------------------- |
+| Has applied and waits        | None: one page, with the picture                          | None                      |
+| Goes                         | Today, My trip, Team once it is open, Materials, Messages | The same                  |
+| Leads a team                 | Today, Team, Money, Materials, Messages, and Receipt      | The same, and My trip     |
+| Is between two seasons       | Today, Messages; the season's card stands on Today        | The same, and their years |
+| Roles that could not be read | Today, My trip, Team, Messages                            | The same                  |
 
 They follow the roles the person has once the second sign-in step is made (`src/portal/person.ts`), read by the frame
 once per request, so that the menu is the same on every page and before and after that step. They open nothing: every

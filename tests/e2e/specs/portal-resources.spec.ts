@@ -158,9 +158,9 @@ test.describe('the resources of the portal', { tag: HOME_TAG }, () => {
     await expect(leader.getByRole('main')).toContainText(en['resources.level.leaders']);
     await office.close();
 
-    // The public page holds the song everyone may read, and names neither of the other two, each with a link
-    // it would show for a resource of that level.
-    await page.goto(`${WEB_HOME_ORIGIN}/resources?lang=en`);
+    // The materials of the public site hold the song everyone may read, and name neither of the other two, each
+    // with a link it would show for a resource of that level.
+    await page.goto(`${WEB_HOME_ORIGIN}/rules?kind=all&lang=en`);
     await expect(main).toContainText(MORNING_SONG.title);
     await expect(main).not.toContainText(CAMP_SONG.title);
     await expect(main).not.toContainText(BRIEF.title);

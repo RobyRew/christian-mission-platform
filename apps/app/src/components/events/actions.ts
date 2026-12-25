@@ -4,18 +4,28 @@
  * `events.manage`, for the feed link in the person's own context. Each gives the word of the line `?done=`
  * shows after it. A post that names no action of its page is `UnknownAction` (400).
  */
+import { ROLES } from '@platform/core/access/catalogue';
 import type { Queryable } from '@platform/db/context';
 import {
   addEvent,
   eventChoices,
+  readEvent as storedEvent,
   removeEvent,
   saveEvent,
   setCancelled,
 } from '@platform/season/events/events';
 import { issueFeedLink, revokeFeedLink } from '@platform/season/events/feed';
 import { askEventNotice } from '@platform/season/events/newsletter';
-import { type EventValues, readEvent, readVersion } from '@platform/season/events/input';
+import {
+  type EventValues,
+  readEvent,
+  readVersion,
+  TEXT_LANGUAGES,
+} from '@platform/season/events/input';
+import { findSecrets } from '@platform/season/teams/secret';
 
+import { answerOf } from '../panel/question.ts';
+import type { SecretReaders, SecretWords } from '../panel/secret-words.ts';
 import { UnknownAction } from '../staff/form.ts';
 
 /** An event's form read against the teams the reader may aim at, whose season a team's event takes. */
@@ -27,35 +37,90 @@ async function eventValues(client: Queryable, form: URLSearchParams): Promise<Ev
   );
 }
 
-/** The post of the new event's page: adds it, and gives its id. */
+/** What an event says in its own words, in every language. */
+type EventWords = Pick<EventValues, 'title' | 'description' | 'place'>;
+/** For whom an event is. */
+type EventReaders = Pick<EventValues, 'visibility' | 'season' | 'region' | 'team' | 'role'>;
+
+/** Who reads an event beyond the office, or none: one of a team is read by those it is open to (0089). */
+function readersOf(event: EventReaders): SecretReaders | undefined {
+  switch (event.visibility) {
+    case 'public':
+    case 'season':
+    case 'region':
+      return event.visibility;
+    case 'role':
+      return event.role !== null && ROLES[event.role].automatic ? 'people' : undefined;
+    case 'team':
+      return undefined;
+  }
+}
+
+function textsOf(event: EventWords): (string | null | undefined)[] {
+  return [
+    ...TEXT_LANGUAGES.map((language) => event.title[language]),
+    ...TEXT_LANGUAGES.map((language) => event.description?.[language]),
+    event.place,
+  ];
+}
+
+/**
+ * The secret names an event would give away (docs/slices/P1-24.md, rule 6), or none. What it said already to the
+ * same readers was asked about when it was written (`stored`), so an hour that moves asks nothing.
+ */
+async function secretWordsOf(
+  client: Queryable,
+  event: EventWords & EventReaders,
+  stored?: EventWords & EventReaders,
+): Promise<SecretWords | undefined> {
+  const readers = readersOf(event);
+  if (readers === undefined) return undefined;
+  const season = readers === 'season' ? event.season : null;
+  const same =
+    stored !== undefined &&
+    (['visibility', 'season', 'region', 'role'] as const).every(
+      (field) => stored[field] === event[field],
+    );
+  const known = same ? await findSecrets(client, season, textsOf(stored)) : [];
+  const names = (await findSecrets(client, season, textsOf(event))).filter(
+    (found) => !known.some((said) => said.kind === found.kind && said.name === found.name),
+  );
+  return names.length === 0 ? undefined : { names, readers };
+}
+
+/** The post of the new event's page: adds it and gives its id, or asks first about a secret name in its words. */
 export async function performNewEvent(
   client: Queryable,
   form: URLSearchParams,
-): Promise<{ done: string; id: string }> {
+): Promise<{ done: string; id: string } | { asks: SecretWords }> {
   if (form.get('action') !== 'event.add') throw new UnknownAction();
-  const id = await addEvent(client, await eventValues(client, form));
-  return { done: 'event.add', id };
+  const values = await eventValues(client, form);
+  const asks = answerOf(form) === 'yes' ? undefined : await secretWordsOf(client, values);
+  if (asks !== undefined) return { asks };
+  return { done: 'event.add', id: await addEvent(client, values) };
 }
 
 /**
  * A post of an event's page: save, cancel, restore or remove what the reader read at a version; or tell the
  * newsletter's subscribers of a public event (docs/slices/P4-07.md, choice 9), which answers
- * `event.newsletterBefore` when they were told already.
+ * `event.newsletterBefore` when they were told already. A save whose words name a secret asks first.
  */
 export async function performEventAction(
   client: Queryable,
   id: string,
   form: URLSearchParams,
-): Promise<string> {
+): Promise<string | { asks: SecretWords }> {
   const action = form.get('action');
   switch (action) {
-    case 'event.save':
-      await saveEvent(client, {
-        id,
-        expected: readVersion(form.get('expected')),
-        values: await eventValues(client, form),
-      });
+    case 'event.save': {
+      const values = await eventValues(client, form);
+      if (answerOf(form) !== 'yes') {
+        const asks = await secretWordsOf(client, values, await storedEvent(client, id));
+        if (asks !== undefined) return { asks };
+      }
+      await saveEvent(client, { id, expected: readVersion(form.get('expected')), values });
       return action;
+    }
     case 'event.cancel':
     case 'event.restore':
       await setCancelled(client, {

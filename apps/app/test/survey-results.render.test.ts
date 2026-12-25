@@ -151,3 +151,20 @@ describe("the download of a survey's results holds the page's team (P3-07.4)", (
     expect(link.words).toBe(`${t('survey.button.export')} (${t('survey.results.allTeams')})`);
   });
 });
+
+describe('the results while teams are a secret (docs/slices/P1-24.md, rule 5)', () => {
+  test('the people of a secret team stand with the others, on a line that names neither', async () => {
+    const results = resultsOf(null);
+    vi.mocked(loadResults).mockResolvedValue({
+      ...results,
+      teams: [
+        ...results.teams.slice(0, 1),
+        { team: null, name: null, secret: true, people: 2, sent: 2, averages: [] },
+      ],
+    });
+    const markup = await draw('');
+    expect(markup).toContain('Team Lantern');
+    expect(markup).toContain(t('survey.page.others'));
+    expect(markup).not.toContain(t('survey.page.noTeam'));
+  });
+});

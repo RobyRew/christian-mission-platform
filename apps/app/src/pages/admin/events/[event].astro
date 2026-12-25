@@ -6,7 +6,8 @@
  * under `events.manage` (components/events/actions.ts), and comes back with `?done=`; a removal goes to the
  * list. A refused post is drawn again with its status, the form holding what was typed. A public event that
  * has not begun offers to tell the newsletter's subscribers, once, as a season's state page does; once asked,
- * the card says when and to how many (docs/slices/P4-07.md, choice 9). No script.
+ * the card says when and to how many (docs/slices/P4-07.md, choice 9). Words that name a village still a secret are
+ * asked about before they are saved (docs/slices/P1-24.md, rule 6). No script.
  */
 import { normalId } from '@platform/core/access/scopes';
 import { wordsIn, wordsLang } from '@platform/season/events/calendar';
@@ -24,7 +25,10 @@ import Action from '../../../components/panel/Action.astro';
 import Badge from '../../../components/panel/Badge.astro';
 import Card from '../../../components/panel/Card.astro';
 import Empty from '../../../components/panel/Empty.astro';
+import { answerOf, keptFields } from '../../../components/panel/question.ts';
 import SaveBar from '../../../components/panel/SaveBar.astro';
+import type { SecretWords } from '../../../components/panel/secret-words.ts';
+import SecretQuestion from '../../../components/panel/SecretQuestion.astro';
 import Fold from '../../../components/makers/Fold.astro';
 import { postedValues, type Values } from '../../../components/staff/form.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
@@ -41,21 +45,37 @@ const id = normalId(Astro.params['event'] ?? '');
 
 let refusal: Refusal | undefined;
 let posted: Values | undefined;
+/** The question about a secret name, with the fields it posts again. */
+let question: { words: SecretWords; form: URLSearchParams } | undefined;
+/** The version the typed words were written on: drawn again unsaved, they do not take a later one for theirs. */
+let typedOn: string | null = null;
 if (id !== undefined && Astro.request.method === 'POST') {
   let form: URLSearchParams | undefined;
   try {
     const body = await readForm(Astro.request);
     form = body;
-    const done = await asStaff(Astro.locals.services().pool, actor, 'events.manage', (client) =>
-      performEventAction(client, id, body),
-    );
-    Astro.locals.seeOther = withQuery(
-      done === 'event.remove' ? EVENTS_PATH : eventPath(id),
-      Astro.url,
-      {
-        done,
-      },
-    );
+    // "Change it" does nothing but draw the form as it was typed.
+    if (body.get('action') === 'event.save' && answerOf(body) === 'no') {
+      posted = postedValues(body);
+      typedOn = body.get('expected');
+    } else {
+      const done = await asStaff(Astro.locals.services().pool, actor, 'events.manage', (client) =>
+        performEventAction(client, id, body),
+      );
+      if (typeof done === 'string') {
+        Astro.locals.seeOther = withQuery(
+          done === 'event.remove' ? EVENTS_PATH : eventPath(id),
+          Astro.url,
+          {
+            done,
+          },
+        );
+      } else {
+        question = { words: done.asks, form: body };
+        posted = postedValues(body);
+        typedOn = body.get('expected');
+      }
+    }
   } catch (error) {
     refusal = refusalOf(error, where);
     if (form !== undefined && form.get('action') === 'event.save') posted = postedValues(form);
@@ -108,8 +128,16 @@ const toldAt = told?.sentAt ?? told?.scheduledAt ?? null;
     ) : (
       <div class="se-page">
         <Lines url={Astro.url} locale={locale} refusal={refusal} form="edit" />
+        {question !== undefined && (
+          <SecretQuestion
+            words={question.words}
+            action={self}
+            fields={keptFields(question.form)}
+            locale={locale}
+          />
+        )}
         <form method="post" action={self} class="se-form">
-          <input type="hidden" name="expected" value={String(page.event.version)} />
+          <input type="hidden" name="expected" value={typedOn ?? String(page.event.version)} />
           <EventForm
             id="edit"
             values={posted ?? recordValues(page.event)}

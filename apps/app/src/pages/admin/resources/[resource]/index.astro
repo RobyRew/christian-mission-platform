@@ -61,6 +61,8 @@ import Action from '../../../../components/panel/Action.astro';
 import Badge from '../../../../components/panel/Badge.astro';
 import Card from '../../../../components/panel/Card.astro';
 import Empty from '../../../../components/panel/Empty.astro';
+import { answerOf, keptFields } from '../../../../components/panel/question.ts';
+import SecretQuestion from '../../../../components/panel/SecretQuestion.astro';
 import { postedValues } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import StatusLine from '../../../../components/staff/StatusLine.astro';
@@ -79,22 +81,29 @@ const where = { requestId: Astro.locals.requestId, page: 'resource.page' };
 let refusal: Refusal | undefined;
 /** The post refused as `invalid`, whose form is drawn again with its values. */
 let refused: URLSearchParams | undefined;
+/** The texts as they were typed, while a question about them is asked or was answered with "Change it". */
+let typed: URLSearchParams | undefined;
 let asked: Extract<Outcome, { confirm: string }> | undefined;
 
 if (Astro.request.method === 'POST' && id !== undefined) {
   let form: URLSearchParams | undefined;
   try {
     form = await readForm(Astro.request);
-    const action = parseAction(form);
     const { pool } = Astro.locals.services();
-    const outcome = await performAction(pool, {
-      actor,
-      id,
-      action,
-      requestId: Astro.locals.requestId,
-    });
-    if ('confirm' in outcome) asked = outcome;
-    else {
+    if (form.get('action') === 'save' && answerOf(form) === 'no') typed = form;
+    const outcome =
+      typed !== undefined
+        ? undefined
+        : await performAction(pool, {
+            actor,
+            id,
+            action: parseAction(form),
+            requestId: Astro.locals.requestId,
+          });
+    if (outcome !== undefined && 'confirm' in outcome) {
+      asked = outcome;
+      if (outcome.confirm === 'save') typed = form;
+    } else if (outcome !== undefined) {
       Astro.locals.seeOther = withQuery(
         outcome.done === 'delete' ? RESOURCES_PATH : resourcePath(id),
         Astro.url,
@@ -204,22 +213,41 @@ const title =
           sources={ERROR_SOURCES}
         />
         <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} />
-        {asked !== undefined && (
-          <Question asked={asked} resource={resource} locale={locale} action={self} />
-        )}
+        {asked?.confirm === 'save'
+          ? typed !== undefined && (
+              <SecretQuestion
+                words={asked.secrets}
+                action={self}
+                fields={keptFields(typed)}
+                locale={locale}
+              />
+            )
+          : asked !== undefined && (
+              <Question asked={asked} resource={resource} locale={locale} action={self} />
+            )}
 
         <Parts>
           <Part
             id="texts"
             title={t('resources.admin.section.texts')}
             value={t(`resources.admin.kind.${resource.kind}`)}
-            open={isOpen('texts', ['save'])}
+            open={typed !== undefined || isOpen('texts', ['save'])}
           >
             <form method="post" action={self} class="se-form">
               <input type="hidden" name="action" value="save" />
-              <input type="hidden" name="expected" value={String(resource.version)} />
+              <input
+                type="hidden"
+                name="expected"
+                value={typed?.get('expected') ?? String(resource.version)}
+              />
               <TextFields
-                values={refusedAction === 'save' ? posted : textValues(resource)}
+                values={
+                  typed !== undefined
+                    ? postedValues(typed)
+                    : refusedAction === 'save'
+                      ? posted
+                      : textValues(resource)
+                }
                 faults={refusedAction === 'save' ? faults : NO_FAULTS}
                 locale={locale}
                 kindHint={t('resources.admin.hint.kind')}

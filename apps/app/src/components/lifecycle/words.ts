@@ -212,6 +212,8 @@ export function readmeText(locale: string, organisation: string): string {
     translate(language, 'lifecycle.readme.title', { organisation }),
     translate(language, 'lifecycle.readme.data'),
     translate(language, 'lifecycle.readme.files'),
+    // The same line for everybody: it does not say whether something was left out (docs/slices/P1-24.md, section 2).
+    translate(language, 'lifecycle.readme.team'),
     translate(language, 'lifecycle.readme.sealed'),
     '',
   ].join('\n\n');

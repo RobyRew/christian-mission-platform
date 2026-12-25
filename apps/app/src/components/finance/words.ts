@@ -198,6 +198,7 @@ const REFUSALS: Readonly<Record<FinanceErrorCode | 'form' | 'failed', MessageKey
   under_budget: 'finance.refused.under_budget',
   currency_fixed: 'finance.refused.currency_fixed',
   not_leader: 'finance.refused.not_leader',
+  untold: 'finance.refused.untold',
   self: 'finance.refused.self',
   not_yours: 'finance.refused.not_yours',
   done: 'finance.refused.done',

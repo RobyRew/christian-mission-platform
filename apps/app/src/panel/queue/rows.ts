@@ -93,7 +93,7 @@ export interface TaskRow {
   id: string;
   title: string;
   team: string;
-  /** The first it was given to. */
+  /** The first it was given to, once the team is out: beside a secret team no name stands here. */
   person: Named | null;
   days: number;
 }
@@ -325,7 +325,7 @@ export async function taskRows(client: Queryable, season: string): Promise<TaskR
        left join lateral (
          select n.given_name, n.family_name
            from task_assignee a join task_people(t.team_id) n on n.person = a.person_id
-          where a.task_id = t.id order by a.created_at, a.person_id limit 1
+          where a.task_id = t.id and g.is_out order by a.created_at, a.person_id limit 1
        ) p on true
       where t.season_id = $1 and ${TASKS_LATE}
       order by t.due_on, t.title, t.id limit $2`,

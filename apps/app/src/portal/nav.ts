@@ -5,7 +5,7 @@
  * readers of the menu are those of src/panel/nav.ts: one menu for everybody.
  *
  * - Someone who has applied and waits has no menu: their season is one page.
- * - Everyone else has Today and Messages, and in the season's card My trip, Team once their team is published, Money for
+ * - Everyone else has Today and Messages, and in the season's card My trip, Team once theirs is open to them, Money for
  *   a leader, and Materials.
  *
  * Every other page is reached from one of these: the account and what belongs to it from the person's picture, the

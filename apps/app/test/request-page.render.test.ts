@@ -13,10 +13,11 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Actor } from '@platform/core/access/authorize';
 import { actorOf, PERSONAS } from '@platform/core/access/harness';
 import type { RequestDetail } from '@platform/db/lifecycle/requests';
-import { translator } from '@platform/i18n';
+import { LOCALES, translator } from '@platform/i18n';
 import { LOGTO_ACR } from '@robyrew/astro-logto';
 
 import { loadRequestPage, type RequestPage } from '../src/components/lifecycle/load.ts';
+import { readmeText } from '../src/components/lifecycle/words.ts';
 import type { Session } from '../src/guard.ts';
 import type { AppServices } from '../src/middleware.ts';
 import RequestPagePage from '../src/pages/admin/requests/[request].astro';
@@ -91,6 +92,7 @@ function pageOf(kind: RequestDetail['kind']): RequestPage {
     own: false,
     subject: { id: SUBJECT_ID, name: 'Ilvana Trestovar', account: true, erasure: null },
     holdings: [{ group: 'person', rows: 1, kept: false }],
+    waits: false,
     exports:
       kind === 'export'
         ? [
@@ -182,6 +184,21 @@ describe('one request whose work is not done', () => {
       }
     });
   }
+});
+
+describe('a copy whose team is still a secret (docs/slices/P1-24.md, section 2)', () => {
+  test('is told to the office on its own page, before the copy is made', async () => {
+    vi.mocked(loadRequestPage).mockResolvedValue({ ...pageOf('export'), waits: true });
+    expect((await draw(RECENT)).body).toContain(t('lifecycle.export.waits'));
+    vi.mocked(loadRequestPage).mockResolvedValue(pageOf('export'));
+    expect((await draw(RECENT)).body).not.toContain(t('lifecycle.export.waits'));
+  });
+
+  test.each(LOCALES)('has the same line for everybody in its README, in %s', (locale) => {
+    expect(readmeText(locale, 'Example Mission')).toContain(
+      translator(locale)('lifecycle.readme.team'),
+    );
+  });
 });
 
 describe('what the page of a request says', () => {

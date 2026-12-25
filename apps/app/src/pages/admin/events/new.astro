@@ -3,7 +3,8 @@
  * A new event (docs/slices/P2-07.md, choices 1 to 4), behind `events.manage` held anywhere: its form, whose
  * post adds it under `events.manage` (components/events/actions.ts) within the reader's reach and sends the
  * browser to the event's page with `?done=event.add`. A refused post is drawn again with its status, the form
- * holding what was typed and the fields at fault named. No script.
+ * holding what was typed and the fields at fault named. Words that name a village still a secret are asked about
+ * before the event is added (docs/slices/P1-24.md, rule 6). No script.
  */
 import type { EventChoices } from '@platform/season/events/events';
 
@@ -16,7 +17,10 @@ import { type Refusal, refusalOf } from '../../../components/events/refusal.ts';
 import { newValues } from '../../../components/events/values.ts';
 import Action from '../../../components/panel/Action.astro';
 import Empty from '../../../components/panel/Empty.astro';
+import { answerOf, keptFields } from '../../../components/panel/question.ts';
 import SaveBar from '../../../components/panel/SaveBar.astro';
+import type { SecretWords } from '../../../components/panel/secret-words.ts';
+import SecretQuestion from '../../../components/panel/SecretQuestion.astro';
 import { postedValues, type Values } from '../../../components/staff/form.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import Panel from '../../../layouts/Panel.astro';
@@ -30,18 +34,31 @@ const where = { requestId: Astro.locals.requestId, page: 'events.new' };
 
 let refusal: Refusal | undefined;
 let posted: Values | undefined;
+/** The question about a secret name, with the fields it posts again. */
+let question: { words: SecretWords; form: URLSearchParams } | undefined;
 if (Astro.request.method === 'POST') {
   let form: URLSearchParams | undefined;
   try {
     const body = await readForm(Astro.request);
     form = body;
-    const { done, id } = await asStaff(
-      Astro.locals.services().pool,
-      actor,
-      'events.manage',
-      (client) => performNewEvent(client, body),
-    );
-    Astro.locals.seeOther = withQuery(eventPath(id), Astro.url, { done });
+    // "Change it" does nothing but draw the form as it was typed.
+    if (answerOf(body) === 'no') {
+      posted = postedValues(body);
+    } else {
+      const outcome = await asStaff(
+        Astro.locals.services().pool,
+        actor,
+        'events.manage',
+        (client) => performNewEvent(client, body),
+      );
+      if ('asks' in outcome) {
+        question = { words: outcome.asks, form: body };
+        posted = postedValues(body);
+      } else {
+        const { done, id } = outcome;
+        Astro.locals.seeOther = withQuery(eventPath(id), Astro.url, { done });
+      }
+    }
   } catch (error) {
     refusal = refusalOf(error, where);
     if (form !== undefined) posted = postedValues(form);
@@ -73,6 +90,14 @@ const faults = refusal?.kind === 'refused' ? refusal.fields : [];
     ) : (
       <div class="se-page">
         <Lines url={Astro.url} locale={locale} refusal={refusal} form="new" />
+        {question !== undefined && (
+          <SecretQuestion
+            words={question.words}
+            action={withQuery(NEW_EVENT_PATH, Astro.url)}
+            fields={keptFields(question.form)}
+            locale={locale}
+          />
+        )}
         <form method="post" action={withQuery(NEW_EVENT_PATH, Astro.url)} class="se-form">
           <EventForm id="new" values={values} choices={choices} locale={locale} faults={faults} />
           <SaveBar>

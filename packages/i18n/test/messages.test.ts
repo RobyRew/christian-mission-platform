@@ -31,12 +31,14 @@ const BUTTON_LABELS: MessageKey[] = [
   'shell.settings',
   'shell.menu',
   'shell.close',
-  // The bar's links (BAR_LINK of apps/web/src/components/looks.ts): any page of the site can stand there.
+  // The bar's links beside "Donate" (BAR_LINK of apps/web/src/components/looks.ts).
+  'nav.rules',
+  'pages.about.title',
+  // The names of the pages that lead on, which nothing draws in the bar any more (docs/slices/P1-22.md, section 2).
   'nav.mission',
   'nav.about',
   'nav.resources',
   'nav.getInvolved',
-  'nav.rules',
   'nav.contact',
   'nav.calendar',
   // A page that is missing or failed (ErrorMessage.astro, ContentPage.astro).
@@ -44,6 +46,7 @@ const BUTTON_LABELS: MessageKey[] = [
   // The home hero's main action of the season's state (HomeHero.astro).
   'home.action.signIn',
   'home.action.notify',
+  'home.action.look',
   'home.action.applyFor',
   // The two forms of "Write to us": the send buttons, the thanks' way back and the added field.
   'contact.send',
@@ -439,8 +442,8 @@ describe('translate', () => {
     expect(translate('ro', 'shell.menu')).toBe('Meniu');
   });
 
-  test('the people not told of their team yet are counted after the words, which one person fits as well', () => {
-    expect(translate('ro', 'teams.publish.untold', { count: '1' })).toBe('Încă neanunțați: 1');
+  test('the people without a team are counted after the words, which one person fits as well', () => {
+    expect(translate('ro', 'teams.ask.waiting', { count: '1' })).toBe('Acceptați, fără echipă: 1.');
   });
 
   test('is bound to one language by translator', () => {

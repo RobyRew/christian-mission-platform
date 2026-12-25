@@ -44,7 +44,7 @@ export interface TripSeason extends TripCourse {
   today: string;
   /** Whole days until it starts; null at or past the start, or without one. */
   daysLeft: number | null;
-  /** The person's team, once the teams are published. */
+  /** The person's team, once it is open to them. */
   team: { id: string; name: string; place: string; leads: boolean } | null;
 }
 

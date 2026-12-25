@@ -141,7 +141,7 @@ const due = dueOf(t, task, locale);
 
     <Card title={t('tasks.field.assignees')} id="task-people">
       {task.assignees.length === 0 ? (
-        <p class="tk-none">{t('tasks.board.nobody')}</p>
+        <p class="tk-none">{t(task.namesPeople ? 'tasks.board.nobody' : 'tasks.people.secret')}</p>
       ) : (
         <ul class="tk-items">
           {task.assignees.map((person) => (

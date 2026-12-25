@@ -9,6 +9,7 @@ import { type Actor, authorize, contextsFor, isPlain } from '@platform/core/acce
 import { type Board, type BoardTeam, readBoard } from '@platform/season/teams/board';
 import { TeamError } from '@platform/season/teams/errors';
 import { listLocations, type Location } from '@platform/season/teams/locations';
+import { readOpening, type TeamOpening } from '@platform/season/teams/opening';
 import { type OwnTeam, readOwnTeams } from '@platform/season/teams/portal';
 import { readTeamTravel, type TravelDetails } from '@platform/apply/trip/travel';
 import { withContext } from '@platform/db/context';
@@ -24,11 +25,13 @@ export function managesSeason(actor: Actor, season: string): boolean {
 
 export interface TeamsPage {
   board: Board;
+  /** Whether the teams are a secret still, and how many have opened theirs. */
+  opening: TeamOpening;
   locations: Location[];
   manage: boolean;
 }
 
-/** The teams of a season, its people and its publication, under `teams.read`. */
+/** The teams of a season, its people and its opening, under `teams.read`. */
 export async function loadTeamsPage(
   pool: pg.Pool,
   actor: Actor,
@@ -36,6 +39,7 @@ export async function loadTeamsPage(
 ): Promise<TeamsPage> {
   return asStaff(pool, actor, 'teams.read', async (client) => ({
     board: await readBoard(client, season),
+    opening: await readOpening(client, season),
     locations: await listLocations(client),
     manage: managesSeason(actor, season),
   }));
@@ -78,7 +82,7 @@ export async function loadLocations(pool: pg.Pool, actor: Actor): Promise<Locati
   return asStaff(pool, actor, 'teams.manage', (client) => listLocations(client));
 }
 
-/** The person's own published teams, in their own context. */
+/** The person's own teams that are open to them, in their own context. */
 export async function loadOwnTeams(pool: pg.Pool, person: string): Promise<OwnTeam[]> {
   return asOwn(pool, person, (client) => readOwnTeams(client, person));
 }

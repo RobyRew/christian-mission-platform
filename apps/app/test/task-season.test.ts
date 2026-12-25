@@ -95,6 +95,7 @@ beforeEach(() => {
   const teamOfB: TaskTeam = {
     id: TEAM_B,
     name: 'Team B',
+    namesPeople: true,
     season: { id: SEASON_B, slug: 'season-b', name: { en: 'Season B' }, state: 'open' },
   };
   vi.mocked(listTaskTeams).mockImplementation((_client, season) =>

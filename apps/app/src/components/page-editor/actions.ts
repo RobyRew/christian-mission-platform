@@ -43,6 +43,7 @@ import { FieldFaults, UnknownAction, versionOf } from '../staff/form.ts';
 import { controlId } from './fields.ts';
 import { BlockReader } from './form.ts';
 import { BlockFaults, type Fault } from './refusal.ts';
+import { villageFaults } from './village.ts';
 
 export const PAGE_ACTIONS = [
   'open',
@@ -280,8 +281,9 @@ async function saveBlock(
   }
   const blocks: unknown[] = [...draft.blocks];
   blocks[index] = posted.value;
+  let saved: Revision;
   try {
-    await saveDraft(client, {
+    saved = await saveDraft(client, {
       key: options.key,
       blocks,
       expected: options.expected,
@@ -295,6 +297,13 @@ async function saveBlock(
       throw new BlockFaults(faults);
     }
     throw error;
+  }
+  // Thrown inside the page's transaction, so the draft stays as it was.
+  const villages = await villageFaults(client, saved.blocks[index]);
+  if (villages.length > 0) {
+    throw new BlockFaults(
+      villages.map((fault) => ({ ...fault, field: posted.postedPath(fault.field) })),
+    );
   }
   return posted.arranged;
 }

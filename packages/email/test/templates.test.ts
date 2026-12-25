@@ -125,7 +125,7 @@ function textsOf(key: TemplateKey, locale: Locale): Record<string, string | unde
 const encoder = new TextEncoder();
 
 describe('1. every key has its words in en, ro and es', () => {
-  test('1. the catalogue holds the thirteen keys of decision 2, the notice of a reason (P1-13), the assignment of a team (P2-03), the announcement of a season (P2-08), the two reports (P2-13), the invitation and reminder of a survey (P3-07), the System Admin the server made (P1-20) the five emails of a delegation (P4-07), the code of an applicant (P1-19) and the reminder of a trip (P1-22)', () => {
+  test('1. the catalogue holds the thirteen keys of decision 2, the notice of a reason (P1-13), the assignment of a team (P2-03), the announcement of a season (P2-08), the two reports (P2-13), the invitation and reminder of a survey (P3-07), the System Admin the server made (P1-20) the five emails of a delegation (P4-07), the code of an applicant (P1-19), the reminder of a trip (P1-22) and a team that is ready (P1-24)', () => {
     expect([...KEYS].sort()).toEqual(
       [
         'applicant.code',
@@ -147,6 +147,7 @@ describe('1. every key has its words in en, ro and es', () => {
         'notice.application_digest',
         'notice.contact_alert',
         'notice.c3_reason',
+        'team.ready',
         'team.assignment_published',
         'season.announcement',
         'notice.health_report',
@@ -197,6 +198,69 @@ describe('1. every key has its words in en, ro and es', () => {
       for (const hole of holesOf(subject)) expect(SUBJECT_HOLES.has(hole), hole).toBe(true);
     },
   );
+});
+
+// docs/slices/P1-24.md, section 5. What reaches a participant leaves the platform and stands on a locked screen: a hole
+// for the team, the village, the function or a leader would carry the secret out of it. Every key a participant can get
+// is written down here with its holes, so that a hole added to one of them is looked at.
+describe('what a participant is written holds no team', () => {
+  const PARTICIPANT = {
+    'applicant.code': ['code', 'organisation'],
+    'application.received': ['givenName', 'season', 'organisation'],
+    'application.in_review': ['givenName', 'season', 'organisation'],
+    'application.accepted': ['givenName', 'season', 'organisation'],
+    'application.waitlisted': ['givenName', 'season', 'organisation'],
+    'application.declined': ['givenName', 'season', 'organisation'],
+    'application.withdrawn': ['givenName', 'season', 'organisation'],
+    'guardian.consent_request': ['guardianName', 'applicantName', 'season', 'organisation'],
+    'season.announcement': ['givenName', 'title', 'body', 'season', 'organisation'],
+    'survey.invitation': ['givenName', 'survey', 'due', 'season', 'organisation'],
+    'survey.reminder': ['givenName', 'survey', 'due', 'season', 'organisation'],
+    'trip.reminder': ['givenName', 'missing', 'season'],
+    'team.ready': ['givenName', 'season', 'organisation'],
+    // Once a role is active; `scope` is the season for the role of a team (apps/app/src/activation.ts).
+    'role.waiting': ['givenName', 'role', 'scope'],
+    'role.active': ['givenName', 'role', 'scope'],
+  } as const satisfies Partial<Record<TemplateKey, readonly string[]>>;
+  /** Written to staff, to somebody outside, or to the two people of a delegation: of no participant's place. */
+  const OTHERS: readonly TemplateKey[] = [
+    'contact.reply',
+    'role.invitation',
+    'role.activated',
+    'role.instance',
+    'notice.application_digest',
+    'notice.contact_alert',
+    'notice.c3_reason',
+    'notice.health_report',
+    'notice.statistics_report',
+    'delegation.received',
+    'delegation.waiting',
+    'delegation.made',
+    'delegation.pending',
+    'delegation.ended',
+  ];
+
+  test('each key has the holes written here, and only a season without a secret names a team', () => {
+    expect([...Object.keys(PARTICIPANT), ...OTHERS, 'team.assignment_published'].sort()).toEqual(
+      [...KEYS].sort(),
+    );
+    for (const [key, holes] of Object.entries(PARTICIPANT)) {
+      expect(TEMPLATES[key as TemplateKey].holes, key).toEqual(holes);
+    }
+    const naming = KEYS.filter((key) =>
+      TEMPLATES[key].holes.some((hole) =>
+        ['team', 'village', 'location', 'place', 'function', 'leader'].includes(hole),
+      ),
+    );
+    expect(naming).toEqual(['team.assignment_published']);
+  });
+
+  test.each(LOCALES)('the email of a team that is ready names no function in %s', (locale) => {
+    const texts = Object.values(textsOf('team.ready', locale)).join(' ').toLowerCase();
+    for (const each of ['leader', 'assistant_leader', 'teacher', 'helper', 'other'] as const) {
+      expect(texts).not.toContain((MESSAGES[locale][`teams.function.${each}`] ?? '').toLowerCase());
+    }
+  });
 });
 
 describe('2. renderDefault at the longest values', () => {

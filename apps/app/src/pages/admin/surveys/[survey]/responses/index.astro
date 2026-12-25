@@ -18,7 +18,11 @@ import { utcText } from '../../../../../components/staff/words.ts';
 import { loadRespondents, type RespondentsPage } from '../../../../../components/surveys/load.ts';
 import { responsePath, SURVEYS_PATH } from '../../../../../components/surveys/paths.ts';
 import { isMissing, type Refusal, refusalOf } from '../../../../../components/surveys/refusal.ts';
-import { respondentText, respondentTone } from '../../../../../components/surveys/words.ts';
+import {
+  respondentText,
+  respondentTone,
+  teamText,
+} from '../../../../../components/surveys/words.ts';
 import Panel from '../../../../../layouts/Panel.astro';
 import { staffRequest } from '../../../../../staff.ts';
 
@@ -85,7 +89,7 @@ const title = name ?? (missing ? t('survey.page.missing') : t('error.server.titl
               `${each.givenName} ${each.familyName}`
             )}
           </Cell>
-          <Cell label={t('survey.results.team')}>{each.teamName ?? t('survey.page.noTeam')}</Cell>
+          <Cell label={t('survey.results.team')}>{teamText(t, each)}</Cell>
           <Cell label={t('survey.list.state')}>
             <Badge tone={respondentTone(each.state)}>{respondentText(t, each.state)}</Badge>
             {each.sentAt !== null && <span> {utcText(locale, each.sentAt)}</span>}

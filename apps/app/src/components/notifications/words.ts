@@ -18,7 +18,7 @@ import type { Subject, SubjectText } from './subjects.ts';
 export const KIND_ICONS: Readonly<Record<NotifyKind, IconName>> = {
   announcement: 'flag',
   application_status: 'fileText',
-  team_published: 'users',
+  team_ready: 'users',
   chat_message: 'message',
   task_assigned: 'check',
   task_due: 'clock',
@@ -92,19 +92,16 @@ export function rowWords(
   const ago = agoText(locale, row.createdAt, now);
   const line = (...parts: (string | undefined)[]): string =>
     parts.filter((part) => part !== undefined && part !== '').join(' · ');
-  if (row.kind === 'application_status' || row.kind === 'team_published') {
-    const label =
-      row.kind === 'team_published'
-        ? t('notifications.kind.team_published')
-        : isStatus(row.detail)
-          ? t('notifications.kind.application_status', { status: t(STATUS[row.detail]) })
-          : t('notifications.type.application_status');
+  if (row.kind === 'application_status') {
+    const label = isStatus(row.detail)
+      ? t('notifications.kind.application_status', { status: t(STATUS[row.detail]) })
+      : t('notifications.type.application_status');
     return {
       label,
       description: line(subject === undefined ? undefined : written(subject.text, locale), ago),
     };
   }
-  if (subject === undefined)
+  if (subject === undefined || row.kind === 'team_ready')
     return { label: t(`notifications.kind.${row.kind}`), description: ago };
   const kind = t(`notifications.about.${row.kind}`);
   // An event says when it is, not how long ago the reader was told: two hours on one line read as one.

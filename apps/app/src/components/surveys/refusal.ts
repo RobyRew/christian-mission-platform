@@ -30,6 +30,7 @@ const STATUS: Readonly<Record<SurveyErrorCode, 404 | 409 | 422>> = {
   no_questions: 422,
   unsupported_question: 422,
   no_audience: 422,
+  secret_team: 409,
   closed: 409,
   sent: 409,
   too_soon: 409,

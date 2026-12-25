@@ -40,14 +40,14 @@ export function openPath(id: string): string {
 /**
  * The page a notification leads to (choice 5) when what it is about is not there any more; else its own place on
  * it (`placeOf`): Today, at the door, for an announcement (it shows them), the person's
- * applications for a decision, their team for its publication, the calendar for a reminder, their tasks
+ * applications for a decision, their team once it is ready, the calendar for a reminder, their tasks
  * across teams for a task given or due (docs/slices/P3-05.md), the person's surveys for one opened or
  * reminded (docs/slices/P4-07.md). Chat leads to Today until its slice gives it a page.
  */
 export const TARGETS: Readonly<Record<NotifyKind, string>> = {
   announcement: DOOR_PATH,
   application_status: OWN_APPLICATIONS,
-  team_published: '/portal/team',
+  team_ready: '/portal/team',
   chat_message: DOOR_PATH,
   task_assigned: '/portal/tasks',
   task_due: '/portal/tasks',

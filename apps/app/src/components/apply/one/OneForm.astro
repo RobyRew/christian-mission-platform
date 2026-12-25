@@ -12,13 +12,13 @@
  *   leaves its fragment in the page's address, and a form without an `action` of its own would post with it: the
  *   page of the code would then open at that field. So the address is written without one.
  */
-import { inLanguage } from '@platform/i18n';
 import type { Translate } from '@platform/i18n';
 import { textIn } from '@platform/forms/definition';
 import Button from '@platform/ui/components/Button.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import { applicationsAddress } from '../../application/paths.ts';
+import { webAddress } from '../../../layouts/frame.ts';
 import {
   ACTION,
   BOT_CHECK_ACTION,
@@ -80,7 +80,7 @@ const fill: Fill = { locale, t, values, faults, limits, age };
 const faulty = (group: string): boolean =>
   [...faults.keys()].some((name) => name.startsWith(group));
 const other = (name: string, max: string) => ({ name, max: limits[max] });
-const contact = inLanguage(new URL('/contact', settings.webOrigin), locale);
+const contact = webAddress(settings.webOrigin, '/about#write', locale);
 
 const asksOwn = questions?.definition.questions.some((question) => question.required) === true;
 const sections = [

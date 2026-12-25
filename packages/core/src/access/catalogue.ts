@@ -60,7 +60,7 @@ export const PERMISSIONS = {
     c3: true,
     does: 'Read and write internal notes on an application.',
   },
-  'teams.manage': { row: 10, does: 'Create teams, assign people and publish the assignments.' },
+  'teams.manage': { row: 10, does: 'Create teams, assign people and open the teams for them.' },
   'teams.read': { row: 10, does: 'See a team and who is in it.' },
   'campaigns.send': { row: 11, does: 'Write and send an email campaign.' },
   'newsletter.manage': { row: 11, does: 'Manage the newsletter and its subscribers.' },
@@ -134,7 +134,7 @@ export const CONDITIONS = [
   'season_not_archived',
   // While the season is in preparation or in mission (note 1).
   'season_in_preparation_or_mission',
-  // Once the season's team assignments are published.
+  // Once the team is open to them (docs/slices/P1-24.md).
   'assignments_published',
   // The expense was entered by a Treasurer.
   'entered_by_treasurer',

@@ -1,11 +1,11 @@
 ---
 /**
- * `/portal/team` (docs/slices/P2-03.md; TEA-05), behind the session guard: the person's own teams of seasons
- * whose assignments are published, the newest season first, each with where it goes, the person's function,
+ * `/portal/team` (docs/slices/P2-03.md; TEA-05), behind the session guard: the person's own teams that are
+ * open to them (docs/slices/P1-24.md), the newest season first, each with where it goes, the person's function,
  * the album's link, and its roster with functions and the leaders' address and phone. A leader whose Team
  * Leader role waits for a second sign-in step is told so, with the way to the second-factor page. Read in the
  * person's own context; the reading is recorded (`readOwnTeams`). An account without a person, or a person in
- * no published team, gets the empty state. No script.
+ * no team that is open to them, gets the empty state. No script.
  *
  * A member who leads a team reads, on each member's row, their arrival and departure, or that they have not
  * given them (docs/slices/P2-15.md, choices 3 and 4), read in a context made for `applications.read`.

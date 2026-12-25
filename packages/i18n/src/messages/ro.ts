@@ -30,6 +30,9 @@ export const ro: Record<MessageKey, string> = {
   'nav.calendar': 'Calendarul',
   'nav.testimonials': 'Mărturii',
   'nav.gallery': 'Galerie',
+  'nav.rules.line': 'Datele, bagajul, cântecele',
+  'nav.about.line': 'Cine suntem și ce este o tabără',
+  'nav.donate.line': 'Ce acoperă donația ta',
 
   'footer.label': 'Subsol',
 
@@ -95,6 +98,16 @@ export const ro: Record<MessageKey, string> = {
   'closing.notify': 'Nu rata următoarea misiune',
   'closing.signIn': 'Vezi-ți echipa și sarcinile',
   'closing.donate': 'Fii alături de echipă',
+  'closing.look': 'Vino cu noi data viitoare',
+  'home.action.look': 'Vezi cum a fost',
+  'home.open.until': 'Înscrieri până pe {day}',
+  'home.open.from': 'Înscrierile se deschid pe {day}',
+  'home.open.over': 'Înscrierile s-au încheiat',
+  'home.facts.where': 'Unde',
+  'home.facts.cost': 'Cât costă',
+  'home.facts.training': 'Ne pregătim împreună pe {day}',
+  'home.care.heading': 'Cine are grijă de tine',
+  'home.day.heading': 'O zi în tabără',
 
   'forms.required': 'obligatoriu',
   'forms.optional': 'opțional',
@@ -294,6 +307,12 @@ export const ro: Record<MessageKey, string> = {
   'email.notice.c3_reason.p2':
     'Pe pagina motivelor vezi cine, când și de ce. Intenționat, acest email nu spune mai mult.',
   'email.notice.c3_reason.action': 'Citește motivele',
+  'email.team.ready.subject': 'Echipa ta pentru {season} e gata',
+  'email.team.ready.preheader': 'Rămâne un secret până o deschizi.',
+  'email.team.ready.heading': 'Echipa ta e gata',
+  'email.team.ready.p1':
+    'Bună, {givenName}! Echipa ta pentru {season} e gata. Rămâne un secret până o deschizi.',
+  'email.team.ready.action': 'Deschide echipa',
   'email.team.assignment_published.subject': 'Echipa ta pentru {season}',
   'email.team.assignment_published.preheader':
     'Vezi cine slujește cu tine și cum îți contactezi liderii.',
@@ -399,6 +418,8 @@ export const ro: Record<MessageKey, string> = {
   'survey.page.audienceHint':
     'Fără nicio bifă, chestionarul merge la toți cei din sezon. Dacă bifezi, ajunge doar la cei care se potrivesc cu fiecare listă folosită. Oamenii aleși de mână se adaugă.',
   'survey.page.noTeam': 'Fără echipă',
+  'survey.page.placed': 'Într-o echipă',
+  'survey.page.others': 'Toți ceilalți',
   'survey.page.noAddress': 'Fără adresă de email verificată',
   'survey.page.open': 'Trimite chestionarul',
   'survey.page.openHint':
@@ -456,6 +477,8 @@ export const ro: Record<MessageKey, string> = {
   'survey.refused.unsupported_question':
     'Un chestionar nu poate avea întrebări sensibile și nu poate cere fișiere. Schimbă acele întrebări la Întrebări.',
   'survey.refused.no_audience': 'Chestionarul nu ajunge la nimeni. Schimbă destinatarii.',
+  'survey.refused.secret_team':
+    'O echipă aleasă e încă un secret. Trimite chestionarul după ce echipa e deschisă.',
   'survey.refused.closed': 'Chestionarul nu mai primește răspunsuri acum.',
   'survey.refused.sent': 'Răspunsurile acestea au fost trimise și nu se mai schimbă.',
   'survey.refused.too_soon': 'Ultimul memento a fost trimis acum mai puțin de 20 de ore.',
@@ -731,6 +754,8 @@ export const ro: Record<MessageKey, string> = {
   'campaign.refused.not_scheduled': 'Nu este programată.',
   'campaign.refused.incomplete': 'Scrie mai întâi un subiect și un text în limba de rezervă.',
   'campaign.refused.no_audience': 'Niciun destinatar nu are o adresă care primește campanii.',
+  'campaign.refused.secret_team':
+    'O echipă aleasă e încă un secret. Trimite mesajul după ce echipa e deschisă.',
   'campaign.refused.out_of_reach':
     'Nu poți trimite campanii în acest sezon sau în această regiune.',
   'campaign.refused.no_address': 'Nu ai o adresă verificată pentru un test.',
@@ -910,7 +935,7 @@ export const ro: Record<MessageKey, string> = {
   'notifications.refused': 'Nu s-a putut face. Reîncarcă pagina și încearcă din nou.',
   'notifications.kind.announcement': 'Anunț nou',
   'notifications.kind.application_status': 'Înscrierea ta: {status}',
-  'notifications.kind.team_published': 'Echipa ta e publicată',
+  'notifications.kind.team_ready': 'Echipa ta e gata',
   'notifications.kind.chat_message': 'Mesaj nou în chat',
   'notifications.kind.task_assigned': 'Ai primit o sarcină',
   'notifications.kind.task_due': 'O sarcină de-a ta e la termen',
@@ -928,8 +953,8 @@ export const ro: Record<MessageKey, string> = {
   'notifications.type.application_status': 'Înscrierea ta',
   'notifications.type.application_status.text':
     'Când e evaluată, acceptată, pusă pe lista de așteptare sau neacceptată.',
-  'notifications.type.team_published': 'Echipa ta',
-  'notifications.type.team_published.text': 'Când echipa ta și rolul tău în ea sunt publicate.',
+  'notifications.type.team_ready': 'Echipa ta',
+  'notifications.type.team_ready.text': 'Când echipa ta e gata să fie deschisă.',
   'notifications.type.chat_message': 'Mesaje în chat',
   'notifications.type.chat_message.text': 'Un mesaj nou într-o conversație de-a ta.',
   'notifications.type.task_assigned': 'Sarcini primite',
@@ -965,7 +990,7 @@ export const ro: Record<MessageKey, string> = {
   'notifications.push.heading': 'Ai noutăți',
   'notifications.push.announcement': 'E un anunț nou în sezonul tău.',
   'notifications.push.application_status': 'Ai noutăți despre înscrierea ta.',
-  'notifications.push.team_published': 'Echipa ta e publicată.',
+  'notifications.push.team_ready': 'Echipa ta e gata.',
   'notifications.push.chat_message': 'Ai un mesaj nou în chat.',
   'notifications.push.task_assigned': 'Ai primit o sarcină.',
   'notifications.push.task_due': 'O sarcină de-a ta e la termen.',
@@ -1149,7 +1174,7 @@ export const ro: Record<MessageKey, string> = {
   'events.group.when': 'Când și unde',
   'events.hint.place': 'O sală și localitatea ei, sau Online.',
   'events.hint.who':
-    '„Toată lumea” îl vede pe site-ul public și în aplicație. Ceilalți îl văd în aplicație: participanții sezonului, cei din regiune, o echipă după publicarea echipelor, cei care au rolul.',
+    '„Toată lumea” îl vede pe site-ul public și în aplicație. Ceilalți îl văd în aplicație: participanții sezonului, cei din regiune, cei dintr-o echipă după ce și-au deschis-o, cei care au rolul.',
   'events.hint.endsOn': 'Lasă gol pentru un eveniment de o zi.',
   'events.choice.noSeason': 'Niciun sezon',
   'events.choice.noRegion': 'Nicio regiune',
@@ -1249,7 +1274,7 @@ export const ro: Record<MessageKey, string> = {
   'mission.date.trainingDay': 'Ziua de instruire',
   'mission.date.start': 'Misiunea începe',
   'mission.date.end': 'Misiunea se încheie',
-  'mission.date.evaluationDay': 'Ziua de evaluare',
+  'mission.date.evaluationDay': 'Privim înapoi',
   'mission.date.next': 'Urmează',
   'getInvolved.packing': 'Ce să iei în bagaj',
   // Donate (docs/slices/P1-22.md, 3.14): the names of its parts, and the ways to help without money.
@@ -1669,6 +1694,17 @@ export const ro: Record<MessageKey, string> = {
   'panel.question.nobody': 'Nimeni nu primește email.',
   'panel.question.unreached': 'Fără adresă verificată, deci fără email: {who}.',
   'panel.question.without': 'fără adresă verificată',
+  // The question about a name that is still a secret (docs/slices/P1-24.md, rule 6).
+  'secretWords.title.place': 'Textul numește un sat care e încă un secret: {names}',
+  'secretWords.title.team': 'Textul numește o echipă care e încă un secret: {names}',
+  'secretWords.title.leader': 'Textul numește un lider a cărui echipă e încă un secret: {names}',
+  'secretWords.readers.public': 'L-ar citi oricine deschide site-ul.',
+  'secretWords.readers.season': 'L-ar citi toți cei din sezon.',
+  'secretWords.readers.region': 'L-ar citi toți cei din regiune.',
+  'secretWords.readers.people': 'L-ar citi toți cei cărora le e destinat.',
+  'secretWords.save': 'Salvează oricum',
+  'secretWords.change': 'Schimbă textul',
+  'secretWords.marked': '{name}, încă un secret',
   'panel.when.today': 'Azi, {time}',
   'panel.when.yesterday': 'Ieri, {time}',
   'panel.translations': 'Traduceri',
@@ -2072,6 +2108,9 @@ export const ro: Record<MessageKey, string> = {
   'history.what.form': 'întrebările formularului de înscriere',
   'history.what.team': 'o echipă',
   'history.what.teams': 'echipele unui sezon',
+  'history.what.teamsOpening': 'deschiderea echipelor',
+  'history.what.teamsEvening': 'seara echipelor',
+  'history.what.teamOwn': 'propria echipă',
   'history.what.teamNews': 'noutăți despre echipe',
   'history.what.teamOf': 'echipa în care este o persoană',
   'history.what.teamOf.of': 'echipa în care este {whom}',
@@ -2576,6 +2615,7 @@ export const ro: Record<MessageKey, string> = {
   'finance.refused.currency_fixed':
     'Moneda nu se mai schimbă: o echipă sau o categorie are deja o sumă în ea.',
   'finance.refused.not_leader': 'Un avans se dă unui lider al echipei.',
+  'finance.refused.untold': 'Un avans se dă unui lider abia după ce își poate vedea echipa.',
   'finance.refused.self':
     'Nu poți înregistra un avans pentru tine și nici verifica propria cheltuială.',
   'finance.refused.not_yours':
@@ -2696,7 +2736,7 @@ export const ro: Record<MessageKey, string> = {
   'finance.advances.new': 'Înregistrează un avans',
   'finance.advances.newText': 'Avansul se înregistrează ca dat de tine.',
   'finance.advances.record': 'Înregistrează avansul',
-  'finance.advances.noLeaders': 'Nicio echipă a acestui sezon nu are încă un lider.',
+  'finance.advances.noLeaders': 'Nicio echipă deschisă nu are încă un lider.',
   'finance.advances.totalIn': 'Dat în {currency}',
   'finance.advances.count': 'Avansuri',
   'finance.advance.confirmed': 'Confirmat',
@@ -3444,6 +3484,7 @@ export const ro: Record<MessageKey, string> = {
   'lifecycle.export.text':
     'Un fișier ZIP cu toate înregistrările pe care le avem despre persoană și fișierele pe care ni le-a dat. Datele sensibile criptate sunt doar menționate, nu deschise.',
   'lifecycle.export.ready': 'Făcut pe {date} de {name}, {size}. Păstrat până pe {until}.',
+  'lifecycle.export.waits': 'Echipa e încă un secret: exportul nu o cuprinde.',
   'lifecycle.export.download': 'Descarcă',
   'lifecycle.export.make': 'Pregătește exportul',
   'lifecycle.export.again': 'Pregătește-l din nou',
@@ -3478,6 +3519,8 @@ export const ro: Record<MessageKey, string> = {
     'data.json cuprinde toate înregistrările pe care le păstrăm despre tine, grupate după partea platformei de care țin.',
   'lifecycle.readme.files':
     'Dosarul files conține documentele și fotografiile pe care ni le-ai dat.',
+  'lifecycle.readme.team':
+    'O echipă care e încă un secret nu apare aici. După ce e deschisă, cere-ne o copie nouă.',
   'lifecycle.readme.sealed':
     'Datele sensibile (medicale, ale părintelui sau tutorelui, ale pastorului) sunt păstrate criptat și sunt doar menționate aici, fără conținut. Cere-ni-le și ți le trimitem separat.',
   'lifecycle.error.invalid': 'Alegerea nu a putut fi citită. Încearcă din nou.',
@@ -3932,7 +3975,7 @@ export const ro: Record<MessageKey, string> = {
     'Nu te repartizezi singur și nu îți stabilești singur experiența: o face un coleg.',
   'teams.refused.archived': 'Sezonul este arhivat: echipele lui nu se mai schimbă.',
   'teams.refused.in_use': 'Se șterge doar o echipă în care nu e nimeni.',
-  'teams.refused.not_published': 'Repartizarea acestui sezon nu e publicată încă.',
+  'teams.refused.known': 'Cineva și-a deschis deja echipa, așa că nu se mai închide.',
   'teams.refused.form':
     'Formularul nu a putut fi citit. Deschide din nou pagina și trimite-l încă o dată.',
   'teams.refused.fields': 'Câmpuri: {fields}.',
@@ -3941,9 +3984,8 @@ export const ro: Record<MessageKey, string> = {
   'teams.done.teamAdd': 'Echipa a fost adăugată.',
   'teams.done.teamSave': 'Echipa a fost salvată.',
   'teams.done.teamRemove': 'Echipa a fost ștearsă.',
-  'teams.done.publish':
-    'Repartizarea a fost publicată și fiecare persoană repartizată a fost anunțată.',
-  'teams.done.announce': 'Schimbările au fost anunțate persoanelor pe care le privesc.',
+  'teams.done.open': 'Echipele se deschid în treizeci de secunde.',
+  'teams.done.close': 'Echipele sunt din nou un secret.',
   'teams.done.save': 'Schimbarea a fost salvată.',
   'teams.done.remove': 'Persoana a fost eliminată din echipă.',
   'teams.button.save': 'Salvează',
@@ -3963,31 +4005,31 @@ export const ro: Record<MessageKey, string> = {
   'teams.locations.closed': 'Arhivată',
   'teams.page.missing': 'Sezonul acesta nu este aici.',
   'teams.page.intro':
-    'Persoanele acceptate sunt repartizate în echipe pe pagina de repartizare. Până la publicare, doar echipa organizației vede repartizarea.',
+    'Persoanele acceptate sunt repartizate în echipe pe pagina de repartizare. Până la deschiderea echipelor, doar echipa organizației vede repartizarea.',
   'teams.page.board': 'Deschide repartizarea',
   'teams.page.place': 'Repartizează ({count})',
   'teams.stat.teams': 'Echipe',
   'teams.stat.accepted': 'Acceptați',
   'teams.stat.placed': 'Repartizați',
   'teams.stat.unplaced': 'Nerepartizați',
-  'teams.publish.title': 'Publicare',
-  'teams.publish.private': 'Repartizarea este privată: doar echipa organizației o vede.',
-  'teams.publish.stateDraft': 'Nepublicată',
-  'teams.publish.statePublished': 'Publicată',
-  'teams.publish.untold': 'Încă neanunțați: {count}',
-  'teams.publish.told': 'Toți cei repartizați au fost anunțați, ultima dată pe {at}',
-  'teams.publish.hint':
-    'Fiecare persoană repartizată primește un email cu echipa și funcția ei și își vede pagina echipei. Liderii își primesc rolul.',
-  'teams.publish.button': 'Publică',
-  'teams.publish.announce': 'Anunță schimbările',
+  'teams.opening.title': 'Deschidere',
+  'teams.opening.private': 'Echipele sunt un secret: doar echipa organizației le vede.',
+  'teams.opening.secret': 'Secrete',
+  'teams.opening.open': 'Deschise',
+  'teams.opening.at': 'Se deschid pe {at}',
+  'teams.opening.count': 'Și-au deschis echipa: {opened} din {people}',
+  'teams.opening.hint':
+    'Fiecare persoană este anunțată că echipa ei e gata și și-o deschide singură. Prima care deschide o echipă îi știe pe toți cei din ea.',
+  'teams.opening.button': 'Deschide echipele',
+  'teams.opening.close': 'Închide la loc',
   'teams.publish.archived': 'Sezonul este arhivat: echipele lui nu se mai schimbă.',
-  // The question before people are told their team (docs/slices/P2-03.md, choice 3).
-  'teams.ask.publish': 'Publici echipele din {season}?',
-  'teams.ask.announce': 'Anunți schimbările din {season}?',
+  // The question before the teams are opened (docs/slices/P1-24.md, section 4).
+  'teams.ask.open': 'Deschizi echipele din {season}?',
   'teams.ask.placed.one': '{count} persoană este repartizată.',
   'teams.ask.placed.few': '{count} persoane sunt repartizate.',
   'teams.ask.placed.other': '{count} de persoane sunt repartizate.',
-  'teams.ask.people': 'Cine este anunțat',
+  'teams.ask.waiting': 'Acceptați, fără echipă: {count}.',
+  'teams.ask.leaderless': 'Fără lider: {teams}.',
   'teams.view.label': 'Vederi ale sezonului',
   'teams.view.teams': 'Echipe',
   'teams.view.assigned': 'Repartizați',
@@ -4021,7 +4063,7 @@ export const ro: Record<MessageKey, string> = {
   'teams.add.locations': 'Locații',
   'teams.board.title': 'Repartizare',
   'teams.board.intro':
-    'Alege echipa, funcția și experiența fiecărei persoane, apoi salvează. Cei mutați sau cu o funcție nouă află când anunți schimbările.',
+    'Alege echipa, funcția și experiența fiecărei persoane, apoi salvează. Cine și-a deschis echipa este anunțat când e mutat.',
   'teams.board.unplaced': 'Nerepartizați',
   'teams.board.none': 'Fără echipă',
   'teams.board.save': 'Salvează',
@@ -4062,9 +4104,8 @@ export const ro: Record<MessageKey, string> = {
   'teams.portal.people': 'Oameni ({count})',
   'teams.portal.call': 'Sună: {name}',
   'teams.portal.write': 'Scrie un email: {name}',
-  'teams.portal.empty': 'Nu ești încă în nicio echipă.',
-  'teams.portal.emptyText':
-    'Când coordonatorii publică echipele sezonului tău, echipa ta apare aici.',
+  'teams.portal.empty': 'Echipa ta nu se vede încă.',
+  'teams.portal.emptyText': 'Când se deschid echipele sezonului tău, o vezi aici pe a ta.',
   'teams.portal.travelHint': 'Vezi asta ca lider al echipei.',
   'teams.portal.travelMissing': 'Fără date de călătorie',
   'teams.portal.travelLine': '{arrival} – {departure}',
@@ -4091,6 +4132,7 @@ export const ro: Record<MessageKey, string> = {
   'tasks.board.file': 'Are un fișier',
   'tasks.board.mine': 'A ta',
   'tasks.board.nobody': 'Încă nu e dată nimănui',
+  'tasks.people.secret': 'Cine e în echipă e încă un secret',
   'tasks.field.title': 'Titlu',
   'tasks.field.description': 'Descriere',
   'tasks.field.dueOn': 'Termen',
@@ -4109,9 +4151,8 @@ export const ro: Record<MessageKey, string> = {
   'tasks.mine.empty': 'Nu ai nicio sarcină.',
   'tasks.mine.emptyText': 'Când un lider al echipei tale îți dă o sarcină, apare aici.',
   'tasks.team.title': 'Sarcinile echipei',
-  'tasks.team.empty': 'Nu ești încă în nicio echipă.',
-  'tasks.team.emptyText':
-    'După ce echipele sezonului tău sunt publicate, sarcinile echipei tale apar aici.',
+  'tasks.team.empty': 'Echipa ta nu se vede încă.',
+  'tasks.team.emptyText': 'După ce îți deschizi echipa, sarcinile ei apar aici.',
   'tasks.team.none': 'Echipa ta nu are încă sarcini.',
   'tasks.team.noneText': 'Liderii echipei le creează.',
   'tasks.task.page': 'Sarcină',
@@ -4512,7 +4553,7 @@ export const ro: Record<MessageKey, string> = {
   'season.fault.above': 'Nu poate fi peste vârsta anunțată.',
   'season.done.ages.set': 'Vârstele au fost salvate.',
   'home.facts.who': 'Cine poate veni',
-  'home.facts.minors': 'Sub 18 ani, întâi își dă acordul un părinte sau tutore.',
+  'home.facts.minors': 'Sub 18 ani, întâi își dă acordul un părinte sau tutore',
   'mission.date.answersBy': 'Toate răspunsurile trimise',
   'mission.date.contributionDue': 'Termenul contribuției',
   'mission.date.travelDue': 'Termenul detaliilor de călătorie',
@@ -4798,6 +4839,7 @@ export const ro: Record<MessageKey, string> = {
   'content.fault.too_far': 'Alege un moment în următorul an.',
   'content.fault.too_large': 'Pagina este prea mare. Scurtează un text sau elimină un bloc.',
   'content.fault.not_ready': 'Imaginea nu este gata încă.',
+  'content.fault.village': 'Acesta este numele unui sat. Scrie doar regiunea.',
   'content.fault.format': 'Nu are forma așteptată.',
   'content.fault.both':
     'Debifează căsuța sau șterge textul alternativ: o imagine este fie decorativă, fie descrisă.',
@@ -5317,9 +5359,9 @@ export const ro: Record<MessageKey, string> = {
   'chat.panel.failure.answer': 'Răspunsul serviciului de chat nu a putut fi citit',
   'chat.panel.rosters': 'Liste',
   'chat.panel.rosters.text':
-    'Un rând pentru fiecare sezon al cărui chat este deschis: repartizarea este publicată și au trecut cel mult 12 luni de la sfârșitul lui. Se verifică în fiecare minut.',
+    'Un rând pentru fiecare sezon al cărui chat este deschis: cel puțin o echipă a lui s-a deschis și au trecut cel mult 12 luni de la sfârșitul lui. Se verifică în fiecare minut.',
   'chat.panel.rosters.empty':
-    'Niciun sezon nu are încă chatul deschis. Un sezon se deschide după ce repartizarea în echipe este publicată.',
+    'Niciun sezon nu are încă chatul deschis. Chatul se deschide odată cu echipele sezonului.',
   'chat.panel.column.season': 'Sezon',
   'chat.panel.column.people': 'Persoane',
   'chat.panel.column.conversations': 'Conversații',

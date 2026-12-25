@@ -55,6 +55,7 @@ const REFUSALS: Readonly<Record<CampaignErrorCode | 'form' | 'failed', MessageKe
   not_scheduled: 'campaign.refused.not_scheduled',
   incomplete: 'campaign.refused.incomplete',
   no_audience: 'campaign.refused.no_audience',
+  secret_team: 'campaign.refused.secret_team',
   out_of_reach: 'campaign.refused.out_of_reach',
   no_address: 'campaign.refused.no_address',
   too_many_tests: 'campaign.refused.too_many_tests',

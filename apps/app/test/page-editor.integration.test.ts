@@ -989,6 +989,29 @@ describe('33. save checks each field of a block with its length, the field named
     });
   });
 
+  test('33. the region beside a person takes a region, and no village of the list in any language', async () => {
+    await opened('about');
+    for (const [control, village] of [
+      ['people.1.region.en', 'Example Hill'],
+      ['people.1.region.ro', 'Nord, example-hill'],
+    ] as const) {
+      await expectSaveRefused({
+        key: 'about',
+        block: 'bseedteam01',
+        changes: { [control]: village },
+        control,
+        fault: 'content.fault.village',
+      });
+    }
+    const { answer } = await submit(
+      'about',
+      'save',
+      { 'people.1.region.en': 'The north' },
+      having('bseedteam01'),
+    );
+    expect(answer.status).toBe(303);
+  });
+
   test('33. a value out of its form is 422 with the fault format beside its field', async () => {
     await expectSaveRefused({
       key: 'home',

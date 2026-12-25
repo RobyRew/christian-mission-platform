@@ -8,8 +8,8 @@ How we handle personal data is written in the [privacy notice](/privacy).
 
 Without signing in, you can read the public pages and send these forms, and nothing else:
 
-- the contact form, on the [contact page](/contact);
-- the form to propose a location for a mission, reached from the contact page;
+- the contact form, on the page [About us](/about#write);
+- the form to propose a location for a mission, on the same page;
 - the newsletter box;
 - after you verify your email address, the application form.
 

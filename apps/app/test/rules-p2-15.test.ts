@@ -250,7 +250,7 @@ describe('loadWaiting', () => {
     const role = (id: string, begins?: Date): OwnRole => ({
       id,
       role: 'team_leader',
-      scope: { type: 'team', name: { en: 'Example Village' } },
+      scope: { type: 'team', name: { en: 'Example Village' }, season: { en: 'Example Summer' } },
       ...(begins === undefined ? {} : { begins }),
     });
     vi.mocked(waitingRoles).mockResolvedValue([

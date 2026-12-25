@@ -26,6 +26,8 @@ interface Props {
     teamName: string;
     checks: { done: number; all: number };
     assignees?: readonly TaskPerson[] | undefined;
+    /** False while who is in the team is a secret to the reader: then nothing is said of who has it. */
+    namesPeople?: boolean;
     attachment?: boolean;
   };
   locale: Locale;
@@ -59,7 +61,7 @@ const {
 const t = translator(locale);
 const due = task.state === 'done' ? undefined : dueOf(t, task, locale);
 const people =
-  task.assignees === undefined
+  task.assignees === undefined || task.namesPeople === false
     ? undefined
     : task.assignees.length === 0
       ? t('tasks.board.nobody')

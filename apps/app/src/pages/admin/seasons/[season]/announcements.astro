@@ -26,6 +26,7 @@ import Empty from '../../../../components/panel/Empty.astro';
 import { answerOf, keptFields } from '../../../../components/panel/question.ts';
 import Question from '../../../../components/panel/Question.astro';
 import QuestionFold from '../../../../components/panel/QuestionFold.astro';
+import { secretLines } from '../../../../components/panel/secret-words.ts';
 import Section from '../../../../components/panel/Section.astro';
 import {
   type AnnouncementQuestion,
@@ -127,6 +128,7 @@ function askLines(asked: AnnouncementQuestion): string[] {
   );
   const readers = asked.reach.email + asked.reach.unreachable;
   return [
+    ...secretLines(t, locale, asked.secrets),
     t(plural(locale, 'announcement.ask.readers', readers), {
       count: numberText(readers),
       season: name ?? '',
@@ -172,6 +174,7 @@ function askLines(asked: AnnouncementQuestion): string[] {
             lines={askLines(question)}
             does={t('announcement.button.write')}
             icon="send"
+            keeps={question.secrets.length === 0 ? undefined : t('secretWords.change')}
             action={self}
             fields={[
               ...keptFields(posted ?? new URLSearchParams(), ['email', 'after']),

@@ -1,6 +1,6 @@
 /**
  * Who the person is to the frame of the app (docs/slices/P1-23.md, section 3; docs/portal.md, §3): their name, the roles
- * that choose their places, whether their team is published, the teams they lead, and the team of each of their
+ * that choose their places, whether a team is open to them, the teams they lead, and the team of each of their
  * seasons, for the line under their name and for their years. The frame asks here on every page, whatever the page gave
  * it, so that the places are the same from one page to the next.
  *
@@ -24,11 +24,11 @@ export interface PortalPerson {
   name: { given: string; family: string } | undefined;
   /** What the person holds once every role of theirs is active; none for an account without a person. */
   roles: Actor | undefined;
-  /** Whether they are in a published team of a season that is not archived. */
+  /** Whether a team of a season that is not archived is open to them (docs/slices/P1-24.md). */
   team: boolean;
   /** The teams they lead, of seasons that are not archived: those whose money their role opens. */
   leads: string[];
-  /** Their published teams, the latest season first: by the season's id, with the team's name. */
+  /** The teams open to them, the latest season first: by the season's id, with the team's name. */
   teams?: readonly { season: string; name: string; leads: boolean; over: boolean }[];
   /** The name of a role of theirs made in the role editor (/admin/roles), which the messages do not hold. */
   madeRole?: string;

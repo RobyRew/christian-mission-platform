@@ -338,6 +338,13 @@ button that is switched off does not do it, as the browser passes over it to the
 of one thing in a row of a list. Its button opens the sheet (a popover, no script), which is in the page from the start,
 so opening it posts nothing.
 
+Words typed by hand that name a village, a team or a leader still a secret are asked about too, and never refused
+(docs/slices/P1-24.md, rule 6). The server compares them (`findSecrets` of `@platform/season/teams/secret`), folded for
+accents and case, whole words only. A form that saves draws `SecretQuestion` (`words`: the names found and who would
+read them; `action`, `fields`, `locale`), with "Save anyway" and "Change it"; words that said the same to the same
+readers before ask nothing. A form that asks already before it sends adds `secretLines` to its own lines, so that one
+question asks both, and its way back is "Change it". A form added for texts that others read does one of the two.
+
 `components/season-editor/WebsiteAsk.astro` is the button that shows a season on the website or takes it off, with its
 sheet, for any line that names a season: `<WebsiteAsk season={season} shown={shown} locale={locale} />`, where `shown`
 is the season the website shows now. Its route does nothing without the answer, nor when another season than the one the

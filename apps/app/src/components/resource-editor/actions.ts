@@ -8,15 +8,20 @@
  * nothing and answers with the question, and the page draws a form that posts the same action with
  * `confirm=yes` (P-97). A removal or a deletion that would be refused is refused at the first post.
  *
+ * `save` asks before it writes words that name a village, a team or a leader still a secret (docs/slices/P1-24.md,
+ * rule 6): `confirm=yes` writes them, and `confirm=no` is answered by the page, which draws what was typed.
+ *
  * `save` and `seasons` run in one transaction of the person (`asStaff`); the other actions change files,
  * whose functions begin their own transactions, and run on a connection outside one (./change.ts).
  */
 import type { Actor } from '@platform/core/access/authorize';
 import { ResourceError } from '@platform/resources/errors';
+import type { Queryable } from '@platform/db/context';
 import {
   type AccessLevel,
   isAccessLevel,
   isResourceLocale,
+  RESOURCE_LOCALES,
   type ResourceInput,
   type ResourceLocale,
 } from '@platform/resources/input';
@@ -35,9 +40,11 @@ import {
   setSeasons,
   updateResource,
 } from '@platform/resources/store';
+import { findSecrets } from '@platform/season/teams/secret';
 import type pg from 'pg';
 
 import { asStaff } from '../../staff.ts';
+import type { SecretWords } from '../panel/secret-words.ts';
 import { type Faults, FieldFaults, UnknownAction, versionOf } from '../staff/form.ts';
 
 import { changeFiles, outsideTransaction, PERMISSION } from './change.ts';
@@ -45,7 +52,7 @@ import { inputFaults, inputOf, linkFaults, seasonsFaults, TEXT_FIELDS } from './
 
 /** The fields each action of a resource's page posts, beyond `action` and `expected`. */
 const ACTION_FIELDS = {
-  save: TEXT_FIELDS,
+  save: [...TEXT_FIELDS, 'confirm'],
   seasons: ['seasons'],
   'link.set': ['locale', 'url'],
   'item.remove': ['locale', 'confirm'],
@@ -79,7 +86,7 @@ function refuseOthers(form: URLSearchParams, fields: readonly string[]): void {
  * one that is no whole number, which no resource has: `stale` (P1-04 ruling 46).
  */
 export type ParsedAction =
-  | { action: 'save'; expected: number; input: ResourceInput }
+  | { action: 'save'; expected: number; input: ResourceInput; confirmed: boolean }
   | { action: 'seasons'; expected: number; seasons: string[] }
   | { action: 'link.set'; expected: number; locale: ResourceLocale; url: string }
   | { action: 'item.remove'; expected: number; locale: ResourceLocale; confirmed: boolean }
@@ -116,7 +123,7 @@ export function parseAction(form: URLSearchParams): ParsedAction {
     case 'save': {
       const input = inputOf(form);
       refuseFaults(inputFaults(input));
-      return { action, expected, input };
+      return { action, expected, input, confirmed: confirmedOf(form) };
     }
     case 'seasons': {
       const seasons = form.getAll('seasons');
@@ -170,7 +177,8 @@ export function parseMove(form: URLSearchParams): ParsedMove {
 export type Outcome =
   | { done: ResourceAction }
   | { confirm: 'delete' }
-  | { confirm: 'item.remove'; locale: ResourceLocale };
+  | { confirm: 'item.remove'; locale: ResourceLocale }
+  | { confirm: 'save'; secrets: SecretWords };
 
 export interface ActionOptions {
   actor: Actor;
@@ -190,6 +198,27 @@ async function readAt(pool: pg.Pool, options: ActionOptions): Promise<Resource> 
   return resource;
 }
 
+/**
+ * The secret names in the words of a material, or none. A material has readers in every season, so the names are
+ * those of every season; what its stored words said already was asked about when they were written.
+ */
+export async function materialSecrets(
+  client: Queryable,
+  input: Pick<ResourceInput, 'title' | 'description'>,
+  stored?: Pick<Resource, 'title' | 'description' | 'access'>,
+): Promise<SecretWords | undefined> {
+  const texts = (of: Pick<ResourceInput, 'title' | 'description'>) => [
+    ...RESOURCE_LOCALES.map((locale) => of.title[locale]),
+    ...RESOURCE_LOCALES.map((locale) => of.description?.[locale]),
+  ];
+  const known = stored === undefined ? [] : await findSecrets(client, null, texts(stored));
+  const names = (await findSecrets(client, null, texts(input))).filter(
+    (found) => !known.some((said) => said.kind === found.kind && said.name === found.name),
+  );
+  if (names.length === 0) return undefined;
+  return { names, readers: stored?.access === 'public' ? 'public' : 'people' };
+}
+
 function itemOf(resource: Resource, locale: ResourceLocale): ResourceItem | undefined {
   return resource.items.find((item) => item.locale === locale);
 }
@@ -200,11 +229,20 @@ export async function performAction(pool: pg.Pool, options: ActionOptions): Prom
   const { expected } = action;
   const files = { actor, resource: id, requestId };
   switch (action.action) {
-    case 'save':
-      await asStaff(pool, actor, PERMISSION, (client) =>
-        updateResource(client, { id, input: action.input, expected }),
-      );
+    case 'save': {
+      const secrets = await asStaff(pool, actor, PERMISSION, async (client) => {
+        if (!action.confirmed) {
+          const stored = await getResource(client, id);
+          const found =
+            stored === null ? undefined : await materialSecrets(client, action.input, stored);
+          if (found !== undefined) return found;
+        }
+        await updateResource(client, { id, input: action.input, expected });
+        return undefined;
+      });
+      if (secrets !== undefined) return { confirm: 'save', secrets };
       break;
+    }
     case 'seasons':
       await asStaff(pool, actor, PERMISSION, (client) =>
         setSeasons(client, { id, seasons: action.seasons, expected }),

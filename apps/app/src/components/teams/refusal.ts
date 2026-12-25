@@ -22,7 +22,7 @@ const STATUS: Readonly<Record<TeamErrorCode, 404 | 409 | 422>> = {
   self: 409,
   archived: 409,
   in_use: 409,
-  not_published: 409,
+  known: 409,
 };
 
 export function refusalOf(error: unknown, where: { requestId: string; page: string }): Refusal {

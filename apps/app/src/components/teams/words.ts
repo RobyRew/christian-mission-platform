@@ -56,7 +56,7 @@ const REFUSALS: Readonly<Record<TeamErrorCode | 'form' | 'failed', MessageKey>> 
   self: 'teams.refused.self',
   archived: 'teams.refused.archived',
   in_use: 'teams.refused.in_use',
-  not_published: 'teams.refused.not_published',
+  known: 'teams.refused.known',
   form: 'teams.refused.form',
   failed: 'error.server.text',
 };
@@ -97,8 +97,8 @@ const DONE: Readonly<Record<string, MessageKey>> = {
   'team.add': 'teams.done.teamAdd',
   'team.save': 'teams.done.teamSave',
   'team.remove': 'teams.done.teamRemove',
-  publish: 'teams.done.publish',
-  announce: 'teams.done.announce',
+  open: 'teams.done.open',
+  close: 'teams.done.close',
   save: 'teams.done.save',
   remove: 'teams.done.remove',
 };

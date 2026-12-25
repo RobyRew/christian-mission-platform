@@ -1,23 +1,23 @@
 ---
 /**
  * The teams of a season (docs/slices/P2-03.md; TEA-01, TEA-03, TEA-04), a tab of the season, behind
- * `teams.read` for the season the address names: the publication of its assignments, its figures, and four
+ * `teams.read` for the season the address names: whether they are still a secret, its figures, and four
  * views (`?view=`): the teams, the people assigned, those not yet assigned, and the list of each region. For
  * whoever holds `teams.manage` there, a button at the title opens the form that adds a team (`?add=team`), and
- * a button publishes the assignments or announces the changes since; each posts `action` here under `teams.manage`
- * (components/teams/actions.ts). Publishing emails people and is asked about first (docs/panel.md, "Asking before
- * it is done"): the post without `confirm` draws the question with who is told, `confirm=yes` does it. After a post
- * the browser comes back with `?done=`; a refused one draws the page again with its status. No script.
+ * a button opens the teams for their people, or closes them again while nobody has opened theirs
+ * (docs/slices/P1-24.md, section 4); each posts `action` here under `teams.manage` (components/teams/actions.ts).
+ * Opening is asked about first (docs/panel.md, "Asking before it is done"): the post without `confirm` draws the
+ * question with how many are placed and what is not ready, `confirm=yes` does it. After a post the browser comes
+ * back with `?done=`; a refused one draws the page again with its status. No script.
  */
 import { normalId } from '@platform/core/access/scopes';
 import { plural } from '@platform/i18n';
 import type { Candidate } from '@platform/season/teams/board';
-import { readUntold, type Untold } from '@platform/season/teams/publish';
+import { readOpening, type TeamOpening } from '@platform/season/teams/opening';
 import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
 import Action from '../../../../../components/panel/Action.astro';
 import Badge from '../../../../../components/panel/Badge.astro';
-import Fold from '../../../../../components/makers/Fold.astro';
 import Card from '../../../../../components/panel/Card.astro';
 import Cell from '../../../../../components/panel/Cell.astro';
 import Empty from '../../../../../components/panel/Empty.astro';
@@ -38,7 +38,6 @@ import { loadTeamsPage, type TeamsPage } from '../../../../../components/teams/l
 import {
   boardPath,
   LOCATIONS_PATH,
-  PORTAL_TEAM_PATH,
   teamPath,
   teamsPath,
 } from '../../../../../components/teams/paths.ts';
@@ -46,7 +45,6 @@ import { type Refusal, refusalOf } from '../../../../../components/teams/refusal
 import TeamFields from '../../../../../components/teams/TeamFields.astro';
 import { functionText, languageText, nameIn } from '../../../../../components/teams/words.ts';
 import Panel from '../../../../../layouts/Panel.astro';
-import { templateSettings } from '../../../../../mail.ts';
 import { listBack } from '../../../../../components/form-builder/empty-back.ts';
 import { asStaff, readForm, staffRequest } from '../../../../../staff.ts';
 import '../../../../../components/teams/teams.css';
@@ -69,25 +67,21 @@ const view: View = VIEWS.find((each) => each === asked) ?? 'teams';
 
 let refusal: Refusal | undefined;
 let posted: Values | undefined;
-let question: Untold | undefined;
+let question: TeamOpening | undefined;
 if (Astro.request.method === 'POST') {
   let form: URLSearchParams | undefined;
   try {
     const body = await readForm(Astro.request);
     form = body;
     const { pool } = Astro.locals.services();
-    const { settings } = Astro.locals;
-    const answer = body.get('action') === 'publish' ? answerOf(body) : 'yes';
+    const answer = body.get('action') === 'open' ? answerOf(body) : 'yes';
     if (answer === 'ask') {
-      question = await asStaff(pool, actor, 'teams.manage', (client) => readUntold(client, season));
+      question = await asStaff(pool, actor, 'teams.manage', (client) =>
+        readOpening(client, season),
+      );
     } else if (answer === 'yes') {
       const done = await asStaff(pool, actor, 'teams.manage', (client) =>
-        performTeamsAction(client, {
-          season,
-          form: body,
-          href: new URL(PORTAL_TEAM_PATH, settings.origin).href,
-          settings: templateSettings(settings),
-        }),
+        performTeamsAction(client, { season, form: body }),
       );
       Astro.locals.seeOther = withQuery(self, Astro.url, { done });
     }
@@ -181,30 +175,38 @@ const leadersOf = (members: readonly Candidate[]): string =>
     .filter((person) => person.member?.function === 'leader')
     .map((person) => `${person.givenName} ${person.familyName}`)
     .join(', ');
-const published = board?.season.published ?? null;
 const numberText = (value: number): string => new Intl.NumberFormat(locale).format(value);
-/** Who a publication tells, as the question lists them, and those among them no email can reach. */
-const untold = assigned.filter(
-  (person) => person.member !== null && question?.members.includes(person.member.id) === true,
-);
-const withoutEmail = new Set(question?.unreachable ?? []);
-/** What the question of a publication says: how many get an email, who does not, that it cannot be called back. */
-function askLines(asked: Untold): string[] {
-  const without = untold
-    .filter((person) => withoutEmail.has(person.member?.id ?? ''))
+const opening = page?.opening;
+/** The teams are open to everybody in them: their hour has come, or the season keeps none of it a secret. */
+const isOpen =
+  opening !== undefined &&
+  (opening.participants === 'placed' ||
+    (opening.opensAt !== null && opening.opensAt <= opening.now) ||
+    opening.endedAt !== null ||
+    (opening.teams > 0 && opening.teamsOut === opening.teams));
+/** An hour is planned, or "now" is a few seconds ahead, or a team has been opened. */
+const underWay =
+  opening !== undefined &&
+  opening.participants === 'secret' &&
+  (opening.way !== null || opening.teamsOut > 0);
+/** What the question of an opening says: how many are placed, who is not, and what they are told. */
+function askLines(asked: TeamOpening): string[] {
+  const leaderless = (board?.teams ?? [])
+    .filter((team) => asked.leaderless.includes(team.id))
+    .map((team) => team.name);
+  const without = assigned
+    .filter((person) => asked.unreachable.includes(person.member?.id ?? ''))
     .map((person) => `${person.givenName} ${person.familyName}`);
-  const emails = asked.members.length - withoutEmail.size;
   return [
-    emails === 0
-      ? t('panel.question.nobody')
-      : t(plural(locale, asked.first ? 'teams.ask.placed' : 'panel.question.emails', emails), {
-          count: numberText(emails),
-        }),
-    ...(asked.first ? [t('teams.publish.hint')] : []),
+    t(plural(locale, 'teams.ask.placed', asked.people), { count: numberText(asked.people) }),
+    ...(asked.waiting === 0 ? [] : [t('teams.ask.waiting', { count: numberText(asked.waiting) })]),
+    ...(leaderless.length === 0
+      ? []
+      : [t('teams.ask.leaderless', { teams: whoText(locale, leaderless) })]),
     ...(without.length === 0
       ? []
       : [t('panel.question.unreached', { who: whoText(locale, without) })]),
-    ...(emails === 0 ? [] : [t('panel.question.sent')]),
+    t('teams.opening.hint'),
   ];
 }
 const sorted = (list: Candidate[]): Candidate[] =>
@@ -267,41 +269,18 @@ const sorted = (list: Candidate[]): Candidate[] =>
 
         {question !== undefined && (
           <Question
-            title={t(question.first ? 'teams.ask.publish' : 'teams.ask.announce', {
-              season: seasonName ?? '',
-            })}
+            title={t('teams.ask.open', { season: seasonName ?? '' })}
             lines={askLines(question)}
-            does={t(question.first ? 'teams.publish.button' : 'teams.publish.announce')}
-            icon={question.first ? 'send' : 'bell'}
+            does={t('teams.opening.button')}
+            icon="send"
             back={withQuery(self, Astro.url)}
             action={withQuery(self, Astro.url)}
             fields={[
-              ['action', 'publish'],
-              ['asked', question.stamp],
+              ['action', 'open'],
+              ['version', String(question.version)],
             ]}
             locale={locale}
-          >
-            {untold.length > 0 && (
-              <Fold title={t('teams.ask.people')} value={numberText(untold.length)}>
-                <List>
-                  {sorted(untold).map((person) => (
-                    <ListRow
-                      label={`${person.givenName} ${person.familyName}`}
-                      description={[
-                        teamName.get(person.member?.team ?? '') ?? '',
-                        person.member === null ? '' : functionText(t, person.member.function),
-                        withoutEmail.has(person.member?.id ?? '')
-                          ? t('panel.question.without')
-                          : '',
-                      ]
-                        .filter((part) => part !== '')
-                        .join(', ')}
-                    />
-                  ))}
-                </List>
-              </Fold>
-            )}
-          </Question>
+          />
         )}
 
         {adding && (
@@ -342,30 +321,44 @@ const sorted = (list: Candidate[]): Candidate[] =>
           <Stat label={t('teams.stat.unplaced')} value={String(unplaced)} icon="minusCircle" />
         </div>
 
-        <section class="tm-publish" aria-label={t('teams.publish.title')}>
-          <Badge tone={published === null ? 'warn' : 'ok'}>
-            {published === null ? t('teams.publish.stateDraft') : t('teams.publish.statePublished')}
+        <section class="tm-publish" aria-label={t('teams.opening.title')}>
+          <Badge tone={isOpen ? 'ok' : 'warn'}>
+            {isOpen ? t('teams.opening.open') : t('teams.opening.secret')}
           </Badge>
           <p class="tm-note">
             {archived
               ? t('teams.publish.archived')
-              : published === null
-                ? t('teams.publish.private')
-                : board.untold > 0
-                  ? t('teams.publish.untold', { count: String(board.untold) })
-                  : t('teams.publish.told', { at: utcText(locale, published.announcedAt) })}
+              : opening === undefined || (!isOpen && opening.opensAt === null)
+                ? t('teams.opening.private')
+                : isOpen
+                  ? t('teams.opening.count', {
+                      opened: numberText(opening.opened),
+                      people: numberText(opening.people),
+                    })
+                  : t('teams.opening.at', { at: utcText(locale, opening.opensAt ?? opening.now) })}
           </p>
-          {manage && question === undefined && (published === null || board.untold > 0) && (
-            <form method="post" action={withQuery(self, Astro.url)}>
-              <Action
-                kind={unplaced === 0 && !adding ? 'primary' : 'secondary'}
-                name="action"
-                value="publish"
-                icon={published === null ? 'send' : 'bell'}
-              >
-                {published === null ? t('teams.publish.button') : t('teams.publish.announce')}
-              </Action>
-            </form>
+          {manage && question === undefined && opening !== undefined && (
+            <Fragment>
+              {!underWay && !isOpen && opening.people > 0 && (
+                <form method="post" action={withQuery(self, Astro.url)}>
+                  <Action
+                    kind={unplaced === 0 && !adding ? 'primary' : 'secondary'}
+                    name="action"
+                    value="open"
+                    icon="send"
+                  >
+                    {t('teams.opening.button')}
+                  </Action>
+                </form>
+              )}
+              {underWay && opening.closable && (
+                <form method="post" action={withQuery(self, Astro.url)}>
+                  <Action kind="secondary" name="action" value="close" icon="undo">
+                    {t('teams.opening.close')}
+                  </Action>
+                </form>
+              )}
+            </Fragment>
           )}
         </section>
 

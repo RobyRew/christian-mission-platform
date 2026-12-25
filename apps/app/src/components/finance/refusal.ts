@@ -23,6 +23,7 @@ const STATUS: Readonly<Record<FinanceErrorCode, 404 | 409 | 422>> = {
   under_budget: 422,
   currency_fixed: 409,
   not_leader: 422,
+  untold: 409,
   self: 409,
   not_yours: 409,
   done: 409,

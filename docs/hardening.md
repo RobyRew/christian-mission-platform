@@ -92,7 +92,8 @@ gone. Its rules as they hold now:
 - Escape closes the sheet alone, gives the focus back to its button and leaves the menu open; a press outside closes it, and on a phone follows no link under it — SiteSettings.astro (popover), site-settings.css
 - Without a script the sheet still opens, and each row is a plain link to ?lang=<code> or ?appearance=<choice>; a browser without popovers has the two lists open in the footer, and its page still begins at the top — SiteSettings.astro, site-settings.css
 - The footer's sheet opens above its button and the bar's under it, inside the screen; on a phone, and in the menu, it comes from the bottom — site-settings.css
-- The menu holds Settings whatever pages the site has, and a link of the menu that takes the focus is not covered by the menu's foot — SiteHeader.astro, site-menu.css
+- The menu holds Settings whatever pages the site has, and every link and button of it that takes the focus is inside the screen — SiteHeader.astro, site-menu.css
+- The season's button of the bar and of the menu follows the days of registration, and stands neither on the page it leads to nor beside a main action on screen — `frameActionOf` of apps/web/src/home.ts, MenuSeason.astro
 - The word `signed-in` changes two links of the frame, any other word none; a page drawn for it leaves with Cache-Control private, and every page with Vary: Cookie — apps/web/src/signed-in.ts, middleware.ts
 
 ### P1-13 part 2 — the screens of staff applications
@@ -202,15 +203,26 @@ gone. Its rules as they hold now:
 - A person is in at most one team of a season (team_member_one_team) - 0033_teams.sql
 - Nobody places themselves, changes their own function or takes themselves out (team_member_self) - 0033_teams.sql team_member_guard
 - Teams of an archived season do not change (team_member_archived, refuseArchived) - 0033_teams.sql and packages/season/src/teams/teams.ts
-- A change of team or function clears notified_at; notified_at can only be set to now() - 0033_teams.sql team_member_guard
-- Published leader gets team_leader inactive, assistant leader gets assistant_leader active; function change, move or removal revokes; nothing before publication - 0033_teams.sql team_roles_sync
+- Another team clears the mark of an opening, and the mark of being told of whoever knew the old one; another function clears it where the email names it; no staff context writes a mark - 0089_team_opening.sql team_member_marks and its grants
+- A leader whose team is open to them gets team_leader inactive, an assistant leader assistant_leader active; function change, move, removal or a closing revokes; nothing before the team is out for everybody and they open it, or the morning after the first day - 0089_team_opening.sql team_roles_sync, team_role_wanted
 - Application leaving 'accepted' deletes the membership and revokes team roles, also under the person's own context - 0033_teams.sql application_team_leave + role_assignment_guard exception
 - role_assignment_guard keeps team_id fixed - 0033_teams.sql
 - Experience level only under a teams.manage context, never on oneself - 0033_teams.sql person_experience_guard
 - team_candidates gives rows only for teams.read/teams.manage in reach of the season, accepted only - 0033_teams.sql
-- team_announcements gives addresses only in a teams.manage context in reach, published season, untold members - 0033_teams.sql
-- own_teams/team_roster give only the context person's published teams, only in an own context; contact only for leaders and assistant leaders - 0033_teams.sql
-- Member reads own membership only after publication (team_member_own) - 0033_teams.sql
+- team_openings_tell gives addresses only under the system context team-opening, thirty seconds after an opening, each person once, in an order that follows no team, and nobody while an evening lasts - 0089_team_opening.sql
+- team_open_to is true only for a member who has opened their team, in a season without a secret for their function, or from six in the morning after the season's first day when the office has opened it - 0089_team_opening.sql
+- Every function of a person's own context answers the same for somebody in no team and for somebody placed whose team is closed; own_team_doors says closed, ready or open and names no team - 0089_team_opening.sql
+- team_open_mine opens the presser's own team alone, writes nothing too early, without a team or for another season, and waits for a closing under way - 0089_team_opening.sql
+- An opening is closed again only while nobody has opened theirs, or within thirty seconds of a team opened by hand; leaders who opened theirs at an hour of their own keep it, and stand in nobody's way - 0089_team_opening.sql team_opening_close, team_known, team_leaders_stay
+- A team's role that was given while its opening was being taken back is revoked by the job of the next minute - 0089_team_opening.sql team_openings_tell
+- A name or an address no email takes keeps back that person's email that their team is ready, and nobody else's - packages/email/src/notices/openings.ts
+- Somebody placed whose team is closed and somebody in no team are answered in the same bytes at every address of src/routes.ts, before the hour, after it without a press, and after a move - apps/app/test/rules-p1-24.integration.test.ts
+- team.assignment_published, which names the team, is refused by the outbox for a season with a secret; team.ready has no hole for a team, a village, a function or a leader - 0089_team_opening.sql email_outbox_team_named and packages/email/src/templates/catalogue.ts
+- A leader told early reads the place, own_team_numbers (counts, no name) and who leads with them; the roster, the role, tasks, events, travel, money and the chat of the team wait until it is out for everybody - 0089_team_opening.sql
+- Whoever knew their team is told of a move; whoever did not is moved without a word - 0089_team_opening.sql team_member_marks
+- team_roster gives no telephone number from thirty days after the season's last day - 0089_team_opening.sql
+- own_teams/team_roster give only the teams open to the context person, only in an own context; contact only for leaders and assistant leaders - 0089_team_opening.sql
+- A member reads no row of team_member in their own context, open or closed: own_teams is what they are given - 0089_team_opening.sql
 - Team Leader with teams.read reads only their team's members (team_member_read ctx_teams) - 0033_teams.sql
 - Locations writable only by a context that holds teams.manage somewhere - 0033_teams.sql location policies
 - team_age_groups accepts at most 8 {from,to} ranges 0..18, from<=to, nothing else - 0033_teams.sql and readAgeGroups in packages/season/src/teams/input.ts
@@ -221,7 +233,7 @@ gone. Its rules as they hold now:
 - removeTeam refuses a team with members (in_use) - packages/season/src/teams/teams.ts
 - place() is a no-op for the same team and function, a move otherwise, an insert for a new member - packages/season/src/teams/board.ts
 - statsOf counts functions, ages, minors, languages, levels, wishes - packages/season/src/teams/board.ts
-- publishAssignments inserts the publication the first time, updates announced_at after, emails each untold member with an address, marks all untold as told, refuses an archived season - packages/season/src/teams/publish.ts
+- planOpening, closeOpening, endEvening and chooseWhoKnows refuse an archived season and a version that moved on, and each records one audit event - packages/season/src/teams/opening.ts
 - readBoard and readOwnTeams each write one data_access_event - packages/season/src/teams/board.ts, portal.ts
 - Board save writes a level only when it differs from levelWas; empty team takes a member out - apps/app/src/components/teams/actions.ts
 - Refusal codes map to 404/409/422 - apps/app/src/components/teams/refusal.ts
@@ -325,7 +337,7 @@ Not built in this part, as its builder listed it:
 ### P2-07 — events, calendar views, feeds
 
 - Only a context made for events.manage reads or writes event. Org-wide reaches all events, a season scope its season's events, a region scope only public and regional events of its regions (event_in_reach, packages/db/migrations/0038_events.sql)
-- event_visible_to: public is visible to all unless its season is a draft. Other audiences need portal.read reaching the event's season; region means person.region_id or a region-scoped assignment; team means a published membership; role means a live assignment of that role in the season (0038_events.sql)
+- event_visible_to: public is visible to all unless its season is a draft. Other audiences need portal.read reaching the event's season; region means person.region_id or a region-scoped assignment; team means a member to whom the team is open (0089_team_opening.sql); role means a live assignment of that role in the season (0038_events.sql)
 - An inactive (waiting) staff role grants no role-audience event in the portal or the feed (event_role_holder / event_assignment_live, 0038_events.sql)
 - own_events returns nothing without a person context, or with a purpose set (0038_events.sql)
 - calendar_feed_events and calendar_feed_locale return nothing for a revoked or unknown hash, and events from 90 days back otherwise (0038_events.sql)
@@ -343,7 +355,7 @@ Not built in this part, as its builder listed it:
 - /feeds/[token].ics answers 404 with no body for a token that is malformed, unknown or revoked, and sends Cache-Control no-store (apps/app/src/pages/feeds/[token].ics.ts)
 - A new feed link appears only in the body of the POST answer, never in a redirect (apps/app/src/pages/calendar/feed.astro)
 - calendarViewOf: ?month=YYYY-MM or ?view=month gives the month view, anything else the list; the public page counts events as content (apps/web/src/calendar.ts)
-- The public page offers Subscribe/Download only while it lists at least one public event (apps/web/src/pages/calendar.astro)
+- Get ready offers Subscribe/Download only while it lists at least one public event (apps/web/src/components/CalendarViews.astro, pages/rules.astro)
 
 Not built in this part, as its builder listed it:
 
@@ -356,7 +368,7 @@ Not built in this part, as its builder listed it:
 - A campaign is read and written only in a context made for campaigns.send that reaches it: the organisation, a season (only when its audience names no other season), or a region — campaign_in_reach / policy campaign_send, packages/db/migrations/0039_campaigns.sql
 - Words, season, region and audience change only while the campaign is a draft; states go draft→scheduled→(draft|sending)→sent; only a draft is removed — campaign_guard, 0039_campaigns.sql
 - app_rw never writes a campaign as sending or sent, and never reads or writes a newsletter-kind campaign other than reading it with org-level campaigns.send/newsletter.manage — policies campaign_send, campaign_newsletter_read, 0039
-- campaign_audience: AND across filter kinds, OR within one, hand-picked people added; everyone limited to the campaign's region and seasons; drafts excluded; address only if verified; opt-out read from notification_pref 'campaigns' — 0039
+- campaign_audience: AND across filter kinds, OR within one, hand-picked people added; everyone limited to the campaign's region and seasons; drafts excluded; address only if verified; opt-out read from notification_pref 'campaigns'; nobody is counted through a team that is a secret — 0039, 0090
 - Recipients are fixed at schedule time and removed when the campaign goes back to a draft; inserting them is refused unless the campaign is still a draft — scheduleCampaign / unscheduleCampaign in packages/email/src/campaigns/campaigns.ts, policies campaign_recipient_fix and campaign_recipient_unfix
 - scheduleCampaign refuses: incomplete (no subject or body in the fallback language), unknown_variable, no_audience (nobody with an address who takes campaigns), not_draft, stale, an invalid moment (past or more than a year ahead, read in the season's zone) — campaigns.ts
 - A test goes only to the sender's own verified address, at most 20 per campaign, transactional with no unsubscribe link — testCampaign, campaigns.ts
@@ -487,7 +499,7 @@ Not built in this part, as its builder listed it:
 - A muted kind writes no notification: notification_add in packages/db/migrations/0043_notifications_push.sql
 - An announcement notifies everyone in the season except its author, and only when the writer's context is made for announcements.write: announcement_notify, 0043
 - An application status change notifies its person only for in_review/accepted/waitlisted/declined and never for their own change: application_status_notify, 0043
-- A team member is notified once, when notified_at goes from null to set: team_member_notify, 0043
+- A team member is notified once, as they are told, and the notice holds no team: team_openings_tell, 0089
 - app_rw cannot insert a notification and can change only read_at, never back to null: grants and policy notification_self_read, 0043
 - A person reads and opens only their own notifications; another's id gives not_found (404): openNotification in packages/email/src/notify/store.ts, apps/app/src/pages/notifications/[notification].ts
 - push_subscribe replaces a row with the same endpoint held by anyone, and refuses a context with a purpose or without a person: 0043
@@ -541,13 +553,13 @@ Not built in this part, as its builder listed it:
 ### P3-05 — tasks
 
 - A tasks.manage context reads and writes only the tasks of teams in its season reach or named teams (task_in_reach) — packages/db/migrations/0045_tasks.sql
-- A member reads every task of their published team in their own context, and nothing of an unpublished one (task_member) — 0045_tasks.sql
+- A member reads every task of a team open to them in their own context, and nothing of a closed one (task_member) — 0089_team_opening.sql
 - An assignee may change only the state of their task; any other column needs tasks.manage (task_guard) — 0045_tasks.sql
-- An assignee must be a member of the task's team, and nothing of an archived season changes (task_assignee_guard, task_guard, task_check_item_guard) — 0045_tasks.sql
+- An assignee must be a member of the task's team, which is said to those alone who may read who is in it, and nothing of an archived season changes (task_assignee_guard, task_guard, task_check_item_guard) — 0045_tasks.sql, 0090
 - An assignee ticks or unticks items of their own task only (task_check_item_guard) — 0045_tasks.sql
-- task_assigned goes to the assigned person unless they assigned themselves, and only once the season's teams are published (task_assignee_notify) — 0045_tasks.sql
+- task_assigned goes to the assigned person unless they assigned themselves, and only once their team is open to them (task_assignee_notify) — 0089_team_opening.sql
 - A member who leaves or moves team loses the assignments of the old team (team_member_task_leave) — 0045_tasks.sql
-- task_due_notices tells each assignee once per due date, from the day before; done tasks and unpublished or archived seasons tell nobody; a changed due date tells again — 0045_tasks.sql
+- task_due_notices tells each assignee once per due date, from the day before; done tasks, archived seasons and a team not open to the assignee tell nobody; a changed due date tells again — 0045_tasks.sql, 0090
 - A change carrying a stale version (expected) is refused — packages/season/src/tasks/tasks.ts
 - Title, description, due date, state and label inputs are parsed with named refusals — packages/season/src/tasks/input.ts
 - Overdue = due before today (UTC) and not done; due today = today and not done — packages/season/src/tasks/tasks.ts (card columns) and apps/app/src/components/tasks/words.ts dueOf
@@ -595,7 +607,7 @@ Not built or not tried in this part, as its builder listed it:
 - A group opens with at least 3 members of whom at least 2 are adults — packages/season/src/chat/roster.ts (opensGroup)
 - Team leader and assistant leader are 'leader' in the team; Directors and Coordinators lead the leaders' conversation, team leaders are members, assistant leaders and System Admins are not in it — roster.ts (teamPartOf, leadersPartOf)
 - A season's chat people are its accepted applicants, its team members and its active Coordinators, Directors and System Admins — 0047 chat_season_people, chat_staff_role
-- A season is served when its assignments are published and it is within 12 months of its end; writableUntil is ends_on + 12 months — 0047 chat_serves, chat_seasons
+- A season is served when its teams, or one of them, are open and it is within 12 months of its end; writableUntil is ends_on + 12 months — 0047 chat_serves, chat_seasons
 - The same roster state gives the same digest; a roster is resent when its digest changed or after 24 h — roster.ts (rosterDigest) + store.ts (needsSending)
 - A failed roster try keeps the digest and sent_at it had before and records the failure — store.ts (recordSync)
 - Unread totals: any entry out of form rejects the whole answer, duplicates are refused, 0 is dropped, values are capped at 1,000,000 — packages/season/src/chat/wire.ts (fetchUnread)
@@ -634,7 +646,7 @@ Not built in this part, as its builder listed it:
 - Revisions and events refuse update, delete and truncate (retention may delete): 0048_finance.sql expense_record_guard
 - An archived season's money refuses every write: 0048_finance.sql money_season_open
 - Category catalogue writes need budgets.set held for the organisation; hiding needs budgets.set reaching the season: 0048_finance.sql expense_category_guard, expense_category_hidden_guard
-- money_names gives only the people the reader's rows name, plus the leaders of teams in reach: 0048_finance.sql money_names
+- money_names gives only the people the reader's rows name, plus the leaders of the teams in reach that are out: 0048_finance.sql, 0090 money_names
 - readMinor: signed, positive, 2 decimals, max 1e11, commas accepted; readText counts code points and refuses control characters: packages/season/src/finance/money.ts
 - readExpenseValues: a note is needed when there is no document, and every field at fault is named: packages/season/src/finance/expenses.ts
 - expenseChoices: revise, submit and answer are the author's; correct only for an accepted original: packages/season/src/finance/expenses.ts
@@ -659,7 +671,7 @@ Not built in this part, as its builder listed it:
 - survey_response_guard: response is the person's own assignment, survey open and closing day not passed in the season's time zone, version equals the survey's, notes only for mission days of a daily-notes survey, sent never changes, never deleted — 0049_surveys.sql
 - survey_response_read: staff read only sent responses, only in seasons reached for surveys.manage — 0049_surveys.sql
 - survey_assigned / survey_assignment_own / survey_response_own: a person reads non-draft surveys sent to them and writes their own response only in a context with no purpose — 0049_surveys.sql
-- survey_audience: everyone in the season (accepted, published team, live or waiting role, not applicant) narrowed by every list named and picked people added; only the picked people when nothing else is named; nothing outside reach — 0049_surveys.sql
+- survey_audience: everyone in the season (accepted, a team that is out, live or waiting role, not applicant) narrowed by every list named and picked people added; only the picked people when nothing else is named; nothing outside reach — 0049_surveys.sql, 0090
 - openSurvey refuses a past/missing closing day, no published survey questions, a C3 or file question, an empty audience; fixes version, people and team; queues invitations only to verified addresses — packages/season/src/surveys/surveys.ts
 - remindSurvey: only an open, not-ended survey, at most once in 20 h, only to people without a sent response — packages/season/src/surveys/surveys.ts
 - createSurvey with starter 'leader' fills the season's survey draft only when the season has no survey version — packages/season/src/surveys/surveys.ts
@@ -708,7 +720,7 @@ Not built in this part, as its builder listed it:
 - Team Leader and Assistant Leader roles of an archived season are left as they are (choice 4); the finance slice decides what they still open
 - On /home in thanks state, the status card ('Ai un loc', 'Open your application') and the countdown are still drawn under the thank-you card; they come from the dashboard package and I left them unchanged
 - No notification is sent when Alumni access is granted (the notification kinds are another slice's closed list)
-- The past-season page does not link the season's calendar events: /calendar has no season filter
+- The past-season page does not link the season's calendar events: the dates of Get ready have no season filter
 - The link to the Chat tab points at /chat from P2-14, which another builder is still writing in this tree
 
 ### P3-02 — receipt capture
@@ -871,7 +883,7 @@ Not built or not tried in this part, as its builder listed it:
 
 ### P2-15 — the links between the parts
 
-- A Team Leader's applications.read context (assignments_published) reads travel_details only of members of the teams it names, only once the season's assignments are published; an assistant leader reads none — packages/db/migrations/0056_links_between_parts.sql (travel_team_opens)
+- A Team Leader's applications.read context (assignments_published) reads travel_details only of members of the teams it names, only of a team open to the leader; an assistant leader reads none — packages/db/migrations/0089_team_opening.sql (travel_team_opens)
 - expense_category_hidden accepts an insert from a seasons.manage org context only into a draft season recorded in season_clone; deletes still need budgets.set — packages/db/migrations/0056_links_between_parts.sql
 - readApplicationTravel gives null for an application that is not accepted or out of reach, and records the read — packages/apply/src/trip/travel.ts
 - readTeamTravel returns only rows the context opens, keyed by person, and records the read — packages/apply/src/trip/travel.ts
@@ -1017,6 +1029,25 @@ Not built in this part, as its builder listed it:
 
 Not built in this part: nothing tells the inviter that an invitation was accepted or ran out; an invitation
 made before 0074 cannot be sent again.
+
+### P1-24 — everything else that names a team
+
+- Every function and policy that a person's context reaches and that reads a team, a place in one or a location asks team_open_to or own_team_open, or stands on a list with its reason: packages/db/test/team-secret-walk.integration.test.ts
+- A campaign or a survey for a team that is a secret is not sent, by nobody, and the office reads why: 0090_team_secret_everywhere.sql team_audience_guard, packages/email/src/campaigns/errors.ts, packages/season/src/surveys/errors.ts
+- A message for a team waits for each of its people until they have opened theirs; whoever is in none of its teams any more is passed over for good: 0090 campaign_recipient_waits, campaign_recipient_stop
+- A survey for a team is not in the list of whoever has not opened it, nor in their notices, emails and reminders; the office is not told who that is: 0090 team_audience_waits, own_survey_waits, survey_reminder_recipients
+- The team beside a survey's answer is written by the database, and only once it is out; no service role reads it from the row: 0090 survey_assignment_team, survey_respondents
+- Who has a task of a secret team is read and written by nobody before the team is out, for whoever reads the teams either (rule 5 of 2.3); whoever tries one person after the other gets one answer: 0090 task_staff_reads, task_people, task_assignee_guard
+- That a task is theirs is not said to a person who has not opened their team: 0090 task_assigned
+- What waited is told as a team opens to a person: their tasks in one notice, their surveys in one, no email, and nothing during an evening on the big screen: 0090 team_waiting_tell, team_waiting_notices
+- Neither `waits` nor due_told_on is read by a service role: both say who has opened theirs: 0090 the grants on task_assignee and survey_assignment
+- An advance for a team that is a secret is refused before its leader is looked at, and one for a leader who does not know their team yet too; a leader reads their advances only for a team open to them: 0090 cash_advance_guard, cash_advance_visible
+- A copy of one's own data leaves out the team, the role of a team, the tasks and their items, the survey, and the message that waits or was passed over, while the team is a secret to them; its README has the same line for everybody, and the office reads on the request that something waits: 0090 lifecycle_export, lifecycle_export_waits, apps/app/src/components/lifecycle/words.ts
+- secret_names gives the villages and teams that are a secret to the contexts that write events, messages, surveys and materials, and the leaders' names to whoever reads the teams alone: 0090 secret_names
+- Typed words are compared folded for accents and case, whole words only, in every language typed, and never refused: packages/season/src/teams/secret.ts secretsIn
+- The region beside a person of a public page is refused when it names a village of the list, open or secret, of any season: 0090 names_a_village, apps/app/src/components/page-editor/village.ts
+- An event asks before it is saved unless its team alone or a role of the office reads it, a material whenever it is saved; words that said the same to the same readers before ask nothing: apps/app/src/components/events/actions.ts, components/resource-editor/actions.ts
+- An announcement, a campaign and a survey say it in the question that stands before they are sent, whose way back is then "Change it": apps/app/src/pages/admin/seasons/[season]/announcements.astro, components/campaigns/SendStep.astro, components/surveys/Ask.astro
 
 ### Across the parts
 

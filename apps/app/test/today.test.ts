@@ -223,6 +223,7 @@ const task = (id: string, over: Partial<TaskCard> = {}): TaskCard => ({
   overdue: false,
   dueToday: false,
   assignees: [],
+  namesPeople: true,
   checks: { done: 0, all: 0 },
   mine: true,
   attachment: false,

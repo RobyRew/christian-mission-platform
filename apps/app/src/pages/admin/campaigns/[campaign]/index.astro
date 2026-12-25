@@ -136,6 +136,11 @@ const regions = (page?.regions ?? []).filter(
   (region) => reach.organisation || reach.regions.includes(region.id),
 );
 const seasonNames = new Map((page?.seasons ?? []).map((season) => [season.id, season.name]));
+/** A team to choose, with its season; one that is still a secret says so, since nothing goes to it yet. */
+function teamLabel(team: CampaignPage['teams'][number]): string {
+  const name = `${team.name} · ${seasonText(seasonNames.get(team.season) ?? {}, locale)}`;
+  return team.out ? name : t('secretWords.marked', { name });
+}
 const members = page?.members ?? [];
 const reachable = members.filter((member) => member.email !== null && !member.optedOut).length;
 /** The groups that narrow the audience further, each a row of chips. */
@@ -154,7 +159,7 @@ const groups = [
     legend: t('campaign.audience.teams'),
     options: (page?.teams ?? []).map((team) => ({
       value: team.team,
-      label: `${team.name} · ${seasonText(seasonNames.get(team.season) ?? {}, locale)}`,
+      label: teamLabel(team),
       checked: ticked('teams', team.team),
     })),
   },
@@ -532,6 +537,7 @@ const title =
                 campaign={campaign}
                 path={campaignPath(campaign.id)}
                 members={members}
+                secrets={page.secrets}
                 locale={locale}
                 draft="draft"
                 subject={page.messages.find((each) => each.locale === campaign.fallback)?.subject}
@@ -557,6 +563,7 @@ const title =
                 campaign={campaign}
                 path={campaignPath(campaign.id)}
                 members={members}
+                secrets={page.secrets}
                 locale={locale}
                 subject={
                   page.messages.find((message) => message.locale === campaign.fallback)?.subject

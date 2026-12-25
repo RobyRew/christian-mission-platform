@@ -1,7 +1,7 @@
 ---
 /**
  * The way to write to the team, under a sentence that says only they can help (docs/slices/P1-12.md, part 3,
- * rulings 70, 75 and 78): the contact page of the public site, in the language of the page.
+ * rulings 70, 75 and 78): the form of About us on the public site, in the language of the page.
  */
 import { webAddress } from '../../layouts/frame.ts';
 import type { ApplicantVisit } from '../../applicant.ts';
@@ -16,7 +16,7 @@ const { webOrigin } = Astro.locals.settings;
 
 <p>
   <a
-    href={webAddress(webOrigin, '/contact', locale)}
+    href={webAddress(webOrigin, '/about#write', locale)}
     class="inline-flex min-h-target items-center text-body font-semibold text-ink underline"
   >
     {t('applyPage.contact')}

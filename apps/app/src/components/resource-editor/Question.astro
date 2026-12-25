@@ -12,7 +12,7 @@ import { languageLabel, textIn } from '../staff/words.ts';
 import type { Outcome } from './actions.ts';
 
 interface Props {
-  asked: Extract<Outcome, { confirm: string }>;
+  asked: Extract<Outcome, { confirm: 'delete' | 'item.remove' }>;
   resource: Resource;
   locale: Locale;
   /** The page of the resource, where the form posts and the link leads. */

@@ -101,7 +101,8 @@ function holderOf(role: string): string {
 
 const LIST_PATH = '/admin/inbox';
 const ROUTES_PATH = `${LIST_PATH}/routes`;
-const CONTACT_PAGE = `${WEB_HOME_ORIGIN}/contact`;
+/** The page with the form for a message, and its list of subjects. */
+const CONTACT_PAGE = `${WEB_HOME_ORIGIN}/about`;
 
 /** The key of the route test 27 adds and removes. */
 const ROUTE_KEY = 'example_camps';

@@ -1,10 +1,11 @@
 /**
  * Rules of P2-03 (docs/hardening.md, "P2-03 — teams and the assignment board") that live in the code of `app`:
  * the status of each refusal code, the route guards of the teams' pages, the board's save and the name of a
- * waiting team role. The seed gives the featured season (its teams published, Example Village North with a
+ * waiting team role. The seed gives the featured season (its teams open, Example Village North with a
  * waiting Team Leader, four accepted people in no team). Every person is invented.
  */
 import { ORGANISATION } from '@platform/core/access/scopes';
+import { createLogger } from '@platform/core/log';
 import { createPool, withClient } from '@platform/db/client';
 import { withContext } from '@platform/db/context';
 import { TeamError, type TeamErrorCode } from '@platform/season/teams/errors';
@@ -16,13 +17,16 @@ import {
   type MigratedDatabase,
   migratedDatabase,
 } from '../../../packages/db/test/support/database.ts';
-import { waitingRoles } from '../src/activation.ts';
+import { announceActive, waitingRoles } from '../src/activation.ts';
 import { performBoardAction } from '../src/components/teams/actions.ts';
 import { refusalOf } from '../src/components/teams/refusal.ts';
 import { type Guard, routeOf } from '../src/routes.ts';
+import { loadSettings } from '../src/settings.ts';
 
 const LONG_TIMEOUT = 90_000;
 const SEASON = '5eed0002-0000-4000-8000-000000000001';
+const SEASON_NAME = 'Summer Camps 2027';
+const SEASON_NAME_RO = 'Tabere de vară 2027';
 const NADIA = '5eed0203-0001-4000-8000-000000000001';
 
 let database: MigratedDatabase;
@@ -89,7 +93,7 @@ describe('refusal codes map to a status (refusal.ts)', () => {
     ['self', 409],
     ['archived', 409],
     ['in_use', 409],
-    ['not_published', 409],
+    ['known', 409],
   ];
 
   test.each(expected)('%s is answered %i, with the fields at fault', (code, status) => {
@@ -210,7 +214,55 @@ describe('the name of a waiting team role (activation.ts)', () => {
   test("the second-factor page names the team of a waiting Team Leader by the team's name", async () => {
     const roles = await waitingRoles(app, NADIA);
     expect(roles.map((role) => [role.role, role.scope])).toEqual([
-      ['team_leader', { type: 'team', name: { en: 'Example Village North' } }],
+      [
+        'team_leader',
+        {
+          type: 'team',
+          name: { en: 'Example Village North' },
+          season: expect.objectContaining({ en: SEASON_NAME }) as unknown,
+        },
+      ],
     ]);
+  });
+
+  test('the email of an active team role names the season, and never the team or its village', async () => {
+    const roles = await waitingRoles(app, NADIA);
+    const settings = loadSettings({
+      APP_ORIGIN: 'https://app.example.org',
+      APP_SESSION_SECRET: 'session-secret-of-an-example-0001',
+      IDP_ENDPOINT: 'https://id.example.org',
+      IDP_APP_ID: 'example-app-id',
+      IDP_APP_SECRET: 'example-app-secret-0001',
+      IDP_WEBHOOK_SIGNING_KEY: 'example-signing-key-0001',
+      IDP_READER_APP_ID: 'example-reader-id',
+      IDP_READER_APP_SECRET: 'example-reader-secret-0001',
+      WEB_ORIGIN: 'https://example.org',
+      DATABASE_APP_URL: 'postgresql://app_rw:database-password-0001@db.example.org:5432/platform',
+      ORG_NAME: 'Example Mission',
+    });
+    const queued = await announceActive({
+      pool: app,
+      person: NADIA,
+      roles,
+      recipient: 'nadia.example@example.org',
+      queuedBy: 'person',
+      settings,
+      logger: createLogger({ service: 'app', write: () => undefined }),
+    });
+    expect(queued).toBe(1);
+    const text = await adminValue<string>(
+      `select concat_ws(' ', subject, body_text, body_html) as value from email_outbox
+        where kind = 'role.active'`,
+    );
+    expect(text).toContain(SEASON_NAME_RO);
+    expect(text).not.toContain('Example Village');
+  });
+
+  test('a role of a team that is closed to its person is named nowhere', async () => {
+    // The opening is taken away behind the functions that would take the role back with it.
+    await adminValue(`delete from team_opening where season_id = $1 returning 1 as value`, [
+      SEASON,
+    ]);
+    expect(await waitingRoles(app, NADIA)).toEqual([]);
   });
 });

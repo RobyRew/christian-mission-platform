@@ -88,7 +88,8 @@ const ADMIN_PERSON = (() => {
 
 const LIST_PATH = '/admin/resources';
 const NEW_PATH = `${LIST_PATH}/new`;
-const PUBLIC_PAGE = `${WEB_HOME_ORIGIN}/resources`;
+/** The published materials, every one of them: a part of Get ready. */
+const PUBLIC_PAGE = `${WEB_HOME_ORIGIN}/rules?kind=all`;
 
 /** The address of the English link the first test sets; nothing opens it. */
 const LINK = 'https://example.org/resources/browser-test-lesson-en';

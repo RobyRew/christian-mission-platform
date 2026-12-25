@@ -43,8 +43,12 @@ const HOLES = {
   'notice.contact_alert': [],
   // `givenName` is the reader's; `personName` is who gave the reason. No applicant and no reason is a hole.
   'notice.c3_reason': ['givenName', 'personName', 'organisation'],
-  // A member told of their team and function once a season's assignments are published, or changed after
-  // (docs/slices/P2-03.md, TEA-03): `team` is the team's name, `function` its word in the reader's language.
+  // A person whose team is ready to be opened (docs/slices/P1-24.md, section 5). It has no hole for the team, its
+  // village, the function or a leader: the email leaves the platform, and the team is a secret until its button is
+  // pressed.
+  'team.ready': ['givenName', 'season', 'organisation'],
+  // A member told of their team and function, in a season without a secret alone (docs/slices/P1-24.md, 2.1): the
+  // database refuses it for any other. `team` is the team's name, `function` its word in the reader's language.
   'team.assignment_published': ['givenName', 'team', 'function', 'season', 'organisation'],
   // An announcement of a season emailed to everyone in it (docs/slices/P2-08.md, COM-05): `title` is its
   // heading, `body` its paragraphs after the key's own.
@@ -240,6 +244,17 @@ export const TEMPLATES: Readonly<Record<TemplateKey, TemplateEntry>> = Object.fr
   'notice.c3_reason': entry('notice.c3_reason', {
     priority: 'transactional',
     paragraphs: 2,
+    action: 'required',
+    replyTo: false,
+    editable: false,
+    seasonBound: false,
+    sharedSubject: false,
+    recipient: 'C2',
+  }),
+  // Told thirty seconds after an opening (docs/slices/P1-24.md, section 5), with a button to the page that opens it.
+  'team.ready': entry('team.ready', {
+    priority: 'transactional',
+    paragraphs: 1,
     action: 'required',
     replyTo: false,
     editable: false,

@@ -4,13 +4,15 @@
  * organisation: its kind, its title and its description. `POST` checks the fields with the store's schema,
  * creates the resource unpublished and last in its kind (`createResource`), and sends the browser to its
  * page with `?done=create`; a post the schema or the store refuses draws the form again with each field's
- * fault and the values posted. No script.
+ * fault and the values posted. Words that name a village still a secret are asked about first
+ * (docs/slices/P1-24.md, rule 6). No script.
  *
  * Drawn in the control panel (docs/slices/P1-18.md): the form is one card of the kit under the title, its
  * one button the screen's primary.
  */
 import { createResource } from '@platform/resources/store';
 
+import { materialSecrets } from '../../../components/resource-editor/actions.ts';
 import { PERMISSION } from '../../../components/resource-editor/change.ts';
 import { inputFaults, inputOf } from '../../../components/resource-editor/form.ts';
 import { resourcePath } from '../../../components/resource-editor/paths.ts';
@@ -25,6 +27,9 @@ import { textFieldId } from '../../../components/resource-editor/words.ts';
 import Action from '../../../components/panel/Action.astro';
 import Card from '../../../components/panel/Card.astro';
 import Empty from '../../../components/panel/Empty.astro';
+import { answerOf, keptFields } from '../../../components/panel/question.ts';
+import type { SecretWords } from '../../../components/panel/secret-words.ts';
+import SecretQuestion from '../../../components/panel/SecretQuestion.astro';
 import { FieldFaults, postedValues, type Values } from '../../../components/staff/form.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import Panel from '../../../layouts/Panel.astro';
@@ -39,6 +44,8 @@ const { actor, locale, t } = staffRequest(Astro);
 
 let refusal: Refusal | undefined;
 let values: Values = {};
+/** The question about a secret name, with the fields it posts again. */
+let question: { words: SecretWords; form: URLSearchParams } | undefined;
 if (Astro.request.method === 'POST') {
   let form: URLSearchParams | undefined;
   try {
@@ -47,10 +54,22 @@ if (Astro.request.method === 'POST') {
     const faults = inputFaults(input);
     if (faults.size > 0) throw new FieldFaults(faults);
     const { pool } = Astro.locals.services();
-    const resource = await asStaff(pool, actor, PERMISSION, (client) =>
-      createResource(client, input),
-    );
-    Astro.locals.seeOther = withQuery(resourcePath(resource.id), Astro.url, { done: 'create' });
+    const answer = answerOf(form);
+    // "Change it" does nothing but draw the form as it was typed.
+    if (answer === 'no') {
+      values = postedValues(form);
+    } else {
+      const outcome = await asStaff(pool, actor, PERMISSION, async (client) => {
+        const words = answer === 'yes' ? undefined : await materialSecrets(client, input);
+        return words === undefined ? { id: (await createResource(client, input)).id } : { words };
+      });
+      if ('words' in outcome) {
+        question = { words: outcome.words, form };
+        values = postedValues(form);
+      } else {
+        Astro.locals.seeOther = withQuery(resourcePath(outcome.id), Astro.url, { done: 'create' });
+      }
+    }
   } catch (error) {
     refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'resource.new' });
     Astro.response.status = refusal.status;
@@ -70,6 +89,14 @@ if (Astro.request.method === 'POST') {
     ) : (
       <div class="se-page">
         <RefusalLine refusal={refusal} locale={locale} fieldId={textFieldId} />
+        {question !== undefined && (
+          <SecretQuestion
+            words={question.words}
+            action={withQuery(Astro.url.pathname, Astro.url)}
+            fields={keptFields(question.form)}
+            locale={locale}
+          />
+        )}
         <Card>
           <form method="post" action={withQuery(Astro.url.pathname, Astro.url)} class="se-form">
             <TextFields values={values} faults={faultsOfRefusal(refusal)} locale={locale} />

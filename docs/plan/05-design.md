@@ -74,7 +74,7 @@ field for a file is a tile that says in the page's words what to choose; the bro
 
 ## 3. Motion
 
-Starting values, fixed in pass 1 and published as CSS custom properties and GSAP constants.
+Starting values, fixed in pass 1 and published as CSS custom properties.
 
 | Token | Value |
 |---|---|
@@ -83,7 +83,6 @@ Starting values, fixed in pass 1 and published as CSS custom properties and GSAP
 | Durations | 150 ms small feedback · 250–350 ms interface changes · 600–900 ms hero reveals |
 | Stagger between lines | 60 ms |
 | Sheet spring | stiffness 300, damping 30 |
-| Story scene | at most three pinned, each for half a viewport height of scroll, the photographs cross-fade over the middle 40%, the words one after the other within it |
 | Photograph drift | at most 4% of the viewport, vertical |
 | Count-up | 1.2 s, once |
 | Countdown digit roll | 300 ms |
@@ -92,15 +91,13 @@ Rules:
 
 - Nothing in the first viewport starts invisible. The headline is rendered by the server and painted at once;
   its entrance moves it a few pixels and unmasks it, using transform and clip only.
-- GSAP loads after first paint. Scroll choreography exists only on the home page.
+- Nothing moves with the scroll. The story of the home page, pinned by GSAP, gave way to a day at camp that stands still
+  while it is read ([P1-22](../slices/P1-22.md), 3.14).
 - Between pages: the View Transitions API where the browser has it (a cross-fade, and a shared element when a
   card opens its detail).
 - Small interactions: pressed states, the navigation bar turning to glass on scroll, sheets following the
   finger.
-- Reduced motion is honoured: scroll choreography becomes plain fades, digits change without rolling, and the
-  hero shows its poster frame. *(A-05)*
-- When text is enlarged, or a scene's content is taller than the viewport, pinned scenes become ordinary
-  stacked sections.
+- Reduced motion is honoured: digits change without rolling, and the hero shows its poster frame. *(A-05)*
 - Only transform and opacity animate. The reference devices for smoothness are an iPhone SE (2nd generation)
   and a Pixel 6a.
 
@@ -126,25 +123,25 @@ Rules:
 
 ## 5. The home page
 
-Specified for the "registration open" state.
+Specified for the "registration open" state, in the order of [P1-22](../slices/P1-22.md), 3.14. The order is the page's,
+whatever order the blocks were written in; at most five phone screens.
 
 | # | Section | Content and behaviour |
 |---|---|---|
-| 0 | Navigation | Transparent over the hero, a glass bar after scrolling. The organisation's name, at most four links and donate; at the other end one quiet Settings (a drawing, whose small sheet holds the language and light or dark), "Sign in" with an outline, and the apply pill — which stays hidden while the hero's own apply action is on screen. On phones: the name, "Sign in" and the menu button; the pill stands in a bar of 40 rem or more. The menu is a page of its own on a solid ground: Mission, About, Get involved, Calendar and donate as large rows, the other pages in two columns, and a foot with apply (else "Get notified") and Settings with the choices that stand, which stays in sight on a screen of 34 rem or more. Whoever is signed in to the app finds "Open the app" where "Sign in" stood, and whoever may edit the page "Edit this page" beside Settings ([P1-23](../slices/P1-23.md), sections 2 and 5). Only pages with something to show are listed, here, in the footer and in the sitemap. |
-| 1 | Hero | Height `100svh`. Video or photograph with a scrim for legibility. Season name above the headline, one sentence beneath, the apply action and a quiet "see the mission" link, the countdown. The apply action is on screen at load on a 375×667 display. |
-| 2 | Facts | The season's own first (when, apply by, the contribution), then place, who can come and the rest. The contribution: the regions as chips, one amount and one note under them; the detected region is chosen, otherwise "Choose where you live" stands over the chips. |
-| 3 | Story | Three or four scenes — teach, play, serve, grow — each a photograph with a few large words on one middle line, no number over them. On wide screens the first three are pinned and give way to each other with the scroll, never two headlines at once, a fourth stands below them. On phones each scene is a snap card. |
-| 4 | Numbers | Camps, children, missionaries, years. Counted up on entry. Editable values that default to the season's and the archive's figures. |
-| 5 | How it works | Five steps with the season's dates (a variable in each step's date): apply, accepted, prepare, training day, mission. Equal columns under one line from 64 rem; on phones a thin line joins the numbers. |
-| 6 | Voices | Testimonial cards that snap horizontally: portrait, quote, first name, season and place. |
-| 7 | Gallery | A bento grid of uploads and synced posts with a filter (all, ours, Instagram, Facebook). On pointer devices a tile grows slightly on hover and reveals its caption and counts. Opening a tile shows it large, with swipe. |
-| 8 | Give | One sentence, the donate action with the payment provider named beside it, a link to other ways. |
-| 9 | Questions | Five to seven, as an accordion. |
-| 10 | Prepare | Resources, Rules & preparation, Calendar: one white list of three rows on phones, three cards from 48 rem. After the questions and headed "Already coming?", since it serves people already accepted. A page that a list of the home page leads to is left out, and one card left alone is not drawn. |
-| 11 | Final call | A large line and the apply action again; without a call of its own the page ends with the action of the season's state, as every public page does (section 7). Share, quiet, stands on the row of that action while a season is featured. Then the footer: "Get notified", the networks, the pages in two columns, and one line with the legal pages, Settings and the name; at most 520 px high on a phone and 320 on a laptop. |
+| 0 | Navigation | Transparent over the hero, a glass bar after scrolling. The organisation's name, then Get ready, About us and Donate; at the other end one quiet Settings (a drawing, whose small sheet holds the language and light or dark), "Sign in" with an outline, and the pill of the season's days (Apply, "Get notified", "See how it went") — which stays hidden while the page's own main action is on screen. On phones: the name, "Sign in" and the menu button; the pill stands in a bar of 40 rem or more. The menu is a page of its own on a solid ground: the same three pages as large rows with a line each, then the season as a card with its days, its place and its button, then Settings with the choices that stand. A page that became a part of another one is in no list, and its address leads to that part ([P1-22](../slices/P1-22.md), section 2). Whoever is signed in to the app finds "Open the app" where "Sign in" stood, and whoever may edit the page "Edit this page" beside Settings ([P1-23](../slices/P1-23.md), sections 2 and 5). Only pages with something to show are listed, here, in the footer and in the sitemap. |
+| 1 | Opening | The season's photograph, or the drawn yard while there is none, with a panel of the page cut into its corner. The headline (the season's words, else its name), the season's name and one sentence, the apply action with "Open until 31 May" beside it, and the days that are left, very large. The apply action is on screen at load on a 375×667 display. |
+| 2 | Four facts | When, where, who can come and what it costs, each with a line under it; what the season does not say leaves its place to the editor's own. The cost: the regions as chips, one amount and one note under them; the detected region is chosen, otherwise "Choose where you live" stands over the chips. |
+| 3 | Who looks after you | The promises to parents (the titles and first lines of the page's first rule cards that forbid nothing and ask for nothing to be brought) and the people who make them, with no place beside a person. Not drawn until the promises are written. |
+| 4 | A day at camp | Three or four scenes in the order of the day, each a few very large words, one line, a photograph and its hour. From 64 rem one is large and the others stand by their names, chosen by pressing them, with no script; on phones each is a snap card. |
+| 5 | The editor's own | Numbers (camps, children, missionaries, years; counted up on entry), the give band (one sentence, the donate action with the payment provider named beside it, a link to other ways), texts and calls, in the order they were written. |
+| 6 | The season | The dated line, from the first day of registration to the last day after the mission, with one link that adds the days to a calendar. |
+| 7 | Voices | Three testimonials: quote, first name and season, never a place. Cards that snap horizontally on phones. |
+| 8 | Pictures | The newest six of the gallery, each leading to its page, and a link to the whole gallery. |
+| 9 | Questions | Five, as an accordion. |
+| 10 | Final call | A large line and the apply action again; without a call of its own the page ends with the action of the season's state, as every public page does (section 7). Share, quiet, stands on the row of that action while a season is featured. Then the footer: "Get notified" with a field for an address, the three pages and "Sign in", the networks, the legal pages, Settings and the name; at most 520 px high on a phone and 320 on a laptop. |
 
 **Countdown.** Counts to the season's start instant (a date and hour in the season's time zone), so it shows
-the same remaining time everywhere; beneath it the start is written in the visitor's own time zone. Days are
+the same remaining time everywhere; in its last week the start is written beneath it in the visitor's own time zone. Days are
 the large figure and, while more than seven remain, the only one: nothing moves, so nothing has to be paused. In
 the last week the hours, minutes and seconds join them, small, with a pause control. The server renders the day
 count, so nothing jumps when the script takes over. Digits sit in boxes as wide as the digits shown. Screen readers get one sentence ("100 days until the
@@ -155,11 +152,11 @@ Without a start date it is not shown.
 
 | State | What changes |
 |---|---|
-| Announced | Main action "Get notified" (newsletter). The facts show the dates and when registration opens. |
+| Announced | Also before the first day of registration, though somebody has opened the season. Main action "Get notified" (newsletter), with the day registration opens beside it. |
 | Registration open | As specified above. |
-| Preparation | Registration is closed. Main action "Sign in". Countdown stays. The steps go, here and on the Mission page, until the next season. Public announcements appear. |
-| In mission | "We are there now": recent gallery and social posts first. Main action "Donate", which leads to its page. |
-| Thanks | A thank-you headline, the season's numbers, gallery, voices, and "be told about next year" (newsletter). |
+| Preparation | Also from the day after the last day of registration, though nobody has moved the season on. Main action "Get notified", with "Applications are closed" beside it. Countdown stays. Public announcements appear. |
+| In mission | "We are there now": the pictures first. Main action "Donate", which leads to its page. |
+| Thanks | A thank-you headline, then pictures, voices and numbers. Main action "See how it went", which leads to the gallery, else to the voices; without either "Get notified". |
 | No featured season | An evergreen hero about the organisation, with "Get notified" as the main action. |
 
 **When content is missing or a source fails**
@@ -170,7 +167,7 @@ Without a start date it is not shown.
 | Gallery | Falls back to uploads when the social sync has nothing or has failed; hidden with fewer than six items. |
 | Numbers | A figure of zero is not shown; the section hides with fewer than three figures. |
 | Facts | A missing value is omitted, never shown as a dash or "to be announced" unless staff typed that. |
-| Questions, Prepare | Hidden when empty. |
+| Questions | Hidden when empty. |
 | Give | If the payment page cannot be reached the action still leads to the "other ways" block. |
 
 **Length limits**, enforced by the editor in every language and tested with the longest Romanian string:
@@ -206,7 +203,7 @@ The page everything else leads to.
 | Calendar | Month grid and list have component specs. |
 | Donate | "Donate" in the header, the menu, the footer and a hero leads to one page, `/get-involved`. It opens with the season's picture, the title, one sentence and the platform's own button, which posts to the payment provider with the provider named beside it (never the provider's image button). Under it, each a part with a link of its own: what a gift does, once somebody has written it; the other ways to give; help without money. Without a payment address the other ways come first. |
 | Public pages | Each shows one main action at load or ends with one: a page whose last block is not a call closes with the action of the season's state (Apply, Get notified, Sign in or Donate). The legal pages take none. |
-| Share | A quiet button beside the last action of the home page and beside the action of the season on Mission; one popup for both ([P1-21](../slices/P1-21.md)). From the top: the format (Link, Story, Post, Square), the preview, one line that says what the format is for, the language, the styles as small pictures or the networks. One filled button at the foot does what the device can do: Share, Copy link or Download; the round buttons beside it are the other ways. The link in the page's language is chosen at the start, so the common case is two presses. Nothing changes its place when a choice is made: the preview has a box of one size, a chip keeps its width, and a row keeps its room while it is empty. A page carries the button and an empty sheet; the panel (`/share/panel`) with its style sheet and script is asked for after the page has loaded, when the button is within a screen, because with the page it put the home page's largest paint past its budget (section 10). `/share` is the same as a page, without a script; from 64 rem its preview stands at the left and the choices with the button at the right, all in sight at 1440×900. |
+| Share | A quiet button beside the last action of the home page, with a popup ([P1-21](../slices/P1-21.md)). From the top: the format (Link, Story, Post, Square), the preview, one line that says what the format is for, the language, the styles as small pictures or the networks. One filled button at the foot does what the device can do: Share, Copy link or Download; the round buttons beside it are the other ways. The link in the page's language is chosen at the start, so the common case is two presses. Nothing changes its place when a choice is made: the preview has a box of one size, a chip keeps its width, and a row keeps its room while it is empty. A page carries the button and an empty sheet; the panel (`/share/panel`) with its style sheet and script is asked for after the page has loaded, when the button is within a screen, because with the page it put the home page's largest paint past its budget (section 10). `/share` is the same as a page, without a script; from 64 rem its preview stands at the left and the choices with the button at the right, all in sight at 1440×900. |
 | Link previews | The season's picture, the organisation's card without a season, and no picture before one is drawn: never a photograph of the gallery. The home page's preview has the season's name, its dates and its place; every other page has its own title and sentence. |
 | Emails | One 600 px column, the system font stack, the mark at the top, one accent button, a plain footer; colours that survive dark mode. |
 | Documents | PDF reports and spreadsheet exports use the same type, colour and spacing. |
@@ -257,7 +254,7 @@ Each later phase repeats pass 2 for its new screens.
 | Largest contentful paint, home page, reference phone on 4G | ≤ 2.0 s at the 75th percentile |
 | Layout shift | ≤ 0.05 |
 | Interaction to next paint | ≤ 200 ms |
-| Script on the home page | ≤ 120 KB compressed in total, of which GSAP with ScrollTrigger ≤ 45 KB |
+| Script on the home page | ≤ 120 KB compressed in total |
 | Hero poster on phones | ≤ 120 KB |
 | Hero video, phone variant | ≤ 2.5 MB, never blocking first paint |
 

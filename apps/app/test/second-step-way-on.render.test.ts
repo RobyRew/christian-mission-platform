@@ -67,7 +67,7 @@ const SESSION: Session = {
 const LEADS: OwnRole = {
   id: 'role-leads',
   role: 'team_leader',
-  scope: { type: 'team', name: { en: 'Example Village' } },
+  scope: { type: 'team', name: { en: 'Example Village' }, season: { en: 'Example Summer' } },
 };
 const EDITS: OwnRole = { id: 'role-edits', role: 'editor', scope: { type: 'org' } };
 

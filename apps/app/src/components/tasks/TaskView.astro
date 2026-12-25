@@ -37,8 +37,9 @@ const { task, locale, post, fileHref, owner } = Astro.props;
 const t = translator(locale);
 const due = dueOf(t, task, locale);
 const acts = post !== undefined && task.mine && task.seasonState !== 'archived';
-const people =
-  task.assignees.length === 0
+const people = !task.namesPeople
+  ? t('tasks.people.secret')
+  : task.assignees.length === 0
     ? t('tasks.board.nobody')
     : task.assignees.map((person) => nameOf(person)).join(', ');
 const others = TASK_STATES.filter((state) => state !== task.state && state !== 'done');

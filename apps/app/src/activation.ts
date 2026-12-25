@@ -63,13 +63,13 @@ export interface ScopeName {
 
 /**
  * Where a role is held, with the name of its season or region, or of its team, whose one name stands in
- * `en` (docs/slices/P2-03.md).
+ * `en` (docs/slices/P2-03.md), beside its season's.
  */
 export type RoleScope =
   | { type: 'org' }
   | { type: 'season'; name: ScopeName }
   | { type: 'region'; name: ScopeName }
-  | { type: 'team'; name: ScopeName };
+  | { type: 'team'; name: ScopeName; season: ScopeName };
 
 /** One staff assignment of the person, as the second-factor page names it. */
 export interface OwnRole {
@@ -98,15 +98,15 @@ interface RoleRecord {
  */
 const WAITS = `not a.active and a.revoked_at is null and (a.ends_at is null or a.ends_at > now())`;
 
-/** The columns and the joins of a staff assignment with the names of its scope. */
+/** The columns and the joins of a staff assignment with the names of its scope; a team is read with its season. */
 const ROLE_SELECT = `select a.id::text as id, a.role, a.scope_type,
     case when a.starts_at > now() then a.starts_at end as begins_at, s.name as season_name,
     g.name as region_name, m.name as team_name
   from role_assignment a
   join role r on r.key = a.role and r.staff
-  left join season s on s.id = a.season_id
   left join region g on g.id = a.region_id
-  left join team m on m.id = a.team_id`;
+  left join team m on m.id = a.team_id
+  left join season s on s.id = coalesce(a.season_id, m.season_id)`;
 
 /** The order the page lists roles in: the organisation first, then seasons, then regions; by role. */
 const ROLE_ORDER = `order by case a.scope_type when 'org' then 0 when 'season' then 1 else 2 end,
@@ -134,14 +134,25 @@ function nameOf(value: unknown): ScopeName | undefined {
  */
 function scopeOf(record: RoleRecord): RoleScope {
   if (record.scope_type === 'org') return { type: 'org' };
-  if (record.scope_type === 'team' && record.team_name !== null) {
-    return { type: 'team', name: { en: record.team_name } };
+  const season = nameOf(record.season_name);
+  if (record.scope_type === 'team' && record.team_name !== null && season !== undefined) {
+    return { type: 'team', name: { en: record.team_name }, season };
   }
   const name = nameOf(record.scope_type === 'season' ? record.season_name : record.region_name);
   if (name !== undefined && (record.scope_type === 'season' || record.scope_type === 'region')) {
     return { type: record.scope_type, name };
   }
   throw new TypeError('An assignment has a scope this code does not read');
+}
+
+/**
+ * The roles of the rows. One of a team that is closed to the person is left out: the database gives them no
+ * name of it (docs/slices/P1-24.md, rule 1), and the role is taken back with the opening it came with.
+ */
+function ownRolesOf(records: readonly RoleRecord[]): OwnRole[] {
+  return records
+    .filter((record) => record.scope_type !== 'team' || record.team_name !== null)
+    .map(ownRoleOf);
 }
 
 function ownRoleOf(record: RoleRecord): OwnRole {
@@ -168,11 +179,14 @@ function personId(person: string): string {
 export async function waitingRoles(pool: pg.Pool, person: string): Promise<OwnRole[]> {
   const id = personId(person);
   return withContext<OwnRole[], pg.PoolClient>(pool, ownOf(id), async (client) =>
-    rowsOf<RoleRecord>(
-      await client.query(`${ROLE_SELECT} where a.person_id = $1::uuid and ${WAITS} ${ROLE_ORDER}`, [
-        id,
-      ]),
-    ).map(ownRoleOf),
+    ownRolesOf(
+      rowsOf<RoleRecord>(
+        await client.query(
+          `${ROLE_SELECT} where a.person_id = $1::uuid and ${WAITS} ${ROLE_ORDER}`,
+          [id],
+        ),
+      ),
+    ),
   );
 }
 
@@ -188,12 +202,14 @@ async function ownRolesAmong(
 ): Promise<OwnRole[]> {
   if (ids.length === 0) return [];
   return withContext<OwnRole[], pg.PoolClient>(pool, ownOf(person), async (client) =>
-    rowsOf<RoleRecord>(
-      await client.query(
-        `${ROLE_SELECT} where a.person_id = $1::uuid and a.id = any ($2::uuid[]) ${ROLE_ORDER}`,
-        [person, ids],
+    ownRolesOf(
+      rowsOf<RoleRecord>(
+        await client.query(
+          `${ROLE_SELECT} where a.person_id = $1::uuid and a.id = any ($2::uuid[]) ${ROLE_ORDER}`,
+          [person, ids],
+        ),
       ),
-    ).map(ownRoleOf),
+    ),
   );
 }
 
@@ -272,9 +288,13 @@ async function addresseeOf(pool: pg.Pool, person: string): Promise<Addressee> {
   });
 }
 
-/** Where a role is held, as `role.active` names it: the organisation's name, a season's or a region's. */
+/**
+ * Where a role is held, as `role.active` names it: the organisation's name, a season's or a region's. A role of a
+ * team is named by its season: no email names a team that was a secret (docs/slices/P1-24.md, section 5).
+ */
 function placeIn(scope: RoleScope, locale: Locale, organisation: string): string {
-  return scope.type === 'org' ? organisation : textIn(scope.name, locale);
+  if (scope.type === 'org') return organisation;
+  return textIn(scope.type === 'team' ? scope.season : scope.name, locale);
 }
 
 export interface ActiveNotice {

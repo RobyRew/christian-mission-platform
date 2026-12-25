@@ -38,6 +38,7 @@ import {
   SURVEYS_PATH,
 } from '../../../../components/surveys/paths.ts';
 import { isMissing, type Refusal, refusalOf } from '../../../../components/surveys/refusal.ts';
+import { teamLineText } from '../../../../components/surveys/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
 import { staffRequest } from '../../../../staff.ts';
 import '../../../../components/reports/reports.css';
@@ -87,21 +88,21 @@ const teamTabs =
         },
         ...results.teams.map((each) => ({
           href: withQuery(resultsPath(id), Astro.url, { team: each.team ?? 'none' }),
-          label: each.name ?? t('survey.page.noTeam'),
+          label: teamLineText(t, each),
           current: results?.team === (each.team ?? 'none'),
         })),
       ];
 /** The team the download holds: the page's (an id or `none`), every team when the page shows every team. */
 const exportQuery: Record<string, string> =
   results === undefined || results.team === null ? {} : { team: results.team };
+const shown = results?.teams.find((each) => (each.team ?? 'none') === results?.team);
 /** The words of what the download holds, on a survey of more than one team: the page's team or every team. */
 const exportHolds =
   results === undefined || results.teams.length < 2
     ? undefined
     : results.team === null
       ? t('survey.results.allTeams')
-      : (results.teams.find((each) => (each.team ?? 'none') === results?.team)?.name ??
-        t('survey.page.noTeam'));
+      : teamLineText(t, shown ?? { name: null, secret: false });
 const exportLabel =
   exportHolds === undefined
     ? t('survey.button.export')
@@ -269,7 +270,7 @@ function bars(result: QuestionResult) {
             {results.teams.map((each) => (
               <Row>
                 <Cell label={t('survey.results.team')} head>
-                  {each.name ?? t('survey.page.noTeam')}
+                  {teamLineText(t, each)}
                 </Cell>
                 <Cell label={t('survey.results.people')} numeric>
                   {number(each.people, 0)}

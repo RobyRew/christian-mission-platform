@@ -1,6 +1,6 @@
 ---
 /**
- * Whom a guardian writes to about the season or about their answer: the contact page of the public site, and the
+ * Whom a guardian writes to about the season or about their answer: the form of About us on the public site, and the
  * address an answer to an email of this service goes to, when the deployment has one (`MAIL_REPLY_TO`). The
  * coordinator of a region is a person with a phone of their own, which the link of a guardian does not open.
  */
@@ -19,7 +19,7 @@ const { webOrigin, replyTo } = Astro.locals.settings;
 
 <p class="one-foot">
   <span>{t('guardian.questions')}</span>
-  <a href={webAddress(webOrigin, '/contact', locale)} class="one-link">
+  <a href={webAddress(webOrigin, '/about#write', locale)} class="one-link">
     {t('applyPage.contact')}
   </a>
   {replyTo !== undefined && (

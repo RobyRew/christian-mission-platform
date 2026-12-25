@@ -26,6 +26,7 @@ import {
   getSurvey,
   listSurveys,
   type Pickable,
+  type PickableTeam,
   readAudienceMembers,
   readPeople,
   readTeams,
@@ -34,6 +35,8 @@ import {
   type SurveyQuestions,
   unsupportedQuestions,
 } from '@platform/season/surveys/surveys';
+import type { Definition } from '@platform/forms/definition';
+import { findSecrets, type SecretName } from '@platform/season/teams/secret';
 import type { Locale } from '@platform/i18n';
 import type pg from 'pg';
 
@@ -99,11 +102,24 @@ export interface SurveyPage {
   questions: SurveyQuestions;
   /** The keys of the questions a survey cannot ask (choice 2). */
   unsupported: string[];
-  teams: Pickable[];
+  teams: PickableTeam[];
   regions: Choice[];
   /** For a draft: everyone in the season, to pick from, and whom the audience reaches now. */
   people: Pickable[];
   audience: AudienceMember[];
+  /** For a draft: the villages, teams and leaders its words name that are still a secret (P1-24, rule 6). */
+  secrets: SecretName[];
+}
+
+/** The texts of a definition: its labels, hints and choices in each language, and the keys beside them. */
+function textsOf(definition: Definition | undefined): string[] {
+  const texts: string[] = [];
+  const collect = (value: unknown): void => {
+    if (typeof value === 'string') texts.push(value);
+    else if (typeof value === 'object' && value !== null) Object.values(value).forEach(collect);
+  };
+  collect(definition?.questions);
+  return texts;
 }
 
 /** One survey, what its form offers and, for a draft, whom it would reach; `not_found` when not there. */
@@ -121,6 +137,13 @@ export async function loadSurvey(pool: pg.Pool, actor: Actor, id: string): Promi
       regions: draft ? await regionsOf(client) : [],
       people: draft ? await readPeople(client, id) : [],
       audience: draft ? await readAudienceMembers(client, id) : [],
+      secrets: draft
+        ? await findSecrets(client, survey.season, [
+            ...Object.values(survey.title),
+            ...Object.values(survey.intro),
+            ...textsOf(questions.asked?.definition),
+          ])
+        : [],
     };
   });
 }

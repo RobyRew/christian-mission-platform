@@ -5,7 +5,6 @@
  * `UnknownAction` (400).
  */
 import type { Queryable } from '@platform/db/context';
-import type { SendSettings } from '@platform/email/templates/render';
 import { place, setLevel, unplace } from '@platform/season/teams/board';
 import {
   readFunction,
@@ -17,7 +16,7 @@ import {
 } from '@platform/season/teams/input';
 import { TeamError } from '@platform/season/teams/errors';
 import { addLocation, listLocations, saveLocation } from '@platform/season/teams/locations';
-import { publishAssignments } from '@platform/season/teams/publish';
+import { closeOpening, planOpening } from '@platform/season/teams/opening';
 import { addTeam, removeTeam, saveTeam } from '@platform/season/teams/teams';
 
 import { UnknownAction } from '../staff/form.ts';
@@ -65,28 +64,29 @@ async function teamValues(client: Queryable, form: URLSearchParams) {
 }
 
 /**
- * A post of a season's teams page: add a team, or publish the assignments (`publish` the first time,
- * `announce` after), once the question was answered (docs/slices/P2-03.md, choice 3). `href` is the members' team
- * page, the emails' button.
+ * A post of a season's teams page: add a team, open the teams once the question was answered, or take their
+ * opening back while nobody has opened theirs (docs/slices/P1-24.md, section 4). An opening names the version of
+ * the plan its page was drawn from. Nobody is written to here: the worker does it after the opening.
  */
 export async function performTeamsAction(
   client: Queryable,
-  options: { season: string; form: URLSearchParams; href: string; settings: SendSettings },
+  options: { season: string; form: URLSearchParams },
 ): Promise<string> {
   const { season, form } = options;
   switch (form.get('action')) {
     case 'team.add':
       await addTeam(client, season, await teamValues(client, form));
       return 'team.add';
-    case 'publish': {
-      const result = await publishAssignments(client, {
+    case 'open':
+      await planOpening(client, {
         season,
-        href: options.href,
-        settings: options.settings,
-        asked: form.get('asked') ?? '',
+        way: 'now',
+        version: readVersion(form.get('version')),
       });
-      return result.first ? 'publish' : 'announce';
-    }
+      return 'open';
+    case 'close':
+      await closeOpening(client, { season });
+      return 'close';
     default:
       throw new UnknownAction();
   }

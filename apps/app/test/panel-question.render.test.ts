@@ -1,7 +1,7 @@
 // The question before an act that reaches people or cannot be taken back (docs/panel.md, "Asking before it is
 // done"): the component, and the pages that ask with it: the change of an application's status (docs/slices/
 // P1-13.md, decision 28), a season's next state (docs/slices/P1-01.md, part 2, ruling 48), an announcement
-// (docs/slices/P2-08.md, choice 6) and the teams' publication (docs/slices/P2-03.md, choice 3).
+// (docs/slices/P2-08.md, choice 6) and the teams' opening (docs/slices/P2-03.md, choice 3).
 //
 // The first press draws the question and does nothing, "yes" does what was asked with every field of the
 // first press, and "no" draws the form as it was typed. The stores are stand-ins; every name is invented.
@@ -30,7 +30,12 @@ import type { ReadinessItem } from '@platform/season/errors';
 import { getSeason, listSeasons, type Season } from '@platform/season/store';
 import { type Candidate, statsOf } from '@platform/season/teams/board';
 import { TeamError } from '@platform/season/teams/errors';
-import { publishAssignments, readUntold } from '@platform/season/teams/publish';
+import {
+  closeOpening,
+  planOpening,
+  readOpening,
+  type TeamOpening,
+} from '@platform/season/teams/opening';
 
 import {
   type DetailScreen,
@@ -95,9 +100,10 @@ vi.mock('../src/components/season-editor/load.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
   return { ...actual, loadStatePage: vi.fn() };
 });
-vi.mock('@platform/season/teams/publish', () => ({
-  publishAssignments: vi.fn(),
-  readUntold: vi.fn(),
+vi.mock('@platform/season/teams/opening', () => ({
+  closeOpening: vi.fn(),
+  planOpening: vi.fn(),
+  readOpening: vi.fn(),
 }));
 vi.mock('../src/components/teams/load.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -1161,7 +1167,7 @@ describe('an announcement', () => {
 // The teams
 // ---------------------------------------------------------------------------------------------------------
 
-describe('the publication of the teams', () => {
+describe('the opening of the teams', () => {
   const PATH = `/admin/seasons/${SEASON}/teams`;
   const RIVER = '5eed0118-0000-4000-8000-0000000000c1';
 
@@ -1183,13 +1189,41 @@ describe('the publication of the teams', () => {
     };
   }
 
-  function draftBoard(announcedAt: Date | null): void {
+  /** A season's opening as the database gives it while nothing is planned, with what `set` changes. */
+  function openingOf(set: Partial<TeamOpening> = {}): TeamOpening {
+    return {
+      participants: 'secret',
+      leaders: 'with_all',
+      way: null,
+      opensAt: null,
+      countdown: false,
+      leadersAt: null,
+      endedAt: null,
+      evening: false,
+      version: 4,
+      now: new Date('2027-05-01T10:00:00Z'),
+      undoUntil: null,
+      closable: true,
+      waiting: 0,
+      people: 3,
+      opened: 0,
+      told: 0,
+      teams: 1,
+      teamsOut: 0,
+      leaderless: [],
+      unreachable: [],
+      ...set,
+    };
+  }
+
+  function drawn(opening: TeamOpening): void {
     const members = [
       member('m1', 'Ana', true, false),
       member('m2', 'Bogdan', false, false),
-      member('m3', 'Clara', false, announcedAt !== null),
+      member('m3', 'Clara', false, false),
     ];
     vi.mocked(loadTeamsPage).mockResolvedValue({
+      opening,
       board: {
         season: {
           id: SEASON,
@@ -1197,7 +1231,6 @@ describe('the publication of the teams', () => {
           name: { en: 'Example Summer' },
           state: 'preparation',
           startsOn: '2027-07-01',
-          published: announcedAt === null ? null : { at: announcedAt, announcedAt },
         },
         teams: [
           {
@@ -1216,79 +1249,83 @@ describe('the publication of the teams', () => {
           },
         ],
         unassigned: [],
-        untold: members.filter((each) => each.member?.told === false).length,
+        untold: members.length,
         regions: [],
       },
       locations: [],
       manage: true,
     } as unknown as Awaited<ReturnType<typeof loadTeamsPage>>);
+    vi.mocked(readOpening).mockResolvedValue(opening);
   }
 
-  test('the first one is asked about with who is placed, and is made by the answer', async () => {
-    draftBoard(null);
-    vi.mocked(readUntold).mockResolvedValue({
-      first: true,
-      members: ['m1', 'm2', 'm3'],
-      unreachable: undefined,
-      stamp: '0-example',
-    });
-    vi.mocked(publishAssignments).mockResolvedValue({ first: true, told: 3, unreachable: 0 });
-    const form = new URLSearchParams({ action: 'publish' });
+  test('is asked about with how many are placed and what is not ready, and is made by the answer', async () => {
+    drawn(openingOf({ waiting: 2, leaderless: [RIVER], unreachable: ['m2'] }));
+    vi.mocked(planOpening).mockResolvedValue(5);
+    const form = new URLSearchParams({ action: 'open' });
     const first = await post(Teams, PATH, { season: SEASON }, form);
-    expect(publishAssignments).not.toHaveBeenCalled();
+    expect(planOpening).not.toHaveBeenCalled();
     const question = asked(first);
-    expect(question.title).toBe(t('teams.ask.publish', { season: 'Example Summer' }));
+    expect(question.title).toBe(t('teams.ask.open', { season: 'Example Summer' }));
     expect(question.text).toContain(t('teams.ask.placed.other', { count: '3' }));
-    expect(question.text).toContain(t('teams.publish.hint'));
-    expect(question.text).toContain(t('panel.question.sent'));
-    expect(question.text).toMatch(/Ana Example Riverside, /);
+    expect(question.text).toContain(t('teams.ask.waiting', { count: '2' }));
+    expect(question.text).toContain(t('teams.ask.leaderless', { teams: 'Riverside' }));
+    expect(question.text).toContain(t('panel.question.unreached', { who: 'Bogdan Example' }));
+    expect(question.text).toContain(t('teams.opening.hint'));
     // One main button: the one of the question.
     expect(first.body.match(/\bclass="[^"]*\brw-btn--primary\b/g)).toHaveLength(1);
 
     const done = await post(Teams, PATH, { season: SEASON }, question.answer('yes'));
-    expect(vi.mocked(publishAssignments).mock.calls[0]?.[1]).toMatchObject({
+    expect(vi.mocked(planOpening).mock.calls[0]?.[1]).toEqual({
       season: SEASON,
-      asked: '0-example',
+      way: 'now',
+      version: 4,
     });
-    expect(done.seeOther).toBe(`${PATH}?done=publish`);
+    expect(done.seeOther).toBe(`${PATH}?done=open`);
   });
 
-  test('a later one names who has no address, and what changed since the question is told to nobody', async () => {
-    draftBoard(new Date('2027-05-01T10:00:00Z'));
-    vi.mocked(readUntold).mockResolvedValue({
-      first: false,
-      members: ['m1', 'm2'],
-      unreachable: ['m2'],
-      stamp: '1-example',
-    });
-    vi.mocked(publishAssignments).mockRejectedValue(new TeamError('stale'));
-    const form = new URLSearchParams({ action: 'publish' });
+  test('says nothing of what is ready, and a plan changed since the question opens nothing', async () => {
+    drawn(openingOf());
+    vi.mocked(planOpening).mockRejectedValue(new TeamError('stale'));
+    const form = new URLSearchParams({ action: 'open' });
     const question = asked(await post(Teams, PATH, { season: SEASON }, form));
-    expect(question.title).toBe(t('teams.ask.announce', { season: 'Example Summer' }));
-    expect(question.text).toContain(t('panel.question.emails.one', { count: '1' }));
-    expect(question.text).toContain(t('panel.question.unreached', { who: 'Bogdan Example' }));
-    expect(question.text).not.toContain('Clara');
-    expect(question.text).not.toContain(t('teams.publish.hint'));
-    expect(question.text).toMatch(
-      new RegExp(`Bogdan Example Riverside, [^,]+, ${t('panel.question.without')}`),
-    );
+    expect(question.text).not.toContain(t('teams.ask.waiting', { count: '0' }));
+    expect(question.text).not.toContain('Riverside');
+    expect(question.text).not.toContain('Example,');
     const stale = await post(Teams, PATH, { season: SEASON }, question.answer('yes'));
     expect(stale.status).toBe(409);
     expect(plainText(stale.body)).toContain(t('teams.refused.stale'));
   });
 
-  test('a member the sending leaves out, as someone suspended, is neither counted nor named', async () => {
-    draftBoard(new Date('2027-05-01T10:00:00Z'));
-    vi.mocked(readUntold).mockResolvedValue({
-      first: false,
-      members: ['m1'],
-      unreachable: [],
-      stamp: '1-example',
-    });
-    const form = new URLSearchParams({ action: 'publish' });
-    const question = asked(await post(Teams, PATH, { season: SEASON }, form));
-    expect(question.text).toContain(t('panel.question.emails.one', { count: '1' }));
-    expect(question.text).toContain('Ana Example');
-    expect(question.text).not.toContain('Bogdan');
+  test('is taken back by one press while nobody has opened theirs, and has no button after', async () => {
+    const soon = { way: 'now', opensAt: new Date('2027-05-01T10:00:30Z') } as const;
+    drawn(openingOf(soon));
+    vi.mocked(closeOpening).mockResolvedValue([]);
+    const form = new URLSearchParams({ action: 'close' });
+    const done = await post(Teams, PATH, { season: SEASON }, form);
+    expect(closeOpening).toHaveBeenCalledWith(expect.anything(), { season: SEASON });
+    expect(done.seeOther).toBe(`${PATH}?done=close`);
+
+    // Refused, the page is drawn again: that is where its buttons are looked at.
+    vi.mocked(closeOpening).mockRejectedValue(new TeamError('known'));
+    const pending = await post(Teams, PATH, { season: SEASON }, form);
+    expect(pending.status).toBe(409);
+    expect(plainText(pending.body)).toContain(t('teams.refused.known'));
+    expect(pending.body).toContain('value="close"');
+    expect(pending.body).not.toContain('value="open"');
+    expect(plainText(pending.body)).toContain(t('teams.opening.secret'));
+
+    drawn(
+      openingOf({
+        way: 'now',
+        opensAt: new Date('2027-04-30T10:00:00Z'),
+        opened: 1,
+        teamsOut: 1,
+        closable: false,
+      }),
+    );
+    const open = await post(Teams, PATH, { season: SEASON }, form);
+    expect(open.body).not.toContain('value="close"');
+    expect(open.body).not.toContain('value="open"');
+    expect(plainText(open.body)).toContain(t('teams.opening.count', { opened: '1', people: '3' }));
   });
 });

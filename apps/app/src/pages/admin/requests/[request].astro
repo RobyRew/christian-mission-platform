@@ -170,6 +170,7 @@ const title =
                 id="request-export"
                 description={t('lifecycle.export.text')}
               >
+                {open && page.waits && <p class="pk-section-text">{t('lifecycle.export.waits')}</p>}
                 {latest !== undefined && (
                   <p class="pk-section-text">
                     {t('lifecycle.export.ready', {

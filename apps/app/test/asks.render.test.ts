@@ -7,6 +7,7 @@
 import type { Locale } from '@platform/i18n';
 import { translator } from '@platform/i18n';
 import { CampaignError } from '@platform/email/campaigns/errors';
+import type { SecretName } from '@platform/season/teams/secret';
 import type { AudienceMember, Campaign } from '@platform/email/campaigns/campaigns';
 import { checkSchedule, saveCampaign, scheduleCampaign } from '@platform/email/campaigns/campaigns';
 import type { Season } from '@platform/season/store';
@@ -166,7 +167,45 @@ describe('sending a campaign', () => {
     member('ro', 'e@example.org', true),
     member('ro', null),
   ];
-  const props = { campaign, path: PATH, members, locale: 'en', subject: 'What to bring' };
+  const props = {
+    campaign,
+    path: PATH,
+    members,
+    secrets: { team: false, names: [] as SecretName[] },
+    locale: 'en',
+    subject: 'What to bring',
+  };
+
+  test('says first that its words name a village still a secret, and goes back to change them', async () => {
+    const names: SecretName[] = [
+      { kind: 'place', name: 'Livada Veche', written: ['Livada Veche'] },
+      { kind: 'leader', name: 'Radu Exemplu', written: ['Radu Exemplu'] },
+    ];
+    const sheet = sheetOf(
+      await draw(
+        SendStep,
+        { ...props, secrets: { team: false, names } },
+        { path: `${PATH}?ask=send` },
+      ),
+    );
+    expect(sheet.words).toContain(
+      `${t('secretWords.title.place', { names: 'Livada Veche' })}. ` +
+        `${t('secretWords.title.leader', { names: 'Radu Exemplu' })}.`,
+    );
+    expect(sheet.words).toContain(t('campaign.send.yes'));
+    expect(sheet.words).toContain(t('secretWords.change'));
+  });
+
+  test('for a team that is still a secret says why it does not go, and offers no send', async () => {
+    const markup = await draw(
+      SendStep,
+      { ...props, members: [], secrets: { team: true, names: [] } },
+      { path: `${PATH}?ask=send` },
+    );
+    expect(markup).toContain(t('campaign.refused.secret_team'));
+    expect(markup).not.toContain('<dialog');
+    expect(markup).not.toContain('<button');
+  });
 
   test('asks once it is asked for, with how many get it, in which language, and who gets none', async () => {
     expect(await draw(SendStep, props, { path: PATH })).not.toContain('<dialog');

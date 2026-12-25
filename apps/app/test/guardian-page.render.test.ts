@@ -564,7 +564,7 @@ describe('test 26: the page of a live link', () => {
       // Who to ask, and that the answer can be taken back.
       const contact = tags(drawn.body, 'a').filter((link) => {
         const href = link.attributes.get('href') ?? '';
-        return URL.canParse(href) && new URL(href).pathname === '/contact';
+        return URL.canParse(href) && new URL(href).pathname === '/about';
       });
       expect(contact).toHaveLength(1);
       expect(text).toContain(t('guardian.questions'));

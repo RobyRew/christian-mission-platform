@@ -13,6 +13,7 @@ import { type Context, withContext } from '@platform/db/context';
 import { seed } from '@platform/db/seed';
 import { SEED_SEASONS } from '@platform/db/seed/data';
 
+import { tellOpenings } from '../src/notices/openings.ts';
 import { claimPushes, MOST_FAILURES, PUSH_HOURS, recordPushes } from '../src/notify/delivery.ts';
 import { addDevice } from '../src/notify/devices.ts';
 import { NotifyError } from '../src/notify/errors.ts';
@@ -62,6 +63,12 @@ function ownContext(person: string, purpose?: string): Context {
     },
   };
 }
+
+const MAIL = {
+  orgName: 'Example Mission',
+  allowedOrigins: ['https://app.example.org'],
+  appOrigin: 'https://app.example.org',
+};
 
 const PUSH_RUN: Context = { system: 'push-delivery' };
 
@@ -327,28 +334,70 @@ describe('an application status change notifies its person (application_status_n
   });
 });
 
-describe('a team member is notified once (team_member_notify)', () => {
-  test('when notified_at goes from null to set, not when it is set again', async () => {
+describe('a team that is ready is told once (team_openings_tell of 0089_team_opening.sql)', () => {
+  test('one notice and one email, neither with the team, its village or the function', async () => {
     const result = await admin(
-      `select id::text as id, person_id::text as person from team_member
-        where season_id = $1 and notified_at is null order by id limit 1`,
+      `select m.id::text as id, m.person_id::text as person, t.name as team
+         from team_member m join team t on t.id = m.team_id
+        where m.season_id = $1 and m.notified_at is null order by m.id limit 1`,
       [season],
     );
-    const member = (result.rows as { id: string; person: string }[])[0];
+    const member = (result.rows as { id: string; person: string; team: string }[])[0];
     if (member === undefined) throw new Error('The seed has no team member not yet told');
+    const run = () =>
+      withContext(pool(workerPool), { system: 'team-opening' }, (client) =>
+        tellOpenings(client, MAIL),
+      );
 
-    await admin(`update team_member set notified_at = now() where id = $1`, [member.id]);
-    const first = await admin(
-      `select person_id::text as person, kind from notification order by created_at`,
+    expect(await run()).toEqual({ told: 1, emailed: 1, refused: 0, waited: 0 });
+    expect(
+      (
+        await admin(
+          `select person_id::text as person, kind, subject_id, detail from notification order by created_at`,
+        )
+      ).rows,
+    ).toEqual([{ person: member.person, kind: 'team_ready', subject_id: null, detail: null }]);
+    const { rows } = await admin(
+      `select kind, concat_ws(' ', subject, body_text, body_html) as text from email_outbox
+        where kind like 'team.%'`,
     );
-    expect(first.rows).toEqual([{ person: member.person, kind: 'team_published' }]);
+    for (const { kind, text } of rows as { kind: string; text: string }[]) {
+      expect(kind).toBe('team.ready');
+      expect(text).not.toContain(member.team);
+    }
 
-    await admin(`update team_member set notified_at = now() + interval '1 minute' where id = $1`, [
-      member.id,
-    ]);
+    expect((await run()).told).toBe(0);
     expect((await admin('select count(*)::integer as n from notification')).rows).toEqual([
       { n: 1 },
     ]);
+  });
+
+  test('a name no email takes keeps back that one email, and not the others', async () => {
+    const members = (
+      await admin(
+        `update team_member m set opened_at = null, opened_how = null, notified_at = null
+          where m.id in (
+            select o.id from team_member o join person_contact c on c.person_id = o.person_id
+             where o.season_id = $1 and c.verified_at is not null order by o.id limit 2
+          )
+          returning m.person_id::text as person`,
+        [season],
+      )
+    ).rows as { person: string }[];
+    expect(members).toHaveLength(2);
+    const [odd] = members;
+    const name = (await admin('select given_name as name from person where id = $1', [odd?.person]))
+      .rows as { name: string }[];
+    await admin('update person set given_name = $2 where id = $1', [odd?.person, 'Il\u0007inca']);
+    try {
+      expect(
+        await withContext(pool(workerPool), { system: 'team-opening' }, (client) =>
+          tellOpenings(client, MAIL),
+        ),
+      ).toEqual({ told: 2, emailed: 1, refused: 1, waited: 0 });
+    } finally {
+      await admin('update person set given_name = $2 where id = $1', [odd?.person, name[0]?.name]);
+    }
   });
 });
 

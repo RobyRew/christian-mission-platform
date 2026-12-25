@@ -184,6 +184,7 @@ const task = (id: string, over: Partial<TaskCard> = {}): TaskCard => ({
   overdue: false,
   dueToday: true,
   assignees: [],
+  namesPeople: true,
   checks: { done: 0, all: 0 },
   mine: true,
   attachment: false,
@@ -426,6 +427,8 @@ describe('at camp', () => {
       ageGroups: [],
       function: 'leader',
       leaderWaits: false,
+      secret: false,
+      numbers: null,
       roster: [roster('Iris', 'assistant_leader', false), roster('Nadia', 'leader', true)],
     };
     const page = await open({ applied: APPLIED, season: CAMP, camp: { team } });

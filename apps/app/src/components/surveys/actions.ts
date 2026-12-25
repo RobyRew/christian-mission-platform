@@ -17,6 +17,7 @@ import {
   extendSurvey,
   openSurvey,
   readSurveyInput,
+  refuseSecretTeams,
   remindSurvey,
   removeSurvey,
   saveSurvey,
@@ -87,6 +88,7 @@ export async function performSurveyAction(
       const values = surveyInput(form);
       // The send refuses a survey without its last day: said before the question, not after its answer.
       if (values.closesOn === null) throw new SurveyError('invalid', ['closesOn']);
+      await refuseSecretTeams(client, id, values.audience);
       await saveSurvey(client, { id, expected, values });
       return { confirm: 'open' };
     }

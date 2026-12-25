@@ -1,6 +1,7 @@
 /**
  * What a notification is about, by its own words: the title of the announcement, the task, the survey or the
- * event, the name of the team, the season of the application. A list that said "New announcement" twice had to be
+ * event, the season of the application. That a team is ready has none: the notice names no team
+ * (docs/slices/P1-24.md, section 5). A list that said "New announcement" twice had to be
  * opened to learn which. Read in the person's own context, where the database gives a person what they may read
  * alone; what is not there any more, or not theirs, has no entry, and the row then says its kind.
  */
@@ -25,8 +26,6 @@ const STATEMENTS: Readonly<Partial<Record<NotifyKind, string>>> = {
   application_status: `select a.id::text as id, s.name as text
                          from application a join season s on s.id = a.season_id
                         where a.id = any($1::uuid[]) and a.person_id = ctx_person()`,
-  team_published: `select team::text as id, team_name as text from own_teams()
-                    where team = any($1::uuid[])`,
   task_assigned: `select id::text as id, title as text from task where id = any($1::uuid[])`,
   task_due: `select id::text as id, title as text from task where id = any($1::uuid[])`,
   survey_open: `select id::text as id, title as text from survey where id = any($1::uuid[])`,

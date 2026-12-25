@@ -27,6 +27,7 @@ const STATUS: Readonly<Record<CampaignErrorCode, 403 | 404 | 409 | 422>> = {
   not_scheduled: 409,
   incomplete: 422,
   no_audience: 422,
+  secret_team: 409,
   out_of_reach: 403,
   no_address: 409,
   too_many_tests: 409,

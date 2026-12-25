@@ -10,7 +10,12 @@ import { requestWork } from '@platform/apply/portal/requests';
 import type { Actor } from '@platform/core/access/authorize';
 import { ORGANISATION } from '@platform/core/access/scopes';
 import { type ErasureRow, listErasures } from '@platform/db/lifecycle/erasure';
-import { type ExportRow, listExports, listOwnExports } from '@platform/db/lifecycle/export';
+import {
+  type ExportRow,
+  exportWaits,
+  listExports,
+  listOwnExports,
+} from '@platform/db/lifecycle/export';
 import {
   listPeriods,
   type Period,
@@ -47,6 +52,8 @@ export interface RequestPage {
   subject: Subject | undefined;
   holdings: HoldingSum[];
   exports: ExportRow[];
+  /** Whether a copy made now leaves out a team that is still a secret (docs/slices/P1-24.md, section 2). */
+  waits: boolean;
   /** What is still to do before the request can be marked done; null when nothing is. */
   work: RequestWork | null;
   /** Whether the reader may open the erasure (`seasons.delete_data` for the organisation). */
@@ -63,15 +70,25 @@ export async function loadRequestPage(
     const own = request.person === actor.person;
     const mayErase = mayUse(actor, 'seasons.delete_data', ORGANISATION);
     if (own) {
-      return { request, own, subject: undefined, holdings: [], exports: [], work: null, mayErase };
+      return {
+        request,
+        own,
+        subject: undefined,
+        holdings: [],
+        exports: [],
+        waits: false,
+        work: null,
+        mayErase,
+      };
     }
     const subject = await readSubject(client, actor.person, { person: request.person });
     const holdings = groupHoldings(await readHoldings(client, request.person));
     const exports = (await listExports(client, request.person)).filter(
       (each) => each.request === request.id,
     );
+    const waits = request.kind === 'export' && (await exportWaits(client, request.person));
     const work = await requestWork(client, request.id);
-    return { request, own, subject, holdings, exports, work, mayErase };
+    return { request, own, subject, holdings, exports, waits, work, mayErase };
   });
 }
 

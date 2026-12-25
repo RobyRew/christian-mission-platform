@@ -22,7 +22,11 @@ import { utcText } from '../../../../../components/staff/words.ts';
 import { loadRespondent } from '../../../../../components/surveys/load.ts';
 import { responsesPath } from '../../../../../components/surveys/paths.ts';
 import { isMissing, type Refusal, refusalOf } from '../../../../../components/surveys/refusal.ts';
-import { respondentText, respondentTone } from '../../../../../components/surveys/words.ts';
+import {
+  respondentText,
+  respondentTone,
+  teamText,
+} from '../../../../../components/surveys/words.ts';
 import Panel from '../../../../../layouts/Panel.astro';
 import { staffRequest } from '../../../../../staff.ts';
 
@@ -74,10 +78,7 @@ const notes = Object.entries(page?.response?.days ?? {}).sort(([a], [b]) => a.lo
             {respondentText(t, respondent.state)}
           </Badge>
         </ListRow>
-        <ListRow
-          label={t('survey.results.team')}
-          detail={respondent.teamName ?? t('survey.page.noTeam')}
-        />
+        <ListRow label={t('survey.results.team')} detail={teamText(t, respondent)} />
         {respondent.sentAt !== null && (
           <ListRow
             label={t('survey.response.sentAt')}

@@ -15,6 +15,7 @@ import {
   type CampaignPreview,
   getCampaign,
   listCampaigns,
+  namesSecret,
   ownAddress,
   type Pickable,
   previewCampaign,
@@ -28,6 +29,7 @@ import { type UnsubscribeView, viewUnsubscribe } from '@platform/email/campaigns
 import type { TemplateSettings } from '@platform/email/settings';
 import { withContext, type Queryable } from '@platform/db/context';
 import { type Locale, LOCALES } from '@platform/i18n';
+import { findSecrets, type SecretName } from '@platform/season/teams/secret';
 import type pg from 'pg';
 
 import { asStaff } from '../../staff.ts';
@@ -116,8 +118,32 @@ export async function loadCampaigns(pool: pg.Pool, actor: Actor): Promise<Campai
   }));
 }
 
+/** What keeps a draft from being sent, or is asked about before it is (docs/slices/P1-24.md, rule 6). */
+export interface CampaignSecrets {
+  /** It is for a team that is still a secret: nobody gets it before the team is open. */
+  team: boolean;
+  /** The villages, teams and leaders its words name that are still a secret. */
+  names: SecretName[];
+}
+
+async function secretsOf(
+  client: Queryable,
+  campaign: Campaign,
+  teams: readonly AudienceTeam[],
+): Promise<CampaignSecrets> {
+  if (campaign.state !== 'draft') return { team: false, names: [] };
+  return {
+    team: namesSecret(campaign.audience, teams),
+    names: await findSecrets(client, campaign.season, [
+      ...LOCALES.map((locale) => campaign.subject[locale]),
+      ...LOCALES.map((locale) => campaign.body[locale]),
+    ]),
+  };
+}
+
 export interface CampaignPage {
   campaign: Campaign;
+  secrets: CampaignSecrets;
   seasons: SeasonChoice[];
   regions: RegionChoice[];
   teams: AudienceTeam[];
@@ -167,11 +193,13 @@ export async function loadCampaign(
     const own = campaign.kind === 'campaign';
     const regions = await regionsOf(client);
     const region = regions.find((each) => each.id === campaign.region)?.key ?? null;
+    const teams = own ? await readAudienceTeams(client) : [];
     return {
       campaign,
+      secrets: await secretsOf(client, campaign, teams),
       seasons: await seasonsOf(client),
       regions,
-      teams: own ? await readAudienceTeams(client) : [],
+      teams,
       people: own ? await readPickable(client, campaign.id) : [],
       members: own ? await readAudienceMembers(client, campaign.id) : [],
       messages: await messagesOf(client, campaign, region, settings),
@@ -181,6 +209,7 @@ export async function loadCampaign(
 
 export interface PreviewPage {
   campaign: Campaign;
+  secrets: CampaignSecrets;
   /** The language and the region of the reader the message is drawn for. */
   locale: Locale;
   region: string | null;
@@ -233,6 +262,7 @@ export async function loadPreview(
         : input.region;
     return {
       campaign,
+      secrets: await secretsOf(client, campaign, await readAudienceTeams(client)),
       locale,
       region,
       preview: await previewCampaign(client, {

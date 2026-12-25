@@ -15,13 +15,15 @@ interface Props {
   does: 'open' | 'close' | 'remove';
   /** What it does, said whole. */
   text: string;
+  /** The words of the way back; "Not now" without them. */
+  keeps?: string | undefined;
   /** Where the survey's forms post, and the version read. */
   self: string;
   version: string;
   locale: Locale;
 }
 
-const { does, text, self, version, locale } = Astro.props;
+const { does, text, keeps, self, version, locale } = Astro.props;
 const t = translator(locale);
 ---
 
@@ -35,7 +37,7 @@ const t = translator(locale);
     <input type="hidden" name="confirm" value="yes" />
     <Action kind={does === 'open' ? 'primary' : 'danger'}>{t(`survey.button.${does}`)}</Action>
     <Action kind="quiet" href={self}>
-      {t('survey.confirm.keep')}
+      {keeps ?? t('survey.confirm.keep')}
     </Action>
   </form>
 </div>

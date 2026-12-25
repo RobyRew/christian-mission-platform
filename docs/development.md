@@ -136,8 +136,8 @@ database cannot be reached: `DATABASE_WEB_URL` names a port where nothing listen
   a browser drew it): a bar or a sheet shows more of what is behind it in a screenshot than on a screen.
 - **Screenshots of the home page.** `npm run home-shots --workspace @platform/e2e -- --out <directory>`,
   after `npm run build`, prepares the home page's database, starts the fifth instance against it and
-  captures every state, the reduced motion, the Romanian at its limits, the Spanish and the story at each
-  scene's pin; it stops the server and drops the database at the end (docs/slices/P1-06.md, decision 24).
+  captures every state, the reduced motion, the Romanian at its limits, the Spanish and the day at camp with each
+  of its scenes chosen; it stops the server and drops the database at the end (docs/slices/P1-06.md, decision 24).
 - **Projects.** `webkit-phone` is the gate on the development machine. `chromium-phone` runs in CI only.
 - **One worker locally.** On the development machine a WebKit instance needed 15 to 25 seconds for its first
   connection to a local server (measured 2026-11-25), so the configuration uses one worker there and a
@@ -249,11 +249,21 @@ import Site from '../layouts/Site.astro';
   cookie, then the browser's list) and gives it to the page as `Astro.locals.locale`. Words come from
   `@platform/i18n`: `translator(locale)` gives a function from a key to the text. A new key is added to
   `packages/i18n/src/messages/en.ts`, and the type checker then asks for it in the other two languages.
-- **Navigation.** `apps/web/src/navigation.ts` lists the launch pages. An entry appears in the bar, the
-  menu, the footer and the sitemap when a page file exists at its address, so adding `pages/about.astro`
-  is all it takes. The apply and donate actions are the site's, and the frame shows them on every page. The
-  address of apply is in `apps/web/src/site-actions.ts`. (Not `src/actions.ts`: the framework reads a file
-  of that name as its own.)
+- **Navigation.** `apps/web/src/navigation.ts` names the pages of the bar, the menu and the footer: Get ready, About us
+  and Donate, then the legal pages for the footer alone ([slices/P1-22.md](slices/P1-22.md), section 2). An entry
+  appears while its page has something to show (`src/shown-pages.ts`), which decides for the sitemap too. A page that
+  stands in none of the three needs its file alone.
+- **The season's button.** `frameActionOf` of `apps/web/src/home.ts` gives the bar and the menu the button of the
+  season's days: Apply while registration is open, "Get notified" before and after it, "See how it went" once the
+  season is over; none where the bar says it already (Donate, the sign-in) or on the page it leads to. The address of
+  apply is in `apps/web/src/site-actions.ts`. (Not `src/actions.ts`: the framework reads a file of that name as its
+  own.) The menu draws it with the season's name, days and place (`MenuSeason.astro`).
+- **An address that leads on.** `apps/web/src/moved.ts` lists the pages that became a part of another one (`/mission`,
+  `/testimonials`, `/calendar`, `/resources`, `/contact`, `/contact/location`), with what each address keeps of what it
+  was asked for. Their files answer a 301 (`leadOn`), written from that list alone. `/calendar` and `/resources` lead on
+  without an anchor, because the browser carries the one of an old link over (`#event-<id>`, `#resource-<id>`); Get
+  ready then opens at the part its address asks for. `PAGE_PATHS` leaves them out, so no menu and no sitemap has them.
+  The addresses under `/calendar/` that answer a calendar file stand.
 - **Settings.** `SiteSettings.astro` holds the two choices of a visitor, the language and light or dark, in the bar,
   at the foot of the menu and in the footer ([slices/P1-23.md](slices/P1-23.md), section 5). Each row is a link to
   the page one is on with `?lang=` or `?appearance=` alone, and the middleware sets the cookie when it answers it.
@@ -296,10 +306,10 @@ import Site from '../layouts/Site.astro';
 - **A page's own address.** `Astro.locals.path` is the path of the route that answers, `/about` also when
   the request was for `/about/`. The head builds the canonical address and the alternates on it, and the
   navigation marks the current page by it; `Astro.url.pathname` is the request's and is not used for either.
-- **The apply pill of the bar.** A page that shows an apply action of its own marks that element with
+- **The pill of the bar.** A page that shows the season's action itself, whichever it is, marks that element with
   `data-apply-anchor`; the bar hides its pill while the element is on screen. The `pill-hidden:` variant in
   `apps/web/src/styles/site.css` styles the bar in that state.
-- **Methods.** The site answers `GET` and `HEAD`, and `POST` on the two form pages, `/contact` and
+- **Methods.** The site answers `GET` and `HEAD`, and `POST` on the two addresses of the forms, `/contact` and
   `/contact/location` (see [Contact and the inbox](#contact-and-the-inbox)), and on `/donate`. The
   middleware reads each route's methods from `apps/web/src/routes.ts`; a slice that adds a form names `POST`
   there.
@@ -644,14 +654,13 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
   The words are invented, with Romanian and Spanish in some texts and not in others, and no block has a
   picture. The database package does not know the block library, so `packages/content/test/seed.test.ts`
   checks those rows as a publication would.
-- **The six content pages** ([slices/P1-07.md](slices/P1-07.md)) are one file each under
+- **The content pages** ([slices/P1-07.md](slices/P1-07.md)) are one file each under
   `apps/web/src/pages`, read by one loader, `loadContentPage` of `apps/web/src/content-page.ts`, and drawn by
   one frame, `apps/web/src/components/ContentPage.astro`, inside `Site.astro`:
 
   | Page      | Path            | Page key       | Name                |
   | --------- | --------------- | -------------- | ------------------- |
   | About     | `/about`        | `about`        | `pages.about.title` |
-  | Mission   | `/mission`      | `mission`      | `nav.mission`       |
   | Get ready | `/rules`        | `rules`        | `ready.title`       |
   | Donate    | `/get-involved` | `get-involved` | `shell.donate`      |
   | Privacy   | `/privacy`      | `privacy`      | `nav.privacy`       |
@@ -667,19 +676,13 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
   sentence `pages.empty.text` and the way home, and its head says `noindex, nofollow` (the prop `indexed`
   of `Site.astro` and `Head.astro`) and keeps the canonical address and the alternates. Without
   `DATABASE_WEB_URL` every page is in that state. A `ContentReadError` or a `SeasonReadError` is answered
-  with the error page and status 500. What a page shows that no editor wrote counts as content: the season of
-  Mission, the dates and the materials of Get ready, the button of Donate, the forms of About.
-- **The Mission page** (`pages/mission.astro`, `apps/web/src/mission.ts`, `MissionSeason.astro`) draws the
-  featured season above the page's blocks, from the season and not from blocks: its name (the locale's,
-  else English) as the `h1`; its dates in the order registration opens, registration closes, training
-  day, start, end, evaluation day, a day without a value left out; under the training day its venue,
-  address and hour when given; the contribution by region in the regions' order, each `cost.<region>` with
-  its note beneath when the cost has an amount; then the apply action, with `data-apply-anchor`, while
-  `siteActions` gives one. When the first block is a hero that carries the `h1`, the season's name is an
-  `h2` and the apply action stands among the hero's actions (the slot `hero-actions`); the section's own
-  headings sit one level below the name. Without a featured season the section is the sentence
-  `mission.none`, then the blocks. The page is in the state without a revision only when it has neither a
-  revision nor a featured season, and its title is the page's name whatever the season.
+  with the error page and status 500. What a page shows that no editor wrote counts as content: the dates and the
+  materials of Get ready, the button of Donate, the forms of About.
+- **What Mission, Testimonials, the key dates and the resources drew** is a part of another page now
+  ([slices/P1-22.md](slices/P1-22.md), "Every old address of the site"): the season with its contribution and the
+  testimonials on the home page, the dates and the materials on Get ready. The blocks published under the page keys
+  `mission`, `calendar` and `resources` stay in the database and in the page editor, and no page draws them but the
+  steps of `mission`, which give the days of the season's line their words while the page `rules` has none.
 - **The packing list** is the cards of tone `bring` of the page `rules`, with the notes that follow them, and stands
   on Get ready alone, as does the support letter of the featured season (see [Resources](#resources)), to which
   Donate leads.
@@ -712,19 +715,17 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
   of the page or of the season answers the error page. With nothing to show the page is in the state without a
   revision.
 
-- **The key dates** (`/calendar`, page key `calendar`, [slices/P1-S2.md](slices/P1-S2.md)) are read by
-  `loadCalendarPage` of `apps/web/src/calendar.ts` on the loader of the content pages, and drawn with the
-  public events in one agenda by month (`agendaItems`, `Agenda.astro`) under the page's name, the page's
-  blocks after it: each row opens on its place, its zone and its calendar file (`/calendar/<id>.ics`, a key
-  date with its season in the title), every row names its zone while the page lists hours of more than one,
-  the month's grid tints the days of a mission (`missionDays`), and what is earlier than today in its zone (`dayIn`) is folded under "Earlier". A public season counts as
-  content, as it does on the Mission page.
+- **The key dates** ([slices/P1-S2.md](slices/P1-S2.md)) are drawn on Get ready with the public events
+  (`agendaItems` of `apps/web/src/calendar.ts`, `Agenda.astro`): each row opens on its place, its zone and its
+  calendar file (`/calendar/<id>.ics`, a key date with its season in the title), a row names its zone where a reader
+  could take its hour for another, the month's grid tints the days of a mission (`missionDays`), and what is earlier
+  than today in its zone (`dayIn`) is folded under "Earlier". The day after the mission has one name on the line, in
+  the rows and in the file, "Looking back" (`mission.date.evaluationDay`).
 - **The variables** of every content page are `seasonValues(factsOf(featured), locale)`, with no region: a
   text resolves `{cost.<region>}` and not `{cost}`, and no contact's name. Without a featured season the
   map is empty and a text holding a variable is left out. The ones an author is expected to use: Rules,
   `{season.training_day}`, `{season.training_venue}`, `{season.training_hour}`, `{season.start}`,
-  `{season.end}`; Mission's blocks, `{season.name}`, `{season.registration_closes}`, `{season.year}`; Get
-  involved, `{season.name}`, `{cost.<region>}`. The pages `resources` and `contact` take the same values.
+  `{season.end}`; Donate, `{season.name}`, `{cost.<region>}`. The words of the page `contact` take the same values.
 - **The legal texts hold no variable**: an unresolved variable leaves a whole rich text out, which would
   empty a section of a legal page. `privacy` and `terms` are page rows made of `rich_text` blocks, one per
   section. Their English drafts are `docs/legal/privacy.en.md` and `docs/legal/terms.en.md`
@@ -779,9 +780,9 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
 
 ## Resources
 
-The organisation's lessons, songs, planning documents and games, tagged with seasons and listed on the public
-page `/resources`, are kept by `packages/resources` (`@platform/resources`, [slices/P1-08.md](slices/P1-08.md)).
-Part 1 is the tables, the store, publishing, the public read and the page; part 2 is their administration in
+The organisation's lessons, songs, planning documents and games, tagged with seasons and listed on Get ready
+(`/rules#materials`), are kept by `packages/resources` (`@platform/resources`, [slices/P1-08.md](slices/P1-08.md)).
+Part 1 is the tables, the store, publishing, the public read and the list; part 2 is their administration in
 `app`.
 
 - **What the package holds.** `src/input.ts` the kinds, the languages and the Zod schemas of a form;
@@ -791,7 +792,7 @@ Part 1 is the tables, the store, publishing, the public read and the page; part 
   `readPublicResources`, what `web` reads; `src/listing.ts` the page's filter and lists as pure functions;
   `src/errors.ts` `ResourceError` and `NotWithdrawnError`. The package has no `.` export.
 - **The kinds** are `lesson`, `song`, `planning`, `game` and `support_letter` (`RESOURCE_KINDS`), in that
-  order everywhere. A support letter is listed as any other kind on `/resources`, and Get ready draws the first one
+  order everywhere. A support letter is listed as any other kind, and Get ready draws the first one
   by position tagged with the featured season in a part of its own (`supportLetter` of
   `apps/web/src/resources.ts`), one link per language, the page's first
   ([slices/P1-07.md](slices/P1-07.md), rulings 19 and 20). A
@@ -833,9 +834,8 @@ Part 1 is the tables, the store, publishing, the public read and the page; part 
   name, start and whether it is archived; no id) and `resource_item_public` (a PDF only while its asset is
   public and ready, with its public name and size), as `web_ro`, through `publicResources` of
   `apps/web/src/resources.ts` on the pool the page and season readers share. A failure is logged by its
-  name and code and thrown as a `ResourceReadError`, which the page answers with the error page.
-- **The page** (`pages/resources.astro`) draws the blocks of the page key `resources` with the featured
-  season's values, then the filter and the list (`components/resources/`). The filter is a row of kinds and
+  name and code and thrown as a `ResourceReadError`, which Get ready says in that part.
+- **The list** (`components/resources/`) is the part "Materials" of Get ready, with a filter above it: a row of kinds and
   a control of the season, both links, so it needs no script and every view is an address: `?season=<slug>` or `?season=all`, and
   `?kind=<kind>` or none (`readFilter`), and `?q=<words>` while the season has more than twelve songs, which the
   links of the kinds keep. Without `season` it shows the featured season when a resource
@@ -846,7 +846,7 @@ Part 1 is the tables, the store, publishing, the public read and the page; part 
   with the icon of its kind: title and description in the visitor's language or English, the description as
   plain text, its items with the visitor's language first, the first opened by the row's title; a PDF links to
   `/files/<name>` with a `download` name made from the title and the language (`downloadName`) and its size
-  in decimal kilobytes or megabytes (`sizeLabel`). The canonical address is `/resources` whatever the
+  in decimal kilobytes or megabytes (`sizeLabel`). The canonical address is `/rules` whatever the
   query.
 - **The readiness item.** The check `resources` (`packages/season/src/readiness.ts`), a warning before every
   change into a public state, lists `resource_untagged` for each resource, published or not, that carries
@@ -879,18 +879,19 @@ Part 1 is the tables, the store, publishing, the public read and the page; part 
 ## Contact and the inbox
 
 The contact form, the form to propose a location and the inbox they write into are `packages/contact`
-(`@platform/contact`) and the pages `/contact` and `/contact/location` of `web`
+(`@platform/contact`) and "Write to us" on About us (`/about#write`), whose forms post to `/contact` and
+`/contact/location` of `web`; a post is answered at its address, and a visit to either leads to that part
 ([slices/P1-09.md](slices/P1-09.md)). Part 1 is the tables, the forms, the insert function and the inbox's
 functions; part 2 is the inbox's screens in `app`.
 
 - **What the package holds.** `src/fields.ts` the fields of both forms and their checks (`checkMessage`,
   `checkLocation`); `src/submit.ts` what `web` writes and reads (`submitContact`, `readRoutes`);
   `src/inbox.ts` the inbox; `src/routes.ts` the routing list. The package has no `.` export.
-- **The two forms.** `/contact` asks a name (1 to 80), an email address in the form of `MAIL_ADDRESS`, a
+- **The two forms.** The one for a message asks a name (1 to 80), an email address in the form of `MAIL_ADDRESS`, a
   route (a choice shown only when more than one route is listed, `general` otherwise) and a message (10 to
-  4,000). `/contact/location` asks a name, an address, an optional phone, a country of the list in the code,
-  an optional region, a town, the site there (`school`, `church`, `yard` or `other`, with a description
-  required for `other`), the aim and the reason. A proposal is a `contact_message` of the kind `location`
+  4,000). The one that offers a place (`?subject=place`) asks a name, an address, an optional phone, a country of the
+  list in the code, a town, the site there (`school`, `church`, `yard` or `other`, with a description required for
+  `other`) and one text about it. A proposal is a `contact_message` of the kind `location`
   with its fields in `location_proposal`. The language of the page is stored for the reply; the network
   address, the user agent and the tokens are not.
 - **The guards of a post, in order** (`handleContactPost` of `apps/web/src/forms/post.ts`): the middleware's
@@ -914,8 +915,8 @@ functions; part 2 is the inbox's screens in `app`.
   that passes) and the secret `1x0000000000000000000000000000000AA` (passes every token). Under a test
   secret the server does not compare the answer's `action` and `hostname`, and logs
   `bot check on test keys` once in a process, at the first use of the forms. The visitor's address is never
-  sent to the vendor. The two form pages alone add the vendor's origin to `script-src` and `frame-src`,
-  and answer `Cache-Control: no-store`.
+  sent to the vendor. About us, the answers of the two addresses and the newsletter's page alone add the vendor's origin
+  to `script-src` and `frame-src`, and answer `Cache-Control: no-store`.
 - **The function `web` writes with** is `submit_contact_message` (`0018_contact.sql`, replaced in
   `0019_contact_readers.sql`), owned by `migrator`, `security definer`, executable by `web_ro` alone. It
   checks every argument as the tables do and refuses one with SQLSTATE 22023 and a message naming the
@@ -979,7 +980,7 @@ functions; part 2 is the inbox's screens in `app`.
   (`node support/bot-check.ts`, on `127.0.0.1:4409`), then start the site from `apps/web` with the address
   of `web_ro` from `.env` as `DATABASE_WEB_URL`, the published test keys,
   `TURNSTILE_ORIGIN=http://127.0.0.1:4409` and a form secret made with `openssl rand -base64 32`,
-  besides `WEB_ORIGIN`, `APP_ORIGIN` and `ORG_NAME`, and open `/contact` in a browser at `WEB_ORIGIN`.
+  besides `WEB_ORIGIN`, `APP_ORIGIN` and `ORG_NAME`, and open `/about#write` in a browser at `WEB_ORIGIN`.
   Without `TURNSTILE_ORIGIN` the page loads the vendor's own widget, which needs the internet. A post has
   to come from a page of `WEB_ORIGIN` (the origin check) and at least 3 seconds after the page was drawn;
   five posts an hour from one address reach the limit until the process restarts.
@@ -1746,16 +1747,19 @@ The home page (`/`) is drawn by the workspace `packages/home` around the feature
 ([slices/P1-06.md](slices/P1-06.md)); `apps/web/src/pages/index.astro` reads and hands over.
 
 - **The composition** (`composeHome`, a pure function) turns the published blocks of the page `home`, the
-  featured season's state (or none), the pages that exist and whether an apply address exists into the
-  ordered sections: the hero first, the season's facts merged into the first facts block, Prepare's cards,
-  a final apply call while registration is open, and what each state hides or moves (the table of decision
-  4). It never changes a stored block; a block type it has no rule for is drawn where the editor put it.
-- **The words** of the hero are the featured season's words for its state, else the defaults
-  `home.state.<state>.*` of `packages/i18n`; without a featured season, the hero block's words, else the
+  featured season's state (or none) and whether an apply address exists into the sections of the page, in the
+  order of 05 §5 whatever order they were written in, with what each state hides or moves. It never changes a
+  stored block. The first rule cards are the promises of "Who looks after you", unless a card of theirs forbids
+  something or asks for something to be brought: the part draws no tone, so such cards stay cards.
+- **The state** (`homeState`) follows the days of registration and not the season's own state alone: a season in
+  `registration_open` is announced before its first day and preparing after its last, as the database takes an
+  application on those days only (`season_accepts_applications`). The apply action of every page
+  (`takesApplications`) and the season's dated line (`seasonLine`) ask the same.
+- **The words** of the hero are the featured season's words for its state, else the season's name while people may
+  still come and the defaults `home.state.<state>.*` of `packages/i18n` in the other states; without a featured season, the hero block's words, else the
   organisation's name. Every text resolves the season's variables.
-- **The main action** is apply while registration is open (`APP_ORIGIN` and `/apply/<slug>`), sign in
-  during preparation, donate in mission, and none where the plan's "Get notified" waits for the newsletter
-  box (P1-S3). The frame shows the apply pill on every page while the featured season is open for
+- **The main action** is apply while registration is open (`APP_ORIGIN` and `/apply/<slug>`), "Get notified"
+  before and after it, donate in mission, and the way to the pictures or the voices once the season is over. The frame shows the apply pill on every page while the featured season is open for
   registration.
 - **The visitor's region** comes from the country part of the browser's languages (`en-ES`), matched
   against the regions' countries; without one, every region's contribution is listed. Nothing is stored,
@@ -1764,12 +1768,12 @@ The home page (`/`) is drawn by the workspace `packages/home` around the feature
   the season's zone with the zone named) and moved by a small script, which rewrites the start in the
   visitor's zone, rolls changed digits, says the day count to a screen reader only when it changes, and
   stops with the pause control.
-- **Motion** keeps a still form for everything: the hero's entrance is CSS that moves only `transform`;
-  figures count up once; on wide screens the story's scenes pin with GSAP, loaded after the `load` event by
-  a dynamic import and never on a phone; with reduced motion the story fades, and with enlarged text it
-  stacks.
-- **Budgets** (05 §10): a browser test sums the compressed scripts of a visit (120 KB, GSAP with
-  ScrollTrigger 45 KB) and reads the bytes of the phone's hero picture (120 KB, kept by choosing the
+- **Motion** keeps a still form for everything: the hero's entrance is CSS that moves only `transform`, and
+  figures count up once. Nothing moves with the scroll: the day at camp is radio buttons and CSS.
+- **The headline** is as large as its longest word lets it be on a phone, counted by the server from the letters
+  (`headlineLook`, `packages/home/src/type-steps.ts`): beside the number of days it is set smaller where a word would
+  fall under the number, and the number stands under the words where no size is small enough.
+- **Budgets** (05 §10): a browser test sums the compressed scripts of a visit (120 KB) and reads the bytes of the phone's hero picture (120 KB, kept by choosing the
   copies the source may list); layout shift, largest contentful paint and interaction to next paint are
   measured in CI's Chromium.
 
@@ -1924,7 +1928,8 @@ replaces them ([slices/P1-15.md](slices/P1-15.md), decisions 12, 13 and 21).
   `?lang=ro`, and the answer of the target page sets the language cookie, as the language switch does.
 - **The seed** writes five invented entries: `/old-about-us` to `/about`, `/ro/despre-noi` to
   `/about?lang=ro`, `/?page_id=12` and `/2019-mission-trip` to `/mission`, and `/gone` to `/no-such-page`,
-  whose target is no page, so the step's refusal has a row.
+  whose target is no page, so the step's refusal has a row. A target that has itself gone elsewhere is answered with
+  where it leads now (`targetNow` of `apps/web/src/moved.ts`), in one step: `/2019-mission-trip` with `/#mission`.
 - **Tests.** `packages/core/src/redirects.test.ts` (the two rules), `apps/web/test/redirects.integration.test.ts`
   (the built site over HTTP against seeded databases: run `npm run build -w @platform/web` first) and
   `tests/e2e/specs/redirects.spec.ts` (the browser following a redirect). The sitemap lists no source of

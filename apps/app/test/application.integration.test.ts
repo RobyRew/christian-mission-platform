@@ -290,8 +290,8 @@ async function addressOf(person: string): Promise<string> {
   ).email;
 }
 
-/** The contact page of the public site, in English. */
-const CONTACT = `${WEB_ORIGIN}/contact?lang=en`;
+/** The form of About us on the public site, in English. */
+const CONTACT = `${WEB_ORIGIN}/about?lang=en#write`;
 
 function leadsToTeam(page: Page): boolean {
   return page.links.some((link) => link.href.href === CONTACT);
