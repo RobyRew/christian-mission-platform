@@ -26,14 +26,40 @@ export interface ApplySeason {
   startsOn: string | null;
   endsOn: string | null;
   evaluationDay: string | null;
+  /**
+   * What the season promises (docs/slices/P1-22.md, P-297), each null when it promises nothing: the day of the
+   * answers, the days the contribution and the travel details are due, and the age that is said. The lowest age
+   * that is taken is not read here nor anywhere an applicant's page is drawn.
+   */
+  answersOn: string | null;
+  contributionDueOn: string | null;
+  travelDueOn: string | null;
+  statedAge: number | null;
   /** Whether it takes applications at this moment (`season_accepts_applications`), by its state and dates. */
   accepts: boolean;
+}
+
+/** The days a season promises that have not gone by in its own zone: one that has asks for nothing any more. */
+export function daysAhead(
+  season: Pick<ApplySeason, 'timeZone' | 'answersOn' | 'contributionDueOn' | 'travelDueOn'>,
+  now = new Date(),
+): Pick<ApplySeason, 'answersOn' | 'contributionDueOn' | 'travelDueOn'> {
+  // The calendar of `en-CA` writes a day as `YYYY-MM-DD`.
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: season.timeZone }).format(now);
+  const ahead = (day: string | null): string | null => (day !== null && day >= today ? day : null);
+  return {
+    answersOn: ahead(season.answersOn),
+    contributionDueOn: ahead(season.contributionDueOn),
+    travelDueOn: ahead(season.travelDueOn),
+  };
 }
 
 const COLUMNS = `s.id::text as id, s.slug, s.name, s.place, s.state, s.time_zone,
   s.registration_opens_on::text as registration_opens_on,
   s.registration_closes_on::text as registration_closes_on, s.training_day::text as training_day,
   s.starts_on::text as starts_on, s.ends_on::text as ends_on, s.evaluation_day::text as evaluation_day,
+  s.answers_on::text as answers_on, s.contribution_due_on::text as contribution_due_on,
+  s.travel_due_on::text as travel_due_on, s.stated_age,
   season_accepts_applications(s.id) as accepts`;
 
 interface Row {
@@ -49,6 +75,10 @@ interface Row {
   starts_on: string | null;
   ends_on: string | null;
   evaluation_day: string | null;
+  answers_on: string | null;
+  contribution_due_on: string | null;
+  travel_due_on: string | null;
+  stated_age: number | null;
   accepts: boolean;
 }
 
@@ -66,6 +96,10 @@ function seasonOf(row: Row): ApplySeason {
     startsOn: row.starts_on,
     endsOn: row.ends_on,
     evaluationDay: row.evaluation_day,
+    answersOn: row.answers_on ?? null,
+    contributionDueOn: row.contribution_due_on ?? null,
+    travelDueOn: row.travel_due_on ?? null,
+    statedAge: row.stated_age ?? null,
     accepts: row.accepts,
   };
 }

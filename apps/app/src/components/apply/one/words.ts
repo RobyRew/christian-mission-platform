@@ -18,6 +18,8 @@ export interface Fill {
   /** The faults by the name of the field, as it was posted. */
   faults: ReadonlyMap<string, FieldErrorCode>;
   limits: OneLimits;
+  /** The age the season says, as it is written ("16 years"); none when it says none, or has no season. */
+  age?: string | undefined;
   /** False where the part around the fields says that they may be left out, so that none says it again. */
   marks?: boolean;
 }
@@ -99,6 +101,16 @@ export function faultKey(field: string, code: FieldErrorCode): MessageKey {
   return `apply.error.${code}`;
 }
 
+/**
+ * The sentence of a fault, with the age the season says in the one that names an age (docs/slices/P1-22.md, P-297).
+ * No other age is known here. A season that says none refuses nobody for it, so the sentence without an age is
+ * only read on a page drawn before the season said one.
+ */
+export function faultText(t: Translate, age: string | undefined, key: MessageKey): string {
+  if (key !== 'apply.error.too_young') return t(key);
+  return age === undefined ? t('applyOne.fault.young') : t(key, { age });
+}
+
 /** The fields that take several of a list. */
 const SEVERAL = /^(?:languages|helpDuring)$/;
 
@@ -107,7 +119,7 @@ const CHOSEN =
   /^(?:country|tshirtSize|tshirtFit|hasDependents|medical\.hasNeeds|consents\.photo|(?:emergency|guardian)\.relationship|guardian\.locale|dependents\.\d+\.tshirtSize)$/;
 
 /** Every sentence a fault may have, by its key: what the script writes beside a field. */
-export function faultWords(t: Translate): Record<string, string> {
+export function faultWords(t: Translate, age?: string): Record<string, string> {
   const keys: MessageKey[] = [
     'applyOne.fault.children',
     'applyOne.fault.tick',
@@ -122,7 +134,7 @@ export function faultWords(t: Translate): Record<string, string> {
     'applyPage.fault.birthDate',
     ...ERROR_CODES.map((code): MessageKey => `apply.error.${code}`),
   ];
-  return Object.fromEntries(keys.map((key) => [key, t(key)]));
+  return Object.fromEntries(keys.map((key) => [key, faultText(t, age, key)]));
 }
 
 /** The refusals the script says in the page, by their name. */
@@ -146,4 +158,5 @@ const ERROR_CODES = [
   'same_phone',
   'wrong_type',
   'unknown_field',
+  'too_young',
 ] as const satisfies readonly FieldErrorCode[];

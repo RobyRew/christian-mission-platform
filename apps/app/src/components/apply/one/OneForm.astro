@@ -35,6 +35,7 @@ import {
 } from '../one.ts';
 
 import { isWritten } from './pure.ts';
+import { ageText } from './season-facts.ts';
 import BirthDate from './BirthDate.astro';
 import Children from './Children.astro';
 import Chips from './Chips.astro';
@@ -51,6 +52,7 @@ import Select from './Select.astro';
 import Text from './Text.astro';
 import {
   faultsByField,
+  faultText,
   faultWords,
   type Fill,
   idsOf,
@@ -70,10 +72,11 @@ const { page, t } = Astro.props;
 const address = new URL(Astro.url);
 address.searchParams.delete(FORM_PARAMETER);
 const { locale, season, lists, limits, values, given, minor, questions, code, editing } = page;
-const { settings } = Astro.locals;
+const { appearance, settings } = Astro.locals;
 
 const faults = faultsByField(inOrder(page.errors.map(placeOfFault)));
-const fill: Fill = { locale, t, values, faults, limits };
+const age = ageText(season.statedAge, locale);
+const fill: Fill = { locale, t, values, faults, limits, age };
 const faulty = (group: string): boolean =>
   [...faults.keys()].some((name) => name.startsWith(group));
 const other = (name: string, max: string) => ({ name, max: limits[max] });
@@ -140,13 +143,16 @@ const summary = [...faults.keys()].map((field) => ({
   href: `#${idsOf(field).id}`,
   text: labelOf(field),
 }));
+/** The birth date is below the lowest age: nothing is missing, so the sentence itself heads the summary. */
+const young = page.errors.some((fault) => fault.code === 'too_young');
 
 const Answers = code === undefined ? 'div' : 'details';
 const files = questions?.definition.questions.some((question) => question.type === 'file') === true;
 if (files && page.who === 'new') address.searchParams.set(FORM_PARAMETER, page.token);
 /** What the script writes: the faults, the notices, what it announces. */
 const words = JSON.stringify({
-  faults: faultWords(t),
+  faults: faultWords(t, age),
+  summary: t('applyOne.summary'),
   notices: {
     closed: t('applyPage.closed.text', { season: season.name }),
     limited: t('applyOne.notice.limit'),
@@ -215,6 +221,7 @@ const moreOpen =
     data-typed={
       page.errors.length > 0 || page.notice !== undefined || code !== undefined ? '' : undefined
     }
+    data-refused={young ? '' : undefined}
     data-words={words}
   >
     <input type="hidden" name={TOKEN} value={page.token} />
@@ -265,7 +272,7 @@ const moreOpen =
         tabindex="-1"
         autofocus={summary.length > 0 && page.notice === undefined ? true : undefined}
       >
-        {t('applyOne.summary')}
+        {young ? faultText(t, age, 'apply.error.too_young') : t('applyOne.summary')}
       </h2>
       <ul>
         {summary.map((fault) => (
@@ -635,6 +642,7 @@ const moreOpen =
             data-sitekey={page.botCheck.siteKey}
             data-action={BOT_CHECK_ACTION}
             data-language={locale}
+            data-theme={appearance}
             data-response-field-name={CHALLENGE}
             data-appearance="interaction-only"
           ></div>

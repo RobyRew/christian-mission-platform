@@ -1,12 +1,13 @@
 /**
- * The language chosen in the menu of the panel's picture (docs/slices/P1-22.md, section 2: "The language is saved on
- * the person"): where its form posts, and the page it comes back to.
+ * The language of a person as a post of the office saves it (docs/slices/P1-22.md, section 2: "The language is saved on
+ * the person"), and the address a page comes back to, which the search uses too. The frame has no menu that posts here
+ * since the person's own settings have the language (docs/slices/P1-23.md, section 3); the page `/me` decides about it.
  */
 import { LANGUAGE_PARAMETER } from '@platform/i18n';
 
 import { pathOf, PANEL_HOME, type Place } from './nav.ts';
 
-/** Where the menu's form posts (src/pages/admin/settings/language.ts). */
+/** Where such a form posts (src/pages/admin/settings/language.ts). */
 export const LANGUAGE_PATH = '/admin/settings/language';
 
 /** What an address says of the post just made: the page that comes back after another one does not say it again. */

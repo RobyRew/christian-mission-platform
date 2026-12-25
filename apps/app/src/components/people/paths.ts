@@ -4,7 +4,7 @@
  */
 import { type PeopleView, peopleViewParams } from '@platform/apply/people/directory';
 
-import { languageOf } from '../staff/paths.ts';
+import { languageOf, seasonCarried } from '../staff/paths.ts';
 
 export const PEOPLE_PATH = '/admin/people';
 export const CHURCHES_PATH = '/admin/churches';
@@ -24,9 +24,11 @@ export function suspensionPath(person: string): string {
   return `${personPath(person)}/suspension`;
 }
 
-/** The list's address for `view`, with the language of `url` when it was opened with one. */
+/** The list's address for `view`, with the season the frame carries and the language of `url` when it has one. */
 export function peopleAddress(view: PeopleView, url: URL): string {
   const params = peopleViewParams(view);
+  const season = seasonCarried(url);
+  if (season !== undefined) params.set('season', season);
   const language = languageOf(url);
   if (language !== undefined) params.set('lang', language);
   const text = params.toString();

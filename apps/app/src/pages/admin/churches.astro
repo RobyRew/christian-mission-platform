@@ -23,7 +23,7 @@ import Empty from '../../components/panel/Empty.astro';
 import Notice from '../../components/panel/Notice.astro';
 import Row from '../../components/panel/Row.astro';
 import Table from '../../components/panel/Table.astro';
-import { languageOf, withQuery } from '../../components/staff/paths.ts';
+import { languageOf, seasonCarried, withQuery } from '../../components/staff/paths.ts';
 import Panel from '../../layouts/Panel.astro';
 import { FormRefusal, readForm, staffRequest } from '../../staff.ts';
 import '../../components/staff/editor.css';
@@ -82,6 +82,7 @@ const line =
 const typedNew = posted?.typed?.church === 'new' ? posted.typed.name : '';
 const self = withQuery(CHURCHES_PATH, Astro.url);
 const language = languageOf(Astro.url);
+const season = seasonCarried(Astro.url);
 ---
 
 {Astro.locals.seeOther === undefined && (
@@ -103,6 +104,7 @@ const language = languageOf(Astro.url);
         <div class="pp-tools">
           <form class="pp-search" method="get" action={CHURCHES_PATH} role="search">
             {language !== undefined && <input type="hidden" name="lang" value={language} />}
+            {season !== undefined && <input type="hidden" name="season" value={season} />}
             <div class="pp-search-field">
               <button
                 type="submit"

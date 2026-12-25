@@ -12,6 +12,12 @@
  * has looked for the code in the picture where the browser reads codes (`BarcodeDetector`) and the form has a
  * field for it. What the code would fill in (`codeText`) is said only in such a browser: an iPhone has none, and
  * the next step would answer the promise with "No code was read".
+ *
+ * With `hand`, the address of the page of a new expense, the photograph is handed on to that page and this one is left
+ * (docs/slices/P1-22.md, 3.11; ./photo-shelf.ts): the page opened there takes it into its own tile, and sends it, or
+ * without a connection keeps it in the form that waits on the phone. Every tile looks for a photograph handed to its
+ * page when it is drawn. `button` draws the field as one button, "Add a receipt", in the place of the tile and of
+ * the second field; the sheet of the page that asks it draws it (components/portal/today.css).
  */
 import { type Locale, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
@@ -30,37 +36,56 @@ interface Props {
   send?: boolean;
   /** The tile as small as a photograph's thumbnail, beside others. */
   small?: boolean;
+  /** The field as one button in place of the tile. */
+  button?: boolean;
+  /** The page the photograph is handed on to as soon as it is chosen, in place of sending the form. */
+  hand?: string | undefined;
 }
 
-const { locale, id, words, codeText, note, send = false, small = false } = Astro.props;
+const {
+  locale,
+  id,
+  words,
+  codeText,
+  note,
+  send = false,
+  small = false,
+  button = false,
+  hand,
+} = Astro.props;
 const t = translator(locale);
 const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,application/pdf';
 ---
 
 <div
-  class:list={['fi-pick', small && 'fi-pick--small']}
+  class:list={['fi-pick', small && 'fi-pick--small', button && 'fi-pick--button']}
   data-photo-pick
   data-send={send ? '' : undefined}
+  data-hand={hand}
   data-sending={t('finance.shot.sending')}
 >
   <label class="fi-pick-tile">
     <span class="fi-pick-icon">
-      {/* A camera at the stroke of the icon set, which has none. */}
-      <svg
-        class="rw-icon"
-        width={small ? 22 : 30}
-        height={small ? 22 : 30}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.8"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M4 7.5h3.2L8.8 5h6.4l1.6 2.5H20a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5z"></path>
-        <circle cx="12" cy="13" r="3.6"></circle>
-      </svg>
+      {/* A camera at the stroke of the icon set, which has none; a button adds something, at a desk without one. */}
+      {button ? (
+        <Icon name="plus" size={20} />
+      ) : (
+        <svg
+          class="rw-icon"
+          width={small ? 22 : 30}
+          height={small ? 22 : 30}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M4 7.5h3.2L8.8 5h6.4l1.6 2.5H20a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5z"></path>
+          <circle cx="12" cy="13" r="3.6"></circle>
+        </svg>
+      )}
     </span>
     <span class="fi-pick-words">
       <strong>{words}</strong>
@@ -79,11 +104,13 @@ const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,application/pdf';
       aria-describedby={note === undefined ? `${id}-state` : `${id}-note ${id}-state`}
     />
   </label>
-  <label class="fi-pick-file">
-    <Icon name="image" size={18} />
-    <span>{t('finance.shot.file')}</span>
-    <input id={`${id}-file`} name="photo" type="file" accept={ACCEPT} />
-  </label>
+  {!button && (
+    <label class="fi-pick-file">
+      <Icon name="image" size={18} />
+      <span>{t('finance.shot.file')}</span>
+      <input id={`${id}-file`} name="photo" type="file" accept={ACCEPT} />
+    </label>
+  )}
   {note !== undefined && (
     <p class="fi-note" id={`${id}-note`}>
       {note}
@@ -94,8 +121,11 @@ const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,application/pdf';
 
 <script>
   // The tile of a receipt's photograph (docs/slices/P3-02.md; 07 §2 rule 1): says which file was chosen, what
-  // its code gives where the browser reads codes, and sends the form for a tile that asks it. A browser without a code reader sends the photograph alone; the
-  // person gives the link of the code by hand, or types the expense.
+  // its code gives where the browser reads codes, and sends the form for a tile that asks it, or hands the photograph
+  // on to the page of a new expense. A browser without a code reader sends the photograph alone; the person gives the
+  // link of the code by hand, or types the expense.
+  import { putPhoto, takePhoto } from './photo-shelf.ts';
+
   interface Detected {
     rawValue: string;
   }
@@ -124,6 +154,7 @@ const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,application/pdf';
     const state = pick.querySelector<HTMLElement>('[data-photo-state]');
     const code = form.querySelector<HTMLInputElement>('[data-receipt-code]');
     const sends = pick.dataset['send'] !== undefined;
+    const { hand } = pick.dataset;
     let busy = false;
     pick.dataset['live'] = '';
     const reads = pick.querySelector<HTMLElement>('[data-photo-reads]');
@@ -140,6 +171,21 @@ const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,application/pdf';
       delete pick.dataset['busy'];
       say(chosen()?.name ?? '');
     };
+    /** Hands the photograph on to the page at `to`; without a shelf the form takes it, as without a script. */
+    async function handOn(to: string): Promise<void> {
+      const file = chosen();
+      if (busy || form === null || file === undefined) return;
+      busy = true;
+      pick.dataset['busy'] = '';
+      say(pick.dataset['sending'] ?? '');
+      if (!(await putPhoto(file, new URL(to, location.href).pathname))) {
+        form.requestSubmit();
+        return;
+      }
+      // The same photograph may be chosen again on a page the browser kept.
+      for (const input of inputs) input.value = '';
+      location.assign(to);
+    }
     async function send(): Promise<void> {
       const file = chosen();
       if (busy || form === null || file === undefined || !form.checkValidity()) return;
@@ -155,6 +201,10 @@ const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,application/pdf';
         // One photograph a post: the other field gives way to the one chosen last.
         for (const other of inputs) if (other !== input) other.value = '';
         reset();
+        if (hand !== undefined) {
+          void handOn(hand);
+          return;
+        }
         // What the form still waits for is said at its field.
         if (sends && chosen() !== undefined) form.reportValidity();
       });
@@ -167,5 +217,16 @@ const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,application/pdf';
     });
   }
 
-  for (const pick of document.querySelectorAll<HTMLElement>('[data-photo-pick]')) setUp(pick);
+  const picks = [...document.querySelectorAll<HTMLElement>('[data-photo-pick]')];
+  for (const pick of picks) setUp(pick);
+
+  // A photograph handed to this page goes into the first tile as if it had been chosen there.
+  void takePhoto(location.pathname).then((photo) => {
+    const input = picks[0]?.querySelector<HTMLInputElement>('input[type="file"]');
+    if (photo === undefined || input === null || input === undefined) return;
+    const chosen = new DataTransfer();
+    chosen.items.add(photo);
+    input.files = chosen.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
 </script>

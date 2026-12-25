@@ -1,0 +1,13 @@
+---
+/**
+ * Registers the app's service worker (docs/slices/P2-02.md, decision 10; src/portal/worker.ts) from the page the
+ * installed app starts at: both Todays draw at `/` (src/door.ts), so both have this. A browser without one, or one that
+ * refuses it, keeps the page as it is.
+ */
+---
+
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  }
+</script>

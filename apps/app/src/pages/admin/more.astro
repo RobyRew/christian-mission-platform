@@ -1,12 +1,13 @@
 ---
 /**
- * The old address of "More", the list of every page of the panel (docs/slices/P1-22.md, section 4). Every page is
- * reached from one of the seven places now, so it leads on to Today, for whoever may open the panel.
+ * The old address of the list of every page of the office (docs/slices/P1-22.md, section 4). It leads to the start of
+ * the app (docs/slices/P1-23.md, section 2) for whoever passes its guard, which the middleware answers before this
+ * page is drawn (src/door.ts, `startInstead`).
  */
+import { DOOR_PATH } from '../../components/door/paths.ts';
 import { withQuery } from '../../components/staff/paths.ts';
-import { PANEL_HOME } from '../../panel/nav.ts';
 
 export const prerender = false;
 
-Astro.locals.seeOther = withQuery(PANEL_HOME, Astro.url);
+Astro.locals.seeOther = withQuery(DOOR_PATH, Astro.url);
 ---

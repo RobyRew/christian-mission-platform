@@ -1,0 +1,59 @@
+---
+/**
+ * The card of somebody nobody knows (docs/slices/P1-23.md, section 2; the drawing 41-door-light): "Sign in" with the
+ * one main button, quietly under it the way of whoever applied without an account, and under the card the way to the
+ * next camp. The field of the drawing is not here: the session helper takes no address with it to the provider, which
+ * asks for it on its own page.
+ *
+ * In answer to a post whose session had ended it says so first, and that nothing was saved: without it the card stood
+ * where the person expected what they had written.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { webAddress } from '../../layouts/frame.ts';
+import { APPLICATIONS_PATH } from '../application/paths.ts';
+import { withQuery } from '../staff/paths.ts';
+
+import Door from './Door.astro';
+import { signInAddress } from './words.ts';
+
+interface Props {
+  locale: Locale;
+  /** Whether it answers a post whose session had ended. */
+  ended?: boolean;
+}
+
+const { locale, ended = false } = Astro.props;
+const { settings } = Astro.locals;
+const t = translator(locale);
+/** The words around the name, which stands on a line of its own. */
+const [before = '', after = ''] = t('door.title', { organisation: '\u0000' }).split('\u0000');
+---
+
+<Door title={t('door.title', { organisation: settings.organisation })} locale={locale}>
+  {ended && (
+    <p class="door-notice" role="alert">
+      {t('door.ended')}
+    </p>
+  )}
+  <h1>
+    {before.trim()} <span class="door-name">{settings.organisation}</span>
+    {after.trim()}
+  </h1>
+  <a class="door-act" href={signInAddress(Astro.url)}>
+    {t('door.continue')}
+  </a>
+  <p class="door-ways">
+    <a class="door-link" href={withQuery(APPLICATIONS_PATH, Astro.url)}>
+      {t('door.applied')}
+    </a>
+  </p>
+  <p slot="under" class="door-under">
+    <span class="door-way">
+      {t('door.new')}
+      <a class="door-link" href={webAddress(settings.webOrigin, '/', locale)}>
+        {t('door.camp')}
+      </a>
+    </span>
+  </p>
+</Door>

@@ -1,8 +1,12 @@
 /**
  * The feature of a season (docs/slices/P1-01.md, decision 10; part 2, the route table), `POST` only, behind
- * `seasons.manage` for the organisation: it changes what the home page shows of every season. The form of
- * the list posts `season` (the season of the address, else 400), `featured` (`true` or `false`, else 400)
- * and the version it was drawn with (`expected`), read by `readForm` within its limit.
+ * `seasons.manage` for the organisation: it changes what the home page shows of every season. The question of
+ * the season's line (components/season-editor/WebsiteAsk.astro) posts `season` (the season of the address, else
+ * 400), `featured` (`true` or `false`, else 400), the version it was drawn with (`expected`), the season it said
+ * gives way on the home page (`instead`, empty for none; another one by then is `stale`) and its answer
+ * (`confirm=yes`), read by `readForm` within its limit. A post without that answer, such as one of a list drawn
+ * before the question was there, changes nothing and goes back to the season's line, where the question waits
+ * (docs/slices/P1-22.md, 3.1).
  *
  * `setFeatured` runs in one transaction under the context of the permission (`asStaff`). The answer is
  * 303 to the list: `?done=feature` after the change, `?error=feature.<code>` when the store refused it
@@ -16,6 +20,7 @@ import { setFeatured } from '@platform/season/change';
 import { SeasonError } from '@platform/season/errors';
 import { seasonRefusal } from '@platform/season/store';
 
+import { answerOf } from '../../../../components/panel/question.ts';
 import { versionOf } from '../../../../components/staff/form.ts';
 import { SEASONS_PATH } from '../../../../components/season-editor/paths.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
@@ -45,6 +50,7 @@ export const POST: APIRoute = async ({ params, request, url, locals }) => {
   const named = normalId(form.get('season') ?? '');
   const featured = form.get('featured');
   if (named !== id || (featured !== 'true' && featured !== 'false')) return bare(400);
+  if (answerOf(form) !== 'yes') return seeOther(`${withQuery(SEASONS_PATH, url)}#season-${id}`);
 
   try {
     const { pool } = locals.services();
@@ -53,6 +59,7 @@ export const POST: APIRoute = async ({ params, request, url, locals }) => {
         season: id,
         featured: featured === 'true',
         expected: versionOf(form) ?? 0,
+        instead: normalId(form.get('instead') ?? '') ?? null,
       }),
     );
     return seeOther(withQuery(SEASONS_PATH, url, { done: 'feature' }));

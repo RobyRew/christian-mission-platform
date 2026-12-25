@@ -1,49 +1,28 @@
 ---
 /**
- * The requests about one's data (docs/slices/P2-02.md, decision 8; POR-06), in the portal, behind the session
- * guard. A copy of one's data is the page's one main button, its files under it; the erasure stands last, and its
- * button leads to a step (`?step=erase`) that names what is lost and asks for a tick: nothing on the page is chosen
- * beforehand. A request that is open stands in its button's place with the day it was made and a way to withdraw
- * it; the closed ones are folded. Each post acts under the person's own context
- * (components/portal/actions.ts) and comes back with `?done=asked` or `?done=withdrawn`; a refusal of the
- * rules is drawn again with its status and its sentence. An account linked to no person reads that nothing
- * is kept of it beyond the account. The exports made for the person's requests are listed while they are
- * kept, each with its download (docs/slices/P4-02.md, part 1).
+ * The requests about one's data (docs/slices/P2-02.md, decision 8; POR-06), behind the session guard. What is kept, the
+ * copy of it and the requests stand in the person's own settings now (pages/me/index.astro, "My data";
+ * components/you/Data.astro), and a read of this address leads there. What stays here is the step before an erasure is
+ * asked for (`?step=erase`), which names what is lost and asks for a tick: nothing is chosen beforehand. Whoever has
+ * asked for it already is led to the settings, where the request is withdrawn.
  *
- * A form the page does not read keeps its status (400, 413, 415); any other failure is logged by its name
- * and code and answered 500. No script.
+ * Each post acts under the person's own context (components/portal/actions.ts) and leads to the settings with
+ * `?done=asked` or `?done=withdrawn`; an erasure without its tick draws the step again with a sentence. An account linked
+ * to no person has no request to make. A refusal of the rules, and a form the page does not read, are drawn with their
+ * status, a sentence and the way back; any other failure is logged by its name and code and answered 500. No script.
  */
-import { isPortalError, type PortalErrorCode } from '@platform/apply/portal/errors';
-import type { OwnRequest } from '@platform/apply/portal/requests';
-import type { ExportRow } from '@platform/db/lifecycle/export';
-import Icon from '@robyrew/ui/components/Icon.astro';
+import { isPortalError } from '@platform/apply/portal/errors';
 
 import { applicantRequest, asOwn } from '../../applicant.ts';
-import { loadOwnExports } from '../../components/lifecycle/load.ts';
-import Action from '../../components/panel/Action.astro';
-import Badge from '../../components/panel/Badge.astro';
-import Card from '../../components/panel/Card.astro';
-import Empty from '../../components/panel/Empty.astro';
-import List from '../../components/panel/List.astro';
-import ListRow from '../../components/panel/ListRow.astro';
-import Notice from '../../components/panel/Notice.astro';
 import { actOnOwnRequest, ErasureUnconfirmed } from '../../components/portal/actions.ts';
 import EraseStep from '../../components/portal/EraseStep.astro';
 import { loadOwnRequests } from '../../components/portal/load.ts';
-import OwnExport from '../../components/portal/OwnExport.astro';
-import '../../components/portal/person.css';
-import {
-  DATA_PATH,
-  dayText,
-  KIND_WORDS,
-  REFUSAL_STATUS,
-  REFUSAL_WORDS,
-  STATE_TONE,
-  STATE_WORDS,
-} from '../../components/portal/words.ts';
+import { DATA_PATH, REFUSAL_STATUS, REFUSAL_WORDS } from '../../components/portal/words.ts';
 import { UnknownAction } from '../../components/staff/form.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import { youAddress } from '../../components/you/paths.ts';
+import Refused from '../../components/you/Refused.astro';
 import Portal from '../../layouts/Portal.astro';
 import { readForm } from '../../staff.ts';
 
@@ -51,9 +30,12 @@ export const prerender = false;
 
 const { person, locale, t } = await applicantRequest(Astro);
 const where = { requestId: Astro.locals.requestId, page: 'account.data' };
+const back = youAddress(Astro.url, 'data');
 
 let refused: 400 | 404 | 409 | 413 | 415 | 500 | undefined;
-let code: PortalErrorCode | undefined;
+/** What the page says of a post it did not take. */
+let text: string | undefined = t('portal.data.error.invalid');
+let erasing = false;
 let unconfirmed = false;
 if (Astro.request.method === 'POST') {
   try {
@@ -61,179 +43,49 @@ if (Astro.request.method === 'POST') {
     if (person === undefined) throw new UnknownAction();
     const { pool } = Astro.locals.services();
     const { done } = await asOwn(pool, person, (client) => actOnOwnRequest(client, person, form));
-    Astro.locals.seeOther = `${withQuery(DATA_PATH, Astro.url, { done })}`;
+    Astro.locals.seeOther = youAddress(Astro.url, 'data', done);
   } catch (error) {
     if (error instanceof ErasureUnconfirmed) {
+      erasing = true;
       unconfirmed = true;
       refused = 400;
     } else if (isPortalError(error)) {
-      code = error.code;
+      text = t(REFUSAL_WORDS[error.code]);
       refused = REFUSAL_STATUS[error.code];
     } else {
       refused = formRefusalOf(error)?.status ?? failure(error, 'data page failed', where).status;
     }
   }
-}
-
-let requests: OwnRequest[] = [];
-let exports: ExportRow[] = [];
-if (Astro.locals.seeOther === undefined && refused !== 500 && person !== undefined) {
+} else if (person !== undefined && Astro.url.searchParams.get('step') === 'erase') {
   try {
     const { pool } = Astro.locals.services();
-    [requests, exports] = await asOwn(pool, person, async (client) => [
-      await loadOwnRequests(client, person),
-      await loadOwnExports(client, person),
-    ]);
+    const requests = await asOwn(pool, person, (client) => loadOwnRequests(client, person));
+    erasing = !requests.some((one) => one.kind === 'erasure' && one.state === 'open');
+    if (!erasing) Astro.locals.seeOther = back;
   } catch (error) {
     refused = failure(error, 'data page failed', where).status;
   }
+} else {
+  Astro.locals.seeOther = back;
 }
 if (refused !== undefined) Astro.response.status = refused;
-
-const done = refused === undefined ? Astro.url.searchParams.get('done') : null;
-const self = withQuery(DATA_PATH, Astro.url);
-const openOf = (kind: OwnRequest['kind']): OwnRequest | undefined =>
-  requests.find((one) => one.kind === kind && one.state === 'open');
-const copy = openOf('export');
-const erasure = openOf('erasure');
-const closed = requests.filter((one) => one.state !== 'open');
-const [newest, ...older] = exports;
-/** The step before an erasure is asked for: opened from its button, or drawn again without its tick. */
-const erasing =
-  person !== undefined &&
-  refused !== 500 &&
-  erasure === undefined &&
-  (unconfirmed || (refused === undefined && Astro.url.searchParams.get('step') === 'erase'));
-const askedOn = (request: OwnRequest): string =>
-  t('portal.data.asked', { date: dayText(request.createdAt.slice(0, 10), locale) });
 ---
 
-{Astro.locals.seeOther === undefined && (
+{erasing ? (
   <Portal
-    title={erasing ? t('portal.data.erase.title') : t('portal.page.data')}
+    title={t('portal.data.erase.title')}
     locale={locale}
-    help={erasing || person === undefined ? undefined : t('portal.data.intro')}
-    back={erasing ? { label: t('portal.page.data'), href: self } : undefined}
+    back={{ label: t('app.me'), href: back }}
   >
-    {refused === 500 ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : person === undefined ? (
-      <Empty title={t('portal.data.noPerson')} icon="archive" />
-    ) : erasing ? (
-      <EraseStep action={self} back={self} locale={locale} missing={unconfirmed} />
-    ) : (
-      <>
-        {done === 'asked' && (
-          <Notice tone="done">
-            <p>{t('portal.data.done.asked')}</p>
-          </Notice>
-        )}
-        {done === 'withdrawn' && (
-          <Notice tone="done">
-            <p>{t('portal.data.done.withdrawn')}</p>
-          </Notice>
-        )}
-        {refused !== undefined && (
-          <Notice tone="refused" role="alert">
-            <p>{t(code === undefined ? 'portal.data.error.invalid' : REFUSAL_WORDS[code])}</p>
-          </Notice>
-        )}
-        <Card title={t(KIND_WORDS.export.name)} id="copy" class="pe-card">
-          <p class="pe-text">{t(KIND_WORDS.export.text)}</p>
-          {copy === undefined ? (
-            <form method="post" action={self}>
-              <input type="hidden" name="action" value="ask" />
-              <input type="hidden" name="kind" value="export" />
-              <Action kind="primary">{t('portal.data.askCopy')}</Action>
-            </form>
-          ) : (
-            <form method="post" action={self} class="pe-asked">
-              <Icon name="clock" size={18} />
-              <span id="copy-asked">{askedOn(copy)}</span>
-              <input type="hidden" name="action" value="withdraw" />
-              <input type="hidden" name="id" value={copy.id} />
-              <Action kind="secondary" describedby="copy-asked copy">
-                {t('portal.data.withdraw')}
-              </Action>
-            </form>
-          )}
-        </Card>
-        {newest !== undefined && (
-          <List
-            label={t('lifecycle.own.title')}
-            id="own-exports"
-            level={2}
-            footer={t('lifecycle.own.footer')}
-          >
-            <OwnExport made={newest} locale={locale} />
-            {older.length > 0 && (
-              <li class="pk-li">
-                <details class="pe-fold">
-                  <summary class="pk-row pe-fold-button">
-                    <span>{t('portal.data.olderFiles', { count: String(older.length) })}</span>
-                    <Icon name="chevronDown" size={16} class="pe-fold-chevron" />
-                  </summary>
-                  <ul class="pe-fold-rows">
-                    {older.map((made) => (
-                      <OwnExport made={made} locale={locale} />
-                    ))}
-                  </ul>
-                </details>
-              </li>
-            )}
-          </List>
-        )}
-        {closed.length > 0 && (
-          <div class="pk-list">
-            <details class="pe-fold" id="requests">
-              <summary class="pk-row pe-fold-button">
-                <span>{t('portal.data.earlier', { count: String(closed.length) })}</span>
-                <Icon name="chevronDown" size={16} class="pe-fold-chevron" />
-              </summary>
-              <ul class="pe-fold-rows">
-                {closed.map((request) => (
-                  <ListRow
-                    label={t(KIND_WORDS[request.kind].name)}
-                    description={
-                      request.closedAt === null
-                        ? askedOn(request)
-                        : t('portal.data.closed', {
-                            date: dayText(request.closedAt.slice(0, 10), locale),
-                          })
-                    }
-                  >
-                    <Badge tone={STATE_TONE[request.state]}>{t(STATE_WORDS[request.state])}</Badge>
-                  </ListRow>
-                ))}
-              </ul>
-            </details>
-          </div>
-        )}
-        <Card title={t(KIND_WORDS.erasure.name)} id="erase" class="pe-card pe-last">
-          <p class="pe-text">{t(KIND_WORDS.erasure.text)}</p>
-          {erasure === undefined ? (
-            <p>
-              <Action
-                kind="danger"
-                href={withQuery(DATA_PATH, Astro.url, { step: 'erase' })}
-                icon="trash"
-              >
-                {t('portal.data.askErase')}
-              </Action>
-            </p>
-          ) : (
-            <form method="post" action={self} class="pe-asked">
-              <Icon name="clock" size={18} />
-              <span id="erase-asked">{askedOn(erasure)}</span>
-              <input type="hidden" name="action" value="withdraw" />
-              <input type="hidden" name="id" value={erasure.id} />
-              <Action kind="secondary" describedby="erase-asked erase">
-                {t('portal.data.withdraw')}
-              </Action>
-            </form>
-          )}
-        </Card>
-      </>
-    )}
+    <EraseStep
+      action={withQuery(DATA_PATH, Astro.url)}
+      back={back}
+      locale={locale}
+      missing={unconfirmed}
+    />
   </Portal>
+) : (
+  refused !== undefined && (
+    <Refused locale={locale} section="data" text={refused === 500 ? undefined : text} />
+  )
 )}

@@ -202,15 +202,6 @@
     background: var(--panel);
   }
 
-  /* A record is open: it is the page, on its own white ground. */
-  .pn:has(.pk-beside--open) {
-    background: var(--panel);
-  }
-
-  .pn-main:has(.pk-beside--open)::after {
-    background: linear-gradient(to top, var(--panel) 65%, transparent);
-  }
-
   .pk-beside--open .pk-beside-list,
   .pn-main:has(.pk-beside--open) > .pk-tabs {
     display: none;
@@ -269,6 +260,22 @@
   }
 }
 
+/* A record is open on a phone: it is the page, on its own white ground. From 64 rem the side bar stands beside the sheet,
+   which keeps the ground of every page. */
+@media (max-width: 63.999rem) {
+  .pn:has(.pk-beside--open) {
+    background: var(--panel);
+  }
+
+  .pn-main:has(.pk-beside--open)::after {
+    background: linear-gradient(to top, var(--panel) 65%, transparent);
+  }
+
+  .pk-beside--open {
+    --pk-under: var(--panel);
+  }
+}
+
 /* ---- The foot: the line of what was done, over the strip ------------------------------------------------ */
 
 .pk-foot {
@@ -295,8 +302,12 @@
   pointer-events: none;
 }
 
-.pk-beside--open {
-  --pk-under: var(--panel);
+/* Beside the side bar the page has the frame's own room at its sides: with the gutter the ground of the foot went past
+   the window. */
+@media (min-width: 64rem) {
+  .sh .pk-foot::before {
+    inset-inline: calc(-1 * var(--sh-pad));
+  }
 }
 
 .pk-strip {
@@ -381,14 +392,6 @@
   border-color: transparent;
 }
 
-/* The question of the server stands in the strip's place: its own card (question.css), over the record. */
-.pk-foot > .pk-question {
-  max-width: none;
-  max-height: calc(100dvh - 7rem);
-  overflow-y: auto;
-  box-shadow: var(--pn-shadow);
-}
-
 /* ---- What was just done ---- */
 
 .pk-done {
@@ -453,6 +456,27 @@
   animation: pk-done-over 0s linear 30s forwards;
 }
 
+/* A page opened again within them has fewer, as its sentence says. */
+.pk-done--undo[data-left='5'] :is(.pk-done-then, .pk-done-undo) {
+  animation-delay: 5s;
+}
+
+.pk-done--undo[data-left='10'] :is(.pk-done-then, .pk-done-undo) {
+  animation-delay: 10s;
+}
+
+.pk-done--undo[data-left='15'] :is(.pk-done-then, .pk-done-undo) {
+  animation-delay: 15s;
+}
+
+.pk-done--undo[data-left='20'] :is(.pk-done-then, .pk-done-undo) {
+  animation-delay: 20s;
+}
+
+.pk-done--undo[data-left='25'] :is(.pk-done-then, .pk-done-undo) {
+  animation-delay: 25s;
+}
+
 @keyframes pk-done-over {
   to {
     visibility: hidden;
@@ -476,10 +500,6 @@
   html:has(.pn .pk-foot) {
     scroll-padding-block-end: 1rem;
   }
-
-  .pk-foot > .pk-question {
-    max-height: none;
-  }
 }
 
 /* The words say it; the narrowest screens give them the room of the tick. */
@@ -492,6 +512,11 @@
 @media (max-width: 18rem) {
   .pk-done {
     flex-wrap: wrap;
+  }
+
+  /* A word a line beside the button; the button comes under the words. */
+  .pn .pk-done-words {
+    flex-basis: 100%;
   }
 
   .pk-strip-answers .pk-button {
@@ -533,6 +558,10 @@
 /* ---- Side by side: a desk ------------------------------------------------------------------------------- */
 
 @media (min-width: 80rem) {
+  .pk-beside--open {
+    --pk-under: var(--panel);
+  }
+
   .pn-main:has(.pk-beside) {
     display: grid;
     grid-template-rows: auto auto minmax(0, 1fr);
@@ -685,16 +714,13 @@
     flex: none;
   }
 
-  .pk-beside-sheet > .pk-foot::before {
+  .pk-beside-sheet > .pk-foot::before,
+  .sh .pk-beside-sheet > .pk-foot::before {
     inset: -1.5rem 0 0;
   }
 
-  .pk-foot > :is(.pk-done, .pk-question) {
+  .pk-foot > .pk-done {
     margin-inline: 1.375rem;
-  }
-
-  .pk-foot > .pk-question {
-    margin-block-end: 1.375rem;
   }
 
   .pk-beside-sheet .pk-strip {
@@ -710,6 +736,11 @@
 
   .pk-strip-step {
     padding-inline-start: 0;
+  }
+
+  /* The tick takes a second line of its own before the answers leave the line of the step. */
+  .pk-beside-sheet .pk-strip-with {
+    flex-basis: 10rem;
   }
 
   .pk-strip-words {

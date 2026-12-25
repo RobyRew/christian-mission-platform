@@ -78,6 +78,26 @@
   flex: 1 1 14rem;
 }
 
+/* "Not saved yet" stands in the bar of a form with something typed, and nowhere else (./leaving.ts). */
+.pe-block form:not([data-unsaved]) .pk-savebar-note {
+  display: none;
+}
+
+/* It says there too that the server could not be reached and nothing was sent. */
+.pe-block .pk-savebar-note[role='alert'] {
+  color: var(--rw-danger);
+}
+
+/* The question before typed text is left has three answers: on a phone the one that lets go of the text stands over
+   the two others, away from the thumb; from 768 px all three share a line, that one first. */
+@media (min-width: 48rem) {
+  .pe-leave .pk-question-form {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
+  }
+}
+
 /* The question asked before a discard or a restore. */
 .pe-confirm h2 {
   font-size: var(--mp-text-body);

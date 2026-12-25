@@ -1,0 +1,98 @@
+---
+/**
+ * The search of the panel (docs/slices/P1-22.md, 3.2; docs/slices/P1-23.md, section 9; drawing 06-search): one field,
+ * and under it what it finds: people, teams and places, pages, and things to do.
+ * Drawn over any page by the frame (`over`), closed until its button, "/" or Cmd K opens it, and as the page
+ * `/admin/search` itself, which answers its form.
+ *
+ * It is a form that is posted: without a script Return brings the page with what was found. The words are in the body of
+ * the post and in no address; the season, the language and the page it was opened from go with them. The script
+ * (client.ts) shows the same while the person types.
+ */
+import { SEARCH_LONGEST } from '@platform/db/search';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { EVERY_FIELD, FROM_FIELD, SEARCH_ID, WORDS_FIELD, WORDS_ID } from './paths.ts';
+import './search.css';
+
+interface Props {
+  locale: Locale;
+  /** Where the form is posted: the page of the search, in the season of the frame. */
+  action: string;
+  /** It stands over a page, as a popover. */
+  over?: boolean;
+  /** Where it was opened from, which "Cancel" leads back to. */
+  from: string;
+  /** What was typed. */
+  typed?: string;
+  /** It looks in every season. */
+  every?: boolean;
+  /** The field takes the focus. */
+  focus?: boolean;
+}
+
+const { locale, action, over = false, from, typed = '', every = false, focus = true } = Astro.props;
+const t = translator(locale);
+---
+
+<div
+  class:list={['sr', over ? 'sr--over' : 'sr--page']}
+  id={over ? SEARCH_ID : undefined}
+  popover={over ? 'auto' : undefined}
+  role="search"
+  aria-label={t('search.title')}
+  data-search
+>
+  <form class="sr-form" method="post" action={action} autocomplete="off" data-search-form>
+    <input type="hidden" name={FROM_FIELD} value={from} />
+    <input type="hidden" name={EVERY_FIELD} value={every ? '1' : ''} data-search-everywhere />
+    <div class="sr-top">
+      <div class="sr-field">
+        <button type="submit" class="sr-go" aria-label={t('search.title')}>
+          <Icon name="search" size={20} />
+        </button>
+        <input
+          type="text"
+          id={WORDS_ID}
+          name={WORDS_FIELD}
+          value={typed}
+          maxlength={SEARCH_LONGEST}
+          placeholder={t('search.field')}
+          aria-label={t('search.field')}
+          enterkeyhint="search"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+          autofocus={focus}
+          data-search-words
+        />
+      </div>
+      {over ? (
+        <button
+          type="button"
+          class="sr-cancel"
+          popovertarget={SEARCH_ID}
+          popovertargetaction="hide"
+        >
+          <span class="sr-cancel-word">{t('search.cancel')}</span>
+          <span class="sr-cancel-key">{t('search.closes')}</span>
+        </button>
+      ) : (
+        <a class="sr-cancel" href={from}>
+          {t('search.cancel')}
+        </a>
+      )}
+    </div>
+    <div class="sr-found" data-search-found>
+      <slot />
+    </div>
+  </form>
+  <p class="pn-hidden" aria-live="polite" data-search-status></p>
+</div>
+
+<script>
+  import { startSearch } from './client.ts';
+
+  startSearch(document);
+</script>

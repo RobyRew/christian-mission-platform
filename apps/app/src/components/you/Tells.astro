@@ -1,0 +1,140 @@
+---
+/**
+ * Notifications: what the platform tells the person, a row for each subject with a switch for the emails and one for the
+ * app (./tells.ts; the picture 20-your-settings). What nothing turns off says "Always", and where nothing is told that
+ * way there is a dash. A switch posts to the address of the notifications as it did (pages/notifications/settings.astro).
+ *
+ * Under the rows: this device, where the browser can be notified while the app is closed (Push.astro), the devices that
+ * are, each with a button that removes it, and for whoever has no menu, and so no Messages, the list of what they were
+ * told.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import {
+  NOTIFICATION_SETTINGS_PATH,
+  NOTIFICATIONS_LIST_PATH,
+  type SettingsPage,
+} from '../notifications/load.ts';
+import { dayText } from '../portal/words.ts';
+import { withQuery } from '../staff/paths.ts';
+import { textIn } from '../staff/words.ts';
+import Push from './Push.astro';
+import Switch from './Switch.astro';
+import { type Cell, seasonRow, tellId, type TellRow } from './tells.ts';
+
+interface Props {
+  locale: Locale;
+  rows: readonly TellRow[];
+  devices: SettingsPage['devices'];
+  /** The key a browser subscribes with; none when push is off on this server. */
+  pushKey: string | undefined;
+  /** The person has no menu to open the list from. */
+  alone: boolean;
+}
+
+const { locale, rows, devices, pushKey, alone } = Astro.props;
+const t = translator(locale);
+const action = withQuery(NOTIFICATION_SETTINGS_PATH, Astro.url);
+const WAYS = ['email', 'app'] as const;
+const lines = rows.flatMap((row) => [
+  { id: tellId(row.name), label: t(row.label), email: row.email, app: row.app, under: false },
+  ...row.seasons.map((season) => ({
+    id: seasonRow(season.id),
+    label: textIn(season.name, locale),
+    email: season.email,
+    app: 'none' as Cell,
+    under: true,
+  })),
+]);
+---
+
+<div class="yo-tells" id="tells">
+  <div class="yo-tell-heads" aria-hidden="true">
+    <span id="tell-email">{t('you.tell.email')}</span>
+    <span id="tell-app">{t('you.tell.app')}</span>
+  </div>
+  <ul class="yo-rows">
+    {lines.map((line) => (
+      <li class:list={['yo-row', 'yo-tell', line.under && 'yo-tell--under']} id={line.id}>
+        <span class="yo-tell-name" id={`${line.id}-name`}>
+          {line.label}
+        </span>
+        {WAYS.map((way) => {
+          const cell = line[way];
+          if (cell === 'none') {
+            return (
+              <span class="yo-quiet" aria-hidden="true">
+                –
+              </span>
+            );
+          }
+          if (cell === 'always') {
+            return (
+              <span class="yo-quiet">
+                <span class="pn-hidden">{t(`you.tell.${way}`)}: </span>
+                {t('you.tell.always')}
+              </span>
+            );
+          }
+          return (
+            <Switch
+              id={`${line.id}-${way}`}
+              action={action}
+              fields={cell.fields}
+              on={cell.on}
+              labelledby={`${line.id}-name tell-${way}`}
+              part="tells"
+              offline={t('portal.offline.title')}
+            />
+          );
+        })}
+      </li>
+    ))}
+  </ul>
+</div>
+{pushKey !== undefined && (
+  <Push locale={locale} action={action} pushKey={pushKey} devices={devices} />
+)}
+{devices.length > 0 && (
+  <details class="yo-more" id="devices">
+    <summary>
+      {t('notifications.devices.count', { count: String(devices.length) })}
+      <Icon name="chevronRight" size={17} class="yo-fold-end" />
+    </summary>
+    <ul class="yo-rows">
+      {devices.map((device) => {
+        const name = t(`notifications.service.${device.service ?? 'other'}`);
+        return (
+          <li class="yo-row">
+            <span class="yo-grow">
+              <span class="yo-name">{name}</span>
+              <span class="yo-quiet yo-under">
+                {t('notifications.devices.added', {
+                  date: dayText(device.createdAt.toISOString().slice(0, 10), locale),
+                })}
+              </span>
+            </span>
+            <form method="post" action={action}>
+              <input type="hidden" name="action" value="remove" />
+              <input type="hidden" name="id" value={device.id} />
+              <button
+                type="submit"
+                class="yo-act"
+                aria-label={t('notifications.devices.removeOne', { device: name })}
+              >
+                {t('notifications.devices.remove')}
+              </button>
+            </form>
+          </li>
+        );
+      })}
+    </ul>
+  </details>
+)}
+{alone && (
+  <a class="yo-row yo-way" href={withQuery(NOTIFICATIONS_LIST_PATH, Astro.url)}>
+    <span class="yo-grow">{t('you.tell.list')}</span>
+    <Icon name="chevronRight" size={17} class="yo-fold-end" />
+  </a>
+)}

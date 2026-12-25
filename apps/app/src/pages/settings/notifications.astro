@@ -1,23 +1,20 @@
 ---
 /**
  * The address of the email notices (docs/slices/P1-14.md, decisions 15 and 25), behind the session guard: the
- * emails sent name it, so it stays. The notices are a group of the page of notifications now
- * (/notifications/settings), and a read of this address leads there, to the group.
+ * emails sent name it, so it stays. The notices stand in the person's own settings (pages/me/index.astro,
+ * "Notifications"), and a read of this address leads there.
  *
  * A post of the form this page had is taken as before, under the person's own context (`switchNotice` of
- * components/notifications/notices.ts), and leads to the switch it changed. A post it does not take is drawn with
- * its status, a sentence and the way to the page; any other failure is logged by its name and code and answered
- * 500. No script.
+ * components/notifications/notices.ts), and leads to the row it changed. A post it does not take is drawn with
+ * its status, a sentence and the way back; any other failure is logged by its name and code and answered 500. No script.
  */
 import { applicantRequest, asOwn } from '../../applicant.ts';
-import { NOTIFICATION_SETTINGS_PATH } from '../../components/notifications/load.ts';
-import { noticeAnchor, switchNotice } from '../../components/notifications/notices.ts';
-import Action from '../../components/panel/Action.astro';
-import Empty from '../../components/panel/Empty.astro';
+import { switchNotice } from '../../components/notifications/notices.ts';
 import { UnknownAction } from '../../components/staff/form.ts';
-import { withQuery } from '../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
-import Portal from '../../layouts/Portal.astro';
+import { youAddress } from '../../components/you/paths.ts';
+import Refused from '../../components/you/Refused.astro';
+import { noticeRow } from '../../components/you/tells.ts';
 import { readForm } from '../../staff.ts';
 
 export const prerender = false;
@@ -32,29 +29,20 @@ if (Astro.request.method === 'POST') {
     if (person === undefined) throw new UnknownAction();
     const { pool } = Astro.locals.services();
     const choice = await asOwn(pool, person, (client) => switchNotice(client, person, form));
-    const page = withQuery(NOTIFICATION_SETTINGS_PATH, Astro.url, { done: 'saved' });
-    Astro.locals.seeOther = `${page}#${noticeAnchor(choice)}`;
+    Astro.locals.seeOther = youAddress(Astro.url, noticeRow(choice), 'saved');
   } catch (error) {
     refused = formRefusalOf(error)?.status ?? failure(error, 'notices page failed', where).status;
   }
 } else {
-  Astro.locals.seeOther = `${withQuery(NOTIFICATION_SETTINGS_PATH, Astro.url)}#email`;
+  Astro.locals.seeOther = youAddress(Astro.url, 'notifications');
 }
 if (refused !== undefined) Astro.response.status = refused;
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Portal
-    title={t(refused === 500 ? 'error.server.title' : 'notifications.settings.title')}
+{refused !== undefined && (
+  <Refused
     locale={locale}
-  >
-    <Empty
-      title={t(refused === 500 ? 'error.server.text' : 'settings.notifications.refused')}
-      icon="alert"
-    >
-      <Action href={withQuery(NOTIFICATION_SETTINGS_PATH, Astro.url)}>
-        {t('notifications.settings.title')}
-      </Action>
-    </Empty>
-  </Portal>
+    section="notifications"
+    text={refused === 500 ? undefined : t('settings.notifications.refused')}
+  />
 )}

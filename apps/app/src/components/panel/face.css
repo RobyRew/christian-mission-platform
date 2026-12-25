@@ -1,0 +1,117 @@
+/*
+ * A person's initials on the colour of their team, and the drawing of a thing on a quiet ground (docs/slices/P1-23.md,
+ * section 3; the drawings of People, Teams and the search). `data-team` names the colour, by the order of the teams of
+ * a season (faces.ts); the name of the team stands beside it always. The two mixes are the pair
+ * packages/ui/src/contrast-pairs.ts compares.
+ */
+
+[data-team] {
+  --pk-team: var(--mp-team-none);
+}
+
+[data-team='blue'] {
+  --pk-team: var(--mp-team-blue);
+}
+
+[data-team='aqua'] {
+  --pk-team: var(--mp-team-aqua);
+}
+
+[data-team='pink'] {
+  --pk-team: var(--mp-team-pink);
+}
+
+[data-team='green'] {
+  --pk-team: var(--mp-team-green);
+}
+
+[data-team='violet'] {
+  --pk-team: var(--mp-team-violet);
+}
+
+[data-team='red'] {
+  --pk-team: var(--mp-team-red);
+}
+
+[data-team='yellow'] {
+  --pk-team: var(--mp-team-yellow);
+}
+
+.pk-face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.125rem;
+  height: 2.125rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--pk-team, var(--mp-team-none)) 17%, var(--panel));
+  color: color-mix(in oklab, var(--pk-team, var(--mp-team-none)) 62%, var(--ink));
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+.pk-face .rw-icon {
+  width: 1.0625rem;
+  height: 1.0625rem;
+}
+
+.pk-face--small {
+  width: 1.625rem;
+  height: 1.625rem;
+  font-size: 0.625rem;
+}
+
+.pk-face--small .rw-icon {
+  width: 0.8125rem;
+  height: 0.8125rem;
+}
+
+/* Somebody without a team: a ring, and no colour. */
+.pk-face:not([data-team], .pk-face--thing, .pk-face--none) {
+  background: none;
+  box-shadow: inset 0 0 0 0.09375rem var(--hair);
+  color: var(--ink-2);
+}
+
+/* A thing and no person: quiet ink. */
+.pk-face--thing {
+  --pk-team: var(--ink-2);
+}
+
+/* What is not there yet: a place for a leader, a new place. */
+.pk-face--none {
+  background: none;
+  box-shadow: inset 0 0 0 0.09375rem var(--hair);
+  color: var(--ink-3);
+}
+
+/* The colour of a team beside its name. */
+.pk-team {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pk-team::before {
+  content: '';
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 0.25rem;
+  background: var(--pk-team, var(--mp-team-none));
+}
+
+@media (forced-colors: active) {
+  .pk-face {
+    border: 0.0625rem solid CanvasText;
+  }
+
+  .pk-team::before {
+    forced-color-adjust: none;
+  }
+}

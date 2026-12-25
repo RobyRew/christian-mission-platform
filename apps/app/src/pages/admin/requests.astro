@@ -28,6 +28,7 @@ import { REFUSAL_STATUS, REFUSAL_WORDS, REQUESTS_PATH } from '../../components/p
 import { stepUpAddress } from '../../components/roles/paths.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import SecondStep from '../../components/step-up/SecondStep.astro';
 import Panel from '../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../staff.ts';
 import { isRecentSignIn } from '../../step-up.ts';
@@ -104,6 +105,7 @@ function lineOf(request: StaffRequest): string {
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <>
+        <SecondStep back={self} locale={locale} />
         {done && (
           <Notice tone="done">
             <p>{t('requests.done.closed')}</p>

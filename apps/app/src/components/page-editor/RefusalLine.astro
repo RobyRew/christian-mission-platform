@@ -69,7 +69,7 @@ const lines = faults.map((fault) => {
   const field = fault.field.endsWith('.asset') ? fault.field.slice(0, -6) : fault.field;
   const { words, control } = faultField(t, block.type, field);
   return {
-    text: words === '' ? `${named}: ${what}` : `${named} · ${words}: ${what}`,
+    text: words === '' ? `${named}: ${what}` : `${named}, ${words}: ${what}`,
     id: control === '' ? block.key : controlId(block.key, control),
   };
 });

@@ -7,7 +7,8 @@
  *
  * `POST` takes `action=delegate` (`what`, `email`, `start`, `end`) and `action=revoke` with the delegation's
  * `id`. The guard asks no recent sign-in of a `staff` route, so the page refuses a post without one (403)
- * and draws the form only for one. After a change the browser comes back here with `?done=<action>`; a
+ * and draws the form only for one; what was typed in a form whose sign-in grew old is held through the second
+ * step and drawn again (src/held-form.ts). After a change the browser comes back here with `?done=<action>`; a
  * refused post is drawn again with its status and, for a delegation, its values. No script.
  */
 import { tooManyRequests } from '@platform/core/http/rate-limit';
@@ -35,7 +36,10 @@ import { stepUpAddress } from '../../components/roles/paths.ts';
 import { faultText, permissionName, placeName, roleName } from '../../components/roles/words.ts';
 import { postedValues, type Values } from '../../components/staff/form.ts';
 import { withQuery } from '../../components/staff/paths.ts';
+import SecondStep from '../../components/step-up/SecondStep.astro';
+import StepDone from '../../components/step-up/StepDone.astro';
 import { findAccountByEmail } from '../../factors.ts';
+import { asksOverPage, heldForm, holdForm } from '../../held-form.ts';
 import Panel from '../../layouts/Panel.astro';
 import { readForm, staffRequest } from '../../staff.ts';
 import { isRecentSignIn } from '../../step-up.ts';
@@ -57,15 +61,21 @@ if (Astro.request.method === 'POST') {
   let form: URLSearchParams | undefined;
   try {
     form = await readForm(Astro.request);
-    const { pool } = Astro.locals.services();
-    const reader = { ...Astro.locals.settings.idp.reader, logger: log };
-    const done = await actOnDelegation(form, {
-      actor,
-      pool,
-      recent,
-      findAccount: (email) => findAccountByEmail(reader, email),
-    });
-    Astro.locals.seeOther = withQuery(DELEGATIONS_PATH, Astro.url, { done });
+    if (!recent && asksOverPage(Astro.request, Astro.routePattern)) {
+      // Refused, and held for the second step, as the middleware does where the guard asks the sign-in.
+      Astro.locals.held = await holdForm(Astro, session.sub, form);
+      Astro.response.status = 403;
+    } else {
+      const { pool } = Astro.locals.services();
+      const reader = { ...Astro.locals.settings.idp.reader, logger: log };
+      const done = await actOnDelegation(form, {
+        actor,
+        pool,
+        recent,
+        findAccount: (email) => findAccountByEmail(reader, email),
+      });
+      Astro.locals.seeOther = withQuery(DELEGATIONS_PATH, Astro.url, { done });
+    }
   } catch (error) {
     if (error instanceof LookupLimited) {
       limited = tooManyRequests(error.retryAfterSeconds);
@@ -78,6 +88,9 @@ if (Astro.request.method === 'POST') {
   }
 }
 if (limited !== undefined) return limited;
+const held = await heldForm(Astro);
+if (held?.fields.get('action') === 'delegate') values = postedValues(held.fields);
+const drawn = recent || held !== undefined;
 
 let page: DelegationsPage | undefined;
 if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
@@ -131,6 +144,10 @@ const title = refusal?.kind === 'failed' ? t('error.server.title') : t('panel.pa
     ) : (
       <div class="se-page rd-page">
         <p class="se-lead">{t('delegations.intro')}</p>
+        <SecondStep
+          back={`${self}#${held?.fields.get('action') === 'revoke' ? 'made' : 'delegate'}`}
+          locale={locale}
+        />
         {done !== undefined && (
           <Notice tone="done">
             <p>{done}</p>
@@ -155,7 +172,7 @@ const title = refusal?.kind === 'failed' ? t('error.server.title') : t('panel.pa
         <Card title={t('delegations.give.title')} id="delegate">
           {page.sources.length === 0 ? (
             <p>{t('delegations.give.none')}</p>
-          ) : !recent ? (
+          ) : !drawn ? (
             <>
               <p>{t('roles.stepUp.text')}</p>
               <p>
@@ -166,6 +183,7 @@ const title = refusal?.kind === 'failed' ? t('error.server.title') : t('panel.pa
             </>
           ) : (
             <form method="post" action={self}>
+              {held?.fields.get('action') === 'delegate' && <StepDone locale={locale} />}
               <FormGroup>
                 <FormRow
                   label={t('delegations.field.what')}
@@ -269,6 +287,7 @@ const title = refusal?.kind === 'failed' ? t('error.server.title') : t('panel.pa
         </Card>
 
         <Card title={t('delegations.by.title')} id="made">
+          {held?.fields.get('action') === 'revoke' && <StepDone locale={locale} />}
           {page.by.length === 0 ? (
             <p>{t('delegations.by.empty')}</p>
           ) : (
@@ -278,7 +297,7 @@ const title = refusal?.kind === 'failed' ? t('error.server.title') : t('panel.pa
                   view={view}
                   places={page.places}
                   now={now}
-                  revokeAction={recent ? self : undefined}
+                  revokeAction={drawn ? self : undefined}
                   locale={locale}
                 />
               ))}

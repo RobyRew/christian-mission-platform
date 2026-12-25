@@ -7,7 +7,8 @@
  *
  * `POST` takes `action=save` with `permission` once per permission held; the guard asks a recent sign-in of
  * it. A saved set comes back here with `?done=saved`; a refused one is drawn again with its status and the
- * boxes as they were posted. A key no role has is 404. No script.
+ * boxes as they were posted, as one is whose sign-in grew old meanwhile (src/held-form.ts). A key no role has is
+ * 404. No script.
  */
 import { isRoleKey } from '@platform/core/access/catalogue';
 
@@ -33,6 +34,9 @@ import {
   roleName,
 } from '../../../../components/roles/words.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
+import SecondStep from '../../../../components/step-up/SecondStep.astro';
+import StepDone from '../../../../components/step-up/StepDone.astro';
+import { heldForm } from '../../../../held-form.ts';
 import Panel from '../../../../layouts/Panel.astro';
 import { readForm, staffRequest } from '../../../../staff.ts';
 import { isRecentSignIn } from '../../../../step-up.ts';
@@ -62,6 +66,9 @@ if (Astro.request.method === 'POST') {
   }
 }
 
+const held = await heldForm(Astro);
+if (held !== undefined) posted = new Set(held.fields.getAll('permission'));
+
 let page: RolePage | undefined;
 if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
   try {
@@ -73,7 +80,7 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
 }
 if (refusal !== undefined) Astro.response.status = refusal.status;
 
-const recent = isRecentSignIn(session, Date.now());
+const recent = held !== undefined || isRecentSignIn(session, Date.now());
 const names: ReadonlyMap<string, string> = page?.names ?? new Map();
 const places = page?.places?.places;
 const self = withQuery(rolePath(key), Astro.url);
@@ -112,6 +119,7 @@ const heldIn =
       <Empty title={t('roleDefs.refused.notFound')} icon="alert" />
     ) : (
       <div class="se-page rd-page">
+        <SecondStep back={`${self}#permissions`} locale={locale} />
         {done === 'saved' && (
           <Notice tone="done">
             <p>{t('roleDefs.done.saved')}</p>
@@ -174,6 +182,7 @@ const heldIn =
             </>
           ) : (
             <form method="post" action={self}>
+              <StepDone locale={locale} />
               <fieldset class="se-fieldset">
                 <legend class="rd-hidden">{t('roleDefs.edit.title')}</legend>
                 <ul class="rd-perms">

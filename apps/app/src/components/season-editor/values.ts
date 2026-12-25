@@ -40,6 +40,9 @@ export function seasonValues(season: Season): Values {
     starts_on: season.startsOn ?? '',
     ends_on: season.endsOn ?? '',
     evaluation_day: season.evaluationDay ?? '',
+    answers_on: season.answersOn ?? '',
+    contribution_due_on: season.contributionDueOn ?? '',
+    travel_due_on: season.travelDueOn ?? '',
     start_hour: season.startHour ?? '',
     training_venue: season.trainingVenue ?? '',
     training_address: season.trainingAddress ?? '',
@@ -50,6 +53,14 @@ export function seasonValues(season: Season): Values {
 /** The empty form of a new season. */
 export function newSeasonValues(): Values {
   return { time_zone: DEFAULT_TIME_ZONE };
+}
+
+/** The two ages of a season: the one that is said, and the lowest that is taken, which only staff see. */
+export function agesValues(season: Season, lowest: number | null): Values {
+  return {
+    stated_age: season.statedAge === null ? '' : String(season.statedAge),
+    lowest_age: lowest === null ? '' : String(lowest),
+  };
 }
 
 /** The cost of a region: the amount in units, the currency and the note. */

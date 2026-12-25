@@ -86,7 +86,7 @@ export interface LineText {
   sentence: Sentence;
   /** The names a sentence has no room for, a role's name, a season's, what was opened with it: a line each. */
   under: string[];
-  /** How many times, from the second on. */
+  /** How many times, from the second on; never of a search. */
   times: string | undefined;
 }
 
@@ -119,7 +119,7 @@ export function lineText(t: Translate, locale: Locale, line: Line): LineText {
     },
     under: under.filter((each): each is string => each !== undefined),
     times:
-      line.count < 2
+      line.count < 2 || line.did === 'searched'
         ? undefined
         : t(plural(locale, 'history.times', line.count), {
             count: new Intl.NumberFormat(locale).format(line.count),

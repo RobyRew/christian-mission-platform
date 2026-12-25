@@ -1,9 +1,10 @@
 ---
 /**
- * The announcements on the dashboard (docs/slices/P2-08.md; COM-05): the newest in full, the others under "All
- * announcements", each with its day and its title and opened by a tap. The place of an announcement, where its
- * notification leads, is its own words: inside the folds, so that a browser that goes there opens them. With the announcements of more than one
- * season each says whose it is. No script.
+ * The announcements on Today (docs/slices/P2-08.md; COM-05): the newest in full, the others under "All announcements",
+ * each with its day and its title and opened by a tap. The place of an announcement, where its notification leads, is
+ * its own words: inside the folds, so that a browser that goes there opens them. With the announcements of more than
+ * one season each says whose it is, on a line of its own. No box round them: they are read, and nothing is pressed
+ * (docs/slices/P1-22.md, 3.0). No script.
  */
 import type { Announcement } from '@platform/email/campaigns/announcements';
 import { paragraphsOf } from '@platform/email/campaigns/texts';
@@ -15,6 +16,7 @@ import When from '../staff/When.astro';
 import { textIn } from '../staff/words.ts';
 
 import './person.css';
+import './today.css';
 
 interface Props {
   /** The newest first; at least one. */
@@ -29,18 +31,18 @@ const several = new Set(announcements.map((one) => one.season)).size > 1;
 ---
 
 {latest !== undefined && (
-  <section class="pk-list-group" aria-labelledby="home-news">
-    <h2 class="pk-list-label" id="home-news">
+  <section class="pe-part" aria-labelledby="home-news">
+    <h2 class="pe-part-title" id="home-news">
       {t('portal.home.announcements')}
     </h2>
-    <div class="pk-list">
+    <div class="pe-news-all">
       <article class="pe-news" id={`announcement-${latest.id}`} aria-labelledby="home-news-latest">
         <h3 class="pe-news-title" id="home-news-latest">
           {textIn(latest.title, locale)}
         </h3>
         <p class="pe-news-meta">
           <When at={latest.createdAt} locale={locale} />
-          {several && ` · ${nameIn(latest.seasonName, locale)}`}
+          {several && <span>{nameIn(latest.seasonName, locale)}</span>}
         </p>
         <div class="pe-news-body">
           {paragraphsOf(textIn(latest.body, locale)).map((paragraph) => (
@@ -63,7 +65,9 @@ const several = new Set(announcements.map((one) => one.season)).size > 1;
                       <span class="pk-row-label">{textIn(one.title, locale)}</span>
                       <span class="pk-row-description">
                         <When at={one.createdAt} locale={locale} />
-                        {several && ` · ${nameIn(one.seasonName, locale)}`}
+                      </span>
+                      <span class="pk-row-description">
+                        {several && nameIn(one.seasonName, locale)}
                       </span>
                     </span>
                     <Icon name="chevronDown" size={16} class="pe-fold-chevron" />

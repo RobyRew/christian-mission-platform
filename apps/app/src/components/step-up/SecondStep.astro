@@ -1,0 +1,42 @@
+---
+/**
+ * The question of the second step (docs/slices/P1-22.md, 3.1), over the form whose post was refused for its old
+ * sign-in: "Confirm it is you", with one button that leads to the step and comes back to the same place, and
+ * "Not now", which goes back to the form as it was typed. On any other request it draws nothing.
+ *
+ * The code is asked by the sign-in service on its own page: no field stands here. The question reads what the
+ * middleware or the page left in `locals.held` (src/held-form.ts), and promises the text only when it is held. On
+ * the way back the form says so itself (StepDone.astro).
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { hasTyped } from '../../held-form.ts';
+import Question from '../panel/Question.astro';
+import { stepUpAddress } from '../roles/paths.ts';
+
+interface Props {
+  /** The address of the form with its query, and the part of the page to come back to: `/admin/roles#grant`. */
+  back: string;
+  locale: Locale;
+}
+
+const { back, locale } = Astro.props;
+const t = translator(locale);
+const { held } = Astro.locals;
+---
+
+{held?.asks === true && (
+  <Question
+    id="second-step"
+    title={t('secondStep.title')}
+    lines={[
+      t('secondStep.text'),
+      ...(hasTyped(held) ? [t(held.kept ? 'secondStep.kept' : 'secondStep.notKept')] : []),
+    ]}
+    does={t('secondStep.go')}
+    icon="lock"
+    action={stepUpAddress(back)}
+    back={back}
+    locale={locale}
+  />
+)}

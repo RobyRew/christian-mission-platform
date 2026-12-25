@@ -4,7 +4,8 @@
  *
  * - at its install it keeps `/offline` in each language and the style sheets that page names, in a cache of its own;
  * - a navigation to a page of the portal that the network cannot answer is answered with that page, in the language
- *   of the person's own kept pages, so that the installed portal starts without a connection and says so; the pages
+ *   of the person's own kept pages and in the light or dark they chose (docs/slices/P1-23.md, section 6), so that the
+ *   installed portal starts without a connection and says so; the pages
  *   the device holds are written into it as rows, from the kept copy of `/portal/sync` (nothing of the person is in
  *   the page as it is kept);
  * - it answers a request for one of those style sheets from its cache;
@@ -19,13 +20,13 @@
  *   by a range when the player asks for one.
  *
  * - writing offline (docs/slices/P3-06.md; OFF-03, FIN-14): it carries the posts of the pages that write
- *   without a connection (a checklist's tick, an assignee's task, a team's new expense with its receipt),
+ *   without a connection (a checklist's tick, an assignee's task, on Today too, a team's new expense with its receipt),
  *   giving each a key made on the device. A post the network does not answer is kept, its fields and its
  *   photograph, in the device's IndexedDB with the person the form was drawn for, and answered with
- *   `/portal/sync`, or, for a change of a task, with the page it was made on, where the task says that it waits and
- *   offers to take the change back. What waits is sent again with the same key at the next page of the portal opened online,
- *   at a Background Sync where the browser has one, and with "Send now", for the person whose list it read
- *   last only. A write the server remembered (done, or refused by the rules) is let go; one refused before
+ *   `/portal/sync`, or, for a change of a task, with the page it was made on ("My tasks" for one made on Today, which
+ *   no device keeps), where the task says that it waits and offers to take the change back. What waits is sent again
+ *   with the same key at the next page of the portal opened online, at a Background Sync where the browser has one,
+ *   and with "Send now", for the person whose list it read last only. A write the server remembered (done, or refused by the rules) is let go; one refused before
  *   the rules are asked is held with its reason until the person removes it. A third cache keeps, from the
  *   list `/portal/sync` names (at most every 15 minutes, as the reading list), the pages written in without a
  *   connection; a navigation the network cannot answer to one of them, to "My tasks", to a task, to the
@@ -40,7 +41,8 @@
  * The reading copies are drawn without the account's name or handle; the pages kept for writing hold what is
  * the person's own and nothing of another person (docs/slices/P3-06.md, choice 7). No other page behind the
  * session is stored. The second and third caches and what waits are forgotten at a sign-out, the post of
- * the sessions page that signs out on every device included (review H5, P2-02.1); the second and
+ * the sessions page that signs out on every device included (review H5, P2-02.1), and with them the photograph of a
+ * receipt on its way from Today to its expense (../components/finance/photo-shelf.ts); the second and
  * third caches are forgotten when the server answers that the session is gone, and the reading cache when its
  * list answers that the person may read nothing. Every other request goes to the network as if there were no
  * worker. Its activation removes the caches of its earlier versions.
@@ -66,7 +68,10 @@ import { IDENTITY_PATHS } from '@platform/core/identity';
 import { LANGUAGE_PARAMETER, LOCALES, type MessageKey, translate } from '@platform/i18n';
 import { siteDateLocale } from '@platform/i18n/dates';
 
+import { DOOR_PATH, OFFICE_TODAY, OWN_TODAY } from '../components/door/paths.ts';
+import { SHELF } from '../components/finance/photo-shelf.ts';
 import { SESSIONS_PATH } from '../components/portal/words.ts';
+import { RETURN_PARAMETER } from '../components/second-factor/words.ts';
 import { DEFAULT_TIME_ZONE } from '../components/season-editor/values.ts';
 import {
   SYNC_COPY,
@@ -110,7 +115,8 @@ export const READING_EVERY_MS = 15 * 60 * 1000;
  * The paths whose navigations the worker answers when the network cannot, each with what lies under it: the pages
  * of the portal. The list is the worker's own: it was read from the menu, so that a page taken out of the menu was
  * no longer the worker's (docs/slices/P1-22.md, parcel 1B). A page of the portal's manifest is under one of these
- * (test/worker.test.ts); `/more` leads on to the account and stays, for the links that name it.
+ * (test/worker.test.ts); `/more` leads on and stays, for the links that name it. None of the person's own settings is
+ * kept: without a connection `/me` is answered with the page of what works now.
  */
 export const OFFLINE_PATHS: readonly string[] = [
   '/home',
@@ -123,6 +129,7 @@ export const OFFLINE_PATHS: readonly string[] = [
   '/surveys',
   '/notifications',
   '/chat',
+  '/me',
   '/account',
   '/settings/notifications',
   '/portal/team',
@@ -133,6 +140,14 @@ export const OFFLINE_PATHS: readonly string[] = [
   '/portal/seasons',
   SYNC_PATH,
 ];
+
+/**
+ * The addresses the app starts at, each by itself (docs/slices/P1-23.md, section 2): the door, and the two that lead to
+ * it, which an installed copy or an old link still opens. No device keeps Today, whoever's it is, so without a
+ * connection all three are answered with the same page of what works now, in the language and with the rows of the
+ * person whose pages the device holds. The rest of what is under `/admin` is not the worker's.
+ */
+export const START_PATHS: readonly string[] = [DOOR_PATH, OWN_TODAY, OFFICE_TODAY];
 
 /** The picture a push is shown with: the mark, as the installed portal's icon. */
 export const PUSH_ICON = '/icons/icon-192.png';
@@ -181,6 +196,9 @@ const OFFLINE = ${JSON.stringify(OFFLINE_PATH)};
 const LANGUAGES = ${JSON.stringify(LOCALES)};
 const offlineIn = (lang) => OFFLINE + '?${LANGUAGE_PARAMETER}=' + lang;
 const PATHS = ${JSON.stringify(OFFLINE_PATHS)};
+const STARTS = ${JSON.stringify(START_PATHS)};
+const DOOR = ${JSON.stringify(DOOR_PATH)};
+const RETURN = ${JSON.stringify(RETURN_PARAMETER)};
 const READING = ${JSON.stringify(READING_CACHE)};
 const LIST = ${JSON.stringify(READING_LIST)};
 const EVERY = ${JSON.stringify(READING_EVERY_MS)};
@@ -192,6 +210,7 @@ const EVERYWHERE = ${JSON.stringify(SIGN_OUT_EVERYWHERE)};
 const PUSH_ICON = ${JSON.stringify(PUSH_ICON)};
 const PUSH_FALLBACK = ${JSON.stringify(PUSH_FALLBACK)};
 const WRITING = ${JSON.stringify(WRITING_CACHE)};
+const SHELF = ${JSON.stringify(SHELF)};
 const SYNC = ${JSON.stringify(SYNC_PATH)};
 // The copy of that page a device keeps: in the frame of a page read offline, without the person's name.
 const SYNC_KEPT = SYNC + '?${SYNC_COPY}';
@@ -221,10 +240,13 @@ const PAGE = new RegExp('^' + RESOURCES + '/(' + ID + ')(/offline)?$');
 const KEEP_WRITING = new RegExp(
   '^(/checklists/' + ID + '|/portal/money/' + ID + '/offline|/portal/tasks/offline|' + SYNC + ')$');
 const WRITES = new RegExp(
-  '^(/checklists/' + ID + '|/portal/money/' + ID + '/(new|offline)|/portal/tasks(/offline)?|' +
+  '^(/home|/checklists/' + ID + '|/portal/money/' + ID + '/(new|offline)|/portal/tasks(/offline)?|' +
   '/portal/team/tasks/' + ID + ')$');
 const NEW_EXPENSE = new RegExp('^/portal/money/(' + ID + ')/new$');
 const TASK_PAGES = new RegExp('^/portal/(tasks|team/tasks/' + ID + ')$');
+// Today at camp draws the person's tasks with their boxes and posts them here; no device keeps it, so a tick made there
+// leads to "My tasks".
+const TODAY = '/home';
 const TASKS_KEPT = '/portal/tasks/offline';
 const MY_TASKS = '/portal/tasks';
 const CHECKLISTS = '/checklists';
@@ -243,8 +265,8 @@ const DEVICE_LIST = new RegExp('(<ul[^>]*data-sync-device[^>]*>)[^]*?(</ul>)');
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
 function isPortal(url) {
-  return url.origin === self.location.origin &&
-    PATHS.some((path) => url.pathname === path || url.pathname.startsWith(path + '/'));
+  return url.origin === self.location.origin && (STARTS.includes(url.pathname) ||
+    PATHS.some((path) => url.pathname === path || url.pathname.startsWith(path + '/')));
 }
 
 function isSheet(url) {
@@ -341,9 +363,9 @@ const keepWrite = (entry) => inQueue('readwrite', (store) => store.put(entry));
 const dropWrite = (id) => inQueue('readwrite', (store) => store.delete(id));
 const dropWrites = () => inQueue('readwrite', (store) => store.clear());
 
-// At a sign-out post: the kept pages and every write that waits or is held.
+// At a sign-out post: the kept pages, a receipt's photograph on its way and every write that waits or is held.
 async function forgetWriting() {
-  await caches.delete(WRITING);
+  await Promise.all([caches.delete(WRITING), caches.delete(SHELF)]);
   try { await dropWrites(); } catch { /* no queue was made */ }
 }
 
@@ -369,7 +391,12 @@ async function dropOthers(owner) {
 // sent to the sign-in) or a 401 (a post without a session).
 function gone(answer) {
   return answer.type === 'opaqueredirect' || answer.status === 401 ||
-    (answer.redirected && new URL(answer.url).pathname === SIGN_IN);
+    (answer.redirected && asksToSignIn(new URL(answer.url)));
+}
+
+// Where a guard sends somebody without a session: the card of the door, with the address to come back to.
+function asksToSignIn(url) {
+  return url.pathname === SIGN_IN || (url.pathname === DOOR && url.searchParams.has(RETURN));
 }
 
 // The person signed in now, read from the list of writing at this moment: '' when the session is gone, in
@@ -476,6 +503,21 @@ async function withKept(page) {
   return new Response(body, { status: page.status, statusText: page.statusText, headers });
 }
 
+// The offline page is kept at the install, asked for without a cookie, so it is drawn as the device asks. The light or
+// dark somebody chose stands on the root of the page kept of them, as it was read last: it is written on this one,
+// and of the two colours of the browser's bars the one of the choice stays.
+async function asChosen(page, own) {
+  // theme-lint-allow: a pattern that reads the choice, not a root element of a page
+  const chosen = (/<html[^>]* data-theme="(light|dark)"/.exec(own) || [])[1];
+  if (!chosen) return page;
+  const text = (await page.text())
+    // theme-lint-allow: the root element of the kept page is given the choice, no page is written here
+    .replace(/<html(?![^>]* data-theme=)/, '<html data-theme="' + chosen + '"')
+    .replace(/<meta name="theme-color" content="([^"]+)" media="[^"]*: (light|dark)[^"]*">/g, (whole, colour, set) =>
+      set === chosen ? '<meta name="theme-color" content="' + colour + '">' : '');
+  return new Response(text, { status: page.status, statusText: page.statusText, headers: page.headers });
+}
+
 // The offline page in the language of what the device keeps of the person, else in the device's.
 async function offlinePage() {
   const reading = await caches.open(READING);
@@ -484,7 +526,7 @@ async function offlinePage() {
   const lang = own ? langOf(own) : String((self.navigator && self.navigator.language) || '').slice(0, 2);
   const page = (await caches.match(offlineIn(lang), { cacheName: CACHE })) ??
     (await caches.match(OFFLINE, { cacheName: CACHE }));
-  return page ? withKept(page) : Response.error();
+  return page ? asChosen(await withKept(page), own) : Response.error();
 }
 
 // The page kept for writing that answers a navigation the network cannot: the page itself, the team's kept
@@ -517,9 +559,10 @@ function bodyOf(type, fields) {
   return params;
 }
 
+// A post the person has just made asks for a page, as the browser's own did: without it a session that had ended was
+// answered with one word of JSON in place of the card of the door.
 function send(path, type, fields, replay) {
-  const headers = {};
-  if (replay) headers[REPLAY] = '1';
+  const headers = replay ? { [REPLAY]: '1' } : { accept: 'text/html' };
   return fetch(path, {
     method: 'POST',
     body: bodyOf(type, fields),
@@ -533,9 +576,9 @@ function send(path, type, fields, replay) {
 // any other, /portal/sync.
 function afterKept(url, form) {
   const task = 'task-' + String(form.get('task') || '');
-  const own = url.pathname === TASKS_KEPT || TASK_PAGES.test(url.pathname);
+  const own = [TODAY, TASKS_KEPT].includes(url.pathname) || TASK_PAGES.test(url.pathname);
   if (!own || !ONE_TASK.test(task)) return SYNC + '#sync-device';
-  return (url.pathname === TASKS_KEPT ? MY_TASKS : url.pathname) + url.search + '#' + task;
+  return (TASK_PAGES.test(url.pathname) ? url.pathname : MY_TASKS) + url.search + '#' + task;
 }
 
 // A post of a page that writes: sent with a key made here; kept with that key when the network fails.
@@ -972,7 +1015,7 @@ self.addEventListener('fetch', (event) => {
       return;
     }
     // A task moved without a connection is sent before the tasks are read, not after: the page would show it unmoved.
-    const before = TASK_PAGES.test(url.pathname)
+    const before = STARTS.includes(url.pathname) || TASK_PAGES.test(url.pathname)
       ? ownWrites('waiting').then((waiting) => (waiting.length > 0 ? sendFirst() : undefined))
       : Promise.resolve();
     event.respondWith(before.then(() => fetch(request)).then(heldMark, async () => {

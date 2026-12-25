@@ -1,0 +1,56 @@
+---
+/**
+ * The views of a place, on the line of its title (docs/slices/P1-23.md, section 3, "Views"; pictures 03 and row-44): a
+ * row at a desk, and on a phone a button with the name of the one drawn, which opens the others. One list for both: a
+ * popover that a desk draws in its place.
+ *
+ * On a page of the place that is none of its views, one of "Also here", the button has the name of the place: the name
+ * of a view would say that it is the one drawn.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { Shell } from '../../shell/frame.ts';
+import { countText } from '../applications/words.ts';
+import { VIEWS_ID } from './ids.ts';
+
+interface Props {
+  views: Shell['views'];
+  /** What the views are of, for a screen reader. */
+  label: string;
+  locale: Locale;
+}
+
+const { views, label, locale } = Astro.props;
+const t = translator(locale);
+const current = views.find((view) => view.current);
+---
+
+{views.length > 0 && (
+  <div class="sh-views">
+    <button type="button" class="sh-views-button" popovertarget={VIEWS_ID}>
+      {current !== undefined && <span class="pn-hidden">{label}: </span>}
+      <span>{current?.label ?? label}</span>
+      <Icon name="chevronDown" size={16} />
+    </button>
+    <nav class="sh-views-list" id={VIEWS_ID} popover="auto" aria-label={label}>
+      <ul>
+        {views.map((view) => (
+          <li>
+            <a class="sh-view" href={view.href} aria-current={view.current ? 'page' : undefined}>
+              {view.label}
+              {view.unread > 0 && (
+                <>
+                  <b aria-hidden="true">{countText(locale, view.unread)}</b>
+                  <span class="pn-hidden">
+                    {t('app.unread', { count: countText(locale, view.unread) })}
+                  </span>
+                </>
+              )}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </div>
+)}

@@ -1,57 +1,21 @@
 /*
- * The chat in the portal (docs/slices/P2-14.md): the frame of the chat service, edge to edge on a
- * phone, and the unread total on the Chat tab and its item of the side bar, as the bell
- * draws its count (components/notifications/bell.css). Tokens of packages/ui only. No rule needs a script.
+ * The chat (docs/slices/P2-14.md): the frame of the chat service, edge to edge on a phone. What is not read is counted
+ * on Messages, by the frame of the app. Tokens of packages/ui only. No rule needs a script.
  */
 .ch-frame {
   display: block;
   box-sizing: border-box;
   inline-size: 100%;
-  /* The layout gives the frame what the bars and a notice leave of the height (portal.css, `pt--app`). */
+  /* The layout gives the frame what the bars and a notice leave of the height (layouts/one.css, `pt--app`). */
   block-size: auto;
   border: 0;
   background: var(--panel);
 }
 
 /* Beside the side bar the conversation is a card of the page; on a phone it reaches both edges. */
-@media (min-width: 48rem) {
+@media (min-width: 64rem) {
   .ch-frame {
     border: 0.0625rem solid var(--hair);
     border-radius: var(--rw-r-card);
-  }
-}
-
-/* The tab and the item that carry a count hold it over the upper end of their icon. */
-.ch-counted {
-  position: relative;
-}
-
-.ch-count {
-  position: absolute;
-  inset-block-start: 0.25rem;
-  inset-inline-start: calc(50% + 0.25rem);
-  min-inline-size: 1.125rem;
-  block-size: 1.125rem;
-  padding-inline: 0.25rem;
-  border-radius: 0.5625rem;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: calc(var(--mp-text-small) * 0.8);
-  font-weight: var(--mp-weight-heading);
-  line-height: 1.125rem;
-  text-align: center;
-}
-
-/* On the side bar from 1024 px the item is a row: the count stands at its end. */
-@media (min-width: 64rem) {
-  .pn-item .ch-count {
-    position: static;
-    margin-inline-start: auto;
-  }
-}
-
-@media (forced-colors: active) {
-  .ch-count {
-    border: 0.0625rem solid CanvasText;
   }
 }

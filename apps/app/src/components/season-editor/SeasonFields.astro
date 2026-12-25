@@ -1,7 +1,8 @@
 ---
 /**
  * The identity, dates and training of a season (docs/slices/P1-01.md, decision 20; part 2, "The pieces"):
- * the fields `createSeason` and `updateSeason` take, in three groups, each field named by its column. The
+ * the fields `createSeason` and `updateSeason` take, in four groups, each field named by its column. The days the
+ * season promises (docs/slices/P1-22.md, P-297) are a group of their own: an empty one is said nowhere. The
  * address name (`slug`) is read-only once the season has left draft (decision 3); it is still posted, so
  * that the store compares it. The time zone is one of those the engine lists, and `UTC`. Each group is a
  * part of the card that holds it, its legend the size of a part's heading, so that it stays below the
@@ -140,6 +141,18 @@ const field = (column: string, type: 'date' | 'time' | 'text' = 'date') => ({
     <Field prefix="season" {...field('evaluation_day')} />
     <Field prefix="season" {...field('registration_opens_on')} />
     <Field prefix="season" {...field('registration_closes_on')} />
+  </div>
+</fieldset>
+
+<fieldset class="se-fieldset se-section" aria-describedby="season-promises-note">
+  <legend class="se-section-legend">{t('season.section.promises')}</legend>
+  <p id="season-promises-note" class="se-hint">
+    {t('season.hint.promises')}
+  </p>
+  <div class="mk-fields">
+    <Field prefix="season" {...field('answers_on')} />
+    <Field prefix="season" {...field('contribution_due_on')} />
+    <Field prefix="season" {...field('travel_due_on')} />
   </div>
 </fieldset>
 

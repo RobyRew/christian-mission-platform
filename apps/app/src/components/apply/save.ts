@@ -4,7 +4,9 @@
  *
  * 1. the guards (`guards.ts`): the token of this browser, the honeypot, the time, the limit;
  * 2. the season's window, then every answer (`checkOne`), the kind and the size of each file and the consents'
- *    texts, all of it without a person, so that what is refused for its form is refused before a code is used;
+ *    texts, all of it without a person, so that what is refused for its form is refused before a code is used.
+ *    Someone younger than the season takes is told at their birth date and nothing else, and none of what they
+ *    typed, their address included, is kept (docs/slices/P1-22.md, P-297);
  * 3. the address: proven already by a pass or by the provider of the session, or else by a code. Without one, a
  *    code is asked for and the post ends there, with nothing kept but the code's marks;
  * 4. the person: the one of the pass or of the account, or the one `applicant_code_take` finds or makes;
@@ -15,8 +17,10 @@
  * A refusal is logged by its reason and a failure by its name and code: no line holds a value, an address or a
  * code.
  */
+import { ageFault } from '@platform/apply/age';
 import {
   NOTHING_GIVEN,
+  birthDateOf,
   checkOne,
   checkTexts,
   editOne,
@@ -303,6 +307,12 @@ async function run(
   if (questions === undefined) return { state: 'closed' };
   const { definition } = questions;
   const input = inputOf(definition, posted);
+  const birthDate = birthDateOf(input, season.startsOn ?? '');
+  // Whoever corrects what they sent, and leaves the day alone, is not asked again.
+  if (!editing || own.row.core['birthDate'] !== birthDate) {
+    const young = await ageFault(pool, { season: season.id, birthDate });
+    if (young !== undefined) return { state: 'faults', errors: [young] };
+  }
   const checked = checkOne(input, {
     startsOn: season.startsOn ?? '',
     definition,

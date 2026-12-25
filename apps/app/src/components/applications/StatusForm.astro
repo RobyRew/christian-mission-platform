@@ -1,29 +1,41 @@
 ---
 /**
- * The change of one application's status (docs/slices/P1-13.md, decisions 9, 11 and 13): a button for each
- * move it may make, with the box "Email the applicant" ticked above them, and the version the page was drawn
- * with. In a row of the table it posts to the selection's route as one ticked row and opens from the status
- * badge as a `<details>`; on the detail it posts to the application's own route: in a card beside the record
- * on a wide screen, and in a bar (`SaveBar`) that stays over the phone's tab bar from any place of the record.
- * There the next step of the process is the screen's one primary button and the other moves open under "More"
- * (a popover, inside the form). A decline and a withdrawal stand last and quiet: they are asked about before they
- * are made (decision 28), so the colour of a danger is on the question's button and not on the record. `email`
- * draws the box as the person left it when they went back from the question.
+ * The change of one application's status (docs/slices/P1-13.md, decisions 9, 11 and 13; docs/slices/P1-22.md, 3.1 and
+ * 3.4), with the box "Email the applicant" ticked and the version the page was drawn with. It stands in three places:
  *
- * Without a move it says why: an archived season keeps its statuses, and in a row a minor without a
- * guardian's consent is not accepted; the detail says both of one's own application and of a missing consent
- * at the record's head, where every screen shows them.
+ * - `row`, in the table: it posts to the selection's route as one ticked row and opens from the status badge as a
+ *   `<details>`, with a button for each move.
+ * - `strip`, at the foot of the record, over the phone's tab bar: the answers of an application that waits for one
+ *   (components/panel/Strip.astro), refusing left, waiting next, accepting last and orange. Nothing else gets a
+ *   strip, and neither does whoever may not decide.
+ * - `rare`, behind the three dots of the record's head: what is no answer. That it is being read closes the form to
+ *   the applicant's changes, which is said beside it.
+ *
+ * On the record both post to the application's own route. Declining, withdrawing and reopening someone accepted are
+ * asked about there before they are made (decision 28). `email` draws the box as the person left it when they went
+ * back from that question, and `from` is the move they went back from: its button takes the focus.
+ *
+ * Enter on the box of the email presses the first button of its form, which in a row and behind the dots would change
+ * the status. So each form begins with one that is neither seen nor reached and sends nothing, as `Strip`'s does: a
+ * button that is switched off is passed over by the browser, and the next one is pressed.
+ *
+ * Without a verified address no email goes out: the record says so where the box would stand, and the change is made
+ * without it.
+ *
+ * Without a move a row says why: a minor without a guardian's consent is not accepted. The record says at its head
+ * what holds of the whole application: that it is one's own, that the season is archived, that a consent is missing.
  */
 import type { Status, View } from '@platform/apply/staff/view';
 import { type Locale, translator } from '@platform/i18n';
-
+import Tick from '@platform/ui/components/Tick.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import Badge from '../panel/Badge.astro';
-import SaveBar from '../panel/SaveBar.astro';
-import { leaves, type MoveFacts, movesOf, nextMove } from './moves.ts';
+import Strip from '../panel/Strip.astro';
+import { answersOf, leaves, type MoveFacts, movesOf, rareMovesOf } from './moves.ts';
 import { detailRoutePath, SELECTION_STATUS_PATH, viewAddress } from './paths.ts';
-import { moveName, statusName, statusTone } from './words.ts';
+import { emailToText, moveName, statusName, statusTone } from './words.ts';
+import './status-form.css';
 
 interface Props {
   application: string;
@@ -32,13 +44,17 @@ interface Props {
   view: View;
   url: URL;
   locale: Locale;
-  place: 'row' | 'detail' | 'bar';
-  /** The form's id, for a button outside it. */
-  id?: string | undefined;
+  place: 'row' | 'strip' | 'rare';
   /** The id of what names the application, for the buttons of a row. */
   describedby?: string | undefined;
   /** Whether the box of the email is ticked. */
   email?: boolean | undefined;
+  /** On the record: whom the email goes to, and its language; null when there is no address to send it to. */
+  person?: { givenName: string; language: Locale } | null | undefined;
+  /** On the record: the day by which the season promises an answer, in the page's language. */
+  day?: string | undefined;
+  /** The move the person went back from. */
+  from?: Status | undefined;
 }
 
 const {
@@ -49,23 +65,38 @@ const {
   url,
   locale,
   place,
-  id,
   describedby,
   email = true,
+  person,
+  day,
+  from,
 } = Astro.props;
 const t = translator(locale);
-const moves = movesOf(facts);
+const moves = place === 'row' ? movesOf(facts) : rareMovesOf(facts);
+const answers = answersOf(facts);
 const action =
   place === 'row'
     ? viewAddress(SELECTION_STATUS_PATH, view, url)
     : viewAddress(detailRoutePath(application, 'status'), view, url);
-const emailId = `${id ?? `ap-move-${application}`}-email`;
+const fields = [['expected', String(version)]] as const;
+const emailId = place === 'row' ? `ap-move-${application}-email` : `ap-${place}-email`;
+const emailLabel =
+  person === undefined || person === null
+    ? t('applications.move.email')
+    : emailToText(t, locale, person);
 const blocked =
   facts.consentMissing && facts.status !== 'accepted' && !facts.own && !facts.archived;
 const badge = statusName(t, facts.status);
-const next = nextMove(facts.status, moves);
-const others = moves.filter((to) => to !== next);
-const kindOf = (to: Status): string => (leaves(to) ? 'pk-button--quiet' : 'pk-button--secondary');
+/** The words of a rare move; a sent application is said to be read, any other is opened again. */
+const rareName: Readonly<Partial<Record<Status, string>>> = {
+  ...(facts.status === 'submitted' ? { in_review: t('applications.rare.reading') } : {}),
+  withdrawn: t('applications.rare.withdraw'),
+};
+const ANSWER = {
+  declined: { kind: 'danger', words: t('applications.move.decline') },
+  waitlisted: { kind: 'secondary', words: t('applications.answer.wait') },
+  accepted: { kind: 'primary', words: t('applications.move.accept') },
+} as const;
 ---
 
 {place === 'row' ? (
@@ -78,6 +109,14 @@ const kindOf = (to: Status): string => (leaves(to) ? 'pk-button--quiet' : 'pk-bu
         <span class="app-sr">{t('applications.move.open')}</span>
       </summary>
       <form method="post" action={action} class="ap-moves">
+        <button
+          type="submit"
+          class="pn-hidden"
+          formmethod="dialog"
+          formnovalidate
+          tabindex="-1"
+          aria-hidden="true"
+        />
         <input type="hidden" name="item" value={`${application}:${String(version)}`} />
         <label class="ap-check" for={emailId}>
           <input type="checkbox" name="email" id={emailId} checked={email} />
@@ -88,7 +127,11 @@ const kindOf = (to: Status): string => (leaves(to) ? 'pk-button--quiet' : 'pk-bu
             type="submit"
             name="to"
             value={to}
-            class:list={['se-button', 'pk-button', kindOf(to)]}
+            class:list={[
+              'se-button',
+              'pk-button',
+              leaves(to) ? 'pk-button--quiet' : 'pk-button--secondary',
+            ]}
             aria-describedby={describedby}
           >
             {moveName(t, facts.status, to)}
@@ -98,109 +141,104 @@ const kindOf = (to: Status): string => (leaves(to) ? 'pk-button--quiet' : 'pk-bu
       </form>
     </details>
   )
-) : place === 'bar' ? (
-  moves.length > 0 && (
-    <form method="post" action={action} class="ap-decide" id={id}>
-      <input type="hidden" name="expected" value={String(version)} />
-      <SaveBar>
-        <label class="ap-check" for={emailId}>
-          <input type="checkbox" name="email" id={emailId} checked={email} />
-          <span>{t('applications.move.emailShort')}</span>
-        </label>
-        {others.length > 0 && (
-          <>
-            <button
-              type="button"
-              class:list={[
-                'se-button',
-                'pk-button',
-                'pk-button--secondary',
-                next !== undefined && 'ap-more',
-              ]}
-              popovertarget="ap-moves"
-            >
-              {next === undefined ? (
-                <span>{t('applications.selection.change')}</span>
-              ) : (
-                <>
-                  <Icon name="more" size={18} />
-                  <span>{t('panel.page.more')}</span>
-                </>
-              )}
-            </button>
-            <div
-              class="pn-menu pk-options"
-              id="ap-moves"
-              popover="auto"
-              aria-label={t('applications.selection.change')}
-            >
-              <div class="pk-sheet-head">
-                <p class="pk-sheet-title">{t('applications.selection.change')}</p>
-                <button
-                  type="button"
-                  class="pk-sheet-close"
-                  popovertarget="ap-moves"
-                  popovertargetaction="hide"
-                >
-                  <Icon name="x" size={18} />
-                  <span class="app-sr">{t('panel.close')}</span>
-                </button>
-              </div>
-              <div class="ap-sheet-moves">
-                {others.map((to) => (
-                  <button
-                    type="submit"
-                    name="to"
-                    value={to}
-                    class:list={['se-button', 'pk-button', kindOf(to)]}
-                  >
-                    {moveName(t, facts.status, to)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </>
-        )}
-        {next !== undefined && (
+) : place === 'strip' ? (
+  answers.length > 0 && (
+    <Strip
+      title={t('applications.answer.title')}
+      note={day === undefined ? undefined : t('applications.answer.by', { day })}
+      action={action}
+      fields={fields}
+      id="ap-answer"
+    >
+      {person === null ? (
+        <p class="ap-hint">{t('applications.ask.noAddress')}</p>
+      ) : (
+        <Tick id={emailId} name="email" label={emailLabel} checked={email} />
+      )}
+      <Fragment slot="refuse">
+        {answers.includes('declined') && (
           <button
             type="submit"
             name="to"
-            value={next}
-            class="se-button pk-button pk-button--primary rw-btn--primary"
+            value="declined"
+            class="se-button pk-button pk-button--danger"
+            autofocus={from === 'declined' ? true : undefined}
           >
-            {moveName(t, facts.status, next)}
+            <span>{ANSWER.declined.words}</span>
           </button>
         )}
-      </SaveBar>
-    </form>
+      </Fragment>
+      <Fragment slot="wait">
+        {answers.includes('waitlisted') && (
+          <button
+            type="submit"
+            name="to"
+            value="waitlisted"
+            class="se-button pk-button pk-button--secondary"
+          >
+            <span>{ANSWER.waitlisted.words}</span>
+          </button>
+        )}
+      </Fragment>
+      <Fragment slot="accept">
+        {answers.includes('accepted') && (
+          <button
+            type="submit"
+            name="to"
+            value="accepted"
+            class="se-button pk-button pk-button--primary rw-btn--primary"
+          >
+            <span>{ANSWER.accepted.words}</span>
+          </button>
+        )}
+      </Fragment>
+    </Strip>
   )
 ) : (
-  <>
-    {!facts.own && facts.archived && <p>{t('applications.move.archived')}</p>}
-    {moves.length > 0 && (
-      <form method="post" action={action} class="ap-moves ap-moves--detail" id={id}>
-        <input type="hidden" name="expected" value={String(version)} />
-        <label class="ap-check" for={emailId}>
-          <input type="checkbox" name="email" id={emailId} checked={email} />
-          <span>{t('applications.move.email')}</span>
-        </label>
-        <div class="ap-moves-buttons">
-          {[...(next === undefined ? [] : [next]), ...others].map((to) => (
-            <button
-              type="submit"
-              name="to"
-              value={to}
-              class:list={[
-                'se-button',
-                'pk-button',
-                to === next ? 'pk-button--primary rw-btn--primary' : kindOf(to),
-              ]}
-            >
-              {moveName(t, facts.status, to)}
-            </button>
+  moves.length > 0 && (
+    <div class="ap-rare">
+      <button
+        type="button"
+        class="se-button pk-button pk-button--quiet"
+        popovertarget="ap-rare"
+        autofocus={from !== undefined && moves.includes(from) ? true : undefined}
+      >
+        <Icon name="more" size={18} />
+        <span>{t('panel.page.more')}</span>
+      </button>
+      <div
+        class="pn-menu pk-options ap-rare-menu"
+        id="ap-rare"
+        popover="auto"
+        aria-label={t('panel.page.more')}
+      >
+        <form method="post" action={action}>
+          <button
+            type="submit"
+            class="pn-hidden"
+            formmethod="dialog"
+            formnovalidate
+            tabindex="-1"
+            aria-hidden="true"
+          />
+          {fields.map(([name, value]) => (
+            <input type="hidden" name={name} value={value} />
           ))}
-        </div>
-      </form>
-    )}
-  </>
+          <div class="ap-rare-moves">
+            {moves.map((to) => (
+              <button type="submit" name="to" value={to} class="pn-menu-row ap-rare-move">
+                <span>{rareName[to] ?? moveName(t, facts.status, to)}</span>
+                {to === 'in_review' && facts.status === 'submitted' && (
+                  <span class="ap-hint">{t('applications.rare.readingText')}</span>
+                )}
+              </button>
+            ))}
+          </div>
+          {person === null ? null : (
+            <Tick id={emailId} name="email" label={emailLabel} checked={email} />
+          )}
+        </form>
+      </div>
+    </div>
+  )
 )}

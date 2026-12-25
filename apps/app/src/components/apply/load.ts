@@ -51,7 +51,7 @@ import {
   type SeasonCard,
 } from './one.ts';
 import { answersOf, NO_VALUES, valueOf } from './posted.ts';
-import type { ApplySeason } from './season.ts';
+import { type ApplySeason, daysAhead } from './season.ts';
 import { prefilledValues, storedAnswers, storedValues } from './stored.ts';
 import { textsField, underTexts } from './texts.ts';
 import { listsOf } from './words.ts';
@@ -216,6 +216,8 @@ export async function cardOf(
     trainingDay: season.trainingDay,
     evaluationDay: season.evaluationDay,
     closesOn: season.registrationClosesOn,
+    statedAge: season.statedAge,
+    ...daysAhead(season),
     place: row?.training_venue ?? null,
     costs: costs.map((cost) => ({
       region: seasonText(cost.region, locale),

@@ -2,13 +2,14 @@
  * The page the view of a file answers with when the service does not answer (503): one sentence and the way
  * back, in the person's language.
  *
- * An endpoint draws no page of the framework, so this one is written as the page of a refused sign-in is
- * (src/session.ts): `app`'s frame with the instance theme's tokens, one style element allowed by its hash,
- * no script. Nothing of the post is in it.
+ * An endpoint draws no page of the framework, so this one is written as text: `app`'s frame
+ * (../../layouts/frame.ts) with the instance theme's tokens, one style element allowed by its hash, no
+ * script. Nothing of the post is in it.
  */
 import { createHash } from 'node:crypto';
 
 import { type Locale, translator } from '@platform/i18n';
+import type { Appearance } from '@platform/ui/appearance';
 import tokens from '@platform/ui/tokens.css?raw';
 
 import frameSheet from '../../layouts/frame.css?raw';
@@ -21,11 +22,12 @@ const STYLE = `${tokens}\n${frameSheet}\n${refusalSheet}`.replace(/\/\*[\s\S]*?\
 /** The policy the page comes back with, which the middleware completes as a page's. */
 const POLICY = `style-src 'sha256-${createHash('sha256').update(STYLE).digest('base64')}'`;
 
-/** The answer, with the link back to `back`, a path of this service. */
+/** The answer, with the link back to `back`, a path of this service, in the light or dark this device chose. */
 export function filePage(
   settings: Pick<AppSettings, 'webOrigin' | 'organisation'>,
   locale: Locale,
   back: string,
+  appearance?: Appearance,
 ): Response {
   const t = translator(locale);
   const title = t('applyFile.page.unavailable.title');
@@ -51,6 +53,7 @@ export function filePage(
       title,
       style: STYLE,
       main,
+      appearance,
     }),
     { status: 503, headers },
   );

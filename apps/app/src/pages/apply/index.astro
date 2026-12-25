@@ -18,7 +18,7 @@ import { applicantVisit, applyServices } from '../../applicant.ts';
 import { daysText } from '../../components/application/days.ts';
 import { failureStatus } from '../../components/application/failure.ts';
 import Message from '../../components/application/Message.astro';
-import { APPLICATIONS_PATH, seasonPath } from '../../components/application/paths.ts';
+import { ownApplicationsAddress, seasonPath } from '../../components/application/paths.ts';
 import { linkPreview } from '../../components/apply/link-preview.ts';
 import { type ApplySeason, nextOpening, openSeasons } from '../../components/apply/season.ts';
 import { withQuery } from '../../components/staff/paths.ts';
@@ -109,7 +109,7 @@ function nextText(next: ApplySeason | null): string {
   {found.kind === 'none' && (
     <Message title={title} lines={[nextText(found.next)]}>
       <Button href={site}>{t('applicationPage.site')}</Button>
-      <Button variant="quiet" href={withQuery(APPLICATIONS_PATH, Astro.url)}>
+      <Button variant="quiet" href={ownApplicationsAddress(Astro.url)}>
         {t('applicationPage.own')}
       </Button>
     </Message>

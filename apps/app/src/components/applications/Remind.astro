@@ -1,0 +1,39 @@
+---
+/**
+ * The button that reminds one person of what they still have to do (docs/slices/P1-22.md, 3.4), in a row that says all
+ * there is to know of them or in the strip of their record (docs/panel.md, "Remind"):
+ *
+ *     <Remind slot="action" application={row.id} from={here} describedby={row.key} locale={locale} />
+ *     <Remind application={id} from={here} parent locale={locale} />
+ *
+ * Its press sends nothing: it opens the same page again (`from`) with the question over it, which RemindAsk.astro draws
+ * there. So it is a link, and stands in a form as well as outside one. It is drawn for whoever holds `campaigns.send`
+ * at the person's place; the question and the post ask again.
+ *
+ * The ticked rows of a list have no button of their own here: the list's form posts them with
+ * `<Action formaction={remindAddress(…)}>`, each `item` as its box has it (remind.ts).
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import { askAddress } from './remind.ts';
+
+interface Props {
+  application: string;
+  /** The page of the panel it stands on, with its query. */
+  from: string;
+  /** The ids of what names the person, for a reader who hears one button after another. */
+  describedby?: string | undefined;
+  /** The parent is asked again: "Send again", beside the day they were asked. */
+  parent?: boolean;
+  kind?: 'primary' | 'secondary' | 'quiet';
+  locale: Locale;
+}
+
+const { application, from, describedby, parent = false, kind = 'secondary', locale } = Astro.props;
+const t = translator(locale);
+---
+
+<Action kind={kind} href={askAddress(from, application)} describedby={describedby}>
+  {parent ? t('applications.remind.again') : t('applications.remind.action')}
+</Action>

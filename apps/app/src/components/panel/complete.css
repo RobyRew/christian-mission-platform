@@ -1,0 +1,187 @@
+/*
+ * A field that completes (Complete.astro; docs/slices/P1-23.md, section 9; drawings 05-teams-new and 03-people-move).
+ * The box is the field: the select or the text field in it has no edge of its own, with a script and without one.
+ */
+
+.pk-complete {
+  position: relative;
+  min-width: 0;
+}
+
+.pk-complete-field {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mp-target);
+  padding-inline-start: 0.875rem;
+  border-radius: 0.875rem;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 0.0625rem var(--mp-control-line);
+  color: var(--ink);
+}
+
+/* Drawn in the size of the text, as it stands among words. */
+.pk-complete-field > .rw-icon {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.pn .pk-complete-field:focus-within {
+  box-shadow: inset 0 0 0 0.125rem var(--ink);
+}
+
+.pk-complete-field:has([aria-invalid='true']) {
+  box-shadow: inset 0 0 0 0.125rem var(--rw-danger);
+}
+
+.pn .pk-complete .pk-complete-field > :is(input, select:not([multiple], [size])) {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--mp-target);
+  margin: 0;
+  padding: 0.375rem 0.875rem 0.375rem 0;
+  border: 0;
+  border-radius: 0.75rem;
+  background-color: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.pn .pk-complete .pk-complete-field > select:not([multiple], [size]) {
+  padding-inline-end: 2.5rem;
+}
+
+.pn .pk-complete .pk-complete-field > select[hidden] {
+  display: none;
+}
+
+.pn .pk-complete-field > input::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+/* The box says it, all round. */
+.pn .pk-complete-field > :is(input, select):focus-visible {
+  outline: 0;
+}
+
+/* ---- The answers --------------------------------------------------------------------------------------- */
+
+/* Closed it is not drawn, and what it says is still heard. */
+.pk-complete-pop:not([data-open]) {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Over the bar at a phone's foot too, which would hide the last of the answers. */
+.pk-complete-pop[data-open] {
+  position: absolute;
+  z-index: 31;
+  inset: calc(100% + 0.375rem) 0 auto;
+  box-sizing: border-box;
+  max-height: min(24rem, 60dvh);
+  padding: 0.5rem;
+  border-radius: 1.25rem;
+  background: var(--panel);
+  box-shadow:
+    var(--mp-lift),
+    inset 0 0 0 0.0625rem var(--hair-soft);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pk-complete--up .pk-complete-pop[data-open] {
+  inset-block: auto calc(100% + 0.375rem);
+}
+
+/* In a sheet the answers push what follows down, their pictures under the field's own. */
+.pk-complete--inline .pk-complete-pop[data-open] {
+  position: static;
+  max-height: none;
+  margin: 0.5rem -0.5rem 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.pk-complete-pop ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pk-complete-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  min-height: 2.875rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.8125rem;
+  cursor: pointer;
+}
+
+.pk-complete-row[aria-selected='true'] {
+  background: var(--mp-press);
+}
+
+.pk-complete-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.pk-complete-text b {
+  font-weight: 640;
+}
+
+.pk-complete-text mark {
+  padding-inline: 0.0625rem;
+  border-radius: 0.25rem;
+  background: var(--mp-brand-soft);
+  color: inherit;
+}
+
+.pk-complete-text small {
+  display: block;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+
+.pk-complete-said:not(.pn-hidden) {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* What is pointed at has an edge; the ground is that of the answer Return takes. */
+@media (hover: hover) {
+  .pk-complete-row:hover {
+    box-shadow: inset 0 0 0 0.0625rem var(--hair);
+  }
+}
+
+/* Under forced colours the ground of the answer in focus is not drawn; its edge is. */
+@media (forced-colors: active) {
+  .pk-complete-field {
+    border: 0.0625rem solid CanvasText;
+  }
+
+  .pk-complete-row[aria-selected='true'] {
+    outline: 0.125rem solid Highlight;
+    outline-offset: -0.125rem;
+  }
+}

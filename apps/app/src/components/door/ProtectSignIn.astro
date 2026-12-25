@@ -1,0 +1,33 @@
+---
+/**
+ * The question of the second step, once a sign-in, for somebody whose role of staff is held back by it
+ * (docs/slices/P1-23.md, section 2; src/door.ts): why in one sentence, the one button, and "Not now", which leads to
+ * what the session opens as it is.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { laterAddress } from '../../door.ts';
+
+import Door from './Door.astro';
+import { protectAddress } from './words.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = translator(locale);
+---
+
+<Door title={t('door.step.title')} locale={locale}>
+  <h1>{t('door.step.title')}</h1>
+  <p class="door-text">{t('door.step.text')}</p>
+  <a class="door-act" href={protectAddress(Astro.url)}>
+    {t('door.step.act')}
+  </a>
+  <p class="door-ways">
+    <a class="door-link" href={laterAddress(Astro.url)}>
+      {t('door.step.later')}
+    </a>
+  </p>
+</Door>

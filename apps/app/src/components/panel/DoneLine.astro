@@ -11,8 +11,8 @@
  *     </DoneLine>
  *
  * - `done` says who and what, in one sentence; `then` what follows from it.
- * - `undo` draws the button and its form. After 30 seconds the button and `then` go, without a script and without
- *   anything else moving. That is drawing alone: the page behind `undo.action` has to refuse a late press itself, and
+ * - `undo` draws the button and its form. After 30 seconds, or the `left` it names in steps of five, the button and
+ *   `then` go, without a script and without anything else moving. That is drawing alone: the page behind `undo.action` has to refuse a late press itself, and
  *   keeps "Reopen" on the record. An act that cannot be undone has no `undo`: an expense offers Correct, in the slot.
  * - The slot holds the one other way on: a link or a button of the kind `quiet`.
  * - `tone`: `done`, or `told` for what somebody else did first.
@@ -32,7 +32,14 @@ import './record.css';
 interface Props {
   done: string;
   then?: string | undefined;
-  undo?: { action: string; fields?: readonly Kept[] } | undefined;
+  undo?:
+    | {
+        action: string;
+        fields?: readonly Kept[];
+        /** How many of the 30 seconds are left, in steps of five, on a page that may be opened again. */
+        left?: number | undefined;
+      }
+    | undefined;
   tone?: 'done' | 'told';
 }
 
@@ -40,7 +47,10 @@ const { done, then, undo, tone = 'done' } = Astro.props;
 const t = translator(drawnLocale(Astro));
 ---
 
-<div class:list={['pk-done', `pk-done--${tone}`, undo !== undefined && 'pk-done--undo']}>
+<div
+  class:list={['pk-done', `pk-done--${tone}`, undo !== undefined && 'pk-done--undo']}
+  data-left={undo?.left}
+>
   <Icon name={tone === 'done' ? 'check' : 'info'} size={20} class="pk-done-icon" />
   <p class="pk-done-words" id={DONE_LINE}>
     <strong>{done}</strong>

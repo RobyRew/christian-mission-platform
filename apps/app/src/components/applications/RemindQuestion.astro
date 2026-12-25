@@ -1,0 +1,115 @@
+---
+/**
+ * The question before a reminder (docs/slices/P1-22.md, 3.4 and section 6, item 2), one person's or that of the ticked
+ * rows, drawn by the server as the second step of the same form (components/panel/Question.astro): how many get an
+ * email, how many miss what, the words the first of them reads, and who is left out and why.
+ *
+ * For one person the counts say nothing the words do not. For a parent there are no words to show: their email holds
+ * a link of theirs alone, and the question says that nobody sees their address. More than five left out fold.
+ */
+import type { AskedReminders } from '@platform/apply/staff/remind';
+import { REMINDER_THINGS } from '@platform/apply/staff/remind';
+import { type Locale, plural, translator } from '@platform/i18n';
+
+import Fold from '../makers/Fold.astro';
+import { type Kept, NAMES } from '../panel/question.ts';
+import Question from '../panel/Question.astro';
+import { fullName, leftOfAsked, leftText, REMIND_PATH, thingName } from './remind.ts';
+import { countText } from './words.ts';
+import './remind.css';
+
+interface Props {
+  asked: AskedReminders;
+  /** Where the form posts; the list's own address keeps its view. */
+  action?: string;
+  fields: readonly Kept[];
+  /** The page it was asked from; without it the way back posts the ticked rows. */
+  back?: string | undefined;
+  locale: Locale;
+}
+
+const { asked, action = REMIND_PATH, fields, back, locale } = Astro.props;
+const t = translator(locale);
+
+const reminded = asked.people.filter((person) => person.left === null);
+const left = leftOfAsked(asked.people);
+const parents = reminded.filter((person) => person.recipient === 'guardian');
+const [only] = reminded.length === 1 ? reminded : [];
+const first = reminded.find((person) => person.id === asked.preview?.application);
+
+const title =
+  only === undefined
+    ? t(plural(locale, 'applications.remind.title', reminded.length), {
+        count: countText(locale, reminded.length),
+      })
+    : only.recipient === 'guardian'
+      ? t('applications.remind.titleParent', { name: fullName(only) })
+      : t('applications.remind.titleOne', { name: fullName(only) });
+const lines =
+  parents.length === reminded.length
+    ? [t(only === undefined ? 'applications.remind.parents' : 'applications.remind.parent')]
+    : [
+        only === undefined
+          ? t('applications.remind.each')
+          : t('applications.remind.eachOne', { name: only.givenName }),
+        ...(parents.length === 0 ? [] : [t('applications.remind.someParents')]),
+      ];
+const counts = REMINDER_THINGS.map((thing) => ({
+  thing,
+  count: reminded.filter((person) => person.things.includes(thing)).length,
+})).filter(({ count }) => count > 0);
+/** The name of the language a person reads, as the reader's own language writes it: "Romanian", "română". */
+const language = (of: Locale): string =>
+  new Intl.DisplayNames(locale, { type: 'language' }).of(of) ?? of;
+---
+
+<Question
+  title={title}
+  lines={lines}
+  does={
+    only === undefined
+      ? t('applications.remind.sendMany', { count: countText(locale, reminded.length) })
+      : t('applications.remind.send')
+  }
+  back={back}
+  action={action}
+  fields={fields}
+  locale={locale}
+>
+  {only === undefined && counts.length > 0 && (
+    <ul class="rm-things">
+      {counts.map(({ thing, count }) => (
+        <li>
+          <span>{thingName(t, thing)}</span>
+          <span class="rm-count">{countText(locale, count)}</span>
+        </li>
+      ))}
+    </ul>
+  )}
+  {asked.preview !== null && first !== undefined && (
+    <div class="rm-mail">
+      <strong>
+        {t('applications.remind.mail', {
+          name: first.givenName,
+          language: language(asked.preview.locale),
+        })}
+      </strong>
+      <p lang={asked.preview.locale}>{asked.preview.text}</p>
+    </div>
+  )}
+  {left.length > NAMES ? (
+    <Fold title={t('applications.remind.left')} value={countText(locale, left.length)}>
+      <ul class="rm-left">
+        {left.map((person) => (
+          <li>{leftText(t, locale, person)}</li>
+        ))}
+      </ul>
+    </Fold>
+  ) : left.length > 0 ? (
+    <ul class="rm-left">
+      {left.map((person) => (
+        <li>{leftText(t, locale, person)}</li>
+      ))}
+    </ul>
+  ) : null}
+</Question>

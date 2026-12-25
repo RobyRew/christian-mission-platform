@@ -2,9 +2,15 @@
 /**
  * The question before an application is declined, withdrawn or reopened from accepted, or several change at once
  * (docs/slices/P1-13.md, decision 28), drawn by the server as the second step of the same form
- * (components/panel/Question.astro): who it is about, whom the email reaches, that an email cannot be called
- * back and a status can be changed again. The box of the email stands here as the person left it, and the email
- * itself is read before it goes, as the first person who gets it reads it.
+ * (components/panel/Question.astro): who it is about, whom the email reaches, and that a status can be changed
+ * again. The box of the email stands here as the person left it, and the email itself is read before it goes, as the
+ * first person who gets it reads it.
+ *
+ * About one person the box, which names them and the language of the email, stands under the title and the email under
+ * it, since it is what the answer says to them (docs/slices/P1-22.md, 3.1): its subject and its own paragraphs, without
+ * the frame every email has. That an email cannot be taken back is said of
+ * several alone: whoever answers one person has 30 seconds to take the answer and its email back (`undoStatus`), and
+ * the list offers no such line.
  *
  * Someone who cannot make the move is named with the reason and stays as they are. Without a verified address
  * no email goes out: for one person the box is not drawn, and the change is made without it. Among several they
@@ -14,13 +20,16 @@
  */
 import type { Asked } from '@platform/apply/staff/ask';
 import type { Status } from '@platform/apply/staff/view';
+import { paragraphsOf } from '@platform/email/layout';
 import { type Locale, plural, translator } from '@platform/i18n';
+import Tick from '@platform/ui/components/Tick.astro';
 
 import Fold from '../makers/Fold.astro';
 import { type Kept, NAMES, whoText } from '../panel/question.ts';
 import Question from '../panel/Question.astro';
 import { leaves } from './moves.ts';
-import { countText, itemRefusalText, moveName, statusName } from './words.ts';
+import { countText, emailToText, itemRefusalText, moveName, statusName } from './words.ts';
+import './status-form.css';
 
 interface Props {
   asked: Asked;
@@ -61,8 +70,11 @@ const lines = [
     : unreached.length === 0
       ? []
       : [t('applications.ask.unreachable', { names: whoText(locale, unreached.map(nameOf)) })]),
-  ...(reached.length === 0 ? [] : [t('panel.question.sent')]),
-  t('applications.ask.again'),
+  ...(only === undefined
+    ? [...(reached.length === 0 ? [] : [t('panel.question.sent')]), t('applications.ask.again')]
+    : leaves(to)
+      ? [t('applications.ask.later')]
+      : []),
   ...(changing.some((person) => person.accepted) ? [t('applications.ask.team')] : []),
 ];
 /** An application left as it is, with why. */
@@ -112,7 +124,28 @@ const leftText = (person: Asked['people'][number]): string =>
       </ul>
     </div>
   ) : null}
-  {asked.message !== null && first !== undefined && (
+  {asked.message !== null && only !== undefined && (
+    <Fragment slot="about">
+      <Tick
+        id="ap-ask-email"
+        name="email"
+        label={emailToText(t, locale, {
+          givenName: only.givenName,
+          language: asked.message.locale,
+        })}
+        checked={email}
+      />
+      <div class="ap-ask-mail ap-ask-mail--one" lang={asked.message.locale}>
+        <p>
+          <strong>{asked.message.subject}</strong>
+        </p>
+        {paragraphsOf(asked.message.text).map((part) => (
+          <p>{part}</p>
+        ))}
+      </div>
+    </Fragment>
+  )}
+  {asked.message !== null && only === undefined && first !== undefined && (
     <Fold title={t('applications.ask.message', { name: nameOf(first) })}>
       <div class="ap-ask-mail" lang={asked.message.locale}>
         <p>
@@ -122,16 +155,14 @@ const leftText = (person: Asked['people'][number]): string =>
       </div>
     </Fold>
   )}
-  {reached.length > 0 && (
-    <label class="ap-check">
-      <input type="checkbox" name="email" checked={email} />
-      <span>
-        {only === undefined
-          ? t(plural(locale, 'applications.ask.email', reached.length), {
-              count: countText(locale, reached.length),
-            })
-          : t('applications.move.email')}
-      </span>
-    </label>
+  {reached.length > 0 && only === undefined && (
+    <Tick
+      id="ap-ask-email"
+      name="email"
+      label={t(plural(locale, 'applications.ask.email', reached.length), {
+        count: countText(locale, reached.length),
+      })}
+      checked={email}
+    />
   )}
 </Question>

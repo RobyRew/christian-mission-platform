@@ -16,6 +16,7 @@ import { stepName } from '../application/words.ts';
 import Card from '../panel/Card.astro';
 import { ANSWER_STEPS, questionRows, staffRows } from './answers.ts';
 import { countText } from './words.ts';
+import { letterTo } from '../staff/reach.ts';
 
 interface Props {
   detail: Detail;
@@ -47,7 +48,7 @@ const missing = unanswered.reduce((sum, each) => sum + each.rows.length, 0);
 
 /** The address an answer opens: the applicant's own email, or a phone number as the form keeps it. */
 function linkOf(text: string): string | undefined {
-  if (text === detail.email) return `mailto:${text}`;
+  if (text === detail.email) return letterTo(text);
   return /^\+[0-9]{6,15}$/.test(text) ? `tel:${text}` : undefined;
 }
 ---

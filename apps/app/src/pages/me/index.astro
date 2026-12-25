@@ -1,0 +1,326 @@
+---
+/**
+ * A person's own settings (docs/slices/P1-23.md, section 5.1; docs/portal.md, §3), behind the session guard, opened from
+ * their picture: one page with its sections in a quiet list at the left at a desk, and as rows that fold on a phone
+ * (components/you/Part.astro). A choice counts at once; there is no Save.
+ *
+ * - Appearance: a link with `?appearance=` keeps the choice of this device (src/middleware.ts sets the cookie), and the
+ *   page leads back to itself without the word in its address.
+ * - Language, the notifications, the sessions and the data are posted to the addresses they had, whose pages lead back
+ *   here with `?done=`. Only the keys are this page's own post (`action=keys`).
+ * - Someone stands in for me is drawn for whoever may open its page, and the keys for whoever has them: the office.
+ * - The second step and the erasure have pages of their own, since each asks for something before it is done.
+ *
+ * An account no person is linked to has a language, a sign-in and a device, and reads that the rest starts with an
+ * application. A post the page does not take is drawn again with its status and a sentence; any other failure is logged
+ * by its name and code and answered 500. The device keeps no copy of this page.
+ */
+import { IDENTITY_PATHS } from '@platform/core/identity';
+import { LOCALE_NAMES, type MessageKey } from '@platform/i18n';
+import { APPEARANCE_PARAMETER } from '@platform/ui/appearance';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { applicantRequest } from '../../applicant.ts';
+import { APPLY_PATH } from '../../components/application/paths.ts';
+import { pushKey } from '../../components/notifications/load.ts';
+import Empty from '../../components/panel/Empty.astro';
+import Notice from '../../components/panel/Notice.astro';
+import { personLine, personName } from '../../components/roles/words.ts';
+import { UnknownAction } from '../../components/staff/form.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import Data from '../../components/you/Data.astro';
+import Device from '../../components/you/Device.astro';
+import Keys from '../../components/you/Keys.astro';
+import { keysOff, setKeys } from '../../components/you/keys.ts';
+import Languages from '../../components/you/Languages.astro';
+import {
+  goesSomewhere,
+  inOffice,
+  loadYou,
+  mayBeStoodInFor,
+  NOBODY,
+  roleOf,
+  type StandIn,
+  standIns,
+  type You,
+} from '../../components/you/load.ts';
+import Looks from '../../components/you/Looks.astro';
+import Part from '../../components/you/Part.astro';
+import {
+  doneOf,
+  sectionOf,
+  youAddress,
+  type YouDone,
+  type YouSection,
+} from '../../components/you/paths.ts';
+import SignIn from '../../components/you/SignIn.astro';
+import StandsIn from '../../components/you/StandsIn.astro';
+import { tellRows, toldBy } from '../../components/you/tells.ts';
+import Tells from '../../components/you/Tells.astro';
+import '../../components/you/you.css';
+import { frameOf } from '../../layouts/frame.ts';
+import One from '../../layouts/One.astro';
+import { portalActor } from '../../portal/actor.ts';
+import { hasMenu } from '../../portal/nav.ts';
+import { initialsOf, portalPerson } from '../../portal/person.ts';
+import { readForm } from '../../staff.ts';
+import { isRecentSignIn } from '../../step-up.ts';
+
+export const prerender = false;
+
+const { session, person, locale, t } = await applicantRequest(Astro);
+const { settings, appearance } = Astro.locals;
+const where = { requestId: Astro.locals.requestId, page: 'me' };
+
+let refused: 400 | 413 | 415 | 500 | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    const on = form.get('on');
+    if (form.get('action') !== 'keys' || (on !== 'true' && on !== 'false'))
+      throw new UnknownAction();
+    setKeys(Astro.cookies, on === 'true', settings.secure);
+    Astro.locals.seeOther = youAddress(Astro.url, 'keys', 'keys');
+  } catch (error) {
+    refused = formRefusalOf(error)?.status ?? failure(error, 'own settings failed', where).status;
+  }
+} else if (Astro.url.searchParams.has(APPEARANCE_PARAMETER)) {
+  Astro.locals.seeOther = youAddress(Astro.url, 'appearance');
+}
+
+const draws = Astro.locals.seeOther === undefined;
+const actor = draws ? await portalActor(Astro.locals) : undefined;
+let you: You = NOBODY;
+let people: StandIn[] | undefined;
+if (draws && refused !== 500 && person !== undefined) {
+  try {
+    const { pool } = Astro.locals.services();
+    you = await loadYou(pool, person);
+    if (mayBeStoodInFor(actor)) people = await standIns(pool, actor);
+  } catch (error) {
+    refused = failure(error, 'own settings failed', where).status;
+  }
+}
+if (refused !== undefined) Astro.response.status = refused;
+
+const { profile } = you;
+const who = draws ? await portalPerson(Astro.locals) : undefined;
+const name = profile === null ? `@${session.handle}` : `${profile.givenName} ${profile.familyName}`;
+const email = profile?.email ?? session.verifiedEmail;
+const role = roleOf(t, who);
+
+const rows = tellRows(you.settings, you.notices, { goes: goesSomewhere(who?.roles) });
+/** What is known of the second step here: the page of it says the rest. */
+const staff = actor?.assignments.some((each) => each.staff) ?? false;
+const stepOn = isRecentSignIn(session, Date.now()) || (staff && actor?.secondFactor === true);
+const step: MessageKey = stepOn
+  ? 'settings.notifications.on'
+  : staff
+    ? 'account.secondFactor.unused'
+    : 'account.secondFactor.optional';
+const office = inOffice(actor);
+const keysOn = keysOff(Astro.cookies) === undefined;
+const phone = /iPhone|iPod|Android|Mobile/.test(Astro.request.headers.get('user-agent') ?? '');
+const { languages } = frameOf({
+  locale,
+  webOrigin: settings.webOrigin,
+  organisation: settings.organisation,
+  url: Astro.url,
+});
+
+const done = refused === undefined ? doneOf(Astro.url) : undefined;
+const SAID: Readonly<Record<YouDone, MessageKey>> = {
+  language: 'you.saved',
+  saved: 'you.saved',
+  device: 'notifications.push.saved',
+  removed: 'notifications.push.removed',
+  keys: 'you.saved',
+  asked: 'portal.data.done.asked',
+  withdrawn: 'portal.data.done.withdrawn',
+};
+/** What a section says of what was just done in it, and that it stands open. */
+const after = (section: YouSection): { done?: string; open?: boolean } =>
+  done !== undefined && sectionOf(done) === section ? { done: t(SAID[done]), open: true } : {};
+
+const [first] = people ?? [];
+const names: Readonly<Record<YouSection, string>> = {
+  appearance: t('shell.appearance'),
+  language: t('shell.language'),
+  notifications: t('notifications.title'),
+  'sign-in': t('you.signIn'),
+  'stand-in': t('you.standIn'),
+  keys: t('you.keys'),
+  device: t(phone ? 'you.device.phone' : 'you.device.computer'),
+  data: t('you.data'),
+};
+const sections = (Object.keys(names) as YouSection[]).filter(
+  (section) => (section !== 'stand-in' || people !== undefined) && (section !== 'keys' || office),
+);
+const current = done === undefined ? 'appearance' : sectionOf(done);
+---
+
+{draws && (
+  <One title={t('app.me')} locale={locale} actor={actor}>
+    {refused === 500 ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <div class="yo">
+        <div class="yo-list">
+          <nav aria-label={t('app.me')} data-you-list>
+            <ul>
+              {sections.map((section) => (
+                <li>
+                  <a
+                    class="yo-item"
+                    href={`#${section}`}
+                    aria-current={section === current ? 'true' : undefined}
+                  >
+                    {names[section]}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <form method="post" action={IDENTITY_PATHS.signOut} class="yo-out">
+            <button type="submit" class="yo-item">
+              {t('account.signOut')}
+            </button>
+          </form>
+        </div>
+
+        <div class="yo-parts">
+          {refused !== undefined && (
+            <Notice tone="refused" role="alert">
+              {t('notifications.refused')}
+            </Notice>
+          )}
+          <div class="yo-who">
+            <span class="sh-face" aria-hidden="true">
+              {profile === null ? (
+                <Icon name="userCircle" size={34} />
+              ) : (
+                initialsOf({ given: profile.givenName, family: profile.familyName })
+              )}
+            </span>
+            <p>
+              <strong>{name}</strong>
+              {role !== undefined && <span>{role}</span>}
+              {email !== undefined && <span>{email}</span>}
+            </p>
+          </div>
+
+          <section
+            class="yo-part yo-in"
+            id="appearance"
+            aria-labelledby="appearance-title"
+            data-you="appearance"
+          >
+            <h2 id="appearance-title">{names.appearance}</h2>
+            <Looks locale={locale} appearance={appearance} />
+          </section>
+
+          <div class="yo-folds">
+            <Part
+              id="language"
+              title={names.language}
+              icon="globe"
+              now={LOCALE_NAMES[profile?.locale ?? locale]}
+              {...after('language')}
+            >
+              <Languages locale={locale} saved={profile?.locale} links={languages?.links ?? []} />
+            </Part>
+            <Part
+              id="notifications"
+              title={names.notifications}
+              icon="bell"
+              now={rows.length === 0 || profile === null ? undefined : t(toldBy(rows))}
+              {...after('notifications')}
+            >
+              {person === undefined ? (
+                <>
+                  <p class="yo-quiet">{t('notifications.settings.noPerson')}</p>
+                  <a class="yo-row yo-way" href={withQuery(APPLY_PATH, Astro.url)}>
+                    <span class="yo-grow">{t('applicationPage.own.apply')}</span>
+                    <Icon name="chevronRight" size={17} class="yo-fold-end" />
+                  </a>
+                </>
+              ) : (
+                <Tells
+                  locale={locale}
+                  rows={rows}
+                  devices={you.settings.devices}
+                  pushKey={pushKey()}
+                  alone={!office && !hasMenu(who)}
+                />
+              )}
+            </Part>
+            <Part
+              id="sign-in"
+              title={names['sign-in']}
+              icon="lock"
+              now={stepOn ? t('you.signIn.stepOn') : undefined}
+            >
+              <SignIn
+                locale={locale}
+                handle={session.handle}
+                email={email}
+                signedInAt={session.signedInAt}
+                step={step}
+              />
+            </Part>
+            {people !== undefined && (
+              <Part
+                id="stand-in"
+                title={names['stand-in']}
+                icon="swap"
+                now={
+                  first === undefined
+                    ? t('you.standIn.nobody')
+                    : personLine(t, personName(first.view))
+                }
+              >
+                <StandsIn locale={locale} people={people} />
+              </Part>
+            )}
+            {office && (
+              <Part
+                id="keys"
+                title={names.keys}
+                icon="keys"
+                now={t(keysOn ? 'settings.notifications.on' : 'settings.notifications.off')}
+                {...after('keys')}
+              >
+                <Keys locale={locale} on={keysOn} />
+              </Part>
+            )}
+            <Part id="device" title={names.device} icon="download">
+              <Device locale={locale} phone={phone} />
+            </Part>
+            <Part id="data" title={names.data} icon="fileText" {...after('data')}>
+              <Data
+                locale={locale}
+                profile={profile}
+                requests={you.requests}
+                exports={you.exports}
+              />
+            </Part>
+          </div>
+
+          <form method="post" action={IDENTITY_PATHS.signOut} class="yo-out yo-out--foot">
+            <button type="submit">
+              <Icon name="logOut" size={19} />
+              {t('account.signOut')}
+            </button>
+          </form>
+        </div>
+      </div>
+    )}
+  </One>
+)}
+
+<script>
+  import { startYou } from '../../components/you/client.ts';
+
+  startYou(document);
+</script>

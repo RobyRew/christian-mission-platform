@@ -1,0 +1,49 @@
+---
+/**
+ * The day at camp (docs/slices/P1-22.md, 3.11): which day it is, the announcement of today, and the day as a line of
+ * hours with the sun on now. Without an event that has an hour today the line is not drawn, and nothing stands in its
+ * place. The announcement keeps the address its notification leads to.
+ */
+import type { Announcement } from '@platform/email/campaigns/announcements';
+import { paragraphsOf } from '@platform/email/campaigns/texts';
+import { textIn as eventTextIn } from '@platform/forms/definition';
+import { type Locale, translator } from '@platform/i18n';
+import type { OwnEvent } from '@platform/season/events/portal';
+import DatedLine from '@platform/ui/components/DatedLine.astro';
+
+import When from '../staff/When.astro';
+import { textIn } from '../staff/words.ts';
+
+import { hourSteps } from './today.ts';
+import './person.css';
+import './today.css';
+
+interface Props {
+  locale: Locale;
+  now: Date;
+  hours: readonly OwnEvent[];
+  announcement?: Announcement | undefined;
+}
+
+const { locale, now, hours, announcement } = Astro.props;
+const t = translator(locale);
+const steps = hourSteps(hours, now, {
+  title: (event) => eventTextIn(event.title, locale),
+  until: (time) => t('portal.today.until', { time }),
+});
+---
+
+{announcement !== undefined && (
+  <article class="pe-word" id={`announcement-${announcement.id}`} aria-labelledby="home-word">
+    <h2 class="pe-word-title" id="home-word">
+      {textIn(announcement.title, locale)}
+    </h2>
+    {paragraphsOf(textIn(announcement.body, locale)).map((paragraph) => (
+      <p>{paragraph}</p>
+    ))}
+    <p class="pe-word-when">
+      <When at={announcement.createdAt} locale={locale} />
+    </p>
+  </article>
+)}
+{steps.length > 0 && <DatedLine label={t('portal.today.hours')} t={t} steps={steps} hours />}

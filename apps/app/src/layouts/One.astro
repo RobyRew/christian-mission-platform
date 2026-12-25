@@ -1,0 +1,294 @@
+---
+/**
+ * The one frame of the app (docs/slices/P1-23.md, section 3; docs/panel.md): every page behind the sign-in is drawn in
+ * it, for whoever opened it. The menu stands on the sand and the work on one sheet with round corners. What the frame
+ * holds is read from the guards for the person by src/shell/frame.ts; nothing here names a page.
+ *
+ * - From 64 rem: the side bar with the organisation's name, the search, Today and Messages, the season's card with its
+ *   places, the organisation's, and the person at the foot. On the sheet the title, with the views of the place on its
+ *   line and the actions of the page at its end; the quiet row "Also here" under it; then the page.
+ * - Under 64 rem: the title with the person's picture at its end, and at the foot a bar with the places, at most five.
+ *   Menu, for whoever has more, opens the side bar as a sheet; Receipt stands beside the bar of a leader.
+ * - Somebody who applied and waits has neither: the organisation's name, their picture, and one page.
+ * - A page inside a place has the way back before its title.
+ *
+ * Menus are popovers: the browser closes them at Escape and at a press beside them, and gives the focus back to the
+ * button that opened them. The one script of the frame is the search's, whose form is posted without it. Moving between
+ * pages is the browser's own transition between documents (`@view-transition`, one.css).
+ *
+ * Panel.astro and Portal.astro hand their properties to this layout. With `offline` it is the frame of a page a device
+ * keeps, without a name, a picture, a season or a number.
+ */
+import '@platform/ui/fonts.css';
+import '@platform/ui/tokens.css';
+import './frame.css';
+import './panel.css';
+import './portal.css';
+import './one.css';
+
+import type { Actor } from '@platform/core/access/authorize';
+import { type Locale, translator } from '@platform/i18n';
+import ThemeColour from '@platform/ui/components/ThemeColour.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import AlsoHere from '../components/panel/AlsoHere.astro';
+import Help from '../components/panel/Help.astro';
+import { cameFrom } from '../components/search/from.ts';
+import { noteOpened, openedAt } from '../components/search/opened.ts';
+import { SEARCH_PATH } from '../components/search/paths.ts';
+import Search from '../components/search/Search.astro';
+import SearchButton from '../components/search/SearchButton.astro';
+import Between from '../components/shell/Between.astro';
+import Dock from '../components/shell/Dock.astro';
+import NewMenu from '../components/shell/NewMenu.astro';
+import PersonLink from '../components/shell/PersonLink.astro';
+import PhoneSeason from '../components/shell/PhoneSeason.astro';
+import SeasonMenu from '../components/shell/SeasonMenu.astro';
+import SideBar from '../components/shell/SideBar.astro';
+import Views from '../components/shell/Views.astro';
+import { withQuery } from '../components/staff/paths.ts';
+import { keysOff } from '../components/you/keys.ts';
+import { currentPlace, linkTo, panelPageOf, settingsSections } from '../panel/nav.ts';
+import { splashLinks } from '../portal/install.ts';
+import { shellOf } from '../shell/frame.ts';
+import { ME_PATH, PLACE } from '../shell/places.ts';
+import { frameOf } from './frame.ts';
+
+interface Props {
+  /** The page's title, drawn here as its `h1`; a page draws none. */
+  title: string;
+  locale: Locale;
+  /**
+   * The document's title, when it is not the heading: a heading may name a person (a visitor of the inbox, an
+   * applicant), and the title of a tab or of a history entry does not.
+   */
+  documentTitle?: string | undefined;
+  /** The language of the heading, when it is written in another than the page's (a record's own name). */
+  titleLang?: string | undefined;
+  /** The names of the records above the page, by the pattern of their route: the way back is called by them. */
+  names?: Readonly<Record<string, string>> | undefined;
+  /** Where the way back leads, and its name, when it is not the page above in the manifest. */
+  back?: string | { label: string; href: string } | undefined;
+  /**
+   * The pattern the page stands at, when its own address is an action's: a refused post drawn again at
+   * `/admin/applications/[application]/notes` stands at the application's page.
+   */
+  place?: string | undefined;
+  /** The person's actor, for a page that read one; without it the frame reads it (../portal/actor.ts). */
+  actor?: Actor | undefined;
+  /** A sentence of help about the page, behind the "i" at the title's end. */
+  help?: string | undefined;
+  /** `full` is the width of the sheet; `column` a line of reading; `wide` a page of two columns. */
+  width?: 'full' | 'column' | 'wide';
+  /** The title is what the page says ("We have your application"): it is set in the size of a headline. */
+  display?: boolean;
+  /** `app` gives the page the whole of the height beside the bars, no footer and no margins: the chat. */
+  frame?: 'page' | 'app';
+  /** The page is one a device keeps and shows without a connection. */
+  offline?: boolean;
+}
+
+const {
+  title,
+  locale,
+  documentTitle,
+  titleLang,
+  names,
+  back,
+  place,
+  actor,
+  help,
+  width = 'full',
+  display = false,
+  frame: shape = 'page',
+  offline = false,
+} = Astro.props;
+const { settings, appearance } = Astro.locals;
+// The kit's own words are written in the page's language (components/panel/locale.ts).
+Astro.locals.locale = locale;
+const t = translator(locale);
+const frame = frameOf({
+  locale,
+  webOrigin: settings.webOrigin,
+  organisation: settings.organisation,
+  url: Astro.url,
+});
+const shell = await shellOf(Astro, { title, locale, t, names, back, place, actor, offline });
+const { context, stands, heading, card, person, also, alone } = shell;
+
+// The settings of the organisation have the list of their sections beside the one that is open, from 80 rem.
+const sections = currentPlace(context) === 'settings' ? settingsSections(context) : [];
+const inSection = sections.some((section) => section.current);
+
+// The search over the page; on its own page the frame leads to the field there.
+const search =
+  offline || linkTo(context, SEARCH_PATH) === undefined
+    ? undefined
+    : stands.pattern === SEARCH_PATH
+      ? ('here' as const)
+      : ('over' as const);
+const searchIn = withQuery(
+  SEARCH_PATH,
+  Astro.url,
+  context.season?.carried === true ? { season: context.season.id } : {},
+);
+if (
+  shell.staff !== undefined &&
+  panelPageOf(stands.pattern) !== undefined &&
+  Astro.request.method === 'GET' &&
+  Astro.response.status === 200
+) {
+  noteOpened(shell.staff.person, openedAt(stands));
+}
+
+const seasonal = card?.kind === 'season' ? card : undefined;
+/** On a phone the season stands under the title of the office's Today, and wherever it is not the one that stands. */
+const phoneSeason = shell.office && (shell.today || shell.carried) ? seasonal : undefined;
+/** Between two seasons a phone has the card on Today: its bar has no Menu to hold it. */
+const phoneBetween = card?.kind === 'between' && shell.today ? card : undefined;
+const actions = Astro.slots.has('actions');
+const makes = actions || shell.makes.length > 0;
+/** The legal pages stand at the foot of the person's own page, and of the one page of whoever has no menu. */
+const legal = shape === 'page' && !offline && (alone || stands.pattern === ME_PATH);
+---
+
+<!doctype html>
+<html lang={locale} data-theme={appearance} data-keys={keysOff(Astro.cookies)}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>{`${documentTitle ?? title} · ${frame.mark.name}`}</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <ThemeColour appearance={appearance} ground="--mp-sheet" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content={frame.mark.name} />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    {splashLinks(appearance).map((link) => (
+      <link rel="apple-touch-startup-image" href={link.href} media={link.media} />
+    ))}
+  </head>
+  <body
+    class:list={[
+      'pn',
+      'sh',
+      width === 'full' ? 'pf' : 'pt',
+      width === 'wide' && 'pt--wide',
+      shape === 'app' && 'pt--app',
+      alone && 'pt--one',
+      display && 'pt--display',
+      offline && 'pt--offline',
+    ]}
+  >
+    <a class="app-skip" href="#main">
+      {frame.skip}
+    </a>
+    <div class="pn-shell">
+      {alone ? (
+        <header class="sh-alone">
+          <a class="sh-org" href={frame.mark.href} title={t('app.website')}>
+            <span>{frame.mark.name}</span>
+          </a>
+          {!offline && <PersonLink person={person} locale={locale} small />}
+        </header>
+      ) : (
+        <SideBar shell={shell} locale={locale} frame={frame} offline={offline} search={search} />
+      )}
+
+      <main id="main" tabindex="-1" class:list={['pn-main', inSection && 'sh-main--section']}>
+        {inSection && (
+          <nav class="sh-sections" aria-labelledby="sh-sections-title">
+            <p class="sh-sections-title" id="sh-sections-title">
+              {t(PLACE.settings.label)}
+            </p>
+            <ul>
+              {sections.map((section) => (
+                <li>
+                  <a
+                    class="pn-item"
+                    href={section.href}
+                    aria-current={section.current ? 'page' : undefined}
+                  >
+                    {section.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+        <div class="pn-head">
+          {shell.back !== undefined && (
+            <a class="pn-back" href={shell.back.href} title={shell.back.label}>
+              <Icon name="chevronLeft" size={20} />
+              <span class="pn-hidden">{shell.back.label}</span>
+            </a>
+          )}
+          <div class="pk-helped pn-titled">
+            <h1 class="pn-title pt-title" lang={heading === title ? titleLang : undefined}>
+              {heading}
+            </h1>
+            {help !== undefined && <Help about={heading} />}
+            {help !== undefined && <p class="pk-help-text">{help}</p>}
+          </div>
+          {(shell.views.length > 0 || makes) && (
+            <div class="sh-line">
+              <Views views={shell.views} label={shell.viewsName} locale={locale} />
+              {makes && (
+                <div class="pn-actions">
+                  {actions && <slot name="actions" />}
+                  {shell.makes.length > 0 && <NewMenu makes={shell.makes} locale={locale} />}
+                </div>
+              )}
+            </div>
+          )}
+          {search !== undefined && !shell.menu && (
+            <SearchButton t={t} here={search === 'here'} small />
+          )}
+          {!offline && !alone && <PersonLink person={person} locale={locale} small />}
+        </div>
+        {phoneSeason !== undefined && (
+          <PhoneSeason card={phoneSeason} locale={locale} today={shell.today} />
+        )}
+        {phoneBetween !== undefined && (
+          <div class="sh-season sh-season--phone">
+            <Between card={phoneBetween} locale={locale} />
+          </div>
+        )}
+        <AlsoHere links={also} />
+        <div class="pn-page">
+          <slot />
+        </div>
+        {legal && (
+          <footer class="app-foot pt-foot">
+            <div class="app-foot-row pt-foot-row">
+              <nav aria-label={frame.legal.label}>
+                <ul class="app-legal-list">
+                  {frame.legal.links.map((link) => (
+                    <li>
+                      <a class="app-legal" href={link.href}>
+                        {link.label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+              <p class="app-line">{frame.line}</p>
+            </div>
+          </footer>
+        )}
+      </main>
+    </div>
+
+    {!alone && <Dock shell={shell} locale={locale} offline={offline} />}
+
+    {search === 'over' && (
+      <Search over locale={locale} action={searchIn} from={cameFrom(Astro.url, stands)} />
+    )}
+
+    {seasonal !== undefined && seasonal.choices.length > 0 && (
+      <SeasonMenu card={seasonal} locale={locale} />
+    )}
+  </body>
+</html>

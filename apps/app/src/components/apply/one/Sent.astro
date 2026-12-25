@@ -19,6 +19,8 @@ interface Props {
   /** The person's given name, and the season's. */
   name: string;
   season: string;
+  /** The day by which the answer comes, as it is written; none when the season promises none. */
+  answersBy: string | undefined;
   /** Whether a parent or guardian is asked. */
   guardian: boolean;
   /** The calendar file, when the season has a date. */
@@ -31,11 +33,14 @@ interface Props {
   leaves: boolean;
 }
 
-const { t, name, season, guardian, calendar, href, account, token, leaves } = Astro.props;
+const { t, name, season, answersBy, guardian, calendar, href, account, token, leaves } =
+  Astro.props;
 const lines = [
   t(guardian ? 'applyOne.sent.guardian' : 'applyOne.sent.read'),
   t('applyOne.sent.edit'),
-  t('applyOne.sent.answer'),
+  answersBy === undefined
+    ? t('applyOne.sent.answer')
+    : t('applyOne.sent.answerBy', { day: answersBy }),
 ];
 const confetti = Array.from({ length: 12 });
 ---

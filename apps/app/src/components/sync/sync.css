@@ -1,0 +1,280 @@
+/*
+ * What is not sent from a device (UnsentSheet.astro, WriteRow.astro, ForgetForm.astro; pages/portal/sync.astro). Not a
+ * scoped sheet: that would write an attribute into the page's `template`s, whose tags the service worker reads. Tokens
+ * of packages/ui only.
+ */
+
+/* ---- The sheet: that of a question (../panel/question.css), shown while it holds a row ------------------------------- */
+
+.sy-sheet {
+  display: none;
+}
+
+.sy-sheet[open]:has(.sy-row) {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: grid;
+  align-items: end;
+  justify-items: stretch;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--mp-veil);
+  color: var(--ink);
+}
+
+.sy-sheet::backdrop {
+  background: transparent;
+}
+
+/* The page behind it stays where it was. */
+html:has(.sy-sheet[open] .sy-row) {
+  overflow: hidden;
+}
+
+/* Where no script has made it a modal one: the page's own part keeps its own order of layers, and on a phone it takes
+   a place in the window's only when it is positioned. Without that the tab bar lies over the sheet. */
+.pn-main:has(.sy-sheet[open] .sy-row) {
+  position: relative;
+  z-index: 50;
+}
+
+/* And the rest of the page is out of the reach of the keyboard, in a browser that knows the property. */
+@supports (interactivity: inert) {
+  .pn:has(.sy-sheet[open] .sy-row) :not(.sy-sheet, .sy-sheet *, :has(.sy-sheet)) {
+    interactivity: inert;
+  }
+}
+
+/* With large letters on a phone the way out goes over the title, before a word of it is broken. */
+.sy-head {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.sy-head form {
+  flex: none;
+  margin: 0;
+  margin-inline-start: auto;
+}
+
+/* It stays at the upper edge while a long list goes under it: the sheet is as high as the window then, and nothing beside
+   it shuts it. Not in a low window or with large letters, where it would leave little of the list. */
+@media (min-height: 40rem) {
+  .sy-head {
+    position: sticky;
+    z-index: 1;
+    inset-block-start: -0.625rem;
+    margin-block: -0.5rem;
+    padding-block: 0.5rem;
+    background: var(--panel);
+  }
+
+  /* What the keyboard reaches stops under it. */
+  .sy-sheet .pk-question-sheet {
+    scroll-padding-block-start: 5rem;
+  }
+}
+
+/* Two classes, over the size a page gives its headings. */
+.sy-head .sy-title {
+  flex: 1 1 4.25em;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--mp-text-heading);
+  font-weight: var(--mp-weight-display);
+  letter-spacing: var(--mp-tracking-title);
+  line-height: 1.12;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+/* Where the reader is put, not a control. */
+.sy-head .sy-title:focus {
+  outline: none;
+}
+
+/* Without a signal, and with nothing in the sheet but what waits for one, the title says so. Beside a thing that was
+   refused it says of all of them that they were not sent. */
+.sy-sheet:not(:has(.sy-row:not(.sy-row--waits))) .sy-title-waits + .sy-title-unsent,
+.sy-sheet:has(.sy-row:not(.sy-row--waits)) .sy-title-waits {
+  display: none;
+}
+
+.sy-sheet .pk-list {
+  flex: none;
+}
+
+/* The list of the device while the device holds nothing, and the sentence about it. */
+.sy-sheet .pk-list:empty,
+.sy-sheet .pk-list:empty + .sy-foot {
+  display: none;
+}
+
+.sy-foot {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+/* ---- One thing: its drawing, its name, its button -------------------------------------------------------------------- */
+
+.sy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.625rem;
+  padding: 0.625rem 0.625rem 0.625rem 0.875rem;
+}
+
+.sy-row p {
+  margin: 0;
+}
+
+/* The name takes what the button leaves, 8rem at least; with less than that the button goes under it. The drawing
+   (2rem, and the gap after it) stays beside the name down to 4.5rem of it, and over it where a word would be broken. */
+.sy-row .pk-row-text {
+  flex: 1 1 min(8rem, max(100% - 2.625rem, 4.5rem));
+}
+
+/* A reason is a sentence, and asks for more. */
+.sy-row:has(.sy-reason) .pk-row-text {
+  flex-basis: min(15rem, max(100% - 2.625rem, 4.5rem));
+}
+
+/* Beside so many lines the drawing stands at the name. */
+.sy-row:has(.sy-reason) .pk-row-icon {
+  align-self: flex-start;
+}
+
+.sy-name {
+  font-weight: var(--mp-weight-heading);
+}
+
+.sy-reason {
+  color: var(--rw-danger);
+  font-size: var(--mp-text-small);
+  overflow-wrap: anywhere;
+}
+
+/* Beside each other on a phone too, where the ends of the portal's rows stand under each other. */
+.pt .sy-row .sy-acts {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+/* The worker fills in the page a write was made on, and the row shows what belongs to its kind alone. */
+.sy-row[data-of^='/portal/money'] .sy-only:not(.sy-only--expense),
+.sy-row[data-of^='/checklists'] .sy-only:not(.sy-only--checklist),
+.sy-row:not([data-of^='/portal/money'], [data-of^='/checklists']) .sy-only:not(.sy-only--task) {
+  display: none;
+}
+
+/* What the server could not read is written again on its page; the rest of what a device holds nobody puts right. */
+.sy-row:not(:has(.sy-fixable)) .sy-fix {
+  display: none;
+}
+
+/* A little narrower than elsewhere, so that a kind, a day and an hour stay on one line beside it on a phone. */
+.pn .sy-acts .pk-button:not(.pk-question *) {
+  padding-inline: 1rem;
+}
+
+/* The button that asks first looks as the one that does it at once. */
+.pn .sy-ask .pk-ask > .pk-button {
+  border-color: var(--ink);
+}
+
+.sy-send {
+  padding: 0.75rem;
+}
+
+.sy-send form {
+  display: grid;
+  margin: 0;
+}
+
+/* ---- The page under it ------------------------------------------------------------------------------------------------ */
+
+/* Either nothing waits, or the sheet that was shut can be opened again: the page is asked for once more. */
+.pn-page:has(.sy-row) .sy-none,
+.pn-page:not(:has(.sy-row)) .sy-again {
+  display: none;
+}
+
+.sy-past > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--mp-target);
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+  list-style: none;
+  cursor: pointer;
+}
+
+.sy-past > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sy-past > summary .rw-icon {
+  color: var(--ink-3);
+}
+
+.sy-past[open] > summary .rw-icon {
+  transform: rotate(180deg);
+}
+
+/* ---- From one page to the next: the page fades and the sheet comes from the edge of a phone --------------------------- */
+
+@media (max-width: 47.999rem) {
+  html:has(.sy-sheet[open] .sy-row) .sy-sheet .pk-question-sheet {
+    view-transition-name: sy-sheet;
+  }
+
+  html:has(.sy-sheet[open] .sy-row)::view-transition-old(pn-main) {
+    animation: pn-fade-out var(--rw-dur-1) var(--rw-ease) both;
+  }
+
+  html:has(.sy-sheet[open] .sy-row)::view-transition-new(pn-main) {
+    animation: pn-fade-in var(--rw-dur-3) var(--rw-ease-out) both;
+  }
+
+  ::view-transition-new(sy-sheet):only-child {
+    animation: sy-rise var(--rw-dur-3) var(--rw-ease-out) both;
+  }
+}
+
+@keyframes sy-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (min-width: 48rem) {
+  .sy-sheet[open]:has(.sy-row) {
+    align-items: center;
+    justify-items: center;
+  }
+}
+
+/* The sheet of a desk begins with its margin, and not with the mark of the edge it came from. */
+@media (min-width: 48rem) and (min-height: 40rem) {
+  .sy-head {
+    inset-block-start: -1.75rem;
+    margin-block-start: -1.75rem;
+    padding-block-start: 1.75rem;
+  }
+}

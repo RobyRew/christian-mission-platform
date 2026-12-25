@@ -1,0 +1,43 @@
+---
+/**
+ * The initials of a person on the colour of their team, or the drawing of a thing (docs/slices/P1-23.md, section 3).
+ * It stands beside the name and is not read: the name and the team are words of their own.
+ */
+import PlaceIcon from '@platform/ui/components/PlaceIcon.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { drawnHere, type FaceIcon, type TeamColour } from './faces.ts';
+import './face.css';
+
+interface Props {
+  /** One or two letters (`initialsOf`), or a drawing. */
+  initials?: string | undefined;
+  icon?: FaceIcon | undefined;
+  team?: TeamColour | undefined;
+  small?: boolean;
+  /** Nobody and nothing is there yet. */
+  none?: boolean;
+}
+
+const { initials, icon, team, small = false, none = false } = Astro.props;
+const size = small ? 13 : 17;
+---
+
+<span
+  class:list={[
+    'pk-face',
+    small && 'pk-face--small',
+    none && 'pk-face--none',
+    icon !== undefined && team === undefined && !none && 'pk-face--thing',
+  ]}
+  data-team={team}
+  aria-hidden="true"
+>
+  {icon === undefined ? (
+    initials
+  ) : drawnHere(icon) ? (
+    <PlaceIcon place={icon} size={size} />
+  ) : (
+    <Icon name={icon} size={size} />
+  )}
+</span>

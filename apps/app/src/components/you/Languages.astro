@@ -1,0 +1,71 @@
+---
+/**
+ * Language: the three languages, each by its own name with a day as it writes one. For a person the choice is saved as
+ * theirs, for the emails too: three buttons of one form, posted to the account's address as before. An account no
+ * person is linked to has none saved, so there each is a link to this page in it.
+ */
+import { LOCALE_NAMES, type Locale, LOCALES } from '@platform/i18n';
+import { siteDateLocale } from '@platform/i18n/dates';
+
+import { ACCOUNT_PATH } from '../portal/words.ts';
+import { DEFAULT_TIME_ZONE } from '../season-editor/values.ts';
+import { withQuery } from '../staff/paths.ts';
+
+interface Props {
+  locale: Locale;
+  /** The language saved for the person; none for an account without one. */
+  saved: Locale | undefined;
+  /** The page in each language, for whoever has none saved. */
+  links: readonly { locale: Locale; href: string }[];
+}
+
+const { locale, saved, links } = Astro.props;
+const today = new Date();
+const dayIn = (one: Locale): string =>
+  new Intl.DateTimeFormat(siteDateLocale(one), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: DEFAULT_TIME_ZONE,
+  }).format(today);
+const title = 'language-title';
+---
+
+{saved === undefined ? (
+  <ul class="yo-rows" aria-labelledby={title}>
+    {links.map((link) => (
+      <li>
+        <a
+          class="yo-row yo-lang"
+          href={`${link.href}#language`}
+          lang={link.locale}
+          hreflang={link.locale}
+          aria-current={link.locale === locale ? 'true' : undefined}
+        >
+          <span class="yo-radio" aria-hidden="true"></span>
+          <span class="yo-name">{LOCALE_NAMES[link.locale]}</span>
+          <span class="yo-quiet">{dayIn(link.locale)}</span>
+        </a>
+      </li>
+    ))}
+  </ul>
+) : (
+  <form method="post" action={withQuery(ACCOUNT_PATH, Astro.url)}>
+    <div class="yo-rows" role="group" aria-labelledby={title}>
+      {LOCALES.map((one) => (
+        <button
+          type="submit"
+          class="yo-row yo-lang"
+          name="locale"
+          value={one}
+          lang={one}
+          aria-pressed={one === saved ? 'true' : 'false'}
+        >
+          <span class="yo-radio" aria-hidden="true"></span>
+          <span class="yo-name">{LOCALE_NAMES[one]}</span>
+          <span class="yo-quiet">{dayIn(one)}</span>
+        </button>
+      ))}
+    </div>
+  </form>
+)}

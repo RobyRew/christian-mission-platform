@@ -1,0 +1,1713 @@
+/*
+ * The one frame of the app (docs/slices/P1-23.md, section 3; ./One.astro; pictures map-00, 01, 02, 03, row-11, row-44):
+ * the menu on the sand, the work on one sheet with round corners. `sh-` names a part of the frame, `pn-` one the pages'
+ * own sheets know it by. Tokens of packages/ui only; no rule needs a script.
+ *
+ * Two shapes, in rem, so that larger text leads to the layout of a smaller screen: under 64 rem a phone, with the bar at
+ * its foot, and from 64 rem the side bar beside the sheet. The document scrolls in both: at a desk the sheet is two
+ * layers that stand still in the window, its ground under the page and its edge over it.
+ */
+
+.sh {
+  --pn-side: 16.75rem;
+  --pn-tabbar: 3.875rem;
+  /* What the sheet leaves of the sand around it, and what the page leaves of the sheet. */
+  --sh-edge: 0.5rem;
+  --sh-pad: 1.75rem;
+  --sh-round: 1.375rem;
+  --sh-text: 0.9375rem;
+  --sh-line: 0.8125rem;
+  --ground: var(--mp-sheet);
+
+  background: var(--mp-sheet);
+}
+
+/* A row of drawings and words that is pressed: the ground it takes under the hand. */
+.sh :is(.pn-item, .sh-option, .sh-pick, .sh-me, .sh-org, .sh-view, .pn-tab, .pn-back) {
+  transition:
+    background-color var(--rw-dur-1) var(--rw-ease),
+    color var(--rw-dur-1) var(--rw-ease);
+}
+
+.sh button:is(.sh-pick, .sh-strip, .sh-carried, .sh-views-button, .sh-also-button, .pn-tab) {
+  margin: 0;
+  border: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+:where(.pn-items, .sh-years > ul, .sh-pop > ul, .sh-views-list > ul, .sh-also-list > ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- The menu: what stands on the sand ------------------------------------------------------------------- */
+
+.pn-side {
+  box-sizing: border-box;
+  color: var(--ink);
+  font-size: var(--sh-text);
+  line-height: 1.3;
+}
+
+.sh-org {
+  display: flex;
+  align-items: center;
+  gap: 0.5625rem;
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--rw-r-ctl);
+  color: var(--ink);
+  font-size: var(--sh-text);
+  font-weight: 720;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.sh-org .rw-icon {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--ink-3);
+}
+
+.pn-items {
+  display: flex;
+  flex-direction: column;
+}
+
+.pn-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6875rem;
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--rw-r-ctl);
+  color: var(--ink-2);
+  font-size: var(--sh-text);
+  font-weight: 560;
+  line-height: 1.25;
+  text-decoration: none;
+}
+
+.pn-item .rw-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.pn-item-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pn-item[aria-current='page'] {
+  background: var(--mp-press);
+  color: var(--ink);
+  font-weight: 680;
+}
+
+.pn-item[aria-current='page'] .rw-icon {
+  color: var(--ink);
+}
+
+/* What waits: dark on Today, quiet on everything else. */
+.sh-count {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 1.375rem;
+  height: 1.375rem;
+  margin-inline-start: auto;
+  padding-inline: 0.4375rem;
+  border-radius: 0.6875rem;
+  background: var(--ink);
+  color: var(--mp-sheet);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.pn-item .sh-count--soft {
+  background: var(--mp-press);
+  color: var(--ink-2);
+}
+
+/* The name of a group. */
+.sh-group {
+  margin: 0;
+  padding: 0.375rem 0.625rem 0.1875rem;
+  color: var(--ink-3);
+  font-size: var(--sh-line);
+  font-weight: 600;
+}
+
+/* A place that needs a connection, on a page a device keeps: still a link, for the moment there is one. */
+.sh-dimmed,
+.sh-dimmed .rw-icon {
+  color: var(--ink-3);
+  font-weight: normal;
+}
+
+.sh-dimmed .rw-icon {
+  opacity: 0.5;
+}
+
+/* ---- The season's card ------------------------------------------------------------------------------------- */
+
+.sh-season {
+  position: relative;
+  margin-block: 0.5rem 0.625rem;
+  border-radius: var(--rw-r-card);
+  background: var(--mp-sheet);
+  box-shadow: var(--mp-shadow);
+}
+
+.sh-season > .pn-items {
+  padding: 0 0.375rem 0.375rem;
+}
+
+.sh-season > .pn-items:first-child {
+  padding-block-start: 0.375rem;
+}
+
+.sh-season .pn-item[aria-current='page'] {
+  background: var(--mp-brand-soft);
+}
+
+.sh-set:not(:first-child) {
+  margin-block-start: 0.3125rem;
+  padding-block-start: 0.1875rem;
+  border-block-start: 0.0625rem solid transparent;
+  background: linear-gradient(var(--hair-soft), var(--hair-soft)) top / calc(100% - 1.25rem)
+    0.0625rem no-repeat;
+}
+
+.sh-sea {
+  display: block;
+  height: 3.625rem;
+  overflow: hidden;
+  background: linear-gradient(var(--mp-sea-sky-a), var(--mp-sea-sky-b));
+}
+
+.sh-sea svg {
+  display: block;
+}
+
+.sh-season > .sh-sea {
+  border-start-start-radius: var(--rw-r-card);
+  border-start-end-radius: var(--rw-r-card);
+}
+
+.sh-sun {
+  r: 0.725rem;
+  fill: var(--mp-sea-sun);
+}
+
+.sh-wave:nth-of-type(1) {
+  fill: var(--mp-sea-1);
+}
+
+.sh-wave:nth-of-type(2) {
+  fill: var(--mp-sea-2);
+}
+
+.sh-wave:nth-of-type(3) {
+  fill: var(--mp-sea-3);
+}
+
+.sh-sea--small {
+  flex: none;
+  width: 3.25rem;
+  height: 2.375rem;
+  border-radius: 0.6875rem;
+}
+
+.sh-sea--small .sh-sun {
+  r: 0.475rem;
+}
+
+.sh-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mp-target);
+  margin: 0;
+  padding: 0.625rem 0.75rem 0.5625rem 0.875rem;
+  background: none;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.sh-pick-words {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sh-pick strong,
+.sh-between-words strong {
+  display: block;
+  font-size: 0.96875rem;
+  font-weight: 740;
+  letter-spacing: -0.018em;
+  line-height: 1.25;
+}
+
+.sh-pick small,
+.sh-between-words small {
+  display: block;
+  color: var(--ink-3);
+  font-size: 0.78125rem;
+  font-weight: normal;
+  line-height: 1.42;
+}
+
+.sh-pick-end {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.sh-season > .sh-pick:first-child {
+  border-radius: var(--rw-r-card);
+}
+
+/* Between two seasons. */
+.sh-between {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.875rem;
+}
+
+.sh-between-words {
+  margin: 0;
+}
+
+.sh-again {
+  width: 100%;
+}
+
+.sh-years {
+  margin-block-end: 0.625rem;
+}
+
+/* ---- The person --------------------------------------------------------------------------------------------- */
+
+.sh-me {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  box-sizing: border-box;
+  flex: none;
+  min-height: 3.25rem;
+  margin-block-start: auto;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.875rem;
+  color: var(--ink);
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.sh-me[aria-current='page']:not(.sh-me--small) {
+  background: var(--mp-press);
+}
+
+.sh-face {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.125rem;
+  height: 2.125rem;
+  border-radius: 9999rem;
+  background: var(--ink);
+  color: var(--mp-sheet);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+.sh-me-words {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A name takes two lines at most, and so does what the person is: the places over them keep their room. */
+.sh-me :is(strong, small) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.sh-me strong {
+  font-weight: 640;
+}
+
+.sh-me small {
+  color: var(--ink-3);
+  font-size: var(--sh-line);
+}
+
+.sh-me-end {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.sh-me--small {
+  justify-content: center;
+  width: var(--mp-target);
+  min-height: var(--mp-target);
+  margin: 0;
+  padding: 0;
+  border-radius: 9999rem;
+}
+
+.sh-me--small .sh-face {
+  width: 2.5rem;
+  height: 2.5rem;
+  font-size: 0.8125rem;
+}
+
+/* ---- What opens over a page: the seasons, New, and on a phone the views and "Also here" ----------------------- */
+
+.sh-pop {
+  box-sizing: border-box;
+  border: 0;
+  background: var(--panel);
+  box-shadow:
+    inset 0 0 0 0.0625rem var(--hair-soft),
+    var(--mp-lift);
+  color: var(--ink);
+  font-size: var(--sh-text);
+  line-height: 1.3;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sh-pop:popover-open {
+  display: block;
+}
+
+.sh-option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  min-height: 2.875rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.8125rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.sh-option[aria-current] {
+  background: var(--mp-press);
+}
+
+.sh-option .rw-icon {
+  flex: none;
+}
+
+.sh-option-words {
+  flex: 1 1 6rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sh-option strong {
+  display: block;
+  font-weight: 640;
+}
+
+.sh-option small {
+  display: block;
+  color: var(--ink-3);
+  font-size: 0.78125rem;
+  font-weight: normal;
+}
+
+.sh-option-end {
+  flex: 0 1 auto;
+  margin-inline-start: auto;
+  color: var(--ink-3);
+  font-size: var(--sh-line);
+  text-align: end;
+}
+
+/* The last row, after a line. */
+.sh-option--new {
+  position: relative;
+  margin-block-start: 0.8125rem;
+}
+
+.sh-option--new::before {
+  content: '';
+  position: absolute;
+  inset: -0.4375rem 0.625rem auto;
+  height: 0.0625rem;
+  background: var(--hair-soft);
+}
+
+.sh-pop--new .sh-option {
+  font-weight: 560;
+}
+
+.sh-pop--new .rw-icon {
+  color: var(--ink-3);
+}
+
+.sh-years .sh-option {
+  padding-inline: 0.625rem;
+}
+
+/* For a screen reader on a phone, which has no Escape and does not press beside a sheet; in sight with the focus. */
+.sh-close:not(:focus-visible) {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.sh-close:focus-visible {
+  min-height: var(--mp-target);
+  padding-inline: 1rem;
+  border: 0;
+  border-radius: var(--rw-r-ctl);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 590;
+}
+
+/* ---- The head of a page: the way back, the title, the views, the actions -------------------------------------- */
+
+.pn-main {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  outline: none;
+}
+
+.pn-head {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.375rem 0.625rem;
+}
+
+.pn-back {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  border-radius: 9999rem;
+  background: var(--mp-press);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+/*
+ * The title and the help at its end, which keeps its own column beside a title of two lines; the text it opens goes
+ * under both, as wide as they are and never the reason for their width.
+ */
+.pn-titled {
+  display: grid;
+  grid-template-columns: minmax(min-content, max-content) auto;
+  align-content: center;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--mp-target);
+}
+
+.pn-titled:has(> .pk-help[open]) > .pk-help-text {
+  grid-column: 1 / -1;
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  margin: 0.5rem 0 0;
+}
+
+.pn-titled .pk-help-button {
+  margin-block: 0;
+  margin-inline-start: 0.125rem;
+}
+
+.pn-title {
+  max-width: 100%;
+  margin: 0;
+  /* With the text at twice its size a word of fourteen letters still stands whole on a phone's line. */
+  font-size: min(1.75rem, 10vw);
+  font-weight: 760;
+  letter-spacing: -0.022em;
+  line-height: 1.15;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.pn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.625rem;
+}
+
+/* The views and the actions: at a desk each has its place on the line of the title. */
+.sh-line {
+  display: contents;
+}
+
+.sh-sections {
+  display: none;
+}
+
+.pn-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-gap);
+  min-width: 0;
+}
+
+/* The list of the sections of Settings. */
+.sh-settings {
+  max-width: 44rem;
+}
+
+/* A person's own page is a column, or two side by side. */
+.sh.pt {
+  --pt-column: 52rem;
+}
+
+.sh.pt--wide {
+  --pt-column: 72rem;
+}
+
+.sh.pt--app {
+  --pt-column: none;
+}
+
+.pt :is(.pn-page, .pt-foot) {
+  max-width: var(--pt-column);
+}
+
+/* A title that is what the page says is set as a headline, in short lines. */
+.pt--display .pt-title {
+  max-width: 11em;
+  font-size: min(var(--mp-text-display), 13vw);
+  font-weight: var(--mp-weight-display);
+  letter-spacing: var(--mp-tracking-display);
+  line-height: var(--mp-leading-display);
+}
+
+.pt-foot {
+  margin-block-start: 3rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+  background: none;
+}
+
+.pt-foot-row {
+  padding-inline: 0;
+}
+
+/* The chat has the whole height between the bars: the page's last child takes what the others leave of it. */
+.pt--app .pn-main {
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  height: 100dvh;
+}
+
+.pt--app .pn-head {
+  flex: none;
+}
+
+.pt--app .pn-page {
+  flex: 1;
+  gap: 0;
+  min-height: 0;
+}
+
+.pt--app .pn-page > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+
+.pt--app .pn-page > :not(:last-child) {
+  margin-block-end: 0.5rem;
+}
+
+/* ---- Whoever applied and waits: no menu and no bar ------------------------------------------------------------- */
+
+/*
+ * The line goes with the page and stands over it: it and the page each have a name for the move between pages, which
+ * makes a layer of both.
+ */
+.sh-alone {
+  position: relative;
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  box-sizing: border-box;
+  max-width: calc(var(--site-max) + 2 * var(--gutter));
+  min-height: var(--mp-bar);
+  margin-inline: auto;
+  padding-block-start: env(safe-area-inset-top);
+  padding-inline-start: max(var(--gutter), env(safe-area-inset-left));
+  padding-inline-end: max(var(--gutter), env(safe-area-inset-right));
+}
+
+.sh-alone .sh-org {
+  min-height: var(--mp-target);
+  padding-inline: 0;
+}
+
+.sh.pt--one.pt--wide {
+  --pt-column: var(--site-max);
+}
+
+.sh.pt--one .pn-main {
+  max-width: calc(var(--site-max) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-block: 0.5rem 4rem;
+  padding-inline-start: max(var(--gutter), env(safe-area-inset-left));
+  padding-inline-end: max(var(--gutter), env(safe-area-inset-right));
+}
+
+@media (min-width: 48rem) {
+  .sh.pt--one .pn-main {
+    padding-block-start: 1.5rem;
+  }
+}
+
+/* ---- Under 64 rem: the bar at the foot, and Menu as a sheet ------------------------------------------------------ */
+
+@media (max-width: 63.999rem) {
+  .sh:not(.pt--one) .pn-main {
+    padding-block: calc(env(safe-area-inset-top) + 0.5rem)
+      calc(var(--pn-tabbar) + env(safe-area-inset-bottom) + 3rem);
+    padding-inline-start: max(var(--gutter), env(safe-area-inset-left));
+    padding-inline-end: max(var(--gutter), env(safe-area-inset-right));
+  }
+
+  .pn-head {
+    margin-block-end: 0.75rem;
+  }
+
+  /* The picture stands at the upper end, in room the rest of the line leaves it. */
+  .pn-head:has(> .sh-me--small) {
+    padding-inline-end: calc(var(--mp-target) + 0.375rem);
+  }
+
+  .pn-head > .sh-me--small {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+  }
+
+  .pn-titled {
+    flex: 1 1 min-content;
+  }
+
+  /* Where the title leaves them no room they go under it together, and not an action by itself. */
+  .sh-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.5rem;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .sh-line > .pn-actions {
+    display: contents;
+  }
+
+  /* An action with a drawing is the drawing alone, its name read; the main one keeps its words, but for New. */
+  .pn-actions .pk-button:has(.rw-icon):not(.rw-btn--primary, .pk-button--labelled),
+  .pn-actions .sh-new {
+    width: var(--mp-target);
+    min-height: var(--mp-target);
+    padding: 0;
+    border: 0;
+  }
+
+  .pn-actions .pk-button:has(.rw-icon):not(.rw-btn--primary, .pk-button--labelled) > span,
+  .pn-actions .sh-new > span {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .pn-actions .pk-button:has(.rw-icon):not(.rw-btn--primary, .pk-button--labelled) {
+    background: var(--mp-press);
+  }
+
+  .pn-actions .rw-btn--primary:not(.sh-new) {
+    padding-inline: 0.875rem 1rem;
+  }
+
+  /* The title of the chat is said once, by the chat itself. */
+  .pt--app .pn-head {
+    margin-block-end: 0.5rem;
+  }
+
+  .sh.pt--app .pn-main {
+    padding-block-end: calc(var(--pn-tabbar) + env(safe-area-inset-bottom) + 1.25rem);
+  }
+
+  .pt--app .pn-page {
+    margin-inline: calc(-1 * var(--gutter));
+  }
+
+  .pt--app .pn-page > :not(:last-child) {
+    margin-inline: var(--gutter);
+  }
+
+  /* What opens over the page is a sheet from the bottom of the window, with a handle. */
+  .sh-pop,
+  .sh-views-list,
+  .sh-also-list,
+  .pn-side {
+    display: none;
+  }
+
+  :is(.sh-pop, .sh-views-list, .sh-also-list, .pn-side):popover-open {
+    position: fixed;
+    inset: auto 0 0;
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 34rem;
+    height: auto;
+    max-height: calc(100dvh - env(safe-area-inset-top) - 3.5rem);
+    margin: 0 auto;
+    padding: 0.625rem max(1rem, env(safe-area-inset-right))
+      calc(env(safe-area-inset-bottom) + 1.25rem) max(1rem, env(safe-area-inset-left));
+    border: 0;
+    border-radius: var(--mp-radius-sheet) var(--mp-radius-sheet) 0 0;
+    background: var(--mp-sheet);
+    box-shadow: var(--mp-lift);
+    color: var(--ink);
+    font-size: var(--sh-text);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  :is(.sh-pop, .sh-views-list, .sh-also-list, .pn-side)::before {
+    content: '';
+    display: block;
+    width: 2.375rem;
+    height: 0.3125rem;
+    margin: 0 auto 0.75rem;
+    border-radius: 9999rem;
+    background: var(--hair);
+  }
+
+  .sh-pop::backdrop,
+  .sh-views-list::backdrop,
+  .sh-also-list::backdrop,
+  .pn-side::backdrop {
+    background: var(--mp-veil);
+  }
+
+  html:has(:is(.sh-pop, .sh-views-list, .sh-also-list, .pn-side):popover-open) {
+    overflow: hidden;
+  }
+
+  /* Menu stands on the sand, as the side bar does. What the bar holds is not in it twice. */
+  .pn-side:popover-open {
+    background: var(--mp-frame);
+  }
+
+  .pn-side :is(.sh-org, .sh-yours) {
+    display: none;
+  }
+
+  .pn-side :is(.pn-item, .sh-option) {
+    min-height: 2.875rem;
+  }
+
+  .pn-side .sh-me {
+    margin-block-start: 0.5rem;
+    background: var(--mp-press);
+  }
+
+  /* The views and "Also here": a button with what is open, and the rest in its sheet. */
+  .sh-views-button {
+    display: flex;
+    align-items: center;
+    gap: 0.4375rem;
+    min-height: var(--mp-target);
+    padding: 0 0.875rem 0 1.125rem;
+    border-radius: 9999rem;
+    background: var(--mp-press);
+    color: var(--ink);
+    font-size: var(--sh-text);
+    font-weight: 640;
+  }
+
+  .sh button.sh-views-button {
+    font-size: var(--sh-text);
+    font-weight: 640;
+  }
+
+  :is(.sh-view, .sh-also-list a) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.875rem;
+    padding: 0.25rem 0.75rem;
+    border-radius: 0.8125rem;
+    color: var(--ink);
+    font-weight: 560;
+    text-decoration: none;
+  }
+
+  :is(.sh-view, .sh-also-list a)[aria-current='page'] {
+    background: var(--mp-press);
+    font-weight: 680;
+  }
+
+  .sh-view b {
+    margin-inline-start: auto;
+    color: var(--ink-3);
+    font-weight: 600;
+  }
+}
+
+/* The season on a phone (components/shell/PhoneSeason.astro). */
+.sh-season--phone {
+  margin-block: 0 1.25rem;
+}
+
+.sh-strip {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+  box-shadow: var(--mp-shadow);
+  color: var(--ink);
+}
+
+.sh button.sh-strip {
+  margin-block-end: 1.25rem;
+}
+
+.sh-strip > .sh-sea {
+  height: 3rem;
+  border-start-start-radius: var(--rw-r-card);
+  border-start-end-radius: var(--rw-r-card);
+}
+
+.sh-strip .sh-sun {
+  r: 0.6rem;
+}
+
+.sh-strip .sh-strip-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  padding: 0.6875rem 0.875rem;
+  font-size: var(--sh-text);
+  line-height: 1.35;
+}
+
+.sh-strip strong {
+  font-weight: 700;
+  letter-spacing: -0.012em;
+}
+
+.sh-strip small {
+  color: var(--ink-3);
+  font-size: var(--sh-line);
+}
+
+.sh-carried {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.25rem;
+  margin: 0 0 0.75rem;
+  padding: 0.125rem 0.75rem;
+  border-radius: 9999rem;
+  background: var(--ink);
+  color: var(--mp-sheet);
+  font-size: var(--sh-line);
+}
+
+.sh button.sh-carried {
+  min-height: var(--mp-target);
+  margin-block-end: 0.75rem;
+  font-size: var(--sh-line);
+}
+
+.sh-carried strong {
+  font-weight: 640;
+}
+
+/* ---- The bar ------------------------------------------------------------------------------------------------------ */
+
+.sh-dock {
+  position: fixed;
+  z-index: 30;
+  inset-inline: max(0.75rem, env(safe-area-inset-left)) max(0.75rem, env(safe-area-inset-right));
+  bottom: calc(env(safe-area-inset-bottom) + 0.625rem);
+  display: flex;
+  gap: 0.5rem;
+  max-width: 30rem;
+  margin-inline: auto;
+}
+
+/*
+ * What scrolls under the bar fades into the sheet across the whole window, so that no word is read through it or beside
+ * it.
+ */
+.sh:not(.pt--one) .pn-main::after {
+  content: '';
+  position: fixed;
+  z-index: 10;
+  inset: auto 0 0;
+  height: calc(var(--pn-tabbar) + env(safe-area-inset-bottom) + 1.75rem);
+  background: linear-gradient(to top, var(--ground) 55%, transparent);
+  pointer-events: none;
+}
+
+.pn-tabbar {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0.3125rem;
+  border-radius: 2rem;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  -webkit-backdrop-filter: blur(1.5rem) saturate(1.8);
+  backdrop-filter: blur(1.5rem) saturate(1.8);
+  box-shadow:
+    inset 0 0 0 0.0625rem var(--hair-soft),
+    var(--mp-lift);
+  container-type: inline-size;
+}
+
+/* A place is as wide as its word, and never less than a finger (docs/slices/P1-23.md, section 10). */
+.pn-tabbar ul {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pn-tabbar li {
+  flex: 1 1 auto;
+  min-width: min(var(--mp-target), 20cqi);
+}
+
+/* Two or three places stand together in the middle: a bar over the whole width would set them far apart. */
+.sh-dock:not(:has(.pn-tabbar li:nth-child(4))) {
+  justify-content: center;
+}
+
+.sh-dock:not(:has(.pn-tabbar li:nth-child(4))) .pn-tabbar {
+  flex: 0 1 18rem;
+}
+
+.sh-dock:not(:has(.pn-tabbar li:nth-child(3))) .pn-tabbar {
+  flex-basis: 13.5rem;
+}
+
+.sh-dock:not(:has(.pn-tabbar li:nth-child(4))) li {
+  flex-basis: 0;
+}
+
+.pn-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1875rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0 0.1875rem;
+  border-radius: 1.6875rem;
+  background: none;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.sh button.pn-tab {
+  text-align: center;
+}
+
+.pn-tab .pn-tab-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.6875rem;
+  font-weight: 640;
+  letter-spacing: -0.005em;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.pn-tab[aria-current] {
+  background: var(--mp-press);
+  color: var(--ink);
+}
+
+.pn-tab .sh-count {
+  position: absolute;
+  inset-block-start: 0.1875rem;
+  inset-inline-start: 55%;
+  min-width: min(1.125rem, 5.5vw);
+  height: min(1.125rem, 5.5vw);
+  margin: 0;
+  padding-inline: min(0.3125rem, 1.4vw);
+  font-size: min(0.65625rem, 3.2vw);
+}
+
+/* The five names of a bar together are twenty-one letters' heights wide at most: in a narrow one they are smaller. */
+.pn-tabbar ul:has(> :nth-child(4)) .pn-tab-name {
+  font-size: min(0.6875rem, calc((100cqi - 1.875rem) / 21));
+}
+
+/*
+ * No room for the names of five places: they give way, and the drawings stay a finger wide, each in a round of its own
+ * that keeps inside the round of the bar.
+ */
+@container (width < 14rem) {
+  .pn-tabbar ul:has(> :nth-child(5)) .pn-tab {
+    min-height: min(var(--mp-target), 20cqi);
+    border-radius: 9999rem;
+  }
+
+  .pn-tabbar ul:has(> :nth-child(5)) .pn-tab-name {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    clip-path: inset(50%);
+  }
+}
+
+.pt-receipt {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1875rem;
+  box-sizing: border-box;
+  min-width: 4rem;
+  padding-inline: 0.5rem;
+  border-radius: 2rem;
+  background: var(--mp-brand);
+  box-shadow: var(--mp-lift);
+  color: var(--mp-on-brand);
+  font-size: min(0.6875rem, 5vw);
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+/* A small phone, and larger text: the bar takes the room of its margins, so that no place is under 44 points. */
+@media (max-width: 22rem) {
+  .sh-dock {
+    inset-inline: max(0.375rem, env(safe-area-inset-left)) max(0.375rem, env(safe-area-inset-right));
+    gap: 0.25rem;
+  }
+
+  .pn-tabbar {
+    padding-inline: 0.1875rem;
+  }
+
+  .pt-receipt {
+    min-width: min(3.25rem, 20vw);
+    padding-inline: 0.25rem;
+  }
+}
+
+/*
+ * A field that takes the focus, or that a refusal's line leads to, comes to rest clear of what floats at the window's
+ * foot (WCAG 2.2, 2.4.11).
+ */
+@media (max-width: 63.999rem) {
+  html:has(.sh-dock) {
+    scroll-padding-block-end: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+
+  html:has(.sh-dock):has(.pk-savebar) {
+    scroll-padding-block-end: calc(11rem + env(safe-area-inset-bottom));
+  }
+
+  /* A record has its own bar at the foot (components/panel/record.css): one, never two. */
+  .sh:has(.pk-foot) .sh-dock {
+    display: none;
+  }
+}
+
+/* With the text at twice its size the bar that saves is in the page's flow. */
+@media (max-width: 18rem) {
+  html:has(.sh-dock):has(.pk-savebar) {
+    scroll-padding-block: 1rem calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* ---- "Also here": the quiet row under the title ---------------------------------------------------------------------- */
+
+.sh-also {
+  margin-block-end: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.sh button.sh-also-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--mp-target);
+  margin-inline-start: -0.5rem;
+  padding: 0 0.5rem;
+  border-radius: var(--rw-r-ctl);
+  background: none;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 590;
+}
+
+/* ---- From 64 rem: the side bar on the sand, the work on the sheet ------------------------------------------------- */
+
+@media (min-width: 64rem) {
+  .sh:not(.pt--one) {
+    background: var(--mp-frame);
+  }
+
+  .sh:not(.pt--one) .pn-shell {
+    display: grid;
+    grid-template-columns: var(--pn-side) minmax(0, 1fr);
+    min-height: 100dvh;
+  }
+
+  /* The sheet: its ground, which the page passes over, and its edge, which the page passes under. */
+  .sh:not(.pt--one) .pn-shell::before,
+  .sh:not(.pt--one) .pn-shell::after {
+    content: '';
+    position: fixed;
+    inset: var(--sh-edge) var(--sh-edge) var(--sh-edge) var(--pn-side);
+    border-radius: var(--sh-round);
+    pointer-events: none;
+  }
+
+  .sh:not(.pt--one) .pn-shell::before {
+    background: var(--mp-sheet);
+  }
+
+  .sh:not(.pt--one) .pn-shell::after {
+    z-index: 15;
+    box-shadow:
+      var(--mp-shadow),
+      0 0 0 2rem var(--mp-frame);
+  }
+
+  /* A popover that a phone opens stands here in its place: what the browser gives a popover is taken back. */
+  .pn-side {
+    position: sticky;
+    z-index: 20;
+    inset: 0 auto auto;
+    display: flex;
+    flex-direction: column;
+    width: auto;
+    height: 100dvh;
+    margin: 0;
+    padding: 1rem 0.75rem 0.75rem;
+    border: 0;
+    background: none;
+    overflow: visible;
+  }
+
+  /* The places scroll by themselves in a low window, and the card keeps its shadow inside what scrolls. */
+  .pn-nav {
+    flex: 0 1 auto;
+    min-height: 0;
+    margin-inline: -0.75rem;
+    padding: 0 0.75rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  /* What is under the edge of a low window fades out there, so that it is seen that the places go on. */
+  .pn-nav::after {
+    content: '';
+    position: sticky;
+    bottom: 0;
+    display: block;
+    height: 0.75rem;
+    background: linear-gradient(to top, var(--mp-frame), transparent);
+    pointer-events: none;
+  }
+
+  .pn-side .sr-open {
+    min-height: 2.5rem;
+    margin-block: 0.25rem 0.375rem;
+    border-radius: var(--rw-r-ctl);
+    color: var(--ink-3);
+    font-size: var(--sh-text);
+  }
+
+  /* The side bar is no sheet here, and has nothing to close. */
+  .pn-side > .sh-close,
+  .sh-dock,
+  .sh:not(.pt--one) .pn-main::after,
+  .pn-head > .sh-me--small,
+  .sh-strip,
+  .sh-carried,
+  .sh-season--phone,
+  .sh button:is(.sh-strip, .sh-carried, .sh-views-button, .sh-also-button) {
+    display: none;
+  }
+
+  .sh:not(.pt--one) .pn-main {
+    position: relative;
+    max-width: 100rem;
+    padding: calc(var(--sh-edge) + 1.25rem) calc(var(--sh-edge) + var(--sh-pad))
+      calc(var(--sh-edge) + 2.5rem) var(--sh-pad);
+  }
+
+  .pn-head {
+    align-items: center;
+    gap: 0.5rem 1.125rem;
+    margin-block-end: 1rem;
+  }
+
+  .pn-titled {
+    min-height: 2.5rem;
+  }
+
+  /* The side bar has the search. */
+  .pn-head > .sr-open--small {
+    display: none;
+  }
+
+  .pn-head > .pn-back {
+    width: 2.5rem;
+    height: 2.5rem;
+    margin-inline-end: -0.375rem;
+  }
+
+  .pn-actions {
+    justify-content: flex-end;
+    margin-inline-start: auto;
+  }
+
+  .pn-actions .pk-button {
+    min-height: 2.5rem;
+  }
+
+  .sh.pt--app .pn-main {
+    padding-block-end: calc(var(--sh-edge) + 1.25rem);
+  }
+
+  /* The views, on the line of the title. */
+  .sh-views-list {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0.1875rem;
+    border: 0;
+    border-radius: 0.875rem;
+    background: var(--mp-press);
+    color: inherit;
+    overflow: visible;
+  }
+
+  .sh-views-list > ul {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .sh-view {
+    display: flex;
+    align-items: center;
+    gap: 0.4375rem;
+    min-height: 2.125rem;
+    padding: 0 0.875rem;
+    border-radius: 0.6875rem;
+    color: var(--ink-2);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .sh-view[aria-current='page'] {
+    background: var(--rw-thumb);
+    box-shadow: var(--rw-thumb-sh);
+    color: var(--ink);
+  }
+
+  .sh-view b {
+    color: var(--ink-3);
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+
+  .sh-also {
+    margin-block: -0.75rem 0.75rem;
+  }
+
+  .sh-also-list {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 1.125rem;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink-3);
+    overflow: visible;
+  }
+
+  .sh-also-list > ul {
+    display: flex;
+    flex: 1 1 20rem;
+    flex-wrap: wrap;
+    gap: 0 1.125rem;
+    min-width: 0;
+  }
+
+  .sh-also-list a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.25rem;
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+
+  .sh-also-list a[aria-current='page'] {
+    color: var(--ink);
+    font-weight: 680;
+    text-decoration: underline;
+    text-decoration-thickness: 0.125rem;
+    text-underline-offset: 0.375rem;
+  }
+
+  /* The menus of the frame stand by their buttons; where the browser cannot tie them, at the same place. */
+  .sh-pop {
+    max-height: 80dvh;
+    margin: 0;
+    padding: 0.5rem;
+    border-radius: var(--rw-r-card);
+  }
+
+  .sh-pop--seasons {
+    inset: 18.5rem auto auto 1.25rem;
+    width: 23.25rem;
+  }
+
+  .sh-pop--new {
+    inset: 5.25rem 2.25rem auto auto;
+    width: 15.5rem;
+  }
+
+  /* As high as the room on the side of the button that has more of it: a long list scrolls, and keeps its last row. */
+  @supports (position-area: block-end span-inline-end) {
+    .sh-pop {
+      max-height: calc(100% - 1rem);
+      position-try-fallbacks: flip-block;
+      position-try-order: most-height;
+    }
+
+    .sh-pop--seasons {
+      inset: auto;
+      margin-block: 0.125rem;
+      margin-inline-start: 0.5rem;
+      position-area: block-end span-inline-end;
+    }
+
+    .sh-pop--new {
+      inset: auto;
+      margin-block: 0.375rem;
+      position-area: block-end span-inline-start;
+    }
+  }
+
+  /* A page's own bars keep to the sheet. */
+  .sh .pk-savebar {
+    bottom: calc(var(--sh-edge) + 0.75rem);
+  }
+}
+
+/* A low window: the rows and the sea give up a little, so that a screen of 768 points holds every place. */
+@media (min-width: 64rem) and (max-height: 50rem) and (pointer: fine) {
+  .pn-side .pn-item {
+    min-height: 2.25rem;
+  }
+
+  .sh-season > .sh-sea {
+    height: 2.875rem;
+  }
+
+  .pn-side .sh-sun {
+    r: 0.575rem;
+  }
+}
+
+/* A finger wants more room than a mouse. */
+@media (min-width: 64rem) and (pointer: coarse) {
+  .sh :is(.pn-item, .sh-org, .sh-view, .sr-open, .sh-also-list a, .pn-head > .pn-back) {
+    min-height: var(--mp-target);
+  }
+}
+
+/* ---- From 80 rem: the sections of Settings beside the one that is open; a list beside its record ------------------- */
+
+@media (min-width: 80rem) {
+  .sh:not(.pt--one) .sh-main--section {
+    display: grid;
+    grid-template-rows: auto auto 1fr;
+    grid-template-columns: 14rem minmax(0, 1fr);
+    column-gap: 2rem;
+  }
+
+  .sh-main--section > * {
+    grid-column: 2;
+  }
+
+  .sh-main--section > .sh-sections {
+    display: block;
+    grid-row: 1 / span 3;
+    grid-column: 1;
+    margin-inline-start: -0.625rem;
+  }
+
+  .sh-main--section > .pn-head {
+    grid-row: 1;
+  }
+
+  .sh-main--section > .sh-also {
+    grid-row: 2;
+  }
+
+  .sh-main--section > .pn-page {
+    grid-row: 3;
+  }
+
+  .sh-main--section .pn-title {
+    font-size: 1.375rem;
+  }
+
+  .sh-main--section > .pn-head > .pn-back {
+    display: none;
+  }
+
+  .sh-sections-title {
+    display: flex;
+    align-items: center;
+    min-height: 2.5rem;
+    margin: 0 0 0.75rem;
+    padding-inline: 0.625rem;
+    font-size: 1.75rem;
+    font-weight: 760;
+    letter-spacing: -0.022em;
+    line-height: 1.15;
+  }
+
+  .sh-sections ul {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /*
+   * A list beside its record (components/panel/record.css): the title keeps the whole line over both, and the record
+   * scrolls by itself in what the window has left under it.
+   */
+  .sh:not(.pt--one) .pn-main:has(.pk-beside) {
+    --sh-over: 5.25rem;
+
+    padding: 0;
+  }
+
+  .sh:not(.pt--one) .pn-main:has(.pk-beside):has(> .sh-also) {
+    --sh-over: 7.75rem;
+  }
+
+  .sh .pn-main:has(.pk-beside) > .pn-head {
+    grid-area: 1 / 1 / auto / span 2;
+    margin-block-end: 0.75rem;
+    padding: calc(var(--sh-edge) + 1.25rem) calc(var(--sh-edge) + var(--sh-pad)) 0 var(--sh-pad);
+  }
+
+  .sh .pn-main:has(.pk-beside) > .sh-also {
+    grid-area: 2 / 1 / auto / span 2;
+    padding-inline: var(--sh-pad);
+  }
+
+  .sh .pn-main:has(.pk-beside) .pk-beside-list {
+    grid-area: 3 / 1;
+  }
+
+  .sh .pn-main:has(.pk-beside) .pk-beside-sheet {
+    top: calc(var(--sh-edge) + 0.75rem);
+    grid-area: 3 / 2;
+    height: calc(100dvh - var(--sh-over) - var(--sh-edge) - 0.75rem);
+    margin-block: 0 calc(var(--sh-edge) + 0.75rem);
+    margin-inline-end: calc(var(--sh-edge) + 0.75rem);
+  }
+}
+
+@media (hover: hover) {
+  .sh :is(.pn-item, .sh-org, .sh-me, .sh-option, .pn-tab):not([aria-current]):hover {
+    background: var(--mp-press);
+  }
+
+  .sh .sh-pick:is(a, button):hover .sh-pick-end {
+    color: var(--ink);
+  }
+
+  .sh .sh-view:not([aria-current]):hover {
+    color: var(--ink);
+  }
+
+  .sh .pn-back:hover {
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+
+  .sh-also-list a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.375rem;
+  }
+}
+
+/* ---- Moving between pages: the menu and the bar stand still, the page fades on the sheet, and slides on a phone ------ */
+
+@view-transition {
+  navigation: auto;
+}
+
+.pn-side:not(:popover-open),
+.sh-alone {
+  view-transition-name: pn-side;
+}
+
+.sh-dock {
+  view-transition-name: pn-tabbar;
+}
+
+.sh .pn-main {
+  view-transition-name: pn-main;
+}
+
+::view-transition-group(pn-side),
+::view-transition-group(pn-tabbar),
+::view-transition-old(pn-side),
+::view-transition-new(pn-side),
+::view-transition-old(pn-tabbar),
+::view-transition-new(pn-tabbar) {
+  animation: none;
+}
+
+::view-transition-old(pn-main) {
+  animation: pn-fade-out var(--rw-dur-1) var(--rw-ease) both;
+}
+
+::view-transition-new(pn-main) {
+  animation: pn-fade-in var(--rw-dur-3) var(--rw-ease-out) both;
+}
+
+@media (max-width: 47.999rem) {
+  ::view-transition-old(pn-main) {
+    animation: pn-slide-out var(--rw-dur-3) var(--rw-ease) both;
+  }
+
+  ::view-transition-new(pn-main) {
+    animation: pn-slide-in var(--rw-dur-3) var(--rw-ease-out) both;
+  }
+}
+
+@keyframes pn-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes pn-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pn-slide-out {
+  to {
+    opacity: 0;
+    transform: translateX(-2rem);
+  }
+}
+
+@keyframes pn-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(2.5rem);
+  }
+}
+
+/* Without the grounds of the theme what is chosen has a line around it, as the places have (./panel.css). */
+@media (forced-colors: active) {
+  .sh :is(.sh-view, .sh-option, .sh-me, .pn-tab)[aria-current] {
+    outline: 0.125rem solid CanvasText;
+    outline-offset: -0.125rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .pn-tabbar {
+    background: var(--panel);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

@@ -1,0 +1,26 @@
+---
+/** The status of an application and what holds of it, as badges: a page of its own and the record beside Today draw them. */
+import type { Detail } from '@platform/apply/staff/detail';
+import type { Flag } from '@platform/apply/staff/view';
+import { type Locale, translator } from '@platform/i18n';
+
+import Badge from '../panel/Badge.astro';
+import { flagName, statusName, statusTone } from './words.ts';
+
+interface Props {
+  detail: Pick<Detail, 'status' | 'own'>;
+  flags: readonly Flag[];
+  locale: Locale;
+}
+
+const { detail, flags, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<p class="pk-badges">
+  <Badge tone={statusTone(detail.status)}>{statusName(t, detail.status)}</Badge>
+  {flags.map((flag) => (
+    <Badge tone={flag === 'consent_missing' ? 'danger' : 'neutral'}>{flagName(t, flag)}</Badge>
+  ))}
+  {detail.own && <Badge tone="info">{t('applications.own')}</Badge>}
+</p>

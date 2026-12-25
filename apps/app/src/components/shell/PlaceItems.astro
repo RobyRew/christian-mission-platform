@@ -1,0 +1,60 @@
+---
+/**
+ * The places of one group of the menu, each with its drawing, its name and the number of what waits in it: Today with
+ * what waits for the person, Messages with what they have not read. A place that needs a connection is dimmed on a page
+ * a device keeps, and stays a link for the moment there is one.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+
+import type { PlaceLink } from '../../panel/nav.ts';
+import { OFFLINE_PLACES, type Shell } from '../../shell/frame.ts';
+import { countText } from '../applications/words.ts';
+import ShellIcon from './ShellIcon.astro';
+
+interface Props {
+  links: readonly PlaceLink[];
+  counts: Shell['counts'];
+  locale: Locale;
+  offline: boolean;
+}
+
+const { links, counts, locale, offline } = Astro.props;
+const t = translator(locale);
+const countOf = (link: PlaceLink): number =>
+  link.place === 'today' ? counts.today : link.place === 'messages' ? counts.messages : 0;
+const wordsOf = (link: PlaceLink, count: number): string =>
+  link.place === 'today'
+    ? t(plural(locale, 'panel.waits', count), { count: countText(locale, count) })
+    : t('app.unread', { count: countText(locale, count) });
+---
+
+<ul class="pn-items">
+  {links.map((link) => {
+    const count = countOf(link);
+    const dimmed = offline && !OFFLINE_PLACES.has(link.place);
+    return (
+      <li class={link.place === 'season' ? 'sh-set' : undefined}>
+        <a
+          class:list={['pn-item', dimmed && 'sh-dimmed']}
+          href={link.href}
+          aria-current={link.current ? 'page' : undefined}
+        >
+          <ShellIcon of={link.drawing} />
+          <span class="pn-item-label">{link.label}</span>
+          {count > 0 && (
+            <>
+              <span
+                class:list={['sh-count', link.place !== 'today' && 'sh-count--soft']}
+                aria-hidden="true"
+              >
+                {countText(locale, count)}
+              </span>
+              <span class="pn-hidden">{wordsOf(link, count)}</span>
+            </>
+          )}
+          {dimmed && <span class="pn-hidden"> ({t('portal.offline.needsConnection')})</span>}
+        </a>
+      </li>
+    );
+  })}
+</ul>

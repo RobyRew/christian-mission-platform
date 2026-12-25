@@ -7,15 +7,14 @@
  * its task or its item is done, or its reason is one nobody can put right. An expense is always one to write
  * again: the money was spent, whatever the reason. The rest are lines of the history.
  */
-import { type Locale, LOCALES, type Translate, translator } from '@platform/i18n';
+import type { Translate } from '@platform/i18n';
 import type { KeptTask } from '@platform/season/sync/kept';
 import { REFUSED_NOTICE_DAYS, type SyncWrite } from '@platform/season/sync/writes';
 
-import { whenText } from '../staff/words.ts';
 import { portalTaskPath } from '../tasks/paths.ts';
 
 import { FIX_PATHS } from './paths.ts';
-import { reasonKey, taskItemLabel, taskLabel } from './words.ts';
+import { itemLine, nameOf, reasonKey } from './words.ts';
 
 /** The reasons a person puts right by opening the page again. */
 const FIXABLE: ReadonlySet<string> = new Set(['stale', 'invalid']);
@@ -28,7 +27,7 @@ export interface Subject {
   done: boolean;
 }
 
-/** A task and its items by the line a write of each carries, in every language a page is drawn in. */
+/** A task and its items by the line a write of each carries. */
 export function subjectsOf(tasks: readonly KeptTask[]): Map<string, Subject> {
   const subjects = new Map<string, Subject>();
   /** Two tasks of one title are done when both are: the line does not say which of them it is. */
@@ -39,17 +38,11 @@ export function subjectsOf(tasks: readonly KeptTask[]): Map<string, Subject> {
       other === undefined ? subject : { ...other, done: other.done && subject.done },
     );
   };
-  for (const locale of LOCALES) {
-    const t = translator(locale);
-    for (const task of tasks) {
-      const done = task.state === 'done';
-      add(taskLabel(t, task.title), { task: task.id, done });
-      for (const item of task.items) {
-        add(taskItemLabel(t, task.title, item.label), {
-          task: task.id,
-          done: done || item.done,
-        });
-      }
+  for (const task of tasks) {
+    const done = task.state === 'done';
+    add(task.title, { task: task.id, done });
+    for (const item of task.items) {
+      add(itemLine(task.title, item.label), { task: task.id, done: done || item.done });
     }
   }
   return subjects;
@@ -80,7 +73,9 @@ export function partWrites(
   const history: SyncWrite[] = [];
   for (const write of writes) {
     const subject =
-      write.kind === 'task' && write.label !== null ? subjects.get(write.label) : undefined;
+      write.kind === 'task' && write.label !== null
+        ? subjects.get(nameOf(write.kind, write.label))
+        : undefined;
     const open =
       write.outcome === 'refused' &&
       write.sentAt.getTime() > since &&
@@ -99,13 +94,12 @@ export function partWrites(
 }
 
 /**
- * The second line of a refused write in the history: that it was not sent, and why when nobody can put it right;
- * else when, since the "look at it again" of its reason is past.
+ * What the history says under a write that was refused: why, when nobody can put it right; nothing more when somebody
+ * could, since the "look at it again" of its reason is past.
  */
-export function unsentText(t: Translate, locale: Locale, write: SyncWrite): string {
-  const more =
-    write.reason === null || mayFix(write)
-      ? whenText(locale, write.sentAt)
-      : t(reasonKey(write.reason));
-  return `${t('sync.history.unsent')} · ${more}`;
+export function unsentText(t: Translate, write: SyncWrite): string {
+  const unsent = t('sync.history.unsent');
+  return write.reason === null || mayFix(write)
+    ? unsent
+    : `${unsent}. ${t(reasonKey(write.reason))}`;
 }

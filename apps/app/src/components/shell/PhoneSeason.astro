@@ -1,0 +1,36 @@
+---
+/**
+ * The season on a phone, where its card is in Menu: under the title of the office's Today, as a card with its sea
+ * (picture row-44), and as its name alone on every other page while it is another season than the one that stands
+ * anyway, so that nobody works in the wrong one. Both open the menu of the seasons.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import type { SeasonCard } from '../../shell/frame.ts';
+import SeasonSea from './SeasonSea.astro';
+import ShellIcon from './ShellIcon.astro';
+import { SEASONS_ID } from './ids.ts';
+
+interface Props {
+  card: Extract<SeasonCard, { kind: 'season' }>;
+  locale: Locale;
+  /** The page is Today. */
+  today: boolean;
+}
+
+const { card, locale, today } = Astro.props;
+const t = translator(locale);
+const opens = card.choices.length > 0;
+const Tag = opens ? 'button' : 'p';
+const way = opens ? { type: 'button' as const, popovertarget: SEASONS_ID } : {};
+---
+
+<Tag class={today ? 'sh-strip' : 'sh-carried'} {...way}>
+  {today && <SeasonSea sea={card.sea} />}
+  <span class="sh-strip-words">
+    <span class="pn-hidden">{t('panel.season.pick')}: </span>
+    <strong>{card.name}</strong>
+    {today && <small>{card.line}</small>}
+  </span>
+  {!today && opens && <ShellIcon of="updown" size={16} />}
+</Tag>

@@ -1,9 +1,9 @@
 /**
  * The frame of `app`'s pages (docs/slices/P1-12.md, part 2): the mark, the language switch, the main
  * region and a footer with the legal links of the public site. What the frame shows is made here once, and
- * drawn by two hands: `App.astro` for the pages of the framework, and `frameDocument` for the page that the
- * session's callback writes itself (src/session.ts, the refusal of an account the deployment does not
- * list). Both draw the same elements with the same classes, styled by `frame.css`.
+ * drawn by two hands: `App.astro` for the pages of the framework, and `frameDocument` for a page that a
+ * route writes itself (src/components/apply-file/answer.ts, the refusal of a file of an application). Both
+ * draw the same elements with the same classes, styled by `frame.css`.
  *
  * The mark and the legal links lead to the public site (`WEB_ORIGIN`) with `?lang=` of the page's
  * language, so the site opens in the language the reader was reading (D-08, PUB-12).
@@ -14,6 +14,8 @@
  */
 import { LEGAL_PATHS } from '@platform/core/identity';
 import { LANGUAGE_PARAMETER, LOCALE_NAMES, LOCALES, type Locale, translator } from '@platform/i18n';
+import { type Appearance, APPEARANCE_PARAMETER } from '@platform/ui/appearance';
+import { themeColours } from '@platform/ui/theme-colour';
 import { iconSvg } from '@robyrew/ui/icons';
 
 export interface FrameOptions {
@@ -76,6 +78,8 @@ export function webAddress(webOrigin: string, path: string, locale: Locale): str
  * been read, and what it speaks of is not done again by changing the language.
  */
 const JUST_DONE: ReadonlySet<string> = new Set([
+  // Light or dark: the cookie holds it once the page has been answered (src/middleware.ts).
+  APPEARANCE_PARAMETER,
   'asked',
   'asset',
   'changed',
@@ -140,21 +144,14 @@ export function frameOf(options: FrameOptions): Frame {
   };
 }
 
-/** Where the language control stands, which decides only where its list opens (frame.css). */
-export type LanguagePlace = 'bar' | 'menu';
-
 /**
  * The language control (docs/slices/P1-18.md, decision 1), as markup: a `details` element, so that it opens
  * without a script, whose button shows a globe and the language in use in its own name, and whose list
  * holds every language in its own name, marked with its `lang`, the one in use with a check and
- * `aria-current`. Each row is the page it is on in that language (`FrameLanguage.href`). In `bar` the list
- * opens under the button as a floating menu; in `menu`, inside another menu, it opens in place.
+ * `aria-current`. Each row is the page it is on in that language (`FrameLanguage.href`). The list opens under the
+ * button as a floating menu.
  */
-export function languageMenu(
-  languages: NonNullable<Frame['languages']>,
-  locale: Locale,
-  at: LanguagePlace,
-): string {
+export function languageMenu(languages: NonNullable<Frame['languages']>, locale: Locale): string {
   const label = escapeHtml(languages.label);
   const rows = languages.links.map(
     (link) =>
@@ -164,7 +161,7 @@ export function languageMenu(
       `${link.current ? iconSvg('check', { size: 16 }) : ''}</a></li>`,
   );
   return [
-    `<details class="app-language-menu app-language-menu--${at}">`,
+    '<details class="app-language-menu">',
     '<summary class="app-language-button">',
     iconSvg('globe', { size: 18 }),
     `<span class="app-sr">${label}<span class="app-language-colon">:</span> </span>`,
@@ -194,28 +191,37 @@ export interface FrameDocument {
   style: string;
   /** The main region's content, as markup the caller has escaped. */
   main: string;
+  /** Light or dark, as this device chose; without a choice the device decides (docs/slices/P1-23.md, section 6). */
+  appearance: Appearance | undefined;
 }
 
 /**
- * The whole page of `document`, as `App.astro` draws it without an account: the light theme declared on the
+ * The whole page of `document`, as `App.astro` draws it without an account: the choice of light or dark on the
  * root element, one style element and no script.
  */
 export function frameDocument(document: FrameDocument): string {
-  const { frame, title, style, main } = document;
+  const { frame, title, style, main, appearance } = document;
   const languages =
-    frame.languages === undefined ? '' : languageMenu(frame.languages, frame.locale, 'bar');
+    frame.languages === undefined ? '' : languageMenu(frame.languages, frame.locale);
   const legal = frame.legal.links
     .map(
       (link) =>
         `<li><a class="app-legal" href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></li>`,
     )
     .join('');
+  const colours = themeColours(appearance)
+    .map(
+      ({ colour, media }) =>
+        `<meta name="theme-color" content="${colour}"${media === undefined ? '' : ` media="${media}"`}>`,
+    )
+    .join('');
   return [
     '<!doctype html>',
-    `<html lang="${frame.locale}" data-theme="light">`,
+    `<html lang="${frame.locale}"${appearance === undefined ? '' : ` data-theme="${appearance}"`}>`,
     '<head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',
     '<meta name="robots" content="noindex">',
+    colours,
     `<title>${escapeHtml(title)}</title><style>${style}</style></head>`,
     '<body class="app">',
     `<a class="app-skip" href="#main">${escapeHtml(frame.skip)}</a>`,

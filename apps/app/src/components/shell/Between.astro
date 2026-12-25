@@ -1,0 +1,30 @@
+---
+/**
+ * What the season's card says between two seasons (docs/slices/P1-23.md, section 3): that there is none now, the next
+ * date when one is known, and the way to come again while the next one takes applications. The side bar has it in the
+ * place of the season (SeasonCard.astro), and a phone, whose bar has no Menu for whoever goes, under the title of Today.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import type { SeasonCard } from '../../shell/frame.ts';
+
+interface Props {
+  card: Extract<SeasonCard, { kind: 'between' }>;
+  locale: Locale;
+}
+
+const { card, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<div class="sh-between">
+  <p class="sh-between-words">
+    <strong>{t('app.between.title')}</strong>
+    {card.line !== undefined && <small>{card.line}</small>}
+  </p>
+  {card.again !== undefined && (
+    <a class="se-button pk-button pk-button--primary rw-btn--primary sh-again" href={card.again}>
+      {t('app.between.again')}
+    </a>
+  )}
+</div>

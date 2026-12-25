@@ -3,8 +3,13 @@
  * The fields a form gives a write a device may keep (docs/slices/P3-06.md, choices 2 and 8): the person the
  * form was drawn for and the line the device and the history name the write by. The service worker adds the
  * key and the moment; without it these fields are read and nothing more. Draws nothing without an owner.
+ *
+ * An expense's form stands under the money of its team. Its line is the team as the page is drawn, and where a script
+ * runs the shop and the amount as they were typed (./expense-name.ts).
  */
 import { SYNC_FIELDS } from '@platform/season/sync/input';
+
+import { FIX_PATHS } from './paths.ts';
 
 interface Props {
   /** The person the page was drawn for. */
@@ -13,11 +18,24 @@ interface Props {
 }
 
 const { owner, label } = Astro.props;
+const expense = Astro.url.pathname.startsWith(`${FIX_PATHS.expense}/`);
 ---
 
 {owner !== undefined && (
   <>
     <input type="hidden" name={SYNC_FIELDS.owner} value={owner} />
-    <input type="hidden" name={SYNC_FIELDS.label} value={label} />
+    <input
+      type="hidden"
+      name={SYNC_FIELDS.label}
+      value={label}
+      data-names-expense={expense ? '' : undefined}
+    />
+    {expense && <script>
+      import { nameOnSend } from './expense-name.ts';
+
+      document
+        .querySelectorAll<HTMLInputElement>('input[data-names-expense]')
+        .forEach((line) => nameOnSend(line));
+    </script>}
   </>
 )}

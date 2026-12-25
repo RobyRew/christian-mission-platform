@@ -1,6 +1,6 @@
 /**
  * What waits for the person on the dashboard (docs/slices/P2-15.md, choices 5 to 7; POR-01): the staff roles that
- * wait for the second sign-in step, travel not given, the rules not read, each season's checklist with its
+ * wait for the second sign-in step, travel not given, a contribution not given, the rules not read, each season's checklist with its
  * progress, the next events, the open surveys not sent, the person's tasks due, for a leader, the money of their
  * teams, and the writes sent from a device that were refused and are still to be put right
  * (docs/slices/P4-06.md, part 6). Each part is read through the loader its own page uses,
@@ -32,6 +32,8 @@ import { loadOwnTrips } from '../trip/load.ts';
 import { archivedAssignments } from './load.ts';
 import { begunRoles } from './step.ts';
 
+export type { PortalTeam } from '../finance/load.ts';
+
 const log = createLogger({ service: 'app' });
 
 /** How far ahead the events are looked for, in days (choice 7). */
@@ -49,6 +51,8 @@ export interface Waiting {
   roles: OwnRole[];
   /** The seasons whose travel the person has not given and may still give. */
   travel: OwnTrip[];
+  /** The seasons ahead that ask an amount of the person which nobody has marked as given. */
+  contributions: OwnTrip[];
   /** The rules, when the person has not read the version in force: none read before, or an earlier one. */
   rules: 'unread' | 'changed' | null;
   /** The seasons ahead whose checklists have items, with how many the person ticked. */
@@ -63,6 +67,8 @@ export interface Waiting {
   moreTasks: boolean;
   /** How many tasks are due in all, drawn or not. */
   tasksInAll: number;
+  /** Every task given to the person, done or not, for the day at camp (./today.ts) and the line after a tick. */
+  mine: TaskCard[];
   /** The teams the person leads, each with what its money asks of them, which may be nothing. */
   money: PortalTeam[];
   /** The writes sent from a device that were refused and are still to be put right, as /portal/sync lists them. */
@@ -74,6 +80,7 @@ export function nothingWaits(waiting: Waiting): boolean {
   return (
     waiting.roles.length === 0 &&
     waiting.travel.length === 0 &&
+    waiting.contributions.length === 0 &&
     waiting.rules === null &&
     waiting.checklists.length === 0 &&
     waiting.events.length === 0 &&
@@ -87,6 +94,14 @@ export function nothingWaits(waiting: Waiting): boolean {
 /** The travel a person still has to give: a season whose travel is open and has none. */
 export function travelToGive(trips: readonly OwnTrip[]): OwnTrip[] {
   return trips.filter((trip) => trip.open && trip.travel === null);
+}
+
+/** The contributions a person still has to give: of a season ahead, with an amount; a voluntary one asks nothing. */
+export function contributionsToGive(trips: readonly OwnTrip[]): OwnTrip[] {
+  return trips.filter(
+    ({ open, contribution }) =>
+      open && contribution.state === 'pending' && contribution.expected !== null,
+  );
 }
 
 /** Whether the version of the rules in force is still to be read, by a person who read an earlier one or none. */
@@ -134,7 +149,7 @@ export function nextEvents(
 }
 
 /** `work`'s answer, or `empty` after logging its failure by the part's name. */
-async function part<T>(
+export async function part<T>(
   name: string,
   empty: T,
   where: { requestId: string },
@@ -152,7 +167,7 @@ async function part<T>(
  * The staff roles the home page asks the second step for: begun, and of no archived season, whose money and people
  * nobody works on any more. The page of the step still lists every role that waits.
  */
-async function rolesToOpen(pool: pg.Pool, person: string): Promise<OwnRole[]> {
+export async function rolesToOpen(pool: pg.Pool, person: string): Promise<OwnRole[]> {
   const begun = begunRoles(await waitingRoles(pool, person));
   if (begun.length === 0) return begun;
   const over = await asOwn(pool, person, (client) =>
@@ -206,6 +221,7 @@ export async function loadWaiting(
   return {
     roles,
     travel: travelToGive(trips),
+    contributions: contributionsToGive(trips),
     rules: checklists === undefined ? null : rulesToRead(checklists.own),
     checklists: checklistsWithItems(checklists?.seasons ?? []),
     events: nextEvents(events, a.now),
@@ -213,6 +229,7 @@ export async function loadWaiting(
     tasks: due.tasks,
     moreTasks: due.more,
     tasksInAll: due.all,
+    mine: tasks,
     money,
     refused,
   };

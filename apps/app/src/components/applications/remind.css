@@ -1,0 +1,57 @@
+/* The question before a reminder (RemindQuestion.astro, docs/slices/P1-22.md 3.4): what is missing with how many miss
+   it, a hairline over each; the words of the email on the ground; who is left out. */
+
+.rm-things,
+.rm-left {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rm-things li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.5rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.rm-count {
+  flex: none;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.rm-mail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1rem 1.125rem;
+  border-radius: var(--rw-r-ctl);
+  background: var(--ground);
+  overflow-wrap: anywhere;
+}
+
+.rm-mail p {
+  margin: 0;
+}
+
+.rm-left {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+/* The page that says who was not reminded, once nothing is left to ask. */
+.rm-said {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  max-width: var(--pn-measure);
+}
+
+/* The line of what did leave is as wide as on every other page: its end is made for a button beside the words. */
+.rm-said > .pk-done {
+  align-self: stretch;
+}

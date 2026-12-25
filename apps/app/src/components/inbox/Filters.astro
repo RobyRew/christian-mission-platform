@@ -8,7 +8,7 @@
  */
 import { LANGUAGE_PARAMETER, type Locale, translator } from '@platform/i18n';
 
-import { languageOf } from '../staff/paths.ts';
+import { languageOf, seasonCarried } from '../staff/paths.ts';
 
 import { KINDS, ME, NOBODY } from './filter.ts';
 import type { InboxList } from './load.ts';
@@ -24,6 +24,7 @@ const { list, url, locale } = Astro.props;
 const { filter, people } = list;
 const t = translator(locale);
 const language = languageOf(url);
+const season = seasonCarried(url);
 ---
 
 <form
@@ -33,6 +34,7 @@ const language = languageOf(url);
   aria-label={t('inbox.filter.title')}
 >
   {language !== undefined && <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />}
+  {season !== undefined && <input type="hidden" name="season" value={season} />}
   {filter.status !== undefined && <input type="hidden" name="status" value={filter.status} />}
   {filter.spam === true && <input type="hidden" name="spam" value="yes" />}
   <div class="se-field">

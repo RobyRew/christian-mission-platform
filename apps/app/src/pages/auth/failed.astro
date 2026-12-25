@@ -1,30 +1,38 @@
 ---
 /**
- * `/auth/failed` (docs/slices/P1-02.md, part 2, rulings 13 and 26): the page the session helper sends the
- * browser to when a sign-in or a step-up did not complete, such as a step-up whose token does not carry
- * the class it asked for. A public page in the frame of `app`: it says the sign-in did not finish and that
- * staff roles need a second sign-in step, and links to the sign-in and to `/account/second-factor`.
+ * `/auth/failed` (docs/slices/P1-02.md, part 2, rulings 13 and 26): where the session helper sends the browser when a
+ * sign-in or a step-up did not complete, such as a step-up whose token does not carry the class it asked for. The card
+ * of the door (docs/slices/P1-23.md, section 2): that the reader is not signed in and nothing was lost, the way to
+ * sign in again, and quietly the page of the second step, for whoever was asked for it.
  *
- * It reads no session and nothing of its query but the language (`?lang`, then the cookie, then the
- * browser's), so a failed callback's parameters change nothing it draws. No script.
+ * It reads no session and nothing of its query but the language (`?lang`, then the cookie, then the browser's), so a
+ * failed callback's parameters change nothing it draws. Both links keep that language; the sign-in comes back to `/`.
+ * No script.
  */
-import { LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
+import { translator } from '@platform/i18n';
 
-import StepUpFailed from '../../components/second-factor/StepUpFailed.astro';
-import App from '../../layouts/App.astro';
+import Door from '../../components/door/Door.astro';
+import { doorLocale, signInAddress } from '../../components/door/words.ts';
+import { SECOND_FACTOR_PATH } from '../../components/second-factor/words.ts';
+import { withQuery } from '../../components/staff/paths.ts';
 
 export const prerender = false;
 
-const locale = resolveLocale({
-  parameter: Astro.url.searchParams.get('lang'),
-  cookie: Astro.cookies.get(LANGUAGE_COOKIE)?.value,
-  acceptLanguage: Astro.request.headers.get('accept-language'),
-});
+const locale = doorLocale(Astro);
 const t = translator(locale);
 // The page follows a sign-in that did not finish; no cache keeps it.
 Astro.response.headers.set('Cache-Control', 'no-store');
 ---
 
-<App title={t('account.secondFactor.failed.title')} locale={locale} keepQuery={false}>
-  <StepUpFailed locale={locale} url={Astro.url} />
-</App>
+<Door title={t('account.secondFactor.failed.title')} locale={locale}>
+  <h1>{t('account.secondFactor.failed.title')}</h1>
+  <p class="door-text">{t('account.secondFactor.failed.text')}</p>
+  <a class="door-act" href={signInAddress(Astro.url)}>
+    {t('account.secondFactor.failed.signIn')}
+  </a>
+  <p class="door-ways">
+    <a class="door-link" href={withQuery(SECOND_FACTOR_PATH, Astro.url)}>
+      {t('account.secondFactor.failed.link')}
+    </a>
+  </p>
+</Door>

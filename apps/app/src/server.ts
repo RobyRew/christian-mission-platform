@@ -9,7 +9,20 @@ import { type RequestHandler, serve } from '@platform/core/http/server';
 import { createLogger } from '@platform/core/log';
 import { isSecureOrigin } from '@platform/core/origin';
 
+import { SITE_DOMAIN_SETTING, siteDomainProblem } from './site-domain.ts';
+
 const SERVICE = 'app';
+
+const log = createLogger({ service: SERVICE });
+
+// The other settings are read at the first request. A wrong SITE_COOKIE_DOMAIN shows on no page of the app, only as a
+// word that never comes on the public site, so the server ends here with the sentence that says why
+// (docs/slices/P1-23.md, section 2).
+const domainProblem = siteDomainProblem(process.env);
+if (domainProblem !== undefined) {
+  log.error(domainProblem, { setting: SITE_DOMAIN_SETTING });
+  process.exit(1);
+}
 
 // The adapter starts a server of its own when its entry is loaded, unless it is told not to.
 process.env['ASTRO_NODE_AUTOSTART'] = 'disabled';
@@ -32,8 +45,6 @@ const host =
   process.env['HOST'] ??
   (typeof configured === 'string' ? configured : configured === true ? '0.0.0.0' : 'localhost');
 const port = Number(process.env['PORT'] ?? entry.options.port ?? 8080);
-
-const log = createLogger({ service: SERVICE });
 
 const server = serve({
   handler: entry.handler,

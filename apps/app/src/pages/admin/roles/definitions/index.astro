@@ -4,7 +4,8 @@
  * how many permissions it holds, each leading to its page, and the form that adds a role. `POST` takes
  * `action=add` with `name` and `scope` (once per kind); the guard asks a recent sign-in of it. An added role
  * leads to its page with `?done=added`; a refused post is drawn again with its status and its values. The
- * form is drawn only for a recent sign-in; otherwise a link to the step-up stands in its place. No script.
+ * form is drawn only for a recent sign-in; otherwise a link to the step-up stands in its place. One whose sign-in
+ * grew old while it was filled in is held through the second step and drawn again (src/held-form.ts). No script.
  */
 import { isRoleKey } from '@platform/core/access/catalogue';
 import { ADDED_ROLE_SCOPES, type RoleDefinition } from '@platform/core/access/definitions';
@@ -30,6 +31,9 @@ import { stepUpAddress } from '../../../../components/roles/paths.ts';
 import { roleName } from '../../../../components/roles/words.ts';
 import { postedValues, type Values } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
+import SecondStep from '../../../../components/step-up/SecondStep.astro';
+import StepDone from '../../../../components/step-up/StepDone.astro';
+import { heldForm } from '../../../../held-form.ts';
 import Panel from '../../../../layouts/Panel.astro';
 import { readForm, staffRequest } from '../../../../staff.ts';
 import { isRecentSignIn } from '../../../../step-up.ts';
@@ -61,6 +65,12 @@ if (Astro.request.method === 'POST') {
   }
 }
 
+const held = await heldForm(Astro);
+if (held !== undefined) {
+  values = postedValues(held.fields);
+  scopesPosted = held.fields.getAll('scope');
+}
+
 let roles: RoleDefinition[] | undefined;
 if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
   try {
@@ -71,7 +81,7 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
 }
 if (refusal !== undefined) Astro.response.status = refusal.status;
 
-const recent = isRecentSignIn(session, Date.now());
+const recent = held !== undefined || isRecentSignIn(session, Date.now());
 const names = addedNames(roles ?? []);
 const self = withQuery(DEFINITIONS_PATH, Astro.url);
 const nameFault = refusal?.kind === 'invalid' ? refusal.faults.get('name') : undefined;
@@ -96,6 +106,7 @@ function lineOf(role: RoleDefinition): string {
     ) : (
       <div class="se-page rd-page">
         <p class="se-lead">{t('roleDefs.intro')}</p>
+        <SecondStep back={`${self}#add-role`} locale={locale} />
         {refusal?.kind === 'sentence' && (
           <Notice tone="refused" role="alert">
             <p>{t(refusal.key, { role: roleName(t, refusal.role ?? '', names) })}</p>
@@ -120,7 +131,7 @@ function lineOf(role: RoleDefinition): string {
             />
           ))}
         </List>
-        <Card title={t('roleDefs.add.title')} id="add">
+        <Card title={t('roleDefs.add.title')} id="add-role">
           {!recent ? (
             <>
               <p>{t('roles.stepUp.text')}</p>
@@ -132,6 +143,7 @@ function lineOf(role: RoleDefinition): string {
             </>
           ) : (
             <form method="post" action={self}>
+              <StepDone locale={locale} />
               <p class="se-hint">{t('roleDefs.add.intro')}</p>
               <FormGroup>
                 <FormRow

@@ -7,10 +7,16 @@
  * value of another form, is a post the page does not take (`UnknownAction`, 400).
  *
  * Beside them, every person has the switch of campaign emails (docs/slices/P4-07.md, choice 6): the
- * `campaigns` choice an unsubscribe link turns off, which the person turns back on here.
+ * `campaigns` choice an unsubscribe link turns off, which the person turns back on here; and the switch of the
+ * reminders of their own trip (docs/slices/P1-22.md, section 6, item 2).
  */
 import { type Actor } from '@platform/core/access/authorize';
-import { campaignsOn, setCampaigns } from '@platform/email/campaigns/choice';
+import {
+  campaignsOn,
+  remindersOn,
+  setCampaigns,
+  setReminders,
+} from '@platform/email/campaigns/choice';
 import { normalId } from '@platform/core/access/scopes';
 import {
   digestSeasonsOf,
@@ -27,7 +33,7 @@ import type pg from 'pg';
 import { loadMore } from '../portal/load.ts';
 import { UnknownAction } from '../staff/form.ts';
 
-/** The address the emails sent name; it leads to the page of notifications (pages/settings/notifications.astro). */
+/** The address the emails sent name; it leads to the person's own settings (pages/settings/notifications.astro). */
 export const NOTIFICATIONS_PATH = '/settings/notifications';
 
 /** A season whose daily digest the person receives, its name, and whether its digest is on. */
@@ -53,6 +59,8 @@ export interface NoticesPage {
   seasons: DigestSeason[];
   /** Whether the person receives campaign emails; absent for an account without a person. */
   campaigns?: boolean;
+  /** Whether the person receives the reminders of their own trip; absent as `campaigns` is. */
+  reminders?: boolean;
 }
 
 /**
@@ -111,8 +119,9 @@ async function digestSeasons(
 /** The person's notices and whether each is on, and the seasons of the digest. */
 export async function loadNotices(client: pg.PoolClient, person: string): Promise<NoticesPage> {
   const campaigns = await campaignsOn(client, person);
+  const reminders = await remindersOn(client, person);
   const kinds = await kindsOf(client, person);
-  if (kinds.length === 0) return { kinds: [], seasons: [], campaigns };
+  if (kinds.length === 0) return { kinds: [], seasons: [], campaigns, reminders };
   const choices = await notificationsOf(client, person);
   let seasons: DigestSeason[] = [];
   if (kinds.includes('application_digest')) {
@@ -122,19 +131,26 @@ export async function loadNotices(client: pg.PoolClient, person: string): Promis
       enabled: chosen.get(season.id) ?? true,
     }));
   }
-  return { kinds: kinds.map((kind) => ({ kind, enabled: choices[kind] })), seasons, campaigns };
+  return {
+    kinds: kinds.map((kind) => ({ kind, enabled: choices[kind] })),
+    seasons,
+    campaigns,
+    reminders,
+  };
+}
+
+/** The emails every person switches themselves, whatever their roles. */
+type OwnEmail = 'campaigns' | 'trip_reminder';
+
+function isOwnEmail(kind: string | null): kind is OwnEmail {
+  return kind === 'campaigns' || kind === 'trip_reminder';
 }
 
 /** A post of the page: the kind, the season for one season's digest, and the state asked for. */
 export interface NoticeChoice {
-  kind: NotificationKind | 'campaigns';
+  kind: NotificationKind | OwnEmail;
   season?: string;
   enabled: boolean;
-}
-
-/** The row of a choice on the page (pages/notifications/settings.astro), where its post comes back. */
-export function noticeAnchor(choice: NoticeChoice): string {
-  return choice.season === undefined ? `notice-${choice.kind}` : `notice-season-${choice.season}`;
 }
 
 /**
@@ -145,7 +161,7 @@ export function choiceOf(form: URLSearchParams): NoticeChoice {
   const kind = form.get('kind');
   const enabled = form.get('enabled');
   if (
-    (!isNotificationKind(kind) && kind !== 'campaigns') ||
+    (!isNotificationKind(kind) && !isOwnEmail(kind)) ||
     (enabled !== 'true' && enabled !== 'false')
   ) {
     throw new UnknownAction();
@@ -167,8 +183,9 @@ export async function switchNotice(
   form: URLSearchParams,
 ): Promise<NoticeChoice> {
   const choice = choiceOf(form);
-  if (choice.kind === 'campaigns') {
-    await setCampaigns(client, person, choice.enabled);
+  if (isOwnEmail(choice.kind)) {
+    const set = choice.kind === 'campaigns' ? setCampaigns : setReminders;
+    await set(client, person, choice.enabled);
     return choice;
   }
   const kind = choice.kind;

@@ -4,18 +4,19 @@
  * draws this page in place of the refused one, with the refusal's status, and the address stays the one asked
  * for. Opened by its own address it is the page of an address that names nothing.
  *
- * Each refusal has its heading, what it means, and the one way on: the public site for an address that names
- * nothing, in the same words for what does not exist and what is not the reader's; the account's page for
- * an account that may not open the page, named by its handle, with the sign-out in the frame's bar; the
- * second-factor page, also for an account whose staff role still waits for that step (`roleWaits`), with the
- * address asked for to come back to; the step-up, which comes back to the address asked for; and the sentence of a
- * provider that does not answer. Nothing of the address asked for is written on the page but in a
- * `returnTo`.
+ * It is the card of the door (docs/slices/P1-23.md, section 2). Each refusal has its heading, what it means, and the one
+ * way on: `/` for an address that names nothing, in the same words for what does not exist and what is not the
+ * reader's; the account's page for an account that may not open the page, named by its handle; the second-factor page,
+ * also for an account whose staff role still waits for that step (`roleWaits`), with the address asked for to come back
+ * to; the step-up, which comes back to the address asked for; and the same address again while the provider does not
+ * answer. Quietly under the card stand who is signed in and the sign-out. Nothing of the address asked for is written
+ * on the page but in a link back to it.
  */
-import { inLanguage, translator } from '@platform/i18n';
-import Button from '@platform/ui/components/Button.astro';
+import { IDENTITY_PATHS } from '@platform/core/identity';
+import { translator } from '@platform/i18n';
 
-import Message from '../components/application/Message.astro';
+import Door from '../components/door/Door.astro';
+import { DOOR_PATH } from '../components/door/paths.ts';
 import { stepUpAddress } from '../components/roles/paths.ts';
 import {
   ACCOUNT_PATH,
@@ -23,9 +24,7 @@ import {
   SECOND_FACTOR_PATH,
 } from '../components/second-factor/words.ts';
 import { withQuery } from '../components/staff/paths.ts';
-import App from '../layouts/App.astro';
-import { staffLocale } from '../staff.ts';
-import '../styles/site.css';
+import { isOwnPath, staffLocale } from '../staff.ts';
 
 export const prerender = false;
 
@@ -39,13 +38,12 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 // The path is the one asked for, which the framework keeps beside the rewritten one and ends with a slash;
 // the parameters are those the middleware hands over with the rewrite.
 const asked = `${Astro.originPathname.replace(/(?<=.)\/$/, '')}${Astro.url.search}`;
-const home = inLanguage(new URL('/', Astro.locals.settings.webOrigin), locale);
 
 const words = {
   'not-found': {
     title: t('refusedPage.notFound.title'),
     lines: [t('refusedPage.notFound.text')],
-    link: { href: home, text: t('refusedPage.home') },
+    link: { href: withQuery(DOOR_PATH, Astro.url), text: t('refusedPage.home') },
   },
   forbidden: {
     title: t('refusedPage.forbidden.title'),
@@ -81,13 +79,27 @@ const words = {
   'identity-provider-unavailable': {
     title: t('refusedPage.provider.title'),
     lines: [t('refusedPage.provider.text')],
-    link: undefined,
+    link: { href: isOwnPath(asked) ? asked : DOOR_PATH, text: t('door.step.again') },
   },
 }[refused.roleWaits === true ? 'role-waits' : refused.error];
 ---
 
-<App title={words.title} locale={locale} handle={handle}>
-  <Message title={words.title} lines={words.lines}>
-    {words.link !== undefined && <Button href={words.link.href}>{words.link.text}</Button>}
-  </Message>
-</App>
+<Door title={words.title} locale={locale}>
+  <h1>{words.title}</h1>
+  {words.lines.map((line) => (
+    <p class="door-text">{line}</p>
+  ))}
+  <a class="door-act" href={words.link.href}>
+    {words.link.text}
+  </a>
+  {handle !== undefined && (
+    <div slot="under" class="door-under">
+      <span>@{handle}</span>
+      <form method="post" action={IDENTITY_PATHS.signOut}>
+        <button type="submit" class="door-link">
+          {t('account.signOut')}
+        </button>
+      </form>
+    </div>
+  )}
+</Door>

@@ -1,16 +1,18 @@
 /**
- * Who the person is to the portal's frame (docs/slices/P1-22.md, section 2; docs/portal.md, §3): their name for the
- * picture, the roles that choose their places, whether their team is published, and the teams they lead. The layout
- * asks here on every page, whatever the page gave it, so that the places are the same from one page to the next.
+ * Who the person is to the frame of the app (docs/slices/P1-23.md, section 3; docs/portal.md, §3): their name, the roles
+ * that choose their places, whether their team is published, the teams they lead, and the team of each of their
+ * seasons, for the line under their name and for their years. The frame asks here on every page, whatever the page gave
+ * it, so that the places are the same from one page to the next.
  *
  * The roles are read with the second factor counted as present and with the ones that wait for it: what the person
  * would hold after the step. They choose what is drawn and decide no access: every page asks its own guard, and the
  * Receipt button asks the actor of the session (./nav.ts, `portalReceipt`).
  *
  * One transaction in the person's own context, once per request. It reads the person's own name, roles and teams and
- * records no access, as the reads of the bell and of the actor do not.
+ * records no access, as the reads of the counts and of the actor do not.
  */
 import { type Actor, authorize, isPlain } from '@platform/core/access/authorize';
+import { isRoleKey } from '@platform/core/access/catalogue';
 import { readActor } from '@platform/db/actor';
 import type pg from 'pg';
 
@@ -26,6 +28,10 @@ export interface PortalPerson {
   team: boolean;
   /** The teams they lead, of seasons that are not archived: those whose money their role opens. */
   leads: string[];
+  /** Their published teams, the latest season first: by the season's id, with the team's name. */
+  teams?: readonly { season: string; name: string; leads: boolean; over: boolean }[];
+  /** The name of a role of theirs made in the role editor (/admin/roles), which the messages do not hold. */
+  madeRole?: string;
 }
 
 /** An account that no person is linked to, or whose person is gone. */
@@ -39,6 +45,19 @@ export function ledTeams(roles: Actor, teams: readonly string[]): string[] {
   return teams.filter((team) => own.has(team) && isPlain(authorize(roles, 'money.view', { team })));
 }
 
+/** The name of the first role of `roles` that was made in the role editor; one that is a stand-in's is not theirs. */
+async function readMadeRole(client: pg.PoolClient, roles: Actor): Promise<string | undefined> {
+  const keys = roles.assignments.flatMap(({ role, delegated }) =>
+    delegated === undefined && !isRoleKey(role) ? [role] : [],
+  );
+  if (keys.length === 0) return undefined;
+  const { rows } = await client.query<{ name: string }>(
+    'select name from role where key = any($1::text[]) order by name limit 1',
+    [keys],
+  );
+  return rows[0]?.name;
+}
+
 export async function readPortalPerson(
   client: pg.PoolClient,
   person: string,
@@ -48,6 +67,7 @@ export async function readPortalPerson(
     family_name: string;
     team: boolean;
     teams: string[];
+    published: { season: string; name: string; leads: boolean; over: boolean }[] | null;
   }>(
     `select p.given_name, p.family_name,
             exists (select from own_teams() o where o.season_state <> 'archived') as team,
@@ -55,18 +75,26 @@ export async function readPortalPerson(
               select distinct a.team_id::text
                 from role_assignment a join season s on s.id = public.team_season(a.team_id)
                where a.person_id = p.id and s.state <> 'archived'
-            ) as teams
+            ) as teams,
+            (select json_agg(json_build_object(
+                      'season', o.season::text, 'name', o.team_name,
+                      'leads', o.function = 'leader', 'over', o.season_state = 'archived'
+                    ) order by o.starts_on desc nulls first, o.function = 'leader' desc, o.team_name)
+               from own_teams() o) as published
        from person p where p.id = $1`,
     [person],
   );
   const [row] = rows;
   const roles = await readActor(client, person, { secondFactor: true, waiting: true });
   if (row === undefined || roles === undefined) return NOBODY;
+  const madeRole = await readMadeRole(client, roles);
   return {
     name: { given: row.given_name, family: row.family_name },
     roles,
     team: row.team,
     leads: ledTeams(roles, row.teams),
+    teams: row.published ?? [],
+    ...(madeRole === undefined ? {} : { madeRole }),
   };
 }
 

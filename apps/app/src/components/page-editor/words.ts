@@ -95,7 +95,7 @@ export function fieldLabel(t: Translate, label: FieldLabel): string {
 }
 
 /**
- * A field at fault in words: each step of its path, `Fact 2 · Label (Romanian)`, and the path of
+ * A field at fault in words: each step of its path, `Fact 2, Label (Romanian)`, and the path of
  * the control a link to it leads to.
  */
 export function faultField(
@@ -106,7 +106,7 @@ export function faultField(
   const { parts, control } = locate(type, field);
   const words: string[] = [];
   parts.forEach((part, index) => {
-    // A list followed by one of its items is named by the item alone: `Fact 2`, not `Facts · Fact 2`.
+    // A list followed by one of its items is named by the item alone: `Fact 2`, not `Facts, Fact 2`.
     if (part.kind === 'field' && parts[index + 1]?.kind === 'item') return;
     if (part.kind === 'field') words.push(fieldLabel(t, part.label));
     else if (part.kind === 'item') {
@@ -116,7 +116,7 @@ export function faultField(
       words.push(`${last} (${languageLabel(t, 'content', part.locale)})`);
     }
   });
-  return { words: words.join(' · '), control };
+  return { words: words.join(', '), control };
 }
 
 /** The Romanian and Spanish texts missing from a list of blocks, counted per language. */

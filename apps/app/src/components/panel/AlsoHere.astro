@@ -1,14 +1,15 @@
 ---
 /**
- * The quiet row under the tabs of a place, "Also here" (docs/slices/P1-22.md, section 6): the pages that belong to the
- * place and are no tab of it yet. Each goes when the parcel that merges it is built, and the row with the last. On a
- * phone it is one button that opens them in a sheet, a popover: in a row that scrolls sideways most of seven names
- * were off the screen. Both are drawn from the same links and the style sheet shows one: no script.
+ * The quiet row under the title of a place, "Also here" (docs/slices/P1-22.md, section 6; docs/slices/P1-23.md, section
+ * 3): the pages that belong to the place and are no view of it yet. Each goes when the parcel that merges it is built,
+ * and the row with the last. On a phone it is one button that opens them in a sheet: in a row that scrolls sideways most
+ * of seven names were off the screen. One list for both, a popover that a desk draws in its place: no script.
  */
 import { translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import type { NavLink } from '../../panel/nav.ts';
+import { ALSO_ID } from '../shell/ids.ts';
 import { drawnLocale } from './locale.ts';
 
 interface Props {
@@ -17,15 +18,16 @@ interface Props {
 
 const { links } = Astro.props;
 const t = translator(drawnLocale(Astro));
-const LIST = 'pf-also-list';
 ---
 
 {links.length > 0 && (
-  <div class="pf-also">
-    <nav class="pf-also-row" aria-labelledby="pf-also-name">
-      <span class="pf-also-name" id="pf-also-name">
-        {t('panel.also')}
-      </span>
+  <div class="sh-also">
+    <button type="button" class="sh-also-button" popovertarget={ALSO_ID}>
+      {t('panel.also')}
+      <Icon name="chevronDown" size={16} />
+    </button>
+    <nav class="sh-also-list" id={ALSO_ID} popover="auto" aria-labelledby="sh-also-name">
+      <span id="sh-also-name">{t('panel.also')}</span>
       <ul>
         {links.map((link) => (
           <li>
@@ -35,30 +37,6 @@ const LIST = 'pf-also-list';
           </li>
         ))}
       </ul>
-    </nav>
-    <button type="button" class="pf-also-button" popovertarget={LIST}>
-      {t('panel.also')}
-      <Icon name="chevronDown" size={16} />
-    </button>
-    <nav class="pf-menu" id={LIST} popover="auto" aria-label={t('panel.also')}>
-      <p class="pf-menu-title">{t('panel.also')}</p>
-      <ul>
-        {links.map((link) => (
-          <li>
-            <a
-              class="pn-menu-row"
-              href={link.href}
-              aria-current={link.current ? 'page' : undefined}
-            >
-              {link.label}
-              {link.current && <Icon name="check" size={18} class="pf-menu-end" />}
-            </a>
-          </li>
-        ))}
-      </ul>
-      <button type="button" class="pf-close" popovertarget={LIST} popovertargetaction="hide">
-        {t('panel.close')}
-      </button>
     </nav>
   </div>
 )}

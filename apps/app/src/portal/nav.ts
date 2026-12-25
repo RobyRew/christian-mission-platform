@@ -1,67 +1,26 @@
 /**
- * The navigation of the portal as data (docs/slices/P1-22.md, sections 2 and 3.1; docs/portal.md, §2): one
- * manifest, `PORTAL_PAGES`, keyed by the route pattern of src/routes.ts, which says what a page is called and what
- * stands above it, and the places a person is drawn, at most five in the phone's bar, chosen by who the person is
- * (`portalPlaces`). Nothing else names a navigation link of the portal.
+ * The pages a person has for themselves as data (docs/slices/P1-23.md, section 3; docs/portal.md, §2): one manifest,
+ * `PORTAL_PAGES`, keyed by the route pattern of src/routes.ts, says what a page is called and what stands above it, and
+ * `ownPages` says which of them open to somebody. The places they stand in are the list of src/shell/places.ts, and the
+ * readers of the menu are those of src/panel/nav.ts: one menu for everybody.
  *
- * - Someone who has applied and waits has no bar: their season is one page.
- * - Everyone else has Today, My trip, Team once their team is published, Materials, and Chat once it is set up.
- * - A Team Leader has Money in the place of My trip, which is the season's card on Today and stands last in the
- *   side bar of a wide screen, and the Receipt button at the end of the phone's bar.
+ * - Someone who has applied and waits has no menu: their season is one page.
+ * - Everyone else has Today and Messages, and in the season's card My trip, Team once their team is published, Money for
+ *   a leader, and Materials.
  *
  * Every other page is reached from one of these: the account and what belongs to it from the person's picture, the
- * calendar, the travel, the checklists and the rest of a season from My trip. What a person may open is asked of
- * the route's guard (`portalSees`), as src/panel/nav.ts asks it for the control panel.
+ * calendar, the travel, the checklists and the rest of a season from My trip. What a person may open is asked of the
+ * route's guard (`portalSees`), as src/panel/nav.ts asks it for the pages of the office.
  */
 import { type Actor, authorize, isPlain } from '@platform/core/access/authorize';
-import type { MessageKey, Translate } from '@platform/i18n';
-import type { Place as PlaceDrawing } from '@platform/ui/places';
+import type { Translate } from '@platform/i18n';
 
+import { APPLICATIONS_PATH, ownApplicationsAddress } from '../components/application/paths.ts';
 import { withQuery } from '../components/staff/paths.ts';
-import { pathOf, sees } from '../panel/nav.ts';
+import { type AppPage, type OwnPages, pathOf, sees } from '../panel/nav.ts';
 import { type Params, routeOf } from '../routes.ts';
 
 import type { PortalPerson } from './person.ts';
-
-/** The places of the portal, in their order. */
-export const PORTAL_PLACES = ['today', 'trip', 'team', 'money', 'materials', 'chat'] as const;
-export type PortalPlaceName = (typeof PORTAL_PLACES)[number];
-
-/** A place: the page it opens, its name and its drawing (`PlaceIcon` of @platform/ui). */
-interface PlaceEntry {
-  pattern: string;
-  /** The page that one leads on to, which is the place as much: the person's season, for My trip. */
-  leadsTo?: string;
-  label: MessageKey;
-  drawing: PlaceDrawing;
-}
-
-const PLACE_OF: Readonly<Record<PortalPlaceName, PlaceEntry>> = {
-  today: { pattern: '/home', label: 'portal.page.home', drawing: 'today' },
-  trip: {
-    pattern: '/trip',
-    leadsTo: '/trip/[season]',
-    label: 'portal.place.trip',
-    drawing: 'trip',
-  },
-  team: { pattern: '/portal/team', label: 'portal.tab.team', drawing: 'teams' },
-  money: { pattern: '/portal/money', label: 'portal.place.money', drawing: 'money' },
-  materials: { pattern: '/portal/resources', label: 'portal.page.resources', drawing: 'materials' },
-  chat: { pattern: '/chat', label: 'portal.tab.chat', drawing: 'messages' },
-};
-
-/** One page of the portal in the manifest. */
-export interface PortalPage {
-  /** Its name: on the trail and in the link back. */
-  label: MessageKey;
-  /** The pattern of the page above it; only Today has none. */
-  parent?: string;
-  /**
-   * The copy a device keeps of the page above it, which the service worker answers at that page's own address: it
-   * has that page's name, stands in its place on the trail, and has no link back, which would lead to itself.
-   */
-  twin?: true;
-}
 
 /** Today: the page every other stands under, and the address the installed portal starts at. */
 export const PORTAL_HOME = '/home';
@@ -74,13 +33,14 @@ export function tripPath(slug: string): string {
 }
 
 /** Every page of the portal, by its route pattern, each under the page a person reaches it from. */
-export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
+export const PORTAL_PAGES: Readonly<Record<string, AppPage>> = {
   '/home': { label: 'portal.page.home' },
-  // docs/slices/P2-12.md: the person's notifications and their settings, opened from the bell of every page.
-  '/notifications': { label: 'notifications.title', parent: '/home' },
-  '/notifications/settings': { label: 'notifications.settings.title', parent: '/notifications' },
-  // docs/slices/P3-07.md: the surveys sent to the person, and one of them to answer.
-  '/surveys': { label: 'survey.own.title', parent: '/home' },
+  // docs/slices/P2-12.md: what the platform told the person, "For me" under Messages, and what it tells them. Whoever
+  // has no menu opens it from their own settings.
+  '/notifications': { label: 'notifications.title', parent: '/me' },
+  '/notifications/settings': { label: 'notifications.settings.title', parent: '/me' },
+  // docs/slices/P3-07.md: the surveys sent to the person, and one of them to answer. Today names those that wait.
+  '/surveys': { label: 'survey.own.title', parent: '/trip' },
   '/surveys/[survey]': { label: 'survey.own.page', parent: '/surveys' },
 
   // docs/slices/P1-22.md, 3.12: the person's season, and under it the pages of today that belong to it.
@@ -142,14 +102,16 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
   // docs/slices/P2-14.md: the chat service in a frame.
   '/chat': { label: 'portal.tab.chat', parent: '/home' },
 
-  // The account and what belongs to it, behind the person's picture.
-  '/account': { label: 'account.title', parent: '/home' },
-  '/settings/notifications': { label: 'settings.notifications.link', parent: '/account' },
-  '/account/second-factor': { label: 'account.secondFactor.title', parent: '/account' },
-  '/account/sessions': { label: 'portal.page.sessions', parent: '/account' },
+  // The person's own settings, behind their picture (docs/slices/P1-23.md, section 5.1), and the pages that have a step
+  // of their own; the older addresses lead there and take the posts of its sections.
+  '/me': { label: 'app.me', parent: '/home' },
+  '/account': { label: 'account.title', parent: '/me' },
+  '/settings/notifications': { label: 'settings.notifications.link', parent: '/me' },
+  '/account/second-factor': { label: 'account.secondFactor.step', parent: '/me' },
+  '/account/sessions': { label: 'portal.page.sessions', parent: '/me' },
   // docs/slices/P3-06.md: what a device keeps for writing, what waits on it, and what was sent.
-  '/portal/sync': { label: 'sync.title', parent: '/account' },
-  '/account/data': { label: 'portal.page.data', parent: '/account' },
+  '/portal/sync': { label: 'sync.title', parent: '/me' },
+  '/account/data': { label: 'portal.page.data', parent: '/me' },
 };
 
 /**
@@ -157,7 +119,7 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
  * is the person's (Portal.astro, `offline`). They are no pages of `PORTAL_PAGES`: the service worker answers
  * them from its own cache, and no list leads to them.
  */
-const KEPT_PAGES: Readonly<Record<string, PortalPage>> = {
+const KEPT_PAGES: Readonly<Record<string, AppPage>> = {
   '/portal/resources/offline': { label: 'resources.offline.title', parent: '/portal/resources' },
   '/portal/resources/[resource]/offline': {
     label: 'portal.page.resource',
@@ -165,11 +127,8 @@ const KEPT_PAGES: Readonly<Record<string, PortalPage>> = {
   },
 };
 
-/** The places that open without a connection: the materials, from the copies a device keeps. */
-export const OFFLINE_PLACES: ReadonlySet<PortalPlaceName> = new Set(['materials']);
-
 /** The entry of a pattern, when the manifest has one of its own or a device keeps its page. */
-export function portalPageOf(pattern: string): PortalPage | undefined {
+export function portalPageOf(pattern: string): AppPage | undefined {
   if (Object.hasOwn(PORTAL_PAGES, pattern)) return PORTAL_PAGES[pattern];
   return Object.hasOwn(KEPT_PAGES, pattern) ? KEPT_PAGES[pattern] : undefined;
 }
@@ -209,18 +168,10 @@ export function portalSees(actor: Actor | undefined, pattern: string, params: Pa
   return actor !== undefined && sees(actor, pattern, params);
 }
 
-/** The place whose own page `pattern` is, among `places`. */
-function placeAt(pattern: string, places: readonly PortalPlaceName[]): PortalPlaceName | undefined {
-  return places.find((name) => {
-    const place = PLACE_OF[name];
-    return place.pattern === pattern || place.leadsTo === pattern;
-  });
-}
-
 /**
  * The pages of today that are reached from My trip while their content is not in it (docs/slices/P1-22.md, section 6,
- * "Also here"), in the order of the season. The surveys stand under Today, whose list names those that wait; the ones
- * already answered are found here. "My tasks" stands under Team, whose page leads to the team's; here it is until the
+ * "Also here"), in the order of the season. Today names the surveys that wait; the ones already answered are
+ * found here. "My tasks" stands under Team, whose page leads to the team's; here it is until the
  * two are one page.
  */
 export const ALSO_IN_TRIP = [
@@ -237,31 +188,40 @@ export const ALSO_IN_TRIP = [
 /** Those that hold nothing for somebody who waits: travel is asked of whoever goes, and tasks are a team's. */
 const FOR_WHOEVER_GOES: ReadonlySet<string> = new Set(['/travel', '/portal/tasks']);
 
-/** The links of "Also here" for a person whose actor is `actor`: each page its guard opens to them. */
+/**
+ * The links of "Also here" for a person whose actor is `actor`: each page its guard opens to them. Their applications
+ * are asked for by name, since the bare address leads to Today (src/door.ts, `startInstead`).
+ */
 export function portalAlso(
   actor: Actor | undefined,
   t: Translate,
   url: URL,
 ): { href: string; label: string }[] {
-  const goes = portalSees(actor, PLACE_OF.materials.pattern, {});
+  const goes = portalSees(actor, MATERIALS, {});
   return ALSO_IN_TRIP.flatMap((pattern) => {
     const page = portalPageOf(pattern);
     return page === undefined ||
       !portalSees(actor, pattern, {}) ||
       (FOR_WHOEVER_GOES.has(pattern) && !goes)
       ? []
-      : [{ href: withQuery(pattern, url), label: t(page.label) }];
+      : [
+          {
+            href:
+              pattern === APPLICATIONS_PATH ? ownApplicationsAddress(url) : withQuery(pattern, url),
+            label: t(page.label),
+          },
+        ];
   });
 }
 
-/** The staff role whose work is in the portal: their team, its tasks and its money. */
+/** The staff role whose work is among a person's own pages: their team, its tasks and its money. */
 const PORTAL_STAFF = 'team_leader';
 
 /**
- * Whether the portal offers `actor` the control panel: the guard of `/admin`, asked as if the session had a second
- * factor, since the panel itself asks for it and leads the person to the step that gives it. It is not offered to a
- * person whose only staff role is Team Leader (docs/slices/P1-22.md, repair 44): it held nothing for them but their
- * own team's money, which the portal has. The address and its guard are as they were.
+ * Whether `actor` has a part in the office: the guard of `/admin`, asked as if the session had a second factor, since
+ * the page itself asks for it and leads the person to the step that gives it. Whoever is a Team Leader and nothing
+ * more of staff has none (docs/slices/P1-22.md, repair 44): it held nothing for them but their own team's money, which
+ * is among their own pages. The address and its guard are as they were.
  */
 export function opensPanel(actor: Actor | undefined): boolean {
   if (actor === undefined) return false;
@@ -271,114 +231,64 @@ export function opensPanel(actor: Actor | undefined): boolean {
   return beyond && sees({ ...actor, secondFactor: true }, '/admin', {});
 }
 
-/** The chain of patterns from the home page to `pattern`, both included; a loop or a gap ends it. */
-export function portalChainOf(pattern: string): string[] {
-  const chain: string[] = [];
-  let current: string | undefined = pattern;
-  while (current !== undefined && !chain.includes(current)) {
-    const page = portalPageOf(current);
-    if (page === undefined) break;
-    chain.unshift(current);
-    current = page.parent;
-  }
-  return chain;
-}
-
-/** What the readers below need to draw a link. */
-export interface PortalNavContext {
-  /** The person's actor, read by the page or by the layout (./actor.ts); none when it could not be read. */
-  actor: Actor | undefined;
-  /** Who the person is to the frame (./person.ts); none when that could not be read. */
-  who: PortalPerson | undefined;
-  /** Whether the deployment has a chat. */
-  chat: boolean;
-  place: PortalPlace;
-  t: Translate;
-  /** The page's own address, whose `?lang=` every link keeps. */
-  url: URL;
-  /** The names of the records on the page's trail, by the pattern of their route, as the panel's pages give them. */
-  names?: Readonly<Record<string, string>> | undefined;
-}
-
-/** The name of a page on the trail and in the link back: its record's, when the page gave it, or the manifest's. */
-function nameOf(context: PortalNavContext, pattern: string): string {
-  const { names } = context;
-  const given = names !== undefined && Object.hasOwn(names, pattern) ? names[pattern] : undefined;
-  if (given !== undefined) return given;
-  const page = portalPageOf(pattern);
-  return page === undefined ? '' : context.t(page.label);
-}
+/** The materials, which every role of a season reads, and an applicant's does not. */
+const MATERIALS = '/portal/resources';
 
 /**
- * The places of the person, for the phone's bar and for the side bar (docs/slices/P1-22.md, section 2). They follow
- * the roles a person has, the ones that wait for the second sign-in step included, so that the bar does not change
- * with the session; what a place opens is guarded on its own, and Money tells a leader without that step how to set
- * it up. A person whose roles could not be read is drawn what a session alone opens.
+ * Whether somebody has a menu: not whoever applied and waits, nor an account without a person or a role. Whoever came
+ * before and applied again keeps theirs, with the years behind them.
  */
-export function portalPlaces(
+export function hasMenu(who: PortalPerson | undefined): boolean {
+  return who === undefined || portalSees(who.roles, MATERIALS, {});
+}
+
+/** The roles somebody goes with, or went. */
+const TRAVELLERS: ReadonlySet<string> = new Set([
+  'missionary',
+  'assistant_leader',
+  'team_leader',
+  'applicant',
+  'alumni',
+]);
+
+/**
+ * The person's own pages, for the readers of the menu. They follow the roles a person has, the ones that wait for the
+ * second sign-in step included, so that the menu does not change with the session; what a page opens is guarded on its
+ * own, and Money tells a leader without that step how to set it up. For a person whose roles could not be read it is
+ * what a session alone opens. Whoever works in the office (`office`) has a menu whatever they have of their own: a
+ * stand-in for one permission may have nothing else.
+ */
+export function ownPages(
   who: PortalPerson | undefined,
   chat: boolean,
-): { bar: PortalPlaceName[]; side: PortalPlaceName[] } {
-  if (who === undefined) return { bar: ['today', 'trip', 'team'], side: ['today', 'trip', 'team'] };
-  // Someone who has applied and waits holds an applicant's role alone, which reads nothing of the portal's.
-  if (!portalSees(who.roles, PLACE_OF.materials.pattern, {})) return { bar: [], side: [] };
-  const leads = who.leads.length > 0;
-  const bar = PORTAL_PLACES.filter((place) => {
-    switch (place) {
-      case 'trip':
-        return !leads;
-      case 'team':
-        return who.team;
-      case 'money':
-        return leads;
-      case 'chat':
-        return chat && portalSees(who.roles, PLACE_OF.chat.pattern, {});
-      case 'today':
-      case 'materials':
-        return true;
-    }
-  });
-  return { bar, side: leads ? [...bar, 'trip'] : bar };
+  { office = false }: { office?: boolean } = {},
+): OwnPages {
+  const roles = who?.roles;
+  const goes = who === undefined || portalSees(roles, MATERIALS, {});
+  const travels =
+    who === undefined || (roles?.assignments.some((each) => TRAVELLERS.has(each.role)) ?? false);
+  return {
+    pageOf: portalPageOf,
+    opens: (pattern, params) => {
+      if (pattern === TRIP_PATH || pattern === `${TRIP_PATH}/[season]`) return travels;
+      if (pattern === '/portal/team') return who === undefined || who.team;
+      if (pattern === '/portal/money') return who !== undefined && who.leads.length > 0;
+      if (pattern === '/chat' && !chat) return false;
+      if (FOR_WHOEVER_GOES.has(pattern) && !goes) return false;
+      return portalPageOf(pattern) !== undefined && portalSees(roles, pattern, params);
+    },
+    ...(office || hasMenu(who) ? {} : { alone: true as const }),
+  };
 }
 
-/** One place of the bar or of the side bar. */
-export interface PortalLink {
-  place: PortalPlaceName;
-  href: string;
-  label: string;
-  drawing: PlaceDrawing;
-  /** Whether it is the page drawn, or holds it. */
-  current: boolean;
-}
-
-/** The page behind the person's picture: what stands under it belongs to no place of the bar. */
-const PICTURE = '/account';
-
-function linksOf(context: PortalNavContext, places: readonly PortalPlaceName[]): PortalLink[] {
-  const chain = portalChainOf(context.place.pattern).reverse();
-  const [holder] = chain.includes(PICTURE)
-    ? []
-    : chain.flatMap((pattern) => placeAt(pattern, places) ?? []);
-  return places.map((name) => {
-    const { pattern, label, drawing } = PLACE_OF[name];
-    return {
-      place: name,
-      href: withQuery(pattern, context.url),
-      label: context.t(label),
-      drawing,
-      current: name === holder,
-    };
-  });
-}
-
-/** The places of the phone's bar, the one that holds the page drawn marked; none for a person without a bar. */
-export function portalBar(context: PortalNavContext): PortalLink[] {
-  return linksOf(context, portalPlaces(context.who, context.chat).bar);
-}
-
-/** The places of the side bar: those of the phone's, and for a leader My trip after them. */
-export function portalSide(context: PortalNavContext): PortalLink[] {
-  return linksOf(context, portalPlaces(context.who, context.chat).side);
+/** Who asks for the Receipt button, and from where. */
+export interface ReceiptContext {
+  /** The person's actor, read by the page or by the frame (./actor.ts); none when it could not be read. */
+  actor: Actor | undefined;
+  /** Who the person is (./person.ts); none when that could not be read. */
+  who: Pick<PortalPerson, 'leads'> | undefined;
+  /** The page's own address, whose `?lang=` the link keeps. */
+  url: URL;
 }
 
 /**
@@ -386,58 +296,12 @@ export function portalSide(context: PortalNavContext): PortalLink[] {
  * team they lead, or the list of their teams when there are several. It asks the guard's question of the actor of
  * the session, so a leader without the second step has no button that would refuse them.
  */
-export function portalReceipt(context: PortalNavContext): string | undefined {
-  const { actor, who, url } = context;
+export function portalReceipt({ actor, who, url }: ReceiptContext): string | undefined {
   if (actor === undefined || who === undefined) return undefined;
   const teams = who.leads.filter((team) => isPlain(authorize(actor, 'expenses.enter', { team })));
   const [only, ...others] = teams;
   if (only === undefined) return undefined;
   const path =
-    others.length > 0 ? PLACE_OF.money.pattern : pathOf('/portal/money/[team]/new', { team: only });
+    others.length > 0 ? '/portal/money' : pathOf('/portal/money/[team]/new', { team: only });
   return path === undefined ? undefined : withQuery(path, url);
-}
-
-/** One step of the trail: a name, and the address of a page above the one drawn. */
-export interface PortalCrumb {
-  label: string;
-  href: string | undefined;
-}
-
-/**
- * The trail of the page drawn: each page above it from its place on, and the page itself last, a record's page by
- * the name the page gave it. Today is not on it, and a page of the first level has none (docs/slices/P1-22.md, 3.1).
- */
-export function portalTrailOf(context: PortalNavContext): PortalCrumb[] {
-  const whole = portalChainOf(context.place.pattern);
-  const twin = portalPageOf(context.place.pattern)?.twin === true;
-  const chain = (twin ? whole.toSpliced(-2, 1) : whole).filter(
-    (pattern) => pattern !== PORTAL_HOME,
-  );
-  if (chain.length < 2) return [];
-  return chain.map((pattern, index) => {
-    const path = pathOf(pattern, context.place.params);
-    return {
-      label: nameOf(context, pattern),
-      href:
-        index === chain.length - 1 || path === undefined ? undefined : withQuery(path, context.url),
-    };
-  });
-}
-
-/**
- * The link back on a phone: to the page above, by its name. A place of the person's bar has none. `back`, given by a
- * page that draws a step of its own, leads to the page the step was opened from.
- */
-export function portalBackOf(
-  context: PortalNavContext,
-  back?: PortalCrumb,
-): PortalCrumb | undefined {
-  if (back !== undefined) return back;
-  const { pattern, params } = context.place;
-  const page = portalPageOf(pattern);
-  if (page?.parent === undefined || page.twin === true) return undefined;
-  if (placeAt(pattern, portalPlaces(context.who, context.chat).bar) !== undefined) return undefined;
-  const path = pathOf(page.parent, params);
-  if (path === undefined || portalPageOf(page.parent) === undefined) return undefined;
-  return { label: nameOf(context, page.parent), href: withQuery(path, context.url) };
 }

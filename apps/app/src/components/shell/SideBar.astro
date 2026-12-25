@@ -1,0 +1,64 @@
+---
+/**
+ * The menu of the app (docs/slices/P1-23.md, section 3): the organisation's name, which opens the public site, the
+ * search, what is the person's own, the season's card, the organisation, and the person at the foot.
+ *
+ * At a desk it stands beside the sheet. Under 64 rem it is the sheet Menu opens from the bar, a popover: one element for
+ * both, so that the groups and their order are one. Whoever has every place in the bar has no Menu, and there it is not
+ * drawn on a phone.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { Frame } from '../../layouts/frame.ts';
+import type { Shell } from '../../shell/frame.ts';
+import SearchButton from '../search/SearchButton.astro';
+import { MENU_ID } from './ids.ts';
+import PersonLink from './PersonLink.astro';
+import PlaceItems from './PlaceItems.astro';
+import SeasonCard from './SeasonCard.astro';
+
+interface Props {
+  shell: Shell;
+  locale: Locale;
+  frame: Frame;
+  offline: boolean;
+  /** The search opens over the page, or stands in it; nothing for whoever has none. */
+  search: 'over' | 'here' | undefined;
+}
+
+const { shell, locale, frame, offline, search } = Astro.props;
+const { counts, places } = shell;
+const t = translator(locale);
+---
+
+<aside
+  class="pn-side"
+  id={MENU_ID}
+  popover={shell.menu ? 'auto' : undefined}
+  aria-label={t('app.menu')}
+>
+  <a class="sh-org" href={frame.mark.href} title={t('app.website')}>
+    <span>{frame.mark.name}</span>
+    <Icon name="external" size={16} />
+  </a>
+  {search !== undefined && <SearchButton t={t} here={search === 'here'} />}
+  <nav class="pn-nav" aria-label={t('panel.tabs')}>
+    <div class="sh-yours">
+      <PlaceItems links={places.yours} counts={counts} locale={locale} offline={offline} />
+    </div>
+    <SeasonCard shell={shell} locale={locale} offline={offline} />
+    {places.organisation.length > 0 && (
+      <>
+        <p class="sh-group">{t('app.group.organisation')}</p>
+        <PlaceItems links={places.organisation} counts={counts} locale={locale} offline={offline} />
+      </>
+    )}
+  </nav>
+  {!offline && <PersonLink person={shell.person} locale={locale} />}
+  {shell.menu && (
+    <button type="button" class="sh-close" popovertarget={MENU_ID} popovertargetaction="hide">
+      {t('panel.close')}
+    </button>
+  )}
+</aside>

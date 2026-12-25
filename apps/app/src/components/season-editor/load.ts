@@ -29,6 +29,7 @@ import {
   listRegions,
   listSeasons,
   listWords,
+  readLowestAge,
   type Region,
   type Season,
   type SeasonContact,
@@ -52,6 +53,11 @@ export interface RegionRow {
 
 export interface SeasonPage {
   season: Season;
+  /**
+   * The lowest age the season takes (docs/slices/P1-22.md, P-297), read under `seasons.manage` for the one field
+   * that sets it; null when it refuses nobody.
+   */
+  lowestAge: number | null;
   regions: readonly RegionRow[];
   words: readonly SeasonWords[];
   /** The asset of the hero, when the season has one and the asset is still there. */
@@ -71,6 +77,7 @@ export async function loadSeasonPage(
   const season = await getSeason(client, options.id);
   if (season === null) return null;
   // One connection answers one query at a time: the reads go one after the other.
+  const lowestAge = await readLowestAge(client, season.id);
   const regions = await listRegions(client);
   const costs = await listCosts(client, season.id);
   const contacts = await listContacts(client, season.id);
@@ -93,7 +100,7 @@ export async function loadSeasonPage(
     named.id !== season.hero?.asset
       ? named
       : null;
-  return { season, regions: rows, words, hero, stored };
+  return { season, lowestAge, regions: rows, words, hero, stored };
 }
 
 /** One state a person may move the season into, and the items of the readiness check before it. */

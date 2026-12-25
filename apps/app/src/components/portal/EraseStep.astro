@@ -8,7 +8,6 @@ import { type Locale, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import Action from '../panel/Action.astro';
-import Card from '../panel/Card.astro';
 
 import './person.css';
 
@@ -27,7 +26,8 @@ const t = translator(locale);
 const LOST = ['application', 'team', 'chat', 'files'] as const;
 ---
 
-<Card title={t('portal.data.erase.lost')} id="erase-lost">
+<section class="pe-losing" aria-labelledby="erase-lost">
+  <h2 id="erase-lost">{t('portal.data.erase.lost')}</h2>
   <ul class="pe-lost">
     {LOST.map((what) => (
       <li>
@@ -37,7 +37,7 @@ const LOST = ['application', 'team', 'chat', 'files'] as const;
     ))}
   </ul>
   <p class="pe-text">{t('portal.data.erase.after')}</p>
-</Card>
+</section>
 <form method="post" action={action} class="pe-erase">
   <input type="hidden" name="action" value="ask" />
   <input type="hidden" name="kind" value="erasure" />

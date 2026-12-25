@@ -2,27 +2,32 @@
 /**
  * The last step of a campaign (docs/slices/P2-08.md; COM-02): for a draft, the send at once and the send at a
  * moment in the season's zone on one line; for a scheduled one, when it goes and the way back to a draft; for
- * one that is sending or sent, what became of its messages. A send at once is asked twice: the button names
- * how many people it goes to and leads to the question (`?ask=send`), which names the message and whose button
- * posts it. Where the draft's form stands on the same page (`draft`), both ways to send are buttons of that
- * form: what was typed is saved first, and the question is asked about what was saved. No script.
+ * one that is sending or sent, what became of its messages. Both ways to send ask first (docs/slices/P1-22.md, 3.1;
+ * docs/panel.md, "Asking before it is done"): the button leads to the question (`?ask=send`, or `?ask=schedule` with
+ * the moment), which stands over the page, names the message and how many people get it, and says when it goes, who
+ * gets it in another language and who gets no email. Its button posts the send with `confirm=yes` and the number it
+ * named, so that one that would reach another number by then is refused. Where the draft's form stands on the same
+ * page (`draft`), both ways to send are buttons of that form: what was typed is saved first, and the question is
+ * asked about what was saved. No script.
  */
-import { type Locale, translator } from '@platform/i18n';
-import type { Campaign } from '@platform/email/campaigns/campaigns';
+import { type Locale, LOCALES, plural, translator } from '@platform/i18n';
+import type { AudienceMember, Campaign } from '@platform/email/campaigns/campaigns';
 
 import Action from '../panel/Action.astro';
+import Question from '../panel/Question.astro';
 import Stat from '../panel/Stat.astro';
 import { withQuery } from '../staff/paths.ts';
-import { utcText } from '../staff/words.ts';
+import { languageInText, utcText } from '../staff/words.ts';
 
+import { askOf, askQuery, momentOf } from './paths.ts';
 import '../makers/makers.css';
 
 interface Props {
   campaign: Campaign;
   /** The page the step stands on, where it posts and where the question is asked. */
   path: string;
-  /** How many people have an address that takes campaigns. */
-  reachable: number;
+  /** Who it is for: those with an address that takes campaigns get it, the others are named by their number. */
+  members: readonly AudienceMember[];
   locale: Locale;
   /** The id of the form that edits the draft, when it stands on the page. */
   draft?: string | undefined;
@@ -33,53 +38,94 @@ interface Props {
   atFault?: boolean | undefined;
 }
 
-const { campaign, path, reachable, locale, draft, subject, at = '', atFault = false } = Astro.props;
+const { campaign, path, members, locale, draft, subject, atFault = false } = Astro.props;
 const t = translator(locale);
 const self = withQuery(path, Astro.url);
-const asking = Astro.url.searchParams.get('ask') === 'send';
-const count = String(reachable);
+const asked = askOf(Astro.url);
+/** The moment the field holds: as it was typed in a refused post, or as the question named it. */
+const typed = Astro.props.at ?? '';
+const at = typed === '' ? momentOf(Astro.url) : typed;
+const numberText = (value: number): string => new Intl.NumberFormat(locale).format(value);
+const readers = members.filter((member) => member.email !== null && !member.optedOut);
 const version = String(campaign.version);
 const zone = campaign.timeZone ?? 'UTC';
 /** The moment is a field of the draft's form, or a form of its own where that one is not on the page. */
 const Later = draft === undefined ? 'form' : 'div';
+
+/** What the question says: when it goes, who reads it in another language, who gets no email, that it is final. */
+function askLines(moment: string): string[] {
+  const written = (language: Locale): boolean =>
+    (campaign.subject[language] ?? '') !== '' && (campaign.body[language] ?? '') !== '';
+  const stopped = members.filter((member) => member.email !== null && member.optedOut).length;
+  const unreached = members.filter((member) => member.email === null).length;
+  return [
+    // The moment is in the campaign's zone already: it is read and written as one of UTC, which moves nothing.
+    ...(moment === ''
+      ? []
+      : [
+          t('campaign.preview.scheduledAt', {
+            at: utcText(locale, new Date(`${moment}Z`), 'UTC'),
+          }),
+        ]),
+    ...LOCALES.filter((language) => !written(language)).flatMap((language) => {
+      const count = readers.filter((reader) => reader.locale === language).length;
+      return count === 0
+        ? []
+        : [
+            t(plural(locale, 'campaign.send.untranslated', count), {
+              count: numberText(count),
+              language: languageInText(locale, language),
+            }),
+          ];
+    }),
+    ...(unreached === 0 ? [] : [t('panel.question.unreached', { who: numberText(unreached) })]),
+    ...(stopped === 0 ? [] : [t('campaign.send.stopped', { who: numberText(stopped) })]),
+    ...(moment === '' ? [t('panel.question.sent')] : []),
+  ];
+}
 ---
 
 {campaign.state === 'draft' ? (
-  reachable === 0 ? (
+  readers.length === 0 ? (
     <p>{t('campaign.refused.no_audience')}</p>
-  ) : asking && subject === undefined ? (
-    <p role="alert">{t('campaign.refused.incomplete')}</p>
-  ) : asking ? (
-    <div class="cm-ask" role="alert">
-      <p>
-        <strong>{t('campaign.send.ask', { count, subject: subject ?? '' })}</strong>{' '}
-        {t('campaign.send.final')}
-      </p>
-      <form method="post" action={self} class="mk-actions">
-        <input type="hidden" name="expected" value={version} />
-        <input type="hidden" name="at" value="" />
-        <Action kind="primary" name="action" value="schedule" icon="send">
-          {t('campaign.send.yes')}
-        </Action>
-        <Action kind="quiet" href={`${self}#send`}>
-          {t('campaign.send.no')}
-        </Action>
-      </form>
-    </div>
+  ) : asked !== undefined && subject === undefined ? (
+    <p role="alert" id="question" tabindex="-1">
+      {t('campaign.refused.incomplete')}
+    </p>
   ) : (
     <>
+      {asked !== undefined && subject !== undefined && (
+        <Question
+          title={t(plural(locale, 'campaign.send.ask', readers.length), {
+            count: numberText(readers.length),
+            subject,
+          })}
+          lines={askLines(asked.at)}
+          does={t(asked.at === '' ? 'campaign.send.yes' : 'campaign.button.schedule')}
+          icon={asked.at === '' ? 'send' : 'clock'}
+          action={self}
+          fields={[
+            ['action', 'schedule'],
+            ['expected', version],
+            ['at', asked.at],
+            ['reaches', String(readers.length)],
+          ]}
+          back={`${withQuery(path, Astro.url, at === '' ? {} : { at })}#send`}
+          locale={locale}
+        />
+      )}
       <div class="cm-send">
         {draft === undefined ? (
           <Action
             kind="secondary"
             icon="send"
-            href={`${withQuery(path, Astro.url, { ask: 'send' })}#send`}
+            href={`${withQuery(path, Astro.url, askQuery(''))}#question`}
           >
-            {t('campaign.send.now', { count })}
+            {t('campaign.button.send')}
           </Action>
         ) : (
           <Action kind="secondary" icon="send" form={draft} name="action" value="save.send">
-            {t('campaign.send.now', { count })}
+            {t('campaign.button.send')}
           </Action>
         )}
         <Later

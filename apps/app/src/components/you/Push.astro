@@ -1,0 +1,69 @@
+---
+/**
+ * Whether this device is told of something while the app is closed (docs/slices/P2-12.md, OFF-04): a row with a switch,
+ * drawn by ./push.ts where the browser can be notified. On an iPhone or iPad outside the installed app the sentence of
+ * how to install it stands in its place, and where neither is so there is nothing at all.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import type { SettingsPage } from '../notifications/load.ts';
+
+interface Props {
+  locale: Locale;
+  action: string;
+  pushKey: string;
+  devices: SettingsPage['devices'];
+}
+
+const { locale, action, pushKey, devices } = Astro.props;
+const t = translator(locale);
+---
+
+<div class="yo-push" id="push" hidden>
+  <form
+    method="post"
+    action={action}
+    id="push-form"
+    class="yo-row"
+    data-key={pushKey}
+    data-devices={JSON.stringify(devices.map(({ id, mark }) => [mark, id]))}
+    hidden
+  >
+    <input type="hidden" name="action" value="device" />
+    <input type="hidden" name="id" value="" />
+    <input type="hidden" name="endpoint" value="" />
+    <input type="hidden" name="p256dh" value="" />
+    <input type="hidden" name="auth" value="" />
+    <span class="yo-grow" id="push-name">
+      {t('notifications.push.title')}
+    </span>
+    <span class="pn-hidden" id="push-text">
+      {t('notifications.push.text')}
+    </span>
+    <button
+      type="submit"
+      class="yo-switch"
+      role="switch"
+      aria-checked="false"
+      aria-labelledby="push-name"
+      aria-describedby="push-text"
+    >
+      <span class="yo-track" aria-hidden="true"></span>
+    </button>
+  </form>
+  <p id="push-iphone" hidden>
+    {t('notifications.push.iphone')}
+  </p>
+  <p id="push-denied" role="alert" hidden>
+    {t('notifications.push.denied')}
+  </p>
+  <p id="push-failed" role="alert" hidden>
+    {t('notifications.push.refused')}
+  </p>
+</div>
+
+<script>
+  import { startPush } from './push.ts';
+
+  startPush(document);
+</script>

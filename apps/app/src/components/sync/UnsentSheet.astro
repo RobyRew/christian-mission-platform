@@ -1,0 +1,157 @@
+---
+/**
+ * What is not sent, as the sheet of the mark "Offline, 2 to send" (docs/slices/P1-22.md, 3.11 and step 2, parcel 2H;
+ * docs/slices/P3-06.md): each thing by its name, what was refused with its reason and where it is put right, and "Take
+ * back" for what still waits. It lies over /portal/sync, from the bottom on a phone and in the middle at a desk, only
+ * while it holds a row.
+ *
+ * - What the server remembers as refused (`refusals`) is drawn here. What the device holds is written into the list
+ *   named `data-sync-device` by the service worker (src/portal/worker.ts), from the `<template>`s at the foot of this
+ *   file, whose tags and marks (`@@label@@`) are the ones it reads.
+ * - The copy a device keeps (`offline`) says what everything waits for, a signal. It has no "Send now", which would do
+ *   nothing without one, and none of the refusals of the day it was kept.
+ * - Its look is that of the sheet that asks (components/panel/question.css). That one holds the form of one act; here
+ *   every row has a form of its own, and whether there is a row at all is known on the device alone. So the sheet is
+ *   drawn open and shown by its rows (./sync.css). The browser shuts it without a script.
+ * - Where a script runs it is a modal one: Escape shuts it, and shutting it goes back to the page the mark was
+ *   pressed on.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Action from '../panel/Action.astro';
+import { withQuery } from '../staff/paths.ts';
+import { utcText } from '../staff/words.ts';
+
+import ForgetForm from './ForgetForm.astro';
+import type { ToFix } from './refused.ts';
+import { KIND_WORDS, nameOf, reasonKey } from './words.ts';
+import WriteRow from './WriteRow.astro';
+import '../panel/question.css';
+import './sync.css';
+
+interface Props {
+  /** The person the page is drawn for, whose writes the worker lists. */
+  person: string;
+  /** Refused by the rules and still to be put right. */
+  refusals: readonly ToFix[];
+  /** Where its forms post: the page itself. */
+  self: string;
+  offline: boolean;
+  locale: Locale;
+}
+
+const { person, refusals, self, offline, locale } = Astro.props;
+const t = translator(locale);
+/** The marks the worker writes the facts of a write over. */
+const device = {
+  name: '@@label@@',
+  when: '@@when@@',
+  page: '@@page@@',
+  id: 'write-@@entry@@',
+  locale,
+};
+const forget = {
+  name: device.name,
+  entry: '@@entry@@',
+  describedby: device.id,
+  action: self,
+  locale,
+};
+---
+
+<dialog class="sy-sheet" open aria-labelledby="sync-device">
+  <div class="pk-question-sheet">
+    <div class="sy-head">
+      <h2 class="sy-title" id="sync-device" tabindex="-1" autofocus>
+        {offline && <span class="sy-title-waits">{t('sync.device.title')}</span>}
+        <span class="sy-title-unsent">{t('sync.history.refused')}</span>
+      </h2>
+      <form method="dialog">
+        <button type="submit" class="pk-sheet-close">
+          <Icon name="x" size={18} />
+          <span class="app-sr">{t('panel.close')}</span>
+        </button>
+      </form>
+    </div>
+    {!offline && refusals.length > 0 && (
+      <ul class="pk-list" aria-labelledby="sync-device">
+        {refusals.map(({ write, path }) => (
+          <WriteRow
+            name={
+              write.label === null ? t(KIND_WORDS[write.kind]) : nameOf(write.kind, write.label)
+            }
+            kind={write.kind}
+            when={utcText(locale, write.madeAt)}
+            reason={write.reason === null ? undefined : t(reasonKey(write.reason))}
+            id={`write-${write.key}`}
+            locale={locale}
+          >
+            <Action href={withQuery(path, Astro.url)} describedby={`write-${write.key}`}>
+              {t('sync.fix')}
+            </Action>
+          </WriteRow>
+        ))}
+      </ul>
+    )}
+    <ul class="pk-list" aria-labelledby="sync-device" data-sync-device data-owner={person}></ul>
+    <p class="sy-foot">{t('sync.device.footer')}</p>
+  </div>
+</dialog>
+
+<template data-sync-row="waiting">
+  <WriteRow {...device} waits>
+    <ForgetForm {...forget} label={t('sync.takeBack')} />
+  </WriteRow>
+</template>
+<template data-sync-row="held">
+  <WriteRow {...device} reason="@@reason@@">
+    <span class="sy-fix">
+      <Action href="@@page@@" describedby={device.id}>
+        {t('sync.fix')}
+      </Action>
+    </span>
+    <ForgetForm {...forget} label={t('sync.device.forget')} />
+  </WriteRow>
+</template>
+<template data-sync-row="other">
+  <li class="pk-li sy-row sy-row--other">
+    <p>{t('sync.device.other', { count: '@@count@@' })}</p>
+  </li>
+</template>
+{!offline && (
+  <template data-sync-row="send">
+    <li class="pk-li sy-send">
+      <form method="post" action={self}>
+        <input type="hidden" name="action" value="sync.send" />
+        <Action kind="primary">{t('sync.send')}</Action>
+      </form>
+    </li>
+  </template>
+)}
+{/* Written again on its page: only what the server could not read. The other two are not the person's to put right. */}
+<template data-sync-reason="forbidden">{t('sync.device.reason.forbidden')}</template>
+<template data-sync-reason="missing">{t('sync.device.reason.missing')}</template>
+<template data-sync-reason="form">
+  <span class="sy-fixable">{t('sync.device.reason.form')}</span>
+</template>
+
+<script>
+  const sheet = document.querySelector<HTMLDialogElement>('dialog.sy-sheet[open]');
+  if (sheet?.querySelector('.sy-row')) {
+    const before = document.referrer === '' ? undefined : new URL(document.referrer);
+    // Not to the form of an expense: whoever comes from there has just written it, and would find it filled in.
+    const back =
+      before?.origin === location.origin &&
+      before.pathname !== location.pathname &&
+      !/^\/portal\/money\/[^/]+\/(?:new|offline)$/.test(before.pathname) &&
+      history.length > 1;
+    sheet.addEventListener('close', () => {
+      if (back) history.back();
+      // The page stays: its reader is put at the row that opens the sheet again.
+      else document.querySelector<HTMLElement>('.sy-again a')?.focus();
+    });
+    sheet.removeAttribute('open');
+    sheet.showModal();
+  }
+</script>

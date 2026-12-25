@@ -27,6 +27,11 @@ const { facts } = Astro.props;
           <strong>{line.amount}</strong>
         </dd>
       ))}
+      {fact.note !== undefined && (
+        <dd>
+          <strong>{fact.note}</strong>
+        </dd>
+      )}
     </div>
   ))}
 </dl>

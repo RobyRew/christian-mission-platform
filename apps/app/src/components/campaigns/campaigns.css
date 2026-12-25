@@ -120,7 +120,7 @@
   min-width: 0;
 }
 
-/* The question before a send that cannot be taken back. */
+/* The question before a survey is sent (components/surveys/Ask.astro). */
 .cm-ask {
   display: flex;
   flex-direction: column;
@@ -130,7 +130,10 @@
   border-radius: var(--rw-r-ctl);
 }
 
-/* A message as its reader sees it: one column on the ground, its subject large. */
+/*
+ * A message as its reader sees it: one column on the ground, its subject large. An email has the light set alone, so
+ * the element that holds it carries data-theme="light" on a dark page too.
+ */
 .cm-message {
   max-inline-size: var(--mp-measure);
   padding: 1.5rem;

@@ -2,7 +2,8 @@
  * The addresses a staff editor draws (docs/slices/P1-01.md, part 2, ruling 44; docs/slices/P1-04.md, ruling
  * 29). A page opened with `?lang=` keeps it in the addresses it draws and in the redirect after a post, so
  * that the reader stays in the language they chose; any other parameter of the address is left behind, so
- * that a form posted from a page opened with `?done=` does not carry it.
+ * that a form posted from a page opened with `?done=` does not carry it. The one exception is the season chosen in the
+ * frame (docs/slices/P1-22.md, section 2): a page of the organisation says it only in its address, and its links keep it.
  */
 import { isLocale, LANGUAGE_PARAMETER, type Locale } from '@platform/i18n';
 
@@ -12,9 +13,57 @@ export function languageOf(url: URL): string | undefined {
   return value !== null && isLocale(value) ? value : undefined;
 }
 
+/** The parameter of an address that names a season (src/panel/season.ts). */
+const SEASON = 'season';
+
 /**
- * `path` with `parameters`, and with the language of `url` when the page was opened with one. The
- * parameters' values are written escaped.
+ * The pages of the office that read `season` themselves: the one they show, or a filter that may be taken off. What
+ * their links say of a season they write out, so nothing is added to them.
+ */
+export const OWN_SEASON: ReadonlySet<string> = new Set([
+  '/admin/applications',
+  '/admin/applications/export',
+  '/admin/contributions',
+  '/admin/events',
+  '/admin/events/new',
+  '/admin/money',
+  '/admin/money/advances',
+  '/admin/money/budget',
+  '/admin/money/categories',
+  '/admin/money/expenses',
+  '/admin/money/export',
+  '/admin/money/export/packs',
+  '/admin/money/reconciliation',
+  '/admin/money/review',
+  '/admin/money/summary',
+  '/admin/resources',
+  '/admin/resources/setlists',
+  '/admin/statistics',
+  '/admin/travel',
+]);
+
+const inOffice = (path: string): boolean => path === '/' || /^\/admin(\/|$)/.test(path);
+
+/**
+ * The season the page at `url` carries for the frame: what the frame wrote into the address of a page that is of no
+ * season itself. A form that is sent by address (`get`) names it in a field of its own, as it names the language.
+ */
+export function seasonCarried(url: URL): string | undefined {
+  if (!inOffice(url.pathname) || OWN_SEASON.has(url.pathname)) return undefined;
+  const season = url.searchParams.get(SEASON);
+  return season !== null && /^[\w-]{1,100}$/.test(season) ? season : undefined;
+}
+
+/**
+ * The same for a link to `path`. Without it a press on a message or on a person drew the frame of the season that
+ * stands anyway, while another was chosen. A path that names a season says its own.
+ */
+const carriedTo = (path: string, url: URL): string | undefined =>
+  inOffice(path) && !/^\/admin\/seasons\/(?!new$)/.test(path) ? seasonCarried(url) : undefined;
+
+/**
+ * `path` with `parameters`, with the season the frame carries, and with the language of `url` when the page was opened
+ * with one. The parameters' values are written escaped.
  */
 export function withQuery(
   path: string,
@@ -22,6 +71,8 @@ export function withQuery(
   parameters: Readonly<Record<string, string>> = {},
 ): string {
   const query = new URLSearchParams(parameters);
+  const season = query.has(SEASON) ? undefined : carriedTo(path, url);
+  if (season !== undefined) query.set(SEASON, season);
   const language = languageOf(url);
   if (language !== undefined) query.set(LANGUAGE_PARAMETER, language);
   const text = query.toString();

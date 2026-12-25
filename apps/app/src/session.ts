@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import { IDENTITY_PATHS } from '@platform/core/identity';
 import { createLogger, type Logger } from '@platform/core/log';
 import { LANGUAGE_COOKIE, type Locale, resolveLocale, translator } from '@platform/i18n';
-import tokens from '@platform/ui/tokens.css?raw';
+import { type Appearance, APPEARANCE_COOKIE, appearanceOf } from '@platform/ui/appearance';
 import {
   createLogtoAuth,
   type LogtoAuth,
@@ -28,12 +28,12 @@ import {
 import { displayHandle } from '@robyrew/astro-logto/handle';
 import { type PostgresLike, postgresSessionStore } from '@robyrew/astro-logto/postgres';
 
+import { DOOR_STYLE, doorDocument } from './components/door/document.ts';
 import { failureFields } from './database.ts';
 import type { Session } from './guard.ts';
-import frameSheet from './layouts/frame.css?raw';
-import { escapeHtml, frameDocument, frameOf } from './layouts/frame.ts';
-import refusalSheet from './refusal.css?raw';
+import { escapeHtml, webAddress } from './layouts/frame.ts';
 import type { AppSettings, IdentitySettings } from './settings.ts';
+import { SESSION_LIFE_MS } from './site-word.ts';
 import { SIGN_IN_FAILED_PATH } from './step-up.ts';
 
 /** What the helper's `resolveUser` makes of the claims: read from them alone, no database. */
@@ -46,13 +46,10 @@ export interface AccountFacts {
 
 export type AppAuth = LogtoAuth<AccountFacts>;
 
-/**
- * What the session reads of `app`'s settings. The organisation's name (`ORG_NAME`, required) is the mark of
- * the refusal's frame.
- */
+/** What the session reads of `app`'s settings. */
 export type SessionSettings = Pick<
   AppSettings,
-  'origin' | 'sessionSecret' | 'allowedSubs' | 'webOrigin' | 'organisation'
+  'origin' | 'sessionSecret' | 'allowedSubs' | 'webOrigin'
 > & {
   idp: Pick<IdentitySettings, 'endpoint' | 'appId' | 'appSecret'>;
 };
@@ -135,42 +132,33 @@ function localeOf(context: RouteContext): Locale {
 }
 
 /**
- * The style of the refusal's page: the instance theme's tokens (packages/ui/src/tokens.css), the sheet of
- * `app`'s frame (src/layouts/frame.css) and the page's own sheet (src/refusal.css), with their comments
- * taken out. The page is written here and not by the framework, so the sheet is placed in it and allowed by
- * its hash.
- */
-const REFUSAL_STYLE = `${tokens}\n${frameSheet}\n${refusalSheet}`
-  .replace(/\/\*[\s\S]*?\*\//g, '')
-  .trim();
-
-/**
  * The policy the refusal's page comes back with: its one style element by its hash. The middleware
  * completes it as the policy of a page (packages/core/src/http/headers.ts, `pagePolicy`).
  */
-export const REFUSAL_POLICY = `style-src 'sha256-${createHash('sha256').update(REFUSAL_STYLE).digest('base64')}'`;
+export const REFUSAL_POLICY = `style-src 'sha256-${createHash('sha256').update(DOOR_STYLE).digest('base64')}'`;
 
 /**
  * The page of a refused sign-in (decision 32): status 403, the words that this deployment admits listed
- * accounts only and a link to the public site; no name of the account and no list. It is drawn in `app`'s
- * frame (src/layouts/frame.ts) with the instance theme's tokens on the light theme (docs/plan/05-design.md
- * §1.6 and §7), its mark `organisation`. The frame's language switch is left out: its links would lead
- * back to the callback's address, which answers once.
+ * accounts only and the way to the public site; no name of the account and no list. It is the card of the door
+ * (components/door/document.ts; docs/slices/P1-23.md, section 2), in the light or dark this device chose.
  */
-export function notAdmittedPage(locale: Locale, webOrigin: string, organisation: string): Response {
+export function notAdmittedPage(
+  locale: Locale,
+  webOrigin: string,
+  appearance?: Appearance,
+): Response {
   const t = translator(locale);
   const title = t('account.notAdmitted.title');
-  const main = [
-    `<h1>${escapeHtml(title)}</h1>`,
-    `<p class="text">${escapeHtml(t('account.notAdmitted.text'))}</p>`,
-    `<p class="way"><a class="home" href="${escapeHtml(new URL('/', webOrigin).href)}">`,
-    `${escapeHtml(t('account.notAdmitted.back'))}</a></p>`,
-  ].join('');
-  const body = frameDocument({
-    frame: frameOf({ locale, webOrigin, organisation, languages: false }),
+  const body = doorDocument({
+    locale,
     title,
-    style: REFUSAL_STYLE,
-    main,
+    card: [
+      `<h1>${escapeHtml(title)}</h1>`,
+      `<p class="door-text">${escapeHtml(t('account.notAdmitted.text'))}</p>`,
+      `<a class="door-act" href="${escapeHtml(webAddress(webOrigin, '/', locale))}">`,
+      `${escapeHtml(t('account.notAdmitted.back'))}</a>`,
+    ].join(''),
+    appearance,
   });
   return new Response(body, {
     status: 403,
@@ -226,6 +214,8 @@ export function createAuth(
     publicOrigin: settings.origin,
     cookieName: COOKIE_NAME,
     sessionSecret: settings.sessionSecret,
+    // The helper's own 14 days, written out: the word the public site reads ends with the session (./site-word.ts).
+    sessionTtlMs: SESSION_LIFE_MS,
     store,
     resolveUser: async (claims) => {
       if (!admits(allowed, claims.sub)) {
@@ -255,7 +245,11 @@ export function createAuth(
     refusals += 1;
     // A count, never the account's id (decision 32).
     logger.warn('sign-in refused: account not listed', { refusals });
-    return notAdmittedPage(localeOf(context), settings.webOrigin, settings.organisation);
+    return notAdmittedPage(
+      localeOf(context),
+      settings.webOrigin,
+      appearanceOf(context.cookies.get(APPEARANCE_COOKIE)?.value),
+    );
   }
 
   return { ...auth, callback };

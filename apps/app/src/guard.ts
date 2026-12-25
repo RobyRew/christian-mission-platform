@@ -12,7 +12,6 @@ import {
 } from '@platform/core/access/authorize';
 import { isId, type Target } from '@platform/core/access/scopes';
 import type { OriginAnswer } from '@platform/core/http/origin-check';
-import { IDENTITY_PATHS } from '@platform/core/identity';
 import { allowedMethods, isMethod, type Method, METHODS } from '@platform/core/routes';
 
 import type { Guard, Params, RouteEntry } from './routes.ts';
@@ -128,14 +127,15 @@ function guardOf(entry: RouteEntry, method: string): Guard | undefined {
 const APPLICATIONS = '/applications';
 
 /**
- * Where a page's reader is sent to sign in, with the address to come back to: the path and query of the
- * request. A path that begins with two slashes, or a slash and a backslash, would be read by a browser as
- * another host; such a request is sent to the sign-in with no address to come back to.
+ * Where a page's reader is sent to sign in: the card at `/` (docs/slices/P1-23.md, section 2), with the address to
+ * come back to, the path and query of the request, which its button hands on to the sign-in. A path that begins with
+ * two slashes, or a slash and a backslash, would be read by a browser as another host; such a request is sent to the
+ * card with no address to come back to.
  */
 function signInAddress(url: URL): string {
   const back = url.pathname + url.search;
-  if (!/^\/(?![/\\])/.test(back)) return IDENTITY_PATHS.signIn;
-  return `${IDENTITY_PATHS.signIn}?returnTo=${encodeURIComponent(back)}`;
+  if (!/^\/(?![/\\])/.test(back)) return '/';
+  return `/?returnTo=${encodeURIComponent(back)}`;
 }
 
 /**

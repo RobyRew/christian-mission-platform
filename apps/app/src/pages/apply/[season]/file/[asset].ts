@@ -74,6 +74,7 @@ export const GET = (async (context) => {
       context.locals.settings,
       locale,
       withQuery(seasonPath(encodeURIComponent(context.params['season'] ?? '')), context.url),
+      context.locals.appearance,
     );
   }
 }) satisfies APIRoute;

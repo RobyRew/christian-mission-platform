@@ -7,8 +7,10 @@
  * granter types nothing twice (ruling 39 after the review of part 2); the email stays in its field and in
  * no address. A failure of the server (500), and a form the page could not read, draw the forms empty.
  *
- * The forms are drawn only for a session with a recent sign-in (`isRecentSignIn`); the guard asks the
- * same of every post (`recent: true` in the manifest), so a post reaches this module only from one.
+ * The forms are drawn for a session with a recent sign-in (`isRecentSignIn`); the guard asks the same of every
+ * post (`recent: true` in the manifest), so a post reaches this module only from one. A form whose sign-in grew old
+ * while it was filled in is held through the second step (src/held-form.ts): it is drawn again with its values,
+ * under the question and after it.
  */
 import { tooManyRequests } from '@platform/core/http/rate-limit';
 import { createLogger } from '@platform/core/log';
@@ -16,6 +18,7 @@ import type { AstroGlobal } from 'astro';
 
 import { findAccountByEmail } from '../../factors.ts';
 import { readForm, type StaffRequest } from '../../staff.ts';
+import { heldForm } from '../../held-form.ts';
 import { isRecentSignIn } from '../../step-up.ts';
 import { postedValues, type Values } from '../staff/form.ts';
 
@@ -52,7 +55,7 @@ export type RolesPage =
       /** The form of a refused post, and the values it was posted with. */
       posted: Posted | undefined;
       values: Values;
-      /** Whether the forms are drawn: a recent sign-in with a second factor. */
+      /** Whether the forms are drawn: a recent sign-in with a second factor, or a form held for one. */
       recent: boolean;
       /** The moment the page was drawn at, for the state of each assignment. */
       now: Date;
@@ -60,7 +63,7 @@ export type RolesPage =
 
 /** Runs the request of a roles page for `screen`, and sets the answer's status of a refusal. */
 export async function rolesPage(
-  astro: Pick<AstroGlobal, 'locals' | 'request' | 'url' | 'response'>,
+  astro: Pick<AstroGlobal, 'cookies' | 'locals' | 'request' | 'response' | 'routePattern' | 'url'>,
   staff: StaffRequest,
   screen: Screen,
   page: string,
@@ -99,6 +102,16 @@ export async function rolesPage(
     }
   }
 
+  const held = await heldForm(astro);
+  if (held !== undefined) {
+    try {
+      posted = postedOf(held.fields);
+      values = postedValues(held.fields);
+    } catch {
+      // A post that named no action of the screen has no form to draw.
+    }
+  }
+
   let data: ScreenData | undefined;
   if (refusal?.kind !== 'failed') {
     try {
@@ -116,7 +129,7 @@ export async function rolesPage(
     refusal,
     posted,
     values,
-    recent: isRecentSignIn(session, now.getTime()),
+    recent: held !== undefined || isRecentSignIn(session, now.getTime()),
     now,
   };
 }

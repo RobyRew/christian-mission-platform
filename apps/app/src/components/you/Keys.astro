@@ -1,0 +1,49 @@
+---
+/**
+ * Keys: the switch of the shortcuts of one letter, with what each does (./keys.ts; WCAG 2.1.4). It posts to this page,
+ * which keeps the choice of this device.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { ME_PATH } from '../../shell/places.ts';
+import { withQuery } from '../staff/paths.ts';
+import Switch from './Switch.astro';
+
+interface Props {
+  locale: Locale;
+  on: boolean;
+}
+
+const { locale, on } = Astro.props;
+const t = translator(locale);
+const KEYS = [
+  ['/', t('search.title')],
+  ['X', t('you.keys.tick')],
+  ['M', t('you.keys.move')],
+] as const;
+---
+
+<div class="yo-rows">
+  <div class="yo-row">
+    <div class="yo-grow">
+      <span id="keys-name">{t('you.keys.single')}</span>
+      <ul class="yo-keys">
+        {KEYS.map(([key, does]) => (
+          <li class="yo-quiet">
+            <kbd>{key}</kbd> {does}
+          </li>
+        ))}
+      </ul>
+    </div>
+    <Switch
+      id="keys-switch"
+      action={withQuery(ME_PATH, Astro.url)}
+      fields={[
+        ['action', 'keys'],
+        ['on', String(!on)],
+      ]}
+      on={on}
+      labelledby="keys-name"
+    />
+  </div>
+</div>

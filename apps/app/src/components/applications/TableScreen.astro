@@ -27,6 +27,7 @@ import Filters from './Filters.astro';
 import type { TablePage, TableRights } from './load.ts';
 import { EXPORT_PATH, REASONS_PATH, tableAddress, VIEWS_PATH, viewAddress } from './paths.ts';
 import type { StaffReason } from './refusal.ts';
+import RemindDone from './RemindDone.astro';
 import Search from './Search.astro';
 import SelectionBar from './SelectionBar.astro';
 import StatusCounts from './StatusCounts.astro';
@@ -41,8 +42,8 @@ interface Props {
   locale: Locale;
   /** The applications of a selection left as they were, by name, and how many were changed. */
   partial?: { changed: number; refused: { name: string; reason: StaffReason }[] } | undefined;
-  /** A refusal drawn above the table: a selection out of form, or a search's text. */
-  fault?: 'selection' | 'search' | undefined;
+  /** A refusal drawn above the table: a selection out of form (`remind`: of a reminder), or a search's text. */
+  fault?: 'selection' | 'remind' | 'search' | undefined;
   /** The text of a refused search, kept in its field. */
   searchText?: string | undefined;
   /** The selection the person went back to from its question: its rows, its status and its box. */
@@ -103,6 +104,7 @@ const filtered = view !== undefined && isNarrowed({ ...view, status: [] });
     <Empty title={t('error.server.text')} icon="alert" />
   ) : (
     <div class="ap">
+      <RemindDone locale={locale} />
       {done === 'status' && (
         <Notice tone="done">
           <p>
@@ -124,9 +126,15 @@ const filtered = view !== undefined && isNarrowed({ ...view, status: [] });
           </ul>
         </Notice>
       )}
-      {fault === 'selection' && (
+      {(fault === 'selection' || fault === 'remind') && (
         <Notice tone="refused" role="alert">
-          <p>{t('applications.refused.selection')}</p>
+          <p>
+            {t(
+              fault === 'remind'
+                ? 'applications.remind.selection'
+                : 'applications.refused.selection',
+            )}
+          </p>
         </Notice>
       )}
       {page.counts !== null && (
@@ -253,4 +261,6 @@ const filtered = view !== undefined && isNarrowed({ ...view, status: [] });
       )}
     </div>
   )}
+  {/* The question about the ticked rows, over the table they are ticked in (pages/admin/applications/remind.astro). */}
+  <slot name="question" />
 </Panel>

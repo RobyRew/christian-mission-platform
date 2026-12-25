@@ -47,6 +47,7 @@ import { stepUpAddress } from '../../../components/roles/paths.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../../components/staff/refusal.ts';
 import { utcText } from '../../../components/staff/words.ts';
+import SecondStep from '../../../components/step-up/SecondStep.astro';
 import Panel from '../../../layouts/Panel.astro';
 import { readForm, staffRequest } from '../../../staff.ts';
 import { isRecentSignIn } from '../../../step-up.ts';
@@ -138,6 +139,7 @@ const title =
       <Empty title={t(missing ? 'refusedPage.notFound.text' : 'error.server.text')} icon="alert" />
     ) : (
       <div class="pp-stack">
+        <SecondStep back={self} locale={locale} />
         {done === 'exported' && (
           <Notice tone="done">
             <p>{t('lifecycle.done.exported')}</p>

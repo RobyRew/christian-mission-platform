@@ -14,7 +14,7 @@ import Action from '../../panel/Action.astro';
 import Badge from '../../panel/Badge.astro';
 import List from '../../panel/List.astro';
 import ListRow from '../../panel/ListRow.astro';
-import { languageOf, withQuery } from '../../staff/paths.ts';
+import { languageOf, seasonCarried, withQuery } from '../../staff/paths.ts';
 import Fold from '../Fold.astro';
 import { dayText, moneyText } from '../words.ts';
 
@@ -35,6 +35,7 @@ const { stored } = conversion;
 const original = expense.current.money;
 const decided = expense.state === 'accepted' || expense.state === 'rejected';
 const language = languageOf(url);
+const season = seasonCarried(url);
 ---
 
 <Fold
@@ -118,6 +119,7 @@ const language = languageOf(url);
   </p>
   <form method="get" action={`${path}#conversion`} class="fi-filters">
     {language !== undefined && <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />}
+    {season !== undefined && <input type="hidden" name="season" value={season} />}
     <div class="fi-field">
       <label for="conversion-at">{t('finance.conversion.at')}</label>
       <input id="conversion-at" name="at" type="date" required value={conversion.day} />

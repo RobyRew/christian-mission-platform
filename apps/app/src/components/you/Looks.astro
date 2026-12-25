@@ -1,0 +1,62 @@
+---
+/**
+ * Appearance: light, dark or the device's, each as a little drawing of the app (pictures 20-your-settings and the last
+ * phone of row-44-office-phone). Each is a link of the server with `?appearance=` (packages/ui/src/appearance.ts): the
+ * answer keeps the choice of this device and draws the page in it, so that it counts at once and no script is needed.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import {
+  type Appearance,
+  APPEARANCE_OF_DEVICE,
+  APPEARANCE_PARAMETER,
+  APPEARANCES,
+} from '@platform/ui/appearance';
+
+import { ME_PATH } from '../../shell/places.ts';
+import { withQuery } from '../staff/paths.ts';
+import Preview from './Preview.astro';
+
+interface Props {
+  locale: Locale;
+  appearance: Appearance | undefined;
+}
+
+const { locale, appearance } = Astro.props;
+const t = translator(locale);
+const chosen = appearance ?? APPEARANCE_OF_DEVICE;
+const looks = [...APPEARANCES, APPEARANCE_OF_DEVICE] as const;
+---
+
+<ul class="yo-looks">
+  {looks.map((look) => (
+    <li>
+      <a
+        class="yo-look"
+        href={withQuery(ME_PATH, Astro.url, { [APPEARANCE_PARAMETER]: look })}
+        aria-current={look === chosen ? 'true' : undefined}
+        rel="nofollow"
+      >
+        {(['window', 'pane'] as const).map((shape) => (
+          <span class:list={['yo-shot', `yo-shot--${shape}`]}>
+            <Preview
+              of={shape}
+              look={look}
+              theme={look === APPEARANCE_OF_DEVICE ? 'light' : look}
+            />
+            {look === APPEARANCE_OF_DEVICE && <Preview of={shape} look={look} theme="dark" half />}
+          </span>
+        ))}
+        <span class="yo-look-name">
+          <span class="yo-radio" aria-hidden="true" />
+          <span class="yo-name">{t(`shell.appearance.${look}`)}</span>
+          {look === APPEARANCE_OF_DEVICE && (
+            <>
+              <span class="yo-quiet yo-now yo-now--light">{t('you.appearance.light')}</span>
+              <span class="yo-quiet yo-now yo-now--dark">{t('you.appearance.dark')}</span>
+            </>
+          )}
+        </span>
+      </a>
+    </li>
+  ))}
+</ul>

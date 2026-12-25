@@ -1,13 +1,13 @@
 ---
 /**
- * The old address of "More", the portal's last tab on a phone (docs/slices/P2-02.md, decision 3; docs/slices/P1-22.md,
- * section 4): it leads on to the account, which stands behind the person's picture on every page. What More listed is
- * reached from Today, My trip and Team. An installed portal and a link in an old email may still open this address.
+ * The old address of "More", once the last tab on a phone (docs/slices/P2-02.md, decision 3). It leads to the start of
+ * the app (docs/slices/P1-23.md, section 2), which the middleware answers before this page is drawn (src/door.ts,
+ * `startInstead`). An installed copy and a link in an old email may still open this address.
  */
+import { DOOR_PATH } from '../components/door/paths.ts';
 import { withQuery } from '../components/staff/paths.ts';
-import { ACCOUNT_PATH } from '../components/portal/words.ts';
 
 export const prerender = false;
 
-Astro.locals.seeOther = withQuery(ACCOUNT_PATH, Astro.url);
+Astro.locals.seeOther = withQuery(DOOR_PATH, Astro.url);
 ---

@@ -79,6 +79,7 @@ export const CHANGES: Readonly<Record<string, Act>> = {
   'application.guardian_request': act('asked', 'consent', APPLICATION),
   'application.note_add': act('added', 'note'),
   'application.note_remove': act('removed', 'note'),
+  'application.remind': act('sent', 'tripReminder', APPLICATION),
   'application.retention': act('erased', 'private', APPLICATION),
   'application.status': act('changed', 'applicationState', APPLICATION),
   'application.submit': act('sent', 'application', OWN_APPLICATION),
@@ -213,6 +214,7 @@ export const CHANGES: Readonly<Record<string, Act>> = {
   'season.create': act('added', 'season', SEASON),
   'season.photo_add': act('added', 'seasonPhoto', SEASON),
   'season.photo_remove': act('removed', 'seasonPhoto', SEASON),
+  'season.set_ages': act('changed', 'seasonAges', SEASON),
   'season.set_auto_advance': act('changed', 'seasonSteps', SEASON),
   'season.set_featured': act('changed', 'seasonFirst', SEASON),
   'season.set_hero': act('changed', 'seasonPicture', SEASON),
@@ -282,6 +284,8 @@ export const CHANGES: Readonly<Record<string, Act>> = {
  */
 interface Subject {
   whole: What;
+  /** What a search of it looked for (docs/slices/P1-22.md, 3.2): that one was made is told, and never for what. */
+  sought?: What;
   one?: Readonly<Record<string, { what: What; behind?: Behind }>>;
 }
 
@@ -297,6 +301,7 @@ const OF_SEASON = (what: What) => ({
 export const SUBJECTS: Readonly<Record<string, Subject>> = {
   application: {
     whole: 'applications',
+    sought: 'soughtPeople',
     one: {
       id: ONE_APPLICATION,
       application_id: ONE_APPLICATION,
@@ -348,10 +353,15 @@ export const SUBJECTS: Readonly<Record<string, Subject>> = {
     one: { person_id: { what: 'checklists', behind: 'person' }, ...OF_SEASON('checklists') },
   },
   contact_inbox_people: { whole: 'messagePeople' },
-  contact_message: { whole: 'messages', one: { id: { what: 'message' } } },
+  contact_message: {
+    whole: 'messages',
+    sought: 'soughtPeople',
+    one: { id: { what: 'message' } },
+  },
   contact_message_readers: { whole: 'messagePeople' },
   contribution: {
     whole: 'contributions',
+    sought: 'soughtPeople',
     one: {
       application_id: { what: 'contribution', behind: 'application' },
       ...OF_SEASON('contributions'),
@@ -379,7 +389,11 @@ export const SUBJECTS: Readonly<Record<string, Subject>> = {
     },
   },
   erasure: { whole: 'erasures' },
-  expense: { whole: 'expenses', one: { id: { what: 'expense' }, ...OF_SEASON('expenses') } },
+  expense: {
+    whole: 'expenses',
+    sought: 'soughtExpenses',
+    one: { id: { what: 'expense' }, ...OF_SEASON('expenses') },
+  },
   gallery_item: { whole: 'gallery', one: { id: { what: 'picture' } } },
   gallery_item_image: { whole: 'picture' },
   guardian_consent_request: {
@@ -391,7 +405,11 @@ export const SUBJECTS: Readonly<Record<string, Subject>> = {
     one: { person_id: { what: 'holdings', behind: 'subject' } },
   },
   newsletter_subscription: { whole: 'subscribers' },
-  person: { whole: 'people', one: { id: ONE_RECORD, person_id: ONE_RECORD } },
+  person: {
+    whole: 'people',
+    sought: 'soughtPeople',
+    one: { id: ONE_RECORD, person_id: ONE_RECORD },
+  },
   receipt_extraction: { whole: 'receipt' },
   receipt_file: { whole: 'receipt' },
   rules_ack: { whole: 'rules' },
@@ -412,6 +430,7 @@ export const SUBJECTS: Readonly<Record<string, Subject>> = {
   // list of everybody.
   team_member: {
     whole: 'teamPeople',
+    sought: 'soughtPeople',
     one: { person_id: { what: 'teamPlace', behind: 'person' }, ...OF_SEASON('teamPeople') },
   },
   team_reconciliation: { whole: 'teamAccounts', one: OF_SEASON('teamAccounts') },
@@ -426,6 +445,8 @@ export const SUBJECTS: Readonly<Record<string, Subject>> = {
       ...OF_SEASON('travels'),
     },
   },
+  // Everybody named on one opening of Today, whatever waits for them (src/panel/queue/today.ts).
+  waiting: { whole: 'waiting', one: OF_SEASON('waiting') },
 };
 
 /**
@@ -473,7 +494,11 @@ function textsOf(value: unknown): string[] {
   return values.filter((each): each is string => typeof each === 'string');
 }
 
-/** What the record of a read or of an export says: the one thing its filter names, else the whole. */
+/**
+ * What the record of a read or of an export says: that something was looked for, else the one thing its filter names,
+ * else the whole. The names of the things opened last, which the search shows before anything is typed (`recent`), are
+ * a reading of the search too. A file of what a search found is a file.
+ */
 export function readTold(row: {
   kind: AccessKind;
   subject: string;
@@ -482,6 +507,10 @@ export function readTold(row: {
   const did = row.kind === 'export' ? 'exported' : 'opened';
   const known = Object.hasOwn(SUBJECTS, row.subject) ? SUBJECTS[row.subject] : undefined;
   if (known === undefined) return { did, what: 'other', ids: [] };
+  const searched = row.filter['search'] === true || row.filter['recent'] === true;
+  if (searched && row.kind === 'read' && known.sought !== undefined) {
+    return { did: 'searched', what: known.sought, ids: [] };
+  }
   for (const [name, one] of Object.entries(known.one ?? {})) {
     const ids = textsOf(row.filter[name]);
     if (ids.length === 0) continue;

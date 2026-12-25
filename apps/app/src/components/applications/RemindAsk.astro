@@ -1,0 +1,73 @@
+---
+/**
+ * The question of a pressed Remind over the page it was pressed on (docs/panel.md, "Remind"): a page that places
+ * Remind.astro places this once, under its title beside RemindDone.astro, or in `Beside`'s slot `question`. The sheet
+ * lies over everything; the line about somebody who cannot be reminded is read where it stands.
+ *
+ *     <RemindDone locale={locale} />
+ *     <RemindAsk locale={locale} />
+ *
+ * It reads the page's own address (`?remind=<application>`), asks the store under `campaigns.send` whom the email would
+ * reach and draws nothing on any other address, or for somebody who does not hold that permission. Reading it again
+ * sends nothing. Its form posts to `/admin/applications/remind`, which sends the email and leads back here. Somebody
+ * who cannot be reminded is said with the reason, in a line in its place.
+ */
+import type { AskedReminders } from '@platform/apply/staff/remind';
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+
+import { staffRequest } from '../../staff.ts';
+import Notice from '../panel/Notice.astro';
+import { failure } from '../staff/refusal.ts';
+import { mayUse } from './load.ts';
+import { askedOf, askRemind, FROM_FIELD, leftOfAsked, leftText } from './remind.ts';
+import RemindQuestion from './RemindQuestion.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = translator(locale);
+const { actor } = staffRequest(Astro);
+const pressed = mayUse(actor, 'campaigns.send') ? askedOf(Astro.url) : undefined;
+
+let asked: AskedReminders | undefined;
+let failed = false;
+if (pressed !== undefined) {
+  try {
+    asked = await askRemind(Astro.locals.services().pool, actor, Astro.locals.settings, [
+      pressed.application,
+    ]);
+  } catch (error) {
+    failure(error, 'app.staff_page_failed', {
+      requestId: Astro.locals.requestId,
+      page: 'applications.remind',
+    });
+    failed = true;
+  }
+}
+const left = leftOfAsked(asked?.people ?? []);
+---
+
+{pressed === undefined ? null : failed ? (
+  <Notice tone="refused" role="alert">
+    <p>{t('error.server.text')}</p>
+  </Notice>
+) : asked !== undefined && left.length === 0 ? (
+  <RemindQuestion
+    asked={asked}
+    fields={[
+      ['item', pressed.application],
+      [FROM_FIELD, pressed.from],
+    ]}
+    back={pressed.from}
+    locale={locale}
+  />
+) : (
+  <Notice tone="info">
+    {left.map((person) => (
+      <p>{leftText(t, locale, person)}</p>
+    ))}
+  </Notice>
+)}

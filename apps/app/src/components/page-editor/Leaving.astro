@@ -1,0 +1,47 @@
+---
+/**
+ * The question before what was typed in a part of the page is left behind (docs/slices/P1-22.md, repair 8): the kit's
+ * sheet with three answers. "Don't save" gives the part back as it was drawn and goes on, "Keep writing" stays, and the
+ * orange button is the part's own: it saves, and the page goes on from there.
+ *
+ * Drawn once, by the first block, as a template: only a script can know that something was typed, so without one the
+ * page holds no sheet, and each open block says instead that it is saved before another is opened (BlockCard.astro).
+ * ./leaving.ts puts it on the page, names the part in its title and opens it. `data-no-answer` holds what that script
+ * says beside Save when the server cannot be reached and nothing was sent.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import Question from '../panel/Question.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = translator(locale);
+---
+
+<template data-leaving>
+  <div class="pe-leave" data-no-answer={t('complete.noAnswer')}>
+    <Question
+      id="leave-title"
+      folded="leave"
+      title={t('content.leave.title')}
+      does={t('content.button.save')}
+      keeps={t('content.leave.keep')}
+      action={Astro.url.pathname}
+      locale={locale}
+    >
+      <Action kind="danger" name="confirm" value="drop">
+        {t('content.leave.drop')}
+      </Action>
+    </Question>
+  </div>
+</template>
+
+<script>
+  import { startLeaving } from './leaving.ts';
+
+  startLeaving(document);
+</script>

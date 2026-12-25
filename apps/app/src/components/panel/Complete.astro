@@ -1,0 +1,90 @@
+---
+/**
+ * A field that completes as one types (docs/slices/P1-23.md, section 9), over the field a page has already:
+ *
+ *     <FormRow label={t('teams.field.location')} for="team-location">
+ *       <Complete locale={locale} source={source} icon="pin" add={{ name: 'new-place' }}>
+ *         <select id="team-location" name="location" required>…</select>
+ *       </Complete>
+ *     </FormRow>
+ *
+ * The slot is one `<select>` or one text field, with the id its label names. Without a script it is what it was: the
+ * list, or the plain field. With one it completes, and posts the same name and value (complete.ts).
+ *
+ * - `source`: the address of a route that answers in JSON (complete-answers.ts, pages/admin/complete), as
+ *   `withQuery('/admin/complete/places', Astro.url, { season })` gives it, so that the season and the language of the
+ *   page go along. Without one the choices of the select itself are looked among, each with `data-detail` as the line
+ *   under its name and `data-initials` for a face.
+ * - `add`: the last row, which takes what was typed as something new. It posts the words under `name`, and nothing under
+ *   the select's own name; the page's action adds the thing where the person may. `text` holds `{words}`, and is
+ *   "Add “…”" when the page says nothing more of it.
+ * - `icon`: before the field, and before an answer that has no initials.
+ * - `inline`: the answers stand in the flow, for a sheet, and not over what follows.
+ */
+import type { IconName } from '@robyrew/ui/icons';
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { CompleteWords } from './complete.ts';
+import { formsOf } from './said.ts';
+import './face.css';
+import './complete.css';
+
+interface Props {
+  locale: Locale;
+  source?: string | undefined;
+  add?: { name: string; text?: string } | undefined;
+  icon?: IconName | undefined;
+  placeholder?: string | undefined;
+  inline?: boolean;
+  /** What the list is called for a screen reader, when the field's label does not say it. */
+  label?: string | undefined;
+}
+
+const { locale, source, add, icon, placeholder, inline = false, label } = Astro.props;
+const t = translator(locale);
+const words: CompleteWords = {
+  count: formsOf(t, 'search.count'),
+  nothing: t('search.nothing'),
+  noAnswer: t('complete.noAnswer'),
+  tooMany: t('search.tooMany'),
+  ended: t('door.ended'),
+  choose: t('complete.choose'),
+  add: add === undefined ? undefined : (add.text ?? t('complete.add')),
+};
+---
+
+<div
+  class:list={['pk-complete', inline && 'pk-complete--inline']}
+  data-complete
+  data-source={source}
+  data-placeholder={placeholder}
+  data-words={JSON.stringify(words)}
+>
+  <span class="pk-complete-field">
+    {icon !== undefined && <Icon name={icon} size={18} />}
+    <slot />
+  </span>
+  <div class="pk-complete-pop" data-complete-pop>
+    <ul role="listbox" aria-label={label ?? t('search.title')} hidden data-complete-list></ul>
+    <p class="pk-complete-said pn-hidden" role="status" data-complete-said></p>
+  </div>
+  {add !== undefined && <input type="hidden" name={add.name} disabled data-complete-added />}
+  {icon !== undefined && (
+    <template data-complete-icon>
+      <Icon name={icon} size={16} />
+    </template>
+  )}
+  {add !== undefined && (
+    <template data-complete-plus>
+      <Icon name="plus" size={16} />
+    </template>
+  )}
+</div>
+
+<script>
+  import { startComplete } from './complete.ts';
+
+  startComplete(document);
+</script>

@@ -46,6 +46,7 @@ import { withQuery } from '../../../../components/staff/paths.ts';
 import { utcText, whenText } from '../../../../components/staff/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
 import { staffRequest } from '../../../../staff.ts';
+import { letterTo } from '../../../../components/staff/reach.ts';
 import '../../../../components/staff/editor.css';
 import '../../../../components/people/people.css';
 
@@ -162,7 +163,7 @@ const facts: { name: string; value: string }[] =
           )}
         </p>
         {person.email !== null && (
-          <a class="pp-contact" href={`mailto:${person.email}`}>
+          <a class="pp-contact" href={letterTo(person.email)}>
             <span>{person.email}</span>
           </a>
         )}

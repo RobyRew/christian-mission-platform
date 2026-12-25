@@ -23,8 +23,8 @@
  *   phone draws over the list: the season's line.
  * - `done`: over the strip; without a strip, under the record's name. With nothing open, after the last one was
  *   answered, it is the first thing of the page, and the reader is put there: no name is there to take the focus.
- * - `question`: the `Question` the server asks before an act of the strip. It stands in the strip's place, which is
- *   then not drawn, and takes the focus instead of the name.
+ * - `question`: the `Question` the server asks before an act of the strip. It is a sheet over the page, which stays as
+ *   it was behind it, the strip too, and it takes the focus instead of the name.
  * - A slot written by a condition (`{may && <Strip slot="strip" … />}`) is left out with all that stands around it
  *   when the condition is not met: without a strip a phone has its tab bar.
  *
@@ -59,9 +59,9 @@ const lead = await slot('lead');
 const tools = await slot('tools');
 const done = await slot('done');
 const question = open ? await slot('question') : undefined;
-// What stands at the foot of the record: the question that was asked, else the strip. The line of what was done
-// stands over it; without one, under the name.
-const foot = question ?? (await slot('strip'));
+// The strip at the foot of the record, with the line of what was done over it; without a strip the line stands under
+// the name.
+const strip = await slot('strip');
 ---
 
 {/* eslint-disable astro/no-set-html-directive -- the component's own slots, already drawn and escaped by the framework (packages/ui/src/slot.ts) */}
@@ -149,14 +149,15 @@ const foot = question ?? (await slot('strip'));
     )}
     {lead !== undefined && <div class="pk-beside-lead" set:html={lead} />}
     <div class="pk-beside-body">
-      {open && foot === undefined && done !== undefined && <Fragment set:html={done} />}
+      {open && strip === undefined && done !== undefined && <Fragment set:html={done} />}
       <slot />
     </div>
-    {foot !== undefined && (
+    {strip !== undefined && (
       <div class="pk-foot">
         {open && done !== undefined && <Fragment set:html={done} />}
-        <Fragment set:html={foot} />
+        <Fragment set:html={strip} />
       </div>
     )}
   </section>
+  {question !== undefined && <Fragment set:html={question} />}
 </div>

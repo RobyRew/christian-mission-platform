@@ -12,7 +12,7 @@ import { seasonText } from '@platform/apply/application';
 import type { OwnTrip } from '@platform/apply/trip/travel';
 
 import { applicantRequest } from '../../applicant.ts';
-import { APPLICATIONS_PATH, seasonPath } from '../../components/application/paths.ts';
+import { ownApplicationsAddress, seasonPath } from '../../components/application/paths.ts';
 import Action from '../../components/panel/Action.astro';
 import Badge from '../../components/panel/Badge.astro';
 import Empty from '../../components/panel/Empty.astro';
@@ -65,7 +65,7 @@ const placed = (word: string, place: string | null): string =>
     <Empty title={t('error.server.text')} icon="alert" />
   ) : trips.length === 0 ? (
     <Empty title={t('trip.own.empty')} text={t('trip.own.emptyText')} icon="globe">
-      <Action href={withQuery(APPLICATIONS_PATH, Astro.url)}>{t('applicationPage.own')}</Action>
+      <Action href={ownApplicationsAddress(Astro.url)}>{t('applicationPage.own')}</Action>
     </Empty>
   ) : (
     trips.map((trip) => {

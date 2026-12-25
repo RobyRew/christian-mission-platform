@@ -1,0 +1,153 @@
+/*
+ * The bar under a list with what is ticked in it (PickBar.astro; docs/slices/P1-23.md, section 8; drawing row-44): a
+ * capsule that floats at the foot of the list, and on a phone stands where the tab bar does.
+ */
+
+.pk-hold {
+  min-width: 0;
+  counter-reset: pk-held;
+}
+
+.pk-hold [data-pick-row] input[type='checkbox']:checked {
+  counter-increment: pk-held;
+}
+
+/* A row that is ticked, from edge to edge of its list. */
+.pk-hold [data-pick-row]:has(input[type='checkbox']:checked) {
+  background: var(--mp-brand-soft);
+}
+
+/* The ring of whoever has no team is as pale as that ground; on it it is drawn as strong as the edge of a control. */
+.pk-hold
+  [data-pick-row]:has(input[type='checkbox']:checked)
+  .pk-face:not([data-team], .pk-face--thing) {
+  box-shadow: inset 0 0 0 0.09375rem var(--mp-control-line);
+}
+
+.pk-hold-bar {
+  position: sticky;
+  z-index: 13;
+  bottom: calc(env(safe-area-inset-bottom) + 1rem);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  width: fit-content;
+  min-width: min(100%, 26rem);
+  max-width: 100%;
+  margin-block-start: 1rem;
+  margin-inline: auto;
+  padding: 0.625rem;
+  border-radius: 2rem;
+  background: var(--panel);
+  box-shadow:
+    var(--mp-lift),
+    inset 0 0 0 0.0625rem var(--hair-soft);
+}
+
+/* Nothing ticked, nothing to do. A browser without `:has` draws the bar always. */
+@supports selector(:has(:checked)) {
+  .pk-hold:not(:has([data-pick-row] input[type='checkbox']:checked)) .pk-hold-bar {
+    display: none;
+  }
+}
+
+.pk-hold-count,
+.pk-hold-counted {
+  flex: 1 1 auto;
+  min-width: min-content;
+  padding-inline: 0.25rem;
+  font-weight: 640;
+}
+
+.pk-hold-counted {
+  display: none;
+}
+
+/* Boxes ticked after the page was drawn: without a script the style is what counts them. */
+@media (scripting: none) {
+  .pk-hold-count {
+    display: none;
+  }
+
+  .pk-hold-counted {
+    display: block;
+  }
+
+  .pk-hold-counted::after {
+    content: ': ' counter(pk-held);
+  }
+}
+
+/* At the end of the bar, and on a line of its own at the end of that. */
+.pk-hold-do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  min-width: 0;
+  margin-inline-start: auto;
+}
+
+.pk-hold-round {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9999rem;
+  background: var(--mp-press);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pk-hold-round .rw-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.pn .pk-hold-do .rw-btn--primary {
+  min-height: var(--mp-target);
+  padding-inline: 1.375rem;
+  border-color: transparent;
+  background: var(--mp-brand);
+  color: var(--mp-on-brand);
+  font-size: var(--mp-text-body);
+}
+
+@media (hover: hover) {
+  .pn .pk-hold-do .rw-btn--primary:hover {
+    background: color-mix(in oklab, var(--mp-brand) 90%, var(--ink));
+  }
+}
+
+/* Where the frame has its bar at the foot, this one stands in its place: one bar, never two (layouts/one.css). */
+@media (max-width: 63.999rem) {
+  .pk-hold-bar {
+    position: fixed;
+    z-index: 30;
+    inset-inline: max(0.75rem, env(safe-area-inset-left)) max(0.75rem, env(safe-area-inset-right));
+    bottom: calc(env(safe-area-inset-bottom) + 0.625rem);
+    width: auto;
+    min-width: 0;
+    max-width: 30rem;
+    padding: 0.5625rem;
+  }
+
+  .pn:has(.pk-hold [data-pick-row] input[type='checkbox']:checked) .sh-dock {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .pk-hold-bar {
+    border: 0.0625rem solid CanvasText;
+  }
+}

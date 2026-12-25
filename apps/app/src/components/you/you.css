@@ -1,0 +1,1015 @@
+/*
+ * A person's own settings, /me (docs/slices/P1-23.md, section 5.1; pictures 20-your-settings and the last phone of
+ * row-44-office-phone). `yo-` names a part of the page; tokens of packages/ui only; no rule needs a script.
+ *
+ * Under 64 rem, where the frame is a phone's, the sections are rows that fold. From 64 rem their list stands at the left
+ * and each holds what it holds open under its title: the browser's own fold is overruled there, where it can be
+ * (`::details-content`); an older browser has the rows at a desk too.
+ */
+
+.yo {
+  color: var(--ink);
+  font-size: var(--sh-text);
+  line-height: 1.4;
+}
+
+.yo :is(ul, dl) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.yo :is(p, dd) {
+  margin: 0;
+}
+
+.yo button {
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.yo h2 {
+  margin: 0;
+  font-size: 1.1875rem;
+  font-weight: 720;
+  letter-spacing: -0.018em;
+  line-height: 1.3;
+}
+
+.yo-quiet {
+  color: var(--ink-3);
+}
+
+/* What is beside what depends on the room the sections have, and not on the window: with larger text there is less. */
+.yo-parts {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+/* ---- Rows: one line of a section, a hairline under each but the last --------------------------------------- */
+
+/* A long value leaves the name of its row the room of a word: an address or a city has no end. */
+
+.yo-row {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.875rem;
+  padding: 0.375rem 0;
+  border-radius: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.yo-rows > :not(:last-child) {
+  border-block-end: 0.0625rem solid var(--hair-soft);
+}
+
+.yo-grow {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.yo-value {
+  max-width: 62%;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.yo-value > span,
+.yo-under {
+  display: block;
+}
+
+.yo-under {
+  font-size: var(--mp-text-small);
+}
+
+.yo-fold-end {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--ink-3);
+}
+
+.yo-danger {
+  color: var(--rw-danger);
+}
+
+.yo-danger .yo-fold-end {
+  color: inherit;
+}
+
+.yo-after {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+/* What a row does, in words at its end; under the rows it stands at their start. */
+.yo .yo-act {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.875rem;
+  border-radius: 9999rem;
+  background: var(--mp-press);
+  color: var(--ink);
+  font-weight: 590;
+  text-decoration: none;
+}
+
+.yo .yo-act[hidden] {
+  display: none;
+}
+
+.yo .yo-act--danger {
+  color: var(--rw-danger);
+}
+
+.yo .yo-act--under {
+  margin-block: 0.375rem 0.75rem;
+}
+
+/* A round choice, and a switch. */
+.yo-radio {
+  flex: none;
+  box-sizing: border-box;
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 0.09375rem solid var(--mp-control-line);
+  border-radius: 9999rem;
+}
+
+:is([aria-current='true'], [aria-pressed='true']) .yo-radio {
+  border: 0.4375rem solid var(--ink);
+}
+
+:is([aria-current='true'], [aria-pressed='true']) .yo-name {
+  font-weight: 650;
+}
+
+.yo-switch-form {
+  display: contents;
+}
+
+.yo .yo-switch {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3.25rem;
+  min-height: var(--mp-target);
+  padding: 0;
+  border-radius: 9999rem;
+}
+
+.yo-track {
+  display: block;
+  box-sizing: border-box;
+  width: 2.75rem;
+  height: 1.625rem;
+  padding: 0.1875rem;
+  border-radius: 9999rem;
+  background: var(--mp-control-line);
+  transition: background-color var(--rw-dur-2) var(--rw-ease);
+}
+
+.yo-track::before {
+  content: '';
+  display: block;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 9999rem;
+  background: var(--rw-knob);
+  transition: transform var(--rw-dur-2) var(--rw-ease);
+}
+
+[aria-checked='true'] > .yo-track {
+  background: var(--mp-switch-on);
+}
+
+[aria-checked='true'] > .yo-track::before {
+  transform: translateX(1.125rem);
+}
+
+/* ---- Appearance ----------------------------------------------------------------------------------------------- */
+
+.yo-looks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.36fr);
+  gap: 0.5rem;
+}
+
+.yo-look {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  color: inherit;
+  text-align: center;
+  text-decoration: none;
+}
+
+.yo-shot {
+  position: relative;
+  display: block;
+}
+
+.yo-shot--window {
+  display: none;
+}
+
+/* The choices stand on one line, however many lines a name takes. */
+.yo-look-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem;
+  margin-block-start: 0.4375rem;
+  font-size: var(--mp-text-small);
+  line-height: 1.25;
+}
+
+.yo-now {
+  display: none;
+}
+
+/* The one that stands has a ring around it, a little away from the drawing. */
+.yo-look[aria-current='true'] .yo-shot {
+  outline: 0.15625rem solid var(--ink);
+  outline-offset: 0.125rem;
+}
+
+.yo-shot--pane {
+  height: 6.5rem;
+  border-radius: 1rem;
+}
+
+.yo-pane {
+  position: absolute;
+  inset: 0;
+  display: block;
+  box-sizing: border-box;
+  padding: 0.5625rem;
+  overflow: hidden;
+  border: 0.0625rem solid var(--hair);
+  border-radius: inherit;
+  background: var(--mp-sheet);
+}
+
+.yo-pane-sea {
+  display: block;
+  width: 100%;
+  height: 2.125rem;
+  border-radius: 0.5625rem;
+  background: linear-gradient(var(--mp-sea-sky-a), var(--mp-sea-sky-b));
+}
+
+.yo-pane > :is(b, i) {
+  display: block;
+  height: 0.4375rem;
+  margin-block-start: 0.4375rem;
+  border-radius: 0.25rem;
+  background: var(--hair);
+}
+
+.yo-pane > b {
+  width: 62%;
+  background: var(--ink);
+}
+
+.yo-pane > .yo-pane-act {
+  width: 44%;
+  height: 0.75rem;
+  border-radius: 0.375rem;
+  background: var(--mp-brand);
+}
+
+/* The dark half over the light one, from corner to corner on a phone and across the window at a desk. */
+.yo-pane.yo-half {
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+
+.yo-window {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.yo-window.yo-half {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(64% 0, 100% 0, 100% 100%, 36% 100%);
+}
+
+.yo-f-frame {
+  fill: var(--mp-frame);
+  stroke: var(--hair);
+}
+
+.yo-f-sheet {
+  fill: var(--mp-sheet);
+}
+
+.yo-f-shade {
+  fill: var(--mp-shade);
+  opacity: 0.07;
+}
+
+.yo-f-ink {
+  fill: var(--ink);
+}
+
+.yo-f-ink-2 {
+  fill: var(--ink-2);
+}
+
+.yo-f-quiet {
+  fill: var(--ink-3);
+}
+
+.yo-f-press {
+  fill: var(--mp-press);
+}
+
+.yo-f-hair {
+  fill: var(--hair);
+}
+
+.yo-f-line {
+  fill: var(--hair-soft);
+}
+
+.yo-f-brand {
+  fill: var(--mp-brand);
+}
+
+.yo-f-sun {
+  fill: var(--mp-sea-sun);
+}
+
+.yo-sky-a {
+  stop-color: var(--mp-sea-sky-a);
+}
+
+.yo-sky-b {
+  stop-color: var(--mp-sea-sky-b);
+}
+
+.yo-f-later {
+  fill: var(--mp-sheet);
+  stroke: var(--mp-control-line);
+  stroke-width: 1.5;
+}
+
+.yo-f-blue {
+  fill: var(--mp-team-blue);
+}
+
+.yo-f-aqua {
+  fill: var(--mp-team-aqua);
+}
+
+.yo-f-pink {
+  fill: var(--mp-team-pink);
+}
+
+.yo-f-green {
+  fill: var(--mp-team-green);
+}
+
+.yo-f-violet {
+  fill: var(--mp-team-violet);
+}
+
+/* ---- Language and the notifications ------------------------------------------------------------------------------ */
+
+.yo .yo-lang {
+  gap: 0.375rem 0.5625rem;
+}
+
+.yo-lang .yo-name {
+  flex: none;
+  width: 6rem;
+}
+
+.yo-tell-heads,
+.yo-tell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4rem 4rem;
+  gap: 0 0.25rem;
+  align-items: center;
+  justify-items: center;
+}
+
+.yo-tell-heads {
+  min-height: 2.125rem;
+  color: var(--ink-3);
+  font-size: 0.84375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.yo-tell-heads > :first-child {
+  grid-column: 2;
+}
+
+.yo-tell {
+  padding-block: 0;
+  scroll-margin-block: 8rem;
+}
+
+.yo-tell-name {
+  justify-self: start;
+  padding-block: 0.375rem;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.yo-tell--under .yo-tell-name {
+  padding-inline-start: 1rem;
+  color: var(--ink-2);
+}
+
+.yo-push {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.yo-push :is(form, p)[hidden] {
+  display: none;
+}
+
+.yo-push p {
+  max-width: 38rem;
+  padding-block-end: 0.625rem;
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+/* A switch that stands alone at the end of a row ends where the row does. */
+.yo-push .yo-switch,
+.yo-part--keys .yo-switch {
+  justify-items: end;
+}
+
+/* Something kept closed at the foot of a section. */
+.yo-more {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.yo-more > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.875rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.yo-more > summary::-webkit-details-marker,
+.yo-fold::-webkit-details-marker {
+  display: none;
+}
+
+.yo-more > ul {
+  padding-inline-start: 1rem;
+}
+
+.yo-fold-end {
+  transition: transform var(--rw-dur-2) var(--rw-ease);
+}
+
+details[open] > summary > .yo-fold-end {
+  transform: rotate(90deg);
+}
+
+/* ---- Keys -------------------------------------------------------------------------------------------------------- */
+
+.yo-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.125rem;
+  margin-block-start: 0.375rem !important;
+}
+
+.yo-keys kbd {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 1.625rem;
+  height: 1.625rem;
+  margin-inline-end: 0.25rem;
+  padding-inline: 0.375rem;
+  border-radius: 0.4375rem;
+  background: var(--mp-press);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+}
+
+/* ---- A phone: who one is, then the rows that fold ----------------------------------------------------------------- */
+
+.yo-list {
+  display: none;
+}
+
+.yo-who {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-block-end: 1.125rem;
+}
+
+.yo-who .sh-face {
+  width: 4rem;
+  height: 4rem;
+  font-size: 1.375rem;
+}
+
+.yo-who p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.yo-who strong {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.yo-who span:not(.sh-face) {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+#appearance > h2 {
+  margin-block-end: 0.625rem;
+}
+
+.yo-folds {
+  margin-block-start: 0.75rem;
+}
+
+.yo-fold {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.125rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.yo-folds > * + * {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.yo-fold > .rw-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.yo-fold-name {
+  flex: 1;
+  min-width: min-content;
+  font-weight: 640;
+}
+
+.yo-fold-now {
+  font-size: var(--mp-text-small);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+/* What a row opens stands under its name, not under its drawing. */
+.yo-in {
+  scroll-margin-block-start: 5.5rem;
+}
+
+.yo-folds .yo-in {
+  padding-block-end: 0.75rem;
+  padding-inline-start: 2.0625rem;
+}
+
+.yo-head > h2 {
+  display: none;
+}
+
+/* The row that folds says already that nobody does. */
+.yo-part--stand-in .yo-way > .yo-value {
+  display: none;
+}
+
+.yo-said {
+  color: var(--rw-ok);
+  font-weight: 590;
+}
+
+.yo-said--not {
+  color: var(--rw-danger);
+}
+
+.yo-out > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--mp-target);
+  padding: 0;
+  color: var(--rw-danger);
+  font-weight: 640;
+}
+
+.yo-out--foot {
+  margin-block-start: 0.375rem;
+}
+
+/* The page has the person's picture itself. */
+@media (max-width: 63.999rem) {
+  .pn-main:has(.yo-who) > .pn-head {
+    padding-inline-end: 0;
+  }
+
+  .pn-main:has(.yo-who) > .pn-head > .sh-me--small,
+  .pn-shell:has(.yo-who) > .sh-alone > .sh-me--small {
+    display: none;
+  }
+}
+
+@container (max-width: 20rem) {
+  .yo-folds .yo-in {
+    padding-inline-start: 0;
+  }
+}
+
+/* With large text on a narrow phone each drawing has a line, its name beside it, and what a row says stands under it. */
+@container (max-width: 16rem) {
+  .yo-row {
+    flex-wrap: wrap;
+  }
+
+  .yo-fold {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-block: 0.375rem;
+  }
+
+  .yo-fold-now:not(:empty) {
+    order: 1;
+    flex-basis: 100%;
+    text-align: start;
+  }
+
+  .yo .yo-lang {
+    flex-wrap: wrap;
+  }
+
+  .yo-lang .yo-name {
+    flex: 1;
+    width: auto;
+  }
+
+  .yo-lang .yo-quiet {
+    flex-basis: 100%;
+  }
+
+  .yo-value {
+    max-width: 100%;
+    text-align: start;
+  }
+
+  .yo-grow {
+    flex-basis: 8rem;
+  }
+
+  .yo .yo-tell-heads,
+  .yo .yo-tell {
+    grid-template-columns: 1fr 1fr;
+    margin-block-start: 0;
+  }
+
+  .yo-tell-heads > :first-child {
+    grid-column: auto;
+  }
+
+  .yo-tell-name {
+    grid-column: 1 / -1;
+  }
+
+  .yo .yo-tells {
+    margin-block-start: 0;
+  }
+
+  .yo .yo-act {
+    white-space: normal;
+  }
+
+  .yo-looks {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.875rem;
+  }
+
+  .yo-look {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.875rem;
+    text-align: start;
+  }
+
+  .yo-shot--pane {
+    flex: none;
+    width: 5rem;
+  }
+
+  .yo-look-name {
+    flex-flow: row;
+    justify-content: start;
+    gap: 0.5rem;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+@container (max-width: 12rem) {
+  /* The name of a row and its arrow keep one line. */
+  .yo-fold > .rw-icon:first-child {
+    display: none;
+  }
+
+  .yo-look {
+    flex-direction: column;
+    align-items: start;
+  }
+
+  .yo-who {
+    flex-wrap: wrap;
+  }
+
+  .yo-who p {
+    flex-basis: 100%;
+  }
+}
+
+/* The drawings of a desk, where there is room for them. */
+@container (min-width: 27rem) {
+  .yo-looks {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 34rem) {
+  .yo-look {
+    text-align: start;
+  }
+
+  .yo-shot--window {
+    display: block;
+    border-radius: 6.69% / 9.78%;
+  }
+
+  .yo-shot--pane {
+    display: none;
+  }
+
+  .yo-look-name {
+    flex-flow: row wrap;
+    align-content: start;
+    justify-content: start;
+    gap: 0.25rem 0.5625rem;
+    margin-block-start: 0.875rem;
+    font-size: inherit;
+  }
+
+  .yo-look[aria-current='true'] .yo-shot {
+    outline-width: 0.1875rem;
+    outline-offset: 0.1875rem;
+  }
+}
+
+/* ---- A desk ---------------------------------------------------------------------------------------------------------- */
+
+@media (min-width: 64rem) {
+  .pn-main:has(.yo) > .pn-head > .pn-back {
+    display: none;
+  }
+
+  .yo {
+    display: grid;
+    grid-template-columns: 12.25rem minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .yo-list {
+    display: block;
+    align-self: start;
+    margin-inline-start: -0.75rem;
+  }
+
+  .yo .yo-item {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 2.5rem;
+    padding: 0.25rem 0.75rem;
+    border-radius: var(--rw-r-ctl);
+    color: var(--ink-2);
+    font-weight: 500;
+    line-height: 1.3;
+    text-decoration: none;
+  }
+
+  .yo .yo-item[aria-current] {
+    background: var(--mp-press);
+    color: var(--ink);
+    font-weight: 680;
+  }
+
+  .yo-list .yo-out {
+    margin-block-start: 0.5rem;
+    padding-block-start: 0.5rem;
+    background: linear-gradient(var(--hair-soft), var(--hair-soft)) top / calc(100% - 1.5rem)
+      0.0625rem no-repeat;
+  }
+
+  .yo-list .yo-out > .yo-item {
+    color: var(--rw-danger);
+  }
+
+  .yo-who,
+  .yo-out--foot {
+    display: none;
+  }
+
+  #appearance {
+    padding-block-start: 0.5rem;
+  }
+
+  #appearance > h2 {
+    margin-block-end: 0.875rem;
+  }
+
+  .yo-looks {
+    gap: 1.5rem;
+  }
+
+  .yo-folds {
+    margin-block-start: 0;
+  }
+
+  @supports selector(::details-content) {
+    .yo-part > details > summary {
+      display: none;
+    }
+
+    .yo-part > details::details-content {
+      content-visibility: visible;
+    }
+
+    .yo-folds > .yo-part {
+      margin-block-start: 1.875rem;
+      border: 0;
+    }
+
+    .yo-folds .yo-in {
+      padding: 0;
+      scroll-margin-block-start: 1.5rem;
+    }
+
+    .yo-part--stand-in .yo-way > .yo-value {
+      display: block;
+    }
+
+    .yo-head {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      min-height: 1.875rem;
+    }
+
+    .yo-head > h2 {
+      display: block;
+    }
+
+    /* The names of the two ways stand on the line of the title. */
+    .yo-tells {
+      margin-block-start: -1.875rem;
+    }
+  }
+
+  .yo-lang .yo-name {
+    width: 7.3125rem;
+  }
+
+  .yo-tell-heads,
+  .yo-tell {
+    grid-template-columns: minmax(0, 1fr) 6.5rem 6.5rem;
+    gap: 0;
+  }
+
+  .yo-tell-heads {
+    min-height: 1.875rem;
+  }
+}
+
+/* The list stays in sight where a window is high enough for the whole of it; in a lower one its foot could not be reached. */
+@media (min-width: 64rem) and (min-height: 32rem) {
+  .yo-list {
+    position: sticky;
+    inset-block-start: calc(var(--sh-edge) + 1rem);
+  }
+}
+
+@media (min-width: 80rem) {
+  .yo {
+    grid-template-columns: 13rem minmax(0, 1fr);
+    gap: 2.75rem;
+  }
+}
+
+@media (max-width: 63.999rem) or (pointer: coarse) {
+  .yo .yo-act {
+    min-height: var(--mp-target);
+  }
+
+  .yo .yo-item {
+    min-height: var(--mp-target);
+  }
+}
+
+/* Which of the two the device shows now, beside "Same as the device" where there is room. */
+@container (min-width: 34rem) {
+  .yo-now--light {
+    display: inline;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .yo-now.yo-now--light {
+    display: none;
+  }
+
+  @container (min-width: 34rem) {
+    .yo-now--dark {
+      display: inline;
+    }
+  }
+}
+
+@media (hover: hover) {
+  .yo .yo-act:hover {
+    background: color-mix(in oklab, var(--mp-press), var(--ink) 8%);
+  }
+
+  .yo .yo-item:hover:not([aria-current]) {
+    background: var(--mp-press);
+  }
+
+  .yo-way:hover .yo-grow,
+  .yo-lang:hover .yo-name {
+    text-decoration: underline;
+    text-decoration-thickness: 0.0625rem;
+    text-underline-offset: 0.1875rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .yo-track {
+    border: 0.0625rem solid ButtonText;
+    padding: 0.125rem;
+  }
+
+  .yo-track::before {
+    background: ButtonText;
+  }
+
+  [aria-checked='true'] > .yo-track {
+    background: Highlight;
+  }
+
+  :is([aria-current='true'], [aria-pressed='true']) .yo-radio {
+    border-color: Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yo-track,
+  .yo-track::before,
+  .yo-fold-end {
+    transition: none;
+  }
+}

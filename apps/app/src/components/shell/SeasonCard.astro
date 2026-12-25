@@ -1,0 +1,75 @@
+---
+/**
+ * The season's card (docs/slices/P1-23.md, section 3; pictures map-00 and 02): its sea, its name and its state in one
+ * line, on the button that opens the menu of the seasons, then its places, Season settings last after a line. Between
+ * two seasons it says so, with the next date and the way to come again when there is one, and under it stand the
+ * person's own years. Before the first season it leads whoever may to make one.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { Shell } from '../../shell/frame.ts';
+import Between from './Between.astro';
+import PlaceItems from './PlaceItems.astro';
+import SeasonRow from './SeasonRow.astro';
+import SeasonSea from './SeasonSea.astro';
+import ShellIcon from './ShellIcon.astro';
+import { SEASONS_ID } from './ids.ts';
+
+interface Props {
+  shell: Shell;
+  locale: Locale;
+  offline: boolean;
+}
+
+const { shell, locale, offline } = Astro.props;
+const { card, counts, places } = shell;
+const t = translator(locale);
+const opens = card?.kind === 'season' && card.choices.length > 0;
+const Pick = opens ? 'button' : 'p';
+---
+
+{card !== undefined && (card.kind !== 'plain' || places.season.length > 0) && (
+  <div class="sh-season">
+    {card.kind === 'season' && (
+      <>
+        <SeasonSea sea={card.sea} />
+        <Pick
+          class="sh-pick"
+          {...(opens ? { type: 'button' as const, popovertarget: SEASONS_ID } : {})}
+        >
+          <span class="sh-pick-words">
+            <span class="pn-hidden">{t('panel.season.pick')}: </span>
+            <strong>{card.name}</strong>
+            <small>{card.line}</small>
+          </span>
+          {opens && <ShellIcon of="updown" size={18} class="sh-pick-end" />}
+        </Pick>
+      </>
+    )}
+    {card.kind === 'first' && (
+      <a class="sh-pick" href={card.create}>
+        <Icon name="plus" size={18} />
+        <strong>{t('panel.page.newSeason')}</strong>
+      </a>
+    )}
+    {card.kind === 'between' && <Between card={card} locale={locale} />}
+    {places.season.length > 0 && (
+      <PlaceItems links={places.season} counts={counts} locale={locale} offline={offline} />
+    )}
+  </div>
+)}
+{card?.kind === 'between' && card.years.length > 0 && (
+  <div class="sh-years">
+    <p class="sh-group" id="sh-years">
+      {t('app.between.years')}
+    </p>
+    <ul aria-labelledby="sh-years">
+      {card.years.map((year) => (
+        <li>
+          <SeasonRow season={year} />
+        </li>
+      ))}
+    </ul>
+  </div>
+)}

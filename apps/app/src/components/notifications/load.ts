@@ -20,6 +20,8 @@ import { createHash } from 'node:crypto';
 
 import { asOwn } from '../../applicant.ts';
 
+import { OWN_APPLICATIONS } from '../application/paths.ts';
+import { DOOR_PATH } from '../door/paths.ts';
 import { ownSurveyPath } from '../surveys/paths.ts';
 import { portalTaskPath } from '../tasks/paths.ts';
 
@@ -37,16 +39,16 @@ export function openPath(id: string): string {
 
 /**
  * The page a notification leads to (choice 5) when what it is about is not there any more; else its own place on
- * it (`placeOf`): the dashboard for an announcement (it shows them), the person's
+ * it (`placeOf`): Today, at the door, for an announcement (it shows them), the person's
  * applications for a decision, their team for its publication, the calendar for a reminder, their tasks
  * across teams for a task given or due (docs/slices/P3-05.md), the person's surveys for one opened or
- * reminded (docs/slices/P4-07.md). Chat leads to the dashboard until its slice gives it a page.
+ * reminded (docs/slices/P4-07.md). Chat leads to Today until its slice gives it a page.
  */
 export const TARGETS: Readonly<Record<NotifyKind, string>> = {
-  announcement: '/home',
-  application_status: '/applications',
+  announcement: DOOR_PATH,
+  application_status: OWN_APPLICATIONS,
   team_published: '/portal/team',
-  chat_message: '/home',
+  chat_message: DOOR_PATH,
   task_assigned: '/portal/tasks',
   task_due: '/portal/tasks',
   event_reminder: '/calendar',
@@ -61,7 +63,7 @@ export const TARGETS: Readonly<Record<NotifyKind, string>> = {
 export function placeOf(kind: NotifyKind, subject: string): string {
   switch (kind) {
     case 'announcement':
-      return `/home#announcement-${subject}`;
+      return `${DOOR_PATH}#announcement-${subject}`;
     case 'task_assigned':
     case 'task_due':
       return portalTaskPath(subject);

@@ -9,6 +9,7 @@
 import type { Queryable } from '@platform/db/context';
 import { SeasonError } from '@platform/season/errors';
 import {
+  type AgesInput,
   costNoteSchema,
   headlineSchema,
   heroAltSchema,
@@ -19,6 +20,7 @@ import {
   removeContact,
   removeCost,
   type SeasonInput,
+  setAges,
   setAutoAdvance,
   setContact,
   setCost,
@@ -31,6 +33,8 @@ import type { SeasonState } from '@platform/core/season/states';
 import { FieldFaults, UnknownAction, versionOf } from '../staff/form.ts';
 
 import {
+  agesFaults,
+  agesInputOf,
   costAmountOf,
   type FaultCode,
   isBlank,
@@ -48,6 +52,7 @@ import {
 export const SEASON_ACTIONS = [
   'save',
   'auto_advance',
+  'ages.set',
   'cost.set',
   'cost.remove',
   'contact.set',
@@ -66,6 +71,7 @@ export function isSeasonAction(value: unknown): value is SeasonAction {
 /** A post read into what the store takes. `expected` is 0 for a form without a version: `stale`. */
 export type ParsedAction = { expected: number } & (
   | { action: 'save'; input: SeasonInput }
+  | { action: 'ages.set'; input: AgesInput }
   | {
       action: 'cost.set';
       region: string;
@@ -113,6 +119,11 @@ export function parseAction(form: URLSearchParams): ParsedAction {
     case 'save': {
       const input = seasonInputOf(form);
       refuseFaults(seasonFaults(input));
+      return { action, expected, input };
+    }
+    case 'ages.set': {
+      const input = agesInputOf(form);
+      refuseFaults(agesFaults(input));
       return { action, expected, input };
     }
     case 'cost.set': {
@@ -190,6 +201,9 @@ export async function performAction(
   switch (parsed.action) {
     case 'save':
       await updateSeason(client, { id, input: parsed.input, expected });
+      break;
+    case 'ages.set':
+      await setAges(client, { id, input: parsed.input, expected });
       break;
     case 'auto_advance':
       await setAutoAdvance(client, { id, on: parsed.on, expected });

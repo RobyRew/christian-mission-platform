@@ -153,6 +153,17 @@ export function looksLikeEmail(text: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(text.trim());
 }
 
+/**
+ * An address as the door writes it back: its first letter, three dots and its domain (docs/slices/P1-23.md, section
+ * 2). Whoever typed it knows it by that; whoever looks over their shoulder does not learn it.
+ */
+export function maskedAddress(address: string): string {
+  const at = address.lastIndexOf('@');
+  if (at < 1) return address;
+  const first = String.fromCodePoint(address.codePointAt(0) ?? 0);
+  return `${first}\u2022\u2022\u2022${address.slice(at)}`;
+}
+
 /** The country a number typed with its `+` belongs to; `picked` is kept when it shares the code. */
 export function countryOfTyped(typed: string, picked: string): string | undefined {
   const number = toE164('', typed);

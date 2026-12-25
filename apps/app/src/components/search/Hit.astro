@@ -1,0 +1,47 @@
+---
+/**
+ * One line of the search (docs/slices/P1-23.md, section 9; drawing 06-search): the letters of a person or the drawing of
+ * a thing, the name with what was typed marked in it, one line under it, and beside a person whom the reader may call
+ * or write to, the two buttons for it. The name and its line are one link; the buttons stand beside it and not in it.
+ */
+import type { Translate } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Face from '../panel/Face.astro';
+import type { Hit } from './hits.ts';
+import { piecesOf } from './marks.ts';
+
+interface Props {
+  t: Translate;
+  hit: Hit;
+  /** What was typed, folded; none for a line nobody typed for. */
+  words: readonly string[];
+  /** It takes the focus with the page, so that Return opens it. */
+  first: boolean;
+}
+
+const { t, hit, words, first } = Astro.props;
+const pieces = piecesOf(hit.name, words);
+---
+
+<li class="sr-hit">
+  <a class="sr-hit-main" href={hit.href} data-search-hit autofocus={first}>
+    {hit.face !== undefined && <Face {...hit.face} />}
+    <span class="sr-hit-text">
+      <span class="sr-hit-name">
+        {pieces.map((piece) => (piece.typed ? <mark>{piece.text}</mark> : piece.text))}
+      </span>
+      {hit.detail !== undefined && <span class="sr-hit-detail">{hit.detail}</span>}
+    </span>
+  </a>
+  {hit.call !== undefined && (
+    <a class="sr-round" href={hit.call} aria-label={t('search.call', { name: hit.name })}>
+      <Icon name="phone" size={18} />
+    </a>
+  )}
+  {hit.write !== undefined && (
+    <a class="sr-round" href={hit.write} aria-label={t('search.write', { name: hit.name })}>
+      <Icon name="message" size={18} />
+    </a>
+  )}
+</li>

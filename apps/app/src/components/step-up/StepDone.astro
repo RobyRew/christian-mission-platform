@@ -1,0 +1,31 @@
+---
+/**
+ * The line over a form that came back from the second step (docs/slices/P1-22.md, 3.1): nothing was done by itself,
+ * and the button is still to press. It stands in the form's own part of the page, where the step comes back to.
+ * After "Not now", which leaves the sign-in as old as it was, and on any other request, it draws nothing.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { hasTyped } from '../../held-form.ts';
+import { isRecentSignIn } from '../../step-up.ts';
+import DoneLine from '../panel/DoneLine.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = translator(locale);
+const { held, access } = Astro.locals;
+const { session } = access;
+const returned =
+  held !== undefined && !held.asks && session !== undefined && isRecentSignIn(session, Date.now());
+---
+
+{returned && (
+  <DoneLine
+    tone="told"
+    done={t('secondStep.back')}
+    then={t(hasTyped(held) ? 'secondStep.again' : 'secondStep.press')}
+  />
+)}

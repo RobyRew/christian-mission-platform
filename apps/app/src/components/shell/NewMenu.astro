@@ -1,0 +1,44 @@
+---
+/**
+ * "New", at the end of Today's title (docs/slices/P1-23.md, section 4): the one main button of the page, and the menu of
+ * what the person may make. On a phone the button is its plus, and its name is read.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { MakeLink } from '../../shell/make.ts';
+import { NEW_ID } from './ids.ts';
+import ShellIcon from './ShellIcon.astro';
+
+interface Props {
+  makes: readonly MakeLink[];
+  locale: Locale;
+}
+
+const { makes, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<button
+  type="button"
+  class="se-button pk-button pk-button--primary rw-btn--primary sh-new"
+  popovertarget={NEW_ID}
+>
+  <Icon name="plus" size={18} />
+  <span>{t('app.new')}</span>
+</button>
+<nav class="sh-pop sh-pop--new" id={NEW_ID} popover="auto" aria-label={t('app.new')}>
+  <ul>
+    {makes.map((make) => (
+      <li>
+        <a class="sh-option" href={make.href}>
+          <ShellIcon of={make.drawing} />
+          <span class="sh-option-words">{make.label}</span>
+        </a>
+      </li>
+    ))}
+  </ul>
+  <button type="button" class="sh-close" popovertarget={NEW_ID} popovertargetaction="hide">
+    {t('panel.close')}
+  </button>
+</nav>

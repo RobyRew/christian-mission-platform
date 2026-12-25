@@ -1,0 +1,20 @@
+---
+/**
+ * The line after a reminder: how many emails are on their way (docs/slices/P1-22.md, 3.4). It reads the page's own
+ * address, where the post leads back with `done=remind` (remind.ts), and draws nothing on any other. A page that
+ * places Remind.astro puts it where its own line of what was done stands (docs/panel.md, `DoneLine`).
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import DoneLine from '../panel/DoneLine.astro';
+import { doneText, remindedCount } from './remind.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const count = remindedCount(Astro.url);
+---
+
+{count !== undefined && <DoneLine done={doneText(translator(locale), locale, count)} />}

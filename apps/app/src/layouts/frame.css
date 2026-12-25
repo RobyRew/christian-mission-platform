@@ -120,7 +120,7 @@
  * The language control stands at the line's end also where the bar has wrapped: its list opens from there towards
  * the start, and from the start of a line it opened past the screen's edge.
  */
-.app-tools > .app-language-menu--bar {
+.app-tools > .app-language-menu {
   margin-inline-start: auto;
 }
 
@@ -214,7 +214,7 @@
 }
 
 /* In a bar the list floats under the button, at its end: a menu of glass over the page. */
-.app-language-menu--bar .app-languages {
+.app-language-menu .app-languages {
   position: absolute;
   z-index: 20;
   inset-inline-end: 0;
@@ -226,40 +226,8 @@
   -webkit-backdrop-filter: blur(1.25rem) saturate(1.6);
   backdrop-filter: blur(1.25rem) saturate(1.6);
   box-shadow:
-    0 0.75rem 2rem color-mix(in srgb, var(--ink) 14%, transparent),
-    0 0.125rem 0.375rem color-mix(in srgb, var(--ink) 8%, transparent);
-}
-
-/* In another menu the control is one of its rows, its name shown, and its list opens in place under it. */
-.app-language-menu--menu .app-language-button {
-  display: flex;
-  width: 100%;
-  border-radius: var(--rw-r-ctl);
-  color: var(--ink);
-  font-size: var(--mp-text-body);
-  font-weight: normal;
-}
-
-.app-language-menu--menu .app-sr {
-  position: static;
-  width: auto;
-  height: auto;
-  overflow: visible;
-  clip-path: none;
-}
-
-/* Shown as the row's name, the label needs no colon before the language. */
-.app-language-menu--menu .app-language-colon {
-  display: none;
-}
-
-.app-language-menu--menu .app-language-current {
-  margin-inline-start: auto;
-  color: var(--ink-2);
-}
-
-.app-language-menu--menu .app-languages ul {
-  padding: 0 0 0.25rem 1.75rem;
+    0 0.75rem 2rem color-mix(in srgb, var(--mp-shade) 14%, transparent),
+    0 0.125rem 0.375rem color-mix(in srgb, var(--mp-shade) 8%, transparent);
 }
 
 /* The signed-in account and its sign-out, on the pages behind a session. */

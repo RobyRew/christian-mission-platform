@@ -38,6 +38,7 @@ import { ageGroupsLine, functionText, nameIn } from '../../components/teams/word
 import { failure } from '../../components/staff/refusal.ts';
 import Portal from '../../layouts/Portal.astro';
 import { portalSees } from '../../portal/nav.ts';
+import { letterTo } from '../../components/staff/reach.ts';
 
 export const prerender = false;
 
@@ -222,7 +223,7 @@ function placeOf(team: OwnTeam): string {
                           {entry.email !== null && (
                             <a
                               class="pe-round"
-                              href={`mailto:${entry.email}`}
+                              href={letterTo(entry.email)}
                               aria-label={`${t('teams.portal.write', { name })}, ${entry.email}`}
                             >
                               <Icon name="send" size={20} />

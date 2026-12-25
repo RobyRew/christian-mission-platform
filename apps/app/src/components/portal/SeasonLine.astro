@@ -1,0 +1,59 @@
+---
+/**
+ * The season of the person as a dated line (docs/slices/P1-22.md, 3.10 and 3.11): its name, which leads to My trip, and
+ * its steps with their days (../trip-steps/steps.ts, the same steps My trip draws). The training day says its hour and
+ * its place, and the mission the place of the person's team, where they are known; nothing is said of what is not.
+ *
+ * Somebody who goes reads it down, beside what they have to do; somebody who waits reads it across the page, with the
+ * day by which the answer is promised on its step, when the season promises one.
+ */
+import { seasonText } from '@platform/apply/application';
+import { type Locale, translator } from '@platform/i18n';
+import DatedLine from '@platform/ui/components/DatedLine.astro';
+
+import { tripPath } from '../../portal/nav.ts';
+import { withQuery } from '../staff/paths.ts';
+import { stepsOf } from '../trip-steps/steps.ts';
+import { stepText } from '../trip-steps/words.ts';
+
+import type { TodaySeason } from './today.ts';
+import { shortDay } from './words.ts';
+import './today.css';
+
+interface Props {
+  season: TodaySeason;
+  locale: Locale;
+  direction?: 'auto' | 'down';
+}
+
+const { season, locale, direction = 'down' } = Astro.props;
+const t = translator(locale);
+const id = `season-${season.slug}`;
+const training = [season.trainingHour, season.trainingVenue].filter((fact) => fact !== null);
+const steps = stepsOf(season, season.today).map((step) => {
+  const words = stepText(t, locale, step);
+  if (step.step === 'training' && training.length > 0) {
+    return { ...words, note: training.join(', ') };
+  }
+  if (step.step === 'mission' && season.team !== null && season.team.place !== '') {
+    return { ...words, note: season.team.place };
+  }
+  if (step.step === 'answer' && season.answersOn !== null) {
+    return { ...words, when: t('portal.today.by', { date: shortDay(season.answersOn, locale) }) };
+  }
+  return words;
+});
+---
+
+<section class="pe-part pe-course" aria-labelledby={id}>
+  <h2 class="pe-part-title" id={id}>
+    <a
+      class="pe-title-link"
+      href={withQuery(tripPath(season.slug), Astro.url)}
+      lang={locale in season.name ? undefined : 'en'}
+    >
+      {seasonText(season.name, locale)}
+    </a>
+  </h2>
+  <DatedLine label={t('portal.trip.steps')} t={t} steps={steps} direction={direction} />
+</section>

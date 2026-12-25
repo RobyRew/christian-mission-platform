@@ -7,21 +7,26 @@
  * line of facts, the ways to write and to call, and the places before and after it in the list it was opened
  * from. Then the links to the parts of the record, and the record itself: the answers, the sensitive groups
  * each behind its permission (the reason's form in place of those that ask one), the notes, the consents with
- * the guardian's, the history. The link of a missing consent opens the form that records one (`?consent=open`). The change of status stands beside them on a wide screen, in a card that stays
- * in sight, and on a narrower one in a bar over the phone's tab bar, so that a decision is taken from any place
- * of the record; the next step of the process is the screen's primary button in both. A change that is
- * asked about first draws its question at the head of the record (`question`), in the place of both.
+ * the guardian's, the history. The link of a missing consent opens the form that records one (`?consent=open`).
+ *
+ * The answer (docs/slices/P1-22.md, 3.1) is one strip at the foot, in sight from any place of the record, with the line
+ * of what was just done over it and its Undo; without a strip the line stands under the head. What is rare is behind
+ * the three dots. A change that is asked about first draws its question (`question`) as a sheet over the record, the
+ * strip behind it. The line takes the focus when the page opens after an answer: a screen reader says whose record
+ * this is and what was done with the one before, and Undo is the next stop of the keyboard.
  *
  * The document's title is "Application", as a browser keeps titles; the heading names the person (decision
- * 26). The trail and the phone's link back lead to the same view of the table.
+ * 26). The frame round the record is a page of its own (RecordPage.astro) or, opened from Today, the place beside what
+ * waits (../today/RecordBeside.astro): both take the same slots (record.ts), and a refused post keeps the one it had.
  */
 import type { Asked } from '@platform/apply/staff/ask';
-import type { View } from '@platform/apply/staff/view';
+import type { UndoRefusal } from '@platform/apply/staff/decide';
+import type { Status, View } from '@platform/apply/staff/view';
 import { FLAGS, type Flag } from '@platform/apply/staff/view';
 import { type Locale, translator } from '@platform/i18n';
 
+import { DOOR_PATH } from '../door/paths.ts';
 import Action from '../panel/Action.astro';
-import Badge from '../panel/Badge.astro';
 import Card from '../panel/Card.astro';
 import Empty from '../panel/Empty.astro';
 import Notice from '../panel/Notice.astro';
@@ -29,8 +34,10 @@ import Section from '../panel/Section.astro';
 import Tabs from '../panel/Tabs.astro';
 import Panel from '../../layouts/Panel.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
+import { staffRequest } from '../../staff.ts';
 import { utcText } from '../staff/words.ts';
 import type { SelectionChange } from './actions.ts';
+import { changedText, emailText, readChanged, secondsLeft } from './answered.ts';
 import ConsentForm from './ConsentForm.astro';
 import Consents from './Consents.astro';
 import CoreAnswers from './CoreAnswers.astro';
@@ -38,6 +45,7 @@ import Documents from './Documents.astro';
 import History from './History.astro';
 import type { DetailPage, DetailRights, GroupStates, Neighbours, TripParts } from './load.ts';
 import MoveQuestion from './MoveQuestion.astro';
+import { answersOf } from './moves.ts';
 import Notes from './Notes.astro';
 import {
   applicationPath,
@@ -47,21 +55,26 @@ import {
   viewAddress,
 } from './paths.ts';
 import ReasonForm from './ReasonForm.astro';
+import { RECORD_PLACE } from './record.ts';
+import RecordBadges from './RecordBadges.astro';
+import RecordPage from './RecordPage.astro';
 import { faultsOf, type Refusal } from './refusal.ts';
 import SensitiveGroup from './SensitiveGroup.astro';
 import StatusForm from './StatusForm.astro';
 import Trip from './Trip.astro';
 import {
+  answerDayText,
   countText,
   countryName,
-  flagName,
   nameIn,
   personName,
   shortDayText,
-  statusName,
-  statusTone,
 } from './words.ts';
 import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import { letterTo } from '../staff/reach.ts';
+import { isFromToday } from '../today/from.ts';
+import RecordBeside from '../today/RecordBeside.astro';
 import './applications.css';
 
 /** The form of the detail a refusal belongs to. */
@@ -80,8 +93,12 @@ interface Props {
   url: URL;
   locale: Locale;
   refusal?: { form: DetailForm; refusal: Refusal } | undefined;
-  /** What a refused form is drawn again with. */
-  kept?: { note?: string; reason?: string; consent?: Values; email?: boolean } | undefined;
+  /** Why the last answer was not taken back. */
+  notUndone?: UndoRefusal | undefined;
+  /** What a refused form is drawn again with; `from` is the change its sender went back from. */
+  kept?:
+    | { note?: string; reason?: string; consent?: Values; email?: boolean; from?: Status }
+    | undefined;
   /** The change of status asked about, with what it would do. */
   question?: { asked: Asked; change: SelectionChange } | undefined;
 }
@@ -96,6 +113,7 @@ const {
   url,
   locale,
   refusal,
+  notUndone,
   kept = {},
   question,
 } = Astro.props;
@@ -105,7 +123,6 @@ const opened = openedGroups(url);
 const back = tableAddress(url, view);
 const done = url.searchParams.get('done');
 const DONE = {
-  status: 'applications.done.status',
   note: 'applications.done.note',
   noteRemoved: 'applications.done.noteRemoved',
   consent: 'applications.done.consent',
@@ -132,11 +149,13 @@ const flags: Flag[] =
     : FLAGS.filter((flag) =>
         flag === 'minor'
           ? detail.minor
-          : flag === 'consent_missing'
-            ? detail.consentMissing
-            : flag === 'returning'
-              ? detail.returning
-              : detail.dependents.length > 0,
+          : flag === 'below_age'
+            ? detail.belowAge
+            : flag === 'consent_missing'
+              ? detail.consentMissing
+              : flag === 'returning'
+                ? detail.returning
+                : detail.dependents.length > 0,
       );
 const sensitiveGroups = (['health', 'sensitive', 'guardian', 'pastor'] as const).filter(
   (group) => groups[group] !== undefined && groups[group].state !== 'reason',
@@ -164,17 +183,24 @@ const country =
   detail === undefined
     ? undefined
     : countryName(locale, typeof detail.core.country === 'string' ? detail.core.country : null);
-/** What tells this application from another, on one line. */
-const line =
+/** A sentence for each: a month cut short brings its own point, "12 nov." */
+const sentences = (all: readonly string[]): string =>
+  all.map((sentence) => (sentence.endsWith('.') ? sentence : `${sentence}.`)).join(' ');
+const who =
   detail === undefined
-    ? []
+    ? ''
     : [
         ...(age === null ? [] : [t('applications.detail.years', { age: countText(locale, age) })]),
         detail.region === null ? t('applications.noRegion') : nameIn(detail.region.name, locale),
         ...(country === undefined ? [] : [country]),
-        nameIn(detail.season.name, locale),
-        t('applications.detail.sentOn', { date: shortDayText(locale, detail.submittedAt) }),
-      ];
+      ].join(', ');
+const sentOn =
+  detail === undefined
+    ? ''
+    : t('applications.detail.sentOn', { date: shortDayText(locale, detail.submittedAt) });
+/** What tells this application from another, on one line: who it is of, for which season, and when it was sent. */
+const line =
+  detail === undefined ? '' : sentences([who, nameIn(detail.season.name, locale), sentOn]);
 /** The record drawn again with the form of a guardian's consent open: a fold does not open for a link to it. */
 const consentAddress =
   detail === undefined
@@ -202,6 +228,52 @@ const name =
   detail === undefined
     ? undefined
     : personName(detail.core as { givenName: string; familyName: string });
+/** What was just done with an application, this one or the one before it: only the page of a record says it. */
+const changed =
+  detail === undefined || refusal !== undefined || question !== undefined
+    ? undefined
+    : await readChanged(Astro.locals.services().pool, staffRequest(Astro).actor, url, {
+        requestId: Astro.locals.requestId,
+        page: 'applications.detail',
+      });
+const said =
+  changed !== undefined
+    ? {
+        done: [
+          changedText(t, changed),
+          ...(done === 'last' ? [t('applications.changed.last')] : []),
+        ].join(' '),
+        then: emailText(t, locale, changed),
+        undo: {
+          action: viewAddress(detailRoutePath(changed.application, 'undo'), view, url),
+          fields: [['expected', String(changed.version)]] as const,
+          left: secondsLeft(changed),
+        },
+      }
+    : done === 'last'
+      ? { done: t('applications.changed.done'), then: t('applications.changed.last') }
+      : done === 'undone'
+        ? { done: t('applications.undo.done'), then: t('applications.undo.doneText') }
+        : undefined;
+const answering = rights?.decide === true && facts !== undefined && answersOf(facts).length > 0;
+/** What the forms of a change on the record share. */
+const move =
+  detail === undefined || facts === undefined
+    ? undefined
+    : {
+        application: detail.id,
+        version: detail.version,
+        facts,
+        view,
+        url,
+        locale,
+        email: question?.change.email ?? kept.email,
+        from: kept.from,
+        person:
+          detail.email === null
+            ? null
+            : { givenName: String(detail.core.givenName), language: detail.language },
+      };
 /** The trip is drawn for an accepted application when the reader's roles open one of its parts. */
 const showsTrip =
   trip !== undefined &&
@@ -215,27 +287,52 @@ const sections = [
   { href: '#ap-files', label: t('applications.detail.files') },
   { href: '#ap-history', label: t('applications.detail.history') },
 ].map((section) => ({ ...section, current: false }));
+/** Opened from Today it lies beside what waits; the season is in the frame there, and the line leaves it out. */
+const Frame = isFromToday(url) ? RecordBeside : RecordPage;
+/** Where the page that shows no application leads back to: to where its address was pressed. */
+const pressedAt = isFromToday(url) ? withQuery(DOOR_PATH, url) : back;
 ---
 
-{/* The place is the application's page also where a refused post of one of its actions (status, notes,
-consent, reason, documents) draws it again: those addresses are no page of the manifest, and the panel
-stood at the overview there, with no trail and no link back. */}
-<Panel
-  title={page === undefined ? t('error.server.title') : (name ?? t('panel.page.application'))}
-  documentTitle={page === undefined ? undefined : t('panel.page.application')}
-  locale={locale}
-  names={name === undefined ? {} : { '/admin/applications/[application]': name }}
-  back={back}
-  place="/admin/applications/[application]"
->
-  {page === undefined ? (
-    <Empty title={t('error.server.text')} icon="alert" />
-  ) : page === null || detail === undefined || facts === undefined || rights === undefined ? (
-    <Empty title={t('applications.refused.not_found')} icon="fileText">
-      <Action href={back}>{t('applications.detail.back')}</Action>
-    </Empty>
-  ) : (
-    <div class="ap ap-detail">
+{page === undefined ||
+page === null ||
+detail === undefined ||
+move === undefined ||
+rights === undefined ? (
+  <Panel
+    title={page === undefined ? t('error.server.title') : t('panel.page.application')}
+    documentTitle={page === undefined ? undefined : t('panel.page.application')}
+    locale={locale}
+    back={pressedAt}
+    place={RECORD_PLACE}
+  >
+    {page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <Empty title={t('applications.refused.not_found')} icon="fileText">
+        <Action href={pressedAt}>{t('applications.detail.back')}</Action>
+      </Empty>
+    )}
+  </Panel>
+) : (
+  <Frame
+    id={detail.id}
+    name={name ?? ''}
+    spoken={`${String(detail.core.givenName)} ${String(detail.core.familyName)}`}
+    about={sentences([who, sentOn])}
+    email={detail.email}
+    phone={phone}
+    neighbours={neighbours}
+    placeAddress={placeAddress}
+    back={back}
+    said={said}
+    locale={locale}
+  >
+    {rights.decide && (
+      <Fragment slot="rare">
+        <StatusForm place="rare" {...move} />
+      </Fragment>
+    )}
+    <Fragment slot="notices">
       {doneKey !== undefined && refusal === undefined && (
         <Notice tone="done">
           <p>{t(doneKey)}</p>
@@ -253,7 +350,14 @@ stood at the overview there, with no trail and no link back. */}
           )}
         </Notice>
       )}
-      {question !== undefined && (
+      {notUndone !== undefined && (
+        <Notice tone="refused" role="alert">
+          <p>{t(`applications.undo.refused.${notUndone}`)}</p>
+        </Notice>
+      )}
+    </Fragment>
+    {question !== undefined && (
+      <Fragment slot="question">
         <MoveQuestion
           asked={question.asked}
           to={question.change.to}
@@ -265,18 +369,15 @@ stood at the overview there, with no trail and no link back. */}
           ]}
           locale={locale}
         />
-      )}
+      </Fragment>
+    )}
+    <Fragment slot="flags">
+      <RecordBadges detail={detail} flags={flags} locale={locale} />
+    </Fragment>
+    <Fragment slot="head">
       <header class="ap-head">
         <div class="ap-head-row">
-          <p class="pk-badges">
-            <Badge tone={statusTone(detail.status)}>{statusName(t, detail.status)}</Badge>
-            {flags.map((flag) => (
-              <Badge tone={flag === 'consent_missing' ? 'danger' : 'neutral'}>
-                {flagName(t, flag)}
-              </Badge>
-            ))}
-            {detail.own && <Badge tone="info">{t('applications.own')}</Badge>}
-          </p>
+          <RecordBadges detail={detail} flags={flags} locale={locale} />
           {neighbours !== undefined && neighbours.total > 1 && (
             <nav class="ap-near" aria-label={t('applications.neighbours.label')}>
               {neighbours.previous !== null && (
@@ -300,12 +401,12 @@ stood at the overview there, with no trail and no link back. */}
             </nav>
           )}
         </div>
-        <p class="ap-line">{line.join(' · ')}</p>
+        <p class="ap-line">{line}</p>
         <div class="ap-reach">
           {detail.email === null ? (
             <span class="ap-hint">{t('applications.detail.noEmail')}</span>
           ) : (
-            <a class="ap-contact" href={`mailto:${detail.email}`}>
+            <a class="ap-contact" href={letterTo(detail.email)}>
               <span>{detail.email}</span>
             </a>
           )}
@@ -316,173 +417,156 @@ stood at the overview there, with no trail and no link back. */}
           )}
         </div>
       </header>
-      {detail.own && <p>{t('applications.move.own')}</p>}
-      {lacksConsent && (
-        <p class="ap-need">
-          <Icon name="shield" size={18} />
-          <span>
-            {t('applications.move.consent')}
-            {takesConsent && (
-              <>
-                {' '}
-                <a class="se-link" href={consentAddress}>
-                  {t('applications.move.toConsent')}
-                </a>
-              </>
-            )}
-          </span>
-        </p>
-      )}
-
-      <Tabs label={t('applications.detail.sections')} tabs={sections} />
-
-      <div class="ap-detail-grid">
-        <div class="ap-detail-main">
-          <Section title={t('applications.detail.answers')} id="ap-answers">
-            <CoreAnswers
-              detail={detail}
-              locale={locale}
-              said={[detail.email, phone].filter((text) => typeof text === 'string')}
-            />
-          </Section>
-
-          {showsTrip && trip !== undefined && (
-            <Section title={t('applications.trip.title')} id="ap-trip">
-              <Trip trip={trip} season={detail.season.id} url={url} locale={locale} />
-            </Section>
+    </Fragment>
+    {detail.own && <p>{t('applications.move.own')}</p>}
+    {rights.decide && !detail.own && move.facts.archived && (
+      <p>{t('applications.move.archived')}</p>
+    )}
+    {lacksConsent && (
+      <p class="ap-need">
+        <Icon name="shield" size={18} />
+        <span>
+          {t('applications.move.consent')}
+          {takesConsent && (
+            <>
+              {' '}
+              <a class="se-link" href={consentAddress}>
+                {t('applications.move.toConsent')}
+              </a>
+            </>
           )}
+        </span>
+      </p>
+    )}
 
-          {showsSensitive && (
-            <Section
-              title={t('applications.detail.sensitive')}
-              id="ap-sensitive"
-              description={t('applications.detail.sensitiveText')}
-            >
-              {asksReason && (
-                <ReasonForm
-                  application={detail.id}
-                  view={view}
-                  url={url}
-                  locale={locale}
-                  text={refusal?.form === 'reason' ? kept.reason : undefined}
-                  fault={refusal?.form === 'reason' ? faults.get('reason') : undefined}
-                />
-              )}
-              {page.reason !== null && (
-                <p class="ap-hint">
-                  {t('applications.reason.until', { time: utcText(locale, page.reason.until) })}
-                </p>
-              )}
-              {(sensitiveGroups.length > 0 ||
-                (groups.notes !== undefined && groups.notes.state !== 'reason')) && (
-                <div class="pk-card ap-groups">
-                  {sensitiveGroups.map((group) => {
-                    const state = groups[group];
-                    return (
-                      state !== undefined && (
-                        <SensitiveGroup
-                          group={group}
-                          state={state}
-                          detail={detail}
-                          view={view}
-                          opened={opened}
-                          url={url}
-                          locale={locale}
-                        />
-                      )
-                    );
-                  })}
-                  {groups.notes !== undefined && groups.notes.state !== 'reason' && (
-                    <Notes
-                      application={detail.id}
-                      state={groups.notes}
-                      view={view}
-                      opened={opened}
-                      url={url}
-                      locale={locale}
-                      text={refusal?.form === 'notes' ? kept.note : undefined}
-                      fault={refusal?.form === 'notes' ? faults.get('text') : undefined}
-                    />
-                  )}
-                </div>
-              )}
-            </Section>
-          )}
+    <Tabs label={t('applications.detail.sections')} tabs={sections} />
 
-          <Section title={t('applications.detail.consents')} id="ap-consents">
-            <Card>
-              <Consents detail={detail} locale={locale} />
-            </Card>
-            {takesConsent && (
-              <Card class="ap-folded">
-                <ConsentForm
-                  application={detail.id}
-                  version={detail.version}
-                  view={view}
-                  url={url}
-                  locale={locale}
-                  values={refusal?.form === 'consent' ? kept.consent : undefined}
-                  faults={refusal?.form === 'consent' ? faults : undefined}
-                  refused={refusal?.form === 'consent'}
-                  asked={url.searchParams.get('consent') === 'open'}
-                />
-              </Card>
-            )}
+    <div class="ap-detail-grid">
+      <div class="ap-detail-main">
+        <Section title={t('applications.detail.answers')} id="ap-answers">
+          <CoreAnswers
+            detail={detail}
+            locale={locale}
+            said={[detail.email, phone].filter((text) => typeof text === 'string')}
+          />
+        </Section>
+
+        {showsTrip && trip !== undefined && (
+          <Section title={t('applications.trip.title')} id="ap-trip">
+            <Trip trip={trip} season={detail.season.id} url={url} locale={locale} />
           </Section>
+        )}
 
-          <Section title={t('applications.detail.history')} id="ap-history">
-            <History history={detail.history} locale={locale} />
-          </Section>
-        </div>
-
-        <aside class="ap-detail-side" aria-label={t('applications.detail.actions')}>
-          {rights.decide && question === undefined && (
-            <Card
-              title={t('applications.move.title')}
-              id="ap-status"
-              level={2}
-              class="ap-status-card"
-            >
-              <StatusForm
+        {showsSensitive && (
+          <Section
+            title={t('applications.detail.sensitive')}
+            id="ap-sensitive"
+            description={t('applications.detail.sensitiveText')}
+          >
+            {asksReason && (
+              <ReasonForm
                 application={detail.id}
-                version={detail.version}
-                facts={facts}
                 view={view}
                 url={url}
                 locale={locale}
-                place="detail"
-                id="ap-status-form"
-                email={kept.email}
+                text={refusal?.form === 'reason' ? kept.reason : undefined}
+                fault={refusal?.form === 'reason' ? faults.get('reason') : undefined}
+              />
+            )}
+            {page.reason !== null && (
+              <p class="ap-hint">
+                {t('applications.reason.until', { time: utcText(locale, page.reason.until) })}
+              </p>
+            )}
+            {(sensitiveGroups.length > 0 ||
+              (groups.notes !== undefined && groups.notes.state !== 'reason')) && (
+              <div class="pk-card ap-groups">
+                {sensitiveGroups.map((group) => {
+                  const state = groups[group];
+                  return (
+                    state !== undefined && (
+                      <SensitiveGroup
+                        group={group}
+                        state={state}
+                        detail={detail}
+                        view={view}
+                        opened={opened}
+                        url={url}
+                        locale={locale}
+                      />
+                    )
+                  );
+                })}
+                {groups.notes !== undefined && groups.notes.state !== 'reason' && (
+                  <Notes
+                    application={detail.id}
+                    state={groups.notes}
+                    view={view}
+                    opened={opened}
+                    url={url}
+                    locale={locale}
+                    text={refusal?.form === 'notes' ? kept.note : undefined}
+                    fault={refusal?.form === 'notes' ? faults.get('text') : undefined}
+                  />
+                )}
+              </div>
+            )}
+          </Section>
+        )}
+
+        <Section title={t('applications.detail.consents')} id="ap-consents">
+          <Card>
+            <Consents detail={detail} locale={locale} />
+          </Card>
+          {takesConsent && (
+            <Card class="ap-folded">
+              <ConsentForm
+                application={detail.id}
+                version={detail.version}
+                view={view}
+                url={url}
+                locale={locale}
+                values={refusal?.form === 'consent' ? kept.consent : undefined}
+                faults={refusal?.form === 'consent' ? faults : undefined}
+                refused={refusal?.form === 'consent'}
+                asked={url.searchParams.get('consent') === 'open'}
               />
             </Card>
           )}
-          <Card title={t('applications.detail.files')} id="ap-files" level={2}>
-            <Documents
-              application={detail.id}
-              version={detail.version}
-              documents={detail.documents}
-              manage={rights.files}
-              view={view}
-              url={url}
-              locale={locale}
-              fault={refusal?.form === 'documents' ? faults.get('file') : undefined}
-            />
-          </Card>
-        </aside>
+        </Section>
+
+        <Section title={t('applications.detail.history')} id="ap-history">
+          <History history={detail.history} locale={locale} />
+        </Section>
       </div>
-      {rights.decide && question === undefined && (
-        <StatusForm
-          application={detail.id}
-          version={detail.version}
-          facts={facts}
-          view={view}
-          url={url}
-          locale={locale}
-          place="bar"
-          id="ap-status-bar"
-          email={kept.email}
-        />
-      )}
+
+      <aside class="ap-detail-side" aria-label={t('applications.detail.actions')}>
+        <Card title={t('applications.detail.files')} id="ap-files" level={2}>
+          <Documents
+            application={detail.id}
+            version={detail.version}
+            documents={detail.documents}
+            manage={rights.files}
+            view={view}
+            url={url}
+            locale={locale}
+            fault={refusal?.form === 'documents' ? faults.get('file') : undefined}
+          />
+        </Card>
+      </aside>
     </div>
-  )}
-</Panel>
+    {answering && (
+      <Fragment slot="strip">
+        <StatusForm
+          place="strip"
+          day={
+            typeof detail.season.answersOn === 'string'
+              ? answerDayText(locale, detail.season.answersOn)
+              : undefined
+          }
+          {...move}
+        />
+      </Fragment>
+    )}
+  </Frame>
+)}

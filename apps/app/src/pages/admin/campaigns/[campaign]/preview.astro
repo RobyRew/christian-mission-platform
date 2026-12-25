@@ -58,16 +58,20 @@ const reading = {
 };
 
 let refusal: Refusal | undefined;
+/** The moment of a refused schedule, as typed. */
+let atTyped = '';
 if (Astro.request.method === 'POST') {
   try {
     const form = await readForm(Astro.request);
+    atTyped = form.get('at') ?? '';
     const result = await asStaff(Astro.locals.services().pool, actor, 'campaigns.send', (client) =>
-      performCampaignAction(client, { id, form, settings }),
+      performCampaignAction(client, { id, form, settings, path: previewPath(id) }),
     );
-    Astro.locals.seeOther = withQuery(result.path, Astro.url, {
+    const path = withQuery(result.path, Astro.url, {
       ...result.query,
-      done: result.done,
+      ...(result.done === undefined ? {} : { done: result.done }),
     });
+    Astro.locals.seeOther = result.fragment === undefined ? path : `${path}#${result.fragment}`;
   } catch (error) {
     refusal = refusalOf(error, where);
   }
@@ -98,7 +102,6 @@ const region = page?.region ?? null;
 const resolved = page?.preview.resolved;
 const self = withQuery(previewPath(id), Astro.url);
 const members = page?.members ?? [];
-const reachable = members.filter((member) => member.email !== null && !member.optedOut).length;
 const chosenRegion = region ?? '';
 /** The regions with costs or contacts of their own, and the one asked for when it is not among them. */
 const regionOptions = [
@@ -214,6 +217,7 @@ const title =
             )}
             <article
               class="cm-message"
+              data-theme="light"
               lang={resolved.locale}
               aria-label={t('campaign.preview.message')}
             >
@@ -253,9 +257,11 @@ const title =
           <SendStep
             campaign={campaign}
             path={previewPath(campaign.id)}
-            reachable={reachable}
+            members={members}
             locale={locale}
             subject={resolved?.subject}
+            at={atTyped}
+            atFault={refusal?.kind === 'refused' && refusal.fields.includes('at')}
           />
         </Card>
       </div>

@@ -32,6 +32,7 @@ import { type Refusal, refusalOf } from '../../../../../components/finance/refus
 import { sizeText } from '../../../../../components/lifecycle/words.ts';
 import { withQuery } from '../../../../../components/staff/paths.ts';
 import { utcText } from '../../../../../components/staff/words.ts';
+import SecondStep from '../../../../../components/step-up/SecondStep.astro';
 import Panel from '../../../../../layouts/Panel.astro';
 import { readForm, staffRequest } from '../../../../../staff.ts';
 import '../../../../../components/finance/finance.css';
@@ -84,6 +85,10 @@ const askerName = (id: string): string => {
       <Empty title={t('finance.empty.seasons')} icon="calendar" />
     ) : (
       <>
+        <SecondStep
+          back={`${withQuery(PACKS_PATH, Astro.url, { season: season.id })}#pack-ask`}
+          locale={locale}
+        />
         <div id="pack-lines">
           <Lines url={Astro.url} locale={locale} refusal={refusal} />
         </div>
@@ -171,7 +176,7 @@ const askerName = (id: string): string => {
         >
           <form
             method="post"
-            action={`${withQuery(PACKS_PATH, Astro.url)}#pack-lines`}
+            action={`${withQuery(PACKS_PATH, Astro.url, { season: season.id })}#pack-lines`}
             class="fi-form"
           >
             <input type="hidden" name="season" value={season.id} />

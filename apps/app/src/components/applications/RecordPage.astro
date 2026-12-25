@@ -1,0 +1,50 @@
+---
+/**
+ * One application as a page of its own (docs/slices/P1-13.md, decision 14): the heading names the person, the trail and
+ * the phone's link back lead to the same view of the table, and the answers stand at the foot with the line of what was
+ * done over them; without them the line stands first. What the slots hold is said in record.ts.
+ *
+ * The place is the application's page also where a refused post of one of its actions (status, notes, consent, reason,
+ * documents) draws it again: those addresses are no page of the manifest, and the panel stood at the overview there,
+ * with no trail and no link back.
+ */
+import { translator } from '@platform/i18n';
+import { slotMarkup } from '@platform/ui/slot';
+
+import Panel from '../../layouts/Panel.astro';
+import AnswerLine from './AnswerLine.astro';
+import { RECORD_PLACE, type RecordProps } from './record.ts';
+
+type Props = RecordProps;
+
+const { name, back, said, locale } = Astro.props;
+const t = translator(locale);
+/** Both are written by a condition: the foot stands only around answers that are drawn. */
+const strip = await slotMarkup(Astro.slots, 'strip');
+const rare = await slotMarkup(Astro.slots, 'rare');
+---
+
+{/* eslint-disable astro/no-set-html-directive -- the component's own slots, already drawn and escaped by the framework (packages/ui/src/slot.ts) */}
+<Panel
+  title={name}
+  documentTitle={t('panel.page.application')}
+  locale={locale}
+  names={{ [RECORD_PLACE]: name }}
+  back={back}
+  place={RECORD_PLACE}
+>
+  {rare !== undefined && <Fragment slot="actions" set:html={rare} />}
+  <div class="ap ap-detail">
+    <slot name="notices" />
+    {strip === undefined && said !== undefined && <AnswerLine name={name} said={said} />}
+    <slot name="question" />
+    <slot name="head" />
+    <slot />
+    {strip !== undefined && (
+      <div class="pk-foot">
+        {said !== undefined && <AnswerLine name={name} said={said} />}
+        <Fragment set:html={strip} />
+      </div>
+    )}
+  </div>
+</Panel>

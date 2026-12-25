@@ -105,6 +105,8 @@ function flagsOf(row: Row): Flag[] {
     switch (flag) {
       case 'minor':
         return row.minor;
+      case 'below_age':
+        return row.belowAge;
       case 'consent_missing':
         return row.consentMissing;
       case 'returning':

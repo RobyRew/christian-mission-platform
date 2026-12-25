@@ -1,0 +1,66 @@
+---
+/**
+ * On this phone, or on this computer: how much of the app this device keeps to work without a connection, what waits on
+ * it to be sent, and the button that empties it. Only the device knows the two, so ./device.ts counts them and draws the
+ * rows; both open the page that names each thing (pages/portal/sync.astro), which is all there is without a script.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import {
+  QUEUE_DATABASE,
+  QUEUE_STORE,
+  READING_CACHE,
+  READING_LIST,
+  WRITING_CACHE,
+} from '../../portal/worker.ts';
+import { withQuery } from '../staff/paths.ts';
+import { SYNC_PATH } from '../sync/paths.ts';
+import type { KeptNames } from './device.ts';
+
+interface Props {
+  locale: Locale;
+  phone: boolean;
+}
+
+const { locale, phone } = Astro.props;
+const t = translator(locale);
+const way = withQuery(SYNC_PATH, Astro.url);
+const names: KeptNames = {
+  caches: [
+    [READING_CACHE, `${READING_LIST}/read-at`],
+    [WRITING_CACHE, `${SYNC_PATH}/read-at`],
+  ],
+  owner: `${SYNC_PATH}/owner`,
+  queue: { database: QUEUE_DATABASE, store: QUEUE_STORE },
+};
+---
+
+<div
+  class="yo-device"
+  data-you-device={JSON.stringify(names)}
+  data-nothing={t('you.device.nothing')}
+>
+  <ul class="yo-rows">
+    <li>
+      <a class="yo-row yo-way" href={way}>
+        <span class="yo-grow">{t('sync.kept.title')}</span>
+        <span class="yo-quiet yo-value" data-you-kept />
+        <Icon name="chevronRight" size={17} class="yo-fold-end" />
+      </a>
+    </li>
+    <li>
+      <a class="yo-row yo-way" href={way}>
+        <span class="yo-grow">{t('you.device.waits')}</span>
+        <span class="yo-quiet yo-value" data-you-waits />
+        <Icon name="chevronRight" size={17} class="yo-fold-end" />
+      </a>
+    </li>
+  </ul>
+  <button type="button" class="yo-act yo-act--under" data-you-empty hidden>
+    {t(phone ? 'you.device.empty' : 'you.device.remove')}
+  </button>
+  <button type="button" class="yo-act yo-act--under" data-you-again hidden>
+    {t('you.device.again')}
+  </button>
+</div>

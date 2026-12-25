@@ -5,7 +5,7 @@
  * gives the word of the line `?done=` shows after it, and the address to go to when it is not the page's own.
  * A post that names no action of its page is `UnknownAction` (400).
  */
-import { announcementsPath, campaignPath, CAMPAIGNS_PATH, previewPath } from './paths.ts';
+import { announcementsPath, askQuery, campaignPath, CAMPAIGNS_PATH, previewPath } from './paths.ts';
 import {
   announcementReach,
   readAnnouncement,
@@ -15,6 +15,7 @@ import {
   writeAnnouncement,
 } from '@platform/email/campaigns/announcements';
 import {
+  checkSchedule,
   createCampaign,
   readAudience,
   readName,
@@ -34,6 +35,7 @@ import type { SendSettings } from '@platform/email/templates/render';
 import { isLocale, LOCALES, type Locale } from '@platform/i18n';
 import type pg from 'pg';
 
+import { answerOf } from '../panel/question.ts';
 import { UnknownAction, versionOf } from '../staff/form.ts';
 
 /** What a post did: the word of `?done=`, the page to go to, and what its address keeps beside them. */
@@ -44,6 +46,9 @@ export interface Done {
   /** The part of the page it comes back to. */
   fragment?: string;
 }
+
+/** Where the question of a post that carried no answer is asked: nothing was done, so there is no word for it. */
+export type Asked = Omit<Done, 'done'> & { done?: never };
 
 /** The version a form carries, or `invalid` at `expected`. */
 function expectedOf(form: URLSearchParams): number {
@@ -103,37 +108,55 @@ async function saveDraft(client: Queryable, id: string, form: URLSearchParams): 
 /** The actions the form of a draft posts: each carries the whole draft and saves it before anything else. */
 export const DRAFT_ACTIONS: ReadonlySet<string> = new Set(['save', 'save.send', 'save.schedule']);
 
+/** Where the question of a send at `at`, or at once, is asked, or stands what keeps the message from it. */
+function askedAt(path: string, at: string): Asked {
+  return { path, query: askQuery(at), fragment: 'question' };
+}
+
 /**
- * A post of a campaign's page: `save` the draft, alone, before the question of a send at once (`save.send`,
- * which sends nothing) or with the moment it goes at (`save.schedule`); `remove` it; `schedule` it as it is
- * stored (`at` empty sends it now), take it back (`unschedule`), or send a `test` in a language for a region.
+ * A post of a campaign's page: `save` the draft, alone or before the question of a send, at once (`save.send`) or
+ * at a moment (`save.schedule`); `remove` it; `schedule` it as it is stored (`at` empty sends it now), take it back
+ * (`unschedule`), or send a `test` in a language for a region.
+ *
+ * Nothing is sent or scheduled without the answer of the question (docs/slices/P1-22.md, 3.1). A `schedule` without
+ * it is checked as the act would be and leads to the question, on the page it was posted from (`path`). The answer
+ * carries how many people the question named (`reaches`): when the draft would reach another number by then, it is
+ * `stale` and nothing goes out.
  */
 export async function performCampaignAction(
   client: Queryable,
-  options: { id: string; form: URLSearchParams; settings: SendSettings },
-): Promise<Done> {
-  const { id, form } = options;
+  options: { id: string; form: URLSearchParams; settings: SendSettings; path?: string },
+): Promise<Done | Asked> {
+  const { id, form, path = campaignPath(id) } = options;
   switch (form.get('action')) {
     case 'save':
       await saveDraft(client, id, form);
       return { done: 'save', path: campaignPath(id) };
     case 'save.send':
       await saveDraft(client, id, form);
-      return { done: 'save', path: campaignPath(id), query: { ask: 'send' }, fragment: 'send' };
+      return { ...askedAt(campaignPath(id), ''), done: 'save' };
     case 'save.schedule': {
       const at = form.get('at') ?? '';
       // An empty moment sends at once, which only the question's own button asks for.
       if (at === '') throw new CampaignError('invalid', ['at']);
       await saveDraft(client, id, form);
-      await scheduleCampaign(client, { id, expected: expectedOf(form) + 1, at });
-      return { done: 'schedule', path: campaignPath(id) };
+      await checkSchedule(client, { id, expected: expectedOf(form) + 1, at });
+      return { ...askedAt(campaignPath(id), at), done: 'save' };
     }
     case 'remove':
       await removeCampaign(client, { id, expected: expectedOf(form) });
       return { done: 'remove', path: CAMPAIGNS_PATH };
     case 'schedule': {
       const at = form.get('at') ?? '';
-      await scheduleCampaign(client, { id, expected: expectedOf(form), at: at === '' ? null : at });
+      const input = { id, expected: expectedOf(form), at: at === '' ? null : at };
+      if (answerOf(form) !== 'yes') {
+        if (at === '') throw new CampaignError('invalid', ['at']);
+        await checkSchedule(client, input);
+        return askedAt(path, at);
+      }
+      const { reachable } = await scheduleCampaign(client, input);
+      // Thrown inside the transaction of the page, which takes the schedule back with it.
+      if (form.get('reaches') !== String(reachable)) throw new CampaignError('stale');
       return { done: at === '' ? 'send' : 'schedule', path: campaignPath(id) };
     }
     case 'unschedule':

@@ -1,9 +1,9 @@
 ---
 /**
- * One row of "Waiting for you" (./WaitingList.astro): the kit's ListRow, or the same row with, for a checklist, a bar
- * of how much of it is done under its name (and its season's, where there are several), and, for what is ahead, its
- * day: at the row's end on a wide screen, first on the second line on a phone, where at the end it left the name a
- * column of two words.
+ * One row of the things to do, or of the next dates (./waiting-rows.ts): the kit's ListRow, or the same row with, for a
+ * checklist, a bar of how much of it is done under its name (and its season's, where there are several), and, for what
+ * is ahead, its day: at the row's end on a wide screen, over the second line on a phone, where at the end it left the
+ * name a column of two words.
  */
 import { type Locale, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
@@ -29,14 +29,10 @@ const t = translator(locale);
     badge={row.badge?.text}
     tone={row.badge?.tone}
     href={row.href}
-    icon={row.icon}
   />
 ) : (
   <li class="pk-li">
     <a class="pk-row" href={row.href}>
-      <span class="pk-row-icon">
-        <Icon name={row.icon} size={18} />
-      </span>
       <span class="pk-row-text">
         <span class="pk-row-label">{row.label}</span>
         {row.progress !== undefined && row.description !== undefined && (
@@ -54,13 +50,9 @@ const t = translator(locale);
             })}
           />
         )}
-        {row.detail !== undefined && (
-          <span class="pk-row-description">
-            <span class="pe-day">
-              {row.description === undefined ? row.detail : `${row.detail}\u00a0· `}
-            </span>
-            {row.description}
-          </span>
+        {row.detail !== undefined && <span class="pk-row-description pe-day">{row.detail}</span>}
+        {row.detail !== undefined && row.description !== undefined && (
+          <span class="pk-row-description">{row.description}</span>
         )}
       </span>
       {row.detail !== undefined && <span class="pk-row-detail">{row.detail}</span>}

@@ -1,11 +1,11 @@
 ---
 /**
  * The frame of every page of `app` (docs/slices/P1-12.md, part 2): the instance theme of packages/ui, the
- * light theme declared on the root element, the link that skips to the main region, a bar with the mark
- * and the one language control (components/LanguageMenu.astro, docs/slices/P1-18.md decision 1), the main
- * region, and a footer with the legal links of the public site. What it
- * shows is made by `frameOf` (./frame.ts) from the settings of the request (`WEB_ORIGIN`, `ORG_NAME`); the
- * page that the session's callback writes itself draws the same frame through `frameDocument`.
+ * choice of light or dark on the root element (docs/slices/P1-23.md, section 6), the link that skips to the
+ * main region, a bar with the mark and the one language control (components/LanguageMenu.astro,
+ * docs/slices/P1-18.md decision 1), the main region, and a footer with the legal links of the public site.
+ * What it shows is made by `frameOf` (./frame.ts) from the settings of the request (`WEB_ORIGIN`,
+ * `ORG_NAME`); a page that a route writes itself draws the same frame through `frameDocument`.
  *
  * A page behind a session gives `handle`: the bar then names the signed-in account by its handle and holds
  * the sign-out. The handle is shown, never trusted (docs/slices/P0-02c.md, decision 20). The sign-out is a
@@ -27,6 +27,7 @@ import './frame.css';
 
 import { IDENTITY_PATHS } from '@platform/core/identity';
 import { type Locale, translator } from '@platform/i18n';
+import ThemeColour from '@platform/ui/components/ThemeColour.astro';
 
 import type { LinkPreview } from '../components/apply/link-preview.ts';
 import LanguageMenu from '../components/LanguageMenu.astro';
@@ -56,7 +57,7 @@ interface Props {
 }
 
 const { title, locale, handle, languages = true, keepQuery = true, linkPreview } = Astro.props;
-const { settings } = Astro.locals;
+const { appearance, settings } = Astro.locals;
 const t = translator(locale);
 /** The locale as Open Graph writes it. */
 const OPEN_GRAPH_LOCALE: Record<Locale, string> = { en: 'en_GB', ro: 'ro_RO', es: 'es_ES' };
@@ -70,11 +71,12 @@ const frame = frameOf({
 ---
 
 <!doctype html>
-<html lang={locale} data-theme="light">
+<html lang={locale} data-theme={appearance}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
+    <ThemeColour appearance={appearance} />
     <title>{title}</title>
     {linkPreview !== undefined && (
       <>
@@ -114,7 +116,7 @@ const frame = frameOf({
         {(frame.languages !== undefined || handle !== undefined) && (
           <div class="app-tools">
             {frame.languages !== undefined && (
-              <LanguageMenu languages={frame.languages} locale={locale} at="bar" />
+              <LanguageMenu languages={frame.languages} locale={locale} />
             )}
             {handle !== undefined && (
               <div class="app-account">

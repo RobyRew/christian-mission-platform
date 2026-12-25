@@ -1,6 +1,7 @@
 /**
  * What the second sign-in step opens for the staff roles that wait for it (docs/slices/P1-02.md, decision 20): the
- * money of their team to a role held for a team, the control panel to any other. The home page says it beside the
+ * money of their team to a role held for a team, the office's pages to any other, which start at the door
+ * (docs/slices/P1-23.md, section 2). The home page says it beside the
  * way to the step and names it as the page to come back to, and the page of the step leads on there once the roles
  * are active, where nobody named another page, whether that page or the provider's event activated them.
  */
@@ -8,6 +9,7 @@ import type { Assignment } from '@platform/core/access/authorize';
 import type { MessageKey } from '@platform/i18n';
 
 import type { OwnRole } from '../../activation.ts';
+import { DOOR_PATH } from '../door/paths.ts';
 import { PORTAL_MONEY_PATH } from '../finance/paths.ts';
 
 /** What the step opens, as the home page writes it, and its address. */
@@ -26,7 +28,7 @@ function opensFrom(scopes: readonly string[]): StepOpens | undefined {
   if (scopes.length === 0) return undefined;
   return scopes.every((scope) => scope === 'team')
     ? { path: PORTAL_MONEY_PATH, text: 'portal.waiting.step.money' }
-    : { path: '/admin', text: 'portal.waiting.step.panel' };
+    : { path: DOOR_PATH, text: 'portal.waiting.step.panel' };
 }
 
 /** What the step opens for `roles`, or undefined when none of them has begun. */

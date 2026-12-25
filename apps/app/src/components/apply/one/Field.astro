@@ -9,7 +9,7 @@
  * without, and `data-check` names what the script checks as the field is left.
  */
 import Info from './Info.astro';
-import { type Fill, faultKey, idsOf } from './words.ts';
+import { type Fill, faultKey, faultText, idsOf } from './words.ts';
 
 interface Props {
   fill: Fill;
@@ -79,6 +79,6 @@ const describedBy = [help === undefined ? undefined : ids.help, ids.error]
   )}
   <slot />
   <p id={ids.error} class="one-fault" data-fault>
-    {code !== undefined && t(faultKey(name, code))}
+    {code !== undefined && faultText(t, fill.age, faultKey(name, code))}
   </p>
 </Frame>

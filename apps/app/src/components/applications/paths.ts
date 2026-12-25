@@ -5,12 +5,16 @@
  * by `viewQuery` alone, in its one order. The language a page was opened in stays in what it draws.
  *
  * What is no part of a view never goes into a link made from another page: the text of a search (decision 8),
- * `select=page`, the opened groups (`open`) and the line of what was done (`done`, `count`).
+ * `select=page`, the opened groups (`open`) and the line of what was done (`done`, `count`, `changed`).
+ *
+ * A record opened from Today (`?from=today`, docs/slices/P1-22.md, 3.3) stays beside what waits: every address of a
+ * record drawn on it, its forms and the ones before and after it, says so again.
  */
 import { type View, viewOf, viewQuery } from '@platform/apply/staff/view';
 import { LANGUAGE_PARAMETER } from '@platform/i18n';
 
 import { languageOf } from '../staff/paths.ts';
+import { FROM, FROM_TODAY, isFromToday } from '../today/from.ts';
 
 /** The table of applications. */
 export const APPLICATIONS_PATH = '/admin/applications';
@@ -31,7 +35,7 @@ export function applicationPath(id: string): string {
 }
 
 /** The routes a form of the detail posts to, each by its last segment. */
-export type DetailRoute = 'status' | 'notes' | 'consent' | 'reason' | 'documents';
+export type DetailRoute = 'status' | 'undo' | 'notes' | 'consent' | 'reason' | 'documents';
 
 export function detailRoutePath(id: string, route: DetailRoute): string {
   return `${applicationPath(id)}/${route}`;
@@ -41,6 +45,16 @@ export function detailRoutePath(id: string, route: DetailRoute): string {
 export function documentPath(application: string, document: string): string {
   return `${applicationPath(application)}/documents/${encodeURIComponent(document)}`;
 }
+
+/** The addresses beside a record's own that are none of a record. */
+const NO_RECORD: ReadonlySet<string> = new Set([
+  APPLICATIONS_PATH,
+  SELECTION_STATUS_PATH,
+  EXPORT_PATH,
+  EXPORT_FILE_PATH,
+  REASONS_PATH,
+  VIEWS_PATH,
+]);
 
 /**
  * `path` with the view's parameters, then `extra` (a list for a repeated parameter), then the language the
@@ -57,6 +71,7 @@ export function viewAddress(
     if (typeof value === 'string') query.append(name, value);
     else for (const each of value) query.append(name, each);
   }
+  if (isFromToday(url) && !NO_RECORD.has(path)) query.set(FROM, FROM_TODAY);
   const language = languageOf(url);
   if (language !== undefined) query.set(LANGUAGE_PARAMETER, language);
   const text = query.toString();

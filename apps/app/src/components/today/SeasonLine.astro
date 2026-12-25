@@ -1,0 +1,77 @@
+---
+/**
+ * The season's line over the whole width of Today (docs/slices/P1-22.md, 3.3), and under it, on the days a person is
+ * needed, what the dates say, what holds the season back with the way to where it is mended, and the button. The button
+ * posts the step to the page of the season's state, which asks before it is done (docs/panel.md, "Asking before it is
+ * done"); this page moves nothing.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import DatedLine from '@platform/ui/components/DatedLine.astro';
+
+import type { SeasonFacts } from '../../panel/queue/course.ts';
+import type { FrameSeason } from '../../panel/season.ts';
+import { sees } from '../../panel/nav.ts';
+import { nameIn } from '../applications/words.ts';
+import Action from '../panel/Action.astro';
+import { statePath } from '../season-editor/paths.ts';
+import { groupsOf, itemRows, itemText, type Opens, regionsOnly } from '../season-editor/words.ts';
+import { withQuery } from '../staff/paths.ts';
+import { needOf, stepsOf } from './line.ts';
+
+interface Props {
+  season: FrameSeason;
+  /** The day it was announced, `YYYY-MM-DD`. */
+  announced: string | null;
+  /** The season as its page reads it, for whoever may move it. */
+  facts: SeasonFacts | undefined;
+  locale: Locale;
+}
+
+const { season, announced, facts, locale } = Astro.props;
+const t = translator(locale);
+const { actor } = Astro.locals.access;
+const need = facts === undefined ? undefined : needOf(t, facts, season.today);
+const opens: Opens = (pattern, params) => actor !== undefined && sees(actor, pattern, params);
+const held = groupsOf(need?.items ?? []).map((group) => ({
+  sentence: itemText(t, group),
+  // The page of the state names each thing; here one way to where they are mended is enough.
+  href: itemRows(t, group.items, regionsOnly(new Map()), season.id, opens).find(
+    (row) => row.href !== undefined,
+  )?.href,
+}));
+---
+
+<div class="of-line">
+  <DatedLine
+    label={nameIn(season.name, locale)}
+    t={t}
+    steps={stepsOf(t, locale, season, announced)}
+  />
+  {need !== undefined && facts !== undefined && (
+    <div class="of-need">
+      <div class="of-need-words">
+        {need.said !== undefined && <p id="today-need">{need.said}</p>}
+        {held.length > 0 && (
+          <ul role="list">
+            {held.map((item) => (
+              <li>
+                {item.href === undefined ? (
+                  item.sentence
+                ) : (
+                  <a href={withQuery(item.href, Astro.url)}>{item.sentence}</a>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <form method="post" action={withQuery(statePath(season.id), Astro.url)}>
+        <input type="hidden" name="target" value={need.target} />
+        <input type="hidden" name="expected" value={String(facts.season.version)} />
+        <Action describedby={need.said === undefined ? undefined : 'today-need'}>
+          {need.label}
+        </Action>
+      </form>
+    </div>
+  )}
+</div>

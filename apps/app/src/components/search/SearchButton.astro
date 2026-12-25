@@ -1,0 +1,39 @@
+---
+/**
+ * The way to the search in the frame (docs/slices/P1-22.md, 3.2; docs/slices/P1-23.md, section 3): in the side bar, and
+ * in Menu of a phone, a field to look at with its key at the end; beside the title of whoever has no Menu a magnifier.
+ * Both open the search over the page (Search.astro); on the page of the search they lead to its field.
+ *
+ * It says what the field does, "Search or do". The key is drawn by the script that answers it, by the name it has on
+ * the person's keyboard, and where there is one to press it on.
+ */
+import type { Translate } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { SEARCH_ID, WORDS_ID } from './paths.ts';
+import './search.css';
+
+interface Props {
+  t: Translate;
+  /** The magnifier alone. */
+  small?: boolean;
+  /** The page drawn is the search's own. */
+  here: boolean;
+}
+
+const { t, small = false, here } = Astro.props;
+const Tag = here ? 'a' : 'button';
+const way = here ? { href: `#${WORDS_ID}` } : { type: 'button' as const, popovertarget: SEARCH_ID };
+---
+
+<Tag class:list={small ? 'sr-open sr-open--small' : 'sr-open'} {...way} data-search-open>
+  <Icon name="search" size={small ? 22 : 18} />
+  <span class={small ? 'pn-hidden' : 'sr-open-word'}>
+    {t(small ? 'search.title' : 'search.field')}
+  </span>
+  {!small && (
+    <kbd class="sr-key" aria-hidden="true" hidden data-search-key>
+      Ctrl K
+    </kbd>
+  )}
+</Tag>

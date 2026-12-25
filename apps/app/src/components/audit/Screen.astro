@@ -14,7 +14,7 @@ import Toolbar from '../panel/Toolbar.astro';
 import type { Refusal } from '../reports/refusal.ts';
 import Status from '../reports/Status.astro';
 import { numberText } from '../reports/words.ts';
-import { languageOf, withQuery } from '../staff/paths.ts';
+import { languageOf, seasonCarried, withQuery } from '../staff/paths.ts';
 import { linesOf } from './lines.ts';
 import Lines from './Lines.astro';
 import type { HistoryView } from './load.ts';
@@ -45,6 +45,7 @@ interface Props {
 const { title, help, path, view, refusal, what, kinds = false, locale, now } = Astro.props;
 const t = translator(locale);
 const language = languageOf(Astro.url);
+const season = seasonCarried(Astro.url);
 
 /** The filter as the address holds it, without the place in the list. */
 const kept: Record<string, string> = {};
@@ -108,6 +109,7 @@ const unlisted =
           {language !== undefined && (
             <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
           )}
+          {season !== undefined && <input type="hidden" name="season" value={season} />}
           <div class="au-field">
             <label for="filter-person">{t('audit.filter.person')}</label>
             <select id="filter-person" name="person">

@@ -1,0 +1,63 @@
+---
+/**
+ * One thing a person did that is not sent: its drawing, its name, what kind of thing it is with when it was done, and
+ * why it was refused; at its end what can be done about it, the slot (docs/slices/P1-22.md, step 2, parcel 2H).
+ *
+ * The page draws it for what the server remembers, and in the `<template>`s the service worker fills in for what the
+ * device holds (src/portal/worker.ts). The worker knows a write by the page it was made on and not by its kind, so a row
+ * without `kind` holds the words of all three, and the sheet (./sync.css) shows those of the page named in `page`. What
+ * is not shown is read out to nobody.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { SyncKind } from '@platform/season/sync/input';
+import PlaceIcon from '@platform/ui/components/PlaceIcon.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { KIND_WORDS } from './words.ts';
+
+interface Props {
+  name: string;
+  /** The kind, when the page knows it. */
+  kind?: SyncKind | undefined;
+  /** Where it was done, for a row the worker fills in. */
+  page?: string | undefined;
+  when: string;
+  /** Why it was refused; nothing for one that waits. */
+  reason?: string | undefined;
+  /** It waits to be sent. */
+  waits?: boolean;
+  /** The id of its name, which its buttons are described by. */
+  id: string;
+  locale: Locale;
+}
+
+const { name, kind, page, when, reason, waits = false, id, locale } = Astro.props;
+const t = translator(locale);
+const kinds: readonly SyncKind[] = kind === undefined ? ['expense', 'task', 'checklist'] : [kind];
+/** The class of a part that is shown for one kind alone. */
+const only = (each: SyncKind) => (kind === undefined ? ['sy-only', `sy-only--${each}`] : undefined);
+---
+
+<li class:list={['pk-li', 'sy-row', waits && 'sy-row--waits']} data-of={page}>
+  {kinds.map((each) => (
+    <span class:list={['pk-row-icon', only(each)]}>
+      {each === 'expense' ? (
+        <PlaceIcon place="receipt" />
+      ) : (
+        <Icon name={each === 'task' ? 'check' : 'checklist'} size={18} />
+      )}
+    </span>
+  ))}
+  <div class="pk-row-text">
+    <p class="pk-row-label sy-name" id={id}>
+      {name}
+    </p>
+    {kinds.map((each) => (
+      <p class:list={['pk-row-description', only(each)]}>{`${t(KIND_WORDS[each])}, ${when}`}</p>
+    ))}
+    {reason !== undefined && <p class="sy-reason">{reason}</p>}
+  </div>
+  <div class="pk-row-end sy-acts">
+    <slot />
+  </div>
+</li>

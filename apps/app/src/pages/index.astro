@@ -1,0 +1,24 @@
+---
+/**
+ * `/`, the app's one address (docs/slices/P1-23.md, section 2). The middleware asks what it draws (src/door.ts) and
+ * draws the pages themselves, `/admin`, `/home` and `/applications`, under this address; what is left for this page
+ * are the two cards: the sign-in, and the question of the second step. Kept by no cache. No script.
+ *
+ * The sign-in is also what a browser is shown in answer to a post whose session had ended, at the address of the post
+ * and with the refusal's status.
+ */
+import ProtectSignIn from '../components/door/ProtectSignIn.astro';
+import SignIn from '../components/door/SignIn.astro';
+import { doorLocale } from '../components/door/words.ts';
+import { staffLocale } from '../staff.ts';
+
+export const prerender = false;
+
+const asksStep = Astro.locals.door === 'step';
+const ended = Astro.locals.door === 'ended';
+const locale = asksStep ? staffLocale(Astro) : doorLocale(Astro);
+if (ended) Astro.response.status = 401;
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+
+{asksStep ? <ProtectSignIn locale={locale} /> : <SignIn locale={locale} ended={ended} />}

@@ -25,6 +25,20 @@ export function seasonAsked(url: URL): string | undefined {
   return slug !== null && slug.length <= SLUG_MAX && SLUG.test(slug) ? slug : undefined;
 }
 
+/**
+ * The parameter that asks for the person's applications by name. The bare address leads to the start of the app for
+ * somebody signed in (docs/slices/P1-23.md, section 2; src/door.ts, `startInstead`), so a link to them carries it.
+ */
+export const LIST_PARAMETER = 'list';
+
+/** A person's applications, for a link that says so: the one they have, or the list of several. */
+export const OWN_APPLICATIONS = `${APPLICATIONS_PATH}?${LIST_PARAMETER}=all`;
+
+/** `OWN_APPLICATIONS` in the language of `url`. */
+export function ownApplicationsAddress(url: URL): string {
+  return withQuery(APPLICATIONS_PATH, url, { [LIST_PARAMETER]: 'all' });
+}
+
 /** `APPLICATIONS_PATH` for the application of `slug`, or without one for whichever the person has. */
 export function applicationsAddress(url: URL, slug: string | undefined): string {
   return withQuery(APPLICATIONS_PATH, url, slug === undefined ? {} : { [SEASON_PARAMETER]: slug });

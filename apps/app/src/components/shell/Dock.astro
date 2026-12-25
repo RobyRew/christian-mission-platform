@@ -1,0 +1,84 @@
+---
+/**
+ * The bar at a phone's foot (docs/slices/P1-23.md, section 3, "On a phone"; pictures row-11 and row-44): the person's
+ * places, at most five with Menu, which opens the side bar as a sheet; and Receipt beside them for whoever leads a team.
+ * In a bar too narrow for the names the drawings stay, each a finger wide.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import PlaceIcon from '@platform/ui/components/PlaceIcon.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { PlaceLink } from '../../panel/nav.ts';
+import { OFFLINE_PLACES, type Shell } from '../../shell/frame.ts';
+import { countText } from '../applications/words.ts';
+import { MENU_ID } from './ids.ts';
+import ShellIcon from './ShellIcon.astro';
+
+interface Props {
+  shell: Shell;
+  locale: Locale;
+  offline: boolean;
+}
+
+const { shell, locale, offline } = Astro.props;
+const { bar, menu, counts, receipt } = shell;
+const t = translator(locale);
+const inBar = bar.some((link) => link.current);
+const countOf = (link: PlaceLink): number =>
+  link.place === 'today' ? counts.today : link.place === 'messages' ? counts.messages : 0;
+const wordsOf = (link: PlaceLink, count: number): string =>
+  link.place === 'today'
+    ? t(plural(locale, 'panel.waits', count), { count: countText(locale, count) })
+    : t('app.unread', { count: countText(locale, count) });
+---
+
+<div class="sh-dock">
+  <nav class="pn-tabbar" aria-label={t('panel.tabs')}>
+    <ul>
+      {bar.map((link) => {
+        const count = countOf(link);
+        const dimmed = offline && !OFFLINE_PLACES.has(link.place);
+        return (
+          <li>
+            <a
+              class:list={['pn-tab', dimmed && 'sh-dimmed']}
+              href={link.href}
+              aria-current={link.current ? 'page' : undefined}
+            >
+              <ShellIcon of={link.drawing} size={22} />
+              <span class="pn-tab-name">{link.label}</span>
+              {count > 0 && (
+                <>
+                  <span class="sh-count" aria-hidden="true">
+                    {count > 99 ? '99+' : String(count)}
+                  </span>
+                  <span class="pn-hidden">{wordsOf(link, count)}</span>
+                </>
+              )}
+              {dimmed && <span class="pn-hidden"> ({t('portal.offline.needsConnection')})</span>}
+            </a>
+          </li>
+        );
+      })}
+      {menu && (
+        <li>
+          <button
+            type="button"
+            class="pn-tab"
+            popovertarget={MENU_ID}
+            aria-current={inBar || shell.person.here ? undefined : 'true'}
+          >
+            <Icon name="menu" size={22} />
+            <span class="pn-tab-name">{t('app.menu')}</span>
+          </button>
+        </li>
+      )}
+    </ul>
+  </nav>
+  {receipt !== undefined && (
+    <a class="pt-receipt" href={receipt}>
+      <PlaceIcon place="receipt" size={22} />
+      <span>{t('portal.place.receipt')}</span>
+    </a>
+  )}
+</div>

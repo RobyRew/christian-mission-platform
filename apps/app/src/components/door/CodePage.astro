@@ -1,0 +1,235 @@
+---
+/**
+ * The way of whoever applied without an account (docs/slices/P1-23.md, section 2; docs/slices/P1-19.md, "The flow",
+ * 4), in the card of the door: the address, then the six digits of the email (the drawing 41-door-dark). What is
+ * asked, counted, limited and answered is `handleApplications`' (components/apply/enter.ts), and the answer to an
+ * address is the same whether it has applied or not, so nothing here says which.
+ *
+ * The digits are one field over six drawn boxes, so a pasted code, the phone's own suggestion and a screen reader meet
+ * one field. The address the code went to is written with its first letter alone: the card may stand open on a phone
+ * others see. The form's script is the one of the application's form (components/apply/one/client.ts); without it the
+ * server draws the second card.
+ *
+ * Under the card are the way to the sign-in and the words on what is done with the address.
+ */
+import { LEGAL_PATHS } from '@platform/core/identity';
+import { translator } from '@platform/i18n';
+
+import { webAddress } from '../../layouts/frame.ts';
+import { applicationsAddress, seasonAsked } from '../application/paths.ts';
+import {
+  ACTION,
+  BOT_CHECK_ACTION,
+  CHALLENGE,
+  CODE,
+  CODE_DIGITS,
+  EMAIL,
+  ENTER,
+  ENTER_CODE,
+  type EnterDrawn,
+  HONEYPOT,
+  type OneNotice,
+  TOKEN,
+} from '../apply/one.ts';
+import { maskedAddress } from '../apply/one/pure.ts';
+import { faultsByField, faultWords, idsOf, saidNotices } from '../apply/one/words.ts';
+import { withQuery } from '../staff/paths.ts';
+
+import Door from './Door.astro';
+import { DOOR_PATH } from './paths.ts';
+
+interface Props {
+  drawn: Extract<EnterDrawn, { view: 'enter' }>;
+}
+
+const { drawn } = Astro.props;
+const { locale, code, botCheck } = drawn;
+const t = translator(locale);
+const { appearance, settings } = Astro.locals;
+const errors = faultWords(t);
+const words = JSON.stringify({
+  required: errors['apply.error.required'],
+  not_an_email: errors['apply.error.not_an_email'],
+  limited: t('door.code.limit'),
+  unavailable: t('applyOne.notice.failed'),
+  closed: t('applyOne.notice.failed'),
+  ...saidNotices(t),
+  sending: t('applyOne.sending'),
+});
+const codeWords = JSON.stringify({
+  wrong: t('applyOne.code.wrong'),
+  ended: t('applyOne.code.ended'),
+  again: t('door.code.again'),
+  againIn: t('door.code.againIn'),
+  fresh: t('applyOne.code.new'),
+});
+/** The form's own sentence, but the one that speaks of the answers a person gave: there are none here. */
+const noticeText = (notice: OneNotice): string =>
+  t(notice === 'limit' ? 'door.code.limit' : `applyOne.notice.${notice}`);
+const sent = code !== undefined;
+const email = idsOf(EMAIL);
+const digits = idsOf(CODE);
+const emailFault = faultsByField(drawn.errors).get(EMAIL);
+/** The sentence around the address, which the script fills in when it is told where the code went. */
+const [before = '', after = ''] = t('door.code.sent', { email: '\u0000' }).split('\u0000');
+const boxes = Array.from({ length: CODE_DIGITS });
+const another = applicationsAddress(Astro.url, seasonAsked(Astro.url));
+---
+
+<Door title={sent ? t('door.code.title') : t('applyOne.enter.title')} locale={locale}>
+  <form
+    method="post"
+    action={`${Astro.url.pathname}${Astro.url.search}`}
+    novalidate
+    data-one-enter
+    data-words={words}
+  >
+    <input type="hidden" name={TOKEN} value={drawn.token} />
+    <div class="door-sr" aria-hidden="true">
+      <label for="one-website">{t('applyPage.honeypot')}</label>
+      <input
+        type="text"
+        id="one-website"
+        name={HONEYPOT}
+        value=""
+        tabindex="-1"
+        autocomplete="off"
+      />
+    </div>
+    <p class="door-sr" role="status" data-say></p>
+    <p
+      class="door-notice"
+      role="alert"
+      tabindex="-1"
+      autofocus={drawn.notice === undefined ? undefined : true}
+      hidden={drawn.notice === undefined}
+      data-notice
+    >
+      {drawn.notice !== undefined && noticeText(drawn.notice)}
+    </p>
+
+    {sent ? (
+      <input type="hidden" name={EMAIL} value={drawn.email} />
+    ) : (
+      <div data-ask>
+        <h1>{t('applyOne.enter.title')}</h1>
+        <div class="door-field" data-field={EMAIL} data-label={t('applyOne.field.email')}>
+          <label for={email.id}>{t('applyOne.field.email')}</label>
+          <input
+            type="email"
+            id={email.id}
+            name={EMAIL}
+            value={drawn.email}
+            maxlength={254}
+            autocomplete="email"
+            autocapitalize="none"
+            spellcheck="false"
+            aria-describedby={email.error}
+            aria-invalid={emailFault === undefined ? undefined : 'true'}
+            aria-required="true"
+          />
+          <p id={email.error} class="door-fault" data-fault>
+            {emailFault !== undefined &&
+              (errors[`apply.error.${emailFault}`] ?? errors['apply.error.not_an_email'])}
+          </p>
+        </div>
+        <button type="submit" name={ACTION} value={ENTER_CODE} class="door-act">
+          {t('applyOne.enter.send')}
+        </button>
+      </div>
+    )}
+
+    <div hidden={!sent} data-codebox data-again={String(code?.again ?? 0)} data-words={codeWords}>
+      <h1 id="door-code-title" tabindex="-1">
+        {t('door.code.title')}
+      </h1>
+      <p id={digits.help} class="door-text">
+        {before}
+        <strong data-code-email data-masked>
+          {sent && maskedAddress(drawn.email)}
+        </strong>
+        {after}
+      </p>
+      <div class="door-field" data-field={CODE} data-label={t('applyOne.code.label')}>
+        <label for={digits.id} class="door-sr">
+          {t('applyOne.code.label')}
+        </label>
+        <div class="door-digits">
+          <div aria-hidden="true">
+            {boxes.map(() => (
+              <span data-digit />
+            ))}
+          </div>
+          <input
+            type="text"
+            id={digits.id}
+            name={CODE}
+            value=""
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            spellcheck="false"
+            disabled={!sent}
+            autofocus={sent && drawn.notice === undefined ? true : undefined}
+            aria-describedby={`${digits.help} ${digits.error}`}
+            aria-invalid={code?.fault === undefined ? undefined : 'true'}
+            aria-required="true"
+          />
+        </div>
+        {/* Its words are written by the script, as they are said: the boxes empty themselves on another code. */}
+        <p class="door-fresh" data-code-fresh hidden></p>
+        <p id={digits.error} class="door-fault" data-fault>
+          {code?.fault !== undefined &&
+            t(code.fault === 'wrong' ? 'applyOne.code.wrong' : 'applyOne.code.ended')}
+        </p>
+      </div>
+      <button type="submit" name={ACTION} value={ENTER} class="door-act" data-code-confirm>
+        {t('door.continue')}
+      </button>
+      <div class="door-ways">
+        <button type="submit" name={ACTION} value={ENTER_CODE} class="door-link" data-code-again>
+          {t('door.code.again')}
+        </button>
+        <a href={another} class="door-link" data-code-change>
+          {t('door.code.change')}
+        </a>
+      </div>
+    </div>
+
+    {botCheck !== undefined && (
+      <>
+        <div
+          class="cf-turnstile door-botcheck"
+          data-sitekey={botCheck.siteKey}
+          data-action={BOT_CHECK_ACTION}
+          data-language={locale}
+          data-theme={appearance}
+          data-response-field-name={CHALLENGE}
+          data-appearance="interaction-only"
+        ></div>
+        <script is:inline async defer src={botCheck.script}></script>
+        <noscript>
+          <p class="door-notice">{t('contact.noscript')}</p>
+        </noscript>
+      </>
+    )}
+  </form>
+  <p slot="under" class="door-under">
+    <span class="door-way">
+      {t('door.account')}
+      <a class="door-link" href={withQuery(DOOR_PATH, Astro.url)}>
+        {t('shell.signIn')}
+      </a>
+    </span>
+    <a class="door-link" href={webAddress(settings.webOrigin, LEGAL_PATHS.privacy, locale)}>
+      {t('nav.privacy')}
+    </a>
+  </p>
+</Door>
+
+<script>
+  import { startEnter } from '../apply/one/client.ts';
+
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-one-enter]')) {
+    startEnter(form);
+  }
+</script>

@@ -1,11 +1,11 @@
 ---
 /**
  * A testimonial's form in the panel (docs/slices/P2-09.md), for a new one and one being changed: the first
- * name, the words in each language with the language the person wrote in, the place and the season. A
+ * name, the words in each language with the language the person wrote in, and the season; not the village, which the site does not show beside a person (P-299). A
  * grouped form of the panel's kit; the fields a refusal names carry its sentence. The line under the words
  * says what changing them does to the consent.
  */
-import { LANGUAGES, NAME_MOST, PLACE_MOST, QUOTE_MOST, wordsIn } from '@platform/showcase/input';
+import { LANGUAGES, NAME_MOST, QUOTE_MOST, wordsIn } from '@platform/showcase/input';
 import type { SeasonChoice } from '@platform/showcase/testimonials';
 import { type Locale, translator } from '@platform/i18n';
 
@@ -103,23 +103,6 @@ const described = (field: string, hint: boolean): string | undefined => {
 </FormGroup>
 
 <FormGroup title={t('showcase.group.where')} id={`${id}-where`}>
-  {LANGUAGES.map((language) => (
-    <FormRow
-      label={t('showcase.field.placeIn', { language: t(LANGUAGE_WORDS[language]) })}
-      for={`${id}-place-${language}`}
-      fault={language === 'en' ? fault('place') : undefined}
-      faultId={`${id}-place-fault`}
-    >
-      <input
-        id={`${id}-place-${language}`}
-        name={`place.${language}`}
-        lang={language}
-        maxlength={String(PLACE_MOST)}
-        value={value(`place.${language}`)}
-        aria-describedby={language === 'en' ? described('place', false) : undefined}
-      />
-    </FormRow>
-  ))}
   <FormRow
     label={t('showcase.field.season')}
     for={`${id}-season`}

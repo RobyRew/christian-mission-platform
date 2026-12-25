@@ -2,9 +2,10 @@
 /**
  * The seasons (docs/slices/P1-01.md, part 2, "The pieces"), behind `seasons.manage` for the organisation:
  * each season with its state, whether the home page features it, its dates, and the state its dates give
- * it with what holds it there (decision 8). A season in a public state is featured or unfeatured by a form
- * of its own that posts to the feature route with the version it was drawn with (decision 10); that route
- * comes back here with `?done=feature` or `?error=feature.<code>`, which the status line says (ruling 26).
+ * it with what holds it there (decision 8). A season in a public state is shown on the website or taken off it
+ * (decision 10) by the question of its line (components/season-editor/WebsiteAsk.astro), which posts to the
+ * feature route; that route comes back here with `?done=feature` or `?error=feature.<code>`, which the status
+ * line says (ruling 26).
  *
  * Drawn in the control panel (docs/slices/P1-18.md) with its kit: a table whose header stays at the top on
  * a wide screen and whose rows are cards below 768 pixels, each cell under the name of its column; a
@@ -22,12 +23,9 @@ import Table from '../../../components/panel/Table.astro';
 import type { Due } from '../../../components/season-editor/due.ts';
 import ItemList from '../../../components/season-editor/ItemList.astro';
 import { type ListPage, loadListPage } from '../../../components/season-editor/load.ts';
-import {
-  featurePath,
-  NEW_SEASON_PATH,
-  seasonPath,
-} from '../../../components/season-editor/paths.ts';
+import { NEW_SEASON_PATH, seasonPath } from '../../../components/season-editor/paths.ts';
 import { datesText } from '../../../components/season-editor/summary.ts';
+import WebsiteAsk from '../../../components/season-editor/WebsiteAsk.astro';
 import { withQuery } from '../../../components/staff/paths.ts';
 import { refusalOf } from '../../../components/season-editor/refusal.ts';
 import StatusLine from '../../../components/staff/StatusLine.astro';
@@ -72,6 +70,9 @@ function datesOf(season: ListPage['seasons'][number]): string {
 function isAhead(due: Due): due is Extract<Due, { due: SeasonState }> {
   return due.kind === 'pending' || due.kind === 'off' || due.kind === 'held';
 }
+
+/** The season the website shows now. */
+const shown = page?.seasons.find((season) => season.featured);
 
 const columns = [
   { label: t('season.list.name') },
@@ -135,24 +136,7 @@ const columns = [
                 <Cell label={t('season.list.featured')} actions>
                   {season.featured && <Badge>{t('season.list.isFeatured')}</Badge>}
                   {(season.featured || PUBLIC_STATES.includes(season.state)) && (
-                    <form
-                      method="post"
-                      action={withQuery(featurePath(season.id), Astro.url)}
-                      class="se-inline"
-                    >
-                      <input type="hidden" name="season" value={season.id} />
-                      <input
-                        type="hidden"
-                        name="featured"
-                        value={season.featured ? 'false' : 'true'}
-                      />
-                      <input type="hidden" name="expected" value={String(season.version)} />
-                      <Action kind="quiet" describedby={heading}>
-                        {season.featured
-                          ? t('season.button.unfeature')
-                          : t('season.button.feature')}
-                      </Action>
-                    </form>
+                    <WebsiteAsk season={season} shown={shown} locale={locale} />
                   )}
                 </Cell>
               </Row>
@@ -186,8 +170,8 @@ const columns = [
     }
 
     /* The words of the button stand under the word above, not its padding. */
-    :global(.sl-table .pk-td-actions form) {
-      margin-inline-start: -1rem;
+    :global(.sl-table .pk-td-actions .pk-ask) {
+      margin-inline-start: -0.875rem;
     }
   }
 </style>

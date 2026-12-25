@@ -1,7 +1,7 @@
 ---
 /**
  * A season's page (docs/slices/P1-01.md, part 2, "The pieces"), behind `seasons.manage` for the season the
- * address names: its identity, dates and training, its auto-advance, its cost and contact in each region,
+ * address names: its identity, dates and training, the age it says and the lowest it takes, its auto-advance, its cost and contact in each region,
  * the words of each public state, and its hero picture. Each section is a form of its own that posts one
  * action of the action schema (src/components/season-editor/actions.ts) with the version it was drawn with;
  * the hero's upload, and the use of a picture uploaded on a public season, post to the hero route
@@ -60,6 +60,7 @@ import { type Refusal, refusalOf } from '../../../../components/season-editor/re
 import SeasonFields from '../../../../components/season-editor/SeasonFields.astro';
 import SeasonState from '../../../../components/season-editor/SeasonState.astro';
 import {
+  agesText,
   costsText,
   costText,
   currencyChoices,
@@ -71,6 +72,7 @@ import {
 import StatusLine from '../../../../components/staff/StatusLine.astro';
 import Translated from '../../../../components/staff/Translated.astro';
 import {
+  agesValues,
   altValues,
   costValues,
   seasonValues,
@@ -186,6 +188,8 @@ function fieldId(name: string): string | undefined {
   switch (posted.action) {
     case 'save':
       return `season-${dashed}`;
+    case 'ages.set':
+      return `ages-${dashed}`;
     case 'cost.set':
     case 'contact.set':
       return `region-${posted.key}-${dashed}`;
@@ -199,6 +203,7 @@ function fieldId(name: string): string | undefined {
 }
 
 const season = page?.season;
+const ages = page === null ? {} : valuesOf('ages.set', '', agesValues(page.season, page.lowestAge));
 const isPublic = season !== undefined && PUBLIC_STATES.includes(season.state);
 const expected = season === undefined ? '' : String(season.version);
 const self = withQuery(Astro.url.pathname, Astro.url);
@@ -305,6 +310,46 @@ const preview = (() => {
                 <Action kind="primary">{t('season.button.save')}</Action>
               </SaveBar>
             </form>
+          </Part>
+
+          {/* The age that is said, and the lowest that is taken: a staff value, in this field alone (P-297). */}
+          <Part
+            id="ages"
+            title={t('season.section.ages')}
+            value={agesText(t, locale, season)}
+            open={posted?.action === 'ages.set' || asked === 'ages'}
+          >
+            <form
+              method="post"
+              action={self}
+              class="se-form"
+              id="ages-form"
+              aria-labelledby="ages-title"
+            >
+              <input type="hidden" name="action" value="ages.set" />
+              <input type="hidden" name="expected" value={expected} />
+              <div class="mk-fields">
+                {(['stated_age', 'lowest_age'] as const).map((column) => (
+                  <Field
+                    prefix="season"
+                    id={`ages-${column}`}
+                    name={column}
+                    label={fieldName(t, column)}
+                    value={ages[column] ?? ''}
+                    locale={locale}
+                    note={t(`season.hint.${column}`)}
+                    fault={faultsOf(['ages.set'], '').get(column)}
+                    inputmode="numeric"
+                    maxlength={2}
+                  />
+                ))}
+              </div>
+            </form>
+            <div class="mk-actions">
+              <Action form="ages-form" describedby="ages-title">
+                {t('season.button.save')}
+              </Action>
+            </div>
           </Part>
 
           <Part

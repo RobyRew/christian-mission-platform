@@ -1,0 +1,32 @@
+---
+/**
+ * The handle of a row or a card (docs/slices/P1-23.md, section 8): six dots to take it by. It is a button as well, and
+ * does by a press what the page says with the attributes given here: it opens "Move to" for that one person.
+ */
+import type { HTMLAttributes } from 'astro/types';
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+
+type Props = HTMLAttributes<'button'> & {
+  locale: Locale;
+  /** Who it takes: "Move Carmen Example". */
+  person: string;
+};
+
+const { locale, person, ...attributes } = Astro.props;
+const DOTS = [9, 15].flatMap((x) => [6, 12, 18].map((y) => ({ x, y })));
+---
+
+<button
+  type="submit"
+  class="pk-grip"
+  aria-label={translator(locale)('drag.move', { name: person })}
+  {...attributes}
+  data-drag-handle
+>
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+    {DOTS.map(({ x, y }) => (
+      <circle cx={x} cy={y} r="1.5" />
+    ))}
+  </svg>
+</button>

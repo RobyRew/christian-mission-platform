@@ -1,0 +1,53 @@
+---
+/**
+ * The door (docs/slices/P1-23.md, section 2): the page of whoever is not signed in, and of whatever ends there. One
+ * card on the season's sky with the sea at the foot, and what stands quietly under it in the slot `under`. It has no
+ * bar, no menu and no button for the language or the light: the language is the address's, else the one this browser
+ * asked for before, else the browser's own.
+ *
+ * The heading is the page's own, in the slot. The page the session's callback writes itself is drawn the same by
+ * ./document.ts.
+ */
+import '@platform/ui/fonts.css';
+import '@platform/ui/tokens.css';
+import './door.css';
+
+import { type Locale, translator } from '@platform/i18n';
+import ThemeColour from '@platform/ui/components/ThemeColour.astro';
+
+import { DOOR_SEA } from './sea.ts';
+
+interface Props {
+  /** The page's own title. */
+  title: string;
+  locale: Locale;
+}
+
+const { title, locale } = Astro.props;
+const { appearance } = Astro.locals;
+const t = translator(locale);
+---
+
+<!doctype html>
+<html lang={locale} data-theme={appearance}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <ThemeColour appearance={appearance} ground="--mp-sea-orange-sky-a" />
+    <title>{title}</title>
+  </head>
+  <body class="door" data-season="orange">
+    <a class="door-skip" href="#main">
+      {t('app.frame.skip')}
+    </a>
+    <main id="main" tabindex="-1" class="door-main">
+      <div class="door-card">
+        <slot />
+      </div>
+      <slot name="under" />
+    </main>
+    {/* eslint-disable-next-line astro/no-set-html-directive -- a drawing written in ./sea.ts, which holds nothing of a request or of a person */}
+    <Fragment set:html={DOOR_SEA} />
+  </body>
+</html>

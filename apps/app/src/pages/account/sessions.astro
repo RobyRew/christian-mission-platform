@@ -1,22 +1,21 @@
 ---
 /**
- * The sign-out on every device (docs/slices/P2-02.md, decision 7; POR-06), behind the session guard. The page of
- * the sessions is a part of the sign-in security now (/account/second-factor), and a read of this address leads
- * there; the form on it posts here.
+ * The sign-out on every device (docs/slices/P2-02.md, decision 7; POR-06), behind the session guard. The sessions are a
+ * part of the person's own settings now (pages/me/index.astro, "Sign-in and second step"), and a read of this address
+ * leads there; the form on it posts here.
  *
- * The post drops every session of the account in this service, this one included (`revokeUser`), and sends
- * the browser to `/`, which leads to the public site. It needs no person: an account without one has
- * sessions too. A post of another form is drawn with its status and a sentence; a failure is logged by its name
- * and code and answered 500. No script.
+ * The post drops every session of the account in this service, this one included (`revokeUser`), ends an applicant's
+ * pass this browser holds, as the sign-out does (src/pass.ts), and sends the browser to `/`, the card of the door
+ * (docs/slices/P1-23.md, section 2). It needs no person: an account without one has sessions too. A post of another
+ * form is drawn with its status and a sentence; a failure is logged by its name and code and answered 500. No script.
  */
-import Action from '../../components/panel/Action.astro';
-import Empty from '../../components/panel/Empty.astro';
-import { signOutEverywhere } from '../../components/portal/actions.ts';
-import { SECOND_FACTOR_PATH } from '../../components/second-factor/words.ts';
-import { withQuery } from '../../components/staff/paths.ts';
-import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
 import { applicantRequest } from '../../applicant.ts';
-import Portal from '../../layouts/Portal.astro';
+import { DOOR_PATH } from '../../components/door/paths.ts';
+import { signOutEverywhere } from '../../components/portal/actions.ts';
+import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import { youAddress } from '../../components/you/paths.ts';
+import Refused from '../../components/you/Refused.astro';
+import { endPass } from '../../pass.ts';
 import { readForm } from '../../staff.ts';
 
 export const prerender = false;
@@ -30,8 +29,10 @@ if (Astro.request.method === 'POST') {
     if (form.get('action') !== 'everywhere') {
       refused = 400;
     } else {
-      await signOutEverywhere(Astro.locals.services().auth, session.sub);
-      Astro.locals.seeOther = '/';
+      const { services, settings } = Astro.locals;
+      await signOutEverywhere(services().auth, session.sub);
+      await endPass(Astro.cookies, settings, () => services().pool);
+      Astro.locals.seeOther = DOOR_PATH;
     }
   } catch (error) {
     refused =
@@ -42,20 +43,15 @@ if (Astro.request.method === 'POST') {
       }).status;
   }
 } else {
-  Astro.locals.seeOther = `${withQuery(SECOND_FACTOR_PATH, Astro.url)}#sessions`;
+  Astro.locals.seeOther = youAddress(Astro.url, 'sign-in');
 }
 if (refused !== undefined) Astro.response.status = refused;
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Portal title={t('account.secondFactor.title')} locale={locale}>
-    <Empty
-      title={refused === 500 ? t('error.server.text') : t('notifications.refused')}
-      icon="alert"
-    >
-      <Action href={withQuery(SECOND_FACTOR_PATH, Astro.url)}>
-        {t('account.secondFactor.title')}
-      </Action>
-    </Empty>
-  </Portal>
+{refused !== undefined && (
+  <Refused
+    locale={locale}
+    section="sign-in"
+    text={refused === 500 ? undefined : t('notifications.refused')}
+  />
 )}

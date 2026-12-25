@@ -68,6 +68,18 @@ export function moveName(t: Translate, from: Status, to: Status): string {
   return t(key[to]);
 }
 
+/** The box of the email of a record: whom it goes to, and the language it is written in. */
+export function emailToText(
+  t: Translate,
+  locale: Locale,
+  person: { givenName: string; language: Locale },
+): string {
+  return t('applications.answer.email', {
+    name: person.givenName,
+    language: new Intl.DisplayNames([locale], { type: 'language' }).of(person.language) ?? '',
+  });
+}
+
 export function groupName(t: Translate, group: SensitiveGroup | 'notes'): string {
   return t(`applications.group.${group}`);
 }
@@ -86,6 +98,15 @@ export function dayText(locale: Locale, at: Date): string {
     day: 'numeric',
     timeZone: 'UTC',
   }).format(at);
+}
+
+/** The day by which the season promises an answer (`YYYY-MM-DD`), as the strip says it: "9 June". */
+export function answerDayText(locale: Locale, day: string): string {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
 }
 
 /** A day of an instant in the short form of a list: the year only when it is not this one. */

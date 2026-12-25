@@ -4,7 +4,7 @@
  * giving the row by the reader's reach. While it is a draft, three steps: who it reaches (season, region, the
  * status of the application in sight, the narrower groups and the people picked by hand folded), what it says
  * (a row for each language, the markers under them), and the send (components/campaigns/SendStep.astro), which
- * is asked twice. The first two are one form, saved by one bar that says how many people it reaches as saved;
+ * asks first. The first two are one form, saved by one bar that says how many people it reaches as saved;
  * the preview and the test are the record's other tab. Once it is scheduled or sent, what became of it and
  * its message are drawn, without a form. Each post goes through components/campaigns/actions.ts; after it the
  * browser comes back with `?done=`, a refused one draws the page again with what was typed. The buttons of the
@@ -40,6 +40,7 @@ import {
   loadCampaign,
 } from '../../../../components/campaigns/load.ts';
 import {
+  askOf,
   campaignPath,
   CAMPAIGNS_PATH,
   previewPath,
@@ -82,7 +83,10 @@ if (Astro.request.method === 'POST') {
     const result = await asStaff(pool, actor, 'campaigns.send', (client) =>
       performCampaignAction(client, { id, form, settings }),
     );
-    const path = withQuery(result.path, Astro.url, { ...result.query, done: result.done });
+    const path = withQuery(result.path, Astro.url, {
+      ...result.query,
+      ...(result.done === undefined ? {} : { done: result.done }),
+    });
     Astro.locals.seeOther = result.fragment === undefined ? path : `${path}#${result.fragment}`;
   } catch (error) {
     refusal = refusalOf(error, where);
@@ -219,7 +223,7 @@ function faultsIn(language: Locale): boolean {
     ['subject', 'body', `subject.${language}`, `body.${language}`].includes(field),
   );
 }
-const asking = Astro.url.searchParams.get('ask') === 'send';
+const asking = askOf(Astro.url) !== undefined;
 /**
  * Whether a step is drawn open: after a refused post the one that holds a field at fault, or both when none is
  * named; else the first that is not done yet, and none while the send is asked.
@@ -527,7 +531,7 @@ const title =
               <SendStep
                 campaign={campaign}
                 path={campaignPath(campaign.id)}
-                reachable={reachable}
+                members={members}
                 locale={locale}
                 draft="draft"
                 subject={page.messages.find((each) => each.locale === campaign.fallback)?.subject}
@@ -552,7 +556,7 @@ const title =
               <SendStep
                 campaign={campaign}
                 path={campaignPath(campaign.id)}
-                reachable={reachable}
+                members={members}
                 locale={locale}
                 subject={
                   page.messages.find((message) => message.locale === campaign.fallback)?.subject
@@ -567,7 +571,7 @@ const title =
                   value={message.subject}
                   open={message.locale === campaign.fallback}
                 >
-                  <article class="cm-message" lang={message.locale}>
+                  <article class="cm-message" data-theme="light" lang={message.locale}>
                     <h3 class="cm-message-subject">{message.subject}</h3>
                     {message.paragraphs.map((paragraph) => (
                       <p>{paragraph}</p>

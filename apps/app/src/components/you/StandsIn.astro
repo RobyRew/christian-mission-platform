@@ -1,0 +1,54 @@
+---
+/**
+ * Who stands in for the person, now or soon, with their name and until when; the page of the office chooses somebody and
+ * takes it back, behind its own guard and a recent sign-in (pages/admin/delegations.astro).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { siteDateLocale } from '@platform/i18n/dates';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { STAND_IN } from '../../panel/nav.ts';
+import { personLine, personName, roleName } from '../roles/words.ts';
+import { withQuery } from '../staff/paths.ts';
+import type { StandIn } from './load.ts';
+
+interface Props {
+  locale: Locale;
+  people: readonly StandIn[];
+}
+
+const { locale, people } = Astro.props;
+const t = translator(locale);
+const dayIn = (at: Date, zone: string): string =>
+  new Intl.DateTimeFormat(siteDateLocale(locale), { dateStyle: 'medium', timeZone: zone }).format(
+    at,
+  );
+const now = Date.now();
+const whenOf = ({ view, zone }: StandIn): string | undefined => {
+  if (view.startsAt.getTime() > now) {
+    return t('you.standIn.from', { date: dayIn(view.startsAt, zone) });
+  }
+  if (view.endsAt === null) return undefined;
+  // An end at midnight is the one of the day before.
+  return t('you.standIn.until', { date: dayIn(new Date(view.endsAt.getTime() - 1), zone) });
+};
+---
+
+<ul class="yo-rows">
+  {people.map((one) => (
+    <li class="yo-row">
+      <span class="yo-grow">
+        <span class="yo-name">{personLine(t, personName(one.view))}</span>
+        <span class="yo-quiet yo-under">{roleName(t, one.view.role)}</span>
+      </span>
+      <span class="yo-quiet yo-value">{whenOf(one)}</span>
+    </li>
+  ))}
+  <li>
+    <a class="yo-row yo-way" href={withQuery(STAND_IN, Astro.url)}>
+      <span class="yo-grow">{t('you.standIn.choose')}</span>
+      {people.length === 0 && <span class="yo-quiet yo-value">{t('you.standIn.nobody')}</span>}
+      <Icon name="chevronRight" size={17} class="yo-fold-end" />
+    </a>
+  </li>
+</ul>

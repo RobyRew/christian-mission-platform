@@ -1,0 +1,145 @@
+---
+/**
+ * An application opened from Today (`?from=today`; docs/slices/P1-22.md, 3.1 and 3.3): what waits stands beside it, the
+ * open one marked wherever its place is, and the record lies on its sheet with its place in the list, its answers at the foot and the line of
+ * what was done with the one before. On a phone and a tablet the record is the page and the way back leads to Today.
+ *
+ * The page keeps its own guard, its reason and its recorded read; the names of the list are a second reading, recorded
+ * once (`readBeside` of src/panel/queue/today.ts). When that one cannot be written the list says so and names nobody.
+ * What the slots hold is said in ../applications/record.ts.
+ *
+ * The page stands at Today for the frame: its title is Today's, and Today is the place marked in the menu. The season is
+ * the record's own, which is read first, by the place of the record.
+ */
+import { translator } from '@platform/i18n';
+
+import Panel from '../../layouts/Panel.astro';
+import { placeOf } from '../../panel/nav.ts';
+import { QUEUE_KINDS } from '../../panel/queue/queue.ts';
+import { readBeside } from '../../panel/queue/today.ts';
+import { panelFrame } from '../../panel/season.ts';
+import { staffRequest } from '../../staff.ts';
+import { RECORD_PLACE, type RecordProps } from '../applications/record.ts';
+import { DOOR_PATH, OFFICE_TODAY } from '../door/paths.ts';
+import Action from '../panel/Action.astro';
+import Beside from '../panel/Beside.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import { callTo, letterTo } from '../staff/reach.ts';
+import { languageOf } from '../staff/paths.ts';
+import { waitingKinds } from './waiting.ts';
+import WaitingList from './WaitingList.astro';
+import './office.css';
+
+type Props = RecordProps;
+
+const {
+  id,
+  spoken: name,
+  about,
+  email,
+  phone,
+  neighbours,
+  placeAddress,
+  said,
+  locale,
+} = Astro.props;
+const t = translator(locale);
+const { actor } = staffRequest(Astro);
+const { requestId } = Astro.locals;
+const url = Astro.url;
+const { season, carried } = await panelFrame(
+  Astro.locals,
+  actor,
+  placeOf(RECORD_PLACE, url.pathname, { application: id }),
+  url,
+);
+const queue = await readBeside(Astro.locals.services().pool, actor, season, requestId, id);
+const inFrame = season === undefined ? undefined : { id: season.id, carried };
+
+/** Today itself, with the season it was left in: the record's address says the season of its list, carried or not. */
+const query = new URLSearchParams(season !== undefined && carried ? { season: season.id } : {});
+const language = languageOf(url);
+if (language !== undefined) query.set('lang', language);
+const today = query.size === 0 ? DOOR_PATH : `${DOOR_PATH}?${query.toString()}`;
+
+const kinds =
+  queue === undefined
+    ? []
+    : waitingKinds(queue, QUEUE_KINDS, {
+        t,
+        locale,
+        url,
+        season: inFrame,
+        reminds: false,
+        now: new Date(),
+      });
+const call = callTo(phone ?? null);
+const letter = letterTo(email);
+const step = (to: string | null | undefined): string | undefined =>
+  to === null || to === undefined ? undefined : placeAddress(to);
+---
+
+<Panel
+  title={t('panel.page.overview')}
+  documentTitle={t('panel.page.application')}
+  locale={locale}
+  place={OFFICE_TODAY}
+>
+  <Beside
+    listName={t('panel.today.waiting')}
+    record={{
+      name,
+      about,
+      back: { href: today, label: t('panel.page.overview') },
+      place:
+        neighbours === undefined || neighbours.total < 2
+          ? undefined
+          : { at: neighbours.place, total: neighbours.total },
+      previous: step(neighbours?.previous),
+      next: step(neighbours?.next),
+    }}
+  >
+    <Fragment slot="list">
+      {queue === undefined ? (
+        <p class="of-failed">{t('panel.today.unread')}</p>
+      ) : (
+        <WaitingList
+          kinds={kinds}
+          label={t('panel.today.waiting')}
+          locale={locale}
+          current={`today-${id}`}
+          compact
+        />
+      )}
+    </Fragment>
+    <Fragment slot="tools">
+      {call !== undefined && (
+        <Action href={call} icon="phone">
+          {t('search.call', { name })}
+        </Action>
+      )}
+      {letter !== undefined && (
+        <Action href={letter} icon="message">
+          {t('search.write', { name })}
+        </Action>
+      )}
+      <slot name="rare" />
+    </Fragment>
+    <div class="ap ap-detail ap-detail--beside">
+      <slot name="notices" />
+      <slot name="flags" />
+      <slot />
+    </div>
+    {said !== undefined && <DoneLine slot="done" {...said} />}
+    {Astro.slots.has('strip') && (
+      <Fragment slot="strip">
+        <slot name="strip" />
+      </Fragment>
+    )}
+    {Astro.slots.has('question') && (
+      <Fragment slot="question">
+        <slot name="question" />
+      </Fragment>
+    )}
+  </Beside>
+</Panel>

@@ -1,0 +1,46 @@
+---
+/**
+ * The menu of the seasons (docs/slices/P1-23.md, section 3; picture 02-season-menu): each season with its own small sea,
+ * its state and what waits in it, and New season for whoever may make one. A popover of the button with the season's
+ * name; Escape and a press beside it close it. On a phone it is a sheet from the bottom.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { SeasonCard } from '../../shell/frame.ts';
+import SeasonRow from './SeasonRow.astro';
+import { SEASONS_ID } from './ids.ts';
+
+interface Props {
+  card: Extract<SeasonCard, { kind: 'season' }>;
+  locale: Locale;
+}
+
+const { card, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<nav
+  class="sh-pop sh-pop--seasons"
+  id={SEASONS_ID}
+  popover="auto"
+  aria-label={t('panel.season.pick')}
+>
+  <ul>
+    {card.choices.map((choice) => (
+      <li>
+        <SeasonRow season={choice} />
+      </li>
+    ))}
+  </ul>
+  {card.create !== undefined && (
+    <a class="sh-option sh-option--new" href={card.create}>
+      <Icon name="plus" size={20} />
+      <strong>{t('panel.page.newSeason')}</strong>
+      <span class="sh-option-end">{t('app.season.from')}</span>
+    </a>
+  )}
+  <button type="button" class="sh-close" popovertarget={SEASONS_ID} popovertargetaction="hide">
+    {t('panel.close')}
+  </button>
+</nav>

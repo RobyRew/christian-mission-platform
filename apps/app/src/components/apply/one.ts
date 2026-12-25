@@ -82,8 +82,11 @@ export const TIE_ACCOUNT = 'tie-account';
 // ---------------------------------------------------------------------------------------------------------
 
 export type OneAnswer =
-  /** 422 */
-  | { state: 'faults'; errors: OneFault[] }
+  /**
+   * 422. `young` is the sentence of a birth date the season does not take, with the age the season says now: the
+   * page may have been drawn while it said another.
+   */
+  | { state: 'faults'; errors: OneFault[]; young?: string }
   /** 200 */
   | { state: 'code'; email: string; minutes: number; again: number }
   /** 422 */
@@ -120,6 +123,11 @@ export interface SeasonCard {
   evaluationDay: string | null;
   /** The last day an application is taken. */
   closesOn: string | null;
+  /** The age the season says, and the days it promises; null for what it does not say (P-297). */
+  statedAge: number | null;
+  answersOn: string | null;
+  contributionDueOn: string | null;
+  travelDueOn: string | null;
   /** Where the training is, the place a season has. */
   place: string | null;
   /** The cost of each region that has one, the amount already written in the page's language. */

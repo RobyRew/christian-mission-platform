@@ -1293,11 +1293,6 @@ select.one-input {
   margin-block-start: 1rem;
 }
 
-.one-enter {
-  max-width: 30rem;
-  margin-inline: auto;
-}
-
 /* ---- After sending ------------------------------------------------------------------------------------------------------------------------ */
 
 .one-sent {
@@ -1638,7 +1633,7 @@ select.one-input {
 }
 
 @media (min-width: 62rem) {
-  .one:not(.one-enter, .one-status, :has(> .one-form > .one-codebox:not([hidden]))) {
+  .one:not(.one-status, :has(> .one-form > .one-codebox:not([hidden]))) {
     grid-template-columns: minmax(0, 1fr) 21rem;
     grid-template-rows: auto 1fr;
     gap: 2rem 2.5rem;

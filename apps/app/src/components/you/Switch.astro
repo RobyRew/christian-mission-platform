@@ -1,0 +1,45 @@
+---
+/**
+ * One switch: a form of its own that posts what it switches and the state it asks for, whose button says its state with
+ * `role="switch"` and shows it by the side its knob stands on, not by its colour alone. The names of what it switches
+ * are drawn beside it, and it is named by them. ./client.ts sends it without leaving the page, where it can.
+ */
+import type { Fields } from './tells.ts';
+
+interface Props {
+  id: string;
+  action: string;
+  fields: Fields;
+  on: boolean;
+  /** The ids of its names, the row's and the column's. */
+  labelledby: string;
+  /** The part of the page the answer replaces, by its id, when the switch is sent by the script. */
+  part?: string | undefined;
+  /** What the script says when the server was not reached. */
+  offline?: string | undefined;
+}
+
+const { id, action, fields, on, labelledby, part, offline } = Astro.props;
+---
+
+<form
+  method="post"
+  action={action}
+  class="yo-switch-form"
+  data-you-part={part}
+  data-you-offline={offline}
+>
+  {fields.map(([name, value]) => (
+    <input type="hidden" name={name} value={value} />
+  ))}
+  <button
+    type="submit"
+    id={id}
+    class="yo-switch"
+    role="switch"
+    aria-checked={on ? 'true' : 'false'}
+    aria-labelledby={labelledby}
+  >
+    <span class="yo-track" aria-hidden="true"></span>
+  </button>
+</form>

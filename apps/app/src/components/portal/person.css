@@ -134,75 +134,25 @@
   font-weight: var(--mp-weight-heading);
 }
 
-/* ---- The dashboard: one column, and two from 1200 px --------------------------------------------------------- */
-
-.pe-home {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  min-width: 0;
-}
-
-.pe-home-seasons {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pn-gap);
-  min-width: 0;
-}
-
-/*
- * On a phone the way to the control panel is behind the person's picture alone. A person of staff with no season of
- * their own has it first on the page at every width.
- */
-@media (max-width: 47.999rem) {
-  .pe-home .pe-home-panel--last {
-    display: none;
-  }
-}
-
-@media (min-width: 75rem) {
-  .pe-home--two {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 21rem;
-    grid-template-rows: auto auto 1fr;
-    gap: 1.5rem 2rem;
-    align-items: start;
-  }
-
-  .pe-home--two > * {
-    grid-column: 1;
-  }
-
-  /* The season stands beside what waits, and stays in sight while that scrolls. */
-  .pe-home--two > .pe-home-seasons {
-    position: sticky;
-    top: 2rem;
-    grid-column: 2;
-    grid-row: 1 / 4;
-    padding-block-start: 1.5rem;
-  }
-}
+/* ---- What waits for the person: the rows of Today ----------------------------------------------------------- */
 
 /* On a phone the word of state goes under the name: beside it, it left the name a column of three words. */
 @media (max-width: 47.999rem) {
   .pe-waiting .pk-row:has(> .pk-badge) {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     row-gap: 0.375rem;
   }
 
   .pe-waiting .pk-row > .pk-badge {
     grid-row: 2;
-    grid-column: 2;
+    grid-column: 1;
     justify-self: start;
   }
 
-  .pe-waiting .pk-row:has(> .pk-badge) > :is(.pk-row-icon, .pk-row-chevron) {
-    grid-row: 1 / span 2;
-  }
-
   .pe-waiting .pk-row:has(> .pk-badge) > .pk-row-chevron {
-    grid-column: 3;
+    grid-row: 1 / span 2;
+    grid-column: 2;
   }
 
   /* A day that asks for nothing yet opens the second line, for the same reason. */
@@ -214,21 +164,6 @@
 @media (min-width: 48rem) {
   .pe-waiting .pe-day {
     display: none;
-  }
-}
-
-/* Without the icon's tile (above) the name and the word of state take its column. */
-@container (max-width: 16em) {
-  .pe-waiting .pk-row:has(> .pk-badge) {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .pe-waiting .pk-row > .pk-badge {
-    grid-column: 1;
-  }
-
-  .pe-waiting .pk-row:has(> .pk-badge) > .pk-row-chevron {
-    grid-column: 2;
   }
 }
 
@@ -325,7 +260,7 @@
 }
 
 .pe-count > :first-child:not(:last-child)::after {
-  content: ' ·';
+  content: ',';
 }
 
 .pe-next {
@@ -581,29 +516,19 @@
   gap: 0.5rem;
 }
 
-/* ---- The requests about one's data --------------------------------------------------------------------------- */
+/* ---- The step before an erasure ------------------------------------------------------------------------------ */
 
-.pe-asked {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0.75rem 0.5rem;
+.pe-losing {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pe-losing > h2 {
   margin: 0;
-}
-
-.pe-asked .rw-icon {
-  flex: none;
-  color: var(--ink-3);
-}
-
-.pe-asked .pk-button {
-  grid-column: 1 / -1;
-  justify-self: start;
-}
-
-/* What erases stands apart from what asks for a copy. */
-.pe-last {
-  margin-block-start: 1rem;
+  font-size: var(--mp-text-heading);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
 }
 
 .pe-lost {
@@ -666,7 +591,7 @@
 }
 
 /* At twice the size of the text a button's words are wider than its card: they take a second line. */
-.pn :is(.pe-stack, .pe-buttons, .pe-asked, .pe-team, .pe-card) .pk-button {
+.pn :is(.pe-stack, .pe-buttons, .pe-team) .pk-button {
   white-space: normal;
 }
 
@@ -676,126 +601,7 @@
   gap: 0.5rem 0.75rem;
 }
 
-/* ---- The account: who it is, the language, the pages under it ---------------------------------------------- */
-
-.pe-who {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1rem;
-}
-
-.pe-who .pe-initials {
-  width: 3.5rem;
-  height: 3.5rem;
-  font-size: 1.25rem;
-}
-
-.pe-who-text {
-  display: flex;
-  flex: 1 1 11rem;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.pe-who-text p {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
-  overflow-wrap: anywhere;
-}
-
-.pe-who-name {
-  margin: 0;
-  font-size: var(--mp-text-heading);
-  font-weight: var(--mp-weight-heading);
-  letter-spacing: var(--mp-tracking-heading);
-  line-height: var(--mp-leading-heading);
-  overflow-wrap: anywhere;
-}
-
-/* Where the language's row of the picture's menu leads: clear of the phone's top bar. */
-.pe-langs-label {
-  scroll-margin-block-start: 6rem;
-}
-
-/* The languages: three buttons of one form, each of which saves; the one in use is filled and ticked. */
-.pe-langs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0;
-}
-
-.pe-lang {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  box-sizing: border-box;
-  min-height: var(--mp-target);
-  padding: 0.375rem 1rem;
-  border: 0.0625rem solid var(--mp-control-line);
-  border-radius: 9999rem;
-  background: var(--panel);
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--mp-text-small);
-  font-weight: 590;
-  cursor: pointer;
-}
-
-.pe-lang[aria-pressed='true'] {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--ground);
-}
-
-@media (hover: hover) {
-  .pe-lang[aria-pressed='false']:hover {
-    background: var(--ground-2);
-  }
-}
-
-/* What the person gave when they applied, read here and changed there. */
-.pe-facts {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  margin: 0;
-  padding: 0.75rem 1rem 1rem;
-}
-
-.pe-facts > div {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 1rem;
-}
-
-.pe-facts dt {
-  color: var(--ink-2);
-}
-
-.pe-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.pe-facts-note {
-  margin: 0;
-  padding: 0 1rem 1rem;
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
-}
-
-.pe-facts-note a {
-  color: var(--ink);
-  font-weight: var(--mp-weight-heading);
-  text-underline-offset: 0.1875rem;
-}
-
-/* ---- Sign-in security ------------------------------------------------------------------------------------------ */
+/* ---- The second sign-in step -------------------------------------------------------------------------------- */
 
 .pe-why > summary {
   display: inline-flex;

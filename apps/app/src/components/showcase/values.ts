@@ -20,7 +20,6 @@ export function testimonialValues(testimonial: Testimonial): Values {
     name: testimonial.name,
     ...wordsFields('quote', testimonial.quote),
     originalLocale: testimonial.originalLocale,
-    ...wordsFields('place', testimonial.place),
     season: testimonial.season?.id ?? '',
   };
 }

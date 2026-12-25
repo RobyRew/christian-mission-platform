@@ -1,0 +1,61 @@
+---
+/**
+ * Sign-in: the account, its second step, since when this device is signed in, and the sign-out on every device. The
+ * second step is a page of its own, since it activates roles and leads on (pages/account/second-factor.astro). The
+ * store of the sessions keeps no name of a device, so the others are not listed; they are ended together, by the post
+ * that stands at /account/sessions.
+ */
+import { type Locale, type MessageKey, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { SESSIONS_PATH } from '../portal/words.ts';
+import { SECOND_FACTOR_PATH } from '../second-factor/words.ts';
+import { withQuery } from '../staff/paths.ts';
+import { whenText } from '../staff/words.ts';
+
+interface Props {
+  locale: Locale;
+  handle: string;
+  email: string | undefined;
+  signedInAt: number;
+  /** What is known of the second step in this session. */
+  step: MessageKey;
+}
+
+const { locale, handle, email, signedInAt, step } = Astro.props;
+const t = translator(locale);
+---
+
+<ul class="yo-rows">
+  <li class="yo-row">
+    <span class="yo-grow">{t('account.title')}</span>
+    <span class="yo-quiet yo-value">
+      <span>@{handle}</span>
+      {email !== undefined && <span>{email}</span>}
+    </span>
+  </li>
+  <li>
+    <a class="yo-row yo-way" href={withQuery(SECOND_FACTOR_PATH, Astro.url)}>
+      <span class="yo-grow">{t('account.secondFactor.step')}</span>
+      <span class="yo-quiet yo-value">{t(step)}</span>
+      <Icon name="chevronRight" size={17} class="yo-fold-end" />
+    </a>
+  </li>
+  <li class="yo-row">
+    <span class="yo-grow">{t('portal.sessions.since')}</span>
+    <span class="yo-quiet yo-value">
+      {t('you.signIn.since', { date: whenText(locale, new Date(signedInAt)) })}
+    </span>
+  </li>
+  <li class="yo-row">
+    <span class="yo-grow" id="sign-in-all">
+      {t('you.signIn.all')}
+    </span>
+    <form method="post" action={withQuery(SESSIONS_PATH, Astro.url)}>
+      <input type="hidden" name="action" value="everywhere" />
+      <button type="submit" class="yo-act yo-act--danger" aria-describedby="sign-in-all">
+        {t('portal.sessions.everywhere.button')}
+      </button>
+    </form>
+  </li>
+</ul>

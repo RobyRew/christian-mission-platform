@@ -7,7 +7,8 @@
  *
  * The forms are drawn only for a recent sign-in with a second factor. Otherwise a sentence and a link to
  * the step-up, which comes back to this screen, stand where the grant form would be; the list is drawn
- * the same. No script; one primary button, the grant's.
+ * the same. A form whose sign-in grew old under it is drawn with what was typed, and the question of the
+ * second step over it (docs/slices/P1-22.md, 3.1). No script; one primary button, the grant's.
  *
  * It is drawn in the control panel (docs/slices/P1-18.md), whose layout draws the title, the trail and, for
  * a season, the season's tabs; the screen draws its two parts as cards of the panel's kit.
@@ -18,6 +19,8 @@ import { type Locale, translator } from '@platform/i18n';
 import type { Values } from '../staff/form.ts';
 import Action from '../panel/Action.astro';
 import Card from '../panel/Card.astro';
+import SecondStep from '../step-up/SecondStep.astro';
+import StepDone from '../step-up/StepDone.astro';
 import { withQuery } from '../staff/paths.ts';
 
 import Assignment from './Assignment.astro';
@@ -88,6 +91,12 @@ function fieldLabel(name: string): string {
   }
 }
 
+/** The part of the screen the form of a post stands in, where the second step comes back to. */
+function partOf(form: Posted | undefined): string {
+  if (form === undefined || form.action === 'grant') return 'grant';
+  return `${form.action === 'resend' || form.action === 'cancel' ? 'invitation' : 'assignment'}-${encodeURIComponent(form.id)}`;
+}
+
 const grantFaults: Faults = posted?.action === 'grant' ? faults : new Map();
 const grantValues: Values = posted?.action === 'grant' ? values : {};
 const switchAddress = withQuery(screenPath(screen), url, all ? {} : { [ALL_PARAMETER]: '1' });
@@ -101,6 +110,7 @@ const switchAddress = withQuery(screenPath(screen), url, all ? {} : { [ALL_PARAM
     </div>
   )}
   <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} fieldLabel={fieldLabel} />
+  <SecondStep back={`${action}#${partOf(posted)}`} locale={locale} />
 
   <Card title={t('roles.grant.title')} id="grant">
     {!recent ? (
@@ -116,6 +126,7 @@ const switchAddress = withQuery(screenPath(screen), url, all ? {} : { [ALL_PARAM
       <p>{t('roles.grant.none')}</p>
     ) : (
       <>
+        {posted?.action === 'grant' && <StepDone locale={locale} />}
         <p class="se-hint">{t('roles.grant.intro')}</p>
         <GrantForm
           action={action}
@@ -153,6 +164,7 @@ const switchAddress = withQuery(screenPath(screen), url, all ? {} : { [ALL_PARAM
             seasonAddress={(season: string) => withQuery(seasonRolesPath(season), url)}
             values={posted?.action === 'end' && posted.id === view.id ? values : undefined}
             faults={posted?.action === 'end' && posted.id === view.id ? faults : new Map()}
+            returned={partOf(posted) === `assignment-${view.id}`}
             locale={locale}
             added={data.added}
             roleNames={data.roleNames}
@@ -178,6 +190,7 @@ const switchAddress = withQuery(screenPath(screen), url, all ? {} : { [ALL_PARAM
             seasonAddress={(season: string) => withQuery(seasonRolesPath(season), url)}
             values={posted?.action === 'resend' && posted.id === view.id ? values : undefined}
             faults={posted?.action === 'resend' && posted.id === view.id ? faults : new Map()}
+            returned={partOf(posted) === `invitation-${view.id}`}
             locale={locale}
             roleNames={data.roleNames}
           />

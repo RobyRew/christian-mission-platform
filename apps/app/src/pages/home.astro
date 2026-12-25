@@ -1,88 +1,185 @@
 ---
 /**
- * The portal's home page, the season's dashboard (docs/slices/P2-02.md, decision 5; POR-01), behind the
- * session guard, in this order:
+ * The person's own Today (docs/slices/P1-22.md, 3.11; docs/slices/P2-02.md, decision 5; POR-01), behind the session
+ * guard. It is drawn at `/`, by the door (src/door.ts; docs/slices/P1-23.md, section 2); a read of `/home` leads there,
+ * and the posts of its tasks are answered here. What it is depends on the season nearest to the person
+ * (components/portal/today.ts):
  *
- * - "Waiting for you" (docs/slices/P2-15.md, choices 5 to 7): what asks something of the person, the most urgent
- *   first, four rows and the others under "See all" (components/portal/waiting-rows.ts): the second sign-in step a
- *   role waits for before everything else, and the packing list from the day the application is accepted;
- * - a card for each of the person's applications to a season that is not archived: where it stands, the days
- *   until the start, the next date and the others under "All dates"; in a season in thanks, its thank-you to
- *   those who took part takes the card's place (docs/slices/P4-01.md);
- * - the newest announcement of the seasons the person is in, the others under "All announcements"
- *   (docs/slices/P2-08.md; COM-05).
+ * - before camp: the days until the mission over the season's sea; the things to do, the first with the page's one
+ *   orange button (components/portal/waiting-rows.ts); the announcements; the season as a dated line;
+ * - at camp: the weekday, the announcement of today, the day as a line of hours when events say one, the tasks of
+ *   today, for a leader what is late in the team, and the camera of the Receipt button, which is a card at a desk;
+ * - waiting for an answer: what the application is at, in large type, and the steps to the answer across the page.
  *
- * From 1200 px the season stands beside the two others. The other pages are in the places of the bar and under My
- * trip, which holds the past seasons too; a person with no season of today reads theirs here. For a person whose
- * roles open it, a wide screen has the way to the control panel, which a phone has behind the person's picture; with
- * no season of their own they have it first, at every width. An account without a person, or a person without an application,
- * reads the way to the seasons.
+ * A draft, a decision that is no place and any other season of the person's are cards under it; a season in thanks is
+ * its thank-you (docs/slices/P4-01.md); a person with no season of today reads the past ones here. An account without
+ * a person, or a person without an application, reads the way to the seasons, and to their earlier applications.
  *
- * It is the address the installed portal starts at, and the one page that registers the service worker
- * (decision 10): the page's one script. Read in the person's own context (components/portal/load.ts); a
- * failure is logged by its name and code and answered 500 with the sentence of a failed read.
+ * Whoever holds a role of staff that the second sign-in step holds back reads so in one line, after the question the
+ * door asks once a sign-in: a role that waits is a row of what waits, a role that is active and a provider that did not
+ * answer are the line here.
+ *
+ * A post is a tick of a task of today (`task.state`, in the person's own context, components/sync/actions.ts), as on
+ * "My tasks", and leads back here with the line that offers Undo. Without a connection the worker keeps it and leads to
+ * "My tasks", which a device has (portal/worker.ts).
+ *
+ * It registers the service worker (P2-02, decision 10; components/door/Worker.astro). Read in the person's own
+ * context; a failure is logged by its name and code and answered 500 with the sentence of a failed read.
  */
 import { seasonText } from '@platform/apply/application';
+import { siteDateLocale } from '@platform/content/dates';
+import { plural } from '@platform/i18n';
+import type { Cash } from '@platform/season/finance/summary';
+import { SYNC_FIELDS } from '@platform/season/sync/input';
 
 import { applicantRequest, asOwn } from '../applicant.ts';
-import { APPLY_PATH, seasonPath } from '../components/application/paths.ts';
+import {
+  APPLY_PATH,
+  calendarAddress,
+  ownApplicationsAddress,
+  seasonPath,
+} from '../components/application/paths.ts';
+import { CHAT_PATH, chatServiceFor } from '../components/chat/load.ts';
+import { DOOR_PATH } from '../components/door/paths.ts';
+import Worker from '../components/door/Worker.astro';
 import Action from '../components/panel/Action.astro';
+import DoneLine from '../components/panel/DoneLine.astro';
 import Empty from '../components/panel/Empty.astro';
 import List from '../components/panel/List.astro';
 import ListRow from '../components/panel/ListRow.astro';
+import Notice from '../components/panel/Notice.astro';
+import PersonList from '../components/panel/PersonList.astro';
+import PersonRow from '../components/panel/PersonRow.astro';
+import CampDay from '../components/portal/CampDay.astro';
+import DaysLeft from '../components/portal/DaysLeft.astro';
 import { type HomePage, loadHome } from '../components/portal/load.ts';
 import News from '../components/portal/News.astro';
+import ReceiptCamera from '../components/portal/ReceiptCamera.astro';
+import Sea from '../components/portal/Sea.astro';
 import SeasonCard from '../components/portal/SeasonCard.astro';
-import { waitingRows, type WaitingRow } from '../components/portal/waiting-rows.ts';
-import { loadWaiting } from '../components/portal/waiting.ts';
+import SeasonLine from '../components/portal/SeasonLine.astro';
+import TodayTasks from '../components/portal/TodayTasks.astro';
+import {
+  type CampDay as Camp,
+  dayOfCamp,
+  daysToGo,
+  loadCampDay,
+  loadHeld,
+  NO_CAMP,
+  readTodaySeasons,
+  receiptTeams,
+  tasksToday,
+  type TodaySeason,
+  todayView,
+  wordOfDay,
+} from '../components/portal/today.ts';
+import {
+  eventRows,
+  thingsToDo,
+  waitingRows,
+  type WaitingRow as Row,
+} from '../components/portal/waiting-rows.ts';
+import { loadWaiting, type Waiting } from '../components/portal/waiting.ts';
 import WaitingList from '../components/portal/WaitingList.astro';
+import WaitingRow from '../components/portal/WaitingRow.astro';
+import { NEXT_STEP, shortDay } from '../components/portal/words.ts';
 import '../components/portal/person.css';
+import '../components/portal/today.css';
+import { RETURN_PARAMETER, SECOND_FACTOR_PATH } from '../components/second-factor/words.ts';
 import { ownTestimonialPath } from '../components/showcase/paths.ts';
 import { withQuery } from '../components/staff/paths.ts';
 import { failure } from '../components/staff/refusal.ts';
+import { ownTaskWrite } from '../components/sync/actions.ts';
+import { SYNC_PATH } from '../components/sync/paths.ts';
+import { taskLabel } from '../components/sync/words.ts';
+import { managesTeam } from '../components/tasks/load.ts';
+import { doneParameters, movedOf } from '../components/tasks/moved.ts';
+import { type Refusal, refusalCode, refusalOf } from '../components/tasks/refusal.ts';
+import { refusalText } from '../components/tasks/words.ts';
+import { functionText } from '../components/teams/words.ts';
 import { pastSeasonPath } from '../components/thanks/paths.ts';
 import ThanksText from '../components/thanks/ThanksText.astro';
 import { periodText } from '../components/thanks/words.ts';
+import { tripOf } from '../components/trip-steps/steps.ts';
 import Portal from '../layouts/Portal.astro';
+import { PORTAL_HOME, portalSees } from '../portal/nav.ts';
+import { portalPerson } from '../portal/person.ts';
+import { readForm } from '../staff.ts';
 
 export const prerender = false;
 
 const { person, locale, t } = await applicantRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'portal.home' };
+const self = withQuery(PORTAL_HOME, Astro.url);
+const now = new Date();
 
-let page: HomePage | undefined = {
+let refusal: Refusal | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    if (person === undefined) throw new Error('A post of Today without a person');
+    const done = await ownTaskWrite(Astro.locals.services().pool, person, form, Astro);
+    Astro.locals.seeOther =
+      done === undefined
+        ? SYNC_PATH
+        : withQuery(PORTAL_HOME, Astro.url, doneParameters(form, done));
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    Astro.response.status = refusal.status;
+  }
+}
+
+let page: (HomePage & { today: TodaySeason[] }) | undefined = {
   dashboard: { seasons: [], earlier: 0, announcements: [] },
   past: [],
   actor: undefined,
   panel: false,
+  today: [],
 };
-let rows: WaitingRow[] = [];
-if (person !== undefined) {
+let waiting: Waiting | undefined;
+let camp: Camp = NO_CAMP;
+let teams: string[] = [];
+let held: Cash[] = [];
+let makes = false;
+let chat = false;
+if (Astro.locals.seeOther === undefined && person !== undefined) {
   try {
     const { pool } = Astro.locals.services();
-    const now = new Date();
-    page = await asOwn(pool, person, (client) => loadHome(client, person, now));
-    const waiting = await loadWaiting(pool, person, page.actor, {
-      now,
-      requestId: Astro.locals.requestId,
-    });
-    rows = waitingRows(waiting, {
-      t,
-      locale,
-      url: Astro.url,
-      now,
-      seasons: page.dashboard.seasons,
-    });
+    const { requestId } = Astro.locals;
+    page = await asOwn(pool, person, async (client) => ({
+      ...(await loadHome(client, person, now)),
+      today: await readTodaySeasons(client, person, now),
+    }));
+    waiting = await loadWaiting(pool, person, page.actor, { now, requestId });
+    const who = await portalPerson(Astro.locals);
+    chat =
+      chatServiceFor(Astro.locals.settings.chatOrigin) !== undefined &&
+      portalSees(who?.roles, CHAT_PATH, {});
+    const near = tripOf(page.today);
+    if (near !== undefined && todayView(near) === 'camp') {
+      const { team } = near;
+      makes = team !== null && managesTeam(page.actor, { id: team.id, season: near.id });
+      camp = await loadCampDay(pool, person, near, { now, requestId, manages: makes });
+    }
+    teams = receiptTeams(page.actor, who);
+    const [only, ...others] = teams;
+    if (page.actor !== undefined && only !== undefined && others.length === 0) {
+      held = await loadHeld(pool, page.actor, only, waiting.money, { requestId });
+    }
   } catch (error) {
-    failure(error, 'portal home failed', {
-      requestId: Astro.locals.requestId,
-      page: 'portal.home',
-    });
+    failure(error, 'portal home failed', where);
     page = undefined;
     Astro.response.status = 500;
   }
 }
-const seasons = page?.dashboard.seasons ?? [];
-const announcements = page?.dashboard.announcements ?? [];
+
+const near = page === undefined ? undefined : tripOf(page.today);
+const view = near === undefined ? undefined : todayView(near);
+/** The season Today is the page of; the person's others are cards. */
+const season = view === undefined ? undefined : near;
+const applications = page?.dashboard.seasons ?? [];
+const cards = applications.filter((each) => each.season !== season?.id);
+const own = applications.find((each) => each.season === season?.id);
 const past = page?.past ?? [];
 /** The thank-you of each season of the person's that says one now (docs/slices/P4-01.md). */
 const thanked = new Map(
@@ -90,93 +187,349 @@ const thanked = new Map(
     one.state === 'thanks' && one.thanks !== null ? [[one.id, one.thanks] as const] : [],
   ),
 );
+const without = season === undefined && applications.length === 0;
 /** The archived seasons, drawn here only for a person with no season of today. */
-const archived = seasons.length === 0 ? past.filter((season) => season.state === 'archived') : [];
-/** A person of staff with no season of their own opens the portal on the way to their work. */
-const work = page?.panel === true && seasons.length === 0;
-const two = seasons.length > 0 && (rows.length > 0 || announcements.length > 0);
+const archived = without ? past.filter((one) => one.state === 'archived') : [];
+/** The second step holds a role back in this session, or the provider that says so did not answer. */
+const { stepBack } = Astro.locals;
+
+/** The days by which something of a season is asked, by the season's id. */
+const byDay = (dayIn: (season: TodaySeason) => string | null): Map<string, string> =>
+  new Map(
+    (page?.today ?? []).flatMap((each) => {
+      const by = dayIn(each);
+      return by === null ? [] : [[each.id, by] as const];
+    }),
+  );
+/**
+ * What stands between a minor's application and its answer, the consent of a parent: while the person waits it is the
+ * title of the page and its button, and no row says it again.
+ */
+const guardian = view === 'waiting' ? (own?.guardian ?? undefined) : undefined;
+const words = {
+  t,
+  locale,
+  url: Astro.url,
+  now,
+  seasons: applications.map((each) =>
+    guardian !== undefined && each === own ? { ...each, guardian: null } : each,
+  ),
+  travelBy: byDay((each) => each.travelDueOn),
+  contributionBy: byDay((each) => each.contributionDueOn),
+};
+// At camp the tasks are drawn with their boxes, and only what else waits is a row.
+const asked: Waiting | undefined =
+  waiting === undefined || view !== 'camp'
+    ? waiting
+    : { ...waiting, tasks: [], moreTasks: false, tasksInAll: 0 };
+const rows: Row[] = asked === undefined ? [] : waitingRows(asked, words);
+const things = asked === undefined ? 0 : thingsToDo(rows, asked);
+const drawn = new Set(camp.hours.map((event) => event.id));
+const next = eventRows(
+  (waiting?.events ?? []).filter((event) => !drawn.has(event.id)),
+  words,
+);
+const mine = view === 'camp' ? tasksToday(waiting?.mine ?? []) : [];
+const moved = movedOf(Astro.url, waiting?.mine ?? []);
+
+/** The announcement of today stands over the day at camp; the others are the news. */
+const announcements = page?.dashboard.announcements ?? [];
+const word = view === 'camp' && season !== undefined ? wordOfDay(announcements, season) : undefined;
+const news = announcements.filter((each) => each !== word);
+
+const days = view === 'before' && season !== undefined ? (daysToGo(season) ?? 0) : 0;
+const day = season === undefined ? undefined : dayOfCamp(season);
+const seasonName = season === undefined ? '' : seasonText(season.name, locale);
+const answer = season?.application?.next;
+
+/** The weekday with a capital, as a title writes it: Romanian and Spanish write it small in a sentence. */
+function weekday(zone: string): string {
+  const name = new Intl.DateTimeFormat(siteDateLocale(locale), {
+    weekday: 'long',
+    timeZone: zone,
+  }).format(now);
+  return `${name.slice(0, 1).toLocaleUpperCase(locale)}${name.slice(1)}`;
+}
+function titleOf(): string {
+  if (view === 'camp' && season !== undefined) return weekday(season.timeZone);
+  if (view === 'waiting' && answer !== undefined) {
+    return t(guardian === undefined ? NEXT_STEP[answer].title : 'portal.today.guardian');
+  }
+  if (days > 0) {
+    return t(plural(locale, 'home.countdown.sentence', days), { count: String(days) });
+  }
+  return t('portal.page.home');
+}
+function nothingText(): string {
+  if (season === undefined) return t('portal.today.nothing');
+  const { trainingDay, startsOn, today } = season;
+  if (trainingDay !== null && trainingDay >= today) {
+    return t('portal.today.nothing.training', { date: shortDay(trainingDay, locale) });
+  }
+  return startsOn !== null && startsOn > today
+    ? t('portal.today.nothing.mission', { date: shortDay(startsOn, locale) })
+    : t('portal.today.nothing');
+}
+/** What follows the season's name under the title of somebody who waits. */
+function leadText(): string {
+  if (answer === 'waitlisted') return t(NEXT_STEP.waitlisted.text);
+  const by = season?.answersOn ?? undefined;
+  return by === undefined
+    ? t('portal.today.answer')
+    : t('portal.today.answerBy', { date: shortDay(by, locale) });
+}
+const todo =
+  view === 'camp' && season !== undefined && person !== undefined
+    ? {
+        locale,
+        late: camp.late,
+        mine,
+        rows,
+        today: season.today,
+        makes,
+        action: self,
+        owner: person,
+        chat: chat ? withQuery(CHAT_PATH, Astro.url) : undefined,
+      }
+    : undefined;
+/** The first thing to do has the page's one orange button, except at camp, where the camera has it. */
+const orange = guardian !== undefined || (view !== 'camp' && rows[0]?.act !== undefined);
 ---
 
-<Portal
-  title={t('portal.page.home')}
-  locale={locale}
-  actor={page?.actor}
-  width={two ? 'wide' : 'column'}
->
-  {page === undefined ? (
-    <Empty title={t('error.server.text')} icon="alert" />
-  ) : (
-    <div class:list={['pe-home', two && 'pe-home--two']}>
-      {work && (
-        <List>
-          <ListRow label={t('panel.name')} href={withQuery('/admin', Astro.url)} icon="sliders" />
-        </List>
-      )}
-      {rows.length > 0 && <WaitingList rows={rows} locale={locale} />}
-      {seasons.length === 0 ? (
-        <Empty
-          title={t('applicationPage.own.empty')}
-          text={page.dashboard.earlier > 0 ? t('portal.home.earlier') : undefined}
-          icon="sun"
-        >
-          <Action kind={work ? 'secondary' : 'primary'} href={withQuery(APPLY_PATH, Astro.url)}>
-            {t('applicationPage.own.apply')}
-          </Action>
-        </Empty>
-      ) : (
-        <div class="pe-home-seasons">
-          {seasons.map((season, index) => {
-            const thanks = thanked.get(season.season);
-            return thanks === undefined ? (
-              <SeasonCard season={season} locale={locale} first={index === 0} />
-            ) : (
-              <ThanksText
-                title={thanks.title}
-                body={thanks.body}
-                locale={locale}
-                id={`season-${season.seasonSlug}`}
-                level={2}
-              >
-                <Action href={withQuery(pastSeasonPath(season.season), Astro.url)}>
-                  {t('thanks.home.open')}
-                </Action>
-                <Action kind="quiet" href={withQuery(ownTestimonialPath(season.season), Astro.url)}>
-                  {t('thanks.home.testimonial')}
-                </Action>
-                <Action kind="quiet" href={withQuery(seasonPath(season.seasonSlug), Astro.url)}>
-                  {t('portal.home.open')}
-                </Action>
-              </ThanksText>
-            );
-          })}
-        </div>
-      )}
-      {announcements.length > 0 && <News announcements={announcements} locale={locale} />}
-      {archived.length > 0 && (
-        <List label={t('thanks.past.title')} id="home-past" level={2}>
-          {archived.map((season) => (
-            <ListRow
-              label={seasonText(season.name, locale)}
-              href={withQuery(pastSeasonPath(season.id), Astro.url)}
-              description={periodText(t, season.startsOn, season.endsOn, locale) ?? undefined}
-              icon="archive"
-            />
-          ))}
-        </List>
-      )}
-      {page.panel && !work && (
-        <List class="pe-home-panel--last">
-          <ListRow label={t('panel.name')} href={withQuery('/admin', Astro.url)} icon="sliders" />
-        </List>
-      )}
-    </div>
-  )}
-</Portal>
+{Astro.locals.seeOther === undefined && (
+  <Portal
+    title={page === undefined ? t('portal.page.home') : titleOf()}
+    documentTitle={t('portal.page.home')}
+    locale={locale}
+    actor={page?.actor}
+    width={view === undefined ? 'column' : 'wide'}
+    display={view === 'waiting'}
+  >
+    {page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <div class={`pe-today pe-today--${view ?? 'none'}`}>
+        {refusal !== undefined && (
+          <Notice tone="refused" role="alert">
+            <p>{refusalText(t, refusalCode(refusal))}</p>
+          </Notice>
+        )}
 
-<script>
-  // The portal's service worker (docs/slices/P2-02.md, decision 10): registered from the address the
-  // installed portal starts at. A browser without one, or one that refuses it, keeps the page as it is.
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => undefined);
-  }
-</script>
+        {view === 'before' && season !== undefined && days > 0 && (
+          <>
+            <DaysLeft days={days} locale={locale} />
+            <Sea seed={season.slug} sun="high" />
+          </>
+        )}
+        {view === 'camp' && season !== undefined && (
+          <p class="pe-date">
+            {day === undefined
+              ? shortDay(season.today, locale)
+              : t('portal.today.day', {
+                  date: shortDay(season.today, locale),
+                  day: String(day.day),
+                  days: String(day.days),
+                })}
+          </p>
+        )}
+        {view === 'waiting' && season !== undefined && (
+          <>
+            <p class="pe-lead">
+              <span lang={locale in season.name ? undefined : 'en'}>{seasonName}</span>.{' '}
+              {leadText()}
+            </p>
+            {guardian !== undefined && (
+              <p class="pe-lead-act">
+                <Action
+                  kind="primary"
+                  href={`${withQuery(seasonPath(season.slug), Astro.url)}#guardian`}
+                >
+                  {t(
+                    guardian === 'again' ? 'applicationPage.guardian.ask' : 'applicationPage.title',
+                  )}
+                </Action>
+              </p>
+            )}
+            <Sea seed={season.slug} sun="low" />
+            <SeasonLine season={season} locale={locale} direction="auto" />
+            <p class="pe-ways-on">
+              <a class="pe-link" href={calendarAddress(season.slug, Astro.url)}>
+                {t('applicationPage.dates.calendar')}
+              </a>
+              {guardian === undefined && (
+                <a class="pe-link" href={withQuery(seasonPath(season.slug), Astro.url)}>
+                  {t('portal.home.open')}
+                </a>
+              )}
+            </p>
+          </>
+        )}
+
+        {moved?.state === 'done' && person !== undefined && (
+          <DoneLine
+            done={t('tasks.done.marked', { title: moved.title })}
+            undo={{
+              action: self,
+              fields: [
+                ['action', 'task.state'],
+                ['task', moved.id],
+                ['expected', String(moved.version)],
+                ['state', moved.from],
+                // The person and the name of the write, as every form a device may keep gives them.
+                [SYNC_FIELDS.owner, person],
+                [SYNC_FIELDS.label, taskLabel(t, moved.title)],
+              ],
+            }}
+          />
+        )}
+
+        <div class="pe-two">
+          <div class="pe-main">
+            {stepBack === 'missing' && (
+              <List>
+                <ListRow
+                  label={t('portal.waiting.step')}
+                  description={t('portal.waiting.step.panel')}
+                  href={withQuery(SECOND_FACTOR_PATH, Astro.url, { [RETURN_PARAMETER]: DOOR_PATH })}
+                  icon="lock"
+                />
+              </List>
+            )}
+            {stepBack === 'unknown' && (
+              <List>
+                <ListRow
+                  label={t('door.step.unknown')}
+                  description={t('door.step.again')}
+                  href={withQuery(DOOR_PATH, Astro.url)}
+                  icon="lock"
+                />
+              </List>
+            )}
+            {view === 'camp' && (
+              <CampDay locale={locale} now={now} hours={camp.hours} announcement={word} />
+            )}
+            {todo !== undefined && camp.hours.length === 0 && <TodayTasks {...todo} />}
+            {view !== 'camp' && rows.length > 0 && (
+              <WaitingList
+                rows={rows}
+                title={t(plural(locale, 'portal.today.things', things), { count: String(things) })}
+                locale={locale}
+                first={guardian === undefined ? 'primary' : 'secondary'}
+              />
+            )}
+            {view === 'before' && rows.length === 0 && <p class="pe-nothing">{nothingText()}</p>}
+            {camp.team !== undefined && (
+              <PersonList
+                title={t('teams.portal.title')}
+                id="home-team"
+                all={
+                  chat
+                    ? { href: withQuery(CHAT_PATH, Astro.url), label: t('portal.tab.chat') }
+                    : undefined
+                }
+              >
+                {camp.team.roster
+                  .filter((each) => !each.own)
+                  .map((each) => (
+                    <PersonRow
+                      name={`${each.givenName} ${each.familyName}`}
+                      detail={functionText(t, each.function)}
+                    >
+                      <span slot="tick" class="tk-initial" aria-hidden="true">
+                        {each.givenName.slice(0, 1)}
+                      </span>
+                    </PersonRow>
+                  ))}
+              </PersonList>
+            )}
+            {view !== 'camp' && news.length > 0 && <News announcements={news} locale={locale} />}
+            {without && (
+              <Empty title={t('applicationPage.own.empty')} icon="sun">
+                <Action
+                  kind={orange ? 'secondary' : 'primary'}
+                  href={withQuery(APPLY_PATH, Astro.url)}
+                >
+                  {t('applicationPage.own.apply')}
+                </Action>
+                {page.dashboard.earlier > 0 && (
+                  <Action kind="quiet" href={ownApplicationsAddress(Astro.url)}>
+                    {t('applicationPage.own')}
+                  </Action>
+                )}
+              </Empty>
+            )}
+            {view === undefined && cards.length > 0 && (
+              <div class="pe-cards">
+                {cards.map((each, index) => {
+                  const thanks = thanked.get(each.season);
+                  return thanks === undefined ? (
+                    <SeasonCard season={each} locale={locale} first={index === 0 && !orange} />
+                  ) : (
+                    <ThanksText
+                      title={thanks.title}
+                      body={thanks.body}
+                      locale={locale}
+                      id={`season-${each.seasonSlug}`}
+                      level={2}
+                    >
+                      <Action href={withQuery(pastSeasonPath(each.season), Astro.url)}>
+                        {t('thanks.home.open')}
+                      </Action>
+                      <Action
+                        kind="quiet"
+                        href={withQuery(ownTestimonialPath(each.season), Astro.url)}
+                      >
+                        {t('thanks.home.testimonial')}
+                      </Action>
+                      <Action kind="quiet" href={withQuery(seasonPath(each.seasonSlug), Astro.url)}>
+                        {t('portal.home.open')}
+                      </Action>
+                    </ThanksText>
+                  );
+                })}
+              </div>
+            )}
+            {archived.length > 0 && (
+              <List label={t('thanks.past.title')} id="home-past" level={2}>
+                {archived.map((each) => (
+                  <ListRow
+                    label={seasonText(each.name, locale)}
+                    href={withQuery(pastSeasonPath(each.id), Astro.url)}
+                    description={periodText(t, each.startsOn, each.endsOn, locale) ?? undefined}
+                    icon="archive"
+                  />
+                ))}
+              </List>
+            )}
+          </div>
+          <div class="pe-side">
+            {view === 'before' && season !== undefined && (
+              <SeasonLine season={season} locale={locale} />
+            )}
+            {teams.length > 0 && (
+              <ReceiptCamera locale={locale} teams={teams} held={held} quiet={orange} />
+            )}
+            {todo !== undefined && camp.hours.length > 0 && <TodayTasks {...todo} />}
+            {view === 'camp' && news.length > 0 && <News announcements={news} locale={locale} />}
+            {next.length > 0 && (
+              <section class="pe-part pe-waiting" aria-labelledby="home-next">
+                <h2 class="pe-part-title" id="home-next">
+                  {t('portal.trip.next')}
+                </h2>
+                <ul class="pk-list" aria-labelledby="home-next">
+                  {next.map((row) => (
+                    <WaitingRow row={row} locale={locale} />
+                  ))}
+                </ul>
+              </section>
+            )}
+            {view !== undefined &&
+              cards.map((each) => <SeasonCard season={each} locale={locale} first={false} />)}
+          </div>
+        </div>
+      </div>
+    )}
+  </Portal>
+)}
+
+<Worker />

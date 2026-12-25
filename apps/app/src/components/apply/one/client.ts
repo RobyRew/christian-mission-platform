@@ -46,6 +46,7 @@ import {
   looksLikeEmail,
   looksLikePhone,
   looksLikeReach,
+  maskedAddress,
   readDraft,
 } from './pure.ts';
 import { faultKey, idsOf, inOrder, placeOfFault } from './words.ts';
@@ -188,9 +189,11 @@ function startSending({ form, say, answer, sending }: Sender): void {
     busy = true;
     form.setAttribute('aria-busy', 'true');
     say(sending);
+    // The line a screen reader reads is emptied with the answer: after a refusal it went on saying "Sending…".
     const done = (): void => {
       busy = false;
       form.removeAttribute('aria-busy');
+      say('');
     };
     void (async () => {
       let read: OneAnswer | undefined;
@@ -242,7 +245,8 @@ interface CodeCard {
 function startCode(
   form: HTMLFormElement,
   say: (message: string) => void,
-  onChange: () => void,
+  /** What draws the address again; without it the link to another address is followed as a link. */
+  onChange: (() => void) | undefined,
 ): CodeCard | undefined {
   const card = form.querySelector<HTMLElement>('[data-codebox]');
   const input = card?.querySelector<HTMLInputElement>(`input[name="${CODE}"]`);
@@ -251,7 +255,7 @@ function startCode(
   const field = card?.querySelector<HTMLElement>(`[data-field="${CODE}"]`);
   const news = card?.querySelector<HTMLElement>('[data-code-fresh]');
   if (!card || !input || !confirm || !again || !field || !news) return undefined;
-  const boxes = all(card, '.one-digits span');
+  const boxes = all(card, '.one-digits span, [data-digit]');
   const words = wordsIn(card, 'words');
   let tried = '';
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -271,10 +275,11 @@ function startCode(
     if (seconds > 0) timer = setInterval(draw, 1000);
   };
 
-  /** Marks the box the next digit goes into; none once the six are there. */
+  /** Marks the box the next digit goes into, and the last one once the six are there. */
   const mark = (): void => {
+    const next = Math.min(input.value.length, boxes.length - 1);
     for (const [at, box] of boxes.entries()) {
-      box.toggleAttribute('data-next', at === input.value.length);
+      box.toggleAttribute('data-next', at === next);
     }
   };
   /** The sentence about another code, drawn under the boxes: they empty themselves, and a person sees why. */
@@ -312,6 +317,7 @@ function startCode(
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   card.querySelector('[data-code-change]')?.addEventListener('click', (event) => {
+    if (onChange === undefined) return;
     event.preventDefault();
     onChange();
   });
@@ -320,8 +326,10 @@ function startCode(
   return {
     open(email, seconds) {
       const fresh = !card.hidden;
-      const place = card.querySelector('[data-code-email]');
-      if (place !== null) place.textContent = email;
+      const place = card.querySelector<HTMLElement>('[data-code-email]');
+      if (place !== null) {
+        place.textContent = place.dataset['masked'] === undefined ? email : maskedAddress(email);
+      }
       card.hidden = false;
       input.disabled = false;
       input.value = '';
@@ -602,6 +610,8 @@ export function startForm(form: HTMLFormElement): void {
       const message = wordsOf(field, faultWords, { field: name, code });
       setFault(field, message);
       say(`${field.dataset['label'] ?? ''}: ${message}`);
+    } else if (name === 'birthDate' && isRefused()) {
+      // The birth date the season did not take still stands, and so does the sentence under it.
     } else if (isAnswered(field) || field.querySelector('[aria-invalid="true"]') !== null) {
       // What the server refused stays until something else stands in the field.
       const empty = controlsOf(field).every((each) => !isTicked(each) && each.value.trim() === '');
@@ -654,9 +664,18 @@ export function startForm(form: HTMLFormElement): void {
   };
   let sentAway = false;
   let writing: ReturnType<typeof setTimeout> | undefined;
+  /** The birth date the season did not take: for as long as it stands, this device keeps nothing either. */
+  let refused: string | null | undefined;
+  const isRefused = (): boolean => refused !== undefined && birth() === refused;
+  const refuseBirth = (): void => {
+    refused = birth();
+    clearTimeout(writing);
+    forget();
+  };
   const write = (): void => {
     clearTimeout(writing);
     if (store === undefined || sentAway) return;
+    if (isRefused()) return;
     const draft: Draft = draftOf(new FormData(form), sealed, Date.now());
     try {
       if (Object.keys(draft.fields).length === 0) forget();
@@ -685,6 +704,7 @@ export function startForm(form: HTMLFormElement): void {
     }
     count();
   };
+  if (form.dataset['refused'] !== undefined) refuseBirth();
   if (store !== undefined) {
     clean(store);
     const draft = readDraft(store.getItem(key), Date.now());
@@ -871,19 +891,24 @@ export function startForm(form: HTMLFormElement): void {
     notice.scrollIntoView({ block: 'center' });
     notice.focus({ preventScroll: true });
   };
-  const showFaults = (errors: readonly OneFault[]): void => {
+  /** `young` is the server's sentence for a birth date it refused: this page may name an age of before. */
+  const showFaults = (errors: readonly OneFault[], young?: string): void => {
     code?.close();
     showAnswers();
     for (const field of all(form, '[data-field]')) setFault(field, '');
     const list = summary?.querySelector('ul');
     list?.replaceChildren();
     const seen = new Set<string>();
+    let title = text(words['summary']);
     for (const fault of inOrder(errors.map(placeOfFault))) {
       const name = fault.field;
       if (seen.has(name)) continue;
       seen.add(name);
       const field = fieldOf(form, name) ?? fieldOf(form, `q.${name}`);
-      const message = wordsOf(field, faultWords, fault);
+      const refusedAge = fault.code === 'too_young';
+      const message = (refusedAge ? young : undefined) ?? wordsOf(field, faultWords, fault);
+      // Nothing is missing then, so the sentence itself heads the summary.
+      if (refusedAge) title = message;
       if (field !== undefined) {
         setFault(field, message);
         for (
@@ -905,9 +930,11 @@ export function startForm(form: HTMLFormElement): void {
       list?.append(item);
     }
     if (summary !== null) {
+      const heading = summary.querySelector('h2');
+      if (heading !== null) heading.textContent = title;
       summary.hidden = false;
       summary.scrollIntoView({ block: 'start' });
-      summary.querySelector('h2')?.focus({ preventScroll: true });
+      heading?.focus({ preventScroll: true });
     }
     count();
   };
@@ -930,7 +957,8 @@ export function startForm(form: HTMLFormElement): void {
       if (summary !== null && answer.state !== 'faults') summary.hidden = true;
       switch (answer.state) {
         case 'faults':
-          showFaults(answer.errors);
+          if (answer.errors.some((fault) => fault.code === 'too_young')) refuseBirth();
+          showFaults(answer.errors, answer.young);
           break;
         case 'code':
           if (answers !== null) answers.hidden = true;
@@ -1003,12 +1031,14 @@ export function startEnter(form: HTMLFormElement): void {
       button.disabled = !shown;
     }
   };
-  const code = startCode(form, say, () => {
+  // The card the server draws for a sent code holds no field for the address, which is on the page the link leads to.
+  const askAgain = (): void => {
     code?.close();
     showAsk(true);
     input?.focus();
     input?.select();
-  });
+  };
+  const code = startCode(form, say, ask === null ? undefined : askAgain);
   const showNotice = (message: string): void => {
     if (notice === null) return;
     notice.textContent = message;
@@ -1047,7 +1077,7 @@ export function startEnter(form: HTMLFormElement): void {
           showNotice(text(words[answer.state]));
           break;
         case 'refused':
-          if (endsCode(answer.reason)) {
+          if (ask !== null && endsCode(answer.reason)) {
             code?.close();
             showAsk(true);
           }

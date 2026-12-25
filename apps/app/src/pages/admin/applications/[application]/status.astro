@@ -6,11 +6,17 @@
  * nothing, `confirm=yes` makes the change, and `confirm=no` draws the detail with the box of the email as it was
  * left. Every other move is made at once.
  *
- * Done, 303 to the detail with the same view and `?done=status`;
- * refused, the detail is drawn again here with the status of "Statuses" and the application as it is now (a
- * stale change shows the newer status). Nothing of a refused change is kept.
+ * Done, 303 with the same view. After an answer (declined, on the waiting list, accepted) the next application that
+ * waits for one opens (docs/slices/P1-22.md, 3.1); with none left, and after any other move, the application itself.
+ * Its address names the one that was changed (`?changed=`), of which the page that opens says what was done and offers
+ * to take it back, and `done=last` that nothing else waits. The same press sent twice leads on as the first one did,
+ * and changes nothing more. Refused, the detail is drawn again here with the status of
+ * "Statuses" and the application as it is now (a stale change shows the newer status). Nothing of a refused change is
+ * kept.
  */
 import type { Asked } from '@platform/apply/staff/ask';
+import { isStaffError } from '@platform/apply/staff/errors';
+import type { Status } from '@platform/apply/staff/view';
 
 import {
   askOne,
@@ -18,8 +24,14 @@ import {
   parseOne,
   type SelectionChange,
 } from '../../../../components/applications/actions.ts';
+import {
+  CHANGED,
+  nextWaiting,
+  pressedTwice,
+} from '../../../../components/applications/answered.ts';
 import Detail, { type DetailForm } from '../../../../components/applications/Detail.astro';
 import { detailStatus, readDetailScreen } from '../../../../components/applications/load.ts';
+import { answers } from '../../../../components/applications/moves.ts';
 import {
   applicationPath,
   viewAddress,
@@ -41,23 +53,49 @@ const { pool } = Astro.locals.services();
 
 let refusal: Refusal | undefined;
 let question: { asked: Asked; change: SelectionChange } | undefined;
-let email: boolean | undefined;
+let kept: { email?: boolean; from?: Status } = {};
+let change: SelectionChange | undefined;
+
+/** Leads on after a change, with its line: to the application that waits next, or to this one. */
+const leadOn = (next: string | null | undefined): void => {
+  Astro.locals.seeOther = viewAddress(applicationPath(next ?? id), view, Astro.url, {
+    [CHANGED]: id,
+    ...(next === null ? { done: 'last' } : {}),
+  });
+};
+
 try {
   const form = await readForm(Astro.request);
-  const change = parseOne(id, form);
+  change = parseOne(id, form);
   const answer = answerOf(form);
-  if (answer === 'no') email = change.email;
+  if (answer === 'no') kept = { email: change.email, from: change.to };
   else {
     const asked =
       answer === 'ask' ? await askOne(pool, actor, Astro.locals.settings, change) : undefined;
     if (asked !== undefined) question = { asked, change };
     else {
+      // Which one is next is read from the list as it is before the answer, while this one still stands in it.
+      const next = answers(change.to)
+        ? await nextWaiting(pool, actor, { id, view, locale, where })
+        : undefined;
       await changeOne(pool, actor, Astro.locals.settings, change);
-      Astro.locals.seeOther = viewAddress(applicationPath(id), view, Astro.url, { done: 'status' });
+      leadOn(next);
     }
   }
 } catch (error) {
-  refusal = refusalOf(error, where);
+  const [row] = change?.rows ?? [];
+  const made =
+    change !== undefined && row !== undefined && isStaffError(error) && error.reason === 'stale'
+      ? await pressedTwice(pool, actor, { id, expected: row.expected, to: change.to, where })
+      : undefined;
+  if (made === undefined) refusal = refusalOf(error, where);
+  else {
+    leadOn(
+      answers(made.to)
+        ? await nextWaiting(pool, actor, { id, view, locale, where, from: made.from })
+        : undefined,
+    );
+  }
 }
 
 const holder = appKeyRing(Astro.locals.settings);
@@ -86,7 +124,7 @@ if (screen !== undefined) {
     url={Astro.url}
     locale={locale}
     refusal={refusal === undefined ? undefined : { form: FORM, refusal }}
-    kept={email === undefined ? {} : { email }}
+    kept={kept}
     question={question}
   />
 )}

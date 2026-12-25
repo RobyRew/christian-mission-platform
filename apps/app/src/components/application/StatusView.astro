@@ -23,11 +23,12 @@ import Icon from '@robyrew/ui/components/Icon.astro';
 import type { ApplyContext, OwnPage } from '../apply/contract.ts';
 import { placeToken } from '../apply/account.ts';
 import { editAddress } from '../apply/load.ts';
+import { daysAhead } from '../apply/season.ts';
 import type { AccountPart } from '../apply/one.ts';
 import Account from '../apply/one/Account.astro';
 import LeaveDevice from '../apply/one/LeaveDevice.astro';
 import Sent from '../apply/one/Sent.astro';
-import { PORTAL_HOME } from '../../portal/nav.ts';
+import { DOOR_PATH } from '../door/paths.ts';
 import { withQuery } from '../staff/paths.ts';
 
 import { type Answered, CONFIRM_FIELD, CONFIRMED, isWithdrawable } from './actions.ts';
@@ -38,11 +39,11 @@ import GuardianPart from './GuardianPart.astro';
 import Notice from './Notice.astro';
 import OwnForm from './OwnForm.astro';
 import {
-  APPLICATIONS_PATH,
   calendarAddress,
   type Done,
   doneOf,
   isDone,
+  ownApplicationsAddress,
   statusAddress,
 } from './paths.ts';
 import { guardianState, NEXT, refusedText, STATUS } from './words.ts';
@@ -108,6 +109,7 @@ const done = drawn === undefined && named !== undefined && stands(named) ? named
 const sentOn =
   own.submittedAt === null ? undefined : dayOfMoment(own.submittedAt, locale, season.timeZone);
 const rules = inLanguage(new URL('/rules', webOrigin), locale);
+const { answersOn } = daysAhead(season);
 /** The tie is a post of `/applications`. */
 const token = placeToken(context.services);
 /** On a borrowed device the pass outlives the visit: the way out is on this page too, answers and all. */
@@ -121,6 +123,7 @@ const calendar = dates.length > 0 ? calendarAddress(season.slug, url) : undefine
     t={t}
     name={own.core.givenName ?? ''}
     season={name}
+    answersBy={answersOn === null ? undefined : formatDate(answersOn, locale)}
     guardian={guardian !== undefined}
     calendar={calendar}
     href={address}
@@ -244,13 +247,13 @@ const calendar = dates.length > 0 ? calendarAddress(season.slug, url) : undefine
         {t('applicationPage.rules')}
       </a>
       {page.several ? (
-        <a href={withQuery(APPLICATIONS_PATH, url)} class="one-link">
+        <a href={ownApplicationsAddress(url)} class="one-link">
           {t('applicationPage.own')}
         </a>
       ) : (
-        /* `/applications` leads an only application back here: the way on is the portal, for who has one. */
+        /* `/applications` leads an only application back here: the way on is Today, for who is signed in. */
         context.request.session !== undefined && (
-          <a href={withQuery(PORTAL_HOME, url)} class="one-link">
+          <a href={withQuery(DOOR_PATH, url)} class="one-link">
             {t('portal.page.home')}
           </a>
         )

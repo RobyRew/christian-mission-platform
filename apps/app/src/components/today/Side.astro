@@ -1,0 +1,192 @@
+---
+/**
+ * What stands beside what waits (docs/slices/P1-22.md, 3.3), each part for whoever may see it: how many are coming and
+ * have a team, with a bar for each team of one piece a person; the money left, which leads to Money; and Next, the two
+ * dates that follow. On mission days the teams are the table of the day (CampTeams.astro), which stands by itself.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+
+import { type Course, dayTeams } from '../../panel/queue/course.ts';
+import type { SeasonDays } from '../../panel/queue/today.ts';
+import type { FrameSeason } from '../../panel/season.ts';
+import { sees } from '../../panel/nav.ts';
+import { APPLICATIONS_PATH } from '../applications/paths.ts';
+import { countText, nameIn } from '../applications/words.ts';
+import { dayOf } from '../audit/words.ts';
+import { eventPath } from '../events/paths.ts';
+import Bar from '../finance/Bar.astro';
+import { MONEY_PATH } from '../finance/paths.ts';
+import { moneyLarge, moneyText } from '../finance/words.ts';
+import { teamColour } from '../panel/faces.ts';
+import { hourIn } from '../portal/today.ts';
+import { fieldName } from '../season-editor/words.ts';
+import { withQuery } from '../staff/paths.ts';
+import { teamPath, teamsPath } from '../teams/paths.ts';
+import { daysAhead } from './line.ts';
+import { largeDay, nameOf } from './words.ts';
+import '../panel/face.css';
+import './office.css';
+
+interface Props {
+  season: FrameSeason;
+  course: Course;
+  days: SeasonDays;
+  locale: Locale;
+}
+
+const { season, course, days, locale } = Astro.props;
+const t = translator(locale);
+const { actor } = Astro.locals.access;
+const { coming, money, events } = course;
+const over = season.state === 'archived';
+
+const people = coming === 'failed' ? undefined : coming;
+/** How many are coming, and how many of them have a team; of a season that is over, how many came. */
+function comingOf(): string | undefined {
+  if (people === undefined || (over && people.coming === 0)) return undefined;
+  if (people.coming === 0) return t('panel.today.nobody');
+  const count = countText(locale, people.coming);
+  if (over) return t(plural(locale, 'panel.today.came', people.coming), { count });
+  if (people.placed === undefined) {
+    return t(plural(locale, 'panel.today.coming', people.coming), { count });
+  }
+  const placed = countText(locale, people.placed);
+  return t(plural(locale, 'panel.today.placed', people.coming), { count, placed });
+}
+const comingText = comingOf();
+const opensTeams =
+  actor !== undefined && sees(actor, '/admin/seasons/[season]/teams', { season: season.id });
+const comingHref = opensTeams
+  ? withQuery(teamsPath(season.id), Astro.url)
+  : withQuery(APPLICATIONS_PATH, Astro.url, { season: season.id, status: 'accepted' });
+
+/** The pieces of a bar: one a person, as many as fit beside the name. */
+const PIECES = 14;
+
+const left = money === 'failed' ? undefined : money;
+
+/** A date that follows: a day of the season, or an event of the calendar. */
+interface Ahead {
+  day: string;
+  title: string;
+  line: string | undefined;
+  href?: string;
+}
+const ownDays: Ahead[] = over
+  ? []
+  : daysAhead(season).map(({ day, of }) => ({
+      day,
+      title: fieldName(t, of),
+      line:
+        of === 'training_day'
+          ? [days.trainingHour, days.trainingVenue].filter((part) => part !== null).join(', ')
+          : undefined,
+    }));
+const calendar: Ahead[] = (events === 'failed' ? [] : (events ?? [])).map((event) => ({
+  day: dayOf(event.startsAt),
+  title: nameIn(event.title, locale),
+  line: [event.allDay ? null : hourIn(event.startsAt, event.timeZone), event.team ?? event.place]
+    .filter((part) => part !== null)
+    .join(', '),
+  href: withQuery(eventPath(event.id), Astro.url),
+}));
+const ahead = [...ownDays, ...calendar]
+  .sort((one, other) => one.day.localeCompare(other.day))
+  .slice(0, 2);
+const failed = [coming, money, events].includes('failed');
+---
+
+<div class="of-side">
+  {dayTeams(course) === undefined && comingText !== undefined && (
+    <section class="of-part" aria-labelledby="today-coming">
+      <h2 class="of-title" id="today-coming">
+        <a href={comingHref}>{comingText}</a>
+      </h2>
+      {people !== undefined && people.teams.length > 0 && (
+        <ul class="of-teams" role="list">
+          {people.teams.map((team) => (
+            <li data-team={teamColour(team.order)}>
+              <a class="of-team" href={withQuery(teamPath(season.id, team.id), Astro.url)}>
+                <span class="pk-team">{team.name}</span>
+                <span class="of-pieces" aria-hidden="true">
+                  {Array.from({ length: Math.min(team.people, PIECES) }, () => (
+                    <i />
+                  ))}
+                </span>
+                <span class="of-team-size">
+                  {t(plural(locale, 'search.people', team.people), {
+                    count: countText(locale, team.people),
+                  })}
+                </span>
+                {/* A season that is over asks for no leader. */}
+                <span class:list={['of-team-leader', team.leader === null && !over && 'of-late']}>
+                  {team.leader !== null ? nameOf(team.leader) : !over && t('panel.today.noLeader')}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )}
+
+  {left !== undefined && (
+    <a
+      class="of-part of-money"
+      href={withQuery(MONEY_PATH, Astro.url, { season: season.id })}
+      aria-labelledby="today-money today-money-left today-money-of"
+    >
+      <span class="of-title" id="today-money">
+        {left.left.amountMinor < 0 ? t('panel.today.moneyOver') : t('panel.today.money')}
+      </span>
+      <span class="of-money-line">
+        <strong id="today-money-left">
+          {moneyLarge(locale, {
+            ...left.left,
+            amountMinor: Math.abs(left.left.amountMinor),
+          })}
+        </strong>
+        <span id="today-money-of">
+          {t('panel.today.moneyOf', { total: moneyText(locale, left.total) })}
+        </span>
+      </span>
+      <Bar spent={left.total.amountMinor - left.left.amountMinor} total={left.total.amountMinor} />
+    </a>
+  )}
+
+  {ahead.length > 0 && (
+    <section class="of-part" aria-labelledby="today-next">
+      <h2 class="of-title" id="today-next">
+        {t('panel.today.next')}
+      </h2>
+      <ul class="of-next" role="list">
+        {ahead.map((item) => {
+          const { number, month } = largeDay(locale, item.day);
+          return (
+            <li>
+              <time datetime={item.day}>
+                <strong>{number}</strong>
+                <span>{month}</span>
+              </time>
+              <span class="of-next-text">
+                {item.href === undefined ? (
+                  <strong>{item.title}</strong>
+                ) : (
+                  <a href={item.href}>{item.title}</a>
+                )}
+                {item.line !== undefined && item.line !== '' && <span>{item.line}</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  )}
+
+  {failed && (
+    <p class="of-failed">
+      {t('panel.today.failed')}{' '}
+      <a href={Astro.url.pathname + Astro.url.search}>{t('panel.today.again')}</a>
+    </p>
+  )}
+</div>

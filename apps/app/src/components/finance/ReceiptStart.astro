@@ -2,10 +2,11 @@
 /**
  * The first step of a new expense (docs/slices/P3-02.md, FIN-07), in the control panel and in the portal
  * alike: one tile that takes the photograph of the receipt and sends itself, posted as multipart to `action`,
- * and a quiet way to type the expense instead. The link the code of the receipt carries is asked only behind
- * "Give the code's link", open for a person the next step sent back for it (`linkOpen`). In the panel the team, or the season's
- * pot, is asked first, as the photograph leaves with it. The answer leads to the page again with
- * `?capture=<id>`, whose form is filled from it.
+ * and a quiet way to type the expense instead. A photograph taken with the Receipt button on Today is handed to the
+ * tile, which sends itself with it (./photo-shelf.ts; docs/slices/P1-22.md, 3.11). The link the code of the receipt
+ * carries is asked only behind "Give the code's link", open for a person the next step sent back for it
+ * (`linkOpen`). In the panel the team, or the season's pot, is asked first, as the photograph leaves with it. The
+ * answer leads to the page again with `?capture=<id>`, whose form is filled from it.
  */
 import { CODE_TEXT_MOST } from '@platform/season/finance/receipt-code';
 import type { MoneyTeam } from '@platform/season/finance/money';

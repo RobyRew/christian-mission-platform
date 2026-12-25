@@ -1,0 +1,147 @@
+---
+/**
+ * The camera of the Receipt button (docs/slices/P1-22.md, 3.11), and at a desk the card in its place: how much cash the
+ * person holds, "Add a receipt", and the room to drop a photograph or a PDF on.
+ *
+ * On a phone the card is not drawn: the button at the end of the bar is there (layouts/Portal.astro), and with this
+ * component on the page a press on it opens the camera. The photograph is handed on to the page of a new expense
+ * (../finance/photo-shelf.ts), which reads it, or without a connection keeps it in the form that waits on the phone.
+ * Whoever closes the camera without a photograph is led where the button's link leads: there a file is chosen, or the
+ * expense is typed.
+ *
+ * Without a script the button is the link it is, and the card is a form with the browser's own field, whose button
+ * sends it. For a person who leads several teams the card is a link to the list of them, since a receipt belongs to
+ * one team.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { Cash } from '@platform/season/finance/summary';
+
+import { PORTAL_MONEY_PATH, teamNewExpensePath, teamReceiptsPath } from '../finance/paths.ts';
+import PhotoPick from '../finance/PhotoPick.astro';
+import { moneyLarge } from '../finance/words.ts';
+import Action from '../panel/Action.astro';
+import { withQuery } from '../staff/paths.ts';
+
+import './today.css';
+
+interface Props {
+  locale: Locale;
+  /** The teams the person enters receipts for; at least one (./today.ts, `receiptTeams`). */
+  teams: readonly string[];
+  /** The cash of the one team, by currency; none when it is not known, and nothing is then said of it. */
+  held?: readonly Cash[];
+  /** The page has its own orange button, so the card's is quiet (3.0). */
+  quiet?: boolean;
+}
+
+const { locale, teams, held = [], quiet = false } = Astro.props;
+const t = translator(locale);
+const [team, ...others] = teams;
+const one = others.length === 0 ? team : undefined;
+// Cash is held once somebody confirmed it, and as long as there is some: what was paid beyond it is said on the page of
+// the money, where it is explained.
+const purse = held.filter((cash) => cash.handedMinor > 0 && cash.leftMinor >= 0);
+---
+
+<section
+  class:list={['pe-drop', quiet && 'pe-drop--quiet']}
+  aria-labelledby="home-receipt"
+  data-receipt-camera
+>
+  <h2 class="pn-hidden" id="home-receipt">
+    {t('portal.place.receipt')}
+  </h2>
+  {purse.length > 0 && (
+    <p class="pe-hold">
+      <span>{t('portal.today.hold')}</span>
+      {purse.map((cash) => (
+        <b>{moneyLarge(locale, { amountMinor: cash.leftMinor, currency: cash.currency })}</b>
+      ))}
+    </p>
+  )}
+  {one === undefined ? (
+    <Action
+      kind={quiet ? 'secondary' : 'primary'}
+      href={withQuery(PORTAL_MONEY_PATH, Astro.url)}
+      icon="plus"
+    >
+      {t('portal.today.addReceipt')}
+    </Action>
+  ) : (
+    <form
+      method="post"
+      action={withQuery(teamReceiptsPath(one), Astro.url)}
+      enctype="multipart/form-data"
+    >
+      <PhotoPick
+        locale={locale}
+        id="home-photo"
+        words={t('portal.today.addReceipt')}
+        hand={withQuery(teamNewExpensePath(one), Astro.url)}
+        button
+      />
+      <p class="pe-drop-or">{t('portal.today.drop')}</p>
+      <div class="pe-drop-send">
+        <Action kind="secondary" icon="send">
+          {t('finance.receipt.read')}
+        </Action>
+      </div>
+    </form>
+  )}
+</section>
+
+<script>
+  // The Receipt button of the bar opens the camera, and the card takes a file dropped anywhere on it
+  // (docs/slices/P1-22.md, 3.11). Both choose the file in the card's own field, whose script hands it on
+  // (components/finance/PhotoPick.astro).
+  const card = document.querySelector<HTMLElement>('[data-receipt-camera]');
+  const field = card?.querySelector<HTMLInputElement>('input[type="file"]') ?? null;
+  const button = document.querySelector<HTMLAnchorElement>('.pt-receipt');
+
+  if (card !== null && field !== null) {
+    card.dataset['live'] = '';
+
+    if (button !== null) {
+      let pressed = false;
+      button.addEventListener('click', (event) => {
+        // A press that asks for a new window stays the link's.
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+          return;
+        event.preventDefault();
+        pressed = true;
+        field.click();
+      });
+      field.addEventListener('change', () => {
+        pressed = false;
+      });
+      field.addEventListener('cancel', () => {
+        if (pressed) location.assign(button.href);
+        pressed = false;
+      });
+    }
+
+    const holds = (event: DragEvent): boolean =>
+      event.dataTransfer?.types.includes('Files') === true;
+    card.addEventListener('dragover', (event) => {
+      if (!holds(event)) return;
+      event.preventDefault();
+      card.dataset['over'] = '';
+    });
+    card.addEventListener('dragleave', (event) => {
+      if (!(event.relatedTarget instanceof Node && card.contains(event.relatedTarget))) {
+        delete card.dataset['over'];
+      }
+    });
+    card.addEventListener('drop', (event) => {
+      if (!holds(event)) return;
+      event.preventDefault();
+      delete card.dataset['over'];
+      const [file] = event.dataTransfer?.files ?? [];
+      if (file === undefined) return;
+      const chosen = new DataTransfer();
+      chosen.items.add(file);
+      field.files = chosen.files;
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+</script>

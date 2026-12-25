@@ -26,6 +26,11 @@ export function languageLabel(t: Translate, prefix: EditorPrefix, locale: Locale
   return t(`${prefix}.language.${locale}`);
 }
 
+/** The name of a language inside a sentence: Romanian and Spanish write it with a small letter there. */
+export function languageInText(locale: Locale, language: Locale): string {
+  return new Intl.DisplayNames([locale], { type: 'language' }).of(language) ?? language;
+}
+
 /**
  * The sentence of a fault beside a field: `<prefix>.fault.<code>`, or the editor's sentence for a field to
  * check when the messages do not name the code.

@@ -1,0 +1,60 @@
+---
+/**
+ * What waits, by name (docs/slices/P1-22.md, 3.3; ./waiting.ts): one list of rows without a box, three of a kind and
+ * then the way to all of them. A row's button is its one link and takes the press anywhere on the row; a row that
+ * reminds has its name as a second link, to everybody it is about.
+ *
+ * `compact`: the list beside an open record, where a row is its name and leads by itself.
+ */
+import type { Locale } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import Face from '../panel/Face.astro';
+import PersonRow from '../panel/PersonRow.astro';
+import type { WaitingKind } from './waiting.ts';
+import './office.css';
+
+interface Props {
+  kinds: readonly WaitingKind[];
+  label: string;
+  locale: Locale;
+  compact?: boolean;
+  /** The id of the row whose record is open. */
+  current?: string | undefined;
+}
+
+const { kinds, label, compact = false, current } = Astro.props;
+---
+
+<ul class:list={['of-rows', compact && 'of-rows--compact']} role="list" aria-label={label}>
+  {kinds.map(({ label: name, rows, all }) => (
+    <>
+      {rows.map((row) => (
+        <PersonRow
+          name={row.name}
+          detail={row.detail}
+          end={row.end}
+          weight={row.weight ?? 'plain'}
+          id={row.id}
+          href={compact ? (row.list ?? row.does.href) : row.list}
+          current={row.id === current}
+        >
+          <Face slot="tick" initials={row.initials} icon={row.icon} small={compact} />
+          {!compact && (
+            <Action slot="action" href={row.does.href} describedby={row.id}>
+              {row.does.label}
+            </Action>
+          )}
+        </PersonRow>
+      ))}
+      {all !== undefined && (
+        <li class="of-all">
+          <a href={all.href}>
+            <span>{all.label}</span>
+            <span class="pn-hidden">{`: ${name}`}</span>
+          </a>
+        </li>
+      )}
+    </>
+  ))}
+</ul>

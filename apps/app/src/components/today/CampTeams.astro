@@ -1,0 +1,93 @@
+---
+/**
+ * The teams on a mission day (docs/slices/P1-22.md, 3.3): each with what it is at now, when the Calendar has an event of
+ * the team at this hour, its tasks past their day, the cash it holds, and its leader with a button that calls them. What
+ * the person may not see is not there; what could not be read says so once under the table (Side.astro).
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { CampDay, CourseTeam } from '../../panel/queue/course.ts';
+import type { FrameSeason } from '../../panel/season.ts';
+import { countText, nameIn } from '../applications/words.ts';
+import { moneyText } from '../finance/words.ts';
+import { teamColour } from '../panel/faces.ts';
+import { hourIn } from '../portal/today.ts';
+import { withQuery } from '../staff/paths.ts';
+import { teamPath } from '../teams/paths.ts';
+import { daysCount, nameOf } from './words.ts';
+import '../panel/face.css';
+
+interface Props {
+  season: FrameSeason;
+  teams: readonly CourseTeam[];
+  day: CampDay;
+  locale: Locale;
+}
+
+const { season, teams, day, locale } = Astro.props;
+const t = translator(locale);
+const read = <T,>(
+  part: ReadonlyMap<string, T> | 'failed' | undefined,
+  team: string,
+): T | undefined => (part === undefined || part === 'failed' ? undefined : part.get(team));
+const rows = teams.map((team) => {
+  const now = read(day.now, team.id);
+  const late = read(day.late, team.id);
+  return {
+    team,
+    now:
+      now === undefined
+        ? undefined
+        : t('panel.today.untilHour', {
+            title: nameIn(now.title, locale),
+            hour: hourIn(now.until, now.timeZone),
+          }),
+    late:
+      late === undefined
+        ? undefined
+        : t(plural(locale, 'panel.today.lateTasks', late.count), {
+            count: countText(locale, late.count),
+            days: daysCount(t, locale, late.days),
+          }),
+    cash: (read(day.cash, team.id) ?? [])
+      .map((money) => t('panel.today.inCash', { amount: moneyText(locale, money) }))
+      .join(', '),
+    phone: day.phones.get(team.id),
+  };
+});
+const failed = [day.now, day.late, day.cash].includes('failed');
+---
+
+<section class="of-part of-part--day" aria-labelledby="today-teams">
+  <h2 class="of-title" id="today-teams">
+    {t('panel.today.teams')}
+  </h2>
+  <ul class="of-camp" role="list">
+    {rows.map(({ team, now, late, cash, phone }) => (
+      <li data-team={teamColour(team.order)}>
+        <div class="of-camp-text">
+          <a class="pk-team" href={withQuery(teamPath(season.id, team.id), Astro.url)}>
+            {team.name}
+          </a>
+          {now !== undefined && <span class="of-camp-now">{now}</span>}
+          {late !== undefined && <span class="of-late">{late}</span>}
+        </div>
+        {cash !== '' && <span class="of-camp-cash">{cash}</span>}
+        <span class:list={['of-camp-leader', team.leader === null && 'of-late']}>
+          {team.leader === null ? t('panel.today.noLeader') : nameOf(team.leader)}
+        </span>
+        {team.leader !== null && phone !== undefined && (
+          <a
+            class="of-call"
+            href={`tel:${phone.replace(/[^+0-9]/g, '')}`}
+            aria-label={t('panel.today.call', { name: nameOf(team.leader) })}
+          >
+            <Icon name="phone" size={20} />
+          </a>
+        )}
+      </li>
+    ))}
+  </ul>
+  {failed && <p class="of-failed">{t('panel.today.failed')}</p>}
+</section>

@@ -5,7 +5,12 @@
  * and the photograph of its receipt, sent in one multipart post (components/sync/expense.ts), once for a key a
  * device sent. The post leads to the new expense with `?done=`; a refused one draws the form again with what
  * was typed, and asks for the photograph again. A team out of reach is 404. Without a connection the service
- * worker answers this page, and the team's page of a new expense, with the copy it keeps. No script.
+ * worker answers this page, and the team's page of a new expense, with the copy it keeps. Its one script is that of
+ * the tile of the photograph (components/finance/PhotoPick.astro), which takes the one handed on from Today
+ * (docs/slices/P1-22.md, 3.11).
+ *
+ * Drawn in the portal's own frame without what is the person's (`offline` of Portal.astro): the copy a device keeps
+ * showed the bell's count of the day it was kept.
  */
 import { normalId } from '@platform/core/access/scopes';
 import type { MessageKey } from '@platform/i18n';
@@ -100,6 +105,7 @@ else if (photo !== undefined) Astro.response.status = PHOTO_STATUS[photo];
       page === undefined ? undefined : `${t('sync.expense.title')} · ${page.team.name}`
     }
     names={page === undefined ? undefined : { '/portal/money/[team]': page.team.name }}
+    offline
   >
     {missing ? (
       <Empty title={t('finance.refused.not_found')} icon="users" />

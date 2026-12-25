@@ -1,13 +1,12 @@
 ---
 /**
- * Settings (docs/slices/P1-22.md, sections 3.9 and 4): the list of its sections, one row each, with what it holds;
- * "This season" says which. A section is drawn for whoever its own guard opens (`settingsSections` of
+ * Settings of the organisation (docs/slices/P1-23.md, section 4): the list of its sections, one row each, with what it
+ * holds. The season's own are Season settings, in the season's card. A section is drawn for whoever its own guard opens (`settingsSections` of
  * src/panel/nav.ts), and its pages keep theirs: this page asks for a staff role and shows nothing else. On a wide
- * screen the same list stands beside a section that is open (layouts/Panel.astro).
+ * screen the same list stands beside a section that is open (layouts/One.astro).
  *
  * The person's own things, the stand-in, the account and the language, are behind their picture and not here.
  */
-import { nameIn } from '../../../components/applications/words.ts';
 import Empty from '../../../components/panel/Empty.astro';
 import List from '../../../components/panel/List.astro';
 import ListRow from '../../../components/panel/ListRow.astro';
@@ -34,18 +33,10 @@ const sections = settingsSections({
   {sections.length === 0 ? (
     <Empty title={t('panel.settings.none')} icon="sliders" />
   ) : (
-    <div class="pf-settings">
+    <div class="sh-settings">
       <List>
         {sections.map((section) => (
-          <ListRow
-            href={section.href}
-            label={section.label}
-            description={
-              section.section === 'season' && season !== undefined
-                ? nameIn(season.name, locale)
-                : section.about
-            }
-          />
+          <ListRow href={section.href} label={section.label} description={section.about} />
         ))}
       </List>
     </div>

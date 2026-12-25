@@ -8,7 +8,7 @@
  * called, so that each field is told what is wrong with it; the store checks the input again before it
  * writes, and a refusal it gives that names only columns is shown as `invalid` beside them.
  */
-import { isCurrency, SeasonInput } from '@platform/season/input';
+import { AGE_FIELDS, AgesInput, isCurrency, SeasonInput } from '@platform/season/input';
 import type { z } from 'zod';
 
 import { type Faults as StaffFaults, oneLine } from '../staff/form.ts';
@@ -23,6 +23,10 @@ export type FaultCode =
   | 'repeated'
   | 'candidate'
   | 'invalid'
+  // An age that is not a whole number of years a person may have, and a lowest age above the stated one
+  // (docs/slices/P1-22.md, P-297).
+  | 'range'
+  | 'above'
   // A region's key another region has (part 2, ruling 41).
   | 'taken'
   // The decorative box ticked with an alternative text written (part 2, ruling 46).
@@ -40,6 +44,8 @@ const FAULT_CODES: ReadonlySet<string> = new Set([
   'order',
   'unknown',
   'repeated',
+  'range',
+  'above',
   // The refusals of `normaliseText` (packages/forms/src/text.ts).
   'markup',
   'control_character',
@@ -115,6 +121,9 @@ const SEASON_FIELDS: Readonly<Record<string, string>> = {
   startsOn: 'starts_on',
   endsOn: 'ends_on',
   evaluationDay: 'evaluation_day',
+  answersOn: 'answers_on',
+  contributionDueOn: 'contribution_due_on',
+  travelDueOn: 'travel_due_on',
   startHour: 'start_hour',
   trainingVenue: 'training_venue',
   trainingAddress: 'training_address',
@@ -147,6 +156,9 @@ export function seasonInputOf(form: URLSearchParams): SeasonInput {
     startsOn: textOf(form, 'starts_on'),
     endsOn: textOf(form, 'ends_on'),
     evaluationDay: textOf(form, 'evaluation_day'),
+    answersOn: textOf(form, 'answers_on'),
+    contributionDueOn: textOf(form, 'contribution_due_on'),
+    travelDueOn: textOf(form, 'travel_due_on'),
     startHour: textOf(form, 'start_hour'),
     trainingVenue: textOf(form, 'training_venue'),
     trainingAddress: textOf(form, 'training_address'),
@@ -158,6 +170,24 @@ export function seasonInputOf(form: URLSearchParams): SeasonInput {
 export function seasonFaults(input: SeasonInput): Map<string, FaultCode> {
   const parsed = SeasonInput.safeParse(input);
   return parsed.success ? new Map<string, FaultCode>() : faultsOf(parsed.error, seasonFieldOf);
+}
+
+/** The two ages of a season as `setAges` takes them (docs/slices/P1-22.md, P-297). */
+export function agesInputOf(form: URLSearchParams): AgesInput {
+  return {
+    statedAge: textOf(form, AGE_FIELDS.statedAge),
+    lowestAge: textOf(form, AGE_FIELDS.lowestAge),
+  };
+}
+
+/** The faults `AgesInput` finds in `input`, by the names of the form's fields. */
+export function agesFaults(input: AgesInput): Map<string, FaultCode> {
+  const parsed = AgesInput.safeParse(input);
+  if (parsed.success) return new Map<string, FaultCode>();
+  const names: Readonly<Record<string, string>> = AGE_FIELDS;
+  return faultsOf(parsed.error, ([first]) =>
+    typeof first === 'string' ? (names[first] ?? '') : '',
+  );
 }
 
 /** The faults a translated text's schema finds, under `column.<language>`, or `column` alone. */

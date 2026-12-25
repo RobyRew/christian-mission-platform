@@ -7,9 +7,10 @@
  * was drawn with (`expected`).
  *
  * No person moves a season back, so every step is asked about first (ruling 48; docs/panel.md, "Asking before it
- * is done"): the post without `confirm` draws the question in the place of the steps, with what the step does,
- * the day it has in the season's dates and the box that tells the newsletter's subscribers; `confirm=yes` makes
- * the change. Archiving deletes details for good and asks for the season's name.
+ * is done"; docs/slices/P1-22.md, 3.1): the post without `confirm` draws the page as it was and the question over
+ * it, with what the step does, the day it has in the season's dates, how many people get an email (the box that
+ * tells the newsletter's subscribers, or nobody) and what is still missing; `confirm=yes` makes the change.
+ * Archiving deletes details for good and asks for the season's name.
  *
  * A confirmed `POST` calls `changeState`, which opens its own transactions on one connection of the pool,
  * publishes the hero on announcing and withdraws it on archiving (decision 16): it takes a connection outside
@@ -37,7 +38,7 @@ import {
 } from '@platform/email/campaigns/newsletter';
 import { plural } from '@platform/i18n';
 import { changeState } from '@platform/season/change';
-import { getSeason, type Season } from '@platform/season/store';
+import { getSeason, listSeasons, type Season } from '@platform/season/store';
 
 import Action from '../../../../components/panel/Action.astro';
 import Fold from '../../../../components/makers/Fold.astro';
@@ -50,6 +51,7 @@ import Row from '../../../../components/panel/Row.astro';
 import Section from '../../../../components/panel/Section.astro';
 import Table from '../../../../components/panel/Table.astro';
 import { UnknownAction, versionOf } from '../../../../components/staff/form.ts';
+import { homeLines, linesFrom, missingLines } from '../../../../components/season-editor/ask.ts';
 import ItemList from '../../../../components/season-editor/ItemList.astro';
 import SeasonState from '../../../../components/season-editor/SeasonState.astro';
 import { loadStatePage, type StatePage } from '../../../../components/season-editor/load.ts';
@@ -211,6 +213,21 @@ if (ask !== undefined && page !== null) {
   } else if (ask.misnamed) Astro.response.status = 422;
 }
 const question = refusal === undefined && asked !== undefined ? ask : undefined;
+/** The season the website shows now, from which the feature moves on an announcement. */
+let shown: Season | undefined;
+if (question?.target === 'announced') {
+  try {
+    const seasons = await asStaff(
+      Astro.locals.services().pool,
+      actor,
+      'seasons.manage',
+      listSeasons,
+    );
+    shown = seasons.find((each) => each.featured);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
 /** How many subscribers the notice reaches, for someone who may count them. */
 let subscribers: number | undefined;
 if (
@@ -267,22 +284,30 @@ function near(of: Season, target: State): boolean {
   if (due === undefined || today === null) return true;
   return (Date.parse(due.day) - Date.parse(today)) / 86_400_000 <= NEAR;
 }
-/** What the question says of a step: what it does, the day it has by itself, and that nobody undoes it. */
+/**
+ * What the question says of a step: what it does, the day it has by itself, who gets an email where the box does
+ * not say it, what is missing, and that nobody undoes it.
+ */
 function linesOf(of: Season, target: State): string[] {
   const due = dayOf(of, target);
   const ahead = due !== undefined && today !== null && due.day >= today;
   const date = due === undefined ? '' : dayText(locale, due.day);
   // A draft was never on the public site and has no applications: archiving it deletes nothing.
   const deletes = target !== 'archived' || of.state !== 'draft';
-  return [
-    ...(target !== 'draft' && deletes ? [t(`season.ask.after.${target}`)] : []),
-    ...(due === undefined
-      ? []
-      : !of.autoAdvance || !ahead
-        ? [t('season.ask.date', { date })]
-        : [t(due.after ? 'season.ask.itselfAfter' : 'season.ask.itself', { date })]),
-    t('panel.question.final'),
-  ];
+  const told = isNewsletterNotice(target) && subscribers !== 0;
+  return linesFrom(
+    [
+      ...(target !== 'draft' && deletes ? [t(`season.ask.after.${target}`)] : []),
+      ...homeLines(t, locale, of, target, shown),
+      ...(due === undefined
+        ? []
+        : !of.autoAdvance || !ahead
+          ? [t('season.ask.date', { date })]
+          : [t(due.after ? 'season.ask.itselfAfter' : 'season.ask.itself', { date })]),
+    ],
+    asked === undefined || page === null ? [] : missingLines(t, locale, asked.items, page.names),
+    [...(told ? [] : [t('panel.question.nobody')]), t('panel.question.final')],
+  );
 }
 ---
 
@@ -297,7 +322,9 @@ function linesOf(of: Season, target: State): string[] {
     locale={locale}
     names={name === undefined ? {} : { '/admin/seasons/[season]': name }}
   >
-    {season !== undefined && <SeasonState slot="actions" state={season.state} locale={locale} />}
+    {season !== undefined && (
+      <SeasonState slot="actions" state={season.state} featured={season.featured} locale={locale} />
+    )}
     {refusal?.kind === 'failed' ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : page === null || season === undefined ? (
@@ -333,7 +360,7 @@ function linesOf(of: Season, target: State): string[] {
           </Card>
         )}
 
-        {question !== undefined && question.target !== 'draft' ? (
+        {question !== undefined && question.target !== 'draft' && (
           <Question
             title={t(`season.ask.${question.target}`, { name: textIn(season.name, locale) })}
             lines={linesOf(season, question.target)}
@@ -382,69 +409,69 @@ function linesOf(of: Season, target: State): string[] {
               </div>
             )}
           </Question>
-        ) : (
-          <Card title={t('season.statePage.next')} id="next">
-            {page.steps.length === 0 && <p>{t('season.statePage.none')}</p>}
-            {page.steps.map((step) => {
-              const blocking = step.items.filter((item) => item.weight === 'blocking');
-              const warnings = step.items.filter((item) => item.weight === 'warning');
-              const heading = `step-${step.target}`;
-              return (
-                <div class="se-step">
-                  <h3 id={heading}>{stateName(t, step.target)}</h3>
-                  {step.blocked ? (
-                    <p>{t('season.statePage.blocked')}</p>
-                  ) : (
-                    <form method="post" action={self} class="se-step-act" aria-labelledby={heading}>
-                      <input type="hidden" name="target" value={step.target} />
-                      <input type="hidden" name="expected" value={String(season.version)} />
-                      <Action
-                        kind={
-                          step.target === 'archived' || !near(season, step.target)
-                            ? 'secondary'
-                            : 'primary'
-                        }
-                      >
-                        {moveLabel(t, step.target)}
-                      </Action>
-                      {step.items.length === 0 && step.target !== 'archived' && (
-                        <p class="se-hint">{t('season.statePage.ready')}</p>
-                      )}
-                    </form>
-                  )}
-                  {blocking.length > 0 && (
-                    <>
-                      <h4 class="se-label">{t('season.statePage.blocking')}</h4>
-                      <ItemList
-                        items={blocking}
-                        locale={locale}
-                        names={page.names}
-                        level={5}
-                        season={season.id}
-                      />
-                    </>
-                  )}
-                  {warnings.length > 0 && (
-                    <Fold
-                      title={t('season.statePage.warnings')}
-                      value={String(warnings.length)}
-                      level={4}
-                    >
-                      <p class="se-hint">{t('season.statePage.warningsNote')}</p>
-                      <ItemList
-                        items={warnings}
-                        locale={locale}
-                        names={page.names}
-                        level={5}
-                        season={season.id}
-                      />
-                    </Fold>
-                  )}
-                </div>
-              );
-            })}
-          </Card>
         )}
+
+        <Card title={t('season.statePage.next')} id="next">
+          {page.steps.length === 0 && <p>{t('season.statePage.none')}</p>}
+          {page.steps.map((step) => {
+            const blocking = step.items.filter((item) => item.weight === 'blocking');
+            const warnings = step.items.filter((item) => item.weight === 'warning');
+            const heading = `step-${step.target}`;
+            return (
+              <div class="se-step">
+                <h3 id={heading}>{stateName(t, step.target)}</h3>
+                {step.blocked ? (
+                  <p>{t('season.statePage.blocked')}</p>
+                ) : (
+                  <form method="post" action={self} class="se-step-act" aria-labelledby={heading}>
+                    <input type="hidden" name="target" value={step.target} />
+                    <input type="hidden" name="expected" value={String(season.version)} />
+                    <Action
+                      kind={
+                        step.target === 'archived' || !near(season, step.target)
+                          ? 'secondary'
+                          : 'primary'
+                      }
+                    >
+                      {moveLabel(t, step.target)}
+                    </Action>
+                    {step.items.length === 0 && step.target !== 'archived' && (
+                      <p class="se-hint">{t('season.statePage.ready')}</p>
+                    )}
+                  </form>
+                )}
+                {blocking.length > 0 && (
+                  <>
+                    <h4 class="se-label">{t('season.statePage.blocking')}</h4>
+                    <ItemList
+                      items={blocking}
+                      locale={locale}
+                      names={page.names}
+                      level={5}
+                      season={season.id}
+                    />
+                  </>
+                )}
+                {warnings.length > 0 && (
+                  <Fold
+                    title={t('season.statePage.warnings')}
+                    value={String(warnings.length)}
+                    level={4}
+                  >
+                    <p class="se-hint">{t('season.statePage.warningsNote')}</p>
+                    <ItemList
+                      items={warnings}
+                      locale={locale}
+                      names={page.names}
+                      level={5}
+                      season={season.id}
+                    />
+                  </Fold>
+                )}
+              </div>
+            );
+          })}
+        </Card>
 
         {page.history.length === 0 ? (
           <p class="se-hint">{t('season.statePage.noHistory')}</p>

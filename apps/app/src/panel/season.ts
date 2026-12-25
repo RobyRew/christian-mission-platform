@@ -1,15 +1,15 @@
 /**
- * The season in the frame of the control panel (docs/slices/P1-22.md, section 2): chosen once, carried in the
- * address, the same for every place that is a season's. The layout reads it once a request, with the seasons a
- * person may choose among and their own name for the picture at the foot of the side bar.
+ * The season in the frame (docs/slices/P1-23.md, section 3): chosen once, carried in the address, the same for every
+ * place of its card. The frame reads it once a request, with the seasons a person may choose among.
  *
- * The season drawn is, in this order: the one the page's address names, in its path or by the record it opens; the
- * one of `?season=`, by its id or its slug; the one shown unasked, which is the season on the website, or the next
- * to start while none is there. A season out of the person's reach is no season to choose, and never drawn: an
- * address that names one draws the one shown unasked, and its page answers by its own guard.
+ * For whoever works in the office (`panelFrame`) the season drawn is, in this order: the one the page's address names,
+ * in its path or by the record it opens; the one of `?season=`, by its id or its slug; the one shown unasked, which is
+ * the season on the website, or the next to start while none is there. A season out of the person's reach is no season
+ * to choose, and never drawn: an address that names one draws the one shown unasked, and its page answers by its own
+ * guard. For everybody else (`ownFrame`) it is the season they go to, and between two seasons their years.
  *
- * It decides no access. The rows it reads are the seasons' own, which every page of the panel names, and the
- * person's; no read is recorded, as the reads of the actor and of the bell are not.
+ * It decides no access. The rows it reads are the seasons' own, which every page of the office names, and the
+ * person's name; no read is recorded, as the reads of the actor and of the counts are not.
  */
 import { type Actor, authorize, isPlain } from '@platform/core/access/authorize';
 import { normalId } from '@platform/core/access/scopes';
@@ -20,9 +20,12 @@ import type pg from 'pg';
 
 import { asOwn } from '../applicant.ts';
 import { failure } from '../components/staff/refusal.ts';
+import type { PortalPerson } from '../portal/person.ts';
 import { routeOf } from '../routes.ts';
+import { type SeasonColour, yearColours } from '../shell/course.ts';
 import { asStaff, asStaffHolding } from '../staff.ts';
 import {
+  addressOf,
   chainOf,
   hasSettings,
   type NavContext,
@@ -58,6 +61,8 @@ export interface FrameSeason {
   days: Readonly<Record<Day, string | null>>;
   /** Today where the season takes place, `YYYY-MM-DD`. */
   today: string;
+  /** The colour of its year (src/shell/course.ts); the first one where it was not counted. */
+  colour?: SeasonColour;
 }
 
 export interface PanelFrame {
@@ -172,23 +177,28 @@ async function readFrame(
       order by featured desc, starts_on desc nulls first, id`,
   );
   const [named] = own.rows;
+  const seasons = rows.flatMap(({ id, slug, name, state, featured, today, ...row }) =>
+    isSeasonState(state)
+      ? [
+          {
+            id,
+            slug,
+            name,
+            state,
+            featured,
+            today,
+            days: Object.fromEntries(DAYS.map((day) => [day, row[day]])) as FrameSeason['days'],
+          },
+        ]
+      : [],
+  );
+  const colours = yearColours(seasons);
   return {
     name: named === undefined ? undefined : { given: named.given_name, family: named.family_name },
-    seasons: rows.flatMap(({ id, slug, name, state, featured, today, ...row }) =>
-      isSeasonState(state)
-        ? [
-            {
-              id,
-              slug,
-              name,
-              state,
-              featured,
-              today,
-              days: Object.fromEntries(DAYS.map((day) => [day, row[day]])) as FrameSeason['days'],
-            },
-          ]
-        : [],
-    ),
+    seasons: seasons.map((season) => ({
+      ...season,
+      colour: colours.get(season.id) ?? ('orange' as const),
+    })),
   };
 }
 
@@ -262,6 +272,92 @@ async function frameOf(
       !season.featured &&
       read.seasons.some((each) => each.featured && each.state !== 'archived'),
   };
+}
+
+/** The season of somebody who has no part in the office. */
+export interface OwnFrame {
+  /** Theirs that are not archived, the one they go to first. */
+  seasons: readonly FrameSeason[];
+  /** The one drawn in the card; none between two seasons. */
+  season: FrameSeason | undefined;
+  /** The seasons they were part of, archived now, the latest first. */
+  years: readonly FrameSeason[];
+  /** The season to come, when one is known: the next to open its registration, or one that takes it now. */
+  next: FrameSeason | undefined;
+  /** The season that stands anyway, for a role that is of none: one of staff that waits for its second step. */
+  standing: FrameSeason | undefined;
+}
+
+const NO_SEASON: OwnFrame = {
+  seasons: [],
+  season: undefined,
+  years: [],
+  next: undefined,
+  standing: undefined,
+};
+
+/** The seasons a person's roles and teams are of. */
+function seasonsOfPerson(who: PortalPerson): ReadonlySet<string> {
+  const held = (who.roles?.assignments ?? []).flatMap(({ scope }) => {
+    if (scope.type === 'season') return [scope.id];
+    return scope.type === 'team' ? [scope.season] : [];
+  });
+  return new Set([...held, ...(who.teams ?? []).map((team) => team.season)]);
+}
+
+/** How near a season is to somebody who goes: the ones to come, then the one that says thank you. */
+const nearness = (season: FrameSeason): string =>
+  `${season.state === 'thanks' ? '1' : '0'}${season.days.starts_on ?? '9999'}`;
+
+/** What of `all` is the person's, with the one an address names, by its id or its slug, before the others. */
+export function ownSeasons(
+  all: readonly FrameSeason[],
+  who: PortalPerson,
+  named: string | null | undefined,
+): OwnFrame {
+  const ids = seasonsOfPerson(who);
+  const own = all.filter((season) => ids.has(season.id));
+  const seasons = own
+    .filter((season) => season.state !== 'archived')
+    .sort((one, other) => nearness(one).localeCompare(nearness(other)));
+  const years = own
+    .filter((season) => season.state === 'archived')
+    .sort((one, other) => (other.days.starts_on ?? '').localeCompare(one.days.starts_on ?? ''));
+  const open = all.filter((season) => season.state === 'registration_open');
+  const announced = all.filter(
+    ({ state, days, today }) =>
+      state === 'announced' &&
+      days.registration_opens_on !== null &&
+      days.registration_opens_on >= today,
+  );
+  const [next] = [...open, ...announced].sort((one, other) =>
+    (one.days.registration_opens_on ?? '').localeCompare(other.days.registration_opens_on ?? ''),
+  );
+  return {
+    seasons,
+    season: seasonNamed(seasons, named) ?? seasons[0],
+    years,
+    next,
+    standing: standing(all.filter((season) => season.state !== 'draft')),
+  };
+}
+
+/** The season of the person's own pages, or nothing of it when it cannot be read: the places lead on all the same. */
+export async function ownFrame(
+  locals: App.Locals,
+  who: PortalPerson | undefined,
+  named: string | null | undefined,
+): Promise<OwnFrame> {
+  const pool = poolOf(locals);
+  const { person } = locals.access;
+  if (pool === undefined || person === undefined || who === undefined) return NO_SEASON;
+  try {
+    const { seasons } = await asOwn(pool, person, (client) => readFrame(client, person));
+    return ownSeasons(seasons, who, named);
+  } catch (error) {
+    failure(error, 'own seasons not read', { requestId: locals.requestId, page: 'shell' });
+    return NO_SEASON;
+  }
 }
 
 /** The season in the frame of the page being drawn, for a part of the page that would say it again. */
@@ -356,5 +452,5 @@ export function addressInSeason(
     query.set('season', season);
   }
   const text = query.toString();
-  return `${pathOf(pattern, params) ?? PANEL_HOME}${text === '' ? '' : `?${text}`}`;
+  return `${addressOf(pattern, params) ?? PANEL_HOME}${text === '' ? '' : `?${text}`}`;
 }

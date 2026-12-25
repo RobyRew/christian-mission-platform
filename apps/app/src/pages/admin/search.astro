@@ -1,0 +1,131 @@
+---
+/**
+ * The search of the panel (docs/slices/P1-22.md, 3.2), for any member of staff: what it looks among is decided kind by
+ * kind by the guard of each kind's own page (components/search/find.ts). Opened, it says what the person opened last;
+ * posted, what was found, in the body of the answer to that post and nowhere else: the words are in no address, in no
+ * title and in no log. With `?part=` only the part under the field is drawn, for the script of the field.
+ *
+ * A person who searches too often is answered 429 (components/search/limit.ts). A failure of one kind leaves the others.
+ */
+import { nameIn } from '../../components/applications/words.ts';
+import Found from '../../components/search/Found.astro';
+import { type Asking, type Found as Result, search } from '../../components/search/find.ts';
+import type { Hit } from '../../components/search/hits.ts';
+import { takeSearch } from '../../components/search/limit.ts';
+import {
+  EVERY_FIELD,
+  FROM_FIELD,
+  PART_PARAMETER,
+  SEARCH_PATH,
+  WORDS_FIELD,
+} from '../../components/search/paths.ts';
+import { recent } from '../../components/search/recent.ts';
+import Search from '../../components/search/Search.astro';
+import { withQuery } from '../../components/staff/paths.ts';
+import Panel from '../../layouts/Panel.astro';
+import { backInPanel } from '../../panel/language.ts';
+import { type NavContext, PANEL_HOME, sees } from '../../panel/nav.ts';
+import { panelFrame } from '../../panel/season.ts';
+import { FormRefusal, readForm, staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const { requestId } = Astro.locals;
+const place = { pattern: SEARCH_PATH, params: {} };
+const frame = await panelFrame(Astro.locals, actor, place, Astro.url);
+const context: NavContext = {
+  actor,
+  place,
+  t,
+  url: Astro.url,
+  season: frame.season === undefined ? undefined : { id: frame.season.id, carried: frame.carried },
+};
+
+/**
+ * The page of the panel the search was opened from, as its form says it; Today for anything else, for what leads out of
+ * the panel once its dots are resolved, and for the search itself.
+ */
+const backOf = (value: string | null): string => {
+  const inside = backInPanel(value);
+  return inside === PANEL_HOME || inside.split('?')[0] === SEARCH_PATH
+    ? withQuery(PANEL_HOME, Astro.url)
+    : inside;
+};
+/** The bytes of its form: the words, and the address of a page with many filters. */
+const MOST_BYTES = 32_768;
+
+let form = new URLSearchParams();
+if (Astro.request.method === 'POST') {
+  try {
+    form = await readForm(Astro.request, MOST_BYTES);
+  } catch (error) {
+    if (!(error instanceof FormRefusal)) throw error;
+    Astro.response.status = error.status;
+  }
+}
+const typed = form.get(WORDS_FIELD) ?? '';
+// The button "Search every season" stands after the hidden field, and says the last word.
+const every = form.getAll(EVERY_FIELD).at(-1) === '1' || frame.season === undefined;
+const from = backOf(form.get(FROM_FIELD));
+
+let found: Result | undefined;
+let opened: Hit[] = [];
+let tooMany = false;
+const asking: Asking = {
+  pool: Astro.locals.services().pool,
+  actor,
+  context,
+  locale,
+  t,
+  seasons: frame.seasons,
+  season: frame.season,
+  requestId,
+};
+if (typed.trim() === '') {
+  opened = await recent(asking);
+} else {
+  const { allowed, retryAfterSeconds } = takeSearch(actor.person);
+  if (allowed) {
+    found = await search(asking, typed, every);
+  } else {
+    tooMany = true;
+    Astro.response.status = 429;
+    Astro.response.headers.set('Retry-After', String(retryAfterSeconds));
+  }
+}
+const lines =
+  found === undefined
+    ? 0
+    : found.near.length + found.groups.reduce((sum, group) => sum + group.hits.length, 0);
+const part = {
+  locale,
+  found,
+  recent: opened,
+  season: frame.season === undefined ? undefined : nameIn(frame.season.name, locale),
+  // Beyond the season in the frame there are the others, and whoever reads the directory finds people in none.
+  wider: frame.seasons.length > 1 || sees(actor, '/admin/people', {}),
+  tooMany,
+};
+---
+
+{Astro.url.searchParams.has(PART_PARAMETER) ? (
+  <Found {...part} />
+) : (
+  <Panel title={t('search.title')} locale={locale}>
+    <Search
+      locale={locale}
+      action={withQuery(
+        SEARCH_PATH,
+        Astro.url,
+        frame.carried && frame.season !== undefined ? { season: frame.season.id } : {},
+      )}
+      from={from}
+      typed={typed}
+      every={every && frame.season !== undefined}
+      focus={lines === 0}
+    >
+      <Found {...part} focus={lines > 0} />
+    </Search>
+  </Panel>
+)}

@@ -8,11 +8,20 @@
  * Its form posts to `action` the fields of the first press (`fields`) with `confirm=yes`, or with `confirm=no`,
  * for which the page draws the form again as it was typed. Where nothing was typed, `back` is the address of
  * the page and the way back a link. The default slot stands inside the form, before the buttons: a box to
- * tick, a name to type, the people it is about.
+ * tick, a name to type, the people it is about. The slot `about` stands over the lines: the email as it goes.
  *
- * The question takes the focus when it is drawn, so that a screen reader says it and a phone shows it: the
- * question itself and not its button, which a second press of Enter would answer. `inline` is the question of a
- * row (QuestionFold.astro), which unfolds in its place: it takes no focus and has no way back of its own.
+ * It is a sheet over the page it was asked from (docs/slices/P1-22.md, 3.0 and 3.1): in the middle at a desk,
+ * from the bottom on a phone, with the page behind it dimmed. The server draws it open, over everything, so
+ * nothing here needs a script. Where one runs, it opens the same sheet as a modal one, which puts the page behind
+ * it out of the reach of the keyboard and of a screen reader, and Escape presses the way back.
+ *
+ * Its title takes the focus when it is drawn, so that a screen reader says the question: not its button, which a
+ * second press of Enter would answer. For the same reason the form begins with a button that is neither seen nor
+ * reached: Enter in a field or on a box presses the first button of a form, which would be the act. This one sends
+ * nothing (`formmethod="dialog"`); where no script runs it shuts the sheet, and the page stands as it did.
+ *
+ * `folded` is the id of the sheet of a row (QuestionFold.astro): the browser keeps it closed until its button is
+ * pressed, and its way back closes it.
  */
 import type { Locale } from '@platform/i18n';
 import { translator } from '@platform/i18n';
@@ -43,7 +52,8 @@ interface Props {
   /** The id of the heading, for a page that may draw two. */
   id?: string;
   level?: 2 | 3 | 4;
-  inline?: boolean;
+  /** The id of the sheet, when a button on the page opens it. */
+  folded?: string | undefined;
 }
 
 const {
@@ -60,54 +70,103 @@ const {
   locale,
   id = 'question',
   level = 2,
-  inline = false,
+  folded,
 } = Astro.props;
 const t = translator(locale);
 const Heading = `h${String(level)}` as 'h2' | 'h3' | 'h4';
 const no = keeps ?? t('panel.question.no');
 ---
 
-<section
-  class:list={['pk-question', inline && 'pk-question--inline']}
+<dialog
+  class="pk-question"
+  open={folded === undefined}
+  popover={folded === undefined ? undefined : 'auto'}
+  id={folded}
   aria-labelledby={id}
   aria-describedby={lines.length === 0 ? undefined : `${id}-lines`}
-  tabindex={inline ? undefined : -1}
-  autofocus={inline ? undefined : true}
 >
-  <Heading class="pk-question-title" id={id}>
-    {title}
-  </Heading>
-  {lines.length > 0 && (
-    <div class="pk-question-lines" id={`${id}-lines`}>
-      {lines.map((line) => (
-        <p>{line}</p>
+  <div class="pk-question-sheet">
+    <Heading class="pk-question-title" id={id} tabindex="-1" autofocus>
+      {title}
+    </Heading>
+    <form method="post" action={action} enctype={enctype} class="pk-question-form">
+      <button
+        type="submit"
+        class="pn-hidden"
+        formmethod="dialog"
+        formnovalidate
+        tabindex="-1"
+        aria-hidden="true"
+      ></button>
+      {fields.map(([name, value]) => (
+        <input type="hidden" name={name} value={value} />
       ))}
-    </div>
-  )}
-  <form method="post" action={action} enctype={enctype} class="pk-question-form">
-    {fields.map(([name, value]) => (
-      <input type="hidden" name={name} value={value} />
-    ))}
-    <slot />
-    <div class="pk-question-answers">
-      <Action kind={kind} icon={icon} name="confirm" value="yes">
-        {does}
-      </Action>
-      {inline ? null : back === undefined ? (
-        <button
-          type="submit"
-          name="confirm"
-          value="no"
-          formnovalidate
-          class="se-button pk-button pk-button--quiet"
-        >
-          <span>{no}</span>
-        </button>
-      ) : (
-        <Action kind="quiet" href={back}>
-          {no}
-        </Action>
+      <slot name="about" />
+      {lines.length > 0 && (
+        <div class="pk-question-lines" id={`${id}-lines`}>
+          {lines.map((line) => (
+            <p>{line}</p>
+          ))}
+        </div>
       )}
-    </div>
-  </form>
-</section>
+      <slot />
+      <div class="pk-question-answers">
+        <Action kind={kind} icon={icon} name="confirm" value="yes">
+          {does}
+        </Action>
+        {folded !== undefined ? (
+          <button
+            type="button"
+            popovertarget={folded}
+            popovertargetaction="hide"
+            class="se-button pk-button pk-button--quiet"
+          >
+            <span>{no}</span>
+          </button>
+        ) : back === undefined ? (
+          <button
+            type="submit"
+            name="confirm"
+            value="no"
+            formnovalidate
+            class="se-button pk-button pk-button--quiet"
+          >
+            <span>{no}</span>
+          </button>
+        ) : (
+          <Action kind="quiet" href={back}>
+            {no}
+          </Action>
+        )}
+      </div>
+    </form>
+  </div>
+</dialog>
+
+{folded === undefined && <script>
+  // The sheet the server drew open is opened again as a modal one: the page behind it is out of reach then, and
+  // Escape goes where the quiet button goes.
+  const sheet = document.querySelector<HTMLDialogElement>('dialog.pk-question[open]');
+  if (sheet !== null) {
+    const back = sheet.querySelector<HTMLElement>('.pk-question-answers > .pk-button--quiet');
+    // Once an answer is on its way Escape sends no other: the act may be done, and the page would not say so.
+    let answered = false;
+    window.addEventListener('pageshow', () => (answered = false));
+    // Enter in a field: the sheet stays as it is.
+    sheet.addEventListener('submit', (event) => {
+      if (event.submitter?.getAttribute('formmethod') === 'dialog') event.preventDefault();
+      else answered = true;
+    });
+    sheet.addEventListener('cancel', (event) => {
+      if (!event.cancelable) return;
+      event.preventDefault();
+      if (!answered) back?.click();
+    });
+    // A browser may close the sheet without asking; the way back is the same.
+    sheet.addEventListener('close', () => {
+      if (!answered) back?.click();
+    });
+    sheet.removeAttribute('open');
+    sheet.showModal();
+  }
+</script>}

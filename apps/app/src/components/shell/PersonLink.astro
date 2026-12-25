@@ -1,0 +1,43 @@
+---
+/**
+ * The person: their picture, their name and what they are here, at the foot of the menu, and the picture alone at the
+ * upper end of a phone's page. It opens their own settings, whose address is one constant (src/shell/places.ts).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { Shell } from '../../shell/frame.ts';
+import ShellIcon from './ShellIcon.astro';
+
+interface Props {
+  person: Shell['person'];
+  locale: Locale;
+  /** The picture alone. */
+  small?: boolean;
+}
+
+const { person, locale, small = false } = Astro.props;
+const t = translator(locale);
+---
+
+<a
+  class:list={['sh-me', small && 'sh-me--small']}
+  href={person.href}
+  aria-current={person.here ? 'page' : undefined}
+>
+  <span class="sh-face" aria-hidden="true">
+    {person.initials === '' ? <Icon name="userCircle" size={22} /> : person.initials}
+  </span>
+  <span class="pn-hidden">
+    {t('app.me')}: {small && person.name}
+  </span>
+  {!small && (
+    <>
+      <span class="sh-me-words">
+        <strong>{person.name}</strong>
+        {person.line !== undefined && <small>{person.line}</small>}
+      </span>
+      <ShellIcon of="season" size={17} class="sh-me-end" />
+    </>
+  )}
+</a>

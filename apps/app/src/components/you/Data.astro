@@ -1,0 +1,167 @@
+---
+/**
+ * My data: what the platform keeps of the person, which they correct in their application; a copy of all of it, asked
+ * for or, once the office made it, downloaded; and the erasure, which has a step of its own that says what is lost
+ * (pages/account/data.astro, `?step=erase`). A request that is open says since when, and is withdrawn here. The posts go
+ * to the address of the data as they did.
+ */
+import type { OwnRequest } from '@platform/apply/portal/requests';
+import type { Profile } from '@platform/apply/portal/profile';
+import type { ExportRow } from '@platform/db/lifecycle/export';
+import { countryNames, type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { ownApplicationsAddress } from '../application/paths.ts';
+import { ownExportPath } from '../lifecycle/paths.ts';
+import { sizeText } from '../lifecycle/words.ts';
+import { DATA_PATH, dayText, KIND_WORDS, STATE_WORDS } from '../portal/words.ts';
+import { withQuery } from '../staff/paths.ts';
+
+interface Props {
+  locale: Locale;
+  profile: Profile | null;
+  requests: readonly OwnRequest[];
+  exports: readonly ExportRow[];
+}
+
+const { locale, profile, requests, exports } = Astro.props;
+const t = translator(locale);
+const action = withQuery(DATA_PATH, Astro.url);
+const day = (iso: string): string => dayText(iso.slice(0, 10), locale);
+const openOf = (kind: OwnRequest['kind']): OwnRequest | undefined =>
+  requests.find((one) => one.kind === kind && one.state === 'open');
+const copy = openOf('export');
+const erasure = openOf('erasure');
+const closed = requests.filter((one) => one.state !== 'open');
+const countryOf = (code: string | null): string | null =>
+  code === null ? null : (countryNames(locale).find((entry) => entry.code === code)?.name ?? code);
+const facts =
+  profile === null
+    ? []
+    : ([
+        [t('applications.column.phone'), profile.phone],
+        [
+          t('apply.field.birthDate.label'),
+          profile.birthDate === null ? null : dayText(profile.birthDate, locale),
+        ],
+        [t('applications.column.country'), countryOf(profile.country)],
+        [t('applications.column.city'), profile.city],
+      ] as const);
+---
+
+{profile === null ? (
+  <p class="yo-quiet">{t('portal.data.noPerson')}</p>
+) : (
+  <>
+    <dl class="yo-rows yo-facts">
+      {facts.map(([label, value]) => (
+        <div class="yo-row">
+          <dt class="yo-grow">{label}</dt>
+          <dd class:list={['yo-value', value === null && 'yo-quiet']}>
+            {value ?? t('portal.account.notGiven')}
+          </dd>
+        </div>
+      ))}
+    </dl>
+    <a class="yo-act yo-act--under" href={ownApplicationsAddress(Astro.url)}>
+      {t('you.data.correct')}
+    </a>
+    <ul class="yo-rows yo-after">
+      <li class="yo-row">
+        <span class="yo-grow">
+          <span id="copy">{t(KIND_WORDS.export.name)}</span>
+          {copy !== undefined && (
+            <span class="yo-quiet yo-under">
+              {t('portal.data.asked', { date: day(copy.createdAt) })}
+            </span>
+          )}
+        </span>
+        <form method="post" action={action}>
+          {copy === undefined ? (
+            <>
+              <input type="hidden" name="action" value="ask" />
+              <input type="hidden" name="kind" value="export" />
+              <button type="submit" class="yo-act">
+                {t('portal.data.askCopy')}
+              </button>
+            </>
+          ) : (
+            <>
+              <input type="hidden" name="action" value="withdraw" />
+              <input type="hidden" name="id" value={copy.id} />
+              <button type="submit" class="yo-act" aria-describedby="copy">
+                {t('portal.data.withdraw')}
+              </button>
+            </>
+          )}
+        </form>
+      </li>
+      {exports.map((made) => (
+        <li>
+          <a class="yo-row yo-way" href={ownExportPath(made.id)}>
+            <span class="yo-grow">
+              {t('lifecycle.own.file', { date: day(made.createdAt) })}
+              <span class="yo-quiet yo-under">
+                {t('lifecycle.own.until', {
+                  date: day(made.expiresAt),
+                  size: sizeText(made.size, locale),
+                })}
+              </span>
+            </span>
+            <Icon name="download" size={19} class="yo-fold-end" />
+          </a>
+        </li>
+      ))}
+      {erasure === undefined ? (
+        <li>
+          <a
+            class="yo-row yo-way yo-danger"
+            href={withQuery(DATA_PATH, Astro.url, { step: 'erase' })}
+          >
+            <span class="yo-grow">{t('portal.data.askErase')}</span>
+            <Icon name="chevronRight" size={17} class="yo-fold-end" />
+          </a>
+        </li>
+      ) : (
+        <li class="yo-row">
+          <span class="yo-grow">
+            <span id="erase">{t(KIND_WORDS.erasure.name)}</span>
+            <span class="yo-quiet yo-under">
+              {t('portal.data.asked', { date: day(erasure.createdAt) })}
+            </span>
+          </span>
+          <form method="post" action={action}>
+            <input type="hidden" name="action" value="withdraw" />
+            <input type="hidden" name="id" value={erasure.id} />
+            <button type="submit" class="yo-act" aria-describedby="erase">
+              {t('portal.data.withdraw')}
+            </button>
+          </form>
+        </li>
+      )}
+    </ul>
+    {closed.length > 0 && (
+      <details class="yo-more" id="requests">
+        <summary>
+          {t('portal.data.earlier', { count: String(closed.length) })}
+          <Icon name="chevronRight" size={17} class="yo-fold-end" />
+        </summary>
+        <ul class="yo-rows">
+          {closed.map((request) => (
+            <li class="yo-row">
+              <span class="yo-grow">
+                {t(KIND_WORDS[request.kind].name)}
+                <span class="yo-quiet yo-under">
+                  {request.closedAt === null
+                    ? t('portal.data.asked', { date: day(request.createdAt) })
+                    : t('portal.data.closed', { date: day(request.closedAt) })}
+                </span>
+              </span>
+              <span class="yo-quiet yo-value">{t(STATE_WORDS[request.state])}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+    )}
+  </>
+)}

@@ -1,90 +1,209 @@
-/* The question before an act (Question.astro, docs/panel.md): one surface with the ink at its side, the words
-   above and the two answers in one row. On a phone the answers share the row in halves. */
+/* The question before an act (Question.astro, docs/slices/P1-22.md 3.0 and 3.1): a sheet over the page it was asked
+   from. `.pk-question` is the whole window and dims the page; `.pk-question-sheet` is the sheet, from the bottom on a
+   phone and in the middle from 768 px. */
 
 .pk-question {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: grid;
+  align-items: end;
+  justify-items: stretch;
   box-sizing: border-box;
-  min-width: 0;
-  max-width: var(--pn-measure);
-  padding: 1.25rem;
-  border: 0.0625rem solid var(--hair);
-  border-inline-start: 0.25rem solid var(--ink);
-  border-radius: var(--rw-r-card);
-  background: var(--panel);
-  scroll-margin-block-start: 6rem;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--mp-veil);
+  color: var(--ink);
+  font-size: var(--mp-text-body);
+  font-weight: 400;
+  line-height: var(--mp-leading-body);
+  text-align: start;
+  white-space: normal;
 }
 
-/* The question is where the reader is put, not a control: its own ground marks it, and the ring stays for what
-   is pressed. */
-.pk-question:focus {
-  outline: none;
+/* It dims the page itself, with a script or without one. */
+.pk-question::backdrop {
+  background: transparent;
 }
 
-/* Folded in a row of a list, whose surface it already stands on. */
-.pk-question--inline {
-  padding: 0.75rem 1rem;
-  border-radius: var(--rw-r-ctl);
-}
-
-/* The button that unfolds a question says how to fold it while it is open. */
-.pk-ask {
-  min-width: 0;
-}
-
-.pk-ask > summary {
-  width: fit-content;
-}
-
-.pk-ask[open] > summary {
-  margin-block-end: 0.5rem;
-}
-
-.pk-ask:not([open]) .pk-ask-shuts,
-.pk-ask[open] .pk-ask-opens {
+.pk-question:not([open]) {
   display: none;
 }
 
+@supports selector(:popover-open) {
+  .pk-question:popover-open {
+    display: grid;
+  }
+}
+
+/* The page behind the sheet stays where it was. */
+html:has(.pk-question[open]) {
+  overflow: hidden;
+}
+
+/*
+ * Without a script the sheet is a part of the page like any other, and the parts that keep their own order of layers
+ * would leave it under the side bar and the tab bar: the one that holds the question stands over them.
+ */
+:is(.pk-foot, .pk-beside-sheet, .pn-main):has(.pk-question[open]) {
+  z-index: 50;
+}
+
+/* A part that has no place of its own yet takes no layer either; the foot and the sheet beside a list have theirs. */
+.pn-main:has(.pk-question[open]) {
+  position: relative;
+}
+
+/*
+ * The page behind the sheet is out of the reach of the keyboard and of a screen reader too. A modal sheet does that by
+ * itself; this is for the one no script has opened, and for that of a row, where the browser knows the property. What
+ * is inert stays so for everything in it, so the rule names all that neither holds the question nor is part of it.
+ */
+@supports (interactivity: inert) and selector(:popover-open) {
+  .pn:has(.pk-question:is([open], :popover-open))
+    :not(.pk-question, .pk-question *, :has(.pk-question:is([open], :popover-open))) {
+    interactivity: inert;
+  }
+}
+
+.pk-question-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  box-sizing: border-box;
+  min-width: 0;
+  max-height: calc(100dvh - 2rem);
+  padding: 0.625rem max(1.25rem, env(safe-area-inset-right))
+    calc(env(safe-area-inset-bottom) + 1.25rem) max(1.25rem, env(safe-area-inset-left));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0.0625rem solid transparent;
+  border-radius: var(--mp-radius-sheet) var(--mp-radius-sheet) 0 0;
+  background: var(--panel);
+  box-shadow: var(--pn-shadow);
+}
+
+/* The mark of a sheet that came from the edge of a phone. */
+.pk-question-sheet::before {
+  align-self: center;
+  flex: none;
+  width: 2.25rem;
+  height: 0.3125rem;
+  border-radius: 1rem;
+  background: var(--hair);
+  content: '';
+}
+
 /* Two classes, so that the headings of a page's own sheet (`.se-page h2`) leave it the size it has everywhere. */
-.pk-question > .pk-question-title {
+.pk-question .pk-question-title {
   margin: 0;
-  font-size: var(--mp-text-body);
-  font-weight: var(--mp-weight-heading);
-  line-height: 1.3;
+  font-size: var(--mp-text-heading);
+  font-weight: var(--mp-weight-display);
+  letter-spacing: var(--mp-tracking-title);
+  line-height: 1.12;
   overflow-wrap: break-word;
   text-wrap: balance;
 }
 
-.pk-question-lines {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-  font-size: var(--mp-text-small);
-}
-
-.pk-question-lines p {
-  max-width: var(--mp-measure);
-  margin: 0;
+/* The title is where the reader is put, not a control: the sheet itself marks it, and the ring stays for what is
+   pressed. */
+.pk-question .pk-question-title:focus {
+  outline: none;
 }
 
 .pk-question-form {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 0.75rem;
+  gap: 1rem;
   min-width: 0;
+  margin: 0;
 }
 
+/* Its first button, which nobody sees, takes no place in the column. On a phone the cards of a list put the controls of
+   a row back in the flow of the page (`position: relative`), and the sheet of a row lies in one. */
+.pn .pk-question .pk-question-form > .pn-hidden {
+  position: absolute;
+}
+
+.pk-question-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  color: var(--ink-2);
+}
+
+.pn .pk-question-lines p {
+  max-width: var(--mp-measure);
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+}
+
+/* The act stands at the end, where the hand is; it is still the first one the keyboard meets. On a phone the two share
+   the width, and one stands over the other where their words need more. */
 .pk-question-answers {
   display: flex;
-  flex-wrap: wrap;
+  flex-flow: row-reverse wrap;
   gap: 0.5rem;
   padding-block-start: 0.25rem;
 }
 
-@media (max-width: 47.999rem) {
+.pk-question-answers > .pk-button {
+  flex: 1 1 8rem;
+}
+
+@media (min-width: 48rem) {
+  .pk-question {
+    align-items: center;
+    justify-items: center;
+  }
+
+  .pk-question-sheet {
+    width: min(34rem, 100% - 2rem);
+    padding: 1.75rem;
+    border-radius: var(--mp-radius-sheet);
+  }
+
+  .pk-question-sheet::before {
+    content: none;
+  }
+
   .pk-question-answers > .pk-button {
-    flex: 1 1 auto;
+    flex: none;
+  }
+}
+
+/* The button of a row that opens its question. */
+.pk-ask {
+  min-width: 0;
+}
+
+/* A browser that cannot open the sheet shows the question under its button. */
+@supports not selector(:popover-open) {
+  .pk-question[popover] {
+    position: static;
+    display: block;
+    height: auto;
+    background: none;
+  }
+
+  .pk-question[popover] .pk-question-sheet {
+    width: auto;
+    padding: 1rem;
+    border-color: var(--hair);
+    border-radius: var(--rw-r-card);
+    box-shadow: none;
+  }
+
+  .pk-question[popover] .pk-question-sheet::before,
+  .pk-question[popover] .pk-button--quiet {
+    display: none;
   }
 }

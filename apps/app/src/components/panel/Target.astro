@@ -1,0 +1,84 @@
+---
+/**
+ * A team people can be moved to (docs/slices/P1-23.md, section 8; drawings 03-people-move and row-44): one button that
+ * posts whoever is ticked, and the place a hand lets go over. Its colour, its name, how many it has of how many, and one
+ * line that helps to choose it; while people are ticked or in hand that line says what will be.
+ *
+ *     <ul class="pk-targets"><li><Target … /></li></ul>            the column beside a table
+ *     <ul class="pk-targets pk-targets--sheet"> … </ul>             the sheet of a phone
+ *
+ * - `full` is a word and not a refusal: a team takes one more, and says "9 of 8" before.
+ * - `left`: how many places are left in place of how many are taken, as the sheet of a phone says it.
+ * - `refuses`: why it takes nobody. The button is off, and says it.
+ * - `fresh`: the last row, a team that is made for whoever is ticked.
+ */
+import type { Locale } from '@platform/i18n';
+import { plural, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { TeamColour } from './faces.ts';
+import './face.css';
+import './drag.css';
+
+interface Props {
+  locale: Locale;
+  name: string;
+  /** The form that moves, the name the target is posted under, and what is posted. */
+  form: string;
+  field: string;
+  value: string;
+  team?: TeamColour | undefined;
+  has?: number | undefined;
+  of?: number | undefined;
+  left?: boolean;
+  note?: string | undefined;
+  refuses?: string | undefined;
+  fresh?: boolean;
+}
+
+const { locale, name, form, field, value, team, has, of, left, note, refuses, fresh } = Astro.props;
+const t = translator(locale);
+const number = (count: number): string => new Intl.NumberFormat(locale).format(count);
+const full = has !== undefined && of !== undefined && has >= of;
+const places =
+  has === undefined || of === undefined
+    ? undefined
+    : full
+      ? t('drag.full')
+      : left === true
+        ? t(plural(locale, 'drag.left', of - has), { count: number(of - has) })
+        : t('drag.places', { count: number(has), of: number(of) });
+---
+
+<button
+  type="submit"
+  class:list={['pk-target', full && 'pk-target--full', fresh === true && 'pk-target--fresh']}
+  form={form}
+  name={field}
+  value={value}
+  disabled={refuses !== undefined}
+  data-team={team}
+  data-drop={value}
+  data-name={name}
+  data-has={has}
+  data-of={of}
+  data-refuses={refuses}
+>
+  {fresh === true && <Icon name="plus" size={20} />}
+  <span class="pk-target-text">
+    <span class:list={['pk-target-name', team !== undefined && 'pk-team']}>{name}</span>
+    <span
+      class="pk-target-note"
+      data-drop-note
+      hidden={note === undefined && refuses === undefined}
+    >
+      {refuses ?? note}
+    </span>
+  </span>
+  {places !== undefined && <span class="pk-target-places">{places}</span>}
+  {fresh !== true && (
+    <span class="pk-target-plus" aria-hidden="true">
+      <Icon name="plus" size={20} />
+    </span>
+  )}
+</button>

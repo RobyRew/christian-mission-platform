@@ -1,0 +1,73 @@
+---
+/**
+ * The bar under a list with what is ticked in it (docs/slices/P1-23.md, section 8; drawing row-44): how many, what can
+ * be done with them, and the cross that unticks all.
+ *
+ *     <form id="moving" method="post" action="…"></form>
+ *     <div class="pk-hold" data-pick>
+ *       <ul>
+ *         <li data-pick-row><Tick … name="person" form="moving" labelHidden /> …</li>
+ *       </ul>
+ *       <PickBar locale={locale} count={ticked.length} clear={self}>
+ *         <Action kind="primary" form="moving">Move to</Action>
+ *       </PickBar>
+ *     </div>
+ *
+ * - It stands in the same element as the list, after it: `pk-hold` with `data-pick`. A row is `data-pick-row` and holds
+ *   its box. The style draws the bar once a box is ticked, so it needs no script; without one the number in it is
+ *   counted by the style too, since the server's was right for the boxes it drew.
+ * - `count`: how many boxes the server drew ticked, as after a move that left some behind.
+ * - `clear`: the address of the page with nothing ticked, where the cross leads without a script.
+ * - `counts`: the message with the number, by its forms; people unless told otherwise.
+ * - The slot holds the things to do, the main one last. What stands in an element with
+ *   `data-pick-key="m"` answers to that letter.
+ *
+ * On a phone it takes the place of the tab bar: one bar at the foot, never two.
+ */
+import { type Locale, plural, type Translate, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { PickWords } from './pick-bar.ts';
+import { formsOf } from './said.ts';
+import './pick-bar.css';
+
+interface Props {
+  locale: Locale;
+  count: number;
+  clear: string;
+  counts?: string;
+}
+
+const { locale, count, clear, counts = 'search.people' } = Astro.props;
+const t: Translate = translator(locale);
+const words: PickWords = { count: formsOf(t, counts) };
+const said = t(plural(locale, counts, count), {
+  count: new Intl.NumberFormat(locale).format(count),
+});
+---
+
+<div
+  class="pk-hold-bar"
+  role="group"
+  aria-label={t('pick.label')}
+  data-pick-bar
+  data-words={JSON.stringify(words)}
+>
+  <a class="pk-hold-round" href={clear} aria-label={t('pick.clear')} data-pick-clear>
+    <Icon name="x" size={20} />
+  </a>
+  <b class="pk-hold-count" data-pick-count>
+    {said}
+  </b>
+  <b class="pk-hold-counted">{t('pick.label')}</b>
+  <div class="pk-hold-do">
+    <slot />
+  </div>
+</div>
+<p class="pn-hidden" role="status" data-pick-said></p>
+
+<script>
+  import { startPick } from './pick-bar.ts';
+
+  startPick(document);
+</script>

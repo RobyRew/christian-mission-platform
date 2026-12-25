@@ -8,7 +8,7 @@
  * The HTML of the email itself is not put in the page: it carries its styles in `style` attributes, which
  * this service's policy refuses, and a frame of it would take the page's policy. The page's sheet
  * (templates.css) draws the same column from the theme's tokens, which are the values the email writes out
- * (`LAYOUT_COLOURS`).
+ * (`LAYOUT_COLOURS`): those of the light set on a dark page too, since an email has no other.
  */
 import type { Preview } from '@platform/email/templates/render';
 import { type Locale, translate, translator } from '@platform/i18n';
@@ -47,7 +47,7 @@ const id = `preview-${language}`;
         </div>
       )}
     </dl>
-    <div class="et-mail" lang={language} role="group" aria-labelledby={id}>
+    <div class="et-mail" data-theme="light" lang={language} role="group" aria-labelledby={id}>
       <p class="et-mail-mark">{layout.orgName}</p>
       <p class="et-mail-heading">{layout.heading}</p>
       {layout.paragraphs.map((paragraph) => (

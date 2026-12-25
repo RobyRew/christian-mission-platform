@@ -2,7 +2,7 @@
 /**
  * A participant's testimonial of one season (docs/slices/P2-09.md; POR-08), in the portal, behind
  * `testimonials.submit` for the season the address names: before they send one, a form (first name, the
- * words in the language they write, a place, and the consent to publish it under that name); while it waits,
+ * words in the language they write, and the consent to publish it under that name); while it waits,
  * the same form to change it, a portrait to add, and a way to withdraw it; once shown, a way to withdraw it;
  * declined or withdrawn, what became of it. Each form posts `action` here and comes back with `?done=`; a
  * refused post is drawn again with its status, the form holding what was typed. A season out of reach is
@@ -14,7 +14,7 @@
  * page said nothing of it, so the testimonial waited with no word of why.
  */
 import { normalId } from '@platform/core/access/scopes';
-import { LANGUAGES, NAME_MOST, PLACE_MOST, QUOTE_MOST, wordsIn } from '@platform/showcase/input';
+import { LANGUAGES, NAME_MOST, QUOTE_MOST, wordsIn } from '@platform/showcase/input';
 import type { OwnPage } from '@platform/showcase/own';
 
 import Action from '../../../components/panel/Action.astro';
@@ -92,7 +92,6 @@ const stored: Values =
         name: own.name,
         quote: words?.text ?? '',
         locale: own.originalLocale,
-        place: own.place === null ? '' : wordsIn(own.place, own.originalLocale).text,
       };
 const values = posted ?? stored;
 const value = (field: string): string => values[field] ?? '';
@@ -188,22 +187,6 @@ const fault = (field: string): string | undefined =>
                         </option>
                       ))}
                     </select>
-                  </FormRow>
-                  <FormRow
-                    label={t('showcase.field.place')}
-                    for="own-place"
-                    hint={t('showcase.hint.ownPlace')}
-                    hintId="own-place-hint"
-                    fault={fault('place')}
-                    faultId="own-place-fault"
-                  >
-                    <input
-                      id="own-place"
-                      name="place"
-                      maxlength={String(PLACE_MOST)}
-                      value={value('place')}
-                      aria-describedby="own-place-hint"
-                    />
                   </FormRow>
                 </FormGroup>
                 <div

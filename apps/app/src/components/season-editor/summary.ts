@@ -1,10 +1,11 @@
 /**
  * What the closed rows of a season's page say (pages/admin/seasons/[season]/index.astro): its dates, the
- * contribution of each region, the words of its states. Read without opening a row, so they are short.
+ * age it says, the contribution of each region, the words of its states. Read without opening a row, so they are short.
  */
 import { siteDateLocale } from '@platform/content/dates';
 import { PUBLIC_STATES } from '@platform/core/season/states';
 import type { Locale, Translate } from '@platform/i18n';
+import { yearsText } from '@platform/i18n/dates';
 import { CURRENCIES } from '@platform/season/finance/money';
 import { isCurrency } from '@platform/season/input';
 import type { Season, SeasonCost, SeasonWords } from '@platform/season/store';
@@ -22,6 +23,16 @@ export function datesText(t: Translate, locale: Locale, season: Season): string 
     dateStyle: 'long',
     timeZone: 'UTC',
   }).formatRange(new Date(`${startsOn}T00:00:00Z`), new Date(`${endsOn}T00:00:00Z`));
+}
+
+/**
+ * The age the season says, or that it says none. The lowest age that is taken is not named here: it stands in its
+ * own field alone (docs/slices/P1-22.md, P-297).
+ */
+export function agesText(t: Translate, locale: Locale, season: Season): string {
+  return season.statedAge === null
+    ? t('season.ages.none')
+    : t('season.fromAge', { age: yearsText(season.statedAge, locale) });
 }
 
 /** What one region is asked for: an amount with its note, a voluntary contribution, or nothing set. */

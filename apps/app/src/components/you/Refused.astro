@@ -1,0 +1,28 @@
+---
+/**
+ * A post of a person's own settings that was not taken, drawn at the address it was sent to with the status that page
+ * gives it: one sentence, and the way back to the settings, at the section it came from.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Portal from '../../layouts/Portal.astro';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import { youAddress, type YouSection } from './paths.ts';
+
+interface Props {
+  locale: Locale;
+  section: YouSection;
+  /** What the page says; none when it was the server that failed. */
+  text: string | undefined;
+}
+
+const { locale, section, text } = Astro.props;
+const t = translator(locale);
+---
+
+<Portal title={t(text === undefined ? 'error.server.title' : 'app.me')} locale={locale}>
+  <Empty title={text ?? t('error.server.text')} icon="alert">
+    <Action href={youAddress(Astro.url, section)}>{t('app.me')}</Action>
+  </Empty>
+</Portal>

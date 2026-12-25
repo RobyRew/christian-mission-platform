@@ -30,6 +30,7 @@ import type { Locale } from '@platform/i18n';
 import type pg from 'pg';
 
 import type { Session } from '../../guard.ts';
+import { DOOR_PATH } from '../door/paths.ts';
 import { SECOND_FACTOR_PATH } from '../roles/notice.ts';
 
 export type InviteFault = 'address' | 'names' | 'held' | 'role';
@@ -145,7 +146,7 @@ export async function handleInvite(
       token,
       typed === undefined ? { verified: email } : { typed },
     );
-    return { view: 'done', to: granted.active ? '/home' : SECOND_FACTOR_PATH };
+    return { view: 'done', to: granted.active ? DOOR_PATH : SECOND_FACTOR_PATH };
   } catch (error) {
     if (error instanceof InvitationError) {
       if (error.reason === 'address') return drawn(422, 'address');

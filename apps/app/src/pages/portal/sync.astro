@@ -1,22 +1,23 @@
 ---
 /**
- * `/portal/sync` (docs/slices/P3-06.md; OFF-03, FIN-14), behind the session guard: what was refused and is still to
- * be put right, with the reason and the page to do it on (components/sync/refused.ts); what waits on this device to
- * be sent; and the writes of a device's queue of the last 30 days, a refusal nobody has to answer among them.
+ * `/portal/sync` (docs/slices/P3-06.md; OFF-03, FIN-14; docs/slices/P1-22.md, step 2, parcel 2H), behind the session
+ * guard: what one device keeps for one person. The mark "Offline, 2 to send" leads here, and over the page lies the
+ * sheet of what is not sent (components/sync/UnsentSheet.astro): what waits, what was refused and why, and the way to
+ * take it back or to put it right. Under it the pages that work without a connection, and folded the writes of a
+ * device's queue of the last 30 days, a refusal nobody has to answer among them.
  *
  * The service worker reads this page as the list of what a device keeps (every address it keeps is named by a
  * `data-keep` attribute, not drawn), keeps the copy of `?copy`, which has the frame of a page read offline, and
  * draws from its `<template>`s: without a connection the kept pages as rows (`data-kept-row`), here and on
- * `/offline`, each under the address a person uses; and into the list of the device (`data-sync-device`) the writes that wait or were held, from the rows of
- * the page's `<template>`s (choice 9), with the button that sends them when one waits. Its posts (`sync.send`,
- * `sync.forget`) are the worker's to do; without it nothing waits, and the page leads back to itself. No
- * script.
+ * `/offline`, each under the address a person uses; and into the sheet the writes that wait or were held. With a
+ * connection the page names those pages itself. The copy holds no history: it is read with a connection. The posts
+ * (`sync.send`, `sync.forget`) are the worker's to do; without it nothing waits, and the page leads back to itself.
  */
 import { seasonText } from '@platform/apply/application';
 
 import { applicantRequest } from '../../applicant.ts';
 import { seasonChecklistPath } from '../../components/checklists/paths.ts';
-import Action from '../../components/panel/Action.astro';
+import { teamNewExpensePath } from '../../components/finance/paths.ts';
 import Empty from '../../components/panel/Empty.astro';
 import List from '../../components/panel/List.astro';
 import ListRow from '../../components/panel/ListRow.astro';
@@ -33,11 +34,12 @@ import {
   SYNC_PATH,
 } from '../../components/sync/paths.ts';
 import { unsentText } from '../../components/sync/refused.ts';
-import { reasonKey, writeName } from '../../components/sync/words.ts';
-import { teamNewExpensePath } from '../../components/finance/paths.ts';
+import UnsentSheet from '../../components/sync/UnsentSheet.astro';
+import { writeName } from '../../components/sync/words.ts';
 import { MY_TASKS_PATH } from '../../components/tasks/paths.ts';
 import Icon from '@robyrew/ui/components/Icon.astro';
 import Portal from '../../layouts/Portal.astro';
+import { READING_LIST } from '../../portal/worker.ts';
 import { readForm } from '../../staff.ts';
 
 export const prerender = false;
@@ -45,6 +47,7 @@ export const prerender = false;
 const { person, locale, t } = await applicantRequest(Astro);
 const where = { requestId: Astro.locals.requestId, page: 'portal.sync' };
 const self = withQuery(SYNC_PATH, Astro.url);
+const offline = Astro.url.searchParams.has(SYNC_COPY);
 
 let refused: 400 | 413 | 415 | 500 | undefined;
 if (Astro.request.method === 'POST') {
@@ -66,7 +69,7 @@ if (Astro.locals.seeOther === undefined && person !== undefined) {
 }
 if (refused !== undefined) Astro.response.status = refused;
 
-/** The pages a device keeps to write in: the address kept, the one a person uses, and its row. */
+/** The pages that work without a connection: the address kept, the one a person uses, and its row. */
 const pages = [
   ...(page?.tasks === true
     ? [
@@ -94,101 +97,66 @@ const pages = [
     icon: 'tag' as const,
   })),
 ];
-/** What a device keeps, for the worker that reads this page. */
+/** What a device keeps of them, for the worker that reads this page. The materials have a list of their own. */
 const kept = [SYNC_PATH, ...pages.map((each) => each.keep)];
-const refusals = page?.toFix ?? [];
+const rows =
+  page?.materials === true
+    ? [
+        ...pages,
+        {
+          keep: READING_LIST,
+          href: READING_LIST,
+          label: t('resources.offline.title'),
+          description: undefined,
+          icon: 'book' as const,
+        },
+      ]
+    : pages;
 const history = page?.history ?? [];
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <Portal
-    title={t('sync.title')}
-    locale={locale}
-    actor={page?.actor}
-    help={t('sync.intro')}
-    offline={Astro.url.searchParams.has(SYNC_COPY)}
-  >
+  <Portal title={t('sync.title')} locale={locale} actor={page?.actor} offline={offline}>
     {refused !== undefined && refused !== 500 ? (
       <Empty title={t('sync.refused.form')} icon="alert" />
     ) : page === undefined || person === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <>
-        {refusals.length > 0 && (
-          <List label={t('sync.history.refused')} id="sync-refused" level={2} class="sy-writes">
-            {refusals.map(({ write, path }) => (
-              <ListRow
-                label={writeName(t, write)}
-                description={write.reason === null ? undefined : t(reasonKey(write.reason))}
-                detail={t('sync.fix')}
-                href={withQuery(path, Astro.url)}
-                icon="alert"
-              />
-            ))}
-          </List>
-        )}
-        <div class="pk-list-group sy-writes">
-          <h2 class="pk-list-label" id="sync-device">
-            {t('sync.device.title')}
-          </h2>
-          <ul class="pk-list" aria-labelledby="sync-device" data-sync-device data-owner={person}>
+        <UnsentSheet
+          person={person}
+          refusals={page.toFix}
+          self={self}
+          offline={offline}
+          locale={locale}
+        />
+        <div class="sy-none">
+          <List>
             <ListRow label={t('sync.device.empty')} icon="checkCircle" />
-          </ul>
-          <p class="pk-list-footer">{t('sync.device.footer')}</p>
+          </List>
         </div>
-        <template data-sync-row="waiting">
-          <ListRow
-            label="@@label@@"
-            description={t('sync.device.waiting', { when: '@@when@@' })}
-            icon="clock"
-          >
-            <form method="post" action={self} slot="end">
-              <input type="hidden" name="action" value="sync.forget" />
-              <input type="hidden" name="entry" value="@@entry@@" />
-              <Action kind="quiet">{t('sync.takeBack')}</Action>
-            </form>
-          </ListRow>
-        </template>
-        <template data-sync-row="held">
-          <ListRow
-            label="@@label@@"
-            description="@@reason@@"
-            detail={t('sync.fix')}
-            href="@@page@@"
-            icon="alert"
-          >
-            <form method="post" action={self} slot="end">
-              <input type="hidden" name="action" value="sync.forget" />
-              <input type="hidden" name="entry" value="@@entry@@" />
-              <Action kind="quiet" icon="trash">
-                {t('sync.device.forget')}
-              </Action>
-            </form>
-          </ListRow>
-        </template>
-        <template data-sync-row="other">
-          <ListRow label={t('sync.device.other', { count: '@@count@@' })} icon="users" />
-        </template>
-        <template data-sync-row="send">
-          <li class="pk-li">
-            <form method="post" action={self} class="pk-row-form">
-              <input type="hidden" name="action" value="sync.send" />
-              <button type="submit" class="pk-row pk-row--button">
-                <span class="pk-row-icon">
-                  <Icon name="refresh" size={18} />
-                </span>
-                <span class="pk-row-text">
-                  <strong class="pk-row-label">{t('sync.send')}</strong>
-                </span>
-              </button>
-            </form>
-          </li>
-        </template>
-        <template data-sync-reason="forbidden">{t('sync.device.reason.forbidden')}</template>
-        <template data-sync-reason="missing">{t('sync.device.reason.missing')}</template>
-        <template data-sync-reason="form">{t('sync.device.reason.form')}</template>
-        <KeptList locale={locale} />
-        {pages.map((each) => (
+        <div class="sy-again">
+          <List>
+            <ListRow label={t('sync.history.refused')} href={self} icon="alert" />
+          </List>
+        </div>
+        {offline ? (
+          <KeptList locale={locale} />
+        ) : (
+          rows.length > 0 && (
+            <List label={t('sync.kept.title')} id="sync-kept" level={2}>
+              {rows.map((each) => (
+                <ListRow
+                  label={each.label}
+                  description={each.description}
+                  href={withQuery(each.href, Astro.url)}
+                  icon={each.icon}
+                />
+              ))}
+            </List>
+          )
+        )}
+        {rows.map((each) => (
           <template data-kept-row={each.keep}>
             <ListRow
               label={each.label}
@@ -203,64 +171,33 @@ const history = page?.history ?? [];
             <span data-keep={path} />
           ))}
         </div>
-        {history.length > 0 && (
-          <List
-            label={t('sync.history.title')}
-            id="sync-history"
-            level={2}
-            footer={t('sync.history.footer')}
-          >
-            {history.map((write) =>
-              write.outcome === 'done' ? (
-                <ListRow
-                  label={writeName(t, write)}
-                  description={whenText(locale, write.sentAt)}
-                  href={write.link === null ? undefined : withQuery(write.link, Astro.url)}
-                  icon="checkCircle"
-                />
-              ) : (
-                <ListRow
-                  label={writeName(t, write)}
-                  description={unsentText(t, locale, write)}
-                  icon="xCircle"
-                />
-              ),
-            )}
-          </List>
+        {!offline && history.length > 0 && (
+          <details class="sy-past">
+            <summary>
+              {t('sync.history.title')}
+              <Icon name="chevronDown" size={16} />
+            </summary>
+            <List>
+              {history.map((write) =>
+                write.outcome === 'done' ? (
+                  <ListRow
+                    label={writeName(t, write)}
+                    description={whenText(locale, write.sentAt)}
+                    href={write.link === null ? undefined : withQuery(write.link, Astro.url)}
+                    icon="checkCircle"
+                  />
+                ) : (
+                  <ListRow
+                    label={writeName(t, write)}
+                    description={unsentText(t, write)}
+                    icon="xCircle"
+                  />
+                ),
+              )}
+            </List>
+          </details>
         )}
       </>
     )}
   </Portal>
 )}
-
-<style is:global>
-  /*
-   * What to do about a refused write stands under its reason, with the width of the row to itself. The sheet is not a
-   * scoped one: that would write an attribute into the page's `template`s, whose tags the service worker reads.
-   */
-  .sy-writes a.pk-row:has(> .pk-row-detail) > .pk-row-text {
-    flex-basis: calc(100% - 3.5rem);
-  }
-
-  /* On a phone what a row of the device offers stands under its words, which then have the row's width. */
-  @media (width < 48rem) {
-    .sy-writes .pk-li--end {
-      flex-wrap: wrap;
-    }
-
-    .sy-writes .pk-li--end > .pk-row {
-      flex-basis: 100%;
-      padding-block-end: 0;
-    }
-
-    .sy-writes .pk-row-beside {
-      padding: 0 0.75rem 0.25rem 2.75rem;
-    }
-  }
-
-  .sy-writes a.pk-row > .pk-row-detail {
-    margin-inline: 2.75rem auto;
-    color: var(--ink);
-    font-weight: 590;
-  }
-</style>

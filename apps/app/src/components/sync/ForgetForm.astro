@@ -1,0 +1,56 @@
+---
+/**
+ * The way to let go of a write the device holds (docs/slices/P1-22.md, step 2, parcel 2H): the post `sync.forget` of
+ * /portal/sync, which the service worker answers, for the row of a `<template>` it fills in.
+ *
+ * A tick is taken back at once: it can be made again. An expense is asked about first, since what was typed and the
+ * photograph of its receipt are nowhere but on this device. Both are in the row, which the worker fills in without
+ * knowing the kind, and ./sync.css shows the one of the page the write was made on.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import QuestionFold from '../panel/QuestionFold.astro';
+
+interface Props {
+  /** The words of the button. */
+  label: string;
+  name: string;
+  /** The key of the write on the device. */
+  entry: string;
+  /** The id of the row's name. */
+  describedby: string;
+  /** Where it posts. */
+  action: string;
+  locale: Locale;
+}
+
+const { label, name, entry, describedby, action, locale } = Astro.props;
+const t = translator(locale);
+const fields = [
+  ['action', 'sync.forget'],
+  ['entry', entry],
+] as const;
+---
+
+<form method="post" action={action} class="sy-only sy-only--task sy-only--checklist">
+  {fields.map(([field, value]) => (
+    <input type="hidden" name={field} value={value} />
+  ))}
+  <Action describedby={describedby}>{label}</Action>
+</form>
+{/* The button that opens the question has no description of its own: the group says whose it is. */}
+<div class="sy-only sy-only--expense sy-ask" role="group" aria-labelledby={describedby}>
+  <QuestionFold
+    opens={label}
+    id={`forget-${entry}`}
+    title={t('sync.device.forget.title', { name })}
+    lines={[t('sync.device.forget.expense')]}
+    does={t('sync.device.forget')}
+    kind="danger"
+    action={action}
+    fields={fields}
+    locale={locale}
+    level={3}
+  />
+</div>

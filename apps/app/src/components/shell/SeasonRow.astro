@@ -1,0 +1,23 @@
+---
+/** A season in a list of them: its small sea, its name, a line about it, what waits in it, and the one drawn ticked. */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { SeasonChoice } from '../../shell/frame.ts';
+import SeasonSea from './SeasonSea.astro';
+
+interface Props {
+  season: SeasonChoice;
+}
+
+const { season } = Astro.props;
+---
+
+<a class="sh-option" href={season.href} aria-current={season.current ? 'true' : undefined}>
+  <SeasonSea sea={season.sea} size="small" />
+  <span class="sh-option-words">
+    <strong>{season.name}</strong>
+    {season.line !== undefined && <small>{season.line}</small>}
+  </span>
+  {season.waits !== undefined && <span class="sh-option-end">{season.waits}</span>}
+  {season.current && <Icon name="check" size={18} class="sh-option-tick" />}
+</a>

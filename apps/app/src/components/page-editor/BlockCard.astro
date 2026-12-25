@@ -4,7 +4,13 @@
  * first words and the languages it lacks, which opens the form of its fields that saves the block, the upload
  * form of each of its picture fields and, folded, the buttons that move it up and down and remove it and the
  * form that adds a block of a type after it. Each is a form of its own carrying the draft's version
- * (`expected`); every button names the block by its heading (`aria-describedby`). No script.
+ * (`expected`); every button names the block by its heading (`aria-describedby`).
+ *
+ * Each block is saved alone, and what is typed in another is lost with it (docs/slices/P1-22.md, repair 8). The first
+ * block brings Leaving.astro, whose script keeps one block open at a time and asks before typed text is left; where no
+ * script runs, an open block says that it is saved before another is opened. "Not saved yet" stands in the bar of the
+ * form marked `data-unsaved`: by the script while something is typed, and here when the form is drawn again with what
+ * a refused save had posted.
  *
  * A hero is only ever the first block (decision 6): it has no move buttons, the block after it does not
  * move up past it, and no block can add a hero after itself.
@@ -33,6 +39,7 @@ import { faultText, languageLabel } from '../staff/words.ts';
 
 import { addTypeId, BLOCK_FIELDS, controlId } from './fields.ts';
 import Fields from './Fields.astro';
+import Leaving from './Leaving.astro';
 import { picturePaths, type Values } from './form.ts';
 import type { ContactRoute } from './load.ts';
 import { uploadPath } from './paths.ts';
@@ -100,6 +107,8 @@ const canUp = !isHero && previous !== undefined && previous !== 'hero';
 const canDown = !isHero && !last;
 const addable = BLOCK_TYPES.filter((type) => type !== 'hero');
 const addType = addTypeId(block.key);
+// The values of a refused post are the fields of its form, its action among them; a stored block has no such field.
+const refused = values['action'] !== undefined;
 ---
 
 <Part
@@ -118,12 +127,17 @@ const addType = addTypeId(block.key);
       </Badge>
     )}
   </Fragment>
+  {place === 1 && <Leaving locale={locale} />}
+  <noscript>
+    <p class="se-hint">{t('content.leave.alone')}</p>
+  </noscript>
   <form
     method="post"
     action={self}
     class="se-form"
     id={`${block.key}-save`}
     aria-labelledby={heading}
+    data-unsaved={refused ? '' : undefined}
   >
     <input type="hidden" name="action" value="save" />
     <input type="hidden" name="expected" value={version} />
@@ -143,7 +157,7 @@ const addType = addTypeId(block.key);
       seeksMissing={seeksMissing}
       uploadForm={(path: string) => uploads.get(path)}
     />
-    <SaveBar>
+    <SaveBar note={t('content.leave.unsaved')}>
       <Action kind="primary" describedby={heading}>
         {t('content.button.save')}
       </Action>

@@ -1,0 +1,51 @@
+---
+/**
+ * The button that shows a season on the website or takes it off, and its question (docs/slices/P1-22.md, 3.1): it
+ * says what the home page shows then, that nobody gets an email and what is still missing. It posts to the route of
+ * the feature (pages/admin/seasons/[season]/feature.ts), which does nothing without the answer, nor when another
+ * season than the one named here would give way by then. Drawn on the
+ * season's line; the caller asks whether the reader may and whether the season is in a public state.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { Season } from '@platform/season/store';
+
+import QuestionFold from '../panel/QuestionFold.astro';
+import { withQuery } from '../staff/paths.ts';
+import { textIn } from '../staff/words.ts';
+
+import { websiteLines } from './ask.ts';
+import { featurePath } from './paths.ts';
+
+interface Props {
+  season: Season;
+  /** The season the website shows now; none when it shows none. */
+  shown: Season | undefined;
+  locale: Locale;
+  level?: 2 | 3 | 4;
+}
+
+const { season, shown, locale, level = 2 } = Astro.props;
+const t = translator(locale);
+const words = t(season.featured ? 'season.button.unfeature' : 'season.button.feature');
+---
+
+<QuestionFold
+  opens={words}
+  id={`website-${season.id}`}
+  level={level}
+  title={t(season.featured ? 'season.ask.hide' : 'season.ask.show', {
+    name: textIn(season.name, locale),
+  })}
+  lines={websiteLines(t, locale, season, shown)}
+  does={words}
+  kind={season.featured ? 'danger' : 'primary'}
+  icon="globe"
+  action={withQuery(featurePath(season.id), Astro.url)}
+  fields={[
+    ['season', season.id],
+    ['featured', season.featured ? 'false' : 'true'],
+    ['expected', String(season.version)],
+    ['instead', season.featured ? '' : (shown?.id ?? '')],
+  ]}
+  locale={locale}
+/>

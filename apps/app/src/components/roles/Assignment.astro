@@ -39,6 +39,7 @@ import {
   roleName,
 } from './words.ts';
 import { textIn } from '../staff/words.ts';
+import StepDone from '../step-up/StepDone.astro';
 
 interface Props {
   view: AssignmentView;
@@ -57,6 +58,8 @@ interface Props {
   /** The values and faults of this assignment's end form, when its post was refused. */
   values: Values | undefined;
   faults: Faults;
+  /** Whether the second step came back to a form of this row (../step-up/StepDone.astro). */
+  returned?: boolean;
   locale: Locale;
   /** The roles a System Admin added, and their names (docs/slices/P2-11.md). */
   added?: ReadonlyMap<string, DefinedRole>;
@@ -76,6 +79,7 @@ const {
   seasonAddress,
   values,
   faults,
+  returned = false,
   locale,
   added,
   roleNames,
@@ -191,6 +195,7 @@ const endDescribed = [
   )}
   {recent && changeable && (
     <div class="ro-forms">
+      {returned && <StepDone locale={locale} />}
       {!delegated && (
         <form method="post" action={action} class="se-inline ro-end" aria-labelledby={prefix}>
           <input type="hidden" name="action" value="end" />

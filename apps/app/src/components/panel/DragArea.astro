@@ -1,0 +1,46 @@
+---
+/**
+ * What holds people and the teams they can be moved to (docs/slices/P1-23.md, section 8; drawings 03-people-move and
+ * 04-teams-drag): the rows or cards that can be taken in hand, and the targets. It draws nothing of its own and gives
+ * drag.ts its words. Every target is a button of the page's own form, so that the page does the same without a hand.
+ *
+ *     <DragArea locale={locale} class="…">
+ *       <li data-drag={person.id} data-name="Carmen Example" data-short="Carmen"> … <Grip name="Carmen Example" /></li>
+ *       <Target locale={locale} form="moving" field="team" value={team.id} name="Riverside" team="green" has={5} of={8} />
+ *     </DragArea>
+ *
+ * `field` is the name an item without a box of its own is posted under.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import type { DragWords } from './drag.ts';
+import './drag.css';
+
+interface Props {
+  locale: Locale;
+  field?: string | undefined;
+  class?: string | undefined;
+}
+
+const { locale, field, class: extra } = Astro.props;
+const t = translator(locale);
+const words: DragWords = {
+  here: t('drag.here'),
+  hereMany: t('drag.hereMany'),
+  then: t('drag.then'),
+  drop: t('drag.drop'),
+  taken: t('drag.taken'),
+  back: t('drag.back'),
+  already: t('drag.already'),
+};
+---
+
+<div class={extra} data-drag-area data-drag-field={field} data-words={JSON.stringify(words)}>
+  <slot />
+</div>
+
+<script>
+  import { startDrag } from './drag.ts';
+
+  startDrag(document);
+</script>

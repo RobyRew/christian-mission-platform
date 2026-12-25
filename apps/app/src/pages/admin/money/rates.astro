@@ -36,7 +36,7 @@ import {
 import { faultsOf, type Refusal, refusalOf } from '../../../components/finance/refusal.ts';
 import { dayText, moneyText } from '../../../components/finance/words.ts';
 import { postedValues, type Values } from '../../../components/staff/form.ts';
-import { languageOf, withQuery } from '../../../components/staff/paths.ts';
+import { languageOf, seasonCarried, withQuery } from '../../../components/staff/paths.ts';
 import Panel from '../../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../../staff.ts';
 import '../../../components/finance/finance.css';
@@ -87,6 +87,7 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
 if (refusal !== undefined) Astro.response.status = refusal.status;
 
 const language = languageOf(Astro.url);
+const season = seasonCarried(Astro.url);
 const faults = faultsOf(refusal);
 const taken = refusal?.kind === 'refused' && refusal.code === 'taken';
 /** What was typed into the form of `which` (`new`, or the id of the rate a correction replaces). */
@@ -139,6 +140,7 @@ const answered = answer?.money ?? null;
             {language !== undefined && (
               <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
             )}
+            {season !== undefined && <input type="hidden" name="season" value={season} />}
             <div class="fi-field">
               <label for="filter-month">{t('finance.rates.month')}</label>
               <input
@@ -389,6 +391,7 @@ const answered = answer?.money ?? null;
             {language !== undefined && (
               <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
             )}
+            {season !== undefined && <input type="hidden" name="season" value={season} />}
             <input type="hidden" name="month" value={page.month} />
             <div class="fi-field">
               <label for="convert-amount">{t('finance.field.amount')}</label>

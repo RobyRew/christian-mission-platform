@@ -1,0 +1,183 @@
+---
+/**
+ * The post of Remind (docs/slices/P1-22.md, 3.4 and section 4), behind `campaigns.send` in any place and for the
+ * sender's own reach: one person, or the ticked rows of a list. The address takes no other method.
+ *
+ * The first press sends nothing and draws the question (RemindQuestion.astro) over the table: to how many it goes, with
+ * what, and who is left out and why. One person's question is drawn over the page it was pressed on
+ * (components/applications/RemindAsk.astro), and its answer comes here. `confirm=yes` sends it and answers 303 to the
+ * page it came from (`from`, else the table at the view of the address) with `done=remind` and how many emails are on
+ * their way, which RemindDone.astro draws there. `confirm=no` draws the table with the same rows ticked.
+ *
+ * With nobody to remind there is nothing to ask, and somebody can turn out unreachable only once it is sent (a parent
+ * who gave no address): both are said here with 409, by name, beside what did leave. A post with no row, more than 50,
+ * a row twice or one out of form is 422 and sends nothing.
+ *
+ * What stays as it was asked: the question posts again the rows it sends and, apart from them, those it left out, and
+ * the store reads what is missing once more when it sends, one email a day for a person.
+ */
+import type { AskedReminders } from '@platform/apply/staff/remind';
+
+import type { SelectionChange } from '../../../components/applications/actions.ts';
+import { loadTable, tableRights, type TablePage } from '../../../components/applications/load.ts';
+import { tableAddress, viewOfUrl } from '../../../components/applications/paths.ts';
+import { refusalOf } from '../../../components/applications/refusal.ts';
+import {
+  askRemind,
+  cameFrom,
+  doneText,
+  FROM_FIELD,
+  leftOfAsked,
+  leftText,
+  leftRows,
+  type NamedLeft,
+  namedLeft,
+  remindAddress,
+  remindAll,
+  remindedAddress,
+  remindedRows,
+} from '../../../components/applications/remind.ts';
+import RemindQuestion from '../../../components/applications/RemindQuestion.astro';
+import TableScreen from '../../../components/applications/TableScreen.astro';
+import Action from '../../../components/panel/Action.astro';
+import DoneLine from '../../../components/panel/DoneLine.astro';
+import { answerOf, type Kept } from '../../../components/panel/question.ts';
+import Section from '../../../components/panel/Section.astro';
+import Panel from '../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/applications/applications.css';
+import '../../../components/applications/remind.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'applications.remind' };
+const view = viewOfUrl(Astro.url);
+const { pool } = Astro.locals.services();
+const { settings } = Astro.locals;
+
+let from: string | undefined;
+let question: { asked: AskedReminders; fields: Kept[] } | undefined;
+/** Who got none, said here because nothing is left to ask, and how many emails did leave. */
+let said: { sent: number; left: NamedLeft[] } | undefined;
+/** The rows of the table that are drawn as ticked. */
+let ticked: string[] | undefined;
+let fault: 'remind' | undefined;
+let failed = false;
+try {
+  const form = await readForm(Astro.request);
+  from = cameFrom(form);
+  const answer = answerOf(form);
+  const rows = remindedRows(form);
+  if (answer === 'no') {
+    if (from === undefined) ticked = [...rows, ...leftRows(form)];
+    else Astro.locals.seeOther = from;
+  } else if (answer === 'yes') {
+    const outcome = await remindAll(pool, actor, settings, rows);
+    if (outcome.left.length === 0) {
+      Astro.locals.seeOther = remindedAddress(from ?? tableAddress(Astro.url, view), outcome.sent);
+    } else {
+      said = {
+        sent: outcome.sent,
+        left: await namedLeft(pool, actor, settings, outcome.left),
+      };
+    }
+  } else {
+    const asked = await askRemind(pool, actor, settings, rows);
+    if (asked.people.every((person) => person.left !== null)) {
+      said = { sent: 0, left: leftOfAsked(asked.people) };
+    } else {
+      const items = form.getAll('item');
+      ticked = rows;
+      question = {
+        asked,
+        fields: [
+          ...(from === undefined ? [] : [[FROM_FIELD, from] as const]),
+          ...items.map((item, index): Kept => [
+            asked.people[index]?.left === null ? 'item' : 'left',
+            item,
+          ]),
+        ],
+      };
+    }
+  }
+} catch (error) {
+  const refusal = refusalOf(error, where);
+  Astro.response.status = refusal.status;
+  if (refusal.kind === 'invalid') fault = 'remind';
+  else failed = true;
+}
+if (said !== undefined) Astro.response.status = 409;
+
+let page: TablePage | undefined;
+if (
+  Astro.locals.seeOther === undefined &&
+  said === undefined &&
+  !(question !== undefined && from !== undefined) &&
+  !failed
+) {
+  try {
+    page = await asStaff(pool, actor, 'applications.read', (client) =>
+      loadTable(client, { view, locale }),
+    );
+  } catch (error) {
+    // A question that can be asked is asked, over an empty page.
+    const { status } = refusalOf(error, where);
+    if (question === undefined) Astro.response.status = status;
+  }
+}
+/** What the table needs of a selection to draw its boxes: the ids alone, and no change of status chosen. */
+const kept: SelectionChange | undefined = ticked && {
+  rows: ticked.map((id) => ({ id, expected: 0 })),
+  to: 'submitted',
+  email: true,
+};
+---
+
+{Astro.locals.seeOther !== undefined ? null : said !== undefined ? (
+  <Panel title={t('panel.page.applications')} locale={locale} place="/admin/applications">
+    <div class="rm-said">
+      {said.sent > 0 && <DoneLine done={doneText(t, locale, said.sent)} />}
+      <Section
+        title={t(said.sent > 0 ? 'applications.remind.left' : 'applications.remind.nobody')}
+        id="left"
+      >
+        <ul class="rm-left">
+          {said.left.map((person) => (
+            <li>{leftText(t, locale, person)}</li>
+          ))}
+        </ul>
+      </Section>
+      <Action href={from ?? tableAddress(Astro.url, view)}>{t('panel.back')}</Action>
+    </div>
+  </Panel>
+) : question !== undefined && page === undefined ? (
+  <Panel title={t('panel.page.applications')} locale={locale} place="/admin/applications">
+    <RemindQuestion
+      asked={question.asked}
+      action={remindAddress(view, Astro.url)}
+      fields={question.fields}
+      back={from}
+      locale={locale}
+    />
+  </Panel>
+) : (
+  <TableScreen
+    page={page}
+    rights={tableRights(actor)}
+    url={Astro.url}
+    locale={locale}
+    fault={fault}
+    kept={kept}
+  >
+    {question !== undefined && (
+      <RemindQuestion
+        slot="question"
+        asked={question.asked}
+        action={remindAddress(view, Astro.url)}
+        fields={question.fields}
+        locale={locale}
+      />
+    )}
+  </TableScreen>
+)}

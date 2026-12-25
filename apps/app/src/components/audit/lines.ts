@@ -4,6 +4,10 @@
  * person behind them all the sentence names them, with several they stand under it. What a page opened with the one
  * thing it is of (`WITH`) is told on that thing's line and adds nothing to the count. A line keeps all its records, which
  * its fold draws as they were written.
+ *
+ * A search leaves a record for each kind it looked among, and one more set of them whenever the person paused at the
+ * field (docs/slices/P1-22.md, 3.2). Those that follow each other are one line that says no number: the records do not
+ * say how often anything was looked for.
  */
 import type { GivenReason, Named } from '@platform/apply/staff/history';
 
@@ -24,7 +28,7 @@ export interface Line {
   at: Date;
   /** The line's records, the newest first. */
   entries: Entry[];
-  /** How many times it was done: its records without the ones of its parts. */
+  /** How many times it was done: its records without the ones of its parts. Of a search it is no number of searches. */
   count: number;
   /** What was opened with it, without repetition. */
   parts: Part[];
@@ -179,7 +183,7 @@ function actKey(said: Said): string {
   return JSON.stringify([
     actorKey(entry),
     entry.told.did,
-    entry.told.what,
+    entry.told.did === 'searched' ? null : entry.told.what,
     own,
     role ?? null,
     season ?? null,
@@ -230,6 +234,7 @@ export function linesOf(
     const parts = [...joined].filter(([, { head }]) => head === entry);
     line.entries.push(...parts.map(([part]) => part), entry);
     line.count += 1;
+    if (line.what !== entry.told.what) line.what = 'soughtBoth';
     for (const [, { part }] of parts) if (!line.parts.includes(part)) line.parts.push(part);
     for (const named of said.people) {
       if (!line.people.some((each) => each.person === named.person)) line.people.push(named);

@@ -9,7 +9,7 @@
  */
 import { recordGuardianConsent } from '@platform/apply/guardian';
 import { type Asked, askStatus } from '@platform/apply/staff/ask';
-import { changeStatus } from '@platform/apply/staff/decide';
+import { changeStatus, type UndoRefusal, undoStatus } from '@platform/apply/staff/decide';
 import { addDocument, checkDocument, removeDocument } from '@platform/apply/staff/documents';
 import { isStaffError, StaffError } from '@platform/apply/staff/errors';
 import { EXPORT_IDS, exportRows, type ExportKey } from '@platform/apply/staff/export';
@@ -227,6 +227,25 @@ export async function changeOne(
       }),
     );
   }
+}
+
+/**
+ * Takes the person's own latest change of the application back (docs/slices/P1-22.md, 3.1 "Undo"), at the version
+ * that change left (`expected`): undefined when everything stands as it stood before, else why nothing was
+ * changed, which the record says.
+ */
+export async function undoOne(
+  pool: pg.Pool,
+  actor: Actor,
+  application: string,
+  form: URLSearchParams,
+): Promise<UndoRefusal | undefined> {
+  const expected = versionOf(form);
+  if (expected === null) throw fault('expected', 'required');
+  const outcome = await asStaff(pool, actor, 'applications.decide', (client) =>
+    undoStatus(client, { application, expected }),
+  );
+  return outcome === 'undone' ? undefined : outcome;
 }
 
 // ---------------------------------------------------------------------------------------------------------

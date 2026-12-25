@@ -50,6 +50,8 @@ export interface SyncPage {
   teams: KeptTeam[];
   /** The person has tasks given to them: the copy of their tasks is kept. */
   tasks: boolean;
+  /** The person reads the materials of a season: the device keeps those too (docs/slices/P2-05.md, choice 8). */
+  materials: boolean;
 }
 
 /** The seasons, not archived, whose checklists the actor uses. */
@@ -94,7 +96,7 @@ async function keptTeams(pool: pg.Pool, actor: Actor): Promise<KeptTeam[]> {
 
 /**
  * The keys of the person's refused writes whose line was written again later and taken, from a queue or at once, in
- * their own context. An expense's line names its team alone, so one expense says nothing of another.
+ * their own context. An expense's line names its shop or its team, so one expense says nothing of another.
  */
 async function takenAgain(client: Queryable): Promise<Set<string>> {
   const { rows } = (await client.query(
@@ -147,6 +149,8 @@ export async function loadSyncPage(pool: pg.Pool, person: string): Promise<SyncP
     ...own,
     seasons: actor === undefined ? [] : await keptSeasons(pool, actor),
     teams: actor === undefined ? [] : await keptTeams(pool, actor),
+    // Under the guard of the list the device reads, /portal/resources/offline.
+    materials: actor !== undefined && authorizeAnywhere(actor, 'portal.read').allowed,
   };
 }
 

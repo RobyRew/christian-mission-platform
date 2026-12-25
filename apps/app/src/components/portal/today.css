@@ -1,0 +1,710 @@
+/*
+ * Today (docs/slices/P1-22.md, 3.11): the days left over the season's sea, the things to do with the first drawn
+ * large, the season as a line, the day at camp and the card of the camera. `pe-` names a class of a person's own pages,
+ * as in ./person.css. Tokens of packages/ui only (docs/plan/05-design.md §2). No rule here needs a script.
+ */
+
+/* ---- The page: one column, and two from 75rem ------------------------------------------------------------ */
+
+.pe-today {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  min-width: 0;
+}
+
+.pe-two,
+:is(.pe-main, .pe-side) {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  min-width: 0;
+}
+
+:is(.pe-main, .pe-side):empty {
+  display: none;
+}
+
+@media (min-width: 64rem) {
+  .pe-today,
+  :is(.pe-main, .pe-side) {
+    gap: 2.25rem;
+  }
+}
+
+@media (min-width: 75rem) {
+  .pt--wide .pe-two {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    gap: 2.5rem 3rem;
+    align-items: start;
+  }
+
+  .pe-two:not(:has(> .pe-side > *)) {
+    display: flex;
+  }
+}
+
+.pe-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-gap);
+}
+
+/* ---- A part of the page: its heading, and what it holds ----------------------------------------------------- */
+
+.pe-part {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.pe-part-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.pn .pe-part .pe-part-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: min(1.25rem, 10vw);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: 1.25;
+}
+
+.pe-title-link {
+  display: inline-block;
+  padding-block: 0.625rem;
+  margin-block: -0.625rem;
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 0.0625rem;
+  text-underline-offset: 0.25rem;
+}
+
+.pe-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  text-decoration-line: underline;
+  text-decoration-color: var(--mp-control-line);
+  text-decoration-thickness: 0.0625rem;
+  text-underline-offset: 0.25rem;
+}
+
+@media (hover: hover) {
+  :is(.pe-link, .pe-title-link):hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+.pe-nothing {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+/* ---- The head before camp: the days left, large, over the sea -------------------------------------------- */
+
+/*
+ * The number is the drawing of the title, which stays the heading a screen reader reads. It takes the title's place
+ * on the line of the bell, so the page begins there.
+ */
+.pt:has(.pe-days) .pt-title {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pe-days {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.625rem;
+  margin: 0;
+  padding-inline-end: calc(2 * var(--mp-target));
+  font-weight: 590;
+  line-height: 1.2;
+}
+
+.pe-days b {
+  font-size: var(--mp-text-countdown);
+  font-weight: var(--mp-weight-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--mp-tracking-countdown);
+  line-height: 0.8;
+}
+
+.pe-days span {
+  max-width: 7em;
+  line-height: 1.15;
+}
+
+@media (max-width: 47.999rem) {
+  .pt.pt--first:not(.pt--one):has(.pe-days) .pn-titled {
+    min-height: 0;
+    margin-block: calc(-0.25rem - var(--mp-target)) 0;
+  }
+}
+
+@media (min-width: 48rem) {
+  .pt:has(.pe-days) .pt-head {
+    margin-block-end: calc(-1 * var(--mp-target));
+  }
+}
+
+/* Text at twice its size on a phone: the number stands under the bell and the picture, its words under it. */
+@media (max-width: 18rem) {
+  .pt.pt--first:not(.pt--one):has(.pe-days) .pn-titled {
+    margin-block: 0;
+  }
+
+  .pe-days {
+    flex-direction: column;
+    align-items: flex-start;
+    padding-inline-end: 0;
+  }
+}
+
+/* The sea lies from edge to edge behind the page's words; the page keeps its width, and nothing scrolls sideways. */
+.pt:has(.pe-sea) .pn-main {
+  isolation: isolate;
+}
+
+:is(.pt:not(.pt--one):has(.pe-sea) .pn-main, .pt--one:has(.pe-sea) .pn-shell) {
+  overflow-x: clip;
+}
+
+.pe-sea {
+  position: relative;
+  z-index: -1;
+  margin-inline: calc(-1 * var(--gutter));
+  pointer-events: none;
+}
+
+/*
+ * The sun may stand over the head of its box, as high as the waves of the season carry it. Under the foot stands the
+ * nearest wave alone, in the colour of the ground (./sea.ts); at the sides the waves end with the box.
+ */
+.pe-sea svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  clip-path: inset(-4rem 0 -16rem);
+}
+
+.pe-sea-tall {
+  height: 10.6875rem;
+}
+
+.pe-sea--low .pe-sea-tall {
+  height: 8.3125rem;
+}
+
+.pe-sea .pe-sea-wide {
+  display: none;
+}
+
+/*
+ * The box begins where the words over it end (the gap of the page is taken back), and the sun keeps under its edge
+ * (./sea.ts, `highest`): with a box drawn up over the words the sun stood behind them and behind the bell.
+ */
+.pe-sea--high {
+  margin-block-start: -1.75rem;
+}
+
+.pe-sea-sun {
+  fill: var(--mp-brand);
+}
+
+/* The furthest water has the most of the sun in it, the nearest is the ground. */
+.pe-sea-wave {
+  fill: var(--ground);
+}
+
+.pe-sea-wave:nth-of-type(1) {
+  fill: color-mix(in srgb, var(--ground) 66%, var(--mp-brand));
+}
+
+.pe-sea-wave:nth-of-type(2) {
+  fill: color-mix(in srgb, var(--ground) 83%, var(--mp-brand));
+}
+
+@media (min-width: 48rem) {
+  .pe-sea {
+    margin-inline: -2rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .pe-sea {
+    margin-inline: calc(50% - (100vw - var(--pn-side)) / 2);
+  }
+
+  .pt--one .pe-sea {
+    margin-inline: calc(50% - 50vw);
+  }
+
+  .pe-sea .pe-sea-tall {
+    display: none;
+  }
+
+  .pe-sea .pe-sea-wide {
+    display: block;
+    height: 19.75rem;
+  }
+
+  .pe-sea--low .pe-sea-wide {
+    height: 15.625rem;
+  }
+
+  .pe-sea--high {
+    margin-block-start: -8.5rem;
+  }
+}
+
+/* With less room beside the side bar the sun stands clear of the words and of the bell. */
+@media (min-width: 64rem) and (max-width: 74.999rem) {
+  .pt:not(.pt--one) .pe-sea-wide {
+    width: calc(100% + 5rem);
+  }
+}
+
+@media (forced-colors: active) {
+  .pe-sea {
+    display: none;
+  }
+}
+
+/* ---- The things to do: the first large, with the page's one button ---------------------------------------- */
+
+.pe-first {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1rem;
+}
+
+.pe-first-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.pe-first-name {
+  font-size: min(1.25rem, 10vw);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.pe-first-line {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.pe-first .pk-button {
+  width: 100%;
+}
+
+@media (min-width: 48rem) {
+  .pe-first {
+    flex-direction: row;
+    align-items: center;
+    gap: 1.5rem;
+    padding: 1.25rem 1rem;
+  }
+
+  .pe-first .pk-button {
+    flex: none;
+    width: auto;
+  }
+}
+
+/* One orange thing on a page: with its own main button, the Receipt button of the bar is quiet (3.0). */
+.pt:has(.pn-page .pk-button--primary:not(.pe-drop *)) .pt-receipt {
+  border: 0.0625rem solid var(--hair);
+  background: var(--pn-glass);
+  color: var(--ink);
+}
+
+/* The name of a thing is what the row is; its facts are lighter. */
+.pe-waiting .pk-row-label {
+  font-weight: 590;
+}
+
+/* The task of somebody else begins its words where one's own does, beside the box. */
+.pe-waiting .tk-who {
+  margin-inline-end: 0;
+}
+
+/* Text at twice its size on a phone: the words of a row take the room of the drawing before them. */
+@media (max-width: 18rem) {
+  .pe-waiting .tk-who {
+    display: none;
+  }
+
+  .pe-waiting .tk-who + .tk-main {
+    padding-inline-start: 1rem;
+  }
+
+  .pe-today .mp-line--hours .mp-step:not([data-state='now']) .mp-step-head {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pe-today .mp-line--hours .mp-step-when {
+    order: -1;
+  }
+}
+
+/* The team as a part of the page like the others (components/panel/PersonList.astro). */
+.pn .pe-today .pk-people .pk-people-title {
+  color: var(--ink);
+  font-size: min(1.25rem, 10vw);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+}
+
+/* A list on a surface, as the tasks beside it. */
+.pe-today .pk-people > ul {
+  margin-block-start: 0.5rem;
+  padding-inline: 0.75rem;
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+}
+
+/* ---- The news: read, not pressed, so no box round them ------------------------------------------------------- */
+
+.pe-news-all .pe-news {
+  padding: 0;
+}
+
+.pe-news-all .pe-news-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+.pe-news-all .pe-news-body {
+  margin-block-start: 0.5rem;
+}
+
+.pe-news-all .pe-fold--after {
+  margin-block-start: 0.5rem;
+}
+
+.pe-news-all .pk-row {
+  flex-wrap: nowrap;
+  padding-inline: 0;
+}
+
+.pe-news-all .pe-news-body--older {
+  padding-inline: 0;
+}
+
+/* ---- Waiting for an answer ------------------------------------------------------------------------------------ */
+
+.pe-lead {
+  max-width: 24em;
+  margin: 0;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+/* The sentence belongs to the headline over it. */
+.pt:has(.pe-today--waiting) :is(.pt-head, .pn-titled) {
+  margin-block-end: 0;
+}
+
+.pe-today--waiting .pe-lead {
+  margin-block-start: 0.5rem;
+}
+
+/* The frame sets the title of every page again at this width, the headline of a `display` page among them. */
+@media (min-width: 64rem) {
+  .pt--display:has(.pe-today--waiting) .pt-title {
+    font-size: min(var(--mp-text-display), 4rem);
+    letter-spacing: var(--mp-tracking-display);
+    line-height: var(--mp-leading-display);
+  }
+}
+
+.pe-ways-on {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin: 0;
+}
+
+.pe-today--waiting .pe-sea--low {
+  margin-block: -1rem 0;
+}
+
+@media (min-width: 64rem) {
+  .pe-today--waiting .pe-sea--low {
+    margin-block-start: -7.5rem;
+  }
+}
+
+.pe-lead + .pe-lead-act {
+  margin: -0.5rem 0 0;
+}
+
+/* ---- The day at camp ------------------------------------------------------------------------------------------ */
+
+/* The date belongs to the weekday over it. */
+.pt:has(.pe-date) :is(.pt-head, .pn-titled) {
+  margin-block-end: 0;
+}
+
+.pe-date {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+@media (min-width: 64rem) {
+  .pe-date {
+    margin-block-start: 0.375rem;
+  }
+}
+
+/* What is on now is the largest thing of the day, as wide as its card lets it be. */
+.pe-today .mp-line--hours .mp-step[data-state='now'] .mp-step-name {
+  font-size: clamp(1.375rem, 9.5cqi, var(--mp-text-display));
+  letter-spacing: var(--mp-tracking-display);
+  line-height: var(--mp-leading-display);
+  text-wrap: balance;
+}
+
+@media (min-width: 64rem) {
+  .pe-today .mp-line--hours .mp-step[data-state='now'] .mp-step-text {
+    padding: 1.25rem 1.5rem 1.375rem;
+  }
+
+  .pe-today .mp-line--hours .mp-step[data-state='now'] .mp-step-name {
+    font-size: clamp(1.375rem, 8.75cqi, var(--mp-text-split));
+  }
+
+  .pe-today .mp-line--hours .mp-step[data-state='now'] .mp-step-rail::before {
+    height: 1.125rem;
+  }
+}
+
+.pe-word {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--rw-r-ctl);
+  background: var(--ground-2);
+  overflow-wrap: anywhere;
+}
+
+.pe-word p {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.pn .pe-word .pe-word-title {
+  margin: 0;
+  font-size: var(--mp-text-body);
+  font-weight: 590;
+  letter-spacing: normal;
+  line-height: 1.3;
+}
+
+.pn .pe-word .pe-word-when {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.pe-late {
+  color: var(--rw-warn);
+  font-weight: 590;
+}
+
+.pe-write {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  margin-inline-end: 0.375rem;
+  border-radius: 9999rem;
+  color: var(--ink-2);
+}
+
+@media (hover: hover) {
+  .pe-write:hover {
+    background: var(--pn-press);
+    color: var(--ink);
+  }
+}
+
+/* ---- The camera: a card at a desk; on a phone the button of the bar is there -------------------------------- */
+
+.pe-drop {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .pe-drop {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1.25rem;
+    border: 0.0625rem dashed var(--mp-control-line);
+    border-radius: var(--rw-r-card);
+  }
+}
+
+.pe-drop form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin: 0;
+}
+
+.pe-drop[data-over] {
+  border-style: solid;
+  border-color: var(--ink);
+  background: var(--ground-2);
+}
+
+.pe-hold {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.pe-hold span {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.pe-hold b {
+  font-size: 1.75rem;
+  font-weight: var(--mp-weight-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--mp-tracking-title);
+  line-height: 1.2;
+}
+
+.pe-drop > .pk-button {
+  width: 100%;
+}
+
+/* The field as one button (components/finance/PhotoPick.astro, `button`): its label lies under the browser's field. */
+.pe-drop .fi-pick--button .fi-pick-tile {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  min-height: var(--rw-ctl-h-lg);
+  padding: 0.5rem 1.25rem;
+  border-radius: 9999rem;
+  background: var(--mp-brand);
+  color: var(--mp-on-brand);
+  font-weight: 590;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* Without the script the browser's own field stands in the button, on a line of its own. */
+.pe-drop .fi-pick--button:not([data-live]) .fi-pick-tile {
+  border-radius: var(--rw-r-ctl);
+}
+
+.pe-drop--quiet .fi-pick--button .fi-pick-tile {
+  border: 0.0625rem solid var(--mp-control-line);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.pe-drop .fi-pick--button strong {
+  font-weight: inherit;
+}
+
+.pe-drop .fi-pick--button :is(.fi-pick-icon, .fi-pick-words) {
+  display: inline-flex;
+}
+
+.pe-drop .fi-pick--button input[type='file'] {
+  max-width: 100%;
+  font: inherit;
+  font-size: var(--mp-text-small);
+}
+
+.pe-drop .fi-pick--button[data-live] input[type='file'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pe-drop .fi-pick--button .fi-pick-tile:has(:focus-visible) {
+  outline: var(--rw-focus-w) solid var(--rw-focus);
+  outline-offset: var(--rw-focus-o);
+}
+
+.pe-drop .fi-pick--button[data-busy] {
+  pointer-events: none;
+}
+
+.pe-drop .fi-pick-state {
+  margin: 0.5rem 0 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.pe-drop .fi-pick-state:empty {
+  display: none;
+}
+
+/* The place to drop a file is there once the script is, for whoever has a mouse; without it the button sends. */
+.pe-drop-or {
+  display: none;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  text-align: center;
+}
+
+.pe-drop-send .pk-button {
+  width: 100%;
+}
+
+.pe-drop[data-live] .pe-drop-send {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pe-drop[data-live] .pe-drop-or {
+    display: block;
+  }
+}

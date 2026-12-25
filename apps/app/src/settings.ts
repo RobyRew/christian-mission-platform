@@ -13,6 +13,8 @@ import type { MasterKey } from '@platform/db/c3/core';
 import { isMailAddress } from '@platform/email/message';
 import { z } from 'zod';
 
+import { SITE_DOMAIN_SETTING, siteDomainIn, siteDomainProblem } from './site-domain.ts';
+
 /** An origin, written without the slash a setting may end it with. */
 const origin = z
   .string()
@@ -198,6 +200,11 @@ export interface AppSettings {
   applySecrets: ApplySecrets | undefined;
   /** The bot check of the application's form; `undefined` when the deployment has no keys of it. */
   botCheck: BotCheckSettings | undefined;
+  /**
+   * The domain the app and the public site share (`SITE_COOKIE_DOMAIN`), for which the word the site's header reads is
+   * set (./site-word.ts); `undefined` when the deployment names none, and then no word is set.
+   */
+  siteCookieDomain: string | undefined;
   idp: IdentitySettings;
 }
 
@@ -260,8 +267,13 @@ export function loadSettings(env: Environment): AppSettings {
   const settings = collect(faults, () => readSettings(schema, env));
   const masterKey = collect(faults, () => masterKeyOf(env));
   const botCheck = settings === undefined ? undefined : collect(faults, () => botCheckOf(settings));
+  const domainProblem = siteDomainProblem(env);
+  if (domainProblem !== undefined) faults.push(SITE_DOMAIN_SETTING);
   if (settings === undefined || faults.length > 0) {
-    throw new SettingsError([...new Set(faults)].sort());
+    const error = new SettingsError([...new Set(faults)].sort());
+    // The one setting whose fault stands between it and two others: its name alone would not say what to change.
+    if (domainProblem !== undefined) error.message += `. ${domainProblem}`;
+    throw error;
   }
   const trusted = parseTrustedProxies(settings.APP_TRUSTED_PROXIES ?? '');
   const allowed =
@@ -284,6 +296,7 @@ export function loadSettings(env: Environment): AppSettings {
     masterKey,
     applySecrets: applySecretsOf(settings),
     botCheck,
+    siteCookieDomain: siteDomainIn(env),
     idp: {
       endpoint: settings.IDP_ENDPOINT,
       appId: settings.IDP_APP_ID,

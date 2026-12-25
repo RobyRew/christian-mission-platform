@@ -1,0 +1,104 @@
+---
+/**
+ * One line of "To do today" (./TodayTasks.astro): a task of the person's own with the box that marks it done, somebody
+ * else's late task with whose it is and the way to write to them, or another thing that waits. A press on the words of
+ * a task opens it; the box is a form that posts, so it needs no script.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import type { TaskCard } from '@platform/season/tasks/tasks';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { withQuery } from '../staff/paths.ts';
+import { portalTaskPath } from '../tasks/paths.ts';
+import TaskTick from '../tasks/TaskTick.astro';
+
+import { daysLate, type Todo } from './today.ts';
+import type { WaitingRow as Row } from './waiting-rows.ts';
+import WaitingRow from './WaitingRow.astro';
+import '../tasks/tasks.css';
+import './person.css';
+import './today.css';
+
+interface Props {
+  line: Todo<Row>;
+  locale: Locale;
+  /** Today in the season's zone, `YYYY-MM-DD`. */
+  today: string;
+  /** Where the box posts, and whose post it is. */
+  action: string;
+  owner: string;
+  /** Where the chat is, for the way to write to somebody whose task is late. */
+  chat?: string | undefined;
+}
+
+const { line, locale, today, action, owner, chat } = Astro.props;
+const t = translator(locale);
+const lateText = (task: TaskCard): string => {
+  const count = daysLate(task, today);
+  return t(plural(locale, 'portal.today.late', count), { count: String(count) });
+};
+const holder = (task: TaskCard): string =>
+  task.assignees.map((person) => person.givenName).join(', ');
+---
+
+{line.kind === 'other' ? (
+  <WaitingRow row={line.other} locale={locale} />
+) : line.kind === 'late' ? (
+  <li class="pk-li tk-row">
+    <span class="tk-who" aria-hidden="true">
+      {line.task.assignees[0] === undefined ? (
+        <span class="tk-dot"></span>
+      ) : (
+        <span class="tk-initial">{line.task.assignees[0].givenName.slice(0, 1)}</span>
+      )}
+    </span>
+    <a class="tk-main" href={withQuery(portalTaskPath(line.task.id), Astro.url)}>
+      <span class="tk-text">
+        <span class="tk-title">{line.task.title}</span>
+        <span class="tk-line">
+          {line.task.assignees.length === 0 ? t('portal.today.nobody') : holder(line.task)},{' '}
+          <strong class="pe-late">{lateText(line.task)}</strong>
+        </span>
+      </span>
+    </a>
+    {chat !== undefined && line.task.assignees.length > 0 && (
+      <a
+        class="pe-write"
+        href={chat}
+        aria-label={t('portal.today.write', { name: holder(line.task) })}
+      >
+        <Icon name="message" size={20} />
+      </a>
+    )}
+  </li>
+) : (
+  <li class="pk-li tk-row">
+    <TaskTick
+      task={line.task}
+      locale={locale}
+      action={action}
+      owner={owner}
+      describedby={`today-${line.task.id}`}
+    />
+    <a class="tk-main" href={withQuery(portalTaskPath(line.task.id), Astro.url)}>
+      <span class="tk-text">
+        <span class="tk-title" id={`today-${line.task.id}`}>
+          {line.task.title}
+        </span>
+        {line.task.overdue && (
+          <span class="tk-line">
+            <strong class="pe-late">{lateText(line.task)}</strong>
+          </span>
+        )}
+        {line.task.checks.all > 0 && (
+          <span class="tk-line">
+            {t('portal.waiting.progress', {
+              done: String(line.task.checks.done),
+              all: String(line.task.checks.all),
+            })}
+          </span>
+        )}
+      </span>
+    </a>
+  </li>
+)}

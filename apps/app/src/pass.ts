@@ -8,9 +8,12 @@
  */
 import { randomBytes } from 'node:crypto';
 
-import { PASS_SECONDS } from '@platform/apply/pass';
+import { leavePass, PASS_SECONDS } from '@platform/apply/pass';
+import { createLogger } from '@platform/core/log';
 import type { AstroCookies } from 'astro';
+import type pg from 'pg';
 
+import { failureFields } from './database.ts';
 import type { AppSettings } from './settings.ts';
 
 const PASS_COOKIE = 'applicant-pass';
@@ -57,6 +60,27 @@ export function givePass(cookies: Cookies, settings: Origin, token: string): voi
 export function dropPass(cookies: Cookies, settings: Origin): void {
   cookies.delete(nameOf(PASS_COOKIE, settings), attributes(settings));
   cookies.delete(nameOf(BROWSER_COOKIE, settings), attributes(settings));
+}
+
+/**
+ * Ends the pass this browser holds, if any, together with the session somebody signs out of (docs/slices/P1-23.md,
+ * section 2). `/` draws the application of a pass, so a browser that held both stood at an application, answers and
+ * all, after the sign-out, and not at the card. A pass the database could not end is taken from the browser all the
+ * same, and is over by itself within its day.
+ */
+export async function endPass(
+  cookies: Cookies,
+  settings: Origin,
+  pool: () => pg.Pool,
+): Promise<void> {
+  const token = passToken(cookies, settings);
+  if (token === undefined) return;
+  dropPass(cookies, settings);
+  try {
+    await leavePass(pool(), token);
+  } catch (failure) {
+    createLogger({ service: 'app' }).error('pass not ended', failureFields(failure));
+  }
 }
 
 /** The random value of this browser, or none before a page of the applicant's was drawn in it. */

@@ -4,7 +4,7 @@
  * `UnknownAction` (400), and a refusal of the rules is a `NotifyError` the page draws as a sentence.
  *
  * - The list: `read-all` marks every notification read.
- * - The settings: `mute` (a `kind` and `muted` as `true` or `false`), `device` (the browser's subscription:
+ * - The settings: `mute` (one `kind`, or the several of one row, and `muted` as `true` or `false`), `device` (the browser's subscription:
  *   `endpoint`, `p256dh`, `auth`), `remove` (a device's `id`).
  * - A notification opened (`openTarget`) is marked read and gives the address it leads to.
  */
@@ -39,16 +39,17 @@ export async function settingsAction(
 ): Promise<SettingsDone> {
   const action = form.get('action');
   if (action === 'mute') {
-    const kind = form.get('kind');
+    const kinds = [...new Set(form.getAll('kind'))].filter(isNotifyKind);
     const muted = form.get('muted');
     if (
-      !isNotifyKind(kind) ||
-      !WRITTEN_KINDS.includes(kind) ||
+      kinds.length === 0 ||
+      kinds.length !== form.getAll('kind').length ||
+      kinds.some((kind) => !WRITTEN_KINDS.includes(kind)) ||
       (muted !== 'true' && muted !== 'false')
     ) {
       throw new UnknownAction();
     }
-    await setMuted(client, person, kind, muted === 'true');
+    for (const kind of kinds) await setMuted(client, person, kind, muted === 'true');
     return 'saved';
   }
   if (action === 'device') {

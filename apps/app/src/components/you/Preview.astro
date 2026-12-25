@@ -1,0 +1,137 @@
+---
+/**
+ * The app in little, in light or in dark (pictures 20-your-settings and row-44-office-phone): a drawing in the colours
+ * of the platform's own tokens and not a picture, so that it shows the theme the page would have. `data-theme` gives it
+ * the whole set, the sea of the season too. Beside its name it says nothing, and is not read.
+ *
+ * `window` is the app at a desk, drawn at one size and stretched to the width it is given; `pane` the one of a phone.
+ */
+import { seaOf } from '../portal/sea.ts';
+
+interface Props {
+  of: 'window' | 'pane';
+  /** The choice it stands in, for the names in the drawing. */
+  look: string;
+  theme: 'light' | 'dark';
+  /** The half that lies over the other theme, for "Same as the device". */
+  half?: boolean;
+}
+
+const { of: shape, look, theme, half = false } = Astro.props;
+const { waves } = seaOf('preview', {
+  width: 120,
+  height: 40,
+  step: 7,
+  stretch: 0.7,
+  sun: { x: 0, radius: 0, rise: 0 },
+});
+
+// The window, in the units of its box: the places of the season's card, the people with a line under each, the teams.
+const places = [23.9, 19.8, 26, 21.8].map((width, index) => ({ y: 91 + index * 10, width }));
+const people = [
+  [35, 50],
+  [42, 36],
+  [30, 45],
+  [39, 31],
+].map(([name = 0, about = 0], index) => ({ y: 64 + index * 21, name, about }));
+const teams = [
+  ['blue', 4],
+  ['aqua', 5],
+  ['pink', 3],
+  ['green', 4],
+  ['violet', 3],
+] as const;
+const seats = [0, 1, 2, 3, 4];
+/** The sky of this drawing, by a name no other on the page has: light and dark are each drawn twice. */
+const sky = `sky-${look}-${theme}`;
+---
+
+{shape === 'window' ? (
+  <svg
+    class:list={['yo-window', half && 'yo-half']}
+    data-theme={theme}
+    viewBox="0 0 269 184"
+    focusable="false"
+    aria-hidden="true"
+  >
+    <rect class="yo-f-frame" x="0.5" y="0.5" width="268" height="183" rx="17.5"></rect>
+    <rect class="yo-f-ink" x="7" y="11" width="44" height="5" rx="2.5"></rect>
+    <rect class="yo-f-press" x="7" y="21" width="60" height="9" rx="4.5"></rect>
+    <rect class="yo-f-press" x="7" y="33" width="60" height="10" rx="4"></rect>
+    <circle class="yo-f-ink" cx="13" cy="38" r="2"></circle>
+    <rect class="yo-f-ink" x="19" y="36.5" width="23" height="3" rx="1.5"></rect>
+    <circle class="yo-f-quiet" cx="13" cy="51" r="2"></circle>
+    <rect class="yo-f-quiet" x="19" y="49.5" width="30" height="3" rx="1.5"></rect>
+
+    <rect class="yo-f-shade" x="6.5" y="59.5" width="61" height="77" rx="8.5"></rect>
+    <rect class="yo-f-sheet" x="7" y="59" width="60" height="76" rx="8"></rect>
+    <svg x="7" y="59" width="60" height="20">
+      <linearGradient id={sky} x2="0" y2="1">
+        <stop class="yo-sky-a"></stop>
+        <stop class="yo-sky-b" offset="1"></stop>
+      </linearGradient>
+      <rect fill={`url(#${sky})`} width="60" height="28" rx="8"></rect>
+      <circle class="yo-f-sun" cx="28" cy="7" r="4.2"></circle>
+      <svg y="5" width="60" height="15" viewBox="0 0 120 40" preserveAspectRatio="none">
+        {waves.map((path) => (
+          <path class="sh-wave" d={path}></path>
+        ))}
+      </svg>
+    </svg>
+    <rect class="yo-f-ink" x="12" y="84" width="40" height="4" rx="2"></rect>
+    {places.map(({ y, width }) => (
+      <>
+        <circle class="yo-f-quiet" cx="13" cy={y + 5} r="2"></circle>
+        <rect class="yo-f-quiet" x="19" y={y + 3.5} width={width} height="3" rx="1.5"></rect>
+      </>
+    ))}
+    <circle class="yo-f-ink" cx="12.5" cy="169.5" r="5.5"></circle>
+    <rect class="yo-f-quiet" x="22" y="168" width="28" height="3" rx="1.5"></rect>
+
+    <rect class="yo-f-shade" x="73" y="7.5" width="190" height="171" rx="12.5"></rect>
+    <rect class="yo-f-sheet" x="74" y="7" width="188" height="170" rx="12"></rect>
+    <rect class="yo-f-ink" x="86" y="19" width="44" height="9" rx="4"></rect>
+    <rect class="yo-f-brand" x="218" y="17" width="32" height="13" rx="6.5"></rect>
+    <rect class="yo-f-hair" x="86" y="45" width="156" height="2"></rect>
+    <rect class="yo-f-ink" x="86" y="45" width="75" height="2"></rect>
+    <circle class="yo-f-ink" cx="90" cy="46" r="4"></circle>
+    <circle class="yo-f-ink" cx="121" cy="46" r="4"></circle>
+    <circle class="yo-f-sun" cx="164" cy="46" r="6"></circle>
+    <circle class="yo-f-later" cx="193" cy="46" r="3.25"></circle>
+    <circle class="yo-f-later" cx="224" cy="46" r="3.25"></circle>
+    {people.map(({ y, name, about }) => (
+      <>
+        <circle class="yo-f-press" cx="92" cy={y + 10} r="6"></circle>
+        <rect class="yo-f-ink-2" x="104" y={y + 5} width={name} height="3.5" rx="1.75"></rect>
+        <rect class="yo-f-hair" x="104" y={y + 11.5} width={about} height="3" rx="1.5"></rect>
+        <rect class="yo-f-line" x="86" y={y + 20.5} width="78.5" height="0.75"></rect>
+      </>
+    ))}
+    {teams.map(([colour, taken], index) =>
+      seats.map((seat) => (
+        <rect
+          class:list={[seat < taken ? `yo-f-${colour}` : 'yo-f-press']}
+          x={178.5 + seat * 14.8}
+          y={70 + index * 17}
+          width="12.3"
+          height="5"
+          rx="2.5"
+        ></rect>
+      )),
+    )}
+  </svg>
+) : (
+  <span class:list={['yo-pane', half && 'yo-half']} data-theme={theme} aria-hidden="true">
+    <svg class="yo-pane-sea" focusable="false">
+      <circle class="yo-f-sun" cx="50%" cy="38%" r="7"></circle>
+      <svg y="24%" width="100%" height="76%" viewBox="0 0 120 40" preserveAspectRatio="none">
+        {waves.map((path) => (
+          <path class="sh-wave" d={path}></path>
+        ))}
+      </svg>
+    </svg>
+    <b></b>
+    <i></i>
+    <i class="yo-pane-act"></i>
+  </span>
+)}

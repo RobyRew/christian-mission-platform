@@ -1,0 +1,67 @@
+---
+/**
+ * The drawing of a place of the frame, or of something made from Today: the one the platform gives the place
+ * (packages/ui, PlaceIcon) or one of the design system's. The three people of "All people" and the two chevrons of the
+ * season's menu are in neither set and are drawn here in its stroke. Beside its name it is not read.
+ */
+import PlaceIcon from '@platform/ui/components/PlaceIcon.astro';
+import { type Place, PLACES } from '@platform/ui/places';
+import Icon from '@robyrew/ui/components/Icon.astro';
+import type { IconName } from '@robyrew/ui/icons';
+
+import type { PlaceDrawing } from '../../shell/places.ts';
+
+interface Props {
+  of: PlaceDrawing | IconName | 'updown';
+  size?: number;
+  class?: string | undefined;
+}
+
+const { of: name, size = 20, class: extra } = Astro.props;
+
+/** The places the design system draws; Settings of the organisation is the shield, and the season has the sliders. */
+const DRAWN: Readonly<Record<string, IconName>> = {
+  calendar: 'calendar',
+  season: 'sliders',
+  settings: 'shield',
+};
+const isPlace = (value: string): value is Place => (PLACES as readonly string[]).includes(value);
+const drawn = DRAWN[name];
+const own = name === 'everyone' || name === 'updown';
+---
+
+{own ? (
+  <svg
+    class:list={['rw-icon', extra]}
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    focusable="false"
+    aria-hidden="true"
+  >
+    {name === 'updown' ? (
+      <path d="m8 9.5 4-4 4 4M8 14.5l4 4 4-4"></path>
+    ) : (
+      <>
+        <circle cx="12" cy="8" r="3"></circle>
+        <path d="M6.5 19c.4-3.4 2.6-5 5.5-5s5.1 1.6 5.5 5"></path>
+        <circle cx="4.8" cy="10" r="2"></circle>
+        <circle cx="19.2" cy="10" r="2"></circle>
+        <path d="M1.8 17c.2-2 1.2-3 2.8-3M22.2 17c-.2-2-1.2-3-2.8-3"></path>
+      </>
+    )}
+  </svg>
+) : drawn === undefined && isPlace(name) ? (
+  <PlaceIcon place={name} size={size} class={extra} />
+) : (
+  <Icon
+    name={drawn ?? (name as IconName)}
+    size={size}
+    {...(extra === undefined ? {} : { class: extra })}
+  />
+)}

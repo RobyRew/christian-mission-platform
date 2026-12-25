@@ -7,8 +7,9 @@
  * with the way to remove it. Everyone in the season reads them on their dashboard.
  *
  * Both reach people, so both are asked about first (docs/panel.md, "Asking before it is done"). Writing one: the
- * post without `confirm` draws the question, which says how many the email goes to and what is not translated,
- * `confirm=yes` does it, and `confirm=no` draws the form with everything typed. Removing one: the question
+ * post without `confirm` draws the form as it was typed and the question over it, which says how many read it,
+ * how many the email goes to and what is not translated; `confirm=yes` does it, and `confirm=no` draws the form
+ * with everything typed. Removing one: the question
  * unfolds on the announcement itself, so that opening it loses nothing typed above. Each post goes through
  * components/campaigns/actions.ts; after it the browser comes back with `?done=`, a refused one draws the page
  * again with what was typed. No script.
@@ -43,7 +44,7 @@ import { postedValues, type Values } from '../../../../components/staff/form.ts'
 import Translated from '../../../../components/staff/Translated.astro';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import When from '../../../../components/staff/When.astro';
-import { languageLabel, textIn } from '../../../../components/staff/words.ts';
+import { languageInText, textIn } from '../../../../components/staff/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
 import { templateSettings } from '../../../../mail.ts';
 import { listBack } from '../../../../components/form-builder/empty-back.ts';
@@ -122,10 +123,14 @@ const numberText = (value: number): string => new Intl.NumberFormat(locale).form
 /** What the question of an announcement says: who is told, who gets no email, what is not translated. */
 function askLines(asked: AnnouncementQuestion): string[] {
   const languages = new Intl.ListFormat(locale, { type: 'conjunction' }).format(
-    asked.missing.map((each) => languageLabel(t, 'season', each)),
+    asked.missing.map((each) => languageInText(locale, each)),
   );
+  const readers = asked.reach.email + asked.reach.unreachable;
   return [
-    t('announcement.ask.everyone', { season: name ?? '' }),
+    t(plural(locale, 'announcement.ask.readers', readers), {
+      count: numberText(readers),
+      season: name ?? '',
+    }),
     ...(asked.reach.email === 0
       ? [t('panel.question.nobody')]
       : asked.reach.unreachable === 0
@@ -161,7 +166,7 @@ function askLines(asked: AnnouncementQuestion): string[] {
       <div class="se-page">
         <Lines url={Astro.url} locale={locale} refusal={refusal} />
 
-        {question !== undefined ? (
+        {question !== undefined && (
           <Question
             title={t('announcement.ask.write', { title: textIn(question.title, locale) })}
             lines={askLines(question)}
@@ -190,7 +195,9 @@ function askLines(asked: AnnouncementQuestion): string[] {
               </label>
             )}
           </Question>
-        ) : archived ? (
+        )}
+
+        {archived ? (
           <Empty title={t('announcement.page.archived')} icon="archive" />
         ) : (
           <Card title={t('announcement.page.write')} id="write">
@@ -260,7 +267,7 @@ function askLines(asked: AnnouncementQuestion): string[] {
                     {announcement.emailed && (
                       <>
                         {' '}
-                        · <Badge tone="info">{t('announcement.emailed')}</Badge>
+                        <Badge tone="info">{t('announcement.emailed')}</Badge>
                       </>
                     )}
                   </p>

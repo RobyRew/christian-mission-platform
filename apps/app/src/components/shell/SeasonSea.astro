@@ -1,0 +1,58 @@
+---
+/**
+ * The sea of a season as the frame draws it (docs/slices/P1-23.md, sections 3 and 10): the sky and the water in the
+ * colour of its year, three waves of its own, counted from its address (components/portal/sea.ts), and the sun as far
+ * along as the season has come. The water is stretched over the lower four fifths of its box, and the sun is drawn
+ * behind it in the box's own units, so that it stays round. A picture without a word: what it says stands beside it.
+ */
+import type { SeaOf } from '../../shell/frame.ts';
+import { seaOf } from '../portal/sea.ts';
+
+interface Props {
+  sea: SeaOf;
+  /** `card`: across the season's card. `small`: before the name of a season in a list. */
+  size?: 'card' | 'small';
+}
+
+const { sea, size = 'card' } = Astro.props;
+const SHAPES = {
+  card: { width: 244, height: 58, step: 10, stretch: 0.62 },
+  small: { width: 52, height: 38, step: 7, stretch: 0.8 },
+} as const;
+const shape = SHAPES[size];
+/** The water has the lower four fifths of the picture, and the sun a fifth of its height as its half (one.css). */
+const SKY = 0.2;
+const RADIUS = 0.2;
+/** In a small sea the sun keeps from the round corners. */
+const edge = size === 'small' ? 0.34 : 0.09;
+const along = edge + sea.at * (1 - 2 * edge);
+const { sun, waves } = seaOf(sea.seed, {
+  ...shape,
+  sun: { x: along * shape.width, radius: (shape.height * RADIUS) / (1 - SKY), rise: 0.65 },
+});
+/** The sun rises to the middle of the season and sets after it, and never behind the water of its own sea. */
+const arc = 0.62 - Math.sin(sea.at * Math.PI) * 0.26;
+const height = Math.min(arc, SKY + (1 - SKY) * (sun.y / shape.height));
+const share = (value: number): string => `${(value * 100).toFixed(1)}%`;
+---
+
+<span
+  class:list={['sh-sea', size === 'small' && 'sh-sea--small']}
+  data-season={sea.colour}
+  aria-hidden="true"
+>
+  <svg width="100%" height="100%" focusable="false">
+    <circle class="sh-sun" cx={share(along)} cy={share(height)}></circle>
+    <svg
+      y="20%"
+      width="100%"
+      height="80%"
+      viewBox={`0 0 ${String(shape.width)} ${String(shape.height)}`}
+      preserveAspectRatio="none"
+    >
+      {waves.map((path) => (
+        <path class="sh-wave" d={path}></path>
+      ))}
+    </svg>
+  </svg>
+</span>

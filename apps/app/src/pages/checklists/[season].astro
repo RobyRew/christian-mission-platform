@@ -33,6 +33,7 @@ import {
 } from '../../components/checklists/paths.ts';
 import SeasonLists from '../../components/checklists/SeasonLists.astro';
 import { REFUSAL_STATUS, REFUSAL_WORDS } from '../../components/checklists/words.ts';
+import { DOOR_PATH } from '../../components/door/paths.ts';
 import Action from '../../components/panel/Action.astro';
 import Empty from '../../components/panel/Empty.astro';
 import Notice from '../../components/panel/Notice.astro';
@@ -41,7 +42,6 @@ import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
 import { SYNC_PATH } from '../../components/sync/paths.ts';
 import { syncFieldsOf, settle } from '../../components/sync/post.ts';
 import Portal from '../../layouts/Portal.astro';
-import { PORTAL_HOME } from '../../portal/nav.ts';
 import { readForm } from '../../staff.ts';
 import '../../components/portal/person.css';
 
@@ -107,7 +107,7 @@ const nameLang = page === undefined || locale in page.season.name ? undefined : 
     }
     locale={locale}
     actor={actor}
-    back={{ label: t('portal.page.home'), href: withQuery(PORTAL_HOME, Astro.url) }}
+    back={{ label: t('portal.page.home'), href: withQuery(DOOR_PATH, Astro.url) }}
   >
     {missing ? (
       <Empty title={t('checklists.season.missing')} icon="checklist">

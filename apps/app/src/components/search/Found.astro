@@ -1,0 +1,102 @@
+---
+/**
+ * What stands under the field of the search (docs/slices/P1-22.md, 3.2): what a person opened last while nothing is
+ * typed, else what was found, by kind, and at its foot the season it looked in with the button that looks in every one.
+ * The page draws it under its field, and alone for the script of the field (client.ts), which puts it in the place of
+ * the one before: `data-search-said` is what that script says to a screen reader.
+ *
+ * Nothing found is said in the same words whoever asks. The first line is the one Return opens.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+
+import { countText } from '../applications/words.ts';
+import type { Found } from './find.ts';
+import Hit from './Hit.astro';
+import type { Hit as Line } from './hits.ts';
+import { EVERY_FIELD } from './paths.ts';
+
+interface Props {
+  locale: Locale;
+  /** What was found; nothing while nothing is typed. */
+  found?: Found | undefined;
+  /** What was opened last. */
+  recent?: readonly Line[];
+  /** The name of the season in the frame; none before there is one. */
+  season: string | undefined;
+  /** There is more to look in than that season. */
+  wider: boolean;
+  /** Refused for having searched too often. */
+  tooMany?: boolean;
+  /** The first line takes the focus with the page. */
+  focus?: boolean;
+}
+
+const { locale, found, recent = [], season, wider, tooMany = false, focus = false } = Astro.props;
+const t = translator(locale);
+const groups =
+  found === undefined ? [{ label: t('search.opened'), hits: [...recent] }] : found.groups;
+const drawn = groups.filter((group) => group.hits.length > 0);
+const lines = drawn.reduce((sum, group) => sum + group.hits.length, 0);
+const nothing = t('search.nothing', { words: found?.typed ?? '' });
+const said = tooMany
+  ? t('search.tooMany')
+  : found === undefined
+    ? ''
+    : lines === 0
+      ? found.broken
+        ? t('search.broken')
+        : nothing
+      : t(plural(locale, 'search.count', lines), { count: countText(locale, lines) });
+---
+
+<div
+  class="sr-part"
+  data-search-part
+  data-search-said={said}
+  data-search-every={found?.every === true ? '' : undefined}
+>
+  {tooMany && <p class="sr-said">{t('search.tooMany')}</p>}
+  {found?.broken === true && <p class="sr-said">{t('search.broken')}</p>}
+  {drawn.length > 0 && (
+    <div class="sr-kinds">
+      {drawn.map((group, index) => (
+        <section class="sr-kind">
+          <h2 class="sr-kind-name">{group.label}</h2>
+          <ul role="list">
+            {group.hits.map((hit, at) => (
+              <Hit
+                t={t}
+                hit={hit}
+                words={found?.words ?? []}
+                first={focus && index === 0 && at === 0}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )}
+  {found !== undefined && lines === 0 && !found.broken && <p class="sr-said">{nothing}</p>}
+  {found !== undefined && lines === 0 && found.near.length > 0 && (
+    <div class="sr-kinds">
+      <section class="sr-kind">
+        <h2 class="sr-kind-name">{t('search.near')}</h2>
+        <ul role="list">
+          {found.near.map((hit, at) => (
+            <Hit t={t} hit={hit} words={[]} first={focus && at === 0} />
+          ))}
+        </ul>
+      </section>
+    </div>
+  )}
+  {found !== undefined && season !== undefined && (
+    <div class="sr-foot">
+      <span>{found.every ? t('search.everywhere') : t('search.within', { season })}</span>
+      {(wider || found.every) && (
+        <button type="submit" class="sr-every" name={EVERY_FIELD} value={found.every ? '' : '1'}>
+          {found.every ? t('search.only') : t('search.every')}
+        </button>
+      )}
+    </div>
+  )}
+</div>

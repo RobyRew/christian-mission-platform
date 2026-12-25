@@ -1,0 +1,193 @@
+---
+/**
+ * Today of whoever works in the office (docs/slices/P1-22.md, 3.3), the whole of it: the season's line over the width of
+ * the sheet; under it what waits for the person, by name, and beside it how many are coming with their teams, the money
+ * left and the two dates that follow. On a phone the same stand one under the other, what waits before the line and the
+ * teams of a mission day before both. It reads all it draws from the request, so whichever address of the app opens it
+ * draws it alone (src/door.ts).
+ *
+ * - What waits is read by src/panel/queue/, each kind under the permission of the page that answers it, and one record of
+ *   the names is written before any is drawn; without the record nothing of it is drawn.
+ * - On mission days the title is the date, the teams are the table of the day, and the main action writes to everyone.
+ * - A reminder of several people is asked over this page (`?remind=travel`), and its post leads back here.
+ */
+import type { AskedReminders } from '@platform/apply/staff/remind';
+import type { Locale } from '@platform/i18n';
+
+import Panel from '../../layouts/Panel.astro';
+import { directory, placeOf, sees } from '../../panel/nav.ts';
+import { atCamp, dayTeams } from '../../panel/queue/course.ts';
+import { QUEUE_KINDS } from '../../panel/queue/queue.ts';
+import { readToday } from '../../panel/queue/today.ts';
+import { panelFrame } from '../../panel/season.ts';
+import { staffRequest } from '../../staff.ts';
+import { mayUse } from '../applications/load.ts';
+import { askRemind, FROM_FIELD } from '../applications/remind.ts';
+import RemindAsk from '../applications/RemindAsk.astro';
+import RemindDone from '../applications/RemindDone.astro';
+import RemindQuestion from '../applications/RemindQuestion.astro';
+import { CAMPAIGNS_PATH } from '../campaigns/paths.ts';
+import { OFFICE_TODAY } from '../door/paths.ts';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import Notice from '../panel/Notice.astro';
+import { NEW_SEASON_PATH } from '../season-editor/paths.ts';
+import { withQuery } from '../staff/paths.ts';
+import { failure } from '../staff/refusal.ts';
+import CampTeams from './CampTeams.astro';
+import { daysAhead } from './line.ts';
+import SeasonLine from './SeasonLine.astro';
+import Side from './Side.astro';
+import { REMINDED, type Reminded, remindedFrom, waitingKinds } from './waiting.ts';
+import WaitingList from './WaitingList.astro';
+import { dayText, weekdayText } from './words.ts';
+import './office.css';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const { actor, t } = staffRequest(Astro);
+const { pool } = Astro.locals.services();
+const { requestId } = Astro.locals;
+const url = Astro.url;
+const frame = await panelFrame(Astro.locals, actor, placeOf(OFFICE_TODAY, OFFICE_TODAY, {}), url);
+const { season } = frame;
+const today = await readToday(pool, actor, season, requestId);
+const camp = season !== undefined && atCamp(season);
+
+const inFrame = season === undefined ? undefined : { id: season.id, carried: frame.carried };
+const reminds = season !== undefined && mayUse(actor, 'campaigns.send', { season: season.id });
+const kinds =
+  today === undefined
+    ? []
+    : waitingKinds(today.queue, QUEUE_KINDS, {
+        t,
+        locale,
+        url,
+        season: inFrame,
+        reminds,
+        now: new Date(),
+      });
+
+/** The question of a reminder of everybody a row is about, asked over the page. */
+const pressed = url.searchParams.get('remind');
+const reminded = REMINDED.find((kind): kind is Reminded => kind === pressed);
+const part = reminded === undefined ? undefined : today?.queue[reminded];
+const people = part === undefined || part === 'failed' ? [] : part.part.applications;
+let asked: AskedReminders | undefined;
+let unasked = false;
+if (reminds && people.length > 0) {
+  try {
+    asked = await askRemind(pool, actor, Astro.locals.settings, people);
+  } catch (error) {
+    failure(error, 'app.staff_page_failed', { requestId, page: 'today.remind' });
+    unasked = true;
+  }
+}
+const from = remindedFrom(url, inFrame);
+
+/** Whether the person's roles open any page of the office: for one who has none nothing waits, since nothing opens. */
+const opensNothing =
+  directory({ actor, place: placeOf(OFFICE_TODAY, OFFICE_TODAY, {}), t, url }).length === 0;
+const [next] = season === undefined || season.state === 'archived' ? [] : daysAhead(season);
+const writes = camp && sees(actor, CAMPAIGNS_PATH, {}) && reminds;
+const facts = today?.course?.facts;
+const teams = today?.course === undefined ? undefined : dayTeams(today.course);
+/** Everything was read and nothing waits: the sun over the water, and the date that follows. */
+const rests = today !== undefined && kinds.length === 0;
+const title = camp ? weekdayText(locale, season.today) : t('panel.page.overview');
+---
+
+<Panel title={title} locale={locale} documentTitle={t('panel.page.overview')}>
+  <Fragment slot="actions">
+    {!camp && season !== undefined && (
+      <span class="of-date">{weekdayText(locale, season.today)}</span>
+    )}
+    {writes && (
+      <span class="of-write">
+        <Action
+          kind="primary"
+          href={`${withQuery(CAMPAIGNS_PATH, url, { season: season.id, add: 'campaign' })}#campaign-new`}
+        >
+          {t('panel.today.write')}
+        </Action>
+      </span>
+    )}
+  </Fragment>
+  <RemindDone locale={locale} />
+  <RemindAsk locale={locale} />
+  {unasked && (
+    <Notice tone="refused" role="alert">
+      <p>{t('error.server.text')}</p>
+    </Notice>
+  )}
+  {asked !== undefined && (
+    <RemindQuestion
+      asked={asked}
+      fields={[...people.map((id) => ['item', id] as const), [FROM_FIELD, from] as const]}
+      back={from}
+      locale={locale}
+    />
+  )}
+  {opensNothing ? (
+    <Empty
+      title={t('panel.overview.empty.title')}
+      text={t('panel.overview.empty.text')}
+      icon="lock"
+    />
+  ) : (
+    <div class:list={['of', camp && 'of--camp']}>
+      {season === undefined ? (
+        sees(actor, NEW_SEASON_PATH, {}) && (
+          <div class="of-first">
+            <Action kind="primary" icon="plus" href={withQuery(NEW_SEASON_PATH, url)}>
+              {t('panel.page.newSeason')}
+            </Action>
+          </div>
+        )
+      ) : (
+        <SeasonLine
+          season={season}
+          announced={today?.days.announced ?? null}
+          facts={facts === 'failed' ? undefined : facts}
+          locale={locale}
+        />
+      )}
+      <div class="of-columns">
+        {season !== undefined && teams !== undefined && (
+          <CampTeams season={season} {...teams} locale={locale} />
+        )}
+        <section class="of-waiting" aria-labelledby="today-waiting">
+          {rests && (
+            <svg class="of-sun" viewBox="0 0 120 74" aria-hidden="true" focusable="false">
+              <path class="of-sun-disc" d="M22 54a38 38 0 0 1 76 0z" />
+              <path class="of-sun-sea" d="M4 66h112" />
+            </svg>
+          )}
+          <h2 class="of-title" id="today-waiting">
+            {rests ? t('panel.today.nothing') : t('panel.today.waiting')}
+          </h2>
+          {today === undefined ? (
+            <p class="of-failed">
+              {t('panel.today.unread')}{' '}
+              <a href={url.pathname + url.search}>{t('panel.today.again')}</a>
+            </p>
+          ) : rests ? (
+            next !== undefined && (
+              <p class="of-nothing">
+                {t(`panel.today.then.${next.of}`, { day: dayText(locale, next.day) })}
+              </p>
+            )
+          ) : (
+            <WaitingList kinds={kinds} label={t('panel.today.waiting')} locale={locale} />
+          )}
+        </section>
+        {season !== undefined && today?.course !== undefined && (
+          <Side season={season} course={today.course} days={today.days} locale={locale} />
+        )}
+      </div>
+    </div>
+  )}
+</Panel>

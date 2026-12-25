@@ -220,14 +220,16 @@ function anywhere(permission: PermissionKey): Extract<Guard, { kind: 'permission
 /** The routes, each under the pattern the router matches it by. */
 export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/healthz': { methods: { GET: PUBLIC } },
-  // docs/slices/P0-02c.md, part 2 (decision 22). `/` sends the browser to the public site; the provider
-  // returns there after a sign-out and after a failed callback.
-  '/': { methods: { GET: PUBLIC } },
+  // docs/slices/P1-23.md, section 2: the app's one address, where the provider returns the browser after a sign-out.
+  // Anybody opens it; the middleware reads the session and the pass and asks the guard of what it draws (door.ts).
+  '/': { methods: { GET: APPLICANT_OPEN }, page: true },
   [IDENTITY_PATHS.signIn]: { methods: { GET: PUBLIC } },
   [IDENTITY_PATHS.callback]: { methods: { GET: PUBLIC } },
   [IDENTITY_PATHS.signOut]: { methods: { POST: PUBLIC } },
   [IDENTITY_PATHS.webhook]: { methods: { POST: WEBHOOK } },
-  // docs/slices/P2-02.md: the account's page, whose post saves the person's language.
+  // docs/slices/P1-23.md, section 5.1: a person's own settings, whose post keeps whether the keys of one letter are on.
+  '/me': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  // docs/slices/P2-02.md: the account's address leads there; its post saves the person's language.
   '/account': { methods: { GET: SESSION, POST: SESSION }, page: true },
   // docs/slices/P1-12.md, part 2: the guardian's consent by a link; the token is the only key to the page.
   '/guardian/[token]': { methods: { GET: PUBLIC, POST: PUBLIC } },
@@ -254,6 +256,12 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   // language chosen in the menu of the picture, saved on the person.
   '/admin/settings': { methods: { GET: STAFF }, page: true },
   '/admin/settings/language': { methods: { POST: STAFF } },
+  // docs/slices/P1-22.md, 3.2: the search. Any member of staff opens it; each kind of what it finds is asked of the
+  // guard of that kind's own page (components/search/find.ts).
+  '/admin/search': { methods: { GET: STAFF, POST: STAFF }, page: true },
+  // docs/slices/P1-23.md, section 9: the answers of a field that completes, each under the guard of the list it is of.
+  '/admin/complete/people': { methods: { POST: anywhere('applications.read') } },
+  '/admin/complete/places': { methods: { POST: anywhere('teams.manage') } },
   // docs/slices/P1-13.md, part 2 (the route table of "Routes and guards"): what staff do with applications.
   // Each asks its permission in any place; the database gives the rows by the reader's own reach.
   '/admin/applications': {
@@ -261,6 +269,8 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     page: true,
   },
   '/admin/applications/status': { methods: { POST: anywhere('applications.decide') } },
+  // docs/slices/P1-22.md, section 4: Remind, for the sender's own reach. A post, no page.
+  '/admin/applications/remind': { methods: { POST: anywhere('campaigns.send') } },
   // docs/slices/P1-S4.md: the saved views of the table, under the table's own permission.
   '/admin/applications/views': {
     methods: { GET: anywhere('applications.read'), POST: anywhere('applications.read') },
@@ -282,6 +292,10 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     page: true,
   },
   '/admin/applications/[application]/status': {
+    methods: { POST: anywhere('applications.decide') },
+  },
+  // Takes that change back while its email waits (docs/slices/P1-22.md, 3.1): the permission of the act itself.
+  '/admin/applications/[application]/undo': {
     methods: { POST: anywhere('applications.decide') },
   },
   '/admin/applications/[application]/notes': {
@@ -426,7 +440,8 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   },
   // docs/slices/P2-02.md (the route table): the portal's own pages, behind the session; what installs it,
   // public; the requests about one's data, in the control panel under `exports.people` for the organisation.
-  '/home': { methods: { GET: SESSION }, page: true },
+  // The post is a tick of one's own task on Today (docs/slices/P1-22.md, 3.11), as on /portal/tasks.
+  '/home': { methods: { GET: SESSION, POST: SESSION }, page: true },
   // docs/slices/P1-22.md, section 4: "More" leads on to the account; My trip, and one season of the person's in it.
   '/more': { methods: { GET: SESSION }, page: true },
   '/trip': { methods: { GET: SESSION }, page: true },
@@ -884,7 +899,7 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
       POST: { kind: 'permission', permission: 'expenses.enter', target: teamTarget('team') },
     },
   },
-  [STEP_UP_PATH]: { methods: { GET: PUBLIC } },
+  [STEP_UP_PATH]: { methods: { GET: PUBLIC, POST: PUBLIC } },
   [SIGN_IN_FAILED_PATH]: { methods: { GET: PUBLIC }, page: true },
 };
 

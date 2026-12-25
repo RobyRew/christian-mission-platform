@@ -55,6 +55,8 @@ import {
   type OneNotice,
   type OnePage,
 } from './one.ts';
+import { ageText } from './one/season-facts.ts';
+import { faultText } from './one/words.ts';
 import { hasTooMany, type Posted, readPosted } from './posted.ts';
 import { type OneOutcome, performOne } from './save.ts';
 import { type ApplySeason, seasonBySlug } from './season.ts';
@@ -251,10 +253,20 @@ function largeBody(request: Request): number | undefined {
 }
 
 /** The answer of the contract for an outcome: the same words the page is drawn from. */
-function answerOf(outcome: OneOutcome): { answer: OneAnswer; status: number } {
+export function answerOf(
+  outcome: OneOutcome,
+  context: Pick<ApplyContext, 'season' | 'request'>,
+): { answer: OneAnswer; status: number } {
   switch (outcome.state) {
-    case 'faults':
-      return { answer: { state: 'faults', errors: [...outcome.errors] }, status: 422 };
+    case 'faults': {
+      const errors = [...outcome.errors];
+      const { season, request } = context;
+      const age = ageText(season.statedAge, request.locale);
+      const young = errors.some(({ code }) => code === 'too_young')
+        ? { young: faultText(request.t, age, 'apply.error.too_young') }
+        : {};
+      return { answer: { state: 'faults', errors, ...young }, status: 422 };
+    }
     case 'code-fault':
       return { answer: { state: 'code-fault', code: outcome.code }, status: 422 };
     case 'code': {
@@ -452,7 +464,7 @@ async function readAndRun(
     posted,
   );
   if (json) {
-    const { answer, status } = answerOf(outcome);
+    const { answer, status } = answerOf(outcome, context);
     return { view: 'answer', response: jsonAnswer(answer, status) };
   }
   // After a right code whose sending was refused, the next post carries its proof: the address is drawn proven.

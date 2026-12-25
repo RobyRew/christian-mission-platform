@@ -1,13 +1,18 @@
 /**
  * The moves a form offers for an application (docs/slices/P1-13.md, decisions 9, 11, 13 and 28): those of
  * `STAFF_MOVES` from its status, without "Accept" for a minor whose guardian's consent is missing, and none
- * for one's own application or in an archived season. The next step of the process is the screen's primary
- * button: the start of the review while `submitted`, the acceptance while `in_review` or `waitlisted` when it
- * may be accepted.
+ * for one's own application or in an archived season.
+ *
+ * On the record they stand in two places (docs/slices/P1-22.md, 3.1 and 3.4). The answers of an application that
+ * waits for one (`answersOf`) are the buttons of the strip at its foot, a sent one's as well as those of one that
+ * is being read. What is rare is behind the three dots (`rareMovesOf`): that it is being read, that its applicant
+ * withdraws, and the reopening of one that was answered.
  *
  * What ends an application (a decline, a withdrawal) and a change of several at once are asked about before they
- * are made (decision 28): their email goes out at once and cannot be called back. So is the reopening of an
- * accepted one, which takes its person out of their team; its status is read by `askChange` (actions.ts).
+ * are made (decision 28). The email of a decision leaves 30 seconds later, and whoever made it can take it back
+ * for as long (`undoStatus`); from the list, where no line offers that, a change stays asked about all the same.
+ * So is the reopening of an accepted one, which takes its person out of their team; its status is read by
+ * `askChange` (actions.ts).
  */
 import { STAFF_MOVES } from '@platform/apply/staff/decide';
 import type { Status } from '@platform/apply/staff/view';
@@ -18,6 +23,20 @@ export interface MoveFacts {
   own: boolean;
   archived: boolean;
   consentMissing: boolean;
+}
+
+/** The answers an application waits for, in the order of the strip: refusing first, accepting last. */
+export const ANSWERS = ['declined', 'waitlisted', 'accepted'] as const satisfies readonly Status[];
+export type AnswerStatus = (typeof ANSWERS)[number];
+
+/** Whether an application in this status waits for an answer: sent, being read, or on the waiting list. */
+export function waits(status: Status): boolean {
+  return status === 'submitted' || status === 'in_review' || status === 'waitlisted';
+}
+
+/** Whether a move answers the application; after one the next that waits is opened. */
+export function answers(to: Status): to is AnswerStatus {
+  return (ANSWERS as readonly Status[]).includes(to);
 }
 
 /** Whether a move ends the application: the email it sends says so. */
@@ -42,11 +61,14 @@ export function movesOf(facts: MoveFacts): Status[] {
   return [...moves.filter((to) => !leaves(to)), ...moves.filter(leaves)];
 }
 
-/** The move that is the next step of the process, when there is one among `moves`. */
-export function nextMove(status: Status, moves: readonly Status[]): Status | undefined {
-  if (status === 'submitted' && moves.includes('in_review')) return 'in_review';
-  if ((status === 'in_review' || status === 'waitlisted') && moves.includes('accepted')) {
-    return 'accepted';
-  }
-  return undefined;
+/** The answers the strip offers, in its order; none when nothing waits for one. */
+export function answersOf(facts: MoveFacts): AnswerStatus[] {
+  const moves = movesOf(facts);
+  return waits(facts.status) ? ANSWERS.filter((to) => moves.includes(to)) : [];
+}
+
+/** The moves that are no answer: what stands behind the three dots of the record. */
+export function rareMovesOf(facts: MoveFacts): Status[] {
+  const given: readonly Status[] = answersOf(facts);
+  return movesOf(facts).filter((to) => !given.includes(to));
 }
