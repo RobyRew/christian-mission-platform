@@ -110,7 +110,11 @@ test.describe(`the addresses of the pages that became a part of another ${HOME_T
   test('a link to a date and one to a material still open at their row', async ({ page }) => {
     await page.goto(`${WEB_HOME_ORIGIN}/rules?kind=all`);
     const event = await page.locator('#dates [id^="event-"]').first().getAttribute('id');
-    const resource = await page.locator('#materials [id^="resource-"]').last().getAttribute('id');
+    // The title of the material, which a link names; the note under its button ends in "-opens".
+    const resource = await page
+      .locator('#materials [id^="resource-"]:not([id$="-opens"])')
+      .last()
+      .getAttribute('id');
 
     for (const [from, to, row] of [
       ['/calendar', '/rules?view=list', event],
