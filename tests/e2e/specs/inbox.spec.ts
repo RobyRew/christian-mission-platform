@@ -315,7 +315,10 @@ async function act(
   await expectNoScript(page);
 }
 
-/** The routes of the public contact form, each the label of its button: it draws a menu only past five. */
+/**
+ * What the public contact form may be about, each the label of its button: the routes, and the offer of a place
+ * after them (docs/slices/P1-22.md, 3.14). It draws a menu only past five.
+ */
 function offered(page: Page, words: Messages): Locator {
   return page.getByRole('group', { name: words['contact.label.route'] }).locator('label');
 }
@@ -329,7 +332,9 @@ async function offeredRoutes(page: Page, lang: 'en' | 'ro'): Promise<string[]> {
   const words: Messages = lang === 'en' ? en : ro;
   const response = await page.goto(`${CONTACT_PAGE}?lang=${lang}`);
   expect(response?.status()).toBe(200);
-  return (await offered(page, words).allTextContents()).map((text) => text.trim());
+  const labels = (await offered(page, words).allTextContents()).map((text) => text.trim());
+  expect(labels.at(-1)).toBe(words['contact.subject.place']);
+  return labels.slice(0, -1);
 }
 
 test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {

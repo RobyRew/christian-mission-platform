@@ -18,12 +18,14 @@ import {
   HOME_TAG,
   WEB_HOME_ORIGIN,
 } from '../support/servers.ts';
-import { endProviderSessions, signIn, submit } from '../support/staff-browser.ts';
+import { endProviderSessions, signIn, signInToToday, submit } from '../support/staff-browser.ts';
 
 // docs/slices/P2-05.md, as the readers of the portal meet it: a resource for leaders is not listed, not named
 // and not opened to a missionary, and nothing below `public` stands on the public site (choices 1 to 3); the
 // set list is read in the order staff give it (POR-03); and a song marked for it is read without a connection,
-// from a copy that names nobody, until the person signs out (OFF-02, choice 8).
+// from a copy that names nobody, until the person signs out (OFF-02, choice 8). The sign-out is on the page of the
+// person's own settings, which their picture opens. It is opened here as somebody who waits too (docs/slices/P1-23.md,
+// section 3): they have no menu and no bar, and the picture is their way to it from every page.
 //
 // Tagged `@home`: the tests read the seed's resources in the home database. The one that moves a song writes
 // the places of the season's set list, and the one on the levels gives the camp song a link; both are put back
@@ -37,6 +39,8 @@ function account(id: string): FakeAccount {
 
 /** A team leader without a second factor, for whom the database opens what a missionary reads. */
 const NADIA = account('user-nadia');
+/** Somebody who has applied and waits, and who has no bar. */
+const ELENA = account('user-elena');
 /** The System Admin of the seed, who edits the set list and reads what leaders read. */
 const ANA = account('user-ana');
 
@@ -195,7 +199,7 @@ test.describe('the resources of the portal', { tag: HOME_TAG }, () => {
     context,
   }) => {
     await context.setExtraHTTPHeaders(clientHeaders(CLIENT.offline));
-    await signIn(page, NADIA, '/home');
+    await signInToToday(page, NADIA);
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
     await page.goto(`${APP_ORIGIN}${LIST}`);
     const held = (path: string): Promise<boolean> =>
@@ -224,19 +228,46 @@ test.describe('the resources of the portal', { tag: HOME_TAG }, () => {
     await expect(body).not.toContainText(MORNING_SONG.title);
 
     await context.setOffline(false);
-    // The sign-out is in the menu of the person's picture, on every page.
-    await page.goto(`${APP_ORIGIN}/home?lang=en`);
-    await page.locator('.pt-me > summary').click();
-    await page
-      .locator('.pt-menu')
-      .getByRole('button', { name: en['account.signOut'], exact: true })
-      .click();
-    await page.waitForURL((url) => url.origin !== APP_ORIGIN);
+    // The sign-out is on the page the person's picture opens, from every page.
+    await page.goto(`${APP_ORIGIN}/?lang=en`);
+    await page.locator('a.sh-me').filter({ visible: true }).click();
+    await page.getByRole('button', { name: en['account.signOut'], exact: true }).click();
+    // The provider ends its session and sends the browser back to the card of the door.
+    await expect(page.getByRole('link', { name: en['door.continue'], exact: true })).toBeVisible();
+    await expect(page).toHaveURL((url) => url.origin === APP_ORIGIN && url.pathname === '/');
 
     await context.setOffline(true);
     await page.goto(`${APP_ORIGIN}${LIST}/${CAMP_SONG.id}`);
     await expect(body).not.toBeEmpty();
     await expect(body).not.toContainText(FIRST_LINE);
     await context.setOffline(false);
+  });
+
+  test('somebody who waits has no menu on a phone, and their picture leads to their settings', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInToToday(page, ELENA, '?lang=en');
+    const picture = page.locator('a.sh-me');
+    for (const path of ['/', `/trip/${HOME_SEASON.slug}`]) {
+      await page.goto(`${APP_ORIGIN}${path}?lang=en`);
+      await expect(page.locator('.sh-dock'), path).toHaveCount(0);
+      await expect(page.locator('.pn-side'), path).toHaveCount(0);
+      expect(await a11yViolations(page), path).toEqual([]);
+      await picture.click();
+      await expect(page, path).toHaveURL((url) => url.pathname === '/me');
+      expect(await a11yViolations(page), '/me').toEqual([]);
+    }
+    await expect(
+      page.getByRole('button', { name: en['account.signOut'], exact: true }),
+    ).toBeVisible();
+    // What they were told is a row of its section, since they have no Messages; the way back leads to their one page.
+    await page.locator('summary').filter({ hasText: en['notifications.title'] }).click();
+    await page.getByRole('link', { name: en['you.tell.list'], exact: true }).click();
+    await expect(page).toHaveURL((url) => url.pathname === '/notifications');
+    await page.locator('.pn-back').click();
+    await expect(page).toHaveURL((url) => url.pathname === '/me');
+    await page.locator('.pn-back').click();
+    await expect(page).toHaveURL((url) => url.pathname === '/');
   });
 });

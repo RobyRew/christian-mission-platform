@@ -593,8 +593,15 @@ async function loadSeasons(
         }
         const before = await currentSeason(client, known);
         // `updateSeason` writes every column: a bundle that does not name the place passes on the one the season
-        // has, which a person may have typed in the editor (docs/slices/P1-21.md, "The season's place").
-        const input = season.place === undefined ? { ...values, place: before.place } : values;
+        // has, which a person may have typed in the editor (docs/slices/P1-21.md, "The season's place"). The days a
+        // season promises are typed there alone (docs/slices/P1-22.md, P-297), so those it has stay as they are.
+        const input = {
+          ...values,
+          place: season.place === undefined ? before.place : values.place,
+          answersOn: before.answersOn,
+          contributionDueOn: before.contributionDueOn,
+          travelDueOn: before.travelDueOn,
+        };
         await updateSeason(client, { id: known, input, expected: before.version });
         return known;
       }),

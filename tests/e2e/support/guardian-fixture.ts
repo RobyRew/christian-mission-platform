@@ -90,6 +90,8 @@ export interface GuardianRequest {
   application: string;
   /** The applicant's given name, which the page shows. */
   givenName: string;
+  /** The guardian's address, which no page shows. */
+  address: string;
 }
 
 let made = 0;
@@ -140,7 +142,7 @@ async function markSubmitted(application: string): Promise<void> {
  * The token of the request just issued for `application`: read from the link of the guardian's email
  * queued to `address`, and refused unless its digest is the one the live request holds.
  */
-async function tokenOfEmail(application: string, address: string): Promise<string> {
+export async function tokenOfEmail(application: string, address: string): Promise<string> {
   return withHomeAdmin(async (client) => {
     const message = await client.query<{ body_text: string }>(
       `select body_text from email_outbox
@@ -213,7 +215,25 @@ export async function issueGuardianRequest(
   }
 
   const token = await tokenOfEmail(draft.application, address);
-  return { token, application: draft.application, givenName: name };
+  return { token, application: draft.application, givenName: name, address };
+}
+
+/**
+ * Puts the requests of `application` two days back, as though the guardian had been asked then: a link that left today
+ * counts as the reminder of the day (0086_reminder.sql).
+ */
+export async function askedTwoDaysAgo(application: string): Promise<void> {
+  await withHomeAdmin(async (client) => {
+    await client.query('begin');
+    await client.query('alter table guardian_consent_request disable trigger user');
+    await client.query(
+      `update guardian_consent_request set created_at = created_at - interval '2 days'
+        where application_id = $1`,
+      [application],
+    );
+    await client.query('alter table guardian_consent_request enable trigger user');
+    await client.query('commit');
+  });
 }
 
 export interface GuardianRecord {

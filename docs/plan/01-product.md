@@ -84,7 +84,8 @@ in everything organisational. Roles, scopes, who can grant what, and the permiss
   anyone who has applied or been accepted (state kept per person and season).
 - **PUB-06** Calendar: public events (regional meetings, trainings, deadlines) in month and list views, with
   `.ics` download and a feed calendars can subscribe to.
-- **PUB-07** Testimonials: published testimonials with optional photo, season and place.
+- **PUB-07** Testimonials: published testimonials with optional photo and season. The village somebody was in is not
+  shown (P-299).
 - **PUB-08** Gallery: the organisation's uploads together with posts synced from its own Instagram account and
   Facebook page, rendered in the site's own markup from local copies of the images. No third-party embeds or
   trackers. A filter separates the organisation's own pictures, Instagram and Facebook. On pointer devices a
@@ -109,8 +110,8 @@ in everything organisational. Roles, scopes, who can grant what, and the permiss
   the home page opens the season's pictures, drawn by the platform, in four styles, three formats (story, post,
   square) and three languages (P-295).
 - **PUB-15** Old WordPress addresses that still receive visits redirect to their new equivalents.
-- **PUB-16** Get involved leads to the packing list, which Rules & preparation holds, and to the missionary support
-  letter: a template per season and language that a participant downloads to ask for sponsorship. Both are also in
+- **PUB-16** Get ready holds the packing list, with the rules, and the missionary support letter, to which Donate
+  leads: a template per season and language that a participant downloads to ask for sponsorship. Both are also in
   the portal.
 - **PUB-17** Propose a location: a form, reached from the contact page, with which anyone can suggest a place
   for a mission: who proposes it and how to reach them, the place (country, region, town or village), the site

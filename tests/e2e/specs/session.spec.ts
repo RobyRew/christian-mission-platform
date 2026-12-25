@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto';
 
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 
 import { IDENTITY_PATHS } from '@platform/core/identity';
 
@@ -36,13 +36,16 @@ function account(id: FakeAccount['id']): FakeAccount {
 }
 
 const ANA = account('user-ana');
-/** Ana's name in the seed, which her menu in the control panel is named by. */
+/** Ana's name in the seed, which the way to her own settings is named by. */
 const ANA_NAME = 'Ana Example';
 const KIT = account('user-kit');
 const LEE = account('user-lee');
 
-const ACCOUNT_PATH = '/account';
+/** The person's own settings (docs/slices/P1-23.md, section 5.1). */
+const OWN_PATH = '/me';
 const ADMIN_PATH = '/admin';
+/** The app's one address (docs/slices/P1-23.md, section 2): the card of the door, or whoever goes' own Today. */
+const DOOR_PATH = '/';
 
 /**
  * The test clients of the sign-in's limit (decision 26), one per test, so that no test spends another's
@@ -54,18 +57,30 @@ const CLIENT = {
   signOut: 103,
   noPerson: 104,
   notListed: 105,
+  step: 106,
 } as const;
 
-/** The address of the sign-in that comes back to `path`, as the guard writes it. */
+/** The address of the sign-in that comes back to `path`, as the card of the door writes it. */
 function signInFor(path: string): string {
   return `${IDENTITY_PATHS.signIn}?returnTo=${encodeURIComponent(path)}`;
+}
+
+/** The address of the card of the door that comes back to `path`, as the guard writes it. */
+function doorFor(path: string): string {
+  return `${DOOR_PATH}?returnTo=${encodeURIComponent(path)}`;
+}
+
+/** Waits until the browser stands at the card of the door, at the address of the app and nothing else. */
+async function expectCard(page: Page): Promise<void> {
+  await expect(page.getByRole('link', { name: en['door.continue'], exact: true })).toBeVisible();
+  await expect(page).toHaveURL((url) => url.origin === APP_ORIGIN && url.pathname === DOOR_PATH);
 }
 
 /**
  * Signs in as `who` through the stand-in's pick list, starting at the sign-in with `returnTo`, and waits
  * until the browser is back on `app`.
  */
-async function signIn(page: Page, who: FakeAccount, returnTo = ACCOUNT_PATH): Promise<void> {
+async function signIn(page: Page, who: FakeAccount, returnTo = OWN_PATH): Promise<void> {
   await page.goto(`${APP_ORIGIN}${signInFor(returnTo)}`);
   await expect(page).toHaveURL((url) => url.origin === IDP_ORIGIN);
   await page.getByRole('link', { name: who.username }).click();
@@ -157,14 +172,20 @@ test.describe(`the session of app ${HOME_TAG}`, () => {
   }) => {
     await page.context().setExtraHTTPHeaders(clientHeaders(CLIENT.signIn));
 
-    // Without a session the account page sends the browser to the sign-in, with its path to come back to.
-    const signedOut = await request.get(`${APP_ORIGIN}${ACCOUNT_PATH}`, { maxRedirects: 0 });
+    // Without a session the account page sends the browser to the card, with its path to come back to.
+    const signedOut = await request.get(`${APP_ORIGIN}${OWN_PATH}`, { maxRedirects: 0 });
     expect(signedOut.status()).toBe(303);
-    expect(signedOut.headers()['location']).toBe(signInFor(ACCOUNT_PATH));
+    expect(signedOut.headers()['location']).toBe(doorFor(OWN_PATH));
+    const card = await request.get(`${APP_ORIGIN}${doorFor(OWN_PATH)}`, { maxRedirects: 0 });
+    expect(card.status()).toBe(200);
+    expect(card.headers()['cache-control']).toBe('no-store');
+    expect(await card.text()).toContain(`href="${signInFor(OWN_PATH)}"`);
 
     await signIn(page, ANA);
-    // The account's page in the portal (docs/slices/P2-02.md): the handle in its main region; the side bar's
-    // account menu names it too.
+    // The page of a person's own settings (docs/slices/P1-23.md, section 5.1), which says the handle under Sign-in: a
+    // section that stands open at a desk and folds on a phone.
+    const fold = page.locator('[data-you="sign-in"] > details > summary');
+    if (await fold.isVisible()) await fold.click();
     await expect(page.getByRole('main').getByText(`@${ANA.username}`)).toBeVisible();
 
     // The cookie as the browser keeps it: `sid` on an http origin, not `__Host-sid`. The browser's own
@@ -212,25 +233,75 @@ test.describe(`the session of app ${HOME_TAG}`, () => {
       .toBeGreaterThan(before);
 
     // A session signed in after the factor was enrolled is let in.
-    await page.getByRole('button', { name: en['account.signOut'] }).click();
-    await page.waitForURL((url) => url.origin === WEB_HOME_ORIGIN);
-    await signIn(page, ANA, ADMIN_PATH);
+    await page.getByRole('button', { name: en['account.signOut'], exact: true }).click();
+    await expectCard(page);
+    await signIn(page, ANA, DOOR_PATH);
     const admin = await page.request.get(`${APP_ORIGIN}${ADMIN_PATH}`, { maxRedirects: 0 });
-    expect(admin.status()).toBe(200);
-    // Today, the first page of the control panel (docs/slices/P1-22.md, section 3.1). The person is behind their
+    expect(admin.status()).toBe(303);
+    expect(admin.headers()['location']).toBe(DOOR_PATH);
+    // Today of the office, at the app's one address (docs/slices/P1-23.md, section 2). The person is behind their
     // picture, at the top on a phone and at the foot of the side bar; the address "More" had leads here.
     await expect(
       page.getByRole('heading', { level: 1, name: en['panel.page.overview'] }),
     ).toBeVisible();
+    // What waits stands on it by name (docs/slices/P1-22.md, 3.3). A row opens the record with the way back to it, and
+    // nothing of it is answered here.
+    const waiting = page.getByRole('region', { name: en['panel.today.waiting'] });
+    const opens = page.locator('a[href^="/admin/applications/"][href*="from=today"]');
+    // Under the season's line, and on a phone before it.
+    const topOf = async (part: Locator): Promise<number> => (await part.boundingBox())?.y ?? NaN;
+    const wide = (page.viewportSize()?.width ?? 0) >= 640;
+    expect((await topOf(page.locator('.of-line'))) < (await topOf(waiting))).toBe(wide);
+    const row = waiting.locator('li', { has: opens }).first();
+    const name = await row.locator('.pk-person-name').innerText();
+    await row.locator(opens).click();
+    await expect(page).toHaveURL(
+      (url) =>
+        /^\/admin\/applications\/[^/]+$/.test(url.pathname) &&
+        url.searchParams.get('from') === 'today',
+    );
+    await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+    // At a desk its own row is marked beside it; elsewhere the record is the page.
+    const marked = waiting.locator('li a[aria-current="page"]');
+    if ((page.viewportSize()?.width ?? 0) >= 1280) await expect(marked).toContainText(name);
+    else await expect(marked).toBeHidden();
+    await page.getByRole('main').locator('a.pk-record-back').click();
+    await expect(page).toHaveURL((url) => url.pathname === DOOR_PATH);
+    await expect(waiting).toBeVisible();
     await page.goto(`${APP_ORIGIN}/admin/more`);
-    await expect(page).toHaveURL((url) => url.pathname === ADMIN_PATH);
+    await expect(page).toHaveURL((url) => url.pathname === DOOR_PATH);
     await expect(
-      page.getByRole('button', { name: `${en['panel.me']}: ${ANA_NAME}`, exact: true }),
+      page.getByRole('link', { name: `${en['app.me']}: ${ANA_NAME}`, exact: true }),
     ).toBeVisible();
     expect(blockedRequests).toEqual([]);
   });
 
-  test('the sign-out ends on the public site with the cookie cleared; another origin is refused', async ({
+  test('a role that waits for the second step is asked for it once, and "Not now" opens what the session does', async ({
+    page,
+    request,
+    blockedRequests,
+  }) => {
+    await page.context().setExtraHTTPHeaders(clientHeaders(CLIENT.step));
+    await resetFactors(request, FACTORS_ORIGIN);
+    await changeAccount(request, ANA);
+    await signIn(page, ANA);
+    await expect.poll(async () => (await readAs(page, ADMIN_PATH)).error).toBe('second-factor');
+
+    await page.goto(`${APP_ORIGIN}${DOOR_PATH}`);
+    await expect(page.getByRole('heading', { name: en['door.step.title'] })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: en['door.step.act'], exact: true }),
+    ).toHaveAttribute('href', /^\/auth\/step-up\?returnTo=/);
+    await page.getByRole('link', { name: en['door.step.later'], exact: true }).click();
+    // The address is the one of before, the Today is Ana's own, and one line leads to the step.
+    await expect(page).toHaveURL(`${APP_ORIGIN}${DOOR_PATH}`);
+    await expect(page.getByRole('main').locator('a[href^="/account/second-factor"]')).toBeVisible();
+    await page.goto(`${APP_ORIGIN}${DOOR_PATH}`);
+    await expect(page.getByRole('heading', { name: en['door.step.title'] })).toHaveCount(0);
+    expect(blockedRequests).toEqual([]);
+  });
+
+  test('the sign-out ends at the card of the door with the cookie cleared; another origin is refused', async ({
     page,
     blockedRequests,
   }) => {
@@ -243,16 +314,27 @@ test.describe(`the session of app ${HOME_TAG}`, () => {
       maxRedirects: 0,
     });
     expect(foreign.status()).toBe(403);
-    expect(await readAs(page, ACCOUNT_PATH)).toEqual({ status: 200, error: undefined });
+    expect(await readAs(page, OWN_PATH)).toEqual({ status: 200, error: undefined });
 
-    await page.getByRole('button', { name: en['account.signOut'] }).click();
-    await page.waitForURL((url) => url.origin === WEB_HOME_ORIGIN);
+    await page.getByRole('button', { name: en['account.signOut'], exact: true }).click();
+    await expectCard(page);
     const sid = (await page.context().cookies(APP_ORIGIN)).find((cookie) => cookie.name === 'sid');
     expect(sid).toBeUndefined();
 
-    // The account page sends the browser to the sign-in again, which leads to the provider.
-    expect(await readAs(page, ACCOUNT_PATH)).toEqual({ status: 303, error: undefined });
-    await page.goto(`${APP_ORIGIN}${ACCOUNT_PATH}`);
+    // A form of a page left open is answered with the card and the refusal's status, and says that nothing was saved.
+    const late = await page.request.post(`${APP_ORIGIN}${OWN_PATH}?lang=en`, {
+      headers: { origin: APP_ORIGIN, accept: 'text/html' },
+      form: { action: 'send' },
+      maxRedirects: 0,
+    });
+    expect(late.status()).toBe(401);
+    expect(await late.text()).toContain(en['door.ended']);
+
+    // The person's settings send the browser to the card again, whose one button leads to the provider.
+    expect(await readAs(page, OWN_PATH)).toEqual({ status: 303, error: undefined });
+    await page.goto(`${APP_ORIGIN}${OWN_PATH}`);
+    await expectCard(page);
+    await page.getByRole('link', { name: en['door.continue'], exact: true }).click();
     await expect(page).toHaveURL((url) => url.origin === IDP_ORIGIN);
     await expect(page.getByRole('link', { name: ANA.username })).toBeVisible();
     expect(blockedRequests).toEqual([]);
@@ -264,9 +346,12 @@ test.describe(`the session of app ${HOME_TAG}`, () => {
   }) => {
     await page.context().setExtraHTTPHeaders(clientHeaders(CLIENT.noPerson));
     await signIn(page, KIT);
-    // The account's page in the portal (docs/slices/P2-02.md): the handle in its main region; the side bar's
-    // account menu names it too.
-    await expect(page.getByRole('main').getByText(`@${KIT.username}`)).toBeVisible();
+    // The person's own settings say the handle in place of a name, and have nothing of theirs to switch or to erase.
+    // The address they had before leads here.
+    await expect(page.locator('.yo-who strong')).toHaveText(`@${KIT.username}`);
+    await expect(page.getByRole('switch')).toHaveCount(0);
+    await page.goto(`${APP_ORIGIN}/account`);
+    await expect(page).toHaveURL((url) => url.pathname === OWN_PATH);
     expect(await readAs(page, ADMIN_PATH)).toEqual({ status: 403, error: 'forbidden' });
     expect(blockedRequests).toEqual([]);
   });
@@ -279,7 +364,7 @@ test.describe(`the session of app ${HOME_TAG}`, () => {
     await page.context().setExtraHTTPHeaders(clientHeaders(CLIENT.notListed));
     const rows = await sessionRows();
 
-    await page.goto(`${APP_ORIGIN}${signInFor(ACCOUNT_PATH)}`);
+    await page.goto(`${APP_ORIGIN}${signInFor(OWN_PATH)}`);
     await expect(page).toHaveURL((url) => url.origin === IDP_ORIGIN);
     const [callback] = await Promise.all([
       page.waitForResponse(
@@ -303,7 +388,7 @@ test.describe(`the session of app ${HOME_TAG}`, () => {
     expect(await sessionRows()).toBe(rows);
     const sid = (await page.context().cookies(APP_ORIGIN)).find((cookie) => cookie.name === 'sid');
     expect(sid === undefined || sid.value === '').toBe(true);
-    expect(await readAs(page, ACCOUNT_PATH)).toEqual({ status: 303, error: undefined });
+    expect(await readAs(page, OWN_PATH)).toEqual({ status: 303, error: undefined });
     expect(await readAs(page, ADMIN_PATH)).toEqual({ status: 303, error: undefined });
 
     // An event about the account is dropped before the helper sees it (ruling 9): nothing of it is kept,

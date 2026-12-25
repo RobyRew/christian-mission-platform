@@ -10,7 +10,7 @@ import {
   hiddenFieldsOf,
   type PageLocale,
   postFields,
-  seededContactPage,
+  seededAnswering,
   storedMessages,
   testAddress,
 } from '../support/contact-fixture.ts';
@@ -24,11 +24,14 @@ import {
   WEB_ORIGIN,
 } from '../support/servers.ts';
 
-// docs/slices/P1-09.md, acceptance tests 18 to 24: the contact page and the form to propose a location in
-// WebKit on a phone. The tests of the forms run against the fifth instance of the site, the one with the
-// seeded database, the form settings and the bot check's stand-in (support/servers.ts); test 23 runs
-// against the first, which has neither database nor form settings.
+// docs/slices/P1-09.md, acceptance tests 18 to 24, as docs/slices/P1-22.md, 3.14 draws the forms: "Write to us" on
+// About us, the one place for a message and for the offer of a place, and the two addresses the forms post to, which
+// draw their answers. The tests of the forms run against the fifth instance of the site, the one with the seeded
+// database, the form settings and the bot check's stand-in (support/servers.ts); test 23 runs against the first,
+// which has neither database nor form settings.
 
+const ABOUT_PATH = '/about';
+const ABOUT = `${WEB_HOME_ORIGIN}${ABOUT_PATH}`;
 const CONTACT_PATH = '/contact';
 const LOCATION_PATH = '/contact/location';
 const CONTACT = `${WEB_HOME_ORIGIN}${CONTACT_PATH}`;
@@ -71,6 +74,7 @@ const CLIENT = {
   locationWidths: 12,
   manyFaults: 13,
   manyFaultsNoScript: 14,
+  subject: 15,
 } as const;
 
 /** `text` with each `{name}` hole filled from `holes`. */
@@ -88,12 +92,21 @@ function countryName(code: string, locale: PageLocale): string {
   return name;
 }
 
-/** The form of the page that carries the honeypot: the contact or the proposal form. */
-function formOf(page: Page): Locator {
-  return page.locator('form', { has: page.locator('input[name="website"]') });
+/** One of the two forms of "Write to us": the one for a message, or the one that offers a place. */
+function formOf(page: Page, kind: 'message' | 'location' = 'message'): Locator {
+  return page.locator(`form[data-contact-form="${kind}"]`);
 }
 
-/** The hidden fields of the page's form, by name and value, but the widget's own field. */
+/** Chooses what the form is about, by the words of its chip. */
+async function writeAbout(page: Page, subject: string): Promise<void> {
+  await formOf(page)
+    .getByRole('group', { name: en['contact.label.route'] })
+    .locator('label')
+    .filter({ hasText: subject })
+    .click();
+}
+
+/** The hidden fields of the form for a message, by name and value, but the widget's own field. */
 function hiddenFields(page: Page): Promise<[string, string][]> {
   return formOf(page).evaluate((form, responseField) => {
     const fields: [string, string][] = [];
@@ -153,7 +166,7 @@ function fitsTheScreen(page: Page): Promise<boolean> {
   );
 }
 
-/** The fields of the contact form, found by their labels in `words`. */
+/** The fields of the form for a message, found by their labels in `words`. */
 function contactFields(page: Page, words: Words) {
   const form = formOf(page);
   return {
@@ -165,19 +178,18 @@ function contactFields(page: Page, words: Words) {
 }
 
 /**
- * The fields of the proposal form, found by their labels in `words`. The description of the place, the list of
- * countries and the phone are drawn only once they are asked for.
+ * The fields of the form that offers a place, found by their labels in `words`. The description of the place and the
+ * phone are drawn only once they are asked for.
  */
 function proposalFields(page: Page, words: Words) {
-  const form = formOf(page);
+  const form = formOf(page, 'location');
   return {
     name: form.getByLabel(words['contact.label.name']),
     email: form.getByLabel(words['contact.label.email']),
     phone: form.getByLabel(words['proposal.label.phone']),
-    countryOther: form.getByRole('radio', { name: words['proposal.country.other'] }),
-    countries: form.getByRole('combobox', { name: words['proposal.country.other'] }),
+    country: form.getByRole('combobox', { name: words['proposal.label.country'] }),
     place: form.getByLabel(words['proposal.label.place']),
-    // The kind of site is a group of four radio buttons, drawn as tiles, under `proposal.group.site`.
+    // The kind of place is a group of four radio buttons, drawn as chips, under `proposal.group.site`.
     site: form.getByRole('group', { name: words['proposal.group.site'] }),
     siteFirst: form.getByRole('radio', { name: words['proposal.site.school'], exact: true }),
     siteOther: form.getByRole('radio', { name: words['proposal.site.other'], exact: true }),
@@ -206,10 +218,11 @@ async function contactFieldNames(
 }
 
 /**
- * The name of the field the widget wrote its token into, once it has: the field of the page's form whose
- * value is the stand-in's token.
+ * The name of the field the widget wrote its token into, once it has: the field of the form for a message whose
+ * value is the stand-in's token. The widget is asked for at the first touch of the form.
  */
 async function responseFieldName(page: Page): Promise<string> {
+  await contactFields(page, en).name.focus();
   let name: string | undefined;
   await expect
     .poll(async () => {
@@ -243,14 +256,14 @@ interface ProposalValues {
   name: string;
   email: string;
   phone: string;
-  /** A country with no chip of its own, chosen in the list of "Another country". */
+  /** A country outside the organisation's regions, which the list holds after theirs. */
   country: string;
   place: string;
   siteDetail: string;
   about: string;
 }
 
-/** Fills the proposal form with `values`, the site `other`, the country by its name in the page's language. */
+/** Fills the offer of a place with `values`, the kind `other`, the country by its name in the page's language. */
 async function fillProposal(
   page: Page,
   words: Words,
@@ -261,8 +274,7 @@ async function fillProposal(
   await expect(fields.site.getByRole('radio')).toHaveCount(4);
   await fields.siteOther.check();
   await fields.siteDetail.fill(values.siteDetail);
-  await fields.countryOther.check();
-  await fields.countries.selectOption({ label: countryName(values.country, locale) });
+  await fields.country.selectOption({ label: countryName(values.country, locale) });
   await fields.place.fill(values.place);
   await fields.about.fill(values.about);
   await fields.name.fill(values.name);
@@ -310,18 +322,16 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
   });
 
   // Acceptance test 18.
-  test('the page shows the seeded introduction, the cards and the form; a keyboard send stores one message in the page language', async ({
+  test('About us shows who answers and the form; a keyboard send stores one message in the page language', async ({
     page,
     browserName,
   }, testInfo) => {
     const words = WORDS.ro;
-    const seeded = seededContactPage('ro');
-    const drawnAt = await open(page, `${CONTACT}?lang=ro`, clientOf(testInfo, CLIENT.keyboard));
+    const drawnAt = await open(page, `${ABOUT}?lang=ro`, clientOf(testInfo, CLIENT.keyboard));
     const main = page.getByRole('main');
 
-    await expect(page.locator('h1')).toHaveText(seeded.headline);
-    await expect(main).toContainText(seeded.introduction);
-    for (const person of seeded.people) {
+    // The people of the page `contact` stand with the ones of the page `about`, each of them once.
+    for (const person of seededAnswering('ro')) {
       const card = main.locator('li').filter({ hasText: person.name });
       await expect(card).toHaveCount(1);
       await expect(card).toContainText(person.role);
@@ -376,34 +386,141 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     });
   });
 
-  // The design pass of 2026-12-09: the introduction is the page's lead, right under its title and not a
-  // section below it (PageHeader.astro: 12 px on a phone, 16 px from 48 rem).
-  test("the contact page's introduction stands right under its title at every review width", async ({
+  // docs/slices/P1-22.md, 3.14: the subject decides which fields stand under it, with a script and without one, and
+  // what was typed in the other form is still there.
+  test.describe('what the form is about', () => {
+    for (const scripted of [true, false]) {
+      test.describe(scripted ? 'with a script' : 'without a script', () => {
+        test.use({ javaScriptEnabled: scripted });
+
+        test('shows the fields of a message or of an offer, and keeps what was typed', async ({
+          page,
+        }) => {
+          await page.goto(ABOUT);
+          const message = contactFields(page, en);
+          const offer = proposalFields(page, en);
+          await expect(message.body).toBeVisible();
+          await expect(offer.site).toBeHidden();
+          await message.body.fill('A question half written');
+
+          await writeAbout(page, en['contact.subject.place']);
+          await expect(offer.site).toBeVisible();
+          await expect(offer.send).toBeVisible();
+          await expect(message.body).toBeHidden();
+          await expect(message.send).toBeHidden();
+          await expect(offer.siteDetail).toBeHidden();
+          await offer.siteOther.check();
+          await expect(offer.siteDetail).toBeVisible();
+
+          await writeAbout(page, en['contact.subject.question']);
+          await expect(offer.site).toBeHidden();
+          await expect(message.body).toHaveValue('A question half written');
+        });
+
+        test('is chosen by the address', async ({ page }) => {
+          await page.goto(`${ABOUT}?subject=place#write`);
+          await expect(page.locator('#write')).toBeInViewport();
+          await expect(proposalFields(page, en).site).toBeVisible();
+          await page.goto(`${ABOUT}?to=director#write`);
+          await expect(formOf(page).locator('input[name="route"]:checked')).toHaveValue('director');
+        });
+      });
+    }
+
+    test('is chosen by the link of a person, which leads to the first field', async ({ page }) => {
+      await page.goto(ABOUT);
+      await page.locator('[data-write-to="director"]').first().click();
+      await expect(formOf(page).locator('input[name="route"]:checked')).toHaveValue('director');
+      await expect(contactFields(page, en).name).toBeFocused();
+    });
+
+    test('Enter on "A place for a mission" sends nothing and leads to its first field', async ({
+      page,
+    }) => {
+      await page.goto(ABOUT);
+      await writeAbout(page, en['contact.subject.place']);
+      await formOf(page).locator('input[name="route"]:checked').press('Enter');
+      await expect(proposalFields(page, en).siteFirst).toBeFocused();
+      await expect(page).toHaveURL(ABOUT);
+    });
+
+    test('a message sent about a place is answered with the fields of the offer', async ({
+      page,
+      request,
+    }, testInfo) => {
+      const headers = clientOf(testInfo, CLIENT.subject);
+      const answer = await postFields(request, CONTACT_PATH, headers, [
+        ...hiddenFieldsOf(await drawPage(request, CONTACT_PATH, headers)),
+        ['route', 'location'],
+        ['name', 'Placed Example'],
+      ]);
+      expect(answer.status()).toBe(200);
+      await page.setContent(await answer.text());
+      await expect(formOf(page).locator('input[name="route"]:checked')).toHaveValue('location');
+      await expect(proposalFields(page, en).name).toHaveValue('Placed Example');
+      expect(await storedMessages()).toEqual([]);
+    });
+  });
+
+  // docs/slices/P1-22.md, 3.14: reading About us asks the bot check's vendor for nothing.
+  test('the bot check is asked for at the first touch of a form, once for both', async ({
     page,
   }) => {
-    /** The distance from the bottom of the `h1` to the top of the paragraph after it, and its text. */
-    const lead = (): Promise<{ gap: number; text: string }> =>
-      page.evaluate(() => {
-        const heading = document.querySelector('main h1');
-        const sentence = heading?.nextElementSibling;
-        if (!heading || !(sentence instanceof HTMLParagraphElement)) {
-          return { gap: Number.NaN, text: '' };
-        }
-        return {
-          gap: sentence.getBoundingClientRect().top - heading.getBoundingClientRect().bottom,
-          text: sentence.textContent.trim(),
-        };
-      });
-    for (const locale of ['en', 'ro'] as const) {
-      const seeded = seededContactPage(locale);
-      for (const size of REVIEW_SIZES) {
-        const at = `${locale} ${String(size.width)}×${String(size.height)}`;
+    const asked: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().startsWith(BOT_CHECK_ORIGIN)) asked.push(new URL(request.url()).pathname);
+    });
+    await page.goto(ABOUT);
+    await page.locator('#write').scrollIntoViewIfNeeded();
+    await page.waitForLoadState('networkidle');
+    expect(asked).toEqual([]);
+
+    const token = (kind: 'message' | 'location'): Locator =>
+      formOf(page, kind).locator(`input[name="${BOT_CHECK.responseField}"]`);
+    await contactFields(page, en).name.focus();
+    await expect(token('message')).toHaveValue(BOT_CHECK.passToken);
+    await expect(token('location')).toHaveCount(0);
+    await writeAbout(page, en['contact.subject.place']);
+    await proposalFields(page, en).place.focus();
+    await expect(token('location')).toHaveValue(BOT_CHECK.passToken);
+    expect(asked).toHaveLength(1);
+  });
+
+  test('About us overflows at no review width, and each of its links leads to its part', async ({
+    page,
+  }) => {
+    for (const address of [`${ABOUT}?lang=ro`, `${ABOUT}?lang=ro&subject=place`]) {
+      for (const size of [{ width: 320, height: 640 }, ...REVIEW_SIZES]) {
         await page.setViewportSize(size);
-        await page.goto(`${CONTACT}?lang=${locale}`);
-        const contact = await lead();
-        expect(contact.text, at).toBe(seeded.introduction);
-        expect(contact.gap, at).toBeCloseTo(size.width < 768 ? 12 : 16, 1);
+        await page.goto(address);
+        expect(await fitsTheScreen(page), `${address} ${String(size.width)}`).toBe(true);
       }
+    }
+    // A name of one long word is broken in the width of its person.
+    for (const size of [{ width: 320, height: 640 }, ...REVIEW_SIZES]) {
+      await page.setViewportSize(size);
+      const row = page.locator('#people li').last();
+      await row
+        .locator('p')
+        .first()
+        .evaluate((name) => {
+          name.textContent = 'Wolfeschlegelsteinhausenbergerdorffvoralternwaren';
+        });
+      expect(
+        await row.evaluate((person) =>
+          [...person.querySelectorAll('p')].every(
+            (line) =>
+              line.getBoundingClientRect().right <= person.getBoundingClientRect().right + 1,
+          ),
+        ),
+        `a long name ${String(size.width)}`,
+      ).toBe(true);
+    }
+    const parts = page.locator('[data-page-parts]').getByRole('link');
+    for (const link of await parts.all()) {
+      const id = (await link.getAttribute('href')) ?? '';
+      await link.click();
+      await expect(page.locator(id)).toBeInViewport();
     }
   });
 
@@ -423,7 +540,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     expect(answer.status()).toBe(422);
     const heading = page.getByRole('heading', { name: en['contact.summary'] });
     await expect(heading).toBeFocused();
-    await expect(fields.siteFirst).toHaveAttribute('autofocus', '');
+    await expect(page.locator('#location-site')).toHaveAttribute('autofocus', '');
     const bar = await page.locator('[data-site-bar]').boundingBox();
     const summary = await page.locator('[data-error-summary]').boundingBox();
     const top = await heading.boundingBox();
@@ -442,7 +559,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
   test.describe('without script', () => {
     test.use({ javaScriptEnabled: false });
 
-    test('a refused post with many faults draws the summary first in the form and focus on the first field', async ({
+    test('a refused post with many faults draws the summary before the fields and focus on the first one', async ({
       page,
     }, testInfo) => {
       const drawnAt = await open(page, LOCATION, clientOf(testInfo, CLIENT.manyFaultsNoScript));
@@ -453,11 +570,17 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
 
       expect(answer.status()).toBe(422);
       await expect(page.getByText(en['contact.summary'])).toBeVisible();
-      const first = await formOf(page).evaluate(
-        (form) => form.firstElementChild?.hasAttribute('data-error-summary') ?? false,
-      );
+      const first = await formOf(page, 'location').evaluate((form) => {
+        const summary = form.querySelector('[data-error-summary]');
+        const field = form.querySelector('fieldset, input:not([type="hidden"]), select');
+        return (
+          summary !== null &&
+          field !== null &&
+          (summary.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+        );
+      });
       expect(first).toBe(true);
-      await expect(fields.siteFirst).toHaveAttribute('autofocus', '');
+      await expect(page.locator('#location-site')).toHaveAttribute('autofocus', '');
       await expect(page.getByRole('heading', { name: en['contact.summary'] })).not.toBeFocused();
     });
   });
@@ -632,15 +755,12 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
   });
 
   // Acceptance test 20.
-  test('the proposal page is reached from the contact page by its button and stores a proposal with its fields', async ({
+  test('a place is offered from the form of About us and stored with its fields', async ({
     page,
   }, testInfo) => {
-    await open(page, CONTACT, clientOf(testInfo, CLIENT.proposal));
+    const drawnAt = await open(page, ABOUT, clientOf(testInfo, CLIENT.proposal));
 
-    await page.getByRole('main').getByRole('link', { name: en['contact.location.action'] }).click();
-    await expect(page).toHaveURL(LOCATION);
-    const drawnAt = Date.now();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(en['proposal.heading']);
+    await writeAbout(page, en['contact.subject.place']);
     const proposal = goodProposal('Proposer');
     await fillProposal(page, en, 'en', proposal);
     await waitForFillTime(drawnAt);
@@ -675,10 +795,10 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
   });
 
   // Acceptance test 21.
-  test('no page of the slice holds an address; both answer no-store and name the stand-in in their policy, another page does not', async ({
+  test('no page with a form holds an address; each answers no-store and names the stand-in in its policy, another page does not', async ({
     request,
   }) => {
-    for (const path of [CONTACT_PATH, LOCATION_PATH]) {
+    for (const path of [ABOUT_PATH, CONTACT_PATH, LOCATION_PATH]) {
       const response = await request.get(`${WEB_HOME_ORIGIN}${path}`);
       expect(response.status(), path).toBe(200);
       const html = await response.text();
@@ -732,10 +852,10 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
   });
 
   // Acceptance test 24: the pages, their error views and their thanks views.
-  test('the contact page, its error view and its thanks view pass the accessibility checks', async ({
+  test('the form for a message, its error view and its thanks view pass the accessibility checks', async ({
     page,
   }, testInfo) => {
-    let drawnAt = await open(page, CONTACT, clientOf(testInfo, CLIENT.contactViews));
+    let drawnAt = await open(page, ABOUT, clientOf(testInfo, CLIENT.contactViews));
     expect(await a11yViolations(page)).toEqual([]);
 
     const fields = contactFields(page, en);
@@ -754,10 +874,14 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     expect(await a11yViolations(page)).toEqual([]);
   });
 
-  test('the proposal page, its error view and its thanks view pass the accessibility checks', async ({
+  test('the offer of a place, its error view and its thanks view pass the accessibility checks', async ({
     page,
   }, testInfo) => {
-    let drawnAt = await open(page, LOCATION, clientOf(testInfo, CLIENT.locationViews));
+    let drawnAt = await open(
+      page,
+      `${ABOUT}?subject=place`,
+      clientOf(testInfo, CLIENT.locationViews),
+    );
     expect(await a11yViolations(page)).toEqual([]);
 
     const fields = proposalFields(page, en);
@@ -852,7 +976,7 @@ function directivesOf(header: string): Map<string, string[]> {
   return directives;
 }
 
-// Acceptance test 23, on the first instance: no database and no form settings. That the people cards stand
+// Acceptance test 23, on the first instance: no database and no form settings. That the people of About us stand
 // beside the sentence on a deployment with a database and no form settings is held by
 // apps/web/test/contact.integration.test.ts (docs/slices/P1-09.md, "As built: part 1", ruling 10).
 test.describe('the contact forms without the form settings', () => {

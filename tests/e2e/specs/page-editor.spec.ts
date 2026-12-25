@@ -304,6 +304,28 @@ function card(page: Page, type: Block['type'], place: number): Locator {
   return page.getByRole('region', { name: blockHeading(type, place), exact: true });
 }
 
+/**
+ * The editor of a draft has a script, the one that asks before typed text is left (docs/slices/P1-22.md, repair 8). It
+ * is turned off here: no question is on the page, and each block says that it is saved before another is opened.
+ */
+async function expectLeavingScript(page: Page): Promise<void> {
+  await expect(page.locator('main script')).toHaveCount(1);
+  await expect(page.locator('.pe-leave')).toHaveCount(0);
+  const blocks = page.locator('section.pe-block');
+  await expect(blocks.getByText(en['content.leave.alone'], { exact: true })).toHaveCount(
+    await blocks.count(),
+  );
+}
+
+/**
+ * Opens the views of the page with the keyboard: its editor, its preview and its history stand on the line of the title,
+ * and on a phone behind one button with the name of the page drawn (docs/slices/P1-23.md, section 3, "Views").
+ */
+async function openViews(page: Page): Promise<void> {
+  await keyTo(page, page.locator('button.sh-views-button'));
+  await page.keyboard.press('Enter');
+}
+
 /** The status line of `?done` (ruling 32). */
 function statusLine(page: Page): Locator {
   return page.getByRole('status');
@@ -403,7 +425,7 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
     ).toBe(303);
     await expect(page).toHaveURL((url) => url.searchParams.get('done') === 'add');
     await expect(statusLine(page)).toHaveText(en['content.done.add']);
-    await expectNoScript(page);
+    await expectLeavingScript(page);
 
     // Its English fields: the heading, and the first question with its answer.
     const added = card(page, 'questions', count + 1);
@@ -501,9 +523,13 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
     await expect(page.getByRole('button', { name: en['content.button.open'] })).toBeVisible();
 
     // The history lists the new revision first; the earlier one is restored into a new draft.
+    await openViews(page);
     await follow(
       page,
-      page.getByRole('main').getByRole('link', { name: en['content.editor.history'] }),
+      page
+        .getByRole('main')
+        .getByRole('navigation', { name: en['panel.views'], exact: true })
+        .getByRole('link', { name: en['panel.page.history'], exact: true }),
       historyPath,
     );
     await expectNoScript(page);
@@ -529,7 +555,7 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
       (url) => url.pathname === editorPath && url.searchParams.get('done') === 'restore',
     );
     await expect(statusLine(page)).toHaveText(en['content.done.restore']);
-    await expectNoScript(page);
+    await expectLeavingScript(page);
     await expect(page.locator('section.pe-block')).toHaveCount(count);
     await expect(card(page, 'questions', count + 1)).toHaveCount(0);
 
@@ -636,7 +662,8 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
      * saves its picture when asked.
      */
     async function review(screen: string, width: number, primaries: number): Promise<void> {
-      await expectNoScript(page);
+      if (screen === 'editor' || screen === 'refused') await expectLeavingScript(page);
+      else await expectNoScript(page);
       // The primaries are those of the screen as it opens, its rows closed: an open block has its own Save as
       // the primary one, and the page's Publish leaves meanwhile. A preview draws the page as the site does,
       // with the page's own primary action (its call to action): only the editor's frame and band are counted.
@@ -738,7 +765,7 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
     await page.context().setExtraHTTPHeaders(clientOf(testInfo, CLIENT.fields));
     await enrolSam(page);
     await signIn(page, SAM, editorPath);
-    await expectNoScript(page);
+    await expectLeavingScript(page);
 
     // The day of the second step: "No day" until another is chosen, whose field is then drawn.
     const stepsCard = card(page, 'steps', 1);

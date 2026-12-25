@@ -1,21 +1,21 @@
-# Building a screen of the portal
+# Building a page of a person's own
 
-The portal is the participant's side of `apps/app`, as the control panel is the staff's (docs/slices/P2-02.md).
-Every page a person uses for themselves is drawn in it: Today, My trip, their team, their applications, their
-account and its pages. The pages of applying itself (`/apply`, `/apply/[season]`) keep their own frame
-(`App.astro`), and so do the public pages of `app` (the guardian's link, the refusals, the offline page). This
-page is what a builder of a new portal screen needs. The look is docs/plan/05-design.md §1, §2 and §7 (the row
-of the portal): tokens of `packages/ui` only, and a page that is whole without a script.
+There is one app and one frame (docs/slices/P1-23.md, sections 1 and 3); docs/panel.md describes it. This page is what
+is particular to the pages a person uses for themselves: Today, My trip, their team, their applications, their account
+and its pages, which every person has, whoever works in the office too. The code calls them the portal's
+(`src/portal/`, `Portal.astro`); no screen does. The pages of applying itself (`/apply`, `/apply/[season]`) keep their
+own frame (`App.astro`), and so do the public pages of `app` (the guardian's link, the refusals, the offline page). The
+look is docs/slices/P1-23.md, section 5: tokens of `packages/ui` only, and a page that is whole without a script.
 
 ## 1. The pieces
 
-| Piece          | File                                                 | What it does                                                                                                                                                                                                                                       |
-| -------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The layout     | `apps/app/src/layouts/Portal.astro`                  | The side bar (rail from 768 px, side bar from 1024 px), the phone's bar and Receipt button, the picture and its menu, the trail, the title as the page's one `h1`, the actions, the footer with legal pages, and what installs the portal (icons). |
-| Its sheets     | `layouts/panel.css` and `layouts/portal.css`         | The panel's shell and kit as they are, and the portal's own rules over them: large titles, the top bar that takes the title as the page scrolls, the picture's menu, the bar, the frame of somebody who waits, one calm column, the footer.        |
-| The navigation | `apps/app/src/portal/nav.ts`                         | `PORTAL_PAGES`, the manifest of every portal page, the places a person is drawn, and the readers of the bars, the trail and the link back. `portal/person.ts` reads who the person is; the route's guard says what they may open (`portalSees`).   |
-| The kit        | `apps/app/src/components/panel/`                     | The panel's kit, used as it is: Card, Section, List and ListRow, Stat, Badge, Empty, Notice, FormGroup and FormRow, Action, Table. docs/panel.md §4 describes each.                                                                                |
-| The install    | `apps/app/src/portal/install.ts`, `portal/worker.ts` | The manifest (`/manifest.webmanifest`), the icons and splash pictures drawn from the tokens (`/icons/[icon]`), the service worker (`/sw.js`) and the page it answers with offline (`/offline`).                                                    |
+| Piece          | File                                                 | What it does                                                                                                                                                                                                                                                   |
+| -------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The layout     | `apps/app/src/layouts/Portal.astro`                  | It hands its properties to the one frame (`layouts/One.astro`, docs/panel.md) with the width of one column. What is particular there: Receipt beside a leader's bar, the frame of somebody who waits, and the one of a page a device keeps.                    |
+| Its sheets     | `layouts/panel.css` and `layouts/portal.css`         | The page and the kit as they are everywhere, and the rules of a person's own pages over them: one calm column, the page of the chat, the footer.                                                                                                               |
+| The navigation | `apps/app/src/portal/nav.ts`                         | `PORTAL_PAGES`, the manifest of every page of a person's own, and `ownPages`, which tells the readers of `src/panel/nav.ts` what of them the menu draws. `portal/person.ts` reads who the person is; the route's guard says what they may open (`portalSees`). |
+| The kit        | `apps/app/src/components/panel/`                     | The panel's kit, used as it is: Card, Section, List and ListRow, Stat, Badge, Empty, Notice, FormGroup and FormRow, Action, Table. docs/panel.md §4 describes each.                                                                                            |
+| The install    | `apps/app/src/portal/install.ts`, `portal/worker.ts` | The manifest (`/manifest.webmanifest`), the icons and splash pictures drawn from the tokens (`/icons/[icon]`), the service worker (`/sw.js`) and the page it answers with offline (`/offline`).                                                                |
 
 ## 2. A new page, step by step
 
@@ -24,39 +24,40 @@ of the portal): tokens of `packages/ui` only, and a page that is whole without a
    for the season its address names (`portal.read`, `portal.team`, `chat.use`), and its page reads the actor
    to draw (§4).
 2. **The manifest.** Its entry in `PORTAL_PAGES` of `src/portal/nav.ts`, under the same pattern:
-   - `label`: a message key, its name on the trail and in the link back.
+   - `label`: a message key, its name in the way back.
    - `parent`: the pattern above it, the page a person reaches it from. Every page but `/home` has one. The place
-     marked in the bars is the nearest one above the page; under the account none is, since it stands behind the
-     person's picture.
-   - A new page is no new place. The places are six at most (`PORTAL_PLACES`), five in the phone's bar, and
-     `portalPlaces` chooses them by who the person is (the table below). A page of a season that is not part of My
-     trip yet is named in `ALSO_IN_TRIP`, the quiet row "Also here" at the foot of My trip.
+     marked in the bars is the nearest one above the page; under the person's own settings none is, since they stand
+     behind the person's picture.
+   - A new page is no new place. The places are the app's (`src/shell/places.ts`), five at most in the phone's bar
+     (the table below). A page of a season that is not part of My trip yet is named in `ALSO_IN_TRIP`, the quiet row
+     "Also here" at the foot of My trip.
    - A page the portal answers without a connection is under one of `OFFLINE_PATHS` of `src/portal/worker.ts`, the
      worker's own list; `test/worker.test.ts` holds every page of the manifest to it.
 3. **The page.** It reads through a loader of its own under `components/<area>/load.ts`, in the person's own
    context (`asOwn` of `src/applicant.ts`) or in the context of its permission, acts through
    `components/<area>/actions.ts`, and draws with the layout and the kit. The rules themselves are in a package
    (`packages/apply/src/portal/` for the portal's own: the dashboard, the profile, the requests about one's
-   data). The page draws no `h1`, no link back and no trail: the layout does. Its request is read with
+   data). The page draws no `h1` and no way back: the layout does. Its request is read with
    `applicantRequest(Astro)`, which gives the session, the person, the language (the address's `?lang=`, then
    the person's own, then the browser's) and marks the answer not to be stored.
 4. **The words.** Every text a person reads is a message key with English, Romanian (tu) and Spanish (tú) in
    `packages/i18n/src/messages/{en,ro,es}.ts`. The portal's own are `portal.*`.
 
-The places of a person (docs/slices/P1-22.md, section 2):
+The places of a person who has no part in the office (docs/slices/P1-23.md, section 3):
 
-| Who                          | The phone's bar                                      | The side bar          |
-| ---------------------------- | ---------------------------------------------------- | --------------------- |
-| Has applied and waits        | None: one page, with the bell and the picture        | None                  |
-| Goes, or is staff            | Today, My trip, Team once published, Materials, Chat | The same              |
-| Leads a team                 | Today, Team, Money, Materials, Chat, and Receipt     | The same, and My trip |
-| Roles that could not be read | Today, My trip, Team                                 | The same              |
+| Who                          | The phone's bar                                          | The side bar              |
+| ---------------------------- | -------------------------------------------------------- | ------------------------- |
+| Has applied and waits        | None: one page, with the picture                         | None                      |
+| Goes                         | Today, My trip, Team once published, Materials, Messages | The same                  |
+| Leads a team                 | Today, Team, Money, Materials, Messages, and Receipt     | The same, and My trip     |
+| Is between two seasons       | Today, Messages; the season's card stands on Today       | The same, and their years |
+| Roles that could not be read | Today, My trip, Team, Messages                           | The same                  |
 
-They follow the roles the person has once the second sign-in step is made (`src/portal/person.ts`), read by the
-layout once per request, so that the bars are the same on every page and before and after that step. They open
-nothing: every page has its guard. What follows the session is the Receipt button (`expenses.enter` for a team the
-person leads) and the way to the control panel in the picture's menu (`opensPanel`), which is not offered to a person
-whose only staff role is Team Leader. A page never hides or shows a navigation link itself.
+They follow the roles the person has once the second sign-in step is made (`src/portal/person.ts`), read by the frame
+once per request, so that the menu is the same on every page and before and after that step. They open nothing: every
+page has its guard. What follows the session is the Receipt button (`expenses.enter` for a team the person leads) and
+the places of the office (`opensPanel`), which a person whose only staff role is Team Leader has none of: with them the
+menu is the office's on a person's own pages too. A page never hides or shows a navigation link itself.
 
 ## 3. The layout
 
@@ -67,39 +68,49 @@ whose only staff role is Team Leader. A page never hides or shows a navigation l
 </Portal>
 ```
 
-| Property        | Type                | Meaning                                                                                                                                                                                      |
-| --------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `title`         | `string`            | The page's title, drawn as its one `h1`, large; on a phone also the small title of the top bar once the large one has scrolled away. The document's title is it and the organisation's name. |
-| `locale`        | `Locale`            | The page's language (`applicantRequest(Astro).locale`).                                                                                                                                      |
-| `actor`         | `Actor` (optional)  | The person's actor, for a page that has read one; without it the layout reads it.                                                                                                            |
-| `help`          | `string` (optional) | A sentence about the page, behind the "i" at the title's end.                                                                                                                                |
-| `names`         | `Record` (optional) | The names of the records on the trail, by the pattern of their route: `{ '/portal/money/[team]': team.name }`.                                                                               |
-| `back`          | `{ label, href }`   | Where the link back leads on a phone when the page draws a step opened from itself (`?step=…`): the page the step was opened from.                                                           |
-| `width`         | `column`, `wide`    | `wide` gives the page 72rem, for two columns (Home); otherwise one column of 52rem, in the middle of the space beside the side bar.                                                          |
-| `frame`         | `page`, `app`       | `app` gives the page's last child the whole of the window between the bars, without margins, large title (on a phone) or footer: the chat.                                                   |
-| `display`       | `boolean`           | The title is what the page says ("Your application is being read"): it is set in the size of a headline.                                                                                     |
-| `offline`       | `boolean`           | The frame of a page a device keeps: the same places, those that need a connection dimmed, without the name, the picture, the bell, the counts or the footer.                                 |
-| `documentTitle` | `string` (optional) | The document's title when it is not the heading.                                                                                                                                             |
-| `titleLang`     | `string` (optional) | The language of the heading when it is a record's own name in another language (a season's name).                                                                                            |
-| slot `actions`  | markup (optional)   | The page's actions: in the top bar on a phone (the main one with its words, another with an icon as its icon alone), at the trail's end on a wide screen.                                    |
+| Property        | Type                | Meaning                                                                                                                                                            |
+| --------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `title`         | `string`            | The page's title, drawn as its one `h1`, large; on the first page of a place the place's name is the `h1`. The document's title is it and the organisation's name. |
+| `locale`        | `Locale`            | The page's language (`applicantRequest(Astro).locale`).                                                                                                            |
+| `actor`         | `Actor` (optional)  | The person's actor, for a page that has read one; without it the layout reads it.                                                                                  |
+| `help`          | `string` (optional) | A sentence about the page, behind the "i" at the title's end.                                                                                                      |
+| `names`         | `Record` (optional) | The names of the records above the page, by the pattern of their route, for the way back: `{ '/portal/money/[team]': team.name }`.                                 |
+| `back`          | `{ label, href }`   | Where the way back leads, and its name, when the page draws a step opened from itself (`?step=…`): the page the step was opened from.                              |
+| `width`         | `column`, `wide`    | `wide` gives the page 72rem, for two columns; otherwise it is one column of 52rem. Both begin where the title does.                                                |
+| `frame`         | `page`, `app`       | `app` gives the page's last child the whole of the height the title and the bars leave, on a phone without margins, and no footer: the chat.                       |
+| `display`       | `boolean`           | The title is what the page says ("Your application is being read"): it is set in the size of a headline.                                                           |
+| `offline`       | `boolean`           | The frame of a page a device keeps: the same places, those that need a connection dimmed, without the name, the picture, the season, the numbers or the footer.    |
+| `documentTitle` | `string` (optional) | The document's title when it is not the heading.                                                                                                                   |
+| `titleLang`     | `string` (optional) | The language of the heading when it is a record's own name in another language (a season's name).                                                                  |
+| slot `actions`  | markup (optional)   | The page's actions, at the end of the title: on a phone the main one with its words, another with an icon as its icon alone.                                       |
 
-On a phone the footer with the legal pages is drawn under the account alone.
+The footer with the legal pages is drawn under the person's own settings, and under the one page of whoever waits.
 
 The layout reads the pattern (`Astro.routePattern`), the parameters and the session itself. The person's picture, the
-first letters of their name, stands at the head of a phone's page beside the bell, and at the foot of the side bar. It
-opens the account, the language (which is the account's), the control panel for staff, and the sign-out: a sheet from
-the bottom on a phone, a menu beside it on a wide screen. `/more`, which was the list of all this, leads to the
-account.
+first letters of their name, stands at the upper end of a phone's page and at the foot of the side bar, and opens their
+own settings, `/me` (`ME_PATH` of `src/shell/places.ts`; `pages/me/index.astro`). There is no menu behind it: the page
+holds each of its sections (`YOU_SECTIONS` of `components/you/paths.ts`), in a quiet list at the left at a desk and as
+rows that fold on a phone, with the sign-out under them. `/more`, `/account`, `/account/data`, `/account/sessions`,
+`/settings/notifications` and `/notifications/settings` lead there, each after its own guard, and still take their
+posts, which lead back to the section with `?done=`. What is a step of its own stays a page under it: the second
+sign-in step and the question before an erasure. Whoever has no menu has no Messages either: the section Notifications
+leads them to the list of what they were told.
 
-## 4. Rules the portal keeps
+What a person chose on a device is a cookie of its own, read by the frame: `appearance` for light and dark, and `keys=off`
+once the keys of one letter are turned off (`components/you/keys.ts`; WCAG 2.1.4). The frame writes the second as
+`data-keys` on the root element, and a script that answers such a key asks `singleKeys` of `components/panel/keys.ts`
+first.
+
+## 4. Rules these pages keep
 
 - One primary action a screen (`Action kind="primary"`).
-- Glass only on what floats: the phone's bar, the menus, the phone's top bar once the page has scrolled.
+- Glass only on what floats: the phone's bar and the menus.
 - No colour, size or radius of a page's own: tokens of `packages/ui`, the kit's classes, or a rule of
   `portal.css`. No `style` attribute.
 - A page works without a script: every action is a form's post. A script only adds to a page that is already
   whole (the receipt's code, the search of the resources, the copy of a link, the switch of a device's
-  notifications), and `/home` alone registers the service worker.
+  notifications). The two Todays, which are both drawn at `/`, register the service worker
+  (`components/door/Worker.astro`).
 - A page of the portal is stored by no HTTP cache. The service worker (`portal/worker.ts`) keeps three
   caches and one queue, and nothing else; a slice that adds to them names it in its slice and here:
   - `portal-offline-1`: `/offline` and its style sheets (OFF-01), answered to a navigation the network
@@ -118,14 +129,40 @@ account.
     the rules refused is listed on `/portal/sync` and, for seven days while it is to be put right, on `/home`.
   - A sign-out forgets the reading and writing caches and the queue; nothing else behind the session is
     stored.
+  - "Empty this phone" of the person's own settings (`components/you/device.ts`) lets go of both caches but for the mark
+    of whose device it is, and writes the moment of each as one far ahead, so that the worker does not fill them again
+    until "Keep them again" takes the moment away. The queue stays: what waits there is written nowhere else.
   - The mark: the worker writes one mark under the title of a page of the portal, only when there is something to say,
     and keeps it nowhere. On a page answered from a cache it says "Offline", or "Offline, 2 to send"; on a page of the
     network, "1 not sent". A press opens `/portal/sync`, where the page itself has it without a way to itself. A page
     draws no such mark, and its words are `sync.line.*` keys (`.pt-mark` of `portal.css`).
+  - The sheet of the mark (`components/sync/UnsentSheet.astro`): over `/portal/sync` lies what is not sent, each thing by
+    its name, with why it was refused, "Open to fix" and "Take it back". The page draws it always and `sync.css` shows it
+    while it holds a row, since only the worker knows what waits. A form names its write by the thing alone
+    (`components/sync/words.ts`); its kind stands beside the name, by the address the write was made on.
 - A form that also works on a kept page names what it writes in `data-write` (`task:<id>` of a task's state,
   `item:<id>` of a checklist's item). While that write waits, the worker adds `data-waits` with the value written, which
   `tasks.css` draws as the new state, and shows the form beside it that takes the write back (`data-back`, the fields of
   `components/sync/BackFields.astro`). A form without the mark waits all the same and looks untouched.
+- A photograph taken with the Receipt button on Today changes page once: `components/finance/photo-shelf.ts` puts it in
+  a cache of its own (`portal-photo-1`), for one address and for ten minutes, and the tile of the page that is opened
+  next (`PhotoPick.astro`) takes it and empties the shelf. The worker does not read it, and lets it go at a sign-out
+  with its own caches.
+- The app starts at `/`, the door (docs/slices/P1-23.md, section 2; `src/door.ts`): the card of the sign-in without a
+  session, the application of whoever holds an applicant's pass alone, the office's Today for whoever has a part in it,
+  else the person's own. Each is drawn there by its own guard and its own page. A read of `/home`, `/admin` and "More"
+  leads there with its parameters, after its own guard; a link to the start is written with `DOOR_PATH`. The card is
+  `components/door/Door.astro`, which the refusals, a failed sign-in and an account that is not admitted are drawn in
+  too. Without a connection the worker answers `/`, `/home` and `/admin` with `/offline`, in the language, the
+  light or dark and with the rows of the person whose pages the device holds.
+- Today (`pages/home.astro`) is one of three pages, by the season nearest to the person (`components/portal/today.ts`, `todayView`):
+  the days left with the things to do and the season as a line; the day at camp; or where the application is, for
+  somebody who waits. Hours are drawn from the calendar's events alone, and with none the tasks and the team stand in
+  their place. What waits is a row of `waiting-rows.ts` with the words of its button, since the first is drawn large; a
+  date of the calendar is no such row. A tick of one's own task is posted to `/home`; without a connection the worker
+  keeps that post as those of "My tasks", and leads there, since no device keeps Today.
+- One orange thing a page. On Today it is the first thing to do, and at camp or with nothing to do the camera
+  (`ReceiptCamera.astro`): the Receipt button of the phone's bar, and at a desk, where there is no bar, the card.
 - My trip (`/trip`) leads on to the person's season, `/trip/[season]` by its slug: the steps of
   `components/trip-steps/steps.ts` on the kit's dated line, what is to prepare as rows that lead to the pages of today
   (`rows.ts`), the first of them that is missing as the one main action, and after the mission the season's thank-you
@@ -183,10 +220,9 @@ if (person !== undefined) {
 </Portal>
 ```
 
-The screens to copy from: `pages/home.astro` (what waits for the person, the most urgent first and the others under
-"See all"; a card for each season with its next date; the newest announcement; the service worker's registration),
+The screens to copy from: `pages/home.astro` (what waits for the person, the first of it large with its button and the
+others under "See all"; the season as a line; the newest announcement; the service worker's registration),
 `pages/trip/[season].astro` (one page in the order a person needs it, on the dated line),
-`pages/account.astro` (who the account is, its details folded, a language chosen by one press),
-`pages/account/data.astro` (one main action, a final one on a step of its own with a tick, the lines after a
-post), `pages/account/second-factor.astro` (a state as the first row, the reason folded, and the sessions:
-`/account/sessions` leads there and only takes the post of the sign-out on every device).
+`pages/me/index.astro` (sections in a list at a desk and as folds on a phone, a switch that posts by itself with a
+script and is a button without one, the word "Saved" after it), `pages/account/data.astro?step=erase` (a final action on
+a step of its own with a tick), `pages/account/second-factor.astro` (a state first, the reason folded).

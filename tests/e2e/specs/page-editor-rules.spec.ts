@@ -21,6 +21,7 @@ import {
 } from '../support/servers.ts';
 import {
   endProviderSessions,
+  keyTo,
   openRow,
   signIn,
   submit,
@@ -31,6 +32,9 @@ import {
 // write over what another person saved in the meantime; a draft is discarded only after a question, and the
 // site keeps its revision; nothing of a draft is public before it is published, and one without its English is
 // not published; and a draft changed after it was scheduled loses that schedule until it is scheduled again.
+// And docs/slices/P1-22.md, repair 8: one part of the page is open at a time, and what was typed in it is asked about
+// before it is left for another part, by a link, by another form, by Back and by loading the page again; and a save
+// pressed without a signal leaves the page and what was typed where they are.
 //
 // Tagged `@home`: the tests write the home database. Signed in as Ana, the System Admin of the seed, on the page
 // `terms`; each test starts from one published block and a draft of it, and every revision made here is taken
@@ -60,7 +64,16 @@ const DRAFT_HEADING = 'Example questions, as drafted';
 const PUBLIC_HEADING = 'Example questions, as published';
 const QUESTION = 'Is this an example?';
 
-const CLIENT = { stale: 248, discard: 249, publish: 250, schedule: 251 } as const;
+const CLIENT = {
+  stale: 248,
+  discard: 249,
+  publish: 250,
+  schedule: 251,
+  parts: 114,
+  leaving: 116,
+  loading: 118,
+  signal: 120,
+} as const;
 
 /** One block of questions under `heading`. */
 function questions(heading: string): Block[] {
@@ -78,6 +91,13 @@ function questions(heading: string): Block[] {
     },
   ];
 }
+
+/** A second block, for the tests that go from one part of the page to another. */
+const NOTE: Block = {
+  key: 'be2eeditor2',
+  type: 'rich_text',
+  body: { en: 'Example words under the questions.' },
+};
 
 let revisionBefore = 0;
 
@@ -139,12 +159,16 @@ async function asAna(page: Page, request: APIRequestContext, client: number): Pr
   await signIn(page, ANA, EDITOR);
 }
 
-/** The card of the block of questions. */
-function card(page: Page): Locator {
-  const name = en['content.block.heading']
-    .replace('{type}', en['content.type.questions'])
-    .replace('{place}', '1');
-  return page.getByRole('region', { name, exact: true });
+/** The heading of a block's card: its type and its place. */
+function blockHeading(type: Block['type'], place: number): string {
+  return en['content.block.heading']
+    .replace('{type}', en[`content.type.${type}`])
+    .replace('{place}', String(place));
+}
+
+/** The card of a block, that of the questions unless another is named. */
+function card(page: Page, type: Block['type'] = 'questions', place = 1): Locator {
+  return page.getByRole('region', { name: blockHeading(type, place), exact: true });
 }
 
 /** The English heading of the block, in its open card. */
@@ -173,6 +197,26 @@ async function saveInto(page: Page, field: Locator, text: string): Promise<numbe
   await typeInto(page, field, text);
   const save = card(page).getByRole('button', { name: en['content.button.save'], exact: true });
   return (await submit(page, save)).status();
+}
+
+/** The question before the typed text of the block of questions is left, once it is open. */
+function leaving(page: Page): Locator {
+  const name = en['content.leave.title'].replace('{part}', blockHeading('questions', 1));
+  return page.getByRole('dialog', { name, exact: true });
+}
+
+/** Presses one of the three answers of the question with the keyboard. */
+async function answer(
+  page: Page,
+  key: 'content.leave.drop' | 'content.leave.keep' | 'content.button.save',
+): Promise<void> {
+  await press(page, leaving(page).getByRole('button', { name: en[key], exact: true }));
+}
+
+/** Reaches a control with the keyboard and presses Enter on it. */
+async function press(page: Page, control: Locator): Promise<void> {
+  await keyTo(page, control);
+  await page.keyboard.press('Enter');
 }
 
 function button(page: Page, key: 'publish' | 'schedule' | 'reschedule' | 'unschedule'): Locator {
@@ -318,5 +362,153 @@ test.describe('what the page editor refuses and asks', { tag: HOME_TAG }, () => 
     await expect(shown).toHaveText(en['content.schedule.none']);
     expect(await schedule()).toBeNull();
     expect(await draftHeading()).toBe('Changed after the schedule');
+  });
+
+  test('one part is open at a time, and typed text is asked about before another is opened', async ({
+    page,
+    request,
+  }) => {
+    await saveAsOther([...questions(DRAFT_HEADING), NOTE]);
+    await asAna(page, request, CLIENT.parts);
+    const first = card(page).locator('> details');
+    const second = card(page, 'rich_text', 2).locator('> details');
+    const toSecond = second.locator('> summary');
+
+    // Nothing is typed: the one closes as the other opens.
+    await openRow(page, first);
+    await openRow(page, second);
+    await expect(first).not.toHaveAttribute('open');
+    await openRow(page, first);
+    await expect(second).not.toHaveAttribute('open');
+
+    // Something is typed: the question, whose quiet button and Escape leave everything as it was.
+    const typed = 'Typed and not saved';
+    await typeInto(page, await headingField(page), typed);
+    await expect(card(page).getByText(en['content.leave.unsaved'], { exact: true })).toBeVisible();
+    await press(page, toSecond);
+    await expect(leaving(page)).toBeVisible();
+    expect(await a11yViolations(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(leaving(page)).toBeHidden();
+    await press(page, toSecond);
+    await answer(page, 'content.leave.keep');
+    await expect(leaving(page)).toBeHidden();
+    await expect(second).not.toHaveAttribute('open');
+    await expect(await headingField(page)).toHaveValue(typed);
+
+    // Not saved: the other part opens, and the first is again as the draft has it.
+    await press(page, toSecond);
+    await answer(page, 'content.leave.drop');
+    await expect(second).toHaveAttribute('open', '');
+    await expect(first).not.toHaveAttribute('open');
+    await expect(await headingField(page)).toHaveValue(DRAFT_HEADING);
+    expect(await draftHeading()).toBe(DRAFT_HEADING);
+
+    // Saved: the page goes on to the part that was pressed, with the focus on its row.
+    await typeInto(page, await headingField(page), 'Saved on the way');
+    await press(page, toSecond);
+    await answer(page, 'content.button.save');
+    await expect(page).toHaveURL((url) => url.searchParams.get('done') === 'save');
+    await expect(second).toHaveAttribute('open', '');
+    await expect(toSecond).toBeFocused();
+    expect(await draftHeading()).toBe('Saved on the way');
+  });
+
+  test('a link, another form of the page and Back ask before typed text is left', async ({
+    page,
+    request,
+  }) => {
+    await saveAsOther([...questions(DRAFT_HEADING), NOTE]);
+    await asAna(page, request, CLIENT.leaving);
+    const onList = (url: URL): boolean => url.pathname === '/admin/pages';
+    const list = page.locator('a.pn-back');
+
+    // The way back to the list of pages: saved first, the person is then on the list.
+    await typeInto(page, await headingField(page), 'Saved before the link');
+    await press(page, list);
+    await answer(page, 'content.button.save');
+    await expect(page).toHaveURL(onList);
+    expect(await draftHeading()).toBe('Saved before the link');
+
+    // Back: the page asks, and a press of it while it asks does not leave either.
+    await page.goto(new URL(EDITOR, page.url()).href);
+    await typeInto(page, await headingField(page), 'Typed before Back');
+    const back = () =>
+      page.evaluate(() => {
+        history.back();
+      });
+    await back();
+    await expect(leaving(page)).toBeVisible();
+    await back();
+    await expect(leaving(page)).toBeVisible();
+    await answer(page, 'content.leave.keep');
+    await expect(await headingField(page)).toHaveValue('Typed before Back');
+    await back();
+    await answer(page, 'content.leave.drop');
+    await expect(page).toHaveURL(onList);
+    expect(await draftHeading()).toBe('Saved before the link');
+
+    // Another form of the same part: the block is moved, and what was typed is not in it.
+    await page.goto(new URL(EDITOR, page.url()).href);
+    await typeInto(page, await headingField(page), 'Typed before the move');
+    await openRow(page, card(page).locator('details.mk-fold').last());
+    await press(page, card(page).getByRole('button', { name: en['content.button.down'] }));
+    await answer(page, 'content.leave.drop');
+    await expect(page.getByRole('status')).toHaveText(en['content.done.move']);
+    const moved = await withHomeAdmin((client) => getDraft(client, KEY));
+    expect(moved?.blocks).toMatchObject([
+      { key: NOTE.key },
+      { heading: { en: 'Saved before the link' } },
+    ]);
+  });
+
+  test('the browser asks before the page is loaded again over typed text, and over nothing else', async ({
+    page,
+    request,
+  }) => {
+    await asAna(page, request, CLIENT.loading);
+    const asked: string[] = [];
+    page.on('dialog', (dialog) => {
+      asked.push(dialog.type());
+      void dialog.dismiss();
+    });
+    const load = () =>
+      page.evaluate(() => {
+        setTimeout(() => {
+          location.reload();
+        }, 0);
+      });
+
+    await typeInto(page, await headingField(page), 'Typed before the reload');
+    await load();
+    await expect.poll(() => asked).toEqual(['beforeunload']);
+    await expect(await headingField(page)).toHaveValue('Typed before the reload');
+
+    // Written back as it was, there is nothing to lose: the page loads again without a word.
+    await typeInto(page, await headingField(page), DRAFT_HEADING);
+    await Promise.all([page.waitForEvent('load'), load()]);
+    expect(asked).toEqual(['beforeunload']);
+  });
+
+  test('a save without a signal is not sent, and what was typed stays', async ({
+    page,
+    request,
+    context,
+  }) => {
+    await asAna(page, request, CLIENT.signal);
+    const typed = 'Typed without a signal';
+    await typeInto(page, await headingField(page), typed);
+    const save = card(page).getByRole('button', { name: en['content.button.save'], exact: true });
+
+    await context.setOffline(true);
+    await press(page, save);
+    await expect(card(page).getByRole('alert')).toHaveText(en['complete.noAnswer']);
+    await expect(await headingField(page)).toHaveValue(typed);
+    expect(await draftHeading()).toBe(DRAFT_HEADING);
+
+    // With the signal back the same press saves it.
+    await context.setOffline(false);
+    expect((await submit(page, save)).status()).toBe(303);
+    expect(await draftHeading()).toBe(typed);
   });
 });

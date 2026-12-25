@@ -75,22 +75,25 @@ tests are written later by someone who has not read the code.
 - backOf: none for a tab root; an item whose parent is /admin leads back to /admin/more; an explicit `back` uses the word 'Back': apps/app/src/panel/nav.ts
 - setTabs: tabs of the nearest set in the chain, filtered by sees for the current record's params; a set of one tab draws none: apps/app/src/panel/nav.ts
 - trailOf: the last crumb has no href; record names come from `names` by pattern; every href keeps ?lang=: apps/app/src/panel/nav.ts
-- readOverview asks a number only when its page is seen; a failed read returns 'failed' and the others still return; the inbox count runs under addressed_to_actor: apps/app/src/panel/overview.ts
-- seasonsByState lists states in SEASON_STATES order and leaves out states with no season: apps/app/src/panel/overview.ts
+- readQueue asks a kind only when the page that answers it is seen; a failed read gives 'failed' and the others still return; the inbox is read under addressed_to_actor and the expenses under entered_by_treasurer; no archived season is counted: apps/app/src/panel/queue/queue.ts
+- readToday writes one record of the names of one opening, and draws nobody when it cannot: apps/app/src/panel/queue/today.ts
 - Language links keep the page's parameters except JUST_DONE and lang; the current language has aria-current and a check: apps/app/src/layouts/frame.ts
 - Panel throws when reached without a session and an actor (guard fault): apps/app/src/layouts/Panel.astro
 - Browser: side bar from 1024 px, rail from 768 to 1023 px, tab bar below 768 px, 44 px targets on phones, no transition under prefers-reduced-motion: apps/app/src/layouts/panel.css
 
 ### P1-18 — the language control of the public site
 
-- There is one language control per place (bar, sheet, footer), never a link or pill per language outside its list — apps/web/src/components/LanguageSwitch.astro
-- Every row has hreflang and lang equal to its locale, only the current row has aria-current=true and a check, and the trigger names only the current language — LanguageSwitch.astro
-- The list scrolls past eight rows (max-height 8 × target + padding, overflow-y auto) — LanguageSwitch.astro
-- The bar trigger has the same width in every language (grid of all names) — LanguageSwitch.astro
-- Escape inside an open list closes only that list and focuses its summary, and leaves the menu sheet open; a click outside closes every open list — LanguageSwitch.astro script
-- Without a script the details still opens, and each row is a plain link to ?lang=<code> — LanguageSwitch.astro
-- The footer list opens above its trigger and stays inside the screen; the bar list sits under the trigger at the trigger's width — LanguageSwitch.astro PLACE map
-- The sheet holds the language control whatever pages the site has: the sign-in is in the sheet always — SiteHeader.astro
+Since P1-23, section 5, the language stands in the site's Settings, beside light and dark, and `LanguageSwitch.astro` is
+gone. Its rules as they hold now:
+
+- There is one Settings per place (bar, menu, footer), never a link or pill per language or theme outside its sheet — apps/web/src/components/SiteSettings.astro
+- Every row of a language has hreflang and lang equal to its locale; only the row that counts has aria-current=true and a tick, in each of the two lists — SiteSettings.astro
+- The sheet scrolls when it is higher than the screen — site-settings.css
+- Escape closes the sheet alone, gives the focus back to its button and leaves the menu open; a press outside closes it, and on a phone follows no link under it — SiteSettings.astro (popover), site-settings.css
+- Without a script the sheet still opens, and each row is a plain link to ?lang=<code> or ?appearance=<choice>; a browser without popovers has the two lists open in the footer, and its page still begins at the top — SiteSettings.astro, site-settings.css
+- The footer's sheet opens above its button and the bar's under it, inside the screen; on a phone, and in the menu, it comes from the bottom — site-settings.css
+- The menu holds Settings whatever pages the site has, and a link of the menu that takes the focus is not covered by the menu's foot — SiteHeader.astro, site-menu.css
+- The word `signed-in` changes two links of the frame, any other word none; a page drawn for it leaves with Cache-Control private, and every page with Vary: Cookie — apps/web/src/signed-in.ts, middleware.ts
 
 ### P1-13 part 2 — the screens of staff applications
 

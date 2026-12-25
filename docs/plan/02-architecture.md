@@ -70,7 +70,10 @@ docs/           this plan, later the living documentation
 - Rate limits at three levels: the reverse proxy (per address, on sign-in and form routes), an in-process token
   bucket (per address and per account), and counters in PostgreSQL for limits that must survive restarts.
 - The session cookie is host-only on the `app` host (`__Host-` prefix, `Secure`, `HttpOnly`, `SameSite=Lax`).
-  The public site sets one functional cookie, the language.
+  The public site sets two functional cookies, each when somebody chooses and for one year: `lang`, the language,
+  and `appearance`, the word `light` or `dark`. `app` sets an `appearance` of its own; without one the colours
+  follow the device ([P1-23](../slices/P1-23.md), section 6). It also sets `keys`, the word `off`, for one year,
+  while somebody has its shortcuts of one key turned off. All are host-only, `HttpOnly` and `SameSite=Lax`.
 
 ## 4. Identity
 

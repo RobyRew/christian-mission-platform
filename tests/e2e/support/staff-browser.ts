@@ -110,6 +110,25 @@ export async function signIn(page: Page, who: FakeAccount, returnTo: string): Pr
 }
 
 /**
+ * Signs in as `who` and opens the start of the app, `/`, with "Not now" pressed on the question of the second sign-in
+ * step (docs/slices/P1-23.md, section 2): whether a role of staff waits for that step or not, the page is the Today
+ * the session opens. `query` is kept in the address: `?lang=en`.
+ */
+export async function signInToToday(
+  page: Page,
+  who: FakeAccount,
+  query: '' | `?${string}` = '',
+): Promise<void> {
+  await page.goto(`${APP_ORIGIN}${IDENTITY_PATHS.signIn}`);
+  await expect(page).toHaveURL((url) => url.origin === IDP_ORIGIN);
+  await keyTo(page, page.getByRole('link', { name: who.username }));
+  await page.keyboard.press('Enter');
+  await page.waitForURL((url) => url.origin === APP_ORIGIN && url.pathname === '/');
+  await page.goto(`${APP_ORIGIN}/?step=later${query.replace('?', '&')}`);
+  await expect(page).toHaveURL(`${APP_ORIGIN}/${query}`);
+}
+
+/**
  * Reaches a select with the keyboard and chooses the option whose label is `label` by typing it, as a
  * person does on a focused menu; the value it then holds is checked.
  */
@@ -188,9 +207,13 @@ export async function accountChanged(request: APIRequestContext, who: FakeAccoun
   expect(answer.ok()).toBe(true);
 }
 
-/** The page carries no script of its own: no element, and none of the frame's. */
+/**
+ * The page carries no script of its own. The frame of the panel has one, the search's (docs/slices/P1-22.md, 3.2),
+ * outside `main`; a page without that frame holds none at all.
+ */
 export async function expectNoScript(page: Page): Promise<void> {
-  await expect(page.locator('script')).toHaveCount(0);
+  const framed = (await page.locator('[data-search]').count()) > 0;
+  await expect(page.locator(framed ? 'main script' : 'script')).toHaveCount(0);
 }
 
 /** The screen rules of ruling 50 as the browser draws them, measured on the page's `main`. */

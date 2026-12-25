@@ -27,7 +27,8 @@ import {
 // docs/slices/P1-13.md (decisions 10 and 28) and P1-S4: what staff do with the table of applications in a
 // browser. The rows ticked and the one change made for them, where Enter on a tick must change nothing; the
 // sheet of filters of a phone, open while the screen widens; and a view of the table saved, renamed and
-// removed. Signed in as Ana, the System Admin of the seed.
+// removed. And docs/slices/P1-22.md, 3.1: an answer given on a record, which asks first in a sheet over it, and is
+// taken back with its email. Signed in as Ana, the System Admin of the seed.
 //
 // Tagged `@home`: the tests write the home database, in the invocation of one worker. Noah's application of
 // the seed, on the waiting list, is the one moved, and is put back after each test with what the move wrote;
@@ -52,7 +53,7 @@ const VIEWS = '/admin/applications/views';
 const WAITING = `${TABLE}?status=waitlisted`;
 const VIEW_NAME = 'Example: the applications browser test';
 
-const CLIENT = { ticks: 221, sheet: 223, views: 225 } as const;
+const CLIENT = { ticks: 221, sheet: 223, views: 225, answer: 227 } as const;
 
 async function asAna(
   page: Page,
@@ -67,13 +68,19 @@ async function asAna(
   await signIn(page, ANA, a.path);
 }
 
+interface Stored {
+  status: string;
+  version: number;
+  emails: number;
+}
+
 /** Noah's application as it is stored, and how many emails of a status wait or went to anyone. */
-async function stored(): Promise<{ status: string; version: number; emails: number }> {
+async function stored(): Promise<Stored> {
   return withHomeAdmin(async (client) => {
-    const { rows } = await client.query<{ status: string; version: number; emails: number }>(
+    const { rows } = await client.query<Stored>(
       `select status, version,
               (select count(*)::integer from email_outbox
-                where kind like 'application.%') as emails
+                where kind like 'application.%' and state <> 'recalled') as emails
          from application where id = $1`,
       [NOAH.id],
     );
@@ -89,9 +96,14 @@ async function putBack(): Promise<void> {
     await client.query('begin');
     await client.query('alter table application disable trigger user');
     await client.query('alter table application_event disable trigger user');
+    await client.query('delete from application_undo where application_id = $1', [NOAH.id]);
+    // The lines of its history the tests wrote, and the emails they name.
     await client.query(
-      `delete from application_event where application_id = $1 and to_status = 'in_review'
-          and from_status = 'waitlisted'`,
+      `with gone as (
+         delete from application_event where application_id = $1
+            and (kind = 'undone' or (from_status = 'waitlisted' and to_status in ('in_review', 'declined')))
+         returning outbox_id)
+       delete from email_outbox where id in (select outbox_id from gone)`,
       [NOAH.id],
     );
     await client.query('update application set status = $2, version = $3 where id = $1', [
@@ -231,6 +243,72 @@ test.describe(`the table of applications (applications) ${HOME_TAG}`, () => {
     );
     expect(removed.status()).toBe(303);
     await expect(own.getByText(VIEW_NAME)).toHaveCount(0);
+    expect(blockedRequests).toEqual([]);
+  });
+
+  test('declining asks in a sheet over the record, Escape goes back, and the answer is taken back with its email', async ({
+    page,
+    request,
+    blockedRequests,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await asAna(page, request, testInfo, {
+      client: CLIENT.answer,
+      path: `${TABLE}/${NOAH.id}?status=waitlisted`,
+    });
+    await expectNoScript(page);
+    const before = await stored();
+    const strip = page.locator('#ap-answer');
+    const decline = strip.getByRole('button', { name: en['applications.move.decline'] });
+
+    // Enter on the box of the email presses none of the answers.
+    const posts: string[] = [];
+    page.on('request', (sent) => {
+      if (sent.method() === 'POST') posts.push(sent.url());
+    });
+    await keyTo(page, strip.getByRole('checkbox'));
+    await page.keyboard.press('Enter');
+    // Long enough for a post to leave.
+    await page.waitForTimeout(500);
+    expect(posts).toEqual([]);
+
+    // The first press asks. The sheet takes the focus on its title, and keeps Tab inside.
+    expect((await submit(page, decline)).status()).toBe(200);
+    const title = en['applications.ask.one.declined'].replace('{name}', 'Noah Example');
+    const sheet = page.getByRole('dialog', { name: title });
+    await expect(sheet.getByRole('heading', { name: title })).toBeFocused();
+    expect(await a11yViolations(page)).toEqual([]);
+    expect(await stored()).toEqual(before);
+
+    // Escape goes back to the record, with the focus on the button it was asked from.
+    await Promise.all([page.waitForEvent('load'), page.keyboard.press('Escape')]);
+    await expect(sheet).toHaveCount(0);
+    await expect(decline).toBeFocused();
+    expect(await stored()).toEqual(before);
+
+    // Answered: nobody else is on the waiting list, so the record stays open, with the line and its Undo.
+    await submit(page, decline);
+    const answered = await submit(
+      page,
+      sheet.getByRole('button', { name: en['applications.move.decline'], exact: true }),
+    );
+    expect(answered.status()).toBe(303);
+    expect(await stored()).toMatchObject({ status: 'declined', emails: before.emails + 1 });
+    const line = page.locator('#done-line');
+    await expect(line).toContainText(en['applications.changed.declined'].replace('{name}', 'Noah'));
+    await expect(line).toContainText(en['applications.changed.last']);
+    await expect(strip).toHaveCount(0);
+
+    // Taken back within the 30 seconds: the application as it was, and no email of it left to go.
+    const undone = await submit(
+      page,
+      page.getByRole('button', { name: en['panel.undo'], exact: true }),
+    );
+    expect(undone.status()).toBe(303);
+    await expect(page).toHaveURL((url) => url.searchParams.get('done') === 'undone');
+    await expect(line).toContainText(en['applications.undo.done']);
+    await expect(strip).toHaveCount(1);
+    expect(await stored()).toMatchObject({ status: before.status, emails: before.emails });
     expect(blockedRequests).toEqual([]);
   });
 });

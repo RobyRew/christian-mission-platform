@@ -13,24 +13,18 @@ import {
   HOME_TAG,
   WEB_ORIGIN,
 } from '../support/servers.ts';
-import {
-  endProviderSessions,
-  expectNoScript,
-  follow,
-  keyTo,
-  signIn,
-} from '../support/staff-browser.ts';
+import { endProviderSessions, follow, keyTo, signIn } from '../support/staff-browser.ts';
 
 // The language menus: docs/slices/P1-18.md, decision 1, and docs/slices/P1-05.md, acceptance tests 15 and 16.
-// On the public site an open list closes on Escape and on a press elsewhere; the list of the phone's sheet
-// closes alone, with the sheet still open around it, and Escape hands the focus back to the list's button. The
-// list of the wide bar is shell.spec.ts's. In the control panel the menu of the person's picture and the list of the
-// languages in it are popovers (docs/slices/P1-22.md, section 2): they open, and close on Escape and on a press
-// outside, without a script, and changing the language keeps the page as it was filtered.
+// On the public site the languages stand in Settings (docs/slices/P1-23.md, section 5), a small sheet that closes on
+// Escape and on a press elsewhere; the one of the phone's menu closes alone, with the menu still open around it, and
+// Escape hands the focus back to its button. The one of the wide bar is shell.spec.ts's. Behind the sign-in the language is a choice on the page of the person's own
+// settings, kept on the person, and the frame's menus are popovers (docs/slices/P1-23.md, section 3), of which the
+// seasons' is opened here: they open, and close on Escape and on a press outside, without a script.
 //
-// The first two tests read a page without a database. The panel's is tagged `@home`: it signs in as Ana, the
-// System Admin of the seed, and reads the home database; it writes her session and the language she chooses, which is
-// put back as the seed has it.
+// The first two tests read a page without a database. The ones behind the sign-in are tagged `@home`: they sign in as
+// Ana, the System Admin of the seed, and read the home database; one writes her session and the language she chooses,
+// which is put back as the seed has it.
 
 const PREVIEW = `${WEB_ORIGIN}/preview/shell`;
 
@@ -44,17 +38,16 @@ const ANA_PERSON = '5eed0001-0000-4000-8000-000000000001';
 
 const CLIENT = { panel: 240 } as const;
 
-/** Opens a language list with the keyboard, which leaves the focus on its button in every browser. */
-async function openList(page: Page, menu: Locator): Promise<Locator> {
-  const button = menu.locator('summary');
-  await button.focus();
+/** Opens a Settings of the site with the keyboard and gives its list of languages. */
+async function openLanguages(page: Page, settings: Locator): Promise<Locator> {
+  await settings.locator('> button').focus();
   await page.keyboard.press('Enter');
-  const list = menu.getByRole('list', { name: en['shell.language'], exact: true });
+  const list = settings.getByRole('list', { name: en['shell.language'], exact: true });
   await expect(list).toBeVisible();
   return list;
 }
 
-test.describe('a language list of the public site', () => {
+test.describe('the languages of the public site', () => {
   test('in the phone’s menu closes alone on Escape: the menu stays, and the next Escape closes it', async ({
     page,
   }) => {
@@ -65,26 +58,26 @@ test.describe('a language list of the public site', () => {
     const sheet = page.getByRole('dialog', { name: en['shell.menu'], exact: true });
     await expect(sheet).toBeVisible();
 
-    // A sheet that closes stays open for its way out, marked as closing: open and not so marked is staying.
+    // A menu that closes stays open for its way out, marked as closing: open and not so marked is staying.
     const stays = async (): Promise<void> => {
       const dialog = page.locator('#site-menu');
       await expect(dialog).not.toHaveClass(/is-closing/);
       await expect(dialog).toHaveAttribute('open', '');
     };
 
-    const menu = sheet.locator('[data-language-menu]');
-    const list = await openList(page, menu);
+    const settings = sheet.locator('[data-site-settings]');
+    const list = await openLanguages(page, settings);
     // From a language of the list, not only from its button.
     await keyTo(page, list.getByRole('link', { name: 'Română', exact: true }));
     await page.keyboard.press('Escape');
 
     await expect(list).toBeHidden();
     await stays();
-    await expect(menu.locator('summary')).toBeFocused();
+    await expect(settings.locator('> button')).toBeFocused();
 
-    // A press elsewhere in the sheet closes the list and leaves the sheet as it is.
-    await openList(page, menu);
-    await sheet.getByRole('heading', { name: en['shell.menu'], exact: true }).click();
+    // A press elsewhere in the menu closes Settings and leaves the menu as it is.
+    await openLanguages(page, settings);
+    await page.mouse.click(20, 20);
     await expect(list).toBeHidden();
     await stays();
 
@@ -98,16 +91,17 @@ test.describe('a language list of the public site', () => {
   }) => {
     await page.goto(PREVIEW);
     const footer = page.getByRole('contentinfo');
-    const menu = footer.locator('[data-language-menu]');
+    const settings = footer.locator('[data-site-settings]');
 
-    const list = await openList(page, menu);
+    const list = await openLanguages(page, settings);
     await keyTo(page, list.getByRole('link', { name: 'Español', exact: true }));
     await page.keyboard.press('Escape');
     await expect(list).toBeHidden();
-    await expect(menu.locator('summary')).toBeFocused();
+    await expect(settings.locator('> button')).toBeFocused();
 
-    await openList(page, menu);
-    await footer.click({ position: { x: 2, y: 2 } });
+    await openLanguages(page, settings);
+    // Above the sheet, which comes from the bottom of a phone's screen.
+    await page.mouse.click(4, 80);
     await expect(list).toBeHidden();
 
     await expect(page).toHaveURL(PREVIEW);
@@ -115,13 +109,13 @@ test.describe('a language list of the public site', () => {
   });
 });
 
-test.describe('the language menu of the control panel', { tag: HOME_TAG }, () => {
+test.describe('the language and the menus behind the sign-in', { tag: HOME_TAG }, () => {
   test.beforeEach(async ({ request }) => {
     await endProviderSessions(request);
   });
 
   test.afterEach(async ({ request }) => {
-    // The language is kept on the person, and the other specs read the panel in English.
+    // The language is kept on the person, and the other specs read the app in English.
     await withHomeAdmin((client) =>
       client.query(`update person set locale = 'en' where id = $1`, [ANA_PERSON]),
     );
@@ -130,7 +124,7 @@ test.describe('the language menu of the control panel', { tag: HOME_TAG }, () =>
   });
 
   /**
-   * Signs in as Ana on a screen wide enough for the side bar, whose foot has the menu of her picture.
+   * Signs in as Ana on a screen wide enough for the side bar, which has the menu of the seasons.
    */
   async function asAna(page: Page, request: APIRequestContext, path: string): Promise<void> {
     await page.setViewportSize({ width: 1200, height: 900 });
@@ -141,90 +135,93 @@ test.describe('the language menu of the control panel', { tag: HOME_TAG }, () =>
     await signIn(page, ANA, path);
   }
 
-  /** Opens the menu of the picture and the list of the languages in it, with the keyboard alone. */
-  async function openLanguages(
-    page: Page,
-  ): Promise<{ person: Locator; menu: Locator; button: Locator; list: Locator }> {
-    const person = page.locator('button.pf-me').filter({ visible: true });
-    await keyTo(page, person);
+  /** Opens the menu of the seasons from the name of the one that stands, with the keyboard alone. */
+  async function openSeasons(page: Page): Promise<{ season: Locator; menu: Locator }> {
+    const season = page.locator('button.sh-pick').filter({ visible: true });
+    await keyTo(page, season);
     await page.keyboard.press('Enter');
-    const menu = page.getByRole('group', { name: en['panel.me'], exact: true });
+    const menu = page.getByRole('navigation', { name: en['panel.season.pick'], exact: true });
     await expect(menu).toBeVisible();
-    const button = menu.locator('button.app-language-button');
-    await keyTo(page, button);
-    await page.keyboard.press('Enter');
-    const list = menu.getByRole('navigation', { name: en['app.frame.language'], exact: true });
-    await expect(list).toBeVisible();
-    return { person, menu, button, list };
+    return { season, menu };
   }
 
-  test('changes the language by the keyboard alone and keeps the list filtered as it was', async ({
+  test('changes the language by the keyboard alone, and the office is read in it from then on', async ({
     page,
     request,
   }) => {
-    const filtered = '/admin/applications?status=waitlisted';
-    await asAna(page, request, `${filtered}&lang=en`);
-    await expectNoScript(page);
+    await asAna(page, request, '/me?lang=en');
 
-    const languages = (await openLanguages(page)).list;
-
-    // Each language in its own name and marked with its own code; the one in use told to a screen reader too. Each is
-    // a button of one form: the language is kept as the person's own (docs/slices/P1-22.md, section 2).
-    await expect(languages.getByRole('button')).toHaveText(['English', 'Română', 'Español']);
-    const romanian = languages.getByRole('button', { name: 'Română', exact: true });
+    // Each language in its own name and marked with its own code; the one in use told to a screen reader too.
+    const languages = page.getByRole('group', {
+      name: en['shell.language'],
+      exact: true,
+    });
+    await expect(languages.getByRole('button')).toHaveText([
+      /^\s*English/,
+      /^\s*Română/,
+      /^\s*Español/,
+    ]);
+    const romanian = languages.getByRole('button', { name: /^Română/ });
     await expect(romanian).toHaveAttribute('lang', 'ro');
-    await expect(languages.locator('[aria-current="true"]')).toHaveText('English');
+    await expect(languages.locator('[aria-pressed="true"]')).toContainText('English');
 
-    await follow(page, romanian, '/admin/applications');
+    await follow(page, romanian, '/me');
     await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(ro['panel.place.people']);
-    expect(new URL(page.url()).searchParams.get('status')).toBe('waitlisted');
+    // The section is open again and says that the choice is kept.
+    await expect(page.locator('[data-you="language"] [role="status"]')).toHaveText(ro['you.saved']);
     expect(new URL(page.url()).searchParams.has('lang')).toBe(false);
     expect(new URL(page.url()).origin).toBe(APP_ORIGIN);
+
+    await page.goto(`${APP_ORIGIN}/admin/applications?status=waitlisted`);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(ro['panel.place.people']);
   });
 
-  test('closes alone on Escape, with the focus on its button, and the next Escape closes the menu', async ({
+  test('the side bar of a desk has no button that closes it, which the sheet of a phone has', async ({
     page,
     request,
   }) => {
     await asAna(page, request, '/admin/applications?lang=en');
-    const { person, menu, button, list } = await openLanguages(page);
+    const side = page.getByRole('complementary', { name: en['app.menu'], exact: true });
+    const close = side.getByRole('button', { name: en['panel.close'], exact: true });
+    await expect(
+      side.getByRole('link', { name: en['panel.place.settings'], exact: true }),
+    ).toBeVisible();
+    await expect(close).toHaveCount(0);
 
-    await page.keyboard.press('Escape');
-    await expect(list).toBeHidden();
-    await expect(menu).toBeVisible();
-    await expect(button).toBeFocused();
-
-    await page.keyboard.press('Escape');
-    await expect(menu).toBeHidden();
-    await expect(person).toBeFocused();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const menu = page.getByRole('button', { name: en['app.menu'], exact: true });
+    await menu.focus();
+    await page.keyboard.press('Enter');
+    await keyTo(page, close);
+    await page.keyboard.press('Enter');
+    await expect(side).toBeHidden();
+    await expect(menu).toBeFocused();
   });
 
-  test('closes on Escape from one of its languages, and the keyboard goes on in the menu', async ({
+  test('the menu of the seasons closes on Escape, with the focus on the name it was opened from', async ({
     page,
     request,
   }) => {
     await asAna(page, request, '/admin/applications?lang=en');
-    const { person, menu, list } = await openLanguages(page);
-    await keyTo(page, list.getByRole('button', { name: 'Español', exact: true }));
+    const { season, menu } = await openSeasons(page);
+    await expect(menu.locator('[aria-current="true"]')).toHaveCount(1);
+    // From New season, its last entry, not only from the name.
+    await keyTo(page, menu.getByRole('link', { name: en['panel.page.newSeason'] }));
 
     await page.keyboard.press('Escape');
-    await expect(list).toBeHidden();
-    await expect(menu).toBeVisible();
-    // A browser gives the focus back for the first of two open popovers alone: the next step is the menu's.
-    await keyTo(page, menu.getByRole('button', { name: en['account.signOut'], exact: true }), 2);
-    await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
-    await expect(person).toBeFocused();
-    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(season).toBeFocused();
   });
 
-  test('closes with its menu on a press outside them', async ({ page, request }) => {
+  test('the menu of the seasons closes on a press outside it, and the page stays', async ({
+    page,
+    request,
+  }) => {
     await asAna(page, request, '/admin/applications?lang=en');
-    const { menu, list } = await openLanguages(page);
-    await page.getByRole('heading', { level: 1 }).click();
-    await expect(list).toBeHidden();
+    const { menu } = await openSeasons(page);
+    await page.getByRole('main').click({ position: { x: 600, y: 10 } });
     await expect(menu).toBeHidden();
-    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page).toHaveURL((url) => url.pathname === '/admin/applications');
   });
 });

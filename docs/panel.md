@@ -1,56 +1,62 @@
-# Building a screen of the control panel
+# Building a screen of the office
 
-Every page under `/admin` of `apps/app` is drawn in the control panel (docs/slices/P1-18.md). This page is
-what a builder of a new screen needs: the layout, where navigation comes from, the kit, and one whole
-example. The look is docs/plan/05-design.md §1, §2, §3 and §7: calm, dense, exact; tokens of `packages/ui`
-only; no script.
+There is one app and one frame (docs/slices/P1-23.md, sections 1 and 3): every page behind the sign-in is drawn in
+`apps/app/src/layouts/One.astro`, whoever opened it. This page is what a builder of a new screen of the office, the
+pages under `/admin`, needs: the frame, where the menu comes from, the kit, and one whole example; docs/portal.md has
+what is particular to a person's own pages. The look is docs/slices/P1-23.md, section 5: tokens of `packages/ui` only;
+no script but the frame's own, those of the parts in "Completing, ticking and taking by the hand" and the one of the page
+editor ("Asking before it is done").
 
-## 1. The three pieces
+## 1. The pieces
 
-| Piece          | File                               | What it does                                                                                                                                                                                                                           |
-| -------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The layout     | `apps/app/src/layouts/Panel.astro` | The side bar (from 1024 px) or the rail, the phone's bar and link back, the season, the menu of the person's picture, the trail, the one `h1` with its actions, the tabs, "Also here". Its two sheets: `panel-frame.css`, `panel.css`. |
-| The navigation | `apps/app/src/panel/nav.ts`        | `PANEL_PAGES`, the manifest of every page route under `/admin`, and the readers that draw the seven places, their tabs, "Also here", Settings and the trail from it. Who sees an item is asked of the route's guard (`sees`).          |
-| The kit        | `apps/app/src/components/panel/`   | Card, Section, Table (Row, Cell), List (ListRow), Toolbar, Tabs, Stat, Badge, Empty, Notice, FormGroup, FormRow, SaveBar, SeasonPick, Help, Action; and `ChoiceChips` of `packages/ui/src/components/`.                                |
+| Piece      | File                                         | What it does                                                                                                                                                                                                                                                                           |
+| ---------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The frame  | `layouts/One.astro`, `components/shell/`     | The menu on the sand and the work on one sheet: the side bar with the season's card, the phone's bar with Menu and Receipt, the way back, the one `h1` with the views of the place and the actions, "Also here". `Panel.astro` hands its properties to it, and so does `Portal.astro`. |
+| Its sheets | `layouts/one.css`, `panel.css`, `portal.css` | The frame (`sh-`), the page and the kit (`pn-`, `pk-`), and a person's own pages (`pt-`, `pe-`).                                                                                                                                                                                       |
+| The places | `apps/app/src/shell/places.ts`               | The places with their names, drawings, groups, and the pages under each at today's addresses. A link of the frame comes from here and from nowhere else: when a place gets its short address, or two pages become one, this list changes.                                              |
+| Its reader | `apps/app/src/shell/frame.ts`                | `shellOf` puts together what the frame draws for the person: the places by group, the season's card, the numbers, the bar of a phone (`barOf`), the views, "New" (`make.ts`), the sea of the season (`course.ts`).                                                                     |
+| The pages  | `apps/app/src/panel/nav.ts`                  | `PANEL_PAGES`, the manifest of every page route under `/admin`, and the readers of the menu (`placesOf`), the views (`tabsUnderTitle`), "Also here", Settings and the way back. Who sees an item is asked of the route's guard (`sees`).                                               |
+| The kit    | `apps/app/src/components/panel/`             | Card, Section, Table (Row, Cell), List (ListRow), Toolbar, Tabs, Stat, Badge, Empty, Notice, FormGroup, FormRow, SaveBar, SeasonPick, Help, Action; and `ChoiceChips` of `packages/ui/src/components/`.                                                                                |
 
 ## 2. A new page, step by step
 
 1. **The route.** Its entry in `src/routes.ts` (the lead's file), with `page: true`.
 2. **The manifest.** Its entry in `PANEL_PAGES` of `src/panel/nav.ts`, under the same pattern:
-   - `label`: a message key, its name on the trail, among the tabs and in the link back.
-   - `parent`: the pattern above it on the trail. Every page but `/admin` has one.
+   - `label`: a message key, its name among the tabs, in "Also here" and in the way back.
+   - `parent`: the pattern above it, where the way back leads. Every page but `/admin` has one.
    - Where a person reaches it from, one of:
-     - `place`: one of the seven places (`today`, `people`, `teams`, `money`, `messages`, `website`, `settings`).
-       With `tab`, the tab's name, it is a tab of the place; without, it stands in the row "Also here" under the
-       tabs, where a page waits until it is merged into another.
+     - An entry in the pages of a place in `src/shell/places.ts`. With `view`, its name among the views, it stands on
+       the line of the title, where four are drawn at most; without, in the quiet row "Also here", where a page waits
+       until it is merged into another. The first page of a place that opens to a person is the place's for them.
      - `section`: a section of Settings (`SECTIONS`), in which every page is a tab. `usedBy` names the place that
-       leads to it for whoever has no Settings.
+       leads to it for whoever has no Settings. A season's own settings are the place Season settings.
      - `set`: a page of one record, drawn as a tab under its title (`page`, `application`, `campaign`, `survey`).
      - `button: true`: a button of its parent opens it (an export, a new expense). "Also here" says it only to a
        person who may open it and not its parent.
-     - `menu: true`: the menu of the person's picture opens it.
+     - `menu: true`: it is opened from the page of the person's own settings, and leads back to it.
    - `follows: true`: the page shows one season, which its address names as `?season=`. Every link of the frame to it
      carries the season chosen there. A page whose path has `[season]` follows without it.
-   - `later: true`: in a set or section of more than five tabs, its tab is behind "More", the row's last.
    - `icon` (an `IconName` of `@robyrew/ui/icons`): where a page shows a drawing beside its name. A button that opens
      the page takes its icon from here (`panelPageOf(PATH)?.icon`), so that a phone, which draws the icon alone,
      shows the one the row shows.
 
    `apps/app/test/panel-nav.test.ts` fails for a page route without an entry, an entry without a route, a missing
-   parent, a loop, a label that is not an English message key, and a page that a role may open and no place leads to.
+   parent, a loop, a label that is not an English message key, and a page of the app, the office's or a person's own,
+   that a role may open and the menu does not lead to.
 
 3. **The page.** It reads what it draws through a loader of its own (`load.ts`, under `asStaff` of
    `src/staff.ts`), acts through its actions (`actions.ts`), and draws with the layout and the kit. It
-   draws no `h1`, no link back, no trail and no tab of its record: the layout does.
+   draws no `h1`, no way back and no tab of its record: the layout does.
 4. **The words.** Every text a person reads is a message key with English, Romanian (tu) and Spanish (tú) in
    `packages/i18n/src/messages/{en,ro,es}.ts`.
 
-The side bar has the seven places: Today, People, Teams and Money, which are of the season chosen, a thin line, then
-Messages, Website and Settings, which are the organisation's. A place leads to the first of its tabs the person may
-open, and is not there when they may open none of its pages. On a phone a person with five places or fewer has all of
-them in the bar at the foot; with more, Website and Settings are first in the sheet of their picture (`phonePlaces`).
+The menu has three groups, in this order for everybody: Today and Messages, which are the person's; in the season's
+card My trip, Calendar, People, Teams, Money, Materials and, last after a line, Season settings; under "The
+organisation" All people, Website and Settings. A place leads to the first of its pages the person may open, and is not
+there when they may open none. On a phone a person of the office with five places or fewer has all of them in the bar at
+the foot; with more, four of them and Menu, which opens the same side bar as a sheet (`barOf`).
 
-Nothing decides who sees a link but the route's guard: the places, the tabs, "Also here", the sections of Settings, the
+Nothing decides who sees a link but the route's guard: the places, the views, "Also here", the sections of Settings, the
 rows of Today and a record's tabs leave out every page whose `GET` the person's roles do not open. A page never
 hides or shows a navigation link itself.
 
@@ -70,40 +76,75 @@ hides or shows a navigation link itself.
 
 | Property        | Type                      | Meaning                                                                                                                                                                                                                                                      |
 | --------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `title`         | `string`                  | The page's title, drawn as its one `h1`, unless the page is a tab of a place, whose name is the `h1` then (`headingOf`); and the document's title before the panel's name. On a failure, `t('error.server.title')`.                                          |
+| `title`         | `string`                  | The page's title, drawn as its one `h1`, unless the page is a view of a place, whose name is the `h1` then (`headingOf`); and the document's title before the organisation's name. On a failure, `t('error.server.title')`.                                  |
 | `locale`        | `Locale`                  | The page's language (`staffRequest(Astro).locale`): the address's `?lang=`, then the one the person saved, then the browser's.                                                                                                                               |
-| `names`         | `Record<pattern, string>` | The names of the records on the trail by the pattern of their page: a season's name under `'/admin/seasons/[season]'`. Others are the manifest's labels.                                                                                                     |
-| `back`          | `string` (optional)       | An address for the phone's link back, for a page that is a step of another page's flow; without it the link leads to the nearest page above that the person sees. A tab of a place has none; a page of Settings leads back to its sections.                  |
+| `names`         | `Record<pattern, string>` | The names of the records above the page, by the pattern of their page: a season's name under `'/admin/seasons/[season]'`. The way back is called by them; others have the manifest's labels.                                                                 |
+| `back`          | `string` (optional)       | An address for the way back, for a page that is a step of another page's flow; without it the way back leads to the nearest page above that the person sees. A view of a place has none; a page of Settings leads back to its sections.                      |
 | `documentTitle` | `string` (optional)       | The document's title when it is not the heading: a heading may name a person, the title of a tab does not.                                                                                                                                                   |
 | `titleLang`     | `string` (optional)       | The language of the heading when it is a record's own name in another language than the page's.                                                                                                                                                              |
-| `place`         | pattern (optional)        | The page of the manifest this one stands at, when its own address is an action's: a refused post drawn again at `/admin/applications/[application]/notes` gives `'/admin/applications/[application]'`, and gets that page's trail, tabs and link back.       |
+| `place`         | pattern (optional)        | The page of the manifest this one stands at, when its own address is an action's: a refused post drawn again at `/admin/applications/[application]/notes` gives `'/admin/applications/[application]'`, and gets that page's tabs and way back.               |
 | `help`          | `string` (optional)       | A sentence about the page, behind the "i" at the title's end. It takes the place of a paragraph before the work.                                                                                                                                             |
-| slot `actions`  | markup (optional)         | The page's actions: at the title's end on a wide screen, in the top row on a phone, where the main one keeps its words and another with an icon shows its icon alone, unless it is `labelled`; beside one with its words the link back is its chevron alone. |
+| slot `actions`  | markup (optional)         | The page's actions: at the end of the title's line at a desk. On a phone the main one keeps its words and another with an icon shows its icon alone, unless it is `labelled`; where the title leaves no room for them they stand under it, beside the views. |
 
 The layout reads the pattern (`Astro.routePattern`), the parameters, the session and the actor itself.
 
 **The season.** It is chosen once, in the frame, and carried in every address (`apps/app/src/panel/season.ts`). The
 season drawn is the one the page's address names, in its path, by the record it opens or as `?season=` (an id or a
-slug); without one, the one on the website, else the next to start. It is dark when another season is on the website,
-and says "Archived" when it is. A page that shows one season reads it from its own address as before and draws
-`SeasonPick` with it, which says nothing while the frame says the same. A page draws no season's name beside its title.
-Before the first season "New season" stands in its place, for whoever may make one.
+slug); without one, the one on the website, else the next to start. Its card has its name, its state in one line and
+its sea, in the colour of its year (`shell/course.ts`) with the sun as far along as the season is; an archived one is
+grey and says "Archived". The name opens the menu of the seasons, each with what waits in it, and New season for
+whoever may make one; whoever has one season and may not make another has no menu. A phone has the card in Menu and
+under the title of Today, and under any other title the name alone, while another season than the one that stands
+anyway is drawn. A page that shows one season reads it from its own address as before and draws `SeasonPick` with it,
+which says nothing while the frame says the same. A page draws no season's name beside its title. Before the first
+season "New season" stands in its place, for whoever may make one.
 
-**The menu of the picture** is at the foot of the side bar, and at the top on a phone: a stand-in, the portal, the
-account's page, the language and the sign-out. The language is posted to `/admin/settings/language`, which saves it on
-the person and leads back to the page.
+A page of the organisation is of no season, and the frame writes the chosen one into its address. `withQuery`
+(`components/staff/paths.ts`) keeps it in every link such a page draws to another page of the office, so an address
+written with it needs no season of its own; a form sent by address (`get`) names it in a hidden field (`seasonCarried`).
+A page that reads `?season=` itself, as what it shows or as a filter that may be taken off, stands in `OWN_SEASON` of
+that file, and its links say their season themselves.
+
+**The person** stands at the foot of the side bar, and as their picture alone at the upper end of a phone's page. Both
+open the page of their own settings, whose address is one constant (`ME_PATH` of `shell/places.ts`); there is no menu
+behind them. It holds each of its sections, the stand-in and the keys of one letter among them for the office, and the
+sign-out (docs/portal.md, section 3).
+
+**"New"** at the end of Today's title is a menu of what the person may make (`shell/make.ts`): an entry has the page it
+is made on, and the page whose guard says who may make it when that is another. It is the page's main action, in the
+orange; where Today has another one (writing to everyone on a mission day, the first season, the answer of an open
+record) it stands in ink (`today/office.css`).
 
 **A menu of the frame is a popover** (`popover="auto"`, `popovertarget`): the browser closes it on Escape, with the
 focus back on its button, and on a press outside, without a script. A `details` element stays open until it is pressed
-again, so none is a menu here. A browser gives the focus back for the first of two open popovers alone: a popover
-opened from another, as the list of the languages is, leaves it nowhere after Escape on one of its items, and the next
-Tab goes on in the menu around it.
+again, so none is a menu here. Menu, the seasons, New, and on a phone the views and "Also here", are the frame's
+(`components/shell/ids.ts`). At a desk the side bar, the views and "Also here" are drawn in their place, from the same
+elements.
 
 **The number beside Today** is what the person can act on in the season of the frame and in the organisation
-(`apps/app/src/panel/waiting.ts`), by the statements the rows of Today are counted with (`panel/overview.ts`). The rows
-themselves are of every season the person reaches, so with a second season under way, or an archived one in the frame,
-they say more than the number. Each count is read under the guard of the list it is of, and is left out where the person
-may not open that list. The panel has no bell; the portal has one.
+(`apps/app/src/panel/waiting.ts`): the things Today draws by name, asked by the same statements (`panel/queue/`). A new
+kind of thing that waits is an entry of `ENTRIES` in `panel/queue/queue.ts`, with its count, its rows, the permission of
+the page that answers it and how many people its rows name. Each kind is read under that permission, and is left out
+where the person may not open that page. The numbers are counted once a request (`queue/remembered.ts`): the page of
+Today reads them with its rows and the frame takes them from there. An archived season asks for nothing. Names on Today
+are one record, "the names on Today", for each opening of the page. There is no bell: what the person has not read, in the
+notices and in the chat, is the number beside Messages, and beside each of the two among its views.
+
+**The search** (`apps/app/src/components/search/`) is a field under the organisation's name, in the side bar and in
+Menu; "/" and Cmd K or Ctrl K open it. It is a form posted to `/admin/search`: the words are in the body, never in an
+address, a log or a record. Its script, the one the frame carries, asks the same page for `?part=1` while a person
+types. A new kind of thing to find is a reader of its own beside the list it belongs to (`find.ts` in the package),
+with the reach and the record of that list; `components/search/find.ts` asks it only for whoever may open the kind's
+page. That record says `search: true` and names nobody it found; History tells it as "Ana Example searched for people"
+once its subject has `sought` in `components/audit/acts.ts`. A line that leads to a page of no season keeps the season
+of the frame (`hits.ts`, `keeping`).
+A page is found by the manifest. When a page takes another name or moves, its old name goes into `OLD_NAMES`
+(`components/search/pages.ts`) under the page that answers to it now, so that whoever types it still arrives. What a
+person opened last is noted by the layout (`opened.ts`): give the page of a new kind of record its line there.
+The things to do stand in it too (`components/search/commands.ts`): a new one is an entry of `COMMANDS` with the page
+that does it, and `asks` where reading that page is less than doing it. It is offered to whoever passes that guard, and
+found by its name and by its `….words` in the three languages; the search itself does nothing. `ofSeason` marks one
+that changes the season in the frame and nothing else: it is left out while an archived season is there.
 
 ## 4. The kit
 
@@ -131,8 +172,8 @@ Every component is in `apps/app/src/components/panel/`. Import each by its file:
 | `SaveBar`      | `note?` (a short line, such as when it was last saved), `class?`; slot: the main button and at most one quiet way out.                                                                                                                                                                                                                                                                  | The last child of a long form: above the tab bar on a phone, at the foot of the window on a wide screen.                                                                                                                                                                                                                                                                                            |
 | `SeasonPick`   | `seasons` (`{ id, name }[]`, the name written or in the three languages), `season` (the one shown, or its id), `url`, `locale?`, `parameter?` (`season`), `id?` (the list's, for a second one on a page).                                                                                                                                                                               | The season of a page, one tap in place of a menu and a "Show" button; the rest of the address is kept. One season is its name alone. It draws nothing where the frame's button shows the same season and offers every one the page does.                                                                                                                                                            |
 | `ChoiceChips`  | `name`, `legend`, `options` (`{ value, label, href?, icon?, checked? }[]`), `type?` (`link`, `radio`, `checkbox`), `legendHidden?`, `required?`, `describedby?`, `invalid?`, `form?`. From `@platform/ui/components/ChoiceChips.astro`.                                                                                                                                                 | Two to seven choices in sight: links that filter a list (they scroll sideways on a phone), or the inputs of a form (they wrap).                                                                                                                                                                                                                                                                     |
-| `Question`     | `title`, `lines?`, `does` (the verb, on its button), `kind?` (`primary`, `danger`), `icon?`, `keeps?`, `back?` (an address, when nothing was typed), `action`, `fields?` (the first press, `keptFields`), `enctype?`, `locale`, `id?`, `level?`; slot: what is answered with it, before the buttons.                                                                                    | The question before an act that reaches people or cannot be taken back: "Asking before it is done" below.                                                                                                                                                                                                                                                                                           |
-| `QuestionFold` | `opens` (the words of the button that unfolds it), `id`, and what `Question` takes but `back` and `keeps`.                                                                                                                                                                                                                                                                              | The same question for a row of a list, unfolded in its place.                                                                                                                                                                                                                                                                                                                                       |
+| `Question`     | `title`, `lines?`, `does` (the verb, on its button), `kind?` (`primary`, `danger`), `icon?`, `keeps?`, `back?` (an address, when nothing was typed), `action`, `fields?` (the first press, `keptFields`), `enctype?`, `locale`, `id?`, `level?`; slots: default (a box, a name to type), `about` (over the lines).                                                                      | The question before an act that reaches people or cannot be taken back: "Asking before it is done" below.                                                                                                                                                                                                                                                                                           |
+| `QuestionFold` | `opens` (the words of the button that opens it), `id`, and what `Question` takes but `back` and `keeps`.                                                                                                                                                                                                                                                                                | The same question for a row of a list, opened from its button                                                                                                                                                                                                                                                                                                                                       |
 | `Action`       | `kind?` (`primary`, `secondary`, `quiet`, `danger`), `href?` (a link), `type?`, `icon?`, `labelled?` (keeps its words in a phone's top row), `name?`, `value?`, `form?`, `describedby?`; slot: its words.                                                                                                                                                                               | A button or a link drawn as one. A screen has one `primary`.                                                                                                                                                                                                                                                                                                                                        |
 
 An instant is written in the season's or the organisation's time zone, never in UTC and never with the zone's name on
@@ -154,6 +195,34 @@ open it lists photographs, and that read is recorded, since they show people. It
 take their address from one function (`partPath` of its `paths.ts`). It answers `?done=` and `?error=` itself, with the
 prefix `pictures.`, and its images come through routes of the panel, whose policy loads its own origin alone.
 
+### Completing, ticking and taking by the hand
+
+Three parts are quicker ways to use what a page has already (docs/slices/P1-23.md, sections 8 and 9). Each stands over
+the page's own field, boxes and buttons, which post as they are where no script runs; the script adds nothing to what
+is sent, and nothing that a button of the page does not do. All of them are drawn together by
+`test/support/parts/Parts.astro`, which `tests/e2e/specs/complete.spec.ts` opens in a browser.
+
+- `Complete` goes round one `<select>` or one text field: `locale`, `source?` (a route that answers in JSON; without it
+  the choices of the select), `add?` (`{ name, text? }`, the last row, which posts what was typed under that name),
+  `icon?`, `placeholder?`, `inline?` (for a sheet), `label?`. A choice may carry `data-detail` and `data-initials`.
+- A route behind it is `pages/admin/complete/<what>.ts` with an entry of its own in `routes.ts`, under the guard of the
+  list it is of. It hands its reading to `answered` (`complete-answers.ts`), which takes the words from the body, reads
+  nothing for one letter, and counts with the searches of the person. An answer is a line the person could have
+  scrolled to; it carries no number and no address. There are two: `people` (`?of=application` for the application's
+  id) and `places`, both with `?season=` for the page's season: build the address with
+  `withQuery(path, Astro.url, { season })`, which keeps the language too. Without `?season=` the answers are of the
+  season that stands. An answer that could not be read whole is a 500, and the field says that none came.
+- `PickBar` stands at the foot of a list, inside the element marked `data-pick` whose rows are marked `data-pick-row`:
+  `locale`, `count` (how many the server drew ticked), `clear` (the page with nothing ticked), `counts?` (the message
+  that counts, `search.people`); slot: what can be done. A thing in it marked `data-pick-key="m"` answers to that key.
+- `DragArea` goes round rows and their targets: `locale`, `field?` (the name a card without a box is posted under). A
+  row is `data-drag="id"` with `data-name`, `data-from` for the team it is in, and a `Grip` or `data-drag-anywhere`. A
+  target is a `Target` (`form`, `field`, `value`, `name`, `team?`, `has?`, `of?`, `left?`, `note?`, `refuses?`,
+  `fresh?`), or an element with `data-drop` that holds a button marked `data-drop-go`; letting go presses that button.
+  Whoever cannot be moved has a box that is `disabled`, and is taken by nobody.
+- `Face` is the round picture of a person, a team or a thing: `initials` or `icon`, `team?`, `small?`. The colour of a
+  team is its place among the teams of its season (`teamsInOrder`, `teamColour`), and no page chooses one.
+
 ### A record and its decision
 
 The parts of a place whose rows open a record (docs/slices/P1-22.md, 3.1). A page puts them together and draws none of
@@ -163,7 +232,7 @@ its own: no second dated line, strip, "Undo" line or box to tick.
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Beside`                            | `listName`, `record?` (`name`, `lang?`, `about?`, `back`, `place?`, `previous?`, `next?`), `sheetName?`; slots: `list`, `lead`, `tools`, default, `done`, `strip`, `question`.                                | The one child of `Panel`: a list and the record opened from it. From 80 rem side by side; below, the record is a page of its own. Without `record` the sheet holds what the place shows until a row is pressed. |
 | `Strip`                             | `title`, `note?`, `action?`, `fields?`, `id?`; slots: default (the tick, or what is missing), `refuse`, `wait`, `accept`.                                                                                     | The step that waits and the buttons that answer it, at the foot. The strip puts them in order. Nobody who may not decide gets one.                                                                              |
-| `DoneLine`                          | `done`, `then?`, `undo?` (`action`, `fields?`), `tone?` (`done`, `told`); slot: one other way on.                                                                                                             | What was just done, with "Undo" for 30 seconds. One a page: over the strip, under the name where there is none, and at the top when no record is open.                                                          |
+| `DoneLine`                          | `done`, `then?`, `undo?` (`action`, `fields?`, `left?`), `tone?` (`done`, `told`); slot: one other way on.                                                                                                    | What was just done, with "Undo" for 30 seconds. One a page: over the strip, under the name where there is none, and at the top when no record is open.                                                          |
 | `PersonList`, `PersonRow`           | The list: `title?` with `id`, or `label`; `level?`, `all?`. The row: `name`, `detail?`, `end?`, `weight?` (`plain`, `figure`, `late`), `href?`, `current?`, `lang?`, `id?`; slots `tick`, `action`.           | Rows of people or things under the name of their kind. A row leads and the record decides: it has a button only where it says all there is to know (Remind, Mark paid).                                         |
 | `DatedLine`, `LineStep`, `LineMark` | The line: `label`, `t`, `steps?`, `direction?` (`auto`, `down`), `hours?`, `small?`. A step: `name`, `state`, `when?`, `note?`, `href?`, `today?`, `hours?`; slots default, `end`. A mark: `state`, `small?`. | The course of a season, of a person's way to the camp, of a team's money, of a day. Its grammar: docs/plan/05-design.md §2.                                                                                     |
 | `Tick`                              | `id`, `name`, `label`, `value?`, `checked?`, `labelHidden?`, `note?`, `describedby?`, `required?`, `invalid?`, `form?`.                                                                                       | One box to tick with its words, in one target.                                                                                                                                                                  |
@@ -207,20 +276,23 @@ translator). The comment at the head of each file shows it in use.
 ```
 
 - A row's link is the record's own address and says which list it came from (`?from=today`). The page loads that list
-  and the record, and the record keeps its guard, its reason and its recorded read; `Beside` reads nothing.
+  and the record, and the record keeps its guard, its reason and its recorded read; `Beside` reads nothing. An
+  application does so: `applications/Detail.astro` draws its parts into `RecordPage`, or into `today/RecordBeside` when
+  the address says it was opened from Today, and the pages that take its posts draw it again in the same one. The list
+  of Today holds the first three of a kind and the open one, wherever its place is (`readBeside`).
 - `Panel`'s `title` stays the place's name. The record's name is a heading under it, takes the focus when the page
   opens and is described by the line of `done`, so a screen reader says what was done right after the name.
 - The strip follows the step: "Answer" with three buttons, then "Still missing" with "Remind". The order is refusing,
   waiting, accepting, and the last is the page's one orange button.
-- "Undo" goes after 30 seconds without a script. The page that takes the press has to refuse a late one, and keeps
+- "Undo" goes after 30 seconds without a script, sooner on a page that names its `left`. The page that takes the press has to refuse a late one, and keeps
   "Reopen".
 - When the last one is answered and no record is open, the line of `done` stands first on the page and the reader is put
   there: under the tabs on a phone, at the top of the sheet at a desk.
 - A page may write a slot by a condition (`{may && <Strip slot="strip" … />}`): `Beside`, `Strip`, `PersonRow` and
   `LineStep` draw nothing around a slot that turned out empty. `Astro.slots.has` alone says yes to such a slot;
   `slotMarkup` of `@platform/ui/slot` reads what is in it.
-- An act that asks first: the page draws the `Question` of the server in the slot `question`. It stands where the strip
-  was and takes the focus; the strip is not drawn with it.
+- An act that asks first: the page draws the `Question` of the server in the slot `question`. It lies over the record as
+  a sheet and takes the focus.
 - Enter in the strip's tick or field answers nothing. A browser would press the first button of the form, the refusal.
 - At a desk the sheet scrolls by itself, its head and its strip stay, and the list keeps still from one record to the
   next. The row that is open is brought into sight in a browser that knows `scroll-initial-target`; Safari and Firefox
@@ -235,7 +307,7 @@ records at once or cannot be taken back is asked about first, by the server, as 
 
 1. The first press posts the form as it always did. The page finds no answer in it (`answerOf(form)` of
    `components/panel/question.ts` gives `ask`), checks it as the act would, refuses what the act would refuse, changes
-   nothing and draws a `Question` with status 200, in the place of the form it came from.
+   nothing and draws the page again with a `Question` over it, with status 200.
 2. The button of the question posts the same fields (`keptFields(form, drawn)` gives them, but the ones the question
    draws itself) with `confirm=yes`, and the page does it.
 3. The way back posts them with `confirm=no`, and the page draws its form as it was typed. Where nothing was typed it
@@ -254,8 +326,80 @@ The question carries what it was asked about: the version of the record, or a st
 compares it under its lock, so a second press, or a page drawn before a change, is refused as `stale` (409), changes
 nothing and sends nothing.
 
-The question takes the focus, not its button: a second Enter answers nothing. `QuestionFold` is for the removal of
-one thing in a row of a list; it is in the page from the start, so opening it posts nothing.
+The question is a sheet over the page it was asked from: in the middle at a desk, from the bottom on a phone, the page
+behind it dimmed. The server draws it open. The one script of the kit opens the same sheet as a modal one, so that the
+page behind it is out of reach, and makes Escape the quiet button; without it the browser keeps the page behind out of
+reach where it knows `interactivity`, and the quiet button goes back. The slot `about` stands over the lines: the email
+as it goes.
+
+The title takes the focus, not the button: a second Enter answers nothing. Nor does Enter in a field or on a box: a
+form whose first button acts begins with one that sends nothing (`formmethod="dialog"`, out of sight and of reach). A
+button that is switched off does not do it, as the browser passes over it to the next. `QuestionFold` is for the removal
+of one thing in a row of a list. Its button opens the sheet (a popover, no script), which is in the page from the start,
+so opening it posts nothing.
+
+`components/season-editor/WebsiteAsk.astro` is the button that shows a season on the website or takes it off, with its
+sheet, for any line that names a season: `<WebsiteAsk season={season} shown={shown} locale={locale} />`, where `shown`
+is the season the website shows now. Its route does nothing without the answer, nor when another season than the one the
+sheet named would give way by then (`instead`).
+
+A campaign asks both ways: `?ask=send` for a send at once, `?ask=schedule&at=<moment>` for one at a moment
+(`askQuery` and `askOf` of `components/campaigns/paths.ts`). The answer carries the number of people the question named.
+
+The page editor asks before typed text is left (`components/page-editor/Leaving.astro`): save it, let go of it, or keep
+writing. Only a script knows that something was typed, so the sheet waits in a template and the script beside it opens
+it; without one the page says that each block is saved before another is opened. That script also asks the server for a
+sign of life before it sends what was typed: with no answer the page stays, and says so beside Save. It is the editor's
+alone, for a page of several forms where saving one draws the others again.
+
+### The second step over a form
+
+An act whose route asks a fresh sign-in (`recent` in the manifest) refuses the post of an older one. A form of `HELD_FORMS`
+(`apps/app/src/held-form.ts`) is not lost with it: the middleware seals its fields on the server for 15 minutes, for this
+account, this browser and this address, and answers with the same page, the form as it was typed and the sheet "Confirm
+it is you" over it. The step comes back to the form, where the fields are given once. Nothing is done by itself: the
+person presses the button again. The worker removes what ended (`0087_held_form.sql`).
+
+For another form, name the pattern of its route and its fields in `HELD_FORMS`: every page that asks a recent sign-in of
+its own post is there, and a route without a page keeps the bare refusal. A form that is a tick or a button alone names
+no field: nothing is kept for it, and its page draws the second item below and nothing else. A field that holds a
+password, a code, a token or a file has no place there. The page then
+
+1. reads `const held = await heldForm(Astro)` and draws its fields from `held?.fields`;
+2. draws `<SecondStep back={…} locale={locale} />` once, where `back` is its own address with the part of the form
+   (`#grant`);
+3. draws `<StepDone locale={locale} />` in the form: after the step it says that nothing is saved yet. Both are in
+   `components/step-up/` and draw nothing on any other request.
+
+### An answer that can be taken back
+
+The email of a change of status waits 30 seconds in the queue, and whoever made the change can take it back for as long
+(`undoable` and `undoStatus` of `packages/apply/src/staff/decide.ts`, `0085_answer_undone.sql`): the application is as
+it was, its email is withdrawn, and the history and the record of changes each take a line. The database refuses it once
+the 30 seconds are over, once the email has begun to leave or was tried once, for anybody else, and when anything
+changed the application since. Two quick presses, of an answer or of "Undo", lead where the first one does and change
+nothing more (`pressedTwice`). The page that opens after the change names it in its address (`?changed=`,
+`components/applications/answered.ts`) and draws one `DoneLine`, which posts to `/admin/applications/[application]/undo`
+and whose `left` is how many of the 30 seconds remain. A list whose change it offers to take back draws the same line
+with the same address.
+
+### Remind
+
+One email that names only what a person still misses, once a day (`docs/slices/P1-22.md`, section 6, item 2). The parts
+are in `components/applications`, the store in `packages/apply/src/staff/remind.ts`, the post at
+`/admin/applications/remind`. It is for whoever holds `campaigns.send` at the person's place. The store also sends one
+of a contribution alone under `contributions.set`; the page of the contributions does not offer it yet.
+
+- A row or a strip of one person: `<Remind application={id} from={here} describedby={…} locale={locale} />`, and
+  `parent` for "Send again" beside a parent's consent. It is a link to the same page with the question over it, so that
+  page has `<RemindDone locale={locale} />` and `<RemindAsk locale={locale} />` under its title.
+- Ticked rows: the list's form has an `Action` with `formaction={remindAddress(view, url)}` and each row's `item`. The
+  question is drawn over the table of applications, which keeps the ticks when it is gone back from.
+- `lastReminders(client, ids)` gives a screen the day of the last reminder of each person and what it named, for "Asked
+  on 3 June" beside a parent's consent. A reminder of the contribution alone is not given to whoever may not read
+  contributions, and an earlier one that named something else is given in its place.
+- Who is left out is said by name and with the reason. A person who switched reminders off gets none. Neither does
+  somebody accepted in the last 35 seconds: that answer can be taken back, and its own email has not left.
 
 Rules the kit keeps, which a page keeps too:
 

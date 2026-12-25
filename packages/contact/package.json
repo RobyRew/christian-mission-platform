@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./fields": "./src/fields.ts",
+    "./find": "./src/find.ts",
     "./inbox": "./src/inbox.ts",
     "./newsletter": "./src/newsletter.ts",
     "./routes": "./src/routes.ts",

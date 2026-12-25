@@ -148,8 +148,7 @@ test.describe('the preview of the block library', () => {
 
   test('opens a question with the keyboard', async ({ page }) => {
     await page.goto(LONG);
-    // The questions are in the page's main element; the header holds a details element of its own, the
-    // language menu, which is not a question.
+    // The questions are in the page's main element; the frame around it has none.
     const summary = page.locator('main details > summary').first();
     await summary.scrollIntoViewIfNeeded();
     await summary.focus();

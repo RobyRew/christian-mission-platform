@@ -244,9 +244,10 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
       await enrolSam(page);
       await signIn(page, SAM, LIST_PATH);
 
-      // The list, a tab of the place Website, and the way to a new resource: the one primary action.
+      // The list is the place Materials (docs/slices/P1-23.md, section 4), and the way to a new resource its one
+      // primary action.
       await expect(
-        page.getByRole('heading', { level: 1, name: en['panel.place.website'] }),
+        page.getByRole('heading', { level: 1, name: en['panel.tab.materials'], exact: true }),
       ).toBeVisible();
       await expectNoScript(page);
       const start = page.getByRole('link', { name: en['resources.admin.button.new'] });
@@ -343,21 +344,19 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
       await expectPrimary(page, publish);
       await act(page, publish, 'publish', path);
 
-      // On the public page, whose season is the featured one: its English link as the row's button, and its
+      // On the public page, whose season is the featured one: its English link as the row's title, and its
       // Romanian PDF beside it, whose file is opened with the keyboard and holds the bytes uploaded.
       await page.goto(PUBLIC_PAGE);
       const card = page.getByRole('article', { name: title.en, exact: true });
       await expect(card).toBeVisible();
-      await expect(page.locator('[data-season-menu] > summary')).toContainText(
+      await expect(page.locator('p:has(+ [data-season-menu])')).toContainText(
         CURRENT_SEASON.name.en,
       );
-      await expect(
-        card.getByRole('link', {
-          name: fill(en['resources.public.openIn'], {
-            language: en['resources.public.language.en'],
-          }),
-        }),
-      ).toHaveAttribute('href', LINK);
+      const opened = card.getByRole('link', { name: title.en, exact: true });
+      await expect(opened).toHaveAttribute('href', LINK);
+      await expect(opened).toHaveAccessibleDescription(
+        fill(en['resources.public.openIn'], { language: en['resources.public.language.en'] }),
+      );
       const pdf = card.getByRole('link', {
         name: fill(en['resources.public.downloadIn'], {
           language: en['resources.public.language.ro'],

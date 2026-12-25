@@ -11,15 +11,25 @@ import {
   parseColour,
 } from '../../../packages/ui/scripts/lib/colour.ts';
 import { a11yViolations, settled } from '../support/a11y.ts';
+import { setFactorEntries } from '../support/fake-factors.ts';
 import { expect, test } from '../support/fixtures.ts';
 import {
+  askedTwoDaysAgo,
   ensureGuardianKeys,
   type GuardianRequest,
   guardianRecord,
   issueGuardianRequest,
   seasonNameIn,
+  tokenOfEmail,
 } from '../support/guardian-fixture.ts';
-import { APP_ORIGIN, clientHeaders, HOME_TAG } from '../support/servers.ts';
+import {
+  APP_ORIGIN,
+  clientHeaders,
+  FACTORS_ORIGIN,
+  FAKE_IDP,
+  HOME_TAG,
+} from '../support/servers.ts';
+import { endProviderSessions, signIn } from '../support/staff-browser.ts';
 
 // docs/slices/P1-12.md, part 2, acceptance tests 29 and 30 (decision 22, rulings 19 and 33 to 36): the
 // guardian's page of `app`, reached by the link of the email, in WebKit on a phone. `app` runs on the seeded
@@ -50,7 +60,7 @@ const REVIEW_SIZES = [
  * The test clients of the post's limit (decision 22: 10 an hour per address), one per test, so that no test
  * spends another's tokens (support/servers.ts, `clientHeaders`).
  */
-const CLIENT = { given: 121, declined: 123, sizes: 124, controls: 125 } as const;
+const CLIENT = { given: 121, declined: 123, sizes: 124, controls: 125, reminded: 126 } as const;
 
 /**
  * A given name of Romanian names at the limit of the field (`LIMITS.givenName`, 100 characters), so that
@@ -242,6 +252,11 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
       await expect(main.getByRole('heading', { level: 1 })).toHaveText(ro['guardian.title']);
       await expect(main).toContainText(request.givenName);
       await expect(main).toContainText(season);
+      // What the season promises stands over what is asked, each day and the age once (docs/slices/P1-22.md, P-297).
+      const said = (await main.innerText()).replace(/\s+/g, ' ');
+      for (const fact of ['De la 16 ani', '10 iunie 2027', '30 iunie 2027', '20 iulie 2027']) {
+        expect(said.split(fact).length - 1, fact).toBe(1);
+      }
       const answers = answersOf(main, ro);
       for (const group of Object.values(answers)) await expect(group).toHaveCount(1);
       await expect(page.locator('script')).toHaveCount(0);
@@ -362,6 +377,80 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
       locale: 'es',
     });
     expect(blockedRequests).toEqual([]);
+  });
+
+  // docs/slices/P1-22.md, section 6, item 2: staff ask the guardian again. The question says what is done and shows
+  // nobody's address; the new email carries a new link, and the first one can no longer be used.
+  test('staff send the guardian the link again: asked first, the address not shown, the first link ended', async ({
+    page,
+    request: http,
+    blockedRequests,
+  }, testInfo) => {
+    const ana = FAKE_IDP.users.find((user) => user.id === 'user-ana');
+    if (ana === undefined) throw new Error('No stand-in account for Ana');
+    const request = await issueGuardianRequest('en');
+    await askedTwoDaysAgo(request.application);
+    const record = `/admin/applications/${request.application}`;
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setExtraHTTPHeaders(clientHeaders(CLIENT.reminded + testInfo.retry));
+    await setFactorEntries(http, FACTORS_ORIGIN, ana.id, [
+      { type: 'Totp', createdAt: new Date(Date.now() - 3_600_000).toISOString() },
+    ]);
+    await signIn(page, ana, record);
+    // The press of the button, as a list posts it, from the page the person is on.
+    const asked = await postBy(page, () =>
+      page.evaluate(
+        ([application = '', from = '']) => {
+          const form = document.createElement('form');
+          form.method = 'post';
+          form.action = '/admin/applications/remind';
+          for (const [name, value] of [
+            ['item', application],
+            ['from', from],
+          ] as const) {
+            const field = document.createElement('input');
+            field.type = 'hidden';
+            field.name = name;
+            field.value = value;
+            form.append(field);
+          }
+          document.body.append(form);
+          form.submit();
+        },
+        [request.application, record],
+      ),
+    );
+    expect(asked.status()).toBe(200);
+    await expect(
+      page.getByRole('heading', {
+        name: withName(en['applications.remind.titleParent'], `${request.givenName} Example`),
+      }),
+    ).toBeVisible();
+    expect(await page.content()).not.toContain(request.address);
+    expect(await fitsTheScreen(page)).toBe(true);
+    await expectAccessible(page);
+    // Nothing has left yet: the link of the first email is still the live one.
+    expect(await tokenOfEmail(request.application, request.address)).toBe(request.token);
+
+    const sent = await postBy(page, () =>
+      page.getByRole('button', { name: en['applications.remind.send'], exact: true }).click(),
+    );
+    expect(sent.status()).toBe(303);
+    await expect(page).toHaveURL(
+      (url) => url.pathname === record && url.searchParams.get('done') === 'remind',
+    );
+    expect(await page.content()).not.toContain(request.address);
+
+    const token = await tokenOfEmail(request.application, request.address);
+    expect(token).not.toBe(request.token);
+    expect((await page.goto(linkOf(request)))?.status()).toBe(410);
+    const opened = await page.goto(linkOf({ ...request, token }));
+    expect(opened?.status()).toBe(200);
+    await expect(page.getByRole('main')).toContainText(request.givenName);
+    expect(blockedRequests).toEqual([]);
+    await setFactorEntries(http, FACTORS_ORIGIN, ana.id, []);
+    await endProviderSessions(http);
   });
 
   // Ruling 35: the controls' borders and the main action, measured as WebKit draws them.

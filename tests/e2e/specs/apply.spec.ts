@@ -30,6 +30,7 @@ import {
   press,
   suspend,
   unhurried,
+  withLowestAge,
 } from '../support/apply-fixture.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { ensureGuardianKeys } from '../support/guardian-fixture.ts';
@@ -47,9 +48,12 @@ import { endProviderSessions } from '../support/staff-browser.ts';
 // (c) a tab closed and opened again has the answers back, but the health, pastor, guardian and emergency ones;
 // (d) coming back by email and code, changing an answer, and withdrawing;
 // (e) an account without an email signs in and ties itself to the person;
-// (f) the form without a script; and
+// (f) the form without a script;
 // (g) axe-core on each state these tests reach, with nothing wider than the page and nothing at fault under the bar;
-// (h) what the script chooses for the person, and what they take back.
+// (h) what the script chooses for the person, and what they take back; and
+// (i) what the season promises, said once beside the form, and the refusal of someone younger than it takes: at the
+//     birth date, before an address is proven, with nothing kept in the database or on the device
+//     (docs/slices/P1-22.md, P-297).
 //
 // Tagged `@home`: the tests write in the home database, so they run in the invocation of one worker. Each names a
 // client of its own, for the limits by network address. `APPLY_SHOTS` names a folder that takes a picture of each
@@ -82,6 +86,7 @@ const CLIENT = {
   h: 219,
   i: 223,
   j: 227,
+  k: 131,
 } as const;
 
 async function asClient(
@@ -374,6 +379,62 @@ for (const size of SIZES) {
       await look(page, '9-sent-minor', { size, locale });
       expect((await applicationOf(who)).minor).toBe(true);
       expect(await mailsTo(parent.email, 'guardian.consent_request')).toBe(1);
+    });
+
+    test('(g, i) someone younger than the season takes is told at the birth date, and nothing of them is kept', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(120_000);
+      await asClient(page, 'k', size, testInfo);
+      const locale = 'ro';
+      const who = applicant('Ilinca', BORN.minor);
+      const key = `apply:${HOME_SEASON.slug}`;
+      const kept = (): Promise<string | null> =>
+        page.evaluate((name) => localStorage.getItem(name), key);
+      await withLowestAge(async () => {
+        await openForm(page, locale);
+        // The card of a wide screen; a phone has the same facts behind "Details" of the strip over the form.
+        const facts = page.locator(size.wide ? '.one-season-body' : '.one-strip');
+        if (!size.wide) await facts.locator('summary').click();
+        const said = (await facts.innerText()).replace(/\s+/g, ' ');
+        for (const fact of ['De la 16 ani', '10 iunie 2027', '30 iunie 2027', '20 iulie 2027']) {
+          expect(said.split(fact).length - 1, fact).toBe(1);
+        }
+
+        await fillYou(page, who);
+        await expect.poll(kept).not.toBeNull();
+        // The church's part is empty as well, and the birth date is still the one thing said.
+        await send(page).click();
+        const sentence = 'Misiunea este pentru cei de la 16 ani în sus.';
+        const summary = page.locator('[data-summary]');
+        await expect(summary.getByRole('heading')).toHaveText(sentence);
+        await expect(summary.getByRole('heading')).toBeFocused();
+        await expect(summary.getByRole('link')).toHaveCount(1);
+        // What a screen reader was told of the sending is taken back with the answer.
+        await expect(page.locator('[data-say]')).toHaveText('');
+        await expect(field(page, 'birthDate').locator('[data-fault]')).toHaveText(sentence);
+        await expect(field(page, 'church').locator('[data-fault]')).toHaveText('');
+        await expect(page.locator('[data-codebox]')).toBeHidden();
+        expect(await kept()).toBeNull();
+        await look(page, '20-too-young', { size, locale });
+
+        // Leaving the field as it is keeps the sentence, and typing elsewhere keeps nothing on the device.
+        await summary.getByRole('link').click();
+        await expect(control(page, 'birthDate.day')).toBeFocused();
+        await expectSeen(page);
+        await control(page, 'city').fill('Another Example Town');
+        await expect(field(page, 'birthDate').locator('[data-fault]')).toHaveText(sentence);
+        await page.waitForTimeout(1_000);
+        expect(await kept()).toBeNull();
+        expect(await footprint(who)).toEqual(NOTHING);
+        expect(await mailsTo(who.email, 'applicant.code')).toBe(0);
+
+        // Another birth date is another answer: the form goes on, and the device keeps it again.
+        await control(page, 'birthDate.year').fill(BORN.adult);
+        await control(page, 'birthDate.year').blur();
+        await expect(field(page, 'birthDate').locator('[data-fault]')).toHaveText('');
+        await expect.poll(kept).not.toBeNull();
+      });
     });
 
     test('(c, g) a tab closed and opened again has the answers back, but the ones never kept', async ({
@@ -775,9 +836,19 @@ for (const size of SIZES) {
           await look(page, '20-tie-above-the-form', { size });
         }
         await tie.click();
-        await expect(page.locator('[data-status="submitted"]')).toBeVisible();
+        // The person is known now, so the browser is at their own Today, whose title is the state of the application
+        // (docs/slices/P1-23.md, sections 2 and 7); what they wrote opens from there.
+        await expect(page).toHaveURL(
+          (url) =>
+            url.origin === APP_ORIGIN && url.pathname === '/' && !url.searchParams.has('error'),
+        );
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(en['portal.next.sent']);
         await expect(tie).toHaveCount(0);
         expect((await applicationOf(who)).account).toBe(KIT.id);
+        await page.getByRole('link', { name: en['portal.home.open'], exact: true }).click();
+        await expect(page).toHaveURL((url) => url.pathname === APPLY_PATH);
+        await expect(page.locator('[data-status="submitted"]')).toBeVisible();
+        await expect(tie).toHaveCount(0);
         // The pass ended with the tie: signed out, the browser is asked for an address again.
         await page.context().clearCookies({ name: 'sid' });
         await page.goto(`${APP_ORIGIN}${APPLICATIONS_PATH}`);
@@ -872,7 +943,7 @@ for (const size of SIZES) {
       await page.getByRole('button', { name: en['applyOne.enter.send'] }).click();
       await control(page, 'code').fill(await codeMailedTo(who.email, code));
       await unhurried(page);
-      await page.getByRole('button', { name: en['applyOne.enter.open'], exact: true }).click();
+      await page.getByRole('button', { name: en['door.continue'], exact: true }).click();
       await page.waitForURL((url) => url.pathname === APPLY_PATH);
       await expect(page.locator('[data-status="submitted"]')).toBeVisible();
     });

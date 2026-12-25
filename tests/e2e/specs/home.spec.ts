@@ -37,7 +37,7 @@ const DAY = 86_400_000;
 const QUALIFIER: Record<Locale, string> = { en: 'your time', ro: 'ora ta', es: 'en tu hora local' };
 const START_LINE: Record<Locale, RegExp> = { en: /^Starts /, ro: /^Începe /, es: /^Empieza / };
 const SEASON_NAME = 'Summer Camps 2027';
-const SEASON_SENTENCE = 'Join a team for ten days of summer camps.';
+const SEASON_SENTENCE = 'Join a team of the summer camps.';
 const DEFAULT_FINAL_LINE = 'Ready to join the team?';
 const SEEDED_FINAL_LINE = 'Ready to come along?';
 
@@ -163,9 +163,11 @@ test.describe('the apply action at 375 by 667', { tag: HOME_TAG }, () => {
     });
   }
 
+  // The bar has the pill from 40 rem of itself; on a phone the sign-in stands there (docs/slices/P1-23.md, section 2).
   test("keeps the bar's pill hidden until the hero's apply action leaves the screen", async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
     await page.goto(HOME);
     await expect(page.locator('[data-site-bar]')).toHaveAttribute('data-pill-ready', '');
     const pill = page.locator('[data-bar-apply]');

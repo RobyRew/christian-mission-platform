@@ -39,8 +39,8 @@ import {
 // sees the link to the step-up in place of the forms; after the step-up (a new authentication with a second
 // factor at the stand-in, rulings 13 to 15) she grants an Editor by email, sees it in the list, gives it an
 // end date and revokes it, and the history shows the three steps with who did each; a grant to an account
-// without a second factor shows the waiting mark. The second and third tests draw the roles screen, a
-// refused grant and the second-factor page at the review widths of docs/plan/05-design.md §10 and check
+// without a second factor shows the waiting mark. The second (in two halves, by width) and the third draw the roles
+// screen, a refused grant and the second-factor page at the review widths of docs/plan/05-design.md §10 and check
 // what a page can be measured for; with `ROLES_SHOTS` set they also save a picture of each for the design
 // pass (gate 8). The fourth draws a waiting mark in Romanian and in Spanish, whose words are the longest, at
 // the two narrowest widths, and reads that it wraps within its card (ruling 36 after the review of part 2).
@@ -106,6 +106,15 @@ const WIDTHS = [
   [1440, 900],
 ] as const;
 
+/**
+ * The screens are drawn in one test for the widths of a phone and one for the wider ones, each with a sign-in of its
+ * own: some forty pages and eighteen posts of all six widths took one test close to its minute.
+ */
+const HALVES = [
+  { name: 'on a phone', client: 'screens', widths: WIDTHS.slice(0, 3) },
+  { name: 'from a tablet up', client: 'wide', widths: WIDTHS.slice(3) },
+] as const;
+
 /** Where the design pass's pictures go: under the runner's output, which git ignores. */
 const SHOTS_DIR = fileURLToPath(new URL('../test-results/roles-shots/', import.meta.url));
 
@@ -113,7 +122,7 @@ const SHOTS_DIR = fileURLToPath(new URL('../test-results/roles-shots/', import.m
  * The test clients of the sign-in's limit (docs/slices/P0-02c.md, decision 26), one per test and attempt,
  * so that a retried test spends no tokens of the first attempt (support/servers.ts, `clientHeaders`).
  */
-const CLIENT = { flow: 161, screens: 163, waiting: 165, marks: 167 } as const;
+const CLIENT = { flow: 161, screens: 163, waiting: 165, marks: 167, wide: 169 } as const;
 
 function clientOf(testInfo: TestInfo, base: number): Record<string, string> {
   return clientHeaders(base + testInfo.retry);
@@ -384,87 +393,95 @@ test.describe(`the roles screen (roles) ${HOME_TAG}`, () => {
     expect(blockedRequests).toEqual([]);
   });
 
-  test('the roles screen, a refused grant and the second-factor page at the review widths', async ({
-    page,
-    request,
-    blockedRequests,
-  }, testInfo) => {
-    await mkdir(SHOTS_DIR, { recursive: true });
-    await page.context().setExtraHTTPHeaders(clientOf(testInfo, CLIENT.screens));
-    await enrol(request, ANA);
-    await waitingEditor();
+  for (const { name, client, widths } of HALVES) {
+    test(`the roles screen, a refused grant and the second-factor page at the review widths ${name}`, async ({
+      page,
+      request,
+      blockedRequests,
+    }, testInfo) => {
+      await mkdir(SHOTS_DIR, { recursive: true });
+      await page.context().setExtraHTTPHeaders(clientOf(testInfo, CLIENT[client]));
+      await enrol(request, ANA);
+      await waitingEditor();
 
-    // Without a recent sign-in: the link to the step-up, and no primary.
-    await signIn(page, ANA, ROLES_PATH);
-    for (const [width, height] of WIDTHS) {
-      await page.setViewportSize({ width, height });
-      const response = await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
-      expect(response?.status()).toBe(200);
-      await review(page, 'roles-step-up', width, 0);
-    }
+      // Without a recent sign-in: the link to the step-up, and no primary.
+      await signIn(page, ANA, ROLES_PATH);
+      for (const [width, height] of widths) {
+        await page.setViewportSize({ width, height });
+        const response = await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
+        expect(response?.status()).toBe(200);
+        await review(page, 'roles-step-up', width, 0);
+      }
 
-    await page.setViewportSize({ width: WIDTHS[0][0], height: WIDTHS[0][1] });
-    await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
-    await stepUp(page, page.getByRole('link', { name: en['roles.stepUp.link'] }), ANA, ROLES_PATH);
-
-    for (const [width, height] of WIDTHS) {
-      await page.setViewportSize({ width, height });
-      const response = await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
-      expect(response?.status()).toBe(200);
-      await expect(grantForm(page)).toBeVisible();
-      // The seed holds more than one role that waits for its person's second factor.
-      await expect(page.locator('.ro-waiting').first()).toHaveText(en['roles.state.waiting']);
-      await review(page, 'roles', width, 1);
-
-      // The history: the ended and the revoked beside the rest, each revoked one with who revoked it.
-      const history = await page.goto(`${APP_ORIGIN}${ROLES_PATH}?all=1`);
-      expect(history?.status()).toBe(200);
-      await expect(page.getByRole('region', { name: en['roles.list.allTitle'] })).toBeVisible();
-      await review(page, 'roles-history', width, 1);
-
-      // A grant to an account that never signed in here: its address is invited, and the screen says so.
+      await page.setViewportSize({ width: WIDTHS[0][0], height: WIDTHS[0][1] });
       await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
-      expect(await grantEditor(page, LEE_EMAIL)).toBe(303);
-      await expect(page.getByText(en['roles.done.invited'])).toBeVisible();
-      await review(page, 'invited', width, 1);
-
-      // A grant to an address the outbox does not take, posted from the screen as it is first drawn: 422,
-      // the fault beside the email, in the line above, and the values kept, the email included.
-      await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
-      // The form's own check is set aside: the refusal read here is the server's.
-      await grantForm(page)
-        .locator('xpath=ancestor-or-self::form')
-        .evaluate((form) => {
-          (form as HTMLFormElement).noValidate = true;
-        });
-      expect(await grantEditor(page, NOT_MAILED)).toBe(422);
-      const email = grantForm(page).getByLabel(en['roles.field.email'], { exact: true });
-      await expect(email).toHaveValue(NOT_MAILED);
-      await expect(email).toHaveAttribute('aria-invalid', 'true');
-      await expect(email).toHaveAccessibleDescription(
-        new RegExp(en['roles.fault.email'].replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'), 'u'),
+      await stepUp(
+        page,
+        page.getByRole('link', { name: en['roles.stepUp.link'] }),
+        ANA,
+        ROLES_PATH,
       );
-      await expect(page.getByRole('alert')).toContainText(en['roles.refused.invalid']);
-      await review(page, 'refused-address', width, 1);
 
-      // A grant of a role Sam already waits for: 409, its sentence above the screen.
-      await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
-      expect(await grantEditor(page, SAM_EMAIL)).toBe(409);
-      await expect(page.getByRole('alert')).toHaveText(en['roles.refused.alreadyHeld']);
-      await review(page, 'refused-held', width, 1);
+      for (const [width, height] of widths) {
+        await page.setViewportSize({ width, height });
+        const response = await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
+        expect(response?.status()).toBe(200);
+        await expect(grantForm(page)).toBeVisible();
+        // The seed holds more than one role that waits for its person's second factor.
+        await expect(page.locator('.ro-waiting').first()).toHaveText(en['roles.state.waiting']);
+        await review(page, 'roles', width, 1);
 
-      // The second-factor page read after a step-up: nothing of Ana's waits, and it leads on to what her roles open.
-      const factorPage = await page.goto(`${APP_ORIGIN}${SECOND_FACTOR_PATH}`);
-      expect(factorPage?.status()).toBe(200);
-      await expect(page.getByText(en['account.secondFactor.done'])).toBeVisible();
-      await expect(page.getByText(en['account.secondFactor.none'])).toBeVisible();
-      await expect(
-        page.getByRole('link', { name: en['account.secondFactor.goOn'] }),
-      ).toHaveAttribute('href', '/admin');
-      await review(page, 'second-factor-done', width, 1);
-    }
-    expect(blockedRequests).toEqual([]);
-  });
+        // The history: the ended and the revoked beside the rest, each revoked one with who revoked it.
+        const history = await page.goto(`${APP_ORIGIN}${ROLES_PATH}?all=1`);
+        expect(history?.status()).toBe(200);
+        await expect(page.getByRole('region', { name: en['roles.list.allTitle'] })).toBeVisible();
+        await review(page, 'roles-history', width, 1);
+
+        // A grant to an account that never signed in here: its address is invited, and the screen says so.
+        await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
+        expect(await grantEditor(page, LEE_EMAIL)).toBe(303);
+        await expect(page.getByText(en['roles.done.invited'])).toBeVisible();
+        await review(page, 'invited', width, 1);
+
+        // A grant to an address the outbox does not take, posted from the screen as it is first drawn: 422,
+        // the fault beside the email, in the line above, and the values kept, the email included.
+        await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
+        // The form's own check is set aside: the refusal read here is the server's.
+        await grantForm(page)
+          .locator('xpath=ancestor-or-self::form')
+          .evaluate((form) => {
+            (form as HTMLFormElement).noValidate = true;
+          });
+        expect(await grantEditor(page, NOT_MAILED)).toBe(422);
+        const email = grantForm(page).getByLabel(en['roles.field.email'], { exact: true });
+        await expect(email).toHaveValue(NOT_MAILED);
+        await expect(email).toHaveAttribute('aria-invalid', 'true');
+        await expect(email).toHaveAccessibleDescription(
+          new RegExp(en['roles.fault.email'].replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'), 'u'),
+        );
+        await expect(page.getByRole('alert')).toContainText(en['roles.refused.invalid']);
+        await review(page, 'refused-address', width, 1);
+
+        // A grant of a role Sam already waits for: 409, its sentence above the screen.
+        await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
+        expect(await grantEditor(page, SAM_EMAIL)).toBe(409);
+        await expect(page.getByRole('alert')).toHaveText(en['roles.refused.alreadyHeld']);
+        await review(page, 'refused-held', width, 1);
+
+        // The second-factor page read after a step-up: nothing of Ana's waits, and it leads on to the
+        // door, which opens Today (docs/slices/P1-23.md, section 2).
+        const factorPage = await page.goto(`${APP_ORIGIN}${SECOND_FACTOR_PATH}`);
+        expect(factorPage?.status()).toBe(200);
+        await expect(page.getByText(en['account.secondFactor.done'])).toBeVisible();
+        await expect(page.getByText(en['account.secondFactor.none'])).toBeVisible();
+        await expect(
+          page.getByRole('link', { name: en['account.secondFactor.goOn'] }),
+        ).toHaveAttribute('href', '/');
+        await review(page, 'second-factor-done', width, 1);
+      }
+      expect(blockedRequests).toEqual([]);
+    });
+  }
 
   test('the second-factor page of a person whose role waits, at the review widths', async ({
     page,
@@ -485,6 +502,8 @@ test.describe(`the roles screen (roles) ${HOME_TAG}`, () => {
       const waiting = page.getByRole('list', { name: en['account.secondFactor.waiting.title'] });
       await expect(waiting.getByRole('listitem')).toHaveCount(1);
       await expect(waiting.getByRole('listitem')).toContainText(en['roles.role.editor']);
+      // The step is a page of its own under the person's settings (docs/slices/P1-23.md, section 5.1).
+      await expect(page.locator('a.pn-back')).toHaveAttribute('href', '/me');
       await expect(
         page.getByRole('link', { name: en['account.secondFactor.action'] }),
       ).toHaveAttribute('href', `/auth/step-up?returnTo=${encodeURIComponent(SECOND_FACTOR_PATH)}`);

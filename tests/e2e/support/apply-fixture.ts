@@ -205,6 +205,26 @@ export async function freeAccount(sub: string): Promise<void> {
   });
 }
 
+/**
+ * Runs `work` while the season takes nobody younger than its stated age, and takes that away again. The lowest age is
+ * a staff value (docs/slices/P1-22.md, P-297), so the seed holds none: the one set here is the age the site says.
+ */
+export async function withLowestAge(work: () => Promise<void>): Promise<void> {
+  const clear = 'delete from season_lowest_age where season_id = $1';
+  await withHomeAdmin(async (client) => {
+    await client.query(clear, [HOME_SEASON.id]);
+    await client.query(
+      `insert into season_lowest_age (season_id, age) select id, stated_age from season where id = $1`,
+      [HOME_SEASON.id],
+    );
+  });
+  try {
+    await work();
+  } finally {
+    await withHomeAdmin((client) => client.query(clear, [HOME_SEASON.id]));
+  }
+}
+
 /** Suspends the person of this name, as a System Admin of the seed; their passes end with it. */
 export async function suspend(who: Applicant): Promise<void> {
   await withHomeAdmin(async (client) => {

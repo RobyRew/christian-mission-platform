@@ -44,10 +44,10 @@ alone.
 | Command                    | What it checks                                                                                                                                                                                                                                              |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run lint`             | ESLint with type-aware rules, zero warnings allowed. The script gives Node a heap of 4 GB: the rules hold the types of every project at once, which is more than Node allows itself on a machine with 8 GB of memory.                                       |
-| `npm run lint:theme`       | No colour or pixel value is written out in a source outside the theme, and every root element declares the light theme. See [The theme](#the-theme).                                                                                                        |
+| `npm run lint:theme`       | No colour or pixel value is written out in a source outside the theme, and every root element carries the choice of light or dark. See [The theme](#the-theme).                                                                                             |
 | `npm run format:check`     | Prettier. `npm run format` rewrites. The planning set under `docs/plan` keeps its own layout. `private/` and `gitdir/` are left out of the walk itself, not only of the result.                                                                             |
 | `npm run check:deps`       | Every declared dependency has a row in [dependencies.md](dependencies.md), and every row has a dependency.                                                                                                                                                  |
-| `npm run check:contrast`   | Every listed combination of text and background reaches its contrast, computed from the tokens a page ends up with.                                                                                                                                         |
+| `npm run check:contrast`   | Every listed combination of text and background reaches its contrast in light and in dark, computed from the tokens a page ends up with. It names the set that falls short.                                                                                 |
 | `npm run typecheck`        | Per project: `astro sync`, TypeScript 7's `tsc`, then `astro check` for the Astro services and for the packages that hold components (`packages/ui`, `packages/forms`): `tsc` reads no `.astro` file.                                                       |
 | `npm run test:unit`        | Vitest: every `*.test.ts` under `apps`, `packages` and `tools`, the integration tests aside. The tests of `packages/forms`, `packages/content`, `packages/home` and the rendering tests of `apps/web` run as projects of their own, under Astro's settings. |
 | `npm run test:integration` | Vitest: every `*.integration.test.ts`, against the local PostgreSQL. See [The local database](#the-local-database).                                                                                                                                         |
@@ -149,17 +149,29 @@ database cannot be reached: `DATABASE_WEB_URL` names a port where nothing listen
 instance's values over it (`plan/05-design.md` §2 and §3). The slice specification
 [slices/P0-06.md](slices/P0-06.md) lists the values.
 
-**Using it.** A service's style sheet imports Tailwind and then the theme, and its root layout declares the
-light theme:
+**Using it.** A service's style sheet imports Tailwind and then the theme, and its root layout carries the choice of
+light or dark that its middleware read (`Astro.locals.appearance`; docs/slices/P1-23.md, section 6). Without a choice
+there is no attribute, and the device decides:
 
 ```css
 @import 'tailwindcss';
 @import '@platform/ui/theme.css';
 ```
 
-```html
-<html lang="en" data-theme="light"></html>
+```astro
+<html lang="en" data-theme={Astro.locals.appearance}></html>
 ```
+
+**Light and dark.** `packages/ui/src/tokens.css` holds both sets of colours under the same names. The dark one stands
+twice, for `data-theme="dark"` and for a device that asks for dark where nobody chose, both for a screen alone, so a
+page is printed in light; a test compares the two. The choice is the cookie `appearance` with the word `light` or
+`dark` (`packages/ui/src/appearance.ts`), which both middlewares set or take away when they answer a link with
+`?appearance=light`, `dark` or `device`. `components/ThemeColour.astro` writes the colour of the browser's own bars.
+The widget of the bot check is told a choice by `data-theme`, and the offline page, kept without a cookie, by the service
+worker (`asChosen` in `apps/app/src/portal/worker.ts`).
+What stands on a photograph, or shows a picture that is light in itself, carries `data-theme="light"` on its own
+element and keeps the light set on a dark page. A shadow is mixed from `--mp-shade` and never from the ink, which is
+nearly white in the dark set.
 
 **The words to build with.**
 
@@ -210,7 +222,7 @@ comment such as "see #123" is reported: reword it. It does not find a colour nam
 name is the value of a property of colour (`color: 'red'`) or stands in the brackets of a Tailwind class.
 
 **The contrast check.** `npm run check:contrast` prints the ratio of every combination in
-`packages/ui/src/contrast-pairs.ts`. A component that puts a text colour on a background not listed there
+`packages/ui/src/contrast-pairs.ts`, first for light and then for dark. A component that puts a text colour on a background not listed there
 adds the combination to the list in the same change.
 
 **The served font.** `npm run cut:font -w @platform/ui` writes `packages/ui/src/fonts/inter-en-ro-es.woff2`
@@ -242,32 +254,43 @@ import Site from '../layouts/Site.astro';
   is all it takes. The apply and donate actions are the site's, and the frame shows them on every page. The
   address of apply is in `apps/web/src/site-actions.ts`. (Not `src/actions.ts`: the framework reads a file
   of that name as its own.)
-- **The donate action.** `apps/web/src/components/Donate.astro` is a form that posts the two fields of the
+- **Settings.** `SiteSettings.astro` holds the two choices of a visitor, the language and light or dark, in the bar,
+  at the foot of the menu and in the footer ([slices/P1-23.md](slices/P1-23.md), section 5). Each row is a link to
+  the page one is on with `?lang=` or `?appearance=` alone, and the middleware sets the cookie when it answers it.
+- **Whoever is signed in.** The middleware reads the one word the app leaves in the cookie `signed-in`
+  (`src/signed-in.ts`) into `Astro.locals.signedIn`: with `yes` or `edit` the frame draws "Open the app" where "Sign
+  in" stood, and with `edit` "Edit this page" on a page that has an editor. The word opens nothing, and the site asks
+  nobody whether it is true. A page drawn for it leaves with `Cache-Control: private`, unless the page says something
+  of its own about caches.
+- **The donate action.** `GiveButton.astro` of `packages/content` is a form that posts the two fields of the
   organisation's hosted button to the site's own `/donate`, from one button in the platform's style, with no
-  script ([slices/P1-10.md](slices/P1-10.md)). The route (`apps/web/src/pages/donate.ts`) answers 307 to
+  script ([slices/P1-10.md](slices/P1-10.md)). It stands in the head of the page Donate and in a donate band. The route (`apps/web/src/pages/donate.ts`) answers 307 to
   PayPal, so the browser sends the same post there, and counts the click beside its answer, which waits for
   nothing of it; a failed count is the log line `donate count failed`. `GET /donate` leads to
   `/get-involved`, and without the setting both are 404. `packages/core/src/donate.ts` gives the form's
   address, its fields and the provider's address. The layout takes the button id from the setting
-  `DONATE_PAYPAL_BUTTON_ID`; without it the site has no donate action. The form
-  takes no room in a layout, so the button stands where a link would: its `look` is `quiet` in the bar,
-  `row` in the menu sheet, `footer` in the footer, each with the classes of the links beside it
-  (`apps/web/src/components/looks.ts`), or `secondary`, the platform's secondary button, in a page:
+  `DONATE_PAYPAL_BUTTON_ID`; without it the site has no donate action. The button is outlined, or filled with
+  ink (`ink`) on the page whose one action it is:
 
   ```astro
   {settings.donate && (
-    <Donate
+    <GiveButton
+      locale={locale}
       buttonId={settings.donate.paypalButtonId}
-      look="secondary"
-      from={visitFrom(Astro.request, settings.origin)}
+      from={cameFrom(Astro.request, Astro.url, settings.origin)}
+      ink
     />
   )}
   ```
 
+  "Donate" everywhere else is a link to that page (`giveHref`): in the bar, the menu and the footer it is
+  `apps/web/src/components/Donate.astro`, whose `look` gives it the classes of the links beside it
+  (`apps/web/src/components/looks.ts`).
+
   What is counted (`apps/web/src/donate.ts`) is one more in `stat_counter` for the day in UTC, the country
   and the host of the other site the visitor came from: `visitFrom` reads that host from the `Referer` of the
-  page, every place that draws the action takes it as `from` beside the button id, and the form carries it
-  in its address. A click on a later page of the visit counts without one. One address counts at most 20
+  page, the link to Donate carries it in its address, `cameFrom` reads it there, and the form carries it in its
+  own. A click on a later page of the visit counts without one. One address counts at most 20
   clicks at once and 20 more over an hour, held in memory; past it the visitor is passed on and not counted.
 
 - **A page's own address.** `Astro.locals.path` is the path of the route that answers, `/about` also when
@@ -296,9 +319,10 @@ To look at it: `npm run build -w @platform/web`, then from `apps/web`
 
 ## The frame of app
 
-`apps/app/src/layouts/App.astro` is the frame of every page of `app`: `/account`, `/admin` and the
-guardian's pages ([slices/P1-12.md](slices/P1-12.md), part 2). A page is written inside it, with its own
-`h1`:
+`apps/app/src/layouts/App.astro` is the frame of the pages of `app` that somebody opens outside their own places: the
+application, an invitation, the guardian's pages ([slices/P1-12.md](slices/P1-12.md), part 2), the newsletter's
+confirmation, and the page without a connection. Every other page stands in `layouts/One.astro`
+([panel.md](panel.md), [portal.md](portal.md)). A page is written inside `App`, with its own `h1`:
 
 ```astro
 ---
@@ -310,7 +334,7 @@ import App from '../layouts/App.astro';
 </App>
 ```
 
-- **What it draws.** The instance theme's tokens of `packages/ui` with the light theme declared on the root
+- **What it draws.** The instance theme's tokens of `packages/ui` with the choice of light or dark on the root
   element, the link that skips to the main region, a bar with the mark and the language switch, the main
   region (`#main`), and a footer with the legal links of the public site and a line of the year and the
   organisation's name. It serves the platform's font as the public site does (`@platform/ui/fonts.css`,
@@ -329,11 +353,12 @@ import App from '../layouts/App.astro';
   `languages` (true unless given) offers the switch, links to the same page with `?lang=` of each language.
   A page whose language the reader cannot change leaves it out.
 - **The page the session writes itself.** The refusal of an account the deployment does not list is
-  answered by the session's callback, not by a page of the framework: `frameDocument` of
-  `src/layouts/frame.ts` writes the same elements with the same classes, without the language switch, and
-  its one style element holds the tokens, `frame.css` and `src/refusal.css`, allowed by its hash.
+  answered by the session's callback, not by a page of the framework: `doorDocument` of
+  `src/components/door/document.ts` writes the card of the door, and its one style element holds the tokens and
+  `door.css`, allowed by its hash. `frameDocument` of `src/layouts/frame.ts` writes this frame for the answer of a
+  file sent without a script (`src/components/apply-file/answer.ts`).
 
-To look at it: start `app` as [Signing in on a development machine](#routes) says, and open `/account`.
+To look at it: start `app` as [Signing in on a development machine](#routes) says, and open `/apply`.
 
 ## The local database
 
@@ -613,7 +638,7 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
   (`packages/db/src/seed/pages.ts`):
   `home` and `about` (P1-04); `mission` with `steps` and `questions` naming `{season.start}` and
   `{season.registration_closes}`, `rules` with a `rich_text` naming `{season.training_day}` and one
-  `rule_cards` block holding a card of each tone, `get-involved` with `steps`, a `donate` band, the
+  `rule_cards` block holding a card of each tone, `get-involved` with a `donate` band, the
   `rich_text` "other ways to give" and a `call_to_action`, `privacy` and `terms` with two invented
   `rich_text` sections each (P1-07, decision 16); `contact` with an introduction and a people grid (P1-09).
   The words are invented, with Romanian and Spanish in some texts and not in others, and no block has a
@@ -623,14 +648,14 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
   `apps/web/src/pages`, read by one loader, `loadContentPage` of `apps/web/src/content-page.ts`, and drawn by
   one frame, `apps/web/src/components/ContentPage.astro`, inside `Site.astro`:
 
-  | Page                | Path            | Page key       | Name              |
-  | ------------------- | --------------- | -------------- | ----------------- |
-  | About               | `/about`        | `about`        | `nav.about`       |
-  | Mission             | `/mission`      | `mission`      | `nav.mission`     |
-  | Rules & preparation | `/rules`        | `rules`        | `nav.rules`       |
-  | Get involved        | `/get-involved` | `get-involved` | `nav.getInvolved` |
-  | Privacy             | `/privacy`      | `privacy`      | `nav.privacy`     |
-  | Terms               | `/terms`        | `terms`        | `nav.terms`       |
+  | Page      | Path            | Page key       | Name                |
+  | --------- | --------------- | -------------- | ------------------- |
+  | About     | `/about`        | `about`        | `pages.about.title` |
+  | Mission   | `/mission`      | `mission`      | `nav.mission`       |
+  | Get ready | `/rules`        | `rules`        | `ready.title`       |
+  | Donate    | `/get-involved` | `get-involved` | `shell.donate`      |
+  | Privacy   | `/privacy`      | `privacy`      | `nav.privacy`       |
+  | Terms     | `/terms`        | `terms`        | `nav.terms`         |
 
   Each page reads its own key and the featured season, once per request through `featuredFor`. When the
   first block is a `hero` whose headline resolves, the hero carries the `h1`; otherwise the frame writes
@@ -642,8 +667,8 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
   sentence `pages.empty.text` and the way home, and its head says `noindex, nofollow` (the prop `indexed`
   of `Site.astro` and `Head.astro`) and keeps the canonical address and the alternates. Without
   `DATABASE_WEB_URL` every page is in that state. A `ContentReadError` or a `SeasonReadError` is answered
-  with the error page and status 500. Get involved without a revision of its own answers that state with
-  no packing list; only the Mission page counts its season as content.
+  with the error page and status 500. What a page shows that no editor wrote counts as content: the season of
+  Mission, the dates and the materials of Get ready, the button of Donate, the forms of About.
 - **The Mission page** (`pages/mission.astro`, `apps/web/src/mission.ts`, `MissionSeason.astro`) draws the
   featured season above the page's blocks, from the season and not from blocks: its name (the locale's,
   else English) as the `h1`; its dates in the order registration opens, registration closes, training
@@ -655,11 +680,38 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
   headings sit one level below the name. Without a featured season the section is the sentence
   `mission.none`, then the blocks. The page is in the state without a revision only when it has neither a
   revision nor a featured season, and its title is the page's name whatever the season.
-- **The packing list** is read from Rules: Get involved reads the published `rules` beside its own page and
-  draws, under `getInvolved.packing` (`PackingList.astro`), every `rule_cards` card of tone `bring`, in the
-  page's order (`packingCards`); nothing when Rules has none. A failed reading of Rules answers the error
-  page. One list is kept, in one page. Beneath it stands the featured season's support letter
-  (`SupportLetter.astro`, see [Resources](#resources)).
+- **The packing list** is the cards of tone `bring` of the page `rules`, with the notes that follow them, and stands
+  on Get ready alone, as does the support letter of the featured season (see [Resources](#resources)), to which
+  Donate leads.
+- **Donate** (`pages/get-involved.astro`, `apps/web/src/giving.ts`; [slices/P1-22.md](slices/P1-22.md), 3.14) keeps
+  the address and the page key it had as Get involved. Its head holds the title, one sentence and the button; under
+  it, each part with a link of its own at the top: the texts an editor wrote about what a gift does, the other ways
+  to give, and the ways to help without money (`WaysIn.astro`). A part whose text is not written is not drawn.
+  Without a payment address the other ways come first. Headings inside a part are drawn a level below its name
+  (`headingsBelow` of `apps/web/src/page-parts.ts`).
+- **Privacy and Terms** are drawn by `TextPage.astro` and the newsletter by the same `SplitPage.astro`: the title at
+  the left, the words beside it. The links to the parts stand under the title; from seven parts on they fold on a
+  phone (`FOLDED_FROM` of `PageParts.astro`).
+- **Get ready** (`pages/rules.astro`, `apps/web/src/ready.ts`, `components/ready/`;
+  [slices/P1-22.md](slices/P1-22.md), 3.14) stands at `/rules` and draws up to five parts, each at its own anchor
+  and linked at the top (`PagePart.astro`, `PageParts.astro`); a part with nothing in it is not drawn.
+  - `#dates`, "How it goes": the line of the featured season with the sun at today (`seasonLine`,
+    `SeasonLine.astro`, the kit's `DatedLine`), from the season's days and the steps an editor wrote on the page
+    `rules`, or on `mission` while that one has none. The first step whose day is a variable of a season's date
+    gives that day its words; a second one about the same day, and one with a day of its own, stands beside it. The
+    season's days as one file are `/calendar/season-<slug>.ics`. Under the line stand the other dates as rows, of a
+    long list the soonest six (`firstDates`) with the later ones folded, and the ones gone by folded after them
+    (`DatesFold.astro`); or a month: `?view=month`, `?month=YYYY-MM`.
+  - `#bring` and `#rules`: the `rule_cards` and the texts of the page `rules`, as lists (`readyBlocks`).
+  - `#letter`: the support letter of the featured season (`letterOf`), until the season gives thanks.
+  - `#materials`: the published resources, with `?season=`, `?kind=` and `?q=` of the page of the resources; without
+    a kind or words the first of each kind, then a link to all of them (`firstMaterials`). A link of one part keeps
+    what the address asks of the other.
+
+  A failed reading of the dates or of the materials is said in that part, with a way to try again; a failed reading
+  of the page or of the season answers the error page. With nothing to show the page is in the state without a
+  revision.
+
 - **The key dates** (`/calendar`, page key `calendar`, [slices/P1-S2.md](slices/P1-S2.md)) are read by
   `loadCalendarPage` of `apps/web/src/calendar.ts` on the loader of the content pages, and drawn with the
   public events in one agenda by month (`agendaItems`, `Agenda.astro`) under the page's name, the page's
@@ -704,9 +756,10 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
   The preview's links back to the editor and the history carry the language the editor was drawn in
   (`?editor=`), not the preview's. Publishing runs `publishPage` on a connection outside a transaction
   and writes `page.publish` through `recordChange`; pictures it could not withdraw are logged by their
-  ids. No page of the editor loads a script. What the page editor and the season editor draw or read alike
-  (a field, a text in three languages with its markers, the status line, the 500 sentence, `withQuery`,
-  the status of a refusal, `versionOf`, `postedValues`, the shared style sheet) lives in
+  ids. The editor of a draft has one script of its own (`leaving.ts`, docs/slices/P1-22.md, repair 8), and
+  every form of it posts without that script; the history and the previews have none. What the page editor
+  and the season editor draw or read alike (a field, a text in three languages with its markers, the status
+  line, the 500 sentence, `withQuery`, the status of a refusal, `versionOf`, `postedValues`, the shared style sheet) lives in
   `src/components/staff/`, the message prefix (`season` or `content`) a parameter of each. The files of
   `src/components/page-editor/`:
   - `fields.ts` describes each block type's fields with their limits, and names a field at fault in
@@ -738,9 +791,10 @@ Part 1 is the tables, the store, publishing, the public read and the page; part 
   `readPublicResources`, what `web` reads; `src/listing.ts` the page's filter and lists as pure functions;
   `src/errors.ts` `ResourceError` and `NotWithdrawnError`. The package has no `.` export.
 - **The kinds** are `lesson`, `song`, `planning`, `game` and `support_letter` (`RESOURCE_KINDS`), in that
-  order everywhere. A support letter is listed as any other kind, and Get involved draws the first one by
-  position tagged with the featured season (`supportLetter` of `apps/web/src/resources.ts`), one link per
-  language, the page's first ([slices/P1-07.md](slices/P1-07.md), rulings 19 and 20). A
+  order everywhere. A support letter is listed as any other kind on `/resources`, and Get ready draws the first one
+  by position tagged with the featured season in a part of its own (`supportLetter` of
+  `apps/web/src/resources.ts`), one link per language, the page's first
+  ([slices/P1-07.md](slices/P1-07.md), rulings 19 and 20). A
   title is a text per language of at most 120 code points with English required, a description at most 600
   and optional: absent, or blank in every language, it is stored as null, and otherwise needs English.
   Texts pass `normaliseText` as a form's do.
@@ -788,9 +842,9 @@ Part 1 is the tables, the store, publishing, the public read and the page; part 
   carries it, else all; an unknown or malformed value counts as absent, and the page never answers 404 for
   a filter. Only resources with something to open count: a published resource with no visible item draws
   no card, offers no season and no kind, and is never the default. Under a season, the resources tagged
-  with it; under `all`, every one, those without a tag included. Each resource is a row in its kind's
-  section: title and description in the visitor's language or English, the description as plain text,
-  its items with the visitor's language first, the first as the row's button; a PDF links to
+  with it; under `all`, every one, those without a tag included. Each resource is a row
+  with the icon of its kind: title and description in the visitor's language or English, the description as
+  plain text, its items with the visitor's language first, the first opened by the row's title; a PDF links to
   `/files/<name>` with a `download` name made from the title and the language (`downloadName`) and its size
   in decimal kilobytes or megabytes (`sizeLabel`). The canonical address is `/resources` whatever the
   query.
@@ -1052,18 +1106,35 @@ Every request to `app` passes one guard, chosen by the route it reached ([slices
   `ownContext({ person })`.
 - **A refusal** is one word in a JSON body, with its status: `not-found` (404), `method-not-allowed` (405,
   with `Allow`), `unauthenticated` (401), `forbidden` (403), `second-factor` (403: a second factor is all
-  that is missing), `identity-provider-unavailable` (503). It names no permission, role or person.
-- **The routes of the session** (part 2 of the slice, decision 22). `/` (`GET`, `public`) answers 303 to
-  `WEB_ORIGIN` with `cache-control: no-store`, signed in or not; the middleware answers it once its guard
-  passed, and `src/pages/index.ts` gives the router the route through the same function. The provider
-  returns the browser there after a sign-out and after a failed callback, so neither lands on a 404.
+  that is missing), `identity-provider-unavailable` (503). It names no permission, role or person. A browser is
+  drawn a page in its place, with the same status: `/refused` for its read, and the card of the door for its post when
+  the session has ended, which says that nothing was saved and comes back to the page of the form (`endedAddress` of
+  `src/door.ts`).
+- **The door**, `/` (`GET`, `applicant` with `open`; [slices/P1-23.md](slices/P1-23.md), section 2). The
+  middleware asks `openDoor` of `src/door.ts` what the address opens and draws it there, with
+  `cache-control: no-store`: the page of `/admin` for whoever passes its guard and has a part in the office, the
+  page of `/home` for any other session, the application of whoever holds an applicant's pass alone, by the guard
+  of `/applications`, and the card of `src/components/door/` for a browser that has none of these. Each guard is
+  asked as if its own address had been opened, and the page is handed what that guard gives. A staff role held back
+  by the second step has the question of the step first, once a sign-in ("Not now" keeps the moment of the sign-in
+  in the cookie `step-later`), then one line of Today. A guard that finds no session sends the browser to
+  `/?returnTo=<the address>`, whose card leads to the sign-in with that address. A read of `/home`, `/admin`,
+  `/more` and `/admin/more` past its own guard leads to `/` with its parameters, and so does `/applications` for a
+  session without a pass, unless its address names a season or the list (`startInstead`). A post to `/home` is
+  answered there. A link to somebody's applications therefore asks for the list (`ownApplicationsAddress`). The
+  provider returns the browser to `/` after a sign-out, which ends an applicant's pass the browser holds as well
+  (`endPass` of `src/pass.ts`), so that the card stands there and not the application of the pass.
+- **The word for the site** (`src/site-word.ts`, the same section): with `SITE_COOKIE_DOMAIN` set, the first page a
+  session opens sets the cookie `signed-in` for that domain, `edit` for whoever passes the guard of `/admin/pages`
+  and `yes` for the others, until the session itself ends. `/` asks again. A page that finds no session, the
+  sign-out and the callback of a new sign-in take it away.
+- **The other routes of the session.**
   `/auth/sign-in` and `/auth/callback` (`GET`, `public`) are the helper's `signIn` and `callback`;
   `/auth/sign-out` (`POST` only, `public`) its `signOut`, behind the guard's origin check and the helper's
   own; `/hooks/idp` (`POST`, `webhook`) the receiver. The four paths come from `IDENTITY_PATHS` of
-  `packages/core/src/identity.ts`. `/account` (`GET`, `session`) shows the signed-in account's handle and
-  the sign-out form; `/admin` (`GET`, `system.manage` on the organisation) is the start of the
-  administration, with the handle. Both are drawn in `app`'s frame (see
-  [The frame of app](#the-frame-of-app)), which names the account by its handle and holds the sign-out.
+  `packages/core/src/identity.ts`. `/me` (`GET` and `POST`, `session`) is the person's own settings, with the
+  signed-in account's handle and the sign-out form ([portal.md](portal.md), section 3); `/account`, their address
+  before, leads there and keeps the post of the language.
 - **The session is the session helper's** (`@robyrew/astro-logto` at its tag v0.4.1, decision 18), made
   once per process in `src/session.ts` (`createAuth`). Its cookie is `__Host-sid` on an https origin
   (host-only, `Secure`, `Path=/`) and `sid` on http, `HttpOnly` and `SameSite=Lax` both, for 14 days; a new
@@ -1113,7 +1184,7 @@ Every request to `app` passes one guard, chosen by the route it reached ([slices
   `resolveUser` refuses an account the list leaves out, so the callback writes no signed-in row, drops the
   sign-in in progress and answers a page of status 403 that says the deployment admits listed accounts
   only, naming neither the account nor the list; the log line carries a count. The session module writes
-  that page itself, in `app`'s frame without the language switch (`frameDocument`). The code goes one step
+  that page itself, as the card of the door (`doorDocument`). The code goes one step
   further than the slice's text: `resolveUser` runs at every request and the loaders check the list too,
   so a session made before the list was set is read as none. The receiver reads a signed, current event
   from a copy of the request with the helper's own check and acknowledges one about an account the list
@@ -1140,7 +1211,7 @@ Every request to `app` passes one guard, chosen by the route it reached ([slices
   `IDP_WEBHOOK_SIGNING_KEY`, the reader's id and secret as `IDP_READER_APP_ID` and
   `IDP_READER_APP_SECRET` and `managementResource` as `IDP_MANAGEMENT_RESOURCE`: the stand-ins accept
   those values only. Add an invented `APP_SESSION_SECRET` (`openssl rand -base64 32`), a `WEB_ORIGIN`, and
-  the address of `app_rw` from `.env` as `DATABASE_APP_URL`; then open `/auth/sign-in?returnTo=/account`
+  the address of `app_rw` from `.env` as `DATABASE_APP_URL`; then open `/auth/sign-in?returnTo=/me`
   and pick `user-ana`, the seeded System Admin's account. The factor list holds no entry until one is set
   at `PUT /test/entries/{id}` of the stand-in (a JSON array of `{ type, createdAt }`, `type` `Totp`,
   `WebAuthn` or `BackupCode`), so `/admin` answers `second-factor` until a `Totp` or `WebAuthn` entry is set
@@ -1477,6 +1548,10 @@ own SMTP account (`IDP_SMTP_*`).
   the message in flight. A row left in `sending` past its lease is due again, with the same Message-ID, made
   from the row's id: delivery is at least once. When a row reaches a final state the database clears its
   subject and bodies.
+- **A message that waits.** The email of a change of an application's status names that change in `act`. The
+  database sets its first hour 30 seconds later, and until then "Undo" can withdraw it: it goes to `recalled`,
+  a final state no step claims. One that a step has claimed or tried is not withdrawn
+  (`packages/db/migrations/0085_answer_undone.sql`).
 - **One step at a time.** A step begins by trying a session lock of the database
   (`pg_try_advisory_lock` with the key `LANE_LOCK` of `@platform/email/outbox`) on one connection of the
   lane's pool, which it keeps until its end; its other statements use the second connection. A step that
@@ -1631,12 +1706,17 @@ auto-advance and what the public site reads; the editor in `app` comes after par
 - **What `web` reads**: the views `season_public`, `season_cost_public` and `region_public`, as `web_ro`,
   through `apps/web/src/season.ts`. Drafts, archived seasons, contacts, the history, `auto_advance` and
   `version` are in none of them.
+- **What a season promises** ([slices/P1-22.md](slices/P1-22.md), P-297): the day the answers are out, the days
+  the contribution and the travel details are due, and the age that is said. Each may be empty, and an empty one is
+  said nowhere. The lowest age an application is taken at is a table of its own, `season_lowest_age`, under
+  `seasons.manage`; everything else asks `season_takes_age` and is told yes or no. No page, answer, email or log
+  may hold it: `packages/season/test/lowest-age-sources.test.ts` names the few files that may speak of it.
 
 **The season editor** is part 2 of the slice, in `app`: the pages under `apps/app/src/pages/admin/seasons/`
 and `apps/app/src/pages/admin/regions.astro`, the cards and fields in
 `apps/app/src/components/season-editor/`. `/admin/seasons` lists every season with its state, its feature, its dates and the state its dates give it (`season_due_state`), with
 what holds it there: auto-advance off, or the blocking items the worker would meet. `/admin/seasons/new`
-creates a draft. A season's page has one form per action (`save`, `auto_advance`, `cost.set`, `cost.remove`,
+creates a draft. A season's page has one form per action (`save`, `ages.set`, `auto_advance`, `cost.set`, `cost.remove`,
 `contact.set`, `contact.remove`, `words.set`, `hero.alt`, `hero.remove`), each carrying the version it was
 drawn with (`expected`); the hero's upload and the use of a picture uploaded on a public season post to
 `/admin/seasons/<id>/hero`. `/admin/seasons/<id>/state` lists the states a person may choose with the
@@ -2023,8 +2103,14 @@ and the error names the setting, never its value.
 - `IDP_MANAGEMENT_ENDPOINT`, optional: the origin the reader reaches the Management API and its token
   endpoint at; empty, `IDP_ENDPOINT`. It lets `app` reach the provider at another address than the
   browser's, and the browser tests reach their stand-in of the factor list.
-- `WEB_ORIGIN`, required: where `/` sends the browser and the sign-out's redirects end; `app`'s
+- `WEB_ORIGIN`, required: the public site, where the card of the door and the footer lead; `app`'s
   `form-action` names it beside the provider (decision 27).
+- `SITE_COOKIE_DOMAIN`, optional: the domain `app` and the public site share, such as `example.org`, for which the
+  cookie `signed-in` is set ([slices/P1-23.md](slices/P1-23.md), section 2). Both hosts have to end with it, and it
+  has at least one dot; an address, a scheme, a port or a dot before it is out of form. It is looked at when the
+  server starts (`src/server.ts`), which ends with the reason, and with the settings above. Unset or empty, no
+  such cookie is set and the site's header says "Sign in" to everybody. On a development machine it stays empty:
+  `127.0.0.1` and `localhost` are no domains.
 - `DATABASE_APP_URL`, required: the address of `app_rw`, read as the driver reads it (P-67). The pool is
   made at the first request that needs it.
 - `APP_TRUSTED_PROXIES`, optional: the proxies of the sign-in limit and of the guardian page's limit,

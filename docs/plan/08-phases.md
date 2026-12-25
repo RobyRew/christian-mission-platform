@@ -74,6 +74,8 @@ Stretch slices: built before launch only if the slices above are done, otherwise
 | P1-20 What production needs: the first System Admin, copies and their restore | P0-07's remainder; the owner's request of 2026-12-23 | P0-07, P1-02 |
 | P1-21 Link previews, the season's pictures and the Share popup | The owner's request of 2026-12-24; extends PUB-14 | P1-06, P1-S1 |
 | P1-22 One queue, seven places: the structure of the panel, the portal and the site | The owner's request of 2026-12-24 (P-296) | P1-18, P1-21 |
+| P1-23 One app, one door: one frame for everybody, light and dark, moving people | The owner's request of 2026-12-24 (P-298) | P1-22, steps 1 and 2 |
+| P1-24 The team is a secret until it is opened, and a calendar that keeps itself | The owner's request of 2026-12-24 (P-299) | P1-23, step A |
 
 At launch the home page hides the sections whose pages do not exist yet ([05-design.md](05-design.md) §5).
 

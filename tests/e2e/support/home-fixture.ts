@@ -142,7 +142,7 @@ export const HOME_SEASON = {
   state: 'registration_open',
 } as const;
 
-/** The seeded season's days, in the order `setSeasonStart` writes them. */
+/** The seeded season's days, in the order `setSeasonStart` writes them, the ones it promises last. */
 const SEASON_DAYS = [
   SEASON.registrationOpensOn,
   SEASON.registrationClosesOn,
@@ -150,6 +150,9 @@ const SEASON_DAYS = [
   SEASON.startsOn,
   SEASON.endsOn,
   SEASON.evaluationDay,
+  SEASON.answersOn,
+  SEASON.contributionDueOn,
+  SEASON.travelDueOn,
 ];
 
 /** The seeded season's name, which `resetHome` writes back. */
@@ -505,17 +508,30 @@ export async function setFeaturedState(state: PublicState): Promise<void> {
 export async function setSeasonStart(days: number | null): Promise<void> {
   const day = (offset: number): string =>
     new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-  const [opens, closes, training, starts, ends, evaluation] =
+  // The answers come between the last day to apply and the first day, and both dues by the first day (0088).
+  const [opens, closes, training, starts, ends, evaluation, answers, contribution, travel] =
     days === null
       ? SEASON_DAYS
-      : [day(-60), day(-1), day(0), day(days), day(days + 10), day(days + 20)];
+      : [-60, -1, 0, days, days + 10, days + 20, days - 1, days, days].map(day);
   await asManager(async (client) => {
     await client.query('alter table season disable trigger season_guard');
     await client.query(
       `update season set registration_opens_on = $2, registration_closes_on = $3, training_day = $4,
-              starts_on = $5, ends_on = $6, evaluation_day = $7, version = version + 1, updated_at = now()
+              starts_on = $5, ends_on = $6, evaluation_day = $7, answers_on = $8,
+              contribution_due_on = $9, travel_due_on = $10, version = version + 1, updated_at = now()
         where id = $1`,
-      [HOME_SEASON.id, opens, closes, training, starts, ends, evaluation],
+      [
+        HOME_SEASON.id,
+        opens,
+        closes,
+        training,
+        starts,
+        ends,
+        evaluation,
+        answers,
+        contribution,
+        travel,
+      ],
     );
     await client.query('alter table season enable always trigger season_guard');
   });

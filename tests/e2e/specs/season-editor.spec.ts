@@ -26,7 +26,8 @@ import { openRow, openTranslations, screenRules } from '../support/staff-browser
 // docs/slices/P1-01.md, part 2, acceptance test 30: a Coordinator of the organisation creates a draft,
 // fills its dates, a cost and the words of a state, reads the readiness items, announces the season and
 // reads the change in its history, in WebKit on a phone, with script turned off in the browser and every
-// control reached and pressed with the keyboard (ruling 29). The second test draws each screen of the
+// control reached and pressed with the keyboard (ruling 29). Announcing the season and showing it on the website
+// each ask first, in a sheet over the page (docs/slices/P1-22.md, 3.1). The second test draws each screen of the
 // editor at the review widths of docs/plan/05-design.md §10 and checks that none widens the page; with
 // `SEASON_EDITOR_SHOTS` set it also saves a picture of each for the design pass (gate 8).
 //
@@ -222,34 +223,36 @@ async function enterDate(page: Page, field: Locator, iso: string): Promise<void>
 
 /** Reaches a link or a button with the keyboard, presses Enter and waits for the page it leads to. */
 /**
- * The tabs of a season's pages in the control panel, those of the section "This season" of Settings
- * (docs/slices/P1-22.md, section 3.1): its details, its state and the list of the seasons, each a link named as the
- * manifest names it.
+ * The views of Season settings, on the line of its title (docs/slices/P1-23.md, section 3): the details, the questions,
+ * who runs it and the state, each a link named as the menu names it. The list of the seasons is in the row "Also here".
  */
-function detailsTab(page: Page): Locator {
+function detailsView(page: Page): Locator {
   return page
-    .getByRole('navigation', { name: en['panel.section.season'] })
+    .getByRole('navigation', { name: en['app.place.season'], exact: true })
     .getByRole('link', { name: en['panel.page.season'], exact: true });
 }
 
-function stateTab(page: Page): Locator {
+function stateView(page: Page): Locator {
   return page
-    .getByRole('navigation', { name: en['panel.section.season'] })
+    .getByRole('navigation', { name: en['app.place.season'], exact: true })
     .getByRole('link', { name: en['panel.page.seasonState'], exact: true });
 }
 
-function seasonsTab(page: Page): Locator {
+function allSeasons(page: Page): Locator {
   return page
-    .getByRole('navigation', { name: en['panel.section.season'] })
-    .getByRole('link', { name: en['panel.page.seasons'], exact: true });
+    .getByRole('navigation', { name: en['panel.also'], exact: true })
+    .getByRole('link', { name: en['app.also.allSeasons'], exact: true });
 }
 
-/**
- * Opens the list of a season's pages with the keyboard: on a phone its tabs, more than five for a person who may
- * begin a season, are one button with the name of the page drawn (components/panel/Tabs.astro).
- */
-async function openTabs(page: Page): Promise<void> {
-  await keyTo(page, page.locator('button.pk-tabs-button'));
+/** Opens the views with the keyboard: on a phone they are one button with the name of the page drawn. */
+async function openViews(page: Page): Promise<void> {
+  await keyTo(page, page.locator('button.sh-views-button'));
+  await page.keyboard.press('Enter');
+}
+
+/** Opens the row "Also here" the same way. */
+async function openAlsoHere(page: Page): Promise<void> {
+  await keyTo(page, page.locator('button.sh-also-button'));
   await page.keyboard.press('Enter');
 }
 
@@ -280,9 +283,12 @@ async function enrolSam(page: Page): Promise<void> {
   ]);
 }
 
-/** The page carries no script of its own: no element, and none of the frame's. */
+/**
+ * The page carries no script of its own: the frame has the search's, and the sheet that asks its own, which opens
+ * what the server drew as a modal one (docs/panel.md). The first test runs with script turned off, so neither runs.
+ */
 async function expectNoScript(page: Page): Promise<void> {
-  await expect(page.locator('script')).toHaveCount(0);
+  await expect(page.locator('main script')).toHaveCount(0);
 }
 
 /** The status line of `?done` (ruling 26). */
@@ -373,8 +379,8 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     await expectNoScript(page);
 
     // The readiness before the announcement: the three public dates are missing and block it.
-    await openTabs(page);
-    await press(page, stateTab(page), statePath);
+    await openViews(page);
+    await press(page, stateView(page), statePath);
     await expectNoScript(page);
     const announce = step(page, en['season.state.announced']);
     await expect(
@@ -394,8 +400,8 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     await expect(page.getByText(en['season.statePage.noHistory'])).toBeVisible();
 
     // The dates.
-    await openTabs(page);
-    await press(page, detailsTab(page), seasonPath);
+    await openViews(page);
+    await press(page, detailsView(page), seasonPath);
     const identity = page.getByRole('region', { name: en['season.section.season'] });
     const place = identity.getByRole('group', { name: en['season.field.place'], exact: true });
     await expect(place.getByLabel(en['season.language.en'])).toHaveValue('Example Valley');
@@ -492,8 +498,8 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     ).toHaveValue('Example camps are coming');
 
     // The readiness now: nothing blocks; the warnings are listed, and the announcement is offered.
-    await openTabs(page);
-    await press(page, stateTab(page), statePath);
+    await openViews(page);
+    await press(page, stateView(page), statePath);
     const ready = step(page, en['season.state.announced']);
     await expect(
       ready.getByRole('heading', { level: 4, name: en['season.statePage.blocking'] }),
@@ -511,20 +517,32 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     ).toBeVisible();
     await expect(ready.getByText(en['season.item.words_missing'])).toHaveCount(0);
 
+    // Every kind of thing that is missing, in the order of the page.
+    const missing = await ready.getByRole('heading', { level: 5 }).allInnerTexts();
+    expect(missing.length).toBeGreaterThan(2);
+
     // The announcement, and the history that records it.
     await press(
       page,
       ready.getByRole('button', { name: en['season.button.announced'] }),
       statePath,
     );
-    // The first press asks (docs/panel.md, "Asking before it is done"): the question names the season and holds
-    // the focus, so that a second Enter answers nothing.
-    const question = page.getByRole('region', {
-      name: en['season.ask.announced'].replace('{name}', name),
-    });
-    await expect(question).toBeFocused();
+    // The first press asks (docs/panel.md, "Asking before it is done"): the question names the season and its title
+    // holds the focus, so that a second Enter answers nothing. It says what is missing, over the page it was asked
+    // from: the first two kinds by name, and how many more that page lists (docs/slices/P1-22.md, 3.1;
+    // components/season-editor/ask.ts). The picture is one of those.
+    const asks = en['season.ask.announced'].replace('{name}', name);
+    const question = page.getByRole('dialog', { name: asks });
+    await expect(question.getByRole('heading', { name: asks })).toBeFocused();
+    for (const [index, kind] of missing.entries()) {
+      const named = expect(question.getByText(kind.replace(/\.$/u, '')), kind);
+      if (index < 2) await named.toBeVisible();
+      else await named.toHaveCount(0);
+    }
+    await expect(
+      question.getByText(en['season.ask.more'].replace('{count}', String(missing.length - 2))),
+    ).toBeVisible();
     await expect(question.getByText(en['panel.question.final'])).toBeVisible();
-    await expectNoScript(page);
     await press(
       page,
       question.getByRole('button', { name: en['season.button.announced'] }),
@@ -549,12 +567,27 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     await expect(cells.nth(1)).toHaveText(en['season.statePage.person']);
 
     // The list shows the season in its new state.
-    await openTabs(page);
-    await press(page, detailsTab(page), seasonPath);
-    await openTabs(page);
-    await press(page, seasonsTab(page), SEASONS_PATH);
+    await openViews(page);
+    await press(page, detailsView(page), seasonPath);
+    await openAlsoHere(page);
+    await press(page, allSeasons(page), SEASONS_PATH);
     const row = page.getByRole('row').filter({ has: page.getByRole('link', { name }) });
     await expect(row.getByRole('cell').first()).toHaveText(en['season.state.announced']);
+
+    // Showing it on the website asks first; the sheet stands over the list, and the way back changes nothing.
+    const shows = row.getByRole('button', { name: en['season.button.feature'], exact: true });
+    const onSite = page.getByRole('dialog', {
+      name: en['season.ask.show'].replace('{name}', name),
+    });
+    await keyTo(page, shows);
+    await page.keyboard.press('Enter');
+    await expect(onSite).toBeVisible();
+    await expect(onSite.getByText(en['panel.question.nobody'])).toBeVisible();
+    await expect(onSite.getByText(en['season.item.hero_missing'])).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(onSite).toBeHidden();
+    await expect(shows).toBeFocused();
+    await expect(row.getByText(en['season.list.isFeatured'], { exact: true })).toHaveCount(0);
     expect(blockedRequests).toEqual([]);
   });
 
@@ -568,13 +601,18 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     await enrolSam(page);
     await signIn(page, SAM, SEASONS_PATH);
 
+    // Each screen, its address and the main buttons in sight as it opens. The rows of a season with its dates are closed,
+    // and its Save comes with the row that is changed (docs/slices/P1-22.md, 3.9; docs/slices/P1-23.md, section 4); a
+    // save of another row is secondary (P1-01, ruling 48). The regions are rows too, a section of Settings, which has no
+    // main button of its own. The state page has none when its step forward is blocked.
     const screens = [
-      ['list', SEASONS_PATH],
-      ['new', `${SEASONS_PATH}/new`],
-      ['season', `${SEASONS_PATH}/${HOME_SEASON.id}`],
-      ['season-pictures', `${SEASONS_PATH}/${HOME_SEASON.id}?open=pictures`],
-      ['state', `${SEASONS_PATH}/${HOME_SEASON.id}/state`],
-      ['regions', REGIONS_PATH],
+      ['list', SEASONS_PATH, 1],
+      ['new', `${SEASONS_PATH}/new`, 1],
+      ['season', `${SEASONS_PATH}/${HOME_SEASON.id}`, 0],
+      ['season-dates', `${SEASONS_PATH}/${HOME_SEASON.id}?open=identity`, 1],
+      ['season-pictures', `${SEASONS_PATH}/${HOME_SEASON.id}?open=pictures`, 0],
+      ['state', `${SEASONS_PATH}/${HOME_SEASON.id}/state`, 'one at most'],
+      ['regions', REGIONS_PATH, 0],
     ] as const;
 
     /**
@@ -612,11 +650,15 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
 
     /**
      * Checks that nothing widens the page past the viewport, that every select reaches the 44-point
-     * target (ruling 48: WebKit draws its own menu button lower unless the page draws it) and that only
-     * one element is drawn as the primary, and the screen rules of P1-04 ruling 50, and saves its picture
-     * when asked.
+     * target (ruling 48: WebKit draws its own menu button lower unless the page draws it), that only
+     * one element is drawn as the primary and `main` of them are in sight, and the screen rules of P1-04
+     * ruling 50, and saves its picture when asked.
      */
-    async function review(screen: string, width: number): Promise<void> {
+    async function review(
+      screen: string,
+      width: number,
+      main: (typeof screens)[number][2],
+    ): Promise<void> {
       await expectNoScript(page);
       await expectScreenRules(screen, width);
       const selects = await page
@@ -627,11 +669,19 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       for (const height of selects) {
         expect(height, `a select of ${screen} at ${String(width)}`).toBeGreaterThanOrEqual(44);
       }
-      // The state page has none when its step forward is blocked; every other screen has its one.
-      const primaries = await page.locator('main .rw-btn--primary').count();
-      expect(primaries, `the primaries of ${screen} at ${String(width)}`).toBe(
-        screen === 'state' ? Math.min(primaries, 1) : 1,
-      );
+      // A screen has one main button, in a closed row or in sight, beside those that wait in a sheet no one opened.
+      const primaries = page.locator('main .rw-btn--primary:not(dialog *)');
+      const drawn = await primaries.count();
+      const seen = await page.locator('main .rw-btn--primary').filter({ visible: true }).count();
+      const at = `${screen} at ${String(width)}`;
+      expect(drawn, `the primaries of ${at}`).toBe(main === 'one at most' ? Math.min(drawn, 1) : 1);
+      expect(seen, `the primaries in sight of ${at}`).toBe(main === 'one at most' ? drawn : main);
+      if (main === 0) {
+        await expect(
+          page.locator('main details:not([open]) .rw-btn--primary'),
+          `the primary of ${at} in a closed row`,
+        ).toHaveCount(1);
+      }
       // A table scrolls inside its card rather than widening the page.
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -647,10 +697,10 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
 
     for (const [width, height] of WIDTHS) {
       await page.setViewportSize({ width, height });
-      for (const [screen, path] of screens) {
+      for (const [screen, path, main] of screens) {
         const response = await page.goto(`${APP_ORIGIN}${path}`);
         expect(response?.status(), `${screen} at ${String(width)}`).toBe(200);
-        await review(screen, width);
+        await review(screen, width, main);
       }
 
       // The error state of a form (§9, item 11): a new season whose address name the schema refuses is
@@ -669,7 +719,7 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       await expect(slug).toHaveValue('Not a slug');
       await expect(slug).toHaveAttribute('aria-invalid', 'true');
       await expect(slug).toHaveAccessibleDescription(new RegExp(en['season.fault.format'], 'u'));
-      await review('new-refused', width);
+      await review('new-refused', width, 1);
     }
     expect(blockedRequests).toEqual([]);
   });

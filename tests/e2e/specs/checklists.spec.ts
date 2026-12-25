@@ -15,7 +15,7 @@ import {
   FAKE_IDP,
   HOME_TAG,
 } from '../support/servers.ts';
-import { endProviderSessions, signIn, submit } from '../support/staff-browser.ts';
+import { endProviderSessions, signIn, signInToToday, submit } from '../support/staff-browser.ts';
 
 // docs/slices/P2-06.md and docs/slices/P3-06.md, as a person meets them: the rules are said to be read once
 // for each version, and never for a version published after the page was opened (the table; choice 3); the
@@ -237,7 +237,7 @@ test.describe('the rules and the checklists of a person', { tag: HOME_TAG }, () 
     context,
   }) => {
     await context.setExtraHTTPHeaders(clientHeaders(CLIENT.offline));
-    await signIn(page, NADIA.account, '/home');
+    await signInToToday(page, NADIA.account);
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
     await page.goto(`${APP_ORIGIN}${LIST}`);
     // The device keeps the page in the background of the first visit.
@@ -265,7 +265,7 @@ test.describe('the rules and the checklists of a person', { tag: HOME_TAG }, () 
     expect(await ticked(NADIA.id, CLOTHES.key)).toBe(false);
 
     await context.setOffline(false);
-    await page.goto(`${APP_ORIGIN}/home`);
+    await page.goto(`${APP_ORIGIN}/`);
     await expect.poll(() => ticked(NADIA.id, CLOTHES.key), { timeout: 30_000 }).toBe(true);
     await page.goto(`${APP_ORIGIN}${LIST}`);
     await expect(itemButton(page, CLOTHES.key)).toHaveAttribute('aria-pressed', 'true');

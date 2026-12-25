@@ -44,7 +44,7 @@ test.describe(`the old addresses of the seed ${HOME_TAG}`, () => {
     expect(hop?.status()).toBe(301);
     expect(hop?.url()).toBe(`${WEB_HOME_ORIGIN}/old-about-us`);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(page).toHaveTitle(`About · ${ORGANISATION}`);
+    await expect(page).toHaveTitle(`About us · ${ORGANISATION}`);
     expect(blockedRequests).toEqual([]);
   });
 

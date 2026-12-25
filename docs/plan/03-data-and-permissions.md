@@ -37,6 +37,16 @@ Key columns and constraints only.
   shows of a season in each state (docs/slices/P1-01.md, decision 11). The season also holds its start hour,
   whether it advances by itself, a version every write raises, its hero picture, and its place as visitors read
   it (a town or region per language, at most 60 characters; docs/slices/P1-21.md).
+  What it promises stands on the season too, each part optional and an empty one said nowhere: the day by which an
+  answer comes, the days the contribution and the travel details are due, and the age that is said
+  *(docs/slices/P1-22.md, P-297)*.
+- `season_lowest_age` — season, age: the lowest age an application is taken at on the season's first day, never
+  above the age that is said. A staff value of class C2, read and written under `seasons.manage` alone: it is in
+  no page of the site or the form, no public view, no answer, email or log, and the history of the season names the
+  field and not the number. Everyone else has one question, `season_takes_age` (season, birth date), answered with
+  yes or no; the form, a save and the sending of an application ask it, and a trigger asks it again when an
+  application is sent or a sent one gets another birth date. The children who travel with a participant and the
+  accounts are not asked about *(docs/slices/P1-22.md, P-297)*.
 - `season_photo` — season, picture, position 1 to 3: the photographs staff chose for the pictures people share, from
   the season's hero and the published uploads of the gallery. `season_picture` — one row for each picture the
   worker drew: season (none: the organisation's card), style, photograph, language, format, the name of its file,
@@ -60,8 +70,14 @@ Key columns and constraints only.
 - `application_event` — history: kind, the statuses from and to, the names of the fields changed, who, when.
   A change of status by staff (kind `status`) also holds the message it queued (`outbox_id`, no foreign key,
   as the outbox's rows are later removed) or that its sender held it back (`mail_held`): exactly one of the
-  two. `document` — a file of an application, later of a team: one that answers a question (`question_key`) or
-  one staff added, which has no question and has a `name`.
+  two. One taken back within its 30 seconds keeps its line, and a line of the kind `undone` follows it: who decided
+  is then said by the `status` line before those two *(docs/slices/P1-22.md, 3.1)*. `document` — a file of an
+  application, later of a team: one that answers a question (`question_key`) or one staff added, which has no
+  question and has a `name`.
+- `application_undo` — what an application was before its latest decision: its status and dates, who decided, and
+  the place in a team and the tasks that ended with an acceptance. One row for an application, reached through three
+  functions alone. It goes when the decision is taken back, when the application is decided again, and with the next
+  decision of anyone a minute later. Class C2 *(docs/slices/P1-22.md, 3.1)*.
 - `travel_details`, `contribution` (expected amount and currency, state, who set it).
 - `survey_assignment`, `survey_response` — named responses, optional per-day entries.
 
@@ -75,6 +91,10 @@ Key columns and constraints only.
 - `c3_access_reason` — who, which application, why, when, until when (thirty minutes later); referenced by the
   access context of §3. Class C2. Never changed; removed by `retention` alone. The reasons for supervised
   conversations come with the slice that reads them.
+- `held_form` — what was typed in a form whose act asks a fresh sign-in, for 15 minutes at most: a mark, a mark of the
+  account, the sealed fields, when it ends. The marks and the seal are made in `app` from the account, a value of the
+  browser and the address of the form, so the row names no person and the database cannot read it. Class C2. Given
+  once and removed; what ended is removed under `retention` *(docs/slices/P1-22.md, 3.1)*.
 - `saved_view` — owner, screen, the view's URL state, name.
 
 **Content**
@@ -93,8 +113,8 @@ Key columns and constraints only.
 
 **Communication**
 - `email_template` (key, optional season for an override, translations), `email_outbox` (priority, state,
-  provider id, attempts), `email_suppression`, `campaign` (audience definition, translations, schedule),
-  `campaign_recipient`.
+  provider id, attempts, and the decision a message tells of while that can be taken back: such a message waits 30
+  seconds), `email_suppression`, `campaign` (audience definition, translations, schedule), `campaign_recipient`.
 - `newsletter_subscription` (email, locale, source, confirmed at, unsubscribed at, consent text version).
 - `announcement` (season, text per language, emailed flag) — the only home of announcements; the chat
   interface reads them from here. `notification`, `notification_pref`, `push_subscription`. `notification_pref`

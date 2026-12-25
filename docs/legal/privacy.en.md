@@ -17,7 +17,7 @@ All of them run on our own server in the European Union, together with the visit
 
 ## Visiting the site
 
-The public site sets one cookie, named lang. It keeps the language you chose for one year. It is a functional cookie: the site uses it to show pages in your language, and scripts in the page cannot read it. The public site sets no other cookie and keeps no session.
+The public site sets two cookies, each only when you make a choice. One is named lang and keeps the language you chose. The other is named appearance and keeps the word light or dark, if you chose one of them instead of following your device; choosing your device again takes it away. Each lasts one year. They are functional cookies: the site uses them to show pages the way you asked, and scripts in the page cannot read them. The public site sets no other cookie and keeps no session.
 
 We count visits without cookies. Visits are counted by day, by country and by the page that linked to the site. To count a visit, your network address is used only to work out your country and is not stored. Nothing ties a count to a person. If your browser asks sites not to track it, your visits are not counted. Clicks on the donate button are counted the same way, never by person.
 
@@ -39,9 +39,9 @@ You sign in with your email address and a one-time code that we email you. There
 
 The sign-in service is our own and runs on our own server.
 
-After you sign in, the application keeps your session in a cookie that only the application's address receives and that scripts cannot read.
+After you sign in, the application keeps your session in a cookie that only the application's address receives and that scripts cannot read. If you choose light or dark there, the application keeps that choice on your device in a cookie of its own, named appearance, for one year. If you turn off its shortcuts of one key, it keeps that in a cookie named keys, for one year too. The application can also tell the public site that you are signed in, so that the site shows you the way back: it does so with a cookie named signed-in, which holds one word, names nobody and ends with your session.
 
-In your profile you see the devices and sessions signed in to your account, and you can end any of them.
+In your settings you see since when the device you are using is signed in, and you can sign out on every device at once.
 
 ## Applying
 

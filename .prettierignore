@@ -2,6 +2,8 @@
 docs/plan/
 LICENSE
 package-lock.json
+# Written by apps/app/test/parts.render.test.ts, which compares it as it was written.
+tests/e2e/support/parts.html
 private/
 gitdir/
 dist/

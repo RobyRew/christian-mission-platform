@@ -30,14 +30,12 @@ type Translated = BlockOf<'people'>['people'][number]['role'];
 // The seeded contact page (decision 20)
 // ---------------------------------------------------------------------------------------------------------
 
-/** What `/contact` shows of the seed's page `contact`, in one language. */
-export interface SeededContactPage {
-  /** The headline of the page's hero, which the page draws as its `h1`. */
-  headline: string;
-  /** The sentence of the page's hero, which the page draws as its lead under the `h1`. */
-  introduction: string;
-  /** The people of the page's people block, each with the monogram its card draws without a picture. */
-  people: { name: string; role: string; monogram: string }[];
+/** A person of the seed's page `contact`, as About us shows them (docs/slices/P1-22.md, 3.14). */
+export interface SeededPerson {
+  name: string;
+  role: string;
+  /** The letters drawn without a picture. */
+  monogram: string;
 }
 
 /** The blocks of the seed's latest published revision of the page `contact`, as the library reads them. */
@@ -69,7 +67,7 @@ function textOf(text: Translated, locale: PageLocale): string {
 }
 
 /**
- * The monogram of a card without a picture, as P1-04's people block draws it: the first letter of the
+ * The monogram of a person without a picture, as the site draws it: the first letter of the
  * first and of the last word of the name, in capitals of the page's language.
  */
 export function monogramOf(name: string, locale: PageLocale): string {
@@ -80,27 +78,17 @@ export function monogramOf(name: string, locale: PageLocale): string {
   return `${initial(words.at(0))}${initial(last)}`.toLocaleUpperCase(locale);
 }
 
-/**
- * What `/contact` in `locale` shows of the seeded page: its headline and introduction (the hero's, in the
- * page's language or in English) and its people cards.
- */
-export function seededContactPage(locale: PageLocale): SeededContactPage {
-  const blocks = seededContactBlocks();
-  const hero = blocks.find((block): block is BlockOf<'hero'> => block.type === 'hero');
-  if (hero?.sentence === undefined) {
-    throw new Error('The seeded page `contact` has no hero with a sentence');
-  }
-  const headline = textOf(hero.headline, locale);
-  const introduction = textOf(hero.sentence, locale);
-
-  const grid = blocks.find((block): block is BlockOf<'people'> => block.type === 'people');
+/** The people of the seeded page `contact`, their roles in `locale` or in English. */
+export function seededAnswering(locale: PageLocale): SeededPerson[] {
+  const grid = seededContactBlocks().find(
+    (block): block is BlockOf<'people'> => block.type === 'people',
+  );
   if (grid === undefined) throw new Error('The seeded page `contact` has no people grid');
-  const people = grid.people.map((person) => ({
+  return grid.people.map((person) => ({
     name: person.name,
     role: textOf(person.role, locale),
     monogram: monogramOf(person.name, locale),
   }));
-  return { headline, introduction, people };
 }
 
 // ---------------------------------------------------------------------------------------------------------

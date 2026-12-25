@@ -69,9 +69,19 @@ async function filterLink(page: Page, to: Destination): Promise<Locator> {
   throw new Error(`No filter link leads to ${JSON.stringify(to)} on ${page.url()}`);
 }
 
-/** The control of the season: it names the one in use, and holds the links to the others. */
+/** The control of the season: it holds the links to every one, the one in use marked. */
 function seasons(page: Page): Locator {
   return page.locator('main details[data-season-menu]');
+}
+
+/** The sentence that names the season in use, beside its control. */
+function seasonInUse(page: Page): Locator {
+  return page.locator('main p:has(+ details[data-season-menu])');
+}
+
+/** The one element an `aria-describedby` of `link` names: what the link does, with the language and the size. */
+async function descriptionOf(page: Page, link: Locator): Promise<Locator> {
+  return page.locator(`[id="${(await link.getAttribute('aria-describedby')) ?? 'none'}"]`);
 }
 
 /** The link of the filter that leads to `to`, in view: the seasons stand in a list that opens. */
@@ -103,21 +113,9 @@ async function filterLinks(page: Page): Promise<Locator[]> {
   return found;
 }
 
-/**
- * A resource's card: the innermost element of the page's main element that holds the resource's title in
- * `locale` and a link.
- */
+/** A resource's row: the article named by the resource's title in `locale`. */
 function card(page: Page, resource: FixtureResource, locale: 'en' | 'ro' | 'es' = 'en'): Locator {
-  return page
-    .locator('main *')
-    .filter({ hasText: textIn(resource.title, locale) })
-    .filter({ has: page.locator('a[href]') })
-    .last();
-}
-
-/** The innermost labelled section (a region) that holds the resource's title. */
-function sectionOf(page: Page, resource: FixtureResource): Locator {
-  return page.getByRole('region').filter({ hasText: resource.title.en }).last();
+  return page.getByRole('article', { name: textIn(resource.title, locale), exact: true });
 }
 
 async function top(locator: Locator): Promise<number> {
@@ -208,9 +206,7 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
       await expect(main).toContainText(PAST_GAME.title.en);
       await expect(main).not.toContainText(LESSON.title.en);
       await expect(main).not.toContainText(UNTAGGED_GAME.title.en);
-      await expect(seasons(page).locator('summary')).toContainText(
-        textIn(restored.pastSeasonName, 'en'),
-      );
+      await expect(seasonInUse(page)).toContainText(textIn(restored.pastSeasonName, 'en'));
 
       // Back to the featured season, then the kind row narrows the list to its songs.
       await (await shownLink(page, { season: CURRENT_SEASON.slug })).click();
@@ -297,24 +293,18 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
   });
 
   test.describe('test 25: what a card shows, in English', () => {
-    test('one labelled section per kind, in the order lesson, song, planning, game', async ({
-      page,
-    }) => {
+    test('one list of rows, in the order lesson, song, planning, game', async ({ page }) => {
       await page.goto(`${RESOURCES}?season=all`);
-      const lesson = sectionOf(page, LESSON);
-      const song = sectionOf(page, SONG);
-      const games = sectionOf(page, UNTAGGED_GAME);
+      const lesson = card(page, LESSON);
+      const song = card(page, SONG);
 
-      for (const section of [lesson, song, games]) {
-        await expect(section.getByRole('heading').first()).toBeVisible();
+      for (const row of [lesson, song]) {
+        await expect(row.getByRole('heading').first()).toBeVisible();
       }
-      await expect(lesson).not.toContainText(SONG.title.en);
-      await expect(song).not.toContainText(LESSON.title.en);
-      await expect(song).not.toContainText(UNTAGGED_GAME.title.en);
-      // The two games share their kind's section.
-      await expect(games).toContainText(PAST_GAME.title.en);
       expect(await top(lesson)).toBeLessThan(await top(song));
-      expect(await top(song)).toBeLessThan(await top(games));
+      for (const game of [PAST_GAME, UNTAGGED_GAME]) {
+        expect(await top(song)).toBeLessThan(await top(card(page, game)));
+      }
     });
 
     test('a PDF is a link to its public file with a download name and its size', async ({
@@ -327,7 +317,7 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
       const english = song.locator(`a[href="/files/${restored.songPdf.en}"]`);
       await expect(english).toHaveCount(1);
       await expect(english).toHaveAttribute('download', `${SONG.title.en} (EN).pdf`);
-      await expect(english).toContainText(/\b2\s?kB\b/);
+      await expect(await descriptionOf(page, english)).toContainText(/\b2\s?kB\b/);
 
       const romanian = song.locator(`a[href="/files/${restored.songPdf.ro}"]`);
       await expect(romanian).toHaveCount(1);
@@ -357,11 +347,11 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
       }
     });
 
-    test('the season in use is named once, by its control, and by no resource', async ({
+    test('the season in use is named once, above the list, and by no resource', async ({
       page,
     }) => {
       await page.goto(RESOURCES);
-      await expect(seasons(page).locator('summary')).toContainText(CURRENT_SEASON.name.en);
+      await expect(seasonInUse(page)).toContainText(CURRENT_SEASON.name.en);
       await expect(card(page, LESSON)).not.toContainText(CURRENT_SEASON.name.en);
     });
 
@@ -380,7 +370,7 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
         lesson.locator('p').filter({ hasText: LESSON_DESCRIPTION.secondParagraph }),
       ).toHaveCount(1);
       // Written through the escaping: no element came out of the text.
-      await expect(first.locator('*:not(br)')).toHaveCount(0);
+      await expect(first.locator('span > *:not(br)')).toHaveCount(0);
     });
 
     test('with nothing published: a sentence and no filter', async ({ page }) => {
@@ -406,9 +396,7 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
       await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
 
       const lesson = card(page, LESSON, 'ro');
-      await expect(seasons(page).locator('summary')).toContainText(
-        textIn(CURRENT_SEASON.name, 'ro'),
-      );
+      await expect(seasonInUse(page)).toContainText(textIn(CURRENT_SEASON.name, 'ro'));
       const links = await lesson
         .locator('a[href^="https://example.org/"]')
         .evaluateAll((found) => found.map((link) => link.getAttribute('href')));
@@ -420,16 +408,13 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
         .evaluateAll((found) => found.map((link) => link.getAttribute('href')));
       expect(hrefs).toEqual([`/files/${restored.songPdf.ro}`, `/files/${restored.songPdf.en}`]);
       // The size in the visitor's format.
-      await expect(song.locator(`a[href="/files/${restored.songPdf.ro}"]`)).toContainText(
-        /1,5\s?MB/,
-      );
+      const file = song.locator(`a[href="/files/${restored.songPdf.ro}"]`);
+      await expect(await descriptionOf(page, file)).toContainText(/1,5\s?MB/);
     });
 
     test('the past season by its name in Romanian', async ({ page }) => {
       await page.goto(`${RESOURCES}?season=${PAST_SEASON_SLUG}`);
-      await expect(seasons(page).locator('summary')).toContainText(
-        textIn(restored.pastSeasonName, 'ro'),
-      );
+      await expect(seasonInUse(page)).toContainText(textIn(restored.pastSeasonName, 'ro'));
     });
   });
 
@@ -442,9 +427,7 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
       await page.goto(`${RESOURCES}?season=${PAST_SEASON_SLUG}`);
       await expect(page.locator('html')).toHaveAttribute('lang', 'es');
       const past = card(page, PAST_GAME, 'es');
-      await expect(seasons(page).locator('summary')).toContainText(
-        textIn(restored.pastSeasonName, 'es'),
-      );
+      await expect(seasonInUse(page)).toContainText(textIn(restored.pastSeasonName, 'es'));
       // The title has no Spanish either: the English one is shown.
       await expect(past).toContainText(PAST_GAME.title.en);
     });

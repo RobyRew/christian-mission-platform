@@ -10,7 +10,7 @@ test.describe('the language of a page', () => {
     const response = await request.get(PAGE, { headers: { 'Accept-Language': 'fr-FR, de;q=0.8' } });
 
     expect(response.headers()['content-language']).toBe('en');
-    expect(await response.text()).toContain('<html lang="en" data-theme="light">');
+    expect(await response.text()).toContain('<html lang="en">');
   });
 
   test('is Romanian or Spanish when the browser lists it anywhere, even behind English', async ({
@@ -75,6 +75,27 @@ test.describe('the language of a page', () => {
     expect(byBrowser.headers()['set-cookie']).toBeUndefined();
     expect(byCookie.headers()['content-language']).toBe('es');
     expect(byCookie.headers()['set-cookie']).toBeUndefined();
+  });
+
+  // docs/slices/P1-23.md, section 5: the site's Settings hold the language, each in its own name.
+  test('is one link of Settings, on the page one is reading', async ({ page, context }) => {
+    await page.goto(PAGE);
+    const settings = page.locator('[data-site-settings="foot"]');
+    await settings.getByRole('button', { name: 'Settings' }).click();
+    const romanian = settings.getByRole('link', { name: 'Română' });
+    await expect(romanian).toHaveAttribute('hreflang', 'ro');
+    await expect(romanian).toHaveAttribute('lang', 'ro');
+    await romanian.click();
+
+    await expect(page).toHaveURL(`${PAGE}?lang=ro`);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
+    expect(await context.cookies()).toMatchObject([{ name: 'lang', value: 'ro' }]);
+    // The next choice stands alone in the address, as the cookie holds this one.
+    await settings.getByRole('button', { name: 'Setări' }).click();
+    await expect(settings.getByRole('link', { name: 'Întunecat' })).toHaveAttribute(
+      'href',
+      '?appearance=dark',
+    );
   });
 
   test('stays the one chosen on the pages that follow', async ({ page, context }) => {

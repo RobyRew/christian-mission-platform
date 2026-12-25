@@ -55,12 +55,14 @@ test.describe.configure({ mode: 'default' });
 // The words of the pages, as packages/i18n and the seed give them
 // ---------------------------------------------------------------------------------------------------------
 
-/** The pages' names (`nav.*`), which are their titles and, without a hero first, their `h1`. */
+/** The pages' names (`nav.*`; Donate's is `shell.donate`), their titles and, without a hero first, their `h1`. */
 const NAMES: Record<ContentPageKey, Record<Locale, string>> = {
-  about: { en: 'About', ro: 'Despre noi', es: 'Quiénes somos' },
+  // Its own name (`pages.about.title`); in Spanish "Quiénes somos" is its first part (docs/slices/P1-22.md, 3.14).
+  about: { en: 'About us', ro: 'Despre noi', es: 'Sobre nosotros' },
   mission: { en: 'Mission', ro: 'Misiunea', es: 'La misión' },
-  rules: { en: 'Rules & packing', ro: 'Reguli și bagaj', es: 'Normas y equipaje' },
-  'get-involved': { en: 'Get involved', ro: 'Implică-te', es: 'Participa' },
+  // Its own name (`ready.title`): Get ready stands at this address (docs/slices/P1-22.md, 3.14).
+  rules: { en: 'Get ready', ro: 'Pregătește-te', es: 'Prepárate' },
+  'get-involved': { en: 'Donate', ro: 'Donează', es: 'Dona' },
   privacy: { en: 'Privacy', ro: 'Confidențialitate', es: 'Privacidad' },
   terms: { en: 'Terms', ro: 'Termeni', es: 'Condiciones' },
 };
@@ -73,14 +75,14 @@ const DESCRIPTIONS: Record<Exclude<ContentPageKey, 'about'>, Record<Locale, stri
     es: 'La próxima misión: sus fechas, la aportación y cómo participar.',
   },
   rules: {
-    en: 'How we serve together, what to wear and what to bring.',
-    ro: 'Cum slujim împreună, ce să porți și ce să iei cu tine.',
-    es: 'Cómo servimos juntos, qué ponerse y qué llevar.',
+    en: 'The dates of the season, what to bring, our rules and the materials.',
+    ro: 'Datele sezonului, ce să iei cu tine, regulile noastre și materialele.',
+    es: 'Las fechas de la temporada, qué llevar, nuestras normas y los materiales.',
   },
   'get-involved': {
-    en: 'Ways to take part, to give and to prepare.',
-    ro: 'Moduri de a participa, de a dărui și de a te pregăti.',
-    es: 'Formas de participar, de donar y de prepararse.',
+    en: 'Give to a camp, or help without money.',
+    ro: 'Donează pentru o tabără sau ajută fără bani.',
+    es: 'Dona para un campamento o ayuda sin dinero.',
   },
   privacy: {
     en: 'What this site and its applications do with personal data.',
@@ -119,12 +121,18 @@ const MISSION_NONE: Record<Locale, string> = {
   es: 'La próxima misión aún no se ha anunciado.',
 };
 
-/** The labels of the season's days, in decision 7's order (`mission.date.*`). */
+/**
+ * The labels of the season's days, in decision 7's order (`mission.date.*`), the three days it promises among them
+ * (docs/slices/P1-22.md, P-297).
+ */
 const DATE_LABELS: Record<Locale, readonly string[]> = {
   en: [
     'Registration opens',
     'Apply by',
+    'All answers sent',
+    'Contribution due',
     'Training day',
+    'Travel details due',
     'The mission begins',
     'The mission ends',
     'Evaluation day',
@@ -132,7 +140,10 @@ const DATE_LABELS: Record<Locale, readonly string[]> = {
   ro: [
     'Înscrierile se deschid',
     'Înscrieri până pe',
+    'Toate răspunsurile trimise',
+    'Termenul contribuției',
     'Ziua de instruire',
+    'Termenul detaliilor de călătorie',
     'Misiunea începe',
     'Misiunea se încheie',
     'Ziua de evaluare',
@@ -140,18 +151,14 @@ const DATE_LABELS: Record<Locale, readonly string[]> = {
   es: [
     'Se abren las inscripciones',
     'Se cierran las inscripciones',
+    'Todas las respuestas enviadas',
+    'Plazo de la aportación',
     'Día de formación',
+    'Plazo de los datos de viaje',
     'Comienza la misión',
     'Termina la misión',
     'Día de evaluación',
   ],
-};
-
-/** The words a screen reader hears before a card's title (`blocks.ruleCards.<tone>`). */
-const TONE_WORDS: Record<Locale, Record<(typeof RULE_CARDS)[number]['tone'], string>> = {
-  en: { do: 'Do', dont: "Don't", bring: 'Bring', note: 'Good to know' },
-  ro: { do: 'De făcut', dont: 'De evitat', bring: 'De adus', note: 'Bine de știut' },
-  es: { do: 'Qué hacer', dont: 'Qué evitar', bring: 'Qué llevar', note: 'Conviene saber' },
 };
 
 /** Where the apply action of the seeded season leads while its registration is open (P1-06, decision 6). */
@@ -304,13 +311,6 @@ async function contributionOf(page: Page, region: string): Promise<string> {
   return (await amounts.innerText()).trim();
 }
 
-/** A card of a `rule_cards` block, by the name a screen reader gives it: its tone's word, then its title. */
-function ruleCard(scope: Page | Locator, word: string, title: string): Locator {
-  return scope.getByRole('article', {
-    name: new RegExp(`^${escaped(word)}\\b.*${escaped(title)}$`),
-  });
-}
-
 /** The words of the links of `scope`, in order. */
 async function linkWords(scope: Locator): Promise<string[]> {
   return (await scope.getByRole('link').allInnerTexts()).map((name) => name.trim());
@@ -433,11 +433,8 @@ test.describe('the six pages with the seeded database', { tag: HOME_TAG }, () =>
     const stepsTop = (await steps.boundingBox())?.y ?? 0;
     expect((await section.boundingBox())?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(stepsTop);
 
-    // The page ends with something to press.
-    await expect(page.locator('[data-closing-action]').getByRole('link')).toHaveAttribute(
-      'href',
-      APPLY,
-    );
+    // The home page alone ends with the season's action (docs/slices/P1-22.md, 3.14): the bar carries it here.
+    await expect(page.locator('[data-closing-action]')).toHaveCount(0);
   });
 
   for (const locale of LOCALES) {
@@ -463,87 +460,208 @@ test.describe('the six pages with the seeded database', { tag: HOME_TAG }, () =>
     await expect(seasonSection(page).getByRole('radio', { name: 'Americi' })).toHaveCount(1);
   });
 
-  // 18. The Rules page: a card of each tone.
+  // 18, and docs/slices/P1-22.md, 3.14: Get ready draws every list of the page `rules`, in the part it belongs to.
   for (const locale of ['en', 'ro'] as const) {
-    test(`Rules draws a card of each tone, each named with its tone (${locale})`, async ({
-      page,
-    }) => {
+    test(`Get ready draws every list of the rules in its part (${locale})`, async ({ page }) => {
       await page.goto(addressOf(WEB_HOME_ORIGIN, '/rules', locale));
-      const main = page.getByRole('main');
 
-      await expect(main.getByRole('article')).toHaveCount(RULE_CARDS.length);
-      for (const card of RULE_CARDS) {
-        const title = locale === 'ro' && card.tone === 'do' ? RULE_DO_TITLE_RO : card.title;
-        const drawn = ruleCard(main, TONE_WORDS[locale][card.tone], title);
+      for (const [index, card] of RULE_CARDS.entries()) {
+        const packing = card.tone === 'bring' || card.tone === 'note';
+        const part = page.locator(packing ? '#bring' : '#rules');
+        const drawn = part.locator(`#rule-ipagerule${String(index)}0`);
         await expect(drawn).toHaveCount(1);
-        await expect(drawn.getByRole('listitem')).toHaveCount(card.items.length);
-        for (const item of card.items) await expect(drawn).toContainText(item);
+        await expect(drawn.getByRole('listitem')).toHaveText([...card.items]);
+        // The list with the name of its part does not say it twice; every other one is headed by its title.
+        const title = locale === 'ro' && card.tone === 'do' ? RULE_DO_TITLE_RO : card.title;
+        await expect(part.getByRole('heading', { name: title, exact: true })).toHaveCount(
+          card.tone === 'bring' && locale === 'ro' ? 0 : 1,
+        );
       }
       // The training day's text names {season.training_day}, which the featured season gives.
-      await expect(main).toContainText(/Every team meets on \S.* to prepare together\./);
+      await expect(page.locator('#rules')).toContainText(
+        /Every team meets on \S.* to prepare together\./,
+      );
     });
   }
 
-  // 19. Get involved: the ways in, the giving section, the rows of who is already coming.
-  test('Get involved offers three ways right under its head, each one tap', async ({ page }) => {
+  test('Get ready links to its parts at the top, and each link brings its part into sight', async ({
+    page,
+  }) => {
+    await page.goto(`${WEB_HOME_ORIGIN}/rules`);
+    const links = page.getByRole('navigation', { name: 'On this page' }).getByRole('link');
+
+    await expect(links.first()).toHaveText('How it goes');
+    for (const link of await links.all()) {
+      const target = page.locator((await link.getAttribute('href')) ?? 'none');
+      await link.click();
+      await expect(target.getByRole('heading', { level: 2 })).toBeInViewport();
+    }
+  });
+
+  test('Get ready has the month of its dates at an address, and a day of it opens its row', async ({
+    page,
+    blockedRequests,
+  }) => {
+    await page.goto(`${WEB_HOME_ORIGIN}/rules?month=2027-08#month`);
+    const dates = page.locator('#dates');
+
+    await expect(dates.getByRole('table')).toBeInViewport();
+    const day = dates.getByRole('table').getByRole('link').first();
+    const row = page.locator((await day.getAttribute('href')) ?? 'none');
+    await expect(row).not.toHaveAttribute('open');
+    await day.click();
+    await expect(row).toHaveAttribute('open', '');
+    await dates.getByRole('link', { name: 'See them in a list' }).click();
+    await expect(page).toHaveURL(`${WEB_HOME_ORIGIN}/rules#dates`);
+    await expect(dates.getByRole('table')).toHaveCount(0);
+    expect(blockedRequests).toEqual([]);
+  });
+
+  test('Get ready opens the fold a named row waits in, and an address cut short is no error', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(`${WEB_HOME_ORIGIN}/rules`);
+    const row = page.locator('#dates details:not([data-agenda-row]) [data-agenda-row]').first();
+    await expect(row).toBeHidden();
+    const id = await row.getAttribute('id');
+
+    await page.goto('about:blank');
+    await page.goto(`${WEB_HOME_ORIGIN}/rules#${id ?? 'none'}`);
+    await expect(row).toBeInViewport();
+    await expect(row).toHaveAttribute('open', '');
+
+    // A percent sign and what is left of a letter: `decodeURIComponent` throws on it.
+    await page.goto('about:blank');
+    await page.goto(`${WEB_HOME_ORIGIN}/rules#%E0%A4%A`);
+    await expect(page.locator('#dates')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  // 19. Donate, at the address of Get involved (docs/slices/P1-22.md, 3.14).
+  test('Donate holds the one button, in ink, and the bar’s Apply steps aside while it is in sight', async ({
+    page,
+  }) => {
     await page.goto(`${WEB_HOME_ORIGIN}/get-involved`);
+    const head = page.locator('#give');
+
+    await expect(head).toContainText(DONATE_BAND.sentence);
+    await expect(head.locator(`#${DONATE_BAND.key}`)).toHaveCount(1);
+    const form = page.getByRole('main').locator('form');
+    await expect(form).toHaveCount(1);
+    await expect(form).toHaveAttribute('method', /^post$/i);
+    await expect(form).toHaveAttribute('action', DONATE_ADDRESS);
+    await expect(form.locator('input[name="hosted_button_id"]')).toHaveValue(DONATE_BUTTON_ID);
+    await expect(head.getByRole('button', { name: 'Donate' })).toBeInViewport();
+    // The provider is named before the visitor leaves for it.
+    await expect(head).toContainText('Opens PayPal in this window.');
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Apply' })).toBeHidden();
+    // A phone's bar has no room for it: the menu holds it there (docs/slices/P1-23.md, section 2).
+    await page.setViewportSize({ width: 768, height: 1024 });
+    // The foot of the page, since the second part may stand in one screen with the button.
+    await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Apply' })).toBeVisible();
+  });
+
+  test('Donate links to its parts at the top, and each link brings its part into sight', async ({
+    page,
+  }) => {
+    await page.goto(`${WEB_HOME_ORIGIN}/get-involved`);
+    const links = page.getByRole('navigation', { name: 'On this page' }).getByRole('link');
+
+    await expect(links).toHaveText(['Other ways to give', 'Help without money']);
+    for (const link of await links.all()) {
+      const target = page.locator((await link.getAttribute('href')) ?? 'none');
+      await link.click();
+      await expect(target.getByRole('heading', { level: 2 })).toBeInViewport();
+    }
+  });
+
+  test('Donate shows "other ways to give" in the open, at its own address and at the one of its block', async ({
+    page,
+    blockedRequests,
+  }) => {
+    for (const id of ['other', OTHER_WAYS.key]) {
+      await page.goto('about:blank');
+      await page.goto(`${WEB_HOME_ORIGIN}/get-involved#${id}`);
+      await expect(page.locator(`#${id}`)).toBeInViewport();
+      await expect(page.locator(`#${id}`)).toContainText(OTHER_WAYS.text);
+    }
+    // Nobody has written what a gift does, so nothing stands in its place.
+    await expect(page.locator('#does')).toHaveCount(0);
+    await expect(page.getByRole('main')).not.toContainText('What a gift does');
+    expect(blockedRequests).toEqual([]);
+  });
+
+  test('Donate offers help without money, each way one tap', async ({ page }) => {
+    await page.goto(`${WEB_HOME_ORIGIN}/get-involved#join`);
     const ways = page.locator('[data-ways-in]').getByRole('link');
 
-    await expect(ways).toHaveCount(3);
+    await expect(page.locator('#join')).toBeInViewport();
     expect(
-      await ways.evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
-    ).toEqual([APPLY, '#give', '/contact/location']);
+      (await ways.evaluateAll((links) => links.map((link) => link.getAttribute('href')))).slice(
+        0,
+        2,
+      ),
+    ).toEqual([APPLY, '/about?subject=place#write']);
+    await expect(ways.first()).toContainText('From 16 years. Applications are open until 31 May.');
     for (const way of await ways.all()) {
       expect((await way.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
   });
 
-  test('Get involved holds the donate form in its giving section, as the site has a donate button', async ({
-    page,
-  }) => {
-    await page.goto(`${WEB_HOME_ORIGIN}/get-involved`);
-    const section = page.locator('#give');
-
-    await expect(section).toContainText(DONATE_BAND.sentence);
-    await expect(section.locator(`#${DONATE_BAND.key}`)).toHaveCount(1);
-    const form = section.locator('form');
-    await expect(form).toHaveCount(1);
-    await expect(form).toHaveAttribute('method', /^post$/i);
-    await expect(form).toHaveAttribute('action', DONATE_ADDRESS);
-    await expect(form.locator('input[name="hosted_button_id"]')).toHaveValue(DONATE_BUTTON_ID);
-    await expect(section.getByRole('button', { name: 'Donate' })).toBeVisible();
-    // The provider is named before the visitor leaves for it.
-    await expect(section).toContainText('Opens PayPal');
-  });
-
-  test('Get involved folds "other ways to give" under the giving section, which a link into it opens', async ({
-    page,
-    blockedRequests,
-  }) => {
-    await page.goto(`${WEB_HOME_ORIGIN}/get-involved`);
-    const target = page.locator(`#${OTHER_WAYS.key}`);
-    await expect(target).toBeHidden();
-    await page.locator('#give summary').click();
-    await expect(target).toContainText(OTHER_WAYS.text);
-    await expect(target).toBeVisible();
-
-    await page.goto('about:blank');
-    await page.goto(`${WEB_HOME_ORIGIN}/get-involved#${OTHER_WAYS.key}`);
-    await expect(target).toBeInViewport();
-    expect(blockedRequests).toEqual([]);
-  });
-
-  test("Get involved leads to the Rules page for the packing list, and draws none of that page's cards", async ({
-    page,
-  }) => {
-    await page.goto(`${WEB_HOME_ORIGIN}/get-involved`);
+  test('Privacy says since when, and links to each of its parts', async ({ page }) => {
+    await page.goto(`${WEB_HOME_ORIGIN}/privacy`);
     const main = page.getByRole('main');
 
-    await expect(main.getByRole('article')).toHaveCount(0);
-    // To the packing list itself, not to the head of the page above it.
-    await main.getByRole('link', { name: 'What to bring' }).click();
-    await expect(page).toHaveURL(/\/rules#rule-/);
-    await expect(page.locator(`[id="${new URL(page.url()).hash.slice(1)}"]`)).toBeInViewport();
+    await expect(main).toContainText(/Since \d{1,2} \p{L}+ \d{4}/u);
+    const links = page.getByRole('navigation', { name: 'On this page' }).getByRole('link');
+    await expect(links).toHaveCount(2);
+    for (const link of await links.all()) {
+      // A finger's height beside the words too (docs/slices/P1-22.md, 3.15).
+      expect((await link.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      const target = page.locator((await link.getAttribute('href')) ?? 'none');
+      await link.click();
+      await expect(target.getByRole('heading', { level: 2 })).toBeInViewport();
+      await expect(target.getByRole('heading', { level: 2 })).toHaveText(
+        (await link.textContent())?.trim() ?? '',
+      );
+    }
+  });
+
+  // The heading of a text page scrolls inside itself at a desk, and what stands past its box is cut: the ring of a
+  // link at its left edge needs room there.
+  test('Privacy leaves room around its heading for the ring of a link', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${WEB_HOME_ORIGIN}/privacy`);
+    const head = page.locator('[data-page-header]');
+    const link = head.getByRole('navigation', { name: 'On this page' }).getByRole('link').first();
+
+    await expect(head).toHaveCSS('overflow-y', 'auto');
+    const box = await head.boundingBox();
+    const at = await link.boundingBox();
+    expect((at?.x ?? 0) - (box?.x ?? 0)).toBeGreaterThanOrEqual(5);
+  });
+
+  test.describe('with scripts switched off', () => {
+    test.use({ javaScriptEnabled: false });
+
+    // The script of the bar gives it the glass once the page has scrolled; the words of the page pass under it.
+    test('the bar has its glass from the start, and a link to a part of Donate brings it into sight', async ({
+      page,
+    }) => {
+      await page.goto(`${WEB_HOME_ORIGIN}/get-involved`);
+      await expect(page.locator('[data-site-bar] > [aria-hidden="true"]')).toHaveCSS(
+        'opacity',
+        '1',
+      );
+      await page
+        .getByRole('navigation', { name: 'On this page' })
+        .getByRole('link', { name: 'Help without money' })
+        .click();
+      await expect(page.locator('#help').getByRole('heading', { level: 2 })).toBeInViewport();
+    });
   });
 
   // 22. With content, the pages are in the sitemap, each with its alternates.
@@ -720,14 +838,15 @@ test.describe('the six pages without a database on a deployment that is indexed'
     await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
   });
 
-  // This deployment has a donate action, and "Donate" leads to Get involved: its giving section is content.
-  test('/get-involved draws the ways in and the giving section, and may be indexed', async ({
+  // This deployment has a donate action, and "Donate" leads to this page: its button is content.
+  test('/get-involved draws the button and the ways to help without money, and may be indexed', async ({
     page,
   }) => {
     await page.goto(`${WEB_LIVE_ORIGIN}/get-involved`);
 
     await expect(page.locator('h1')).toHaveText(NAMES['get-involved'].en);
     await expect(page.locator('#give form')).toHaveCount(1);
+    await expect(page.locator('#help')).toHaveCount(1);
     await expect(page.getByRole('main')).not.toContainText(EMPTY_TEXT.en);
     await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
   });
@@ -783,20 +902,21 @@ const SITE_PAGES = [
   'About',
   'Resources',
   'Get involved',
-  'Rules & packing',
+  'Get ready',
   'Calendar',
   'Testimonials',
   'Gallery',
   'Contact',
 ];
-/** The menu's order: the four large rows, then the small links. */
+/** The menu's order: the four large rows and donate, then the small links. */
 const MENU_PAGES = [
   'Mission',
   'About',
   'Get involved',
   'Calendar',
+  'Donate',
   'Resources',
-  'Rules & packing',
+  'Get ready',
   'Testimonials',
   'Gallery',
   'Contact',
@@ -807,7 +927,7 @@ test.describe('the navigation of the frame', () => {
   test.describe('on a wide screen', () => {
     test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
 
-    test('the bar shows the first four pages of the site and the footer every page and the legal ones', async ({
+    test('the bar shows the first four pages of the site and donate, and the footer every page and the legal ones', async ({
       page,
     }) => {
       await page.goto(FRAME);
@@ -821,13 +941,13 @@ test.describe('the navigation of the frame', () => {
       for (const [name, path] of [
         ['Privacy', '/privacy'],
         ['Terms', '/terms'],
-        ['Rules & packing', '/rules'],
+        ['Get ready', '/rules'],
       ] as const) {
         await expect(footer.getByRole('link', { name, exact: true })).toHaveAttribute('href', path);
       }
 
       const bar = page.getByRole('banner').getByRole('navigation', { name: 'Main menu' });
-      expect(await linkWords(bar)).toEqual(SITE_PAGES.slice(0, 4));
+      expect(await linkWords(bar)).toEqual([...SITE_PAGES.slice(0, 4), 'Donate']);
       await expect(page.getByRole('banner').getByRole('button', { name: 'Menu' })).toBeHidden();
     });
   });

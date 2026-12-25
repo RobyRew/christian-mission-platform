@@ -8,7 +8,7 @@ const PREVIEW = `${WEB_ORIGIN}/preview/shell`;
 const NOWHERE = `${WEB_ORIGIN}/an-address-without-a-page`;
 /** The same address on the instance that has the donate setting. */
 const NOWHERE_CONFIGURED = `${WEB_LIVE_ORIGIN}/an-address-without-a-page`;
-/** The giving section, where "Donate" of the frame leads (packages/content/src/components/give.ts). */
+/** The head of Donate, which holds the button: "Donate" of the frame leads there (packages/content/src/components/give.ts). */
 const GIVE = '/get-involved#give';
 
 /**
@@ -31,7 +31,7 @@ const fieldsFor = (id: string): string[][] => [
   ['hidden', 'hosted_button_id', id],
 ];
 
-/** "Donate" of a place of the frame, a link; the menu sheet is opened first. */
+/** "Donate" of a place of the frame, a link; the menu is opened first. */
 async function donateIn(page: Page, place: Place): Promise<Locator> {
   switch (place) {
     case 'bar':
@@ -142,7 +142,7 @@ for (const [screen, places, options] of [
         test.describe(javaScriptEnabled ? 'with scripts' : 'with scripts switched off', () => {
           test.use({ javaScriptEnabled });
 
-          test(`${place}: opens the giving section and posts nothing`, async ({
+          test(`${place}: opens the page Donate and posts nothing`, async ({
             page,
             blockedRequests,
           }) => {
@@ -156,7 +156,7 @@ for (const [screen, places, options] of [
             await expect(page).toHaveURL(`${WEB_LIVE_ORIGIN}${GIVE}`);
             await expect(page.locator('#give')).toBeInViewport();
             // The provider is named before the visitor leaves for it.
-            await expect(page.locator('#give')).toContainText('Opens PayPal');
+            await expect(page.locator('#give')).toContainText('Opens PayPal in this window.');
             expect(seen).toEqual([]);
             expect(blockedRequests).toEqual([]);
           });
@@ -189,7 +189,7 @@ for (const [screen, options] of [
         expect(blockedRequests).toEqual([]);
       });
 
-      test('in the giving section it posts to the site, which passes the same post on to the provider', async ({
+      test('on the page Donate it posts to the site, which passes the same post on to the provider', async ({
         page,
         blockedRequests,
       }) => {
@@ -214,7 +214,7 @@ for (const [screen, options] of [
 test.describe('a visitor who came from another site', () => {
   test.use(NO_WAY_OUT);
 
-  test("carries that site's host to the giving section and in the address of its form, and the provider receives the two fields alone", async ({
+  test("carries that site's host to the page Donate and in the address of its form, and the provider receives the two fields alone", async ({
     page,
   }) => {
     const from = `${SITE_ADDRESS}?from=news.example.org`;
@@ -259,7 +259,8 @@ test.describe('a site without the setting', () => {
     await expect(page.getByRole('button', { name: 'Donate' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Donate' })).toHaveCount(0);
     await expect(page.locator('form[method="post"]')).toHaveCount(0);
-    await expect(page.getByRole('banner').getByRole('button')).toHaveText(['Menu']);
+    await expect(page.getByRole('banner').getByRole('button')).toHaveCount(1);
+    await expect(page.getByRole('banner').getByRole('button')).toHaveAccessibleName('Menu');
 
     await page.getByRole('button', { name: 'Menu' }).click();
     const menu = page.getByRole('dialog', { name: 'Menu' });
@@ -282,17 +283,17 @@ test.describe('a site without the setting', () => {
 
 // "Donate" is drawn as the links beside it are drawn (docs/plan/05-design.md §5).
 test.describe('how "Donate" looks beside its neighbours', () => {
-  test('in the menu sheet it has the size and the ink of the sign-in on its line', async ({
-    page,
-  }) => {
+  test('in the menu it is one of the large rows, drawn as the pages above it', async ({ page }) => {
     await page.goto(PREVIEW);
     const link = await look(await donateIn(page, 'menu'));
-    const signIn = await look(page.getByRole('dialog', { name: 'Menu' }).locator('[data-sign-in]'));
+    const row = await look(
+      page
+        .getByRole('dialog', { name: 'Menu' })
+        .getByRole('navigation')
+        .getByRole('link', { name: 'Calendar', exact: true }),
+    );
 
-    for (const name of ['fontFamily', 'fontSize', 'fontWeight', 'color', 'height']) {
-      expect([name, link[name]]).toEqual([name, signIn[name]]);
-    }
-    expect(link['height']).toBeGreaterThanOrEqual(44);
+    expect(link).toEqual(row);
   });
 
   test.describe('on a wide screen', () => {
@@ -325,7 +326,7 @@ test.describe('accessibility with the donate action', () => {
   for (const [name, address] of [
     ['the preview page', PREVIEW],
     ['the page for an unknown address of the configured site', NOWHERE_CONFIGURED],
-    ['the giving section', `${WEB_LIVE_ORIGIN}/get-involved`],
+    ['the page Donate', `${WEB_LIVE_ORIGIN}/get-involved`],
   ] as const) {
     for (const [locale, menu] of [
       ['en', 'Menu'],

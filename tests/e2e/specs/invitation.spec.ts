@@ -231,10 +231,12 @@ test.describe(`an invitation to a role by email (invitation) ${HOME_TAG}`, () =>
       await review(page, `the open invitations at ${String(width)}`);
     }
 
-    // The link of the queued message, opened signed out, leads through the sign-in and back.
+    // The link of the queued message, opened signed out, leads through the card of the door, the sign-in and back.
     const link = await linkMailedTo(address);
     await signOut(page, request);
     await page.goto(link);
+    await keyTo(page, page.getByRole('link', { name: en['door.continue'], exact: true }));
+    await page.keyboard.press('Enter');
     await expect(page).toHaveURL((url) => url.origin === IDP_ORIGIN);
     await keyTo(page, page.getByRole('link', { name: INES.username }));
     await page.keyboard.press('Enter');

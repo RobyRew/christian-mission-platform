@@ -34,11 +34,18 @@ never for content. Starting values; pass 1 (section 8) settles them and publishe
 | Space | A 4 px scale. Sections breathe: 64–96 px between them on phones, 96–160 on wide screens. |
 | Shape | Continuous corners: 12 px controls, 20 px cards, 28–32 px large media; pill buttons. |
 | Depth | Almost none on content; soft shadows only under floating elements. |
-| Buttons | Primary (filled), secondary (ink outline), quiet (text). Minimum height 44 pt. Donate uses the secondary style, apply the primary; in the giving section, whose one action it is, Donate is filled with ink. |
+| Buttons | Primary (filled), secondary (ink outline), quiet (text). Minimum height 44 pt. Donate uses the secondary style, apply the primary; on its own page, whose one action it is, Donate is filled with ink. |
 | Icons | The design system's line set at one stroke weight. No emoji as interface. |
-| Theme | Light on every surface in v1. Tokens are semantic, so a dark set can be added later; none is defined now. *(D-30, A-06)* |
+| Theme | Two sets of colours under the same names, light and dark, on the site and in the app; whoever has chosen nothing gets the set their device asks for. *(P-298, before it D-30 and A-06)* |
 
 Only tokens appear in components: a lint rule rejects raw colours and pixel values outside the theme.
+
+**Light and dark.** The choice is Light, Dark or Same as the device. It stands in Your settings in the app and in the
+Settings of the site's header, beside the language, and nowhere else: no page carries a button for it. The dark set
+is drawn by hand and is no inversion: the sheet is a warm near-black that lies above a darker frame, a card is a
+step lighter than its sheet, and the season's sea is an evening with the same sun, on which words take the full ink.
+Text on the orange is dark ink in both sets. A photograph, a receipt, a printed page and an email keep their own
+colours. `npm run check:contrast` asks every pair of colours of both sets (docs/slices/P1-23.md, section 6).
 
 **The dated line.** A course of days or of steps is drawn in one way on the site, the portal and the panel: the
 season, a person's way to the camp, a team's money, My trip, a leader's day (`DatedLine` of `packages/ui`;
@@ -56,8 +63,10 @@ hairline. A mark never speaks alone: a day, a name or a word stands beside it, a
 each step as a word after its name. Colour alone says nothing: the orange has its word, and red and green are not used.
 The line lies across where it has 34 rem of its own, and stands down where it has less. Nothing else is drawn as a sun.
 
-**One drawing for a place.** Today a sun, People two persons, Teams and Team a flag, Money a banknote, Messages and
-Chat a bubble, Website a screen, Settings sliders, My trip a way between two points, Materials a book (`PlaceIcon`).
+**One drawing for a place.** Today a sun, People two persons, All people three, Teams and Team a flag, Money a
+banknote, Messages and Chat a bubble, Calendar a sheet with its rings, Materials a book, Website a screen, My trip a
+way between two points; Your settings and the season's settings sliders, the organisation's settings a shield
+(`PlaceIcon`).
 The globe means the language. The paper plane is not used.
 
 **One box to tick, one field for a file.** A chosen box is ink with a tick, a chosen radio button ink with a dot. A
@@ -121,7 +130,7 @@ Specified for the "registration open" state.
 
 | # | Section | Content and behaviour |
 |---|---|---|
-| 0 | Navigation | Transparent over the hero, a glass bar after scrolling. Logo, at most four links, a quiet donate link, language switch, the apply pill — which stays hidden while the hero's own apply action is on screen. On phones: logo, apply pill, and a menu sheet on a solid ground: Mission, About, Get involved and Calendar as large rows, the other pages in two columns, and a foot with apply (else "Get notified") and, on one line, donate, the sign-in and the language, which stays in sight on a screen of 34 rem or more. In a bar narrower than 18 rem (enlarged text) the pill is not drawn. Only pages with something to show are listed, here, in the footer and in the sitemap. |
+| 0 | Navigation | Transparent over the hero, a glass bar after scrolling. The organisation's name, at most four links and donate; at the other end one quiet Settings (a drawing, whose small sheet holds the language and light or dark), "Sign in" with an outline, and the apply pill — which stays hidden while the hero's own apply action is on screen. On phones: the name, "Sign in" and the menu button; the pill stands in a bar of 40 rem or more. The menu is a page of its own on a solid ground: Mission, About, Get involved, Calendar and donate as large rows, the other pages in two columns, and a foot with apply (else "Get notified") and Settings with the choices that stand, which stays in sight on a screen of 34 rem or more. Whoever is signed in to the app finds "Open the app" where "Sign in" stood, and whoever may edit the page "Edit this page" beside Settings ([P1-23](../slices/P1-23.md), sections 2 and 5). Only pages with something to show are listed, here, in the footer and in the sitemap. |
 | 1 | Hero | Height `100svh`. Video or photograph with a scrim for legibility. Season name above the headline, one sentence beneath, the apply action and a quiet "see the mission" link, the countdown. The apply action is on screen at load on a 375×667 display. |
 | 2 | Facts | The season's own first (when, apply by, the contribution), then place, who can come and the rest. The contribution: the regions as chips, one amount and one note under them; the detected region is chosen, otherwise "Choose where you live" stands over the chips. |
 | 3 | Story | Three or four scenes — teach, play, serve, grow — each a photograph with a few large words on one middle line, no number over them. On wide screens the first three are pinned and give way to each other with the scroll, never two headlines at once, a fourth stands below them. On phones each scene is a snap card. |
@@ -132,7 +141,7 @@ Specified for the "registration open" state.
 | 8 | Give | One sentence, the donate action with the payment provider named beside it, a link to other ways. |
 | 9 | Questions | Five to seven, as an accordion. |
 | 10 | Prepare | Resources, Rules & preparation, Calendar: one white list of three rows on phones, three cards from 48 rem. After the questions and headed "Already coming?", since it serves people already accepted. A page that a list of the home page leads to is left out, and one card left alone is not drawn. |
-| 11 | Final call | A large line and the apply action again; without a call of its own the page ends with the action of the season's state, as every public page does (section 7). Share, quiet, stands on the row of that action while a season is featured. Then the footer: "Get notified", the networks, the pages in two columns, and one line with the legal pages, the language and the name; at most 520 px high on a phone and 320 on a laptop. |
+| 11 | Final call | A large line and the apply action again; without a call of its own the page ends with the action of the season's state, as every public page does (section 7). Share, quiet, stands on the row of that action while a season is featured. Then the footer: "Get notified", the networks, the pages in two columns, and one line with the legal pages, Settings and the name; at most 520 px high on a phone and 320 on a laptop. |
 
 **Countdown.** Counts to the season's start instant (a date and hour in the season's time zone), so it shows
 the same remaining time everywhere; beneath it the start is written in the visitor's own time zone. Days are
@@ -149,7 +158,7 @@ Without a start date it is not shown.
 | Announced | Main action "Get notified" (newsletter). The facts show the dates and when registration opens. |
 | Registration open | As specified above. |
 | Preparation | Registration is closed. Main action "Sign in". Countdown stays. The steps go, here and on the Mission page, until the next season. Public announcements appear. |
-| In mission | "We are there now": recent gallery and social posts first. Main action "Donate", which leads to the give band of the page. |
+| In mission | "We are there now": recent gallery and social posts first. Main action "Donate", which leads to its page. |
 | Thanks | A thank-you headline, the season's numbers, gallery, voices, and "be told about next year" (newsletter). |
 | No featured season | An evergreen hero about the organisation, with "Get notified" as the main action. |
 
@@ -190,12 +199,12 @@ The page everything else leads to.
 
 | Surface | Rule |
 |---|---|
-| Portal on phones | A bottom tab bar of at most five places, chosen by who the person is ([P1-22](../slices/P1-22.md), section 2), and for a leader the Receipt button at its end; the bell and the person's picture at the top; large titles that collapse on scroll, inset grouped lists, sheets for actions. Whoever has applied and waits has no bar. On wide screens the same places in a side bar. |
-| Administration | The same tokens at a tighter density. Tables with sticky headers and inline edit on wide screens become cards on phones; filters open in a sheet; the action bar for a selection sits above the tab bar. |
+| The app | One app with one frame for everybody ([P1-23](../slices/P1-23.md)); the server decides which places a person has. At a desk a side bar on the frame's ground with the season as a card in it, under its own sea, and the work on one sheet beside it. On a phone a bar at the bottom of at most five places, large titles that collapse on scroll, sheets for actions. Whoever has applied and waits has one page and no menu. The person's picture leads to their own settings. |
+| The app at a desk | The same tokens at a tighter density. Tables with sticky headers become rows of two lines on a phone; filters open in a sheet; the bar for the people in hand sits above the bar of places. The views of a place stand on the line of its title. |
 | Sign-in pages | Logo, accent and custom CSS so type, shapes and spacing match. Reviewed against section 9 like any screen. |
 | Chat | Message bubbles, composer, conversation list and system messages have component specs in the theme; the frame is visually seamless with the portal. |
 | Calendar | Month grid and list have component specs. |
-| Donate | "Donate" in the bar, the menu, the footer and a hero leads to one giving section, `/get-involved#give`: a photograph, one sentence on what a gift pays for, the platform's own button posting to the payment provider with the provider named beside it (never the provider's image button), and the other ways to give in a disclosure. |
+| Donate | "Donate" in the header, the menu, the footer and a hero leads to one page, `/get-involved`. It opens with the season's picture, the title, one sentence and the platform's own button, which posts to the payment provider with the provider named beside it (never the provider's image button). Under it, each a part with a link of its own: what a gift does, once somebody has written it; the other ways to give; help without money. Without a payment address the other ways come first. |
 | Public pages | Each shows one main action at load or ends with one: a page whose last block is not a call closes with the action of the season's state (Apply, Get notified, Sign in or Donate). The legal pages take none. |
 | Share | A quiet button beside the last action of the home page and beside the action of the season on Mission; one popup for both ([P1-21](../slices/P1-21.md)). From the top: the format (Link, Story, Post, Square), the preview, one line that says what the format is for, the language, the styles as small pictures or the networks. One filled button at the foot does what the device can do: Share, Copy link or Download; the round buttons beside it are the other ways. The link in the page's language is chosen at the start, so the common case is two presses. Nothing changes its place when a choice is made: the preview has a box of one size, a chip keeps its width, and a row keeps its room while it is empty. A page carries the button and an empty sheet; the panel (`/share/panel`) with its style sheet and script is asked for after the page has loaded, when the button is within a screen, because with the page it put the home page's largest paint past its budget (section 10). `/share` is the same as a page, without a script; from 64 rem its preview stands at the left and the choices with the button at the right, all in sight at 1440×900. |
 | Link previews | The season's picture, the organisation's card without a season, and no picture before one is drawn: never a photograph of the gallery. The home page's preview has the season's name, its dates and its place; every other page has its own title and sentence. |
