@@ -13,6 +13,7 @@ import { prepareMessage, type TemplateSettings } from '@platform/email/templates
 import { isLocale, type Locale } from '@platform/i18n';
 
 import { applicationLink, type Client, seasonText } from '../application.ts';
+import { promisesOf } from '../promises.ts';
 import { STAFF_MOVES } from './decide.ts';
 import type { StaffErrorReason } from './errors.ts';
 import { APPLICATIONS, Bindings, CONSENT_MISSING, reachOf } from './list.ts';
@@ -87,10 +88,11 @@ async function messageOf(
 ): Promise<AskedMessage> {
   const locale: Locale = isLocale(row.locale) ? row.locale : 'en';
   // Nothing moves to `submitted` (`STAFF_MOVES`), whose message is the one a sending queues.
+  const key = `application.${to === 'submitted' ? 'in_review' : to}` as const;
   const message = await prepareMessage(
     client,
     {
-      key: `application.${to === 'submitted' ? 'in_review' : to}`,
+      key,
       recipient: row.email,
       locale,
       seasonId: row.season,
@@ -101,6 +103,7 @@ async function messageOf(
         organisation: settings.orgName,
       },
       action: { href: applicationLink(settings.appOrigin, row.slug) },
+      after: await promisesOf(client, { key, season: row.season, locale }),
     },
     settings,
   );

@@ -54,6 +54,8 @@ export interface Row {
   age: number | null;
   /** Under 18 on that day, by the same reading: the season's dates may have moved since the last write. */
   minor: boolean;
+  /** Younger on that day than the age the season says (`BELOW_AGE`). */
+  belowAge: boolean;
   /** A minor without a guardian's consent in force. */
   consentMissing: boolean;
   returning: boolean;
@@ -131,8 +133,15 @@ const AGE_OF: Readonly<Record<AgeBand, string>> = {
   from_41: 'aged.years >= 41',
 };
 
+/**
+ * Over `APPLICATIONS`: younger than the age the season says, and taken all the same (docs/slices/P1-22.md, P-297).
+ * The applicant is told nothing of it; whoever may read the age is.
+ */
+export const BELOW_AGE = 'coalesce(aged.years < s.stated_age, false)';
+
 const FLAG_OF: Readonly<Record<Flag, string>> = {
   minor: `aged.years < ${String(ADULT_AGE)}`,
+  below_age: BELOW_AGE,
   consent_missing: `(${CONSENT_MISSING})`,
   returning: 'a.returnee',
   dependents: 'exists (select from dependent d where d.application_id = a.id)',
@@ -214,7 +223,7 @@ export function orderOf(view: Pick<View, 'sort'>, locale: Locale, bound: Binding
 const ROW_COLUMNS = `a.id::text as id, a.version, a.status, a.season_id::text as season,
   a.core ->> 'givenName' as given_name, a.core ->> 'familyName' as family_name,
   a.region_id::text as region, a.country, a.core ->> 'city' as city, a.core ->> 'church' as church,
-  aged.years as age, ${CONSENT_MISSING} as consent_missing, a.returnee,
+  aged.years as age, ${BELOW_AGE} as below_age, ${CONSENT_MISSING} as consent_missing, a.returnee,
   (select count(*)::integer from dependent d where d.application_id = a.id) as dependents,
   a.submitted_at, a.updated_at, a.person_id = ctx_person() as own,
   a.core -> 'languages' as languages, a.core ->> 'tshirtSize' as tshirt_size,
@@ -232,6 +241,7 @@ interface RawRow {
   city: string | null;
   church: string | null;
   age: number | null;
+  below_age: boolean;
   consent_missing: boolean;
   returnee: boolean;
   dependents: number;
@@ -264,6 +274,7 @@ function rowOf(raw: RawRow, columns: View['columns']): Row {
     church: raw.church,
     age: raw.age,
     minor: raw.age !== null && raw.age < ADULT_AGE,
+    belowAge: raw.below_age,
     consentMissing: raw.consent_missing,
     returning: raw.returnee,
     dependents: raw.dependents,

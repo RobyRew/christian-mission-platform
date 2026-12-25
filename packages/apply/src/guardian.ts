@@ -208,6 +208,40 @@ export async function requestGuardianConsent(
   return 'issued';
 }
 
+/** What became of a reminder to a guardian: the link left, or why it did not. */
+export type GuardianReminded = 'issued' | 'no-email' | 'not-sent' | 'limit' | 'gone';
+
+/**
+ * Sends the guardian the link again for a reminder staff took (`sendReminder`, staff/remind.ts), on the connection of
+ * a transaction under the context `guardian-consent`, by `requestGuardianConsent`: the guardian's address is opened
+ * there and is in no answer of this one. When no email leaves, the reminder is given back in the same transaction, so
+ * that the day is not spent, and the answer says why; what was written of the attempt is kept.
+ */
+export async function remindGuardian(
+  client: Client,
+  ring: KeyRing,
+  a: {
+    /** The reminder's id. */
+    reminder: string;
+    person: string;
+    application: string;
+    settings: TemplateSettings & { addressSecret: Uint8Array };
+  },
+): Promise<GuardianReminded> {
+  requireIds({ reminder: a.reminder });
+  let became: GuardianReminded;
+  try {
+    became = await requestGuardianConsent(client, ring, a);
+  } catch (error) {
+    if (!(error instanceof ApplyError) || (error.code !== 'limit' && error.code !== 'not-found')) {
+      throw error;
+    }
+    became = error.code === 'limit' ? 'limit' : 'gone';
+  }
+  if (became !== 'issued') await client.query('select reminder_give_back($1)', [a.reminder]);
+  return became;
+}
+
 /**
  * What the guardian's page shows for the digest of a token, on the connection of a transaction under
  * `guardian-consent`: the applicant's given name, the season's name, the request's language and whether

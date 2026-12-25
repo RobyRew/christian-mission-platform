@@ -700,7 +700,7 @@ describe('0030: what a request may change', () => {
 // ---------------------------------------------------------------------------------------------------------
 
 describe('0030: the rights on the outbox and on the requests', () => {
-  test('app_rw queues a message and nothing more: its column rights and its one policy on the outbox are those of 0010 and 0022', async () => {
+  test('app_rw queues a message and nothing more: its column rights and its one policy on the outbox are those of 0010, 0022 and 0085', async () => {
     const rights = await adminRows<{ privilege_type: string; column_name: string }>(
       world,
       `select privilege_type, column_name from information_schema.column_privileges
@@ -722,6 +722,7 @@ describe('0030: the rights on the outbox and on the requests', () => {
         'list_unsubscribe',
         'recipient_class',
         'recipient_key',
+        'act',
       ].sort(),
     );
     const policies = await adminRows<{ name: string; roles: string; command: string }>(

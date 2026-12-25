@@ -43,7 +43,7 @@ import {
 } from '@platform/forms/validate';
 import { isLocale, type Locale, type MessageKey, translate } from '@platform/i18n';
 
-import { isMinor } from './age.ts';
+import { ageFault, ageRefusal, isMinor } from './age.ts';
 import {
   APPLICANT_CONSENTS,
   type ApplicantConsent,
@@ -67,6 +67,7 @@ import { ApplyError } from './errors.ts';
 import { KeyRingHolder, type RingSource, writeSealed } from './keys.ts';
 import type { DependentSize } from './options.ts';
 import { prefillAfterAbout, readPrefill } from './prefill.ts';
+import { promisesOf } from './promises.ts';
 import { isStepKey, STEP_KEYS, type StepKey, stepsFor } from './steps.ts';
 // submit.ts imports this module too; both use each other's functions only when called, never as the
 // modules load.
@@ -698,6 +699,9 @@ export async function startApplication(
     given: { pastor: false, guardian: false },
   });
   if (!checked.ok) throw new ApplyError('invalid', { fields: checked.errors });
+  const { birthDate } = checked.values.core;
+  const young = await ageFault(client, { season: a.season, birthDate });
+  if (young !== undefined) throw new ApplyError('invalid', { fields: [young] });
   // A returning person's later steps start from their last sent application (APL-20, prefill.ts).
   const carried = prefillAfterAbout(await readPrefill(client, a.person));
 
@@ -1018,6 +1022,17 @@ export interface SaveArgs {
   log?: Logger | undefined;
 }
 
+/** Runs a write of an application; the refusal of its age, which the database checks once more, names the field. */
+export async function namingAge<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    const young = ageRefusal(error);
+    if (young === undefined) throw error;
+    throw new ApplyError('invalid', { fields: [young] });
+  }
+}
+
 /** Whether these core answers are a minor's on the season's first day, as `application_derive` derives it. */
 export function minorWith(core: Readonly<Record<string, unknown>>, startsOn: string): boolean {
   const { birthDate } = core;
@@ -1136,22 +1151,30 @@ export async function saveInTransaction(
     Object.assign(values, { ...given, core: { ...values.core, ...given.core } });
     Object.assign(values.complete, complete);
   }
+  // A draft's birth date is asked about at every save; a sent one's when it changes, so that an age raised since
+  // does not hold up another correction.
+  if (mode === 'draft' || !same(row.core['birthDate'], core['birthDate'])) {
+    const young = await ageFault(client, { season: row.season, birthDate: core['birthDate'] });
+    if (young !== undefined) faults.unshift(young);
+  }
   if (faults.length > 0) throw new ApplyError('invalid', { fields: faults });
 
-  const { rows: updated } = await client.query(
-    `update application
+  const { rows: updated } = await namingAge(() =>
+    client.query(
+      `update application
         set core = $3::jsonb, extra = $4::jsonb, step = $5, form_definition_id = $6,
             version = version + 1, updated_at = now()
       where id = $1 and version = $2
       returning ${ROW_COLUMNS}`,
-    [
-      row.id,
-      row.version,
-      JSON.stringify(core),
-      JSON.stringify(extra),
-      a.parts.reduce<StepKey | null>((reached, { step }) => furthest(reached, step), row.step),
-      asked.id,
-    ],
+      [
+        row.id,
+        row.version,
+        JSON.stringify(core),
+        JSON.stringify(extra),
+        a.parts.reduce<StepKey | null>((reached, { step }) => furthest(reached, step), row.step),
+        asked.id,
+      ],
+    ),
   );
   const [raw] = updated as RawRow[];
   if (raw === undefined) throw new ApplyError('stale');
@@ -1404,7 +1427,8 @@ export function applicationLink(appOrigin: string, slug: string): string {
  * Queues one of the applicant's messages to their verified address in their language, with the season's
  * override, and gives the id of the queued message. Its button leads to the application (`applicationLink`),
  * or to `href` when one is given. No verified address is refused as `not-found`: the applicant's own session
- * carries one, and staff who change a status are told (docs/slices/P1-13.md, decision 11).
+ * carries one, and staff who change a status are told (docs/slices/P1-13.md, decision 11). `act` names the
+ * decision the message tells of, which can be taken back while the message waits.
  */
 export async function sendToApplicant(
   client: Client,
@@ -1412,6 +1436,7 @@ export async function sendToApplicant(
   key: ApplicantMessage,
   settings: TemplateSettings,
   href?: string,
+  act?: string,
 ): Promise<string> {
   const { rows } = await client.query(
     `select c.email, p.locale, p.given_name
@@ -1442,6 +1467,8 @@ export async function sendToApplicant(
         organisation: settings.orgName,
       },
       action: { href: href ?? applicationLink(settings.appOrigin, season.slug) },
+      act,
+      after: await promisesOf(client, { key, season: row.season, locale }),
     },
     settings,
   );

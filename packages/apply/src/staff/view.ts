@@ -37,7 +37,7 @@ export const AGE_BANDS = ['under_18', 'from_18', 'from_26', 'from_41'] as const;
 
 export type AgeBand = (typeof AGE_BANDS)[number];
 
-export const FLAGS = ['minor', 'consent_missing', 'returning', 'dependents'] as const;
+export const FLAGS = ['minor', 'below_age', 'consent_missing', 'returning', 'dependents'] as const;
 
 export type Flag = (typeof FLAGS)[number];
 

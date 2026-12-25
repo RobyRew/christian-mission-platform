@@ -27,6 +27,8 @@ import type { z } from 'zod';
 
 import { SeasonError } from './errors.ts';
 import {
+  AGE_FIELDS,
+  AgesInput,
   COLUMN_OF,
   costNoteSchema,
   fieldsOf,
@@ -66,6 +68,12 @@ export interface Season {
   startsOn: string | null;
   endsOn: string | null;
   evaluationDay: string | null;
+  /** What the season promises (docs/slices/P1-22.md, P-297), each null when it promises nothing. */
+  answersOn: string | null;
+  contributionDueOn: string | null;
+  travelDueOn: string | null;
+  /** The age that is said. The lowest that is taken is read by `readLowestAge` alone. */
+  statedAge: number | null;
   /** `HH:MM`; null is 10:00 in the season's zone (A-16). */
   startHour: string | null;
   trainingVenue: string | null;
@@ -168,6 +176,12 @@ const CONSTRAINT_FIELDS: Readonly<Record<string, readonly string[]>> = {
   season_registration_order: ['registration_closes_on'],
   season_closes_before_start: ['registration_closes_on'],
   season_dates_order: ['ends_on'],
+  season_answers_order: ['answers_on'],
+  season_answers_before_start: ['answers_on'],
+  season_contribution_due: ['contribution_due_on'],
+  season_travel_due: ['travel_due_on'],
+  season_stated_age: ['stated_age'],
+  season_lowest_age_range: ['lowest_age'],
   season_public_dates: ['registration_opens_on', 'starts_on', 'ends_on'],
   season_registration_dates: ['registration_closes_on'],
   season_featured_public: ['featured'],
@@ -250,6 +264,8 @@ const SEASON_COLUMNS = `s.id, s.slug, s.name, s.place, s.kind, s.time_zone, s.fe
   s.version, s.registration_opens_on::text as registration_opens_on,
   s.registration_closes_on::text as registration_closes_on, s.training_day::text as training_day,
   s.starts_on::text as starts_on, s.ends_on::text as ends_on, s.evaluation_day::text as evaluation_day,
+  s.answers_on::text as answers_on, s.contribution_due_on::text as contribution_due_on,
+  s.travel_due_on::text as travel_due_on, s.stated_age,
   to_char(s.start_hour, 'HH24:MI') as start_hour, s.training_venue, s.training_address,
   to_char(s.training_hour, 'HH24:MI') as training_hour,
   case when s.starts_on is not null
@@ -274,6 +290,10 @@ interface SeasonRow {
   starts_on: string | null;
   ends_on: string | null;
   evaluation_day: string | null;
+  answers_on: string | null;
+  contribution_due_on: string | null;
+  travel_due_on: string | null;
+  stated_age: number | null;
   start_hour: string | null;
   training_venue: string | null;
   training_address: string | null;
@@ -303,6 +323,10 @@ function seasonOf(row: SeasonRow): Season {
     startsOn: row.starts_on,
     endsOn: row.ends_on,
     evaluationDay: row.evaluation_day,
+    answersOn: row.answers_on ?? null,
+    contributionDueOn: row.contribution_due_on ?? null,
+    travelDueOn: row.travel_due_on ?? null,
+    statedAge: row.stated_age ?? null,
     startHour: row.start_hour,
     trainingVenue: row.training_venue,
     trainingAddress: row.training_address,
@@ -413,6 +437,9 @@ function seasonParameters(values: SeasonValues): unknown[] {
     values.startsOn,
     values.endsOn,
     values.evaluationDay,
+    values.answersOn,
+    values.contributionDueOn,
+    values.travelDueOn,
     values.startHour,
     values.trainingVenue,
     values.trainingAddress,
@@ -434,6 +461,9 @@ function changedColumns(season: Season | null, values: SeasonValues): string[] {
     startsOn: season?.startsOn ?? null,
     endsOn: season?.endsOn ?? null,
     evaluationDay: season?.evaluationDay ?? null,
+    answersOn: season?.answersOn ?? null,
+    contributionDueOn: season?.contributionDueOn ?? null,
+    travelDueOn: season?.travelDueOn ?? null,
     startHour: season?.startHour ?? null,
     trainingVenue: season?.trainingVenue ?? null,
     trainingAddress: season?.trainingAddress ?? null,
@@ -462,9 +492,10 @@ export async function createSeason(client: Queryable, input: SeasonInput): Promi
     client.query(
       `insert into season (slug, name, place, kind, time_zone, registration_opens_on,
                            registration_closes_on, training_day, starts_on, ends_on, evaluation_day,
+                           answers_on, contribution_due_on, travel_due_on,
                            start_hour, training_venue, training_address, training_hour)
        values ($1, $2::jsonb, $3::jsonb, $4, $5, $6::date, $7::date, $8::date, $9::date, $10::date,
-               $11::date, $12::time, $13, $14, $15::time)
+               $11::date, $12::date, $13::date, $14::date, $15::time, $16, $17, $18::time)
        returning id`,
       seasonParameters(values),
     ),
@@ -501,8 +532,9 @@ export async function updateSeason(
           set slug = $3, name = $4::jsonb, place = $5::jsonb, kind = $6, time_zone = $7,
               registration_opens_on = $8::date, registration_closes_on = $9::date,
               training_day = $10::date, starts_on = $11::date, ends_on = $12::date,
-              evaluation_day = $13::date, start_hour = $14::time, training_venue = $15,
-              training_address = $16, training_hour = $17::time,
+              evaluation_day = $13::date, answers_on = $14::date, contribution_due_on = $15::date,
+              travel_due_on = $16::date, start_hour = $17::time, training_venue = $18,
+              training_address = $19, training_hour = $20::time,
               version = version + 1, updated_at = now()
         where id = $1 and version = $2`,
       [season.id, season.version, ...seasonParameters(values)],
@@ -539,6 +571,64 @@ export async function setAutoAdvance(
     entity: 'season',
     entityId: season.id,
     fields: season.autoAdvance === on ? [] : ['auto_advance'],
+  });
+  return reread(client, season.id);
+}
+
+/**
+ * The lowest age the season takes an application at, or null when none is set. A staff value (P-297): the row
+ * opens under `seasons.manage` for the season alone, and in any other context the answer is null as well.
+ */
+export async function readLowestAge(client: Queryable, id: string): Promise<number | null> {
+  const seasonId = idOf(id);
+  if (seasonId === null) return null;
+  const result = await client.query(`select age from season_lowest_age where season_id = $1`, [
+    seasonId,
+  ]);
+  return rowsOf<{ age: number }>(result)[0]?.age ?? null;
+}
+
+/**
+ * Sets the season's two ages (docs/slices/P1-22.md, P-297) against the version the caller read: the one that is
+ * said and the lowest that is taken, each empty to say or to refuse nothing. `invalid` names `stated_age` or
+ * `lowest_age`. The record of the change names the fields and neither age.
+ */
+export async function setAges(
+  client: Queryable,
+  options: { id: string; input: AgesInput; expected: number },
+): Promise<Season> {
+  const parsed = AgesInput.safeParse(options.input);
+  if (!parsed.success) {
+    throw new SeasonError('invalid', { fields: fieldsOf(parsed.error, AGE_FIELDS) });
+  }
+  const { statedAge, lowestAge } = parsed.data;
+  const season = await lockedSeason(client, options.id, options.expected);
+  const before = await readLowestAge(client, season.id);
+  const result = await refused(() =>
+    client.query(
+      `update season set stated_age = $3, version = version + 1, updated_at = now()
+        where id = $1 and version = $2`,
+      [season.id, season.version, statedAge],
+    ),
+  );
+  if (rowCountOf(result) !== 1) throw new SeasonError('stale');
+  await refused(() =>
+    lowestAge === null
+      ? client.query(`delete from season_lowest_age where season_id = $1`, [season.id])
+      : client.query(
+          `insert into season_lowest_age (season_id, age) values ($1, $2)
+           on conflict (season_id) do update set age = excluded.age, updated_at = now()`,
+          [season.id, lowestAge],
+        ),
+  );
+  await recordChange(client, {
+    action: 'season.set_ages',
+    entity: 'season',
+    entityId: season.id,
+    fields: [
+      ...(season.statedAge === statedAge ? [] : [AGE_FIELDS.statedAge]),
+      ...(before === lowestAge ? [] : [AGE_FIELDS.lowestAge]),
+    ],
   });
   return reread(client, season.id);
 }

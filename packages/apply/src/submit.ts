@@ -28,6 +28,7 @@ import {
   copyToPerson,
   definitionOf,
   dependentsOf,
+  namingAge,
   partsOf,
   personLocale,
   publishedRevision,
@@ -39,6 +40,7 @@ import {
   stepsOfRow,
   storedConsents,
 } from './application.ts';
+import { ageFault } from './age.ts';
 import { APPLICANT_CONSENTS } from './consents.ts';
 import { CORE_KEYS_OF, checkStep, type StepFacts } from './core.ts';
 import { ApplyError } from './errors.ts';
@@ -139,7 +141,8 @@ export async function incompleteSteps(
  * Refused, with everything rolled back: `not-found`; `stale` for a version that is not the row's; `closed`
  * when the season takes no applications today, or `privacy` or `rules` has no published revision for a
  * consent to name; `form-changed` when a later version of the questions was published; `incomplete` with
- * the steps that do not pass `submit` mode. A minor's guardian is then asked in a transaction of its own
+ * the steps that do not pass `submit` mode; `invalid` at the birth date for someone the season does not take
+ * (./age.ts). A minor's guardian is then asked in a transaction of its own
  * (decision 22); its refusal is logged on `a.log` (a logger of `app` when none is given) and the
  * application stays sent.
  */
@@ -244,19 +247,25 @@ export async function sendInTransaction(
   const missing = await incompleteSteps(client, row, definition);
   if (missing.length > 0) throw new ApplyError('incomplete', { steps: missing });
 
-  // 5. The row sent.
-  const { rows } = await client.query(
-    `update application
-        set status = 'submitted', submitted_at = now(), idempotency_key = $3,
-            version = version + 1, updated_at = now()
-      where id = $1 and version = $2
-      returning minor`,
-    [row.id, row.version, a.submission],
+  // 5. The age on the season's first day, asked for a draft of any age: the season's may be younger than it.
+  const young = await ageFault(client, { season: row.season, birthDate: row.core['birthDate'] });
+  if (young !== undefined) throw new ApplyError('invalid', { fields: [young] });
+
+  // 6. The row sent.
+  const { rows } = await namingAge(() =>
+    client.query(
+      `update application
+          set status = 'submitted', submitted_at = now(), idempotency_key = $3,
+              version = version + 1, updated_at = now()
+        where id = $1 and version = $2
+        returning minor`,
+      [row.id, row.version, a.submission],
+    ),
   );
   const [updated] = rows as { minor: boolean }[];
   if (updated === undefined) throw new ApplyError('stale');
 
-  // 6. The consents as given, each with the text it was given to; the copy to the person. No reference is
+  // 7. The consents as given, each with the text it was given to; the copy to the person. No reference is
   // filled in here: an answer without one was refused above, and a question never answered under any text
   // (the newsletter's alone may be) leaves no row.
   const consents = storedConsents(row.core['consents']);
@@ -272,7 +281,7 @@ export async function sendInTransaction(
   }
   await copyToPerson(client, row);
 
-  // 7. The event and the audit entry: no field, no value.
+  // 8. The event and the audit entry: no field, no value.
   await client.query(
     `insert into application_event (application_id, kind, from_status, to_status)
      values ($1, 'submitted', 'draft', 'submitted')`,
@@ -284,7 +293,7 @@ export async function sendInTransaction(
     entityId: row.id,
   });
 
-  // 8. The confirmation, queued with the rest.
+  // 9. The confirmation, queued with the rest.
   await sendToApplicant(client, row, 'application.received', a.settings);
   return { minor: updated.minor };
 }

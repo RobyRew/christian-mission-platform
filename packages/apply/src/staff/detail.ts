@@ -11,12 +11,13 @@ import type { SeasonState } from '@platform/core/season/states';
 import { recordAccess } from '@platform/db/records';
 import type { Definition } from '@platform/forms/definition';
 import type { Answers } from '@platform/forms/validate';
+import { isLocale, type Locale } from '@platform/i18n';
 
 import { ADULT_AGE } from '../age.ts';
 import { type ApplicationStatus, type Client, definitionOf, dependentsOf } from '../application.ts';
 import type { ConsentKind } from '../consents.ts';
 import type { Dependent, DraftCore } from '../core.ts';
-import { APPLICATIONS, Bindings, CONSENT_MISSING, reachOf } from './list.ts';
+import { APPLICATIONS, BELOW_AGE, Bindings, CONSENT_MISSING, reachOf } from './list.ts';
 import type { Status } from './view.ts';
 
 /**
@@ -31,10 +32,10 @@ export type Actor =
 
 /**
  * What became of the email of a change of status: `held` back by its sender, `waiting` until it goes out,
- * `sent` once a mail server took it, `undelivered` when it was refused, held by a limit or came back, `lost`
- * when the outbox no longer has it.
+ * `sent` once a mail server took it, `undelivered` when it was refused, held by a limit or came back,
+ * `recalled` when the change was taken back before it left, `lost` when the outbox no longer has it.
  */
-export type ChangeMail = 'held' | 'waiting' | 'sent' | 'undelivered' | 'lost';
+export type ChangeMail = 'held' | 'waiting' | 'sent' | 'undelivered' | 'recalled' | 'lost';
 
 /** One line of the history. */
 export interface HistoryEvent {
@@ -49,6 +50,8 @@ export interface HistoryEvent {
     | 'guardian_declined'
     | 'guardian_recorded'
     | 'status'
+    /** A change of status taken back within its 30 seconds (docs/slices/P1-22.md, 3.1). */
+    | 'undone'
     | 'document_added'
     | 'document_removed';
   from: ApplicationStatus | null;
@@ -98,6 +101,8 @@ export interface Detail {
     name: Record<string, string>;
     /** `YYYY-MM-DD`; null while the season has no first day. */
     startsOn: string | null;
+    /** `YYYY-MM-DD`, the day by which everyone who applied has an answer; null when the season names none. */
+    answersOn: string | null;
     state: SeasonState;
   };
   region: { id: string; name: Record<string, string> } | null;
@@ -106,11 +111,15 @@ export interface Detail {
   /** Full years on the season's first day, computed at this reading. */
   age: number | null;
   minor: boolean;
+  /** Younger on that day than the age the season says. */
+  belowAge: boolean;
   /** A minor without a guardian's consent in force. */
   consentMissing: boolean;
   returning: boolean;
   /** The verified address; null when there is none, and then a change of status sends no email. */
   email: string | null;
+  /** The language the applicant's emails are written in. */
+  language: Locale;
   submittedAt: Date;
   updatedAt: Date;
   withdrawnAt: Date | null;
@@ -150,10 +159,12 @@ interface RawApplication {
   person: string;
   form_definition: string;
   age: number | null;
+  below_age: boolean;
   consent_missing: boolean;
   consent_given: boolean;
   returnee: boolean;
   email: string | null;
+  language: string;
   submitted_at: Date;
   updated_at: Date;
   withdrawn_at: Date | null;
@@ -186,6 +197,8 @@ function mailOf(event: RawEvent): ChangeMail | null {
     case 'sent':
     case 'complained':
       return 'sent';
+    case 'recalled':
+      return 'recalled';
     case null:
       return 'lost';
     default:
@@ -323,11 +336,13 @@ export async function readApplication(client: Client, id: string): Promise<Detai
   const { rows } = await client.query(
     `select a.id::text as id, a.version, a.status, a.person_id = ctx_person() as own,
             a.person_id::text as person, a.form_definition_id::text as form_definition,
-            aged.years as age, ${CONSENT_MISSING} as consent_missing,
+            aged.years as age, ${BELOW_AGE} as below_age, ${CONSENT_MISSING} as consent_missing,
             application_guardian_consent(a.id) as consent_given, a.returnee, c.email,
+            (select p.locale from person p where p.id = a.person_id) as language,
             a.submitted_at, a.updated_at, a.withdrawn_at, a.core - 'consents' as core, a.extra,
             jsonb_build_object('id', s.id, 'slug', s.slug, 'name', s.name,
-                               'startsOn', s.starts_on, 'state', s.state) as season,
+                               'startsOn', s.starts_on, 'answersOn', s.answers_on,
+                               'state', s.state) as season,
             case when r.id is not null
                  then jsonb_build_object('id', r.id, 'name', r.name) end as region
        from ${APPLICATIONS}
@@ -348,9 +363,11 @@ export async function readApplication(client: Client, id: string): Promise<Detai
     own: row.own,
     age: row.age,
     minor: row.age !== null && row.age < ADULT_AGE,
+    belowAge: row.below_age,
     consentMissing: row.consent_missing,
     returning: row.returnee,
     email: row.email,
+    language: isLocale(row.language) ? row.language : 'en',
     submittedAt: row.submitted_at,
     updatedAt: row.updated_at,
     withdrawnAt: row.withdrawn_at,

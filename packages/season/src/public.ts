@@ -44,6 +44,12 @@ export interface PublicSeason {
   startsOn: string | null;
   endsOn: string | null;
   evaluationDay: string | null;
+  /** What the season promises (docs/slices/P1-22.md, P-297), each null when it promises nothing. */
+  answersOn: string | null;
+  contributionDueOn: string | null;
+  travelDueOn: string | null;
+  /** The age that is said. The lowest that is taken is in no view, and never read here. */
+  statedAge: number | null;
   /** `HH:MM`; null is 10:00 in the season's zone (A-16). */
   startHour: string | null;
   /** `season_start_instant` of the start day and hour (decision 15); null without a start day. */
@@ -83,6 +89,10 @@ interface SeasonRow {
   starts_on: string | null;
   ends_on: string | null;
   evaluation_day: string | null;
+  answers_on: string | null;
+  contribution_due_on: string | null;
+  travel_due_on: string | null;
+  stated_age: number | null;
   start_hour: string | null;
   starts_at: Date | string | null;
   training_venue: string | null;
@@ -114,6 +124,8 @@ const SEASON_COLUMNS = `s.id, s.slug, s.name, s.place, s.kind, s.state, s.featur
   s.registration_opens_on::text as registration_opens_on,
   s.registration_closes_on::text as registration_closes_on, s.training_day::text as training_day,
   s.starts_on::text as starts_on, s.ends_on::text as ends_on, s.evaluation_day::text as evaluation_day,
+  s.answers_on::text as answers_on, s.contribution_due_on::text as contribution_due_on,
+  s.travel_due_on::text as travel_due_on, s.stated_age,
   to_char(s.start_hour, 'HH24:MI') as start_hour, s.starts_at, s.training_venue, s.training_address,
   to_char(s.training_hour, 'HH24:MI') as training_hour, s.hero_asset_id, s.hero_alt, s.headline,
   s.sentence`;
@@ -145,6 +157,10 @@ function seasonOf(row: SeasonRow, costs: PublicSeasonCost[]): PublicSeason {
     startsOn: row.starts_on,
     endsOn: row.ends_on,
     evaluationDay: row.evaluation_day,
+    answersOn: row.answers_on ?? null,
+    contributionDueOn: row.contribution_due_on ?? null,
+    travelDueOn: row.travel_due_on ?? null,
+    statedAge: row.stated_age ?? null,
     startHour: row.start_hour,
     startsAt: row.starts_at === null ? null : dateOf(row.starts_at),
     trainingVenue: row.training_venue,
@@ -251,6 +267,10 @@ export function factsOf(season: PublicSeason): SeasonFacts {
     startsOn: season.startsOn,
     endsOn: season.endsOn,
     evaluationDay: season.evaluationDay,
+    answersOn: season.answersOn,
+    contributionDueOn: season.contributionDueOn,
+    travelDueOn: season.travelDueOn,
+    statedAge: season.statedAge,
     startHour: season.startHour,
     trainingHour: season.trainingHour,
     trainingVenue: season.trainingVenue,

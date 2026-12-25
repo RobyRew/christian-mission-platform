@@ -77,6 +77,8 @@ export const FIELD_ERROR_CODES = [
   'same_phone',
   'wrong_type',
   'unknown_field',
+  // A birth date the season does not take (./age.ts): its sentence names the stated age alone.
+  'too_young',
 ] as const;
 
 export type FieldErrorCode = (typeof FIELD_ERROR_CODES)[number];

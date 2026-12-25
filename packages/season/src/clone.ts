@@ -254,6 +254,9 @@ export async function cloneSeason(
     startsOn: moveDay(source.startsOn, years),
     endsOn: moveDay(source.endsOn, years),
     evaluationDay: moveDay(source.evaluationDay, years),
+    answersOn: moveDay(source.answersOn, years),
+    contributionDueOn: moveDay(source.contributionDueOn, years),
+    travelDueOn: moveDay(source.travelDueOn, years),
     startHour: source.startHour,
     trainingVenue: source.trainingVenue,
     trainingAddress: source.trainingAddress,
@@ -266,11 +269,12 @@ export async function cloneSeason(
       `insert into season_clone (season_id, source_id, years, cloned_by) values ($1, $2, $3, $4)`,
       [created.id, source.id, years, personId],
     );
-    // The hero and auto-advance are not columns a new season is inserted with: one write, one version.
-    if (source.hero !== null || !source.autoAdvance) {
+    // The hero, auto-advance and the stated age are not columns a new season is inserted with: one write, one
+    // version.
+    if (source.hero !== null || !source.autoAdvance || source.statedAge !== null) {
       await client.query(
         `update season
-            set hero_asset_id = $2, hero_alt = $3::jsonb, auto_advance = $4,
+            set hero_asset_id = $2, hero_alt = $3::jsonb, auto_advance = $4, stated_age = $6,
                 version = version + 1, updated_at = now()
           where id = $1 and version = $5`,
         [
@@ -281,9 +285,17 @@ export async function cloneSeason(
             : JSON.stringify(source.hero.alt),
           source.autoAdvance,
           created.version,
+          source.statedAge,
         ],
       );
     }
+    // The lowest age goes with the season as its dates do, and is no part the form counts: the page of a clone
+    // says nothing of it (P-297).
+    await client.query(
+      `insert into season_lowest_age (season_id, age)
+       select $2, age from season_lowest_age where season_id = $1`,
+      [source.id, created.id],
+    );
     const copied: CloneParts = {
       costs: 0,
       words: 0,

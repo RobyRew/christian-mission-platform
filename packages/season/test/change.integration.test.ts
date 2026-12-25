@@ -428,6 +428,25 @@ describe('10. featured', () => {
     expect(await featureChangesOf(second)).toEqual([entry]);
   });
 
+  test('10: the feature is taken only from the season the caller was told gives way, else stale', async () => {
+    await clearFeatured();
+    const shown = await insertSeason({ state: 'announced', featured: true });
+    const other = await insertSeason({ state: 'announced' });
+    const next = await insertSeason({ state: 'announced' });
+    const before = [await seasonRow(shown), await seasonRow(next)];
+    const feature = (instead: string | null) =>
+      inContext(database.urls.app, organisationManager(person), (client) =>
+        setFeatured(client, { season: next, featured: true, expected: 1, instead }),
+      );
+    // The question named another season, or none: by now the home page shows `shown`.
+    for (const instead of [other, null]) {
+      await expect(feature(instead)).rejects.toMatchObject({ code: 'stale' });
+    }
+    expect([await seasonRow(shown), await seasonRow(next)]).toEqual(before);
+    expect((await feature(shown)).featured).toBe(true);
+    expect((await seasonRow(shown)).featured).toBe(false);
+  });
+
   test('10: unfeaturing a season unfeatures it only (ruling 12)', async () => {
     await clearFeatured();
     const featured = await insertSeason({ state: 'announced', featured: true });

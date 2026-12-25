@@ -25,6 +25,7 @@ export const MAIL_STATES = [
   'limited',
   'bounced',
   'complained',
+  'recalled',
 ] as const;
 export type MailState = (typeof MAIL_STATES)[number];
 

@@ -48,8 +48,8 @@ const HOME_BLOCKS: readonly unknown[] = [
       es: 'Un verano que se queda contigo.',
     },
     sentence: {
-      en: 'Ten days of games, songs and stories with the children of a village, in a team that becomes family.',
-      ro: 'Zece zile de jocuri, cântece și povești cu cei mici dintr-un sat, într-o echipă care devine familie.',
+      en: 'Games, songs and stories with the children of a village, in a team that becomes family.',
+      ro: 'Jocuri, cântece și povești cu cei mici dintr-un sat, într-o echipă care devine familie.',
     },
     link: {
       label: { en: 'See the mission', ro: 'Vezi misiunea', es: 'Ver la misión' },
@@ -60,15 +60,12 @@ const HOME_BLOCKS: readonly unknown[] = [
     key: 'bseedfacts1',
     type: 'facts',
     heading: { en: 'The mission', ro: 'Misiunea', es: 'La misión' },
-    // Nothing here follows the season: its dates are the season's own (decision 3), not words of a block.
+    // Nothing here follows the season: its dates and the age it says are the season's own (decision 3; P-297),
+    // not words of a block.
     items: [
       {
         label: { en: 'Where', ro: 'Unde', es: 'Dónde' },
         value: { en: 'Five villages', ro: 'Cinci sate', es: 'Cinco pueblos' },
-      },
-      {
-        label: { en: 'Who can come', ro: 'Cine poate veni' },
-        value: { en: 'Anyone over 16', ro: 'Oricine peste 16 ani' },
       },
       {
         label: { en: 'Teams' },
@@ -93,16 +90,16 @@ const HOME_BLOCKS: readonly unknown[] = [
           es: 'Hasta el {season.registration_closes}',
         },
         text: {
-          en: 'One form, in about ten minutes.',
-          ro: 'Un formular, în aproximativ zece minute.',
+          en: 'One form, on one page.',
+          ro: 'Un singur formular, pe o singură pagină.',
         },
       },
       {
         label: { en: 'Hear back' },
         date: {
-          en: 'Within two weeks',
-          ro: 'În cel mult două săptămâni',
-          es: 'En menos de dos semanas',
+          en: 'By {season.answers_by}',
+          ro: 'Până pe {season.answers_by}',
+          es: 'A más tardar el {season.answers_by}',
         },
         text: { en: 'A coordinator writes to you.' },
       },
@@ -234,8 +231,8 @@ const MISSION_BLOCKS: readonly unknown[] = [
           es: 'Hasta el {season.registration_closes}',
         },
         text: {
-          en: 'One form, in about ten minutes.',
-          ro: 'Un formular, în aproximativ zece minute.',
+          en: 'One form, on one page.',
+          ro: 'Un singur formular, pe o singură pagină.',
         },
       },
       {
@@ -273,7 +270,9 @@ const MISSION_BLOCKS: readonly unknown[] = [
       },
       {
         question: { en: 'How long does the mission last?' },
-        answer: { en: 'Ten days from {season.start}, with a training day before it.' },
+        answer: {
+          en: 'From {season.start} to {season.end}, with a training day on {season.training_day}.',
+        },
       },
       {
         question: { en: 'Do I pay for the trip?', es: '¿Pago yo el viaje?' },
@@ -374,7 +373,7 @@ const RULES_BLOCKS: readonly unknown[] = [
 
 /**
  * Get involved (P1-07 decision 16): the donate band whose link names the "other ways to give" block of the
- * same page by its key, that block, and a call to apply. The ways to take part are the cards the page draws
+ * same page by its key, that block, and a call to apply. The ways to take part are the rows the page draws
  * itself (apps/web/src/components/WaysIn.astro), which a block of steps repeated.
  */
 const GET_INVOLVED_BLOCKS: readonly unknown[] = [
@@ -507,10 +506,8 @@ const CONTACT_BLOCKS: readonly unknown[] = [
     key: 'bseedctext1',
     type: 'rich_text',
     body: {
-      en: '## How we answer\n\nWe read every message and answer by email, most often within a week.',
-      ro:
-        '## Cum răspundem\n\n' +
-        'Citim fiecare mesaj și răspundem prin email, de cele mai multe ori într-o săptămână.',
+      en: '## How we answer\n\nWe read every message and answer by email.',
+      ro: '## Cum răspundem\n\n' + 'Citim fiecare mesaj și răspundem prin email.',
     },
   },
 ];

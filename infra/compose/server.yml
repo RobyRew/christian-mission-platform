@@ -211,6 +211,9 @@ services:
       # Read from the slices that read them (P0-02c part 2, P1-12); optional until then.
       APP_TRUSTED_PROXIES: ${APP_TRUSTED_PROXIES:-}
       APP_SIGNIN_ALLOWED_SUBS: ${APP_SIGNIN_ALLOWED_SUBS:-}
+      # The domain both hosts end with, for the word the site's header reads (docs/slices/P1-23.md, section 2).
+      # Empty: no such cookie.
+      SITE_COOKIE_DOMAIN: ${SITE_COOKIE_DOMAIN:-}
       APP_SESSION_SECRET: ${APP_SESSION_SECRET:-}
       IDP_APP_ID: ${IDP_APP_ID:-}
       IDP_APP_SECRET: ${IDP_APP_SECRET:-}

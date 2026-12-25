@@ -27,6 +27,7 @@
     "./lifecycle/season": "./src/lifecycle/season.ts",
     "./lifecycle/subject": "./src/lifecycle/subject.ts",
     "./delegations": "./src/delegations.ts",
+    "./held-forms": "./src/held-forms.ts",
     "./migrate": "./src/migrate.ts",
     "./queue": "./src/queue.ts",
     "./rate-counter": "./src/rate-counter.ts",
@@ -40,6 +41,7 @@
     "./invitations": "./src/invitations.ts",
     "./roles": "./src/roles.ts",
     "./schema": "./src/schema.ts",
+    "./search": "./src/search.ts",
     "./secure": "./src/secure.ts",
     "./seed": "./src/seed/seed.ts",
     "./seed/data": "./src/seed/data.ts"

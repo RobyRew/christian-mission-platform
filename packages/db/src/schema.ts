@@ -26,6 +26,9 @@ const instant = (name: string) => timestamp(name, { withTimezone: true });
 /** A column of bytes. */
 const bytes = customType<{ data: Uint8Array }>({ dataType: () => 'bytea' });
 
+/** The number of a transaction, which the driver gives as text. */
+const transaction = customType<{ data: string }>({ dataType: () => 'xid8' });
+
 /** One row per human, with or without an account. */
 export const person = pgTable('person', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -85,6 +88,11 @@ export const season = pgTable('season', {
   heroAlt: jsonb('hero_alt').$type<Record<string, string>>(),
   /** The town or region, as visitors read it; never a camp's address (docs/slices/P1-21.md). */
   place: jsonb('place').$type<Record<string, string>>(),
+  /** What the season promises (docs/slices/P1-22.md, P-297): an empty one promises nothing. */
+  answersOn: date('answers_on'),
+  contributionDueOn: date('contribution_due_on'),
+  travelDueOn: date('travel_due_on'),
+  statedAge: smallint('stated_age'),
 });
 
 /** A region (03 §2): a configurable list, with the countries that belong to each. */
@@ -328,6 +336,8 @@ export const emailOutbox = pgTable('email_outbox', {
   lastError: text('last_error'),
   createdAt: instant('created_at').notNull().defaultNow(),
   sentAt: instant('sent_at'),
+  /** The act the message tells of, while it can be taken back (0085); such a message waits 30 seconds. */
+  act: uuid('act'),
 });
 
 /** The addresses that get no mail: a server refused the recipient for good, or the recipient complained. */
@@ -564,6 +574,15 @@ export const seasonRegionContact = pgTable(
   },
   (table) => [primaryKey({ columns: [table.seasonId, table.regionId] })],
 );
+
+/** The lowest age a season takes an application at, which `seasons.manage` alone reads (P-297). */
+export const seasonLowestAge = pgTable('season_lowest_age', {
+  seasonId: uuid('season_id')
+    .primaryKey()
+    .references(() => season.id, { onDelete: 'cascade' }),
+  age: smallint('age').notNull(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
 
 /** The words of a season's public state (decision 11). */
 export const seasonStateText = pgTable(
@@ -845,6 +864,30 @@ export const applicationEvent = pgTable('application_event', {
   mailHeld: boolean('mail_held').notNull().default(false),
 });
 
+/**
+ * What an application was before its latest decision (0085_answer_undone.sql), for the 30 seconds in which the
+ * person who made it can take it back. Reached through three functions alone.
+ */
+export const applicationUndo = pgTable('application_undo', {
+  act: uuid('act').primaryKey().defaultRandom(),
+  applicationId: uuid('application_id')
+    .notNull()
+    .unique()
+    .references(() => application.id, { onDelete: 'cascade' }),
+  decidedBy: uuid('decided_by')
+    .notNull()
+    .references(() => person.id, { onDelete: 'cascade' }),
+  fromStatus: text('from_status').notNull(),
+  version: integer('version').notNull(),
+  withdrawnAt: instant('withdrawn_at'),
+  updatedAt: instant('updated_at').notNull(),
+  member: jsonb('member'),
+  tasks: jsonb('tasks').notNull().default([]),
+  decidedAt: instant('decided_at').notNull().defaultNow(),
+  /** The transaction that takes it back, while it does. */
+  undoing: transaction('undoing'),
+});
+
 /** A child travelling with the applicant. */
 export const dependent = pgTable('dependent', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -1022,6 +1065,21 @@ export const applicantPass = pgTable('applicant_pass', {
     .notNull()
     .default(sql`now() + interval '24 hours'`),
   endedAt: instant('ended_at'),
+});
+
+/**
+ * What was typed in a form whose act asks a fresh sign-in, for 15 minutes (0087_held_form.sql): keyed marks and
+ * sealed fields, whose keys are `app`'s and never here. Reached through three functions alone.
+ */
+export const heldForm = pgTable('held_form', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  mark: bytes('mark').notNull().unique(),
+  holderMark: bytes('holder_mark').notNull(),
+  sealed: bytes('sealed').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  expiresAt: instant('expires_at')
+    .notNull()
+    .default(sql`now() + interval '15 minutes'`),
 });
 
 /**
@@ -1703,6 +1761,31 @@ export const contribution = pgTable('contribution', {
 });
 
 /**
+ * A reminder of what a person still has to do for a season (docs/slices/P1-22.md; 0086_reminder.sql): one a day at
+ * most for the person, and one for the parent of a minor. Written by `reminder_take` and read by `reminder_last`.
+ */
+export const reminder = pgTable('reminder', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  applicationId: uuid('application_id')
+    .notNull()
+    .references(() => application.id, { onDelete: 'cascade' }),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  /** `person` or `guardian`. */
+  recipient: text('recipient').notNull(),
+  /** What the email named: `contribution`, `travel`, `rules`, `guardian`. */
+  things: text('things').array().notNull(),
+  /** The day it was sent on, in the season's time zone. */
+  day: date('day').notNull(),
+  sentBy: uuid('sent_by').references(() => person.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/**
  * An item of a checklist a person ticked in a season (docs/slices/P2-06.md): the key of an item of a `note`
  * or `bring` card of the Rules page. A row is a tick; clearing it removes the row.
  */
@@ -2331,6 +2414,7 @@ export const TABLES = {
   season_transition: seasonTransition,
   season_cost: seasonCost,
   season_region_contact: seasonRegionContact,
+  season_lowest_age: seasonLowestAge,
   season_state_text: seasonStateText,
   season_clone: seasonClone,
   season_thanks: seasonThanks,
@@ -2347,6 +2431,7 @@ export const TABLES = {
   application,
   consent,
   application_event: applicationEvent,
+  application_undo: applicationUndo,
   dependent,
   document,
   application_medical: applicationMedical,
@@ -2358,6 +2443,7 @@ export const TABLES = {
   guardian_consent_request: guardianConsentRequest,
   applicant_code: applicantCode,
   applicant_pass: applicantPass,
+  held_form: heldForm,
   app_session: appSession,
   redirect,
   content_load: contentLoad,
@@ -2405,6 +2491,7 @@ export const TABLES = {
   rules_ack: rulesAck,
   travel_details: travelDetails,
   contribution,
+  reminder,
   // docs/slices/P3-01.md: categories, budgets, allocations, advances and expenses.
   expense_category: expenseCategory,
   expense_category_hidden: expenseCategoryHidden,

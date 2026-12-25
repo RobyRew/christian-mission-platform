@@ -123,7 +123,9 @@ export const placeSchema = translatedSchema(PLACE_MAX, false)
 /**
  * The identity, dates and training of a season (decision 20): what `createSeason` and `updateSeason` write.
  * The dates' order is the table's: registration closes on or after it opens and before the start, and the
- * end is on or after the start.
+ * end is on or after the start. The day of the answers is not before the last day to apply, or the promise would
+ * be broken for whoever applies last, and before the start; the contribution is due by the last day and the
+ * travel details by the first.
  */
 export const SeasonInput = z
   .object({
@@ -141,6 +143,9 @@ export const SeasonInput = z
     startsOn: optionalDay(),
     endsOn: optionalDay(),
     evaluationDay: optionalDay(),
+    answersOn: optionalDay(),
+    contributionDueOn: optionalDay(),
+    travelDueOn: optionalDay(),
     startHour: optionalHour(),
     trainingVenue: optionalLine(VENUE_MAX),
     trainingAddress: optionalLine(ADDRESS_MAX),
@@ -148,6 +153,7 @@ export const SeasonInput = z
   })
   .superRefine((value, ctx) => {
     const { registrationOpensOn, registrationClosesOn, startsOn, endsOn } = value;
+    const { answersOn, contributionDueOn, travelDueOn } = value;
     // Days written YYYY-MM-DD compare as texts in the order of the calendar.
     if (
       registrationOpensOn !== null &&
@@ -162,12 +168,70 @@ export const SeasonInput = z
     if (startsOn !== null && endsOn !== null && endsOn < startsOn) {
       ctx.addIssue({ code: 'custom', path: ['endsOn'], message: 'order' });
     }
+    if (
+      answersOn !== null &&
+      ((registrationClosesOn !== null && answersOn < registrationClosesOn) ||
+        (startsOn !== null && answersOn >= startsOn))
+    ) {
+      ctx.addIssue({ code: 'custom', path: ['answersOn'], message: 'order' });
+    }
+    if (contributionDueOn !== null && endsOn !== null && contributionDueOn > endsOn) {
+      ctx.addIssue({ code: 'custom', path: ['contributionDueOn'], message: 'order' });
+    }
+    if (travelDueOn !== null && startsOn !== null && travelDueOn > startsOn) {
+      ctx.addIssue({ code: 'custom', path: ['travelDueOn'], message: 'order' });
+    }
   });
 
 /** What a caller gives `createSeason` and `updateSeason`. */
 export type SeasonInput = z.input<typeof SeasonInput>;
 /** The same, checked and normalised. */
 export type SeasonValues = z.output<typeof SeasonInput>;
+
+/** The ages a season may name: the table's own check. */
+const AGE_MIN = 1;
+const AGE_MAX = 99;
+
+/** An age that may be absent: nothing or a blank text is `null`, anything else a whole number in range. */
+function optionalAge() {
+  return z
+    .union([z.string(), z.number()])
+    .nullish()
+    .transform((value, ctx): number | null => {
+      const text = typeof value === 'number' ? String(value) : (value ?? '').trim();
+      if (text === '') return null;
+      const age = /^\d{1,3}$/.test(text) ? Number(text) : 0;
+      if (age < AGE_MIN || age > AGE_MAX) {
+        ctx.addIssue({ code: 'custom', message: 'range' });
+        return z.NEVER;
+      }
+      return age;
+    });
+}
+
+/**
+ * The two ages of a season (docs/slices/P1-22.md, P-297): the one that is said, and the lowest that is taken.
+ * A lowest age stands only beside a stated one, which the refusal names, and never above it.
+ */
+export const AgesInput = z
+  .object({ statedAge: optionalAge(), lowestAge: optionalAge() })
+  .superRefine(({ statedAge, lowestAge }, ctx) => {
+    if (lowestAge === null) return;
+    if (statedAge === null) {
+      ctx.addIssue({ code: 'custom', path: ['statedAge'], message: 'blank' });
+    } else if (lowestAge > statedAge) {
+      ctx.addIssue({ code: 'custom', path: ['lowestAge'], message: 'above' });
+    }
+  });
+
+/** What a caller gives `setAges`. */
+export type AgesInput = z.input<typeof AgesInput>;
+
+/** The name a refusal gives each age: the stated one's column, and the table of the lowest. */
+export const AGE_FIELDS: Readonly<Record<keyof z.output<typeof AgesInput>, string>> = {
+  statedAge: 'stated_age',
+  lowestAge: 'lowest_age',
+};
 
 /** The note of a cost (decision 5). */
 export const costNoteSchema = translatedSchema(NOTE_MAX, false).nullable();
@@ -225,6 +289,9 @@ export const COLUMN_OF: Readonly<Record<keyof SeasonValues, string>> = {
   startsOn: 'starts_on',
   endsOn: 'ends_on',
   evaluationDay: 'evaluation_day',
+  answersOn: 'answers_on',
+  contributionDueOn: 'contribution_due_on',
+  travelDueOn: 'travel_due_on',
   startHour: 'start_hour',
   trainingVenue: 'training_venue',
   trainingAddress: 'training_address',

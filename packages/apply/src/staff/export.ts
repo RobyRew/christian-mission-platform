@@ -24,7 +24,14 @@ import { ADULT_AGE } from '../age.ts';
 import { type Client, seasonText } from '../application.ts';
 import { OTHER } from '../options.ts';
 import { StaffError } from './errors.ts';
-import { APPLICATIONS, Bindings, conditionsOf, CONSENT_MISSING, orderOf } from './list.ts';
+import {
+  APPLICATIONS,
+  BELOW_AGE,
+  Bindings,
+  conditionsOf,
+  CONSENT_MISSING,
+  orderOf,
+} from './list.ts';
 import { type Flag, FLAGS, recordedView, type Status, type View } from './view.ts';
 
 /** The most applications of one file (decision 22). */
@@ -171,6 +178,11 @@ const HEADERS: Readonly<Record<FixedKey, MessageKey | Words>> = {
 
 const FLAG_WORDS: Readonly<Record<Flag, Words>> = {
   minor: { en: 'Minor', ro: 'Minor', es: 'Menor' },
+  below_age: {
+    en: 'Below the stated age',
+    ro: 'Sub vârsta anunțată',
+    es: 'Por debajo de la edad indicada',
+  },
   consent_missing: {
     en: "Guardian's consent missing",
     ro: 'Lipsește acordul tutorelui',
@@ -302,6 +314,7 @@ interface Source {
   region: unknown;
   country: string | null;
   years: number | null;
+  below_age: boolean;
   consent_missing: boolean;
   returnee: boolean;
   submitted: string;
@@ -363,7 +376,7 @@ function selected(keys: ReadonlySet<string>, core: string, extra: string): strin
   const when = (wanted: readonly FixedKey[], value: string): string =>
     wanted.some((key) => keys.has(key)) ? value : 'null';
   return `a.form_definition_id::text as form, a.status, s.name as season, r.name as region, a.country,
-    aged.years, ${CONSENT_MISSING} as consent_missing, a.returnee,
+    aged.years, ${BELOW_AGE} as below_age, ${CONSENT_MISSING} as consent_missing, a.returnee,
     to_char(a.submitted_at at time zone 'UTC', 'YYYY-MM-DD') as submitted,
     to_char(a.updated_at at time zone 'UTC', 'YYYY-MM-DD') as changed,
     ${when(['email'], 'c.email')} as email,
@@ -445,6 +458,7 @@ function cellsIn(locale: Locale): Readonly<Record<FixedKey, (row: Source) => Cel
     flags: (row) => {
       const holds: Readonly<Record<Flag, boolean>> = {
         minor: isMinor(row),
+        below_age: row.below_age,
         consent_missing: row.consent_missing,
         returning: row.returnee,
         dependents: dependentsOf(row).length > 0,

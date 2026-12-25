@@ -3,7 +3,7 @@
  * values in a locale and the resolution of a text. Pure: the callers read the facts (the store, `web`'s
  * reader) and give them here, so `app`, the worker and `web` resolve by one rule.
  */
-import { siteDateLocale } from '@platform/i18n/dates';
+import { siteDateLocale, yearsText } from '@platform/i18n/dates';
 
 /** A variable: `{name}` with the name of decision 13. Any other brace is text. Global: use with matchAll or replace. */
 export const VARIABLE = /\{([a-z][a-z0-9_]*(?:\.[a-z0-9_-]+){0,2})\}/g;
@@ -19,6 +19,12 @@ export interface SeasonFacts {
   endsOn: string | null;
   /** Calendar days as 'YYYY-MM-DD'. */
   evaluationDay: string | null;
+  /** What the season promises, each empty when it promises nothing (docs/slices/P1-22.md, P-297). */
+  answersOn: string | null;
+  contributionDueOn: string | null;
+  travelDueOn: string | null;
+  /** The age that is said. The lowest one that is taken is no fact of a season and has no variable. */
+  statedAge: number | null;
   startHour: string | null;
   /** Times as 'HH:MM' or 'HH:MM:SS'. */
   trainingHour: string | null;
@@ -45,12 +51,16 @@ const DAY_NAMES = [
   ['season.start', 'startsOn'],
   ['season.end', 'endsOn'],
   ['season.evaluation_day', 'evaluationDay'],
+  ['season.answers_by', 'answersOn'],
+  ['season.contribution_due', 'contributionDueOn'],
+  ['season.travel_due', 'travelDueOn'],
 ] as const satisfies readonly (readonly [string, keyof SeasonFacts])[];
 
 /** The names that hold for every season, whatever its regions. */
 const FIXED_NAMES: ReadonlySet<string> = new Set([
   'season.name',
   'season.year',
+  'season.age',
   ...DAY_NAMES.flatMap(([name]) => [name, `${name}.weekday`]),
   'season.start_hour',
   'season.training_hour',
@@ -99,6 +109,7 @@ export function seasonValues(
 
   put('season.name', translated(facts.name, locale));
   put('season.year', dayParts(facts.startsOn)?.year.toString());
+  put('season.age', facts.statedAge === null ? null : yearsText(facts.statedAge, locale));
 
   for (const [name, field] of DAY_NAMES) {
     const day = dayDate(facts[field]);

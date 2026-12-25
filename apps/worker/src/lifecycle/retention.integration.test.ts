@@ -160,3 +160,38 @@ describe('the erasure lane runs people and seasons in a transaction each (P4-06.
     });
   });
 });
+
+describe('the erasure lane removes what was held of a form for the second step (P1-22, 3.1)', () => {
+  /** A form held `minutes` ago, by its mark. */
+  async function held(minutes: number): Promise<string> {
+    return adminValue<string>(
+      `insert into held_form (mark, holder_mark, sealed, created_at, expires_at)
+       values (sha256(gen_random_uuid()::text::bytea), sha256('example'), decode(repeat('6c', 40), 'hex'),
+               now() - make_interval(mins => $1), now() - make_interval(mins => $1) + interval '15 minutes')
+       returning id::text as value`,
+      [minutes],
+    );
+  }
+  async function isThere(id: string): Promise<boolean> {
+    return adminValue<boolean>('select exists (select 1 from held_form where id = $1) as value', [
+      id,
+    ]);
+  }
+
+  test('those past their 15 minutes go and are logged by their number, the others stay', async () => {
+    const late = await held(16);
+    const fresh = await held(1);
+    const { lines, thrown } = await runLane('5eed0640-0001-4000-8000-000000000003');
+
+    expect(thrown).toBeUndefined();
+    expect([await isThere(late), await isThere(fresh)]).toEqual([false, true]);
+    const removed = lines.filter((line) => line['msg'] === 'held forms removed');
+    expect(removed).toHaveLength(1);
+    expect(removed[0]).toMatchObject({ level: 'info', service: 'worker', forms: 1 });
+  });
+
+  test('a run that finds none says nothing of them', async () => {
+    const { lines } = await runLane('5eed0640-0001-4000-8000-000000000004');
+    expect(lines.some((line) => line['msg'] === 'held forms removed')).toBe(false);
+  });
+});

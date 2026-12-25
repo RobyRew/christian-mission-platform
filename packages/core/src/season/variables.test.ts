@@ -27,6 +27,10 @@ const FACTS: SeasonFacts = {
   startsOn: '2027-07-18',
   endsOn: '2027-07-24',
   evaluationDay: '2027-08-08',
+  answersOn: null,
+  contributionDueOn: null,
+  travelDueOn: null,
+  statedAge: null,
   startHour: '10:00',
   trainingHour: '09:30:00',
   trainingVenue: 'Sala Example',
@@ -285,6 +289,46 @@ describe('acceptance 3: seasonValues', () => {
     expect(values.has('season.training_hour')).toBe(false);
     expect(values.has('season.training_venue')).toBe(false);
     expect(values.get('season.start')).toBe('18 July 2027');
+  });
+
+  // docs/slices/P1-22.md, P-297: what a season promises, and the age it says.
+  test('3: the days a season promises and its stated age, each with no value while it is empty', () => {
+    const names = [
+      'season.answers_by',
+      'season.contribution_due',
+      'season.travel_due',
+      'season.answers_by.weekday',
+      'season.age',
+    ];
+    for (const name of names) {
+      expect(isKnownVariable(name, REGIONS), name).toBe(true);
+      expect(seasonValues(FACTS, 'en').has(name), name).toBe(false);
+    }
+    const promised = {
+      ...FACTS,
+      answersOn: '2027-06-10',
+      contributionDueOn: '2027-06-30',
+      travelDueOn: '2027-07-01',
+      statedAge: 21,
+    };
+    const said = (locale: 'en' | 'ro' | 'es') =>
+      names.map((name) => seasonValues(promised, locale).get(name));
+    expect(said('en')).toEqual([
+      '10 June 2027',
+      '30 June 2027',
+      '1 July 2027',
+      'Thursday',
+      '21 years',
+    ]);
+    expect(said('ro')).toEqual([
+      '10 iunie 2027',
+      '30 iunie 2027',
+      '1 iulie 2027',
+      'joi',
+      '21 de ani',
+    ]);
+    expect(said('es').at(-1)).toBe('21 años');
+    expect(isKnownVariable('season.lowest_age', REGIONS)).toBe(false);
   });
 
   test('3: minorToAmount counts by the currency fraction digits', () => {

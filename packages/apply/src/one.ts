@@ -156,6 +156,28 @@ function questionFaults(input: OneInput, facts: OneFacts): FieldError[] {
   ].map((fault) => ({ ...fault, field: `${QUESTION_PREFIX}${fault.field}` }));
 }
 
+/**
+ * The birth date among the fields of the first step, or `undefined` for one that is missing or not right. A fault
+ * elsewhere in the step does not hide it.
+ */
+function bornOf(about: Readonly<Record<string, unknown>>, facts: StepFacts): string | undefined {
+  const born = checkStep(
+    'about',
+    Object.fromEntries(Object.entries(about).filter(([name]) => name.startsWith('birthDate'))),
+    'draft',
+    facts,
+  );
+  return born.ok ? born.values.core.birthDate : undefined;
+}
+
+/** The birth date a whole post gives, whatever else is wrong with it: what `ageFault` of ./age.ts is asked with. */
+export function birthDateOf(input: OneInput, startsOn: string): string | undefined {
+  return bornOf(byStep(input).steps.get('about') ?? {}, {
+    startsOn,
+    given: { pastor: false, guardian: false },
+  });
+}
+
 /** What a post that passes says of its sender before anyone is looked for: the names that make a person. */
 export interface OneChecked {
   givenName: string;
@@ -199,15 +221,7 @@ export function checkOne(
       if (key === 'contact' && isCountry(picked)) step.ownCountry = picked;
       if (key !== 'about') continue;
       // A fault elsewhere in the first section leaves a birth date that is right, which the guardian's hangs on.
-      const born = checkStep(
-        'about',
-        Object.fromEntries(
-          Object.entries(steps.get(key) ?? {}).filter(([name]) => name.startsWith('birthDate')),
-        ),
-        'draft',
-        step,
-      );
-      minor = born.ok && minorWith(born.values.core, facts.startsOn);
+      minor = minorWith({ birthDate: bornOf(steps.get(key) ?? {}, step) }, facts.startsOn);
       continue;
     }
     const { core } = result.values;

@@ -57,6 +57,7 @@ import {
   personContact,
   redirect,
   region,
+  reminder,
   resource,
   resourceItem,
   resourceSeason,
@@ -207,13 +208,14 @@ export type SeedTable =
   | 'erasure';
 
 /**
- * The tables the seed looks at before it writes: the ones it writes, the two tables of an application it
+ * The tables the seed looks at before it writes: the ones it writes, the three tables of an application it
  * writes no row of, the content tool's ledger, and the two record tables.
  */
 export type GuardedTable =
   | SeedTable
   | 'document'
   | 'guardian_consent_request'
+  | 'reminder'
   | 'content_load'
   | 'audit_event'
   | 'data_access_event';
@@ -596,6 +598,7 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['guardian_consent_request', guardianConsentRequest, guardianConsentRequest.applicationId],
       ['travel_details', travelDetails, travelDetails.applicationId],
       ['contribution', contribution, contribution.applicationId],
+      ['reminder', reminder, reminder.applicationId],
     ] as const;
     const checks = [
       ...tables.map(([name, table]) => [name, table, notInArray(table.id, ids[name])] as const),

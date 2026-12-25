@@ -470,6 +470,12 @@ export const SEED_SEASONS: readonly SeedSeason[] = [
     startsOn: '2027-08-02',
     endsOn: '2027-08-13',
     evaluationDay: '2027-08-28',
+    // What the season promises (docs/slices/P1-22.md, P-297), all invented. The lowest age that is taken is a staff
+    // value: the seed gives none, and says so nowhere it could be read as an example.
+    answersOn: '2027-06-10',
+    contributionDueOn: '2027-06-30',
+    travelDueOn: '2027-07-20',
+    statedAge: 16,
     trainingVenue: 'Example Community Hall',
     trainingAddress: '1 Example Street, Example Town',
     trainingHour: '10:00:00',
@@ -631,7 +637,7 @@ export const SEED_SEASON_STATE_TEXTS: readonly SeedSeasonStateText[] = [
     seasonId: SUMMER_CAMPS,
     state: 'registration_open',
     headline: { en: 'Applications are open', ro: 'Înscrierile sunt deschise' },
-    sentence: { en: 'Join a team for ten days of summer camps.' },
+    sentence: { en: 'Join a team of the summer camps.' },
   },
   {
     seasonId: SUMMER_CAMPS,

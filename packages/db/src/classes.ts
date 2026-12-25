@@ -74,6 +74,9 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   season_thanks: 'C2',
   // A person tied to a region of a season.
   season_region_contact: 'C2',
+  // The lowest age a season takes an application at (docs/slices/P1-22.md, P-297): no person's, but a staff value
+  // that no applicant, visitor or view may read, so its row security holds it to seasons.manage.
+  season_lowest_age: 'C2',
   // Public resources, their season tags and their file or link per language: the organisation's material.
   resource: 'C1',
   resource_season: 'C1',
@@ -93,6 +96,9 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   // a person's data.
   application: 'C2',
   application_event: 'C2',
+  // What an application was before its latest decision, for the 30 seconds in which it can be taken back: who
+  // decided, and the place in a team that ended with it (0085_answer_undone.sql).
+  application_undo: 'C2',
   consent: 'C2',
   guardian_consent_request: 'C2',
   dependent: 'C2',
@@ -101,6 +107,9 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   // one gives, tied to its person (0081_one_page_application.sql).
   applicant_code: 'C2',
   applicant_pass: 'C2',
+  // What was typed in a form whose act asks a fresh sign-in, sealed by `app` for 15 minutes, with two keyed
+  // marks (0087_held_form.sql): it was typed by a person and may name another.
+  held_form: 'C2',
   // The four kinds of sensitive answers: a key and a sealed value in every row.
   application_medical: 'C3',
   application_pastor: 'C3',
@@ -202,6 +211,9 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   // How an accepted person travels, and the state of their contribution (docs/slices/P2-04.md).
   travel_details: 'C2',
   contribution: 'C2',
+  // The reminders of what an accepted person, or the parent of a minor, still has to do (0086_reminder.sql): what a
+  // named person owes a season. Read and written through functions alone.
+  reminder: 'C2',
   // The money of a season (docs/slices/P3-01.md): the categories are the organisation's catalogue, no
   // person; a budget, its lines and allocations name who set them, an advance its leader, an expense its
   // author. Each is read by its row security.

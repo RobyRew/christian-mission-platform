@@ -276,20 +276,23 @@ export async function changeState(options: {
  * featured before is locked and unfeatured first, in the same transaction, with its version raised and an
  * audit entry of its own, so that the home page is never left without a featured season between two
  * actions; the version compared is the named season's. Unfeaturing changes the named season only.
+ * `instead` is the season the caller was told gives way, or `null` for none: the feature another season has
+ * by then is not taken from it.
  * Refused: a value that is not a boolean (`invalid`, `featured`); no such season (`not_found`); another
- * version (`stale`); a season outside a public state, by the table's checks (`invalid`, `featured`); a
+ * version, or another season to give way than `instead` (`stale`); a season outside a public state, by the table's checks (`invalid`, `featured`); a
  * context without `seasons.manage` for the organisation, by `season_guard` (`not_allowed`). Writes one
  * `recordChange` (`season.set_featured`) for each season, naming `featured` when it changed.
  */
 export async function setFeatured(
   client: Queryable,
-  options: { season: string; featured: boolean; expected: number },
+  options: { season: string; featured: boolean; expected: number; instead?: string | null },
 ): Promise<Season> {
   const featured: unknown = options.featured;
   if (typeof featured !== 'boolean') throw new SeasonError('invalid', { fields: ['featured'] });
   const season = await lockedSeason(client, options.season, options.expected);
   if (featured) {
     const before = await otherFeatured(client, season.id);
+    if (options.instead !== undefined && options.instead !== before) throw new SeasonError('stale');
     if (before !== null) {
       await refused(() =>
         client.query(

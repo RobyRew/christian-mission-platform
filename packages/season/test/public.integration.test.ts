@@ -318,6 +318,10 @@ describe('test 20: readPublicSeasons as web_ro', () => {
         startsOn: '2027-08-02',
         endsOn: '2027-08-13',
         evaluationDay: '2027-08-28',
+        answersOn: null,
+        contributionDueOn: null,
+        travelDueOn: null,
+        statedAge: null,
         startHour: null,
         trainingHour: '09:30',
         trainingVenue: 'Example Community Hall',
@@ -425,6 +429,10 @@ describe('test 20: the other readings of public.ts', () => {
         startsOn: '2027-08-02',
         endsOn: '2027-08-13',
         evaluationDay: '2027-08-28',
+        answersOn: null,
+        contributionDueOn: null,
+        travelDueOn: null,
+        statedAge: null,
         startHour: null,
         trainingHour: '09:30',
         trainingVenue: 'Example Community Hall',
@@ -524,8 +532,15 @@ describe('test 20: what web_ro may read', () => {
           'sentence',
           // docs/slices/P1-21.md, "The season's place".
           'place',
+          // docs/slices/P1-22.md, P-297: what a season promises, and the age it states.
+          'answers_on',
+          'contribution_due_on',
+          'travel_due_on',
+          'stated_age',
         ].sort(),
       );
+      // The lowest age is a staff value: the public view has no column for it.
+      expect(columns.filter((name) => name.includes('lowest'))).toEqual([]);
       expect(columns).not.toContain('auto_advance');
       expect(columns).not.toContain('version');
     },

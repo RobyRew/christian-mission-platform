@@ -416,6 +416,9 @@ async function moveSeason(
             starts_on = s.starts_on + t.days,
             ends_on = s.ends_on + t.days,
             evaluation_day = s.evaluation_day + t.days,
+            answers_on = s.answers_on + t.days,
+            contribution_due_on = s.contribution_due_on + t.days,
+            travel_due_on = s.travel_due_on + t.days,
             featured = false,
             state = coalesce($4, s.state)
        from target t where s.id = t.id`,

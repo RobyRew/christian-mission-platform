@@ -526,6 +526,18 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO contribution (application_id, season_id, set_by) VALUES ($1, $2, $3)`,
       [applicationId, seasonId, personId],
     );
+    // What the application was before its latest decision, for its Undo (0085_answer_undone.sql).
+    await client.query(
+      `INSERT INTO application_undo (application_id, decided_by, from_status, version, updated_at)
+       VALUES ($1, $2, 'submitted', 1, now())`,
+      [applicationId, personId],
+    );
+    // One reminder of what is still missing (0086_reminder.sql).
+    await client.query(
+      `INSERT INTO reminder (application_id, season_id, person_id, recipient, things, day, sent_by)
+       VALUES ($1, $2, $3, 'person', array['contribution'], '2027-06-01', $3)`,
+      [applicationId, seasonId, personId],
+    );
     // docs/slices/P3-01.md: a hidden category, the season's budget, a line and the team's allocation; cash a
     // second person handed to the leader; an expense of the team with its revision and its submission.
     const teamId = must(placed.rows[0]).id;
@@ -701,6 +713,15 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO season_picture (season_id, style, language, format, name, width, height, bytes, recipe)
        VALUES ($1, 'waves', 'en', 'link', repeat('5a', 16) || '.jpg', 1200, 630, 1000, repeat('5a', 32))`,
       [seasonId],
+    );
+    // The lowest age the season takes (0088_season_promises.sql), made up and refusing nobody: it says no age.
+    await client.query(`INSERT INTO season_lowest_age (season_id, age) VALUES ($1, 40)`, [
+      seasonId,
+    ]);
+    // A form held for the second step of its act (0087_held_form.sql).
+    await client.query(
+      `INSERT INTO held_form (mark, holder_mark, sealed)
+       VALUES (decode(repeat('6a', 32), 'hex'), decode(repeat('6b', 32), 'hex'), decode(repeat('6c', 40), 'hex'))`,
     );
   });
 }
