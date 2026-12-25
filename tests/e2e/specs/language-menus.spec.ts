@@ -2,6 +2,7 @@ import type { APIRequestContext, Locator, Page } from '@playwright/test';
 
 import { en } from '../../../packages/i18n/src/messages/en.ts';
 import { ro } from '../../../packages/i18n/src/messages/ro.ts';
+import { settled } from '../support/a11y.ts';
 import { setFactorEntries } from '../support/fake-factors.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { withHomeAdmin } from '../support/home-fixture.ts';
@@ -213,21 +214,25 @@ test.describe('the language and the menus behind the sign-in', { tag: HOME_TAG }
     ] as const) {
       await page.getByRole('button', { name, exact: true }).click();
       await expect(sheet).toBeVisible();
-      const pressed = page.evaluate(
-        () =>
-          new Promise<string>((resolve) => {
-            const say = (event: Event): void => {
-              resolve(event.target instanceof Element ? event.target.tagName : '');
-            };
-            document.addEventListener('click', say, { capture: true, once: true });
-          }),
-      );
+      await settled(page);
+      await page.evaluate(() => {
+        const { dataset } = document.documentElement;
+        dataset['pressed'] = '';
+        const say = (event: Event): void => {
+          dataset['pressed'] = event.target instanceof Element ? event.target.tagName : '?';
+        };
+        document.addEventListener('click', say, { capture: true, once: true });
+      });
       const top = (await sheet.boundingBox())?.y ?? 0;
-      expect(top).toBeGreaterThan(20);
+      expect(top, name).toBeGreaterThan(20);
       await page.touchscreen.tap(340, top / 2);
-      expect(await pressed).toBe('HTML');
-      await expect(sheet).toBeHidden();
-      expect(page.url()).toBe(at);
+      await expect(sheet, name).toBeHidden();
+      // The pane over the page takes the press as the page's own root. A browser may also say no click at all for a
+      // press that closed a sheet; what it may not say is a click of anything the page holds.
+      expect(['', 'HTML'], name).toContain(
+        await page.evaluate(() => document.documentElement.dataset['pressed']),
+      );
+      expect(page.url(), name).toBe(at);
     }
   });
 

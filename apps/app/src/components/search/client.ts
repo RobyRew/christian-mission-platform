@@ -150,8 +150,11 @@ function hold(root: HTMLElement): void {
   };
   // The words are selected as the field takes the focus. The browser says `toggle` a moment later: on a slow device a
   // person had typed by then, and their first letters were selected with it and lost to the next one.
+  // They are selected before that too: a browser whose window is not the one in use gives the field the focus and says
+  // no `focus`, and the letters typed then stood behind the words of before.
   root.addEventListener('beforetoggle', (event) => {
     held = event.newState === 'open' ? field.value : undefined;
+    if (held !== undefined) field.select();
   });
   field.addEventListener('focus', select);
   root.addEventListener('toggle', (event) => {

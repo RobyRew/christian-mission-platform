@@ -851,8 +851,9 @@ function facts(page: Page): Locator {
 const amountsShown = (page: Page): Locator => page.locator('#contribution-amounts li:visible');
 
 /**
- * The parameters of the page's links to the site itself, but for the language: `lang`, and `in` of the Share button,
- * which names the language of what is shared (docs/slices/P1-21.md). None of them may tell of the visitor's region.
+ * The parameters of the page's links to the site itself, but for those of its Settings, `lang` and `appearance`
+ * (docs/slices/P1-23.md, section 5), and `in` of the Share button, which names the language of what is shared
+ * (docs/slices/P1-21.md). None of the others may tell of the visitor's region.
  */
 function foreignParameters(page: Page): Promise<string[]> {
   return page.evaluate((origin) => {
@@ -861,8 +862,9 @@ function foreignParameters(page: Page): Promise<string[]> {
       const target = new URL(link.getAttribute('href') ?? '', document.baseURI);
       if (target.origin !== origin) continue;
       for (const name of target.searchParams.keys()) {
-        const language = name === 'lang' || (name === 'in' && target.pathname === '/share');
-        if (!language) found.push(`${target.pathname}?${name}`);
+        const setting = name === 'lang' || name === 'appearance';
+        const shared = name === 'in' && target.pathname === '/share';
+        if (!setting && !shared) found.push(`${target.pathname}?${name}`);
       }
     }
     return found;

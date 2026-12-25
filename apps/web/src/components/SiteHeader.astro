@@ -115,8 +115,9 @@ const LAST_DRAWING = 'size-5 @max-[18rem]:size-[min(1.25rem,8cqw)]';
             data-edit-page
           >
             <Icon name="pencil" size={17} />
-            {/* Its words come after the others: at 76 rem they left the name of the site a third of its line. */}
-            <span class="sr-only @min-[82rem]:not-sr-only">{t('shell.editPage')}</span>
+            {/* Its words are for a reader's ears and its title: beside seven others in Inter, whose letters are wider than
+                those of Apple's font, they set the name of the site on two lines in Romanian and Spanish. */}
+            <span class="sr-only">{t('shell.editPage')}</span>
           </a>
         )}
         <SiteSettings at="bar" class="hidden @min-[63rem]:block" />

@@ -1006,7 +1006,7 @@ test.describe('the bar for whoever may edit, on a wide screen', { tag: HOME_TAG 
       await standOnOneLine(page, page.locator('[data-site-bar]').locator('[data-edit-page]'));
     });
 
-    // The words of "Edit this page" come at 82 rem of bar: earlier they pressed the name onto a third line.
+    // "Edit this page" is its pencil alone: its words pressed the name onto a second line, and earlier onto a third.
     test(`keeps the name of the site on one line at every desk (${locale})`, async ({ page }) => {
       await signedIn(page, 'edit');
       await page.goto(`${WEB_HOME_ORIGIN}/get-involved?lang=${locale}`);
