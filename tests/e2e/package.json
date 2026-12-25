@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "test": "playwright test --project=webkit-phone --grep-invert @home && playwright test --project=webkit-phone --grep @home --workers=1",
-    "test:ci": "PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/others playwright test --grep-invert @home; others=$?; PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/home-webkit playwright test --project=webkit-phone --grep @home --workers=1; webkit=$?; PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/home-chromium playwright test --project=chromium-phone --grep @home --workers=1 && exit $((others + webkit))",
+    "test:ci:others": "playwright test --grep-invert @home",
+    "test:ci:home-webkit": "playwright test --project=webkit-phone --grep @home --workers=1",
+    "test:ci:home-chromium": "playwright test --project=chromium-phone --grep @home --workers=1",
     "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json",
     "screenshots": "node tools/screenshots.ts",
     "home-shots": "node tools/home-shots.ts"

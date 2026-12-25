@@ -105,16 +105,15 @@ export default defineConfig({
   // the database and the file store of the fifth (support/home-fixture.ts), which drops its database again
   // after the last test.
   globalSetup: ['./support/public-store.ts', './support/home-fixture.ts'],
-  fullyParallel: true,
+  // A part of a round of the home page's specs holds whole files: the tests of one share what its first ones set.
+  fullyParallel: !(process.env['ROUND'] ?? '').startsWith('home'),
   forbidOnly: ci,
   retries: ci ? 1 : 0,
   // On the development machine a WebKit instance needs 15 to 25 seconds for its first connection to a local
   // server (measured 2026-11-25), and every worker starts an instance of its own. One worker pays that once.
   ...(ci ? {} : { workers: 1 }),
   timeout: 60_000,
-  // `test:ci` runs three invocations (the other specs, then the home page's in WebKit and in Chromium,
-  // ruling 3 of docs/slices/P1-06.md) and gives each a folder of its own under this one through
-  // `PLAYWRIGHT_HTML_OUTPUT_DIR`, which the runner reads before this setting.
+  // CI runs each round in parts, every part on a machine of its own (the job `browser` of ci.yml).
   reporter: ci
     ? [['github'], ['html', { open: 'never', outputFolder: 'playwright-report' }]]
     : [['list']],

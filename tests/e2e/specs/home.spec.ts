@@ -877,6 +877,9 @@ test.describe("the hero's row of actions in the served font", { tag: HOME_TAG },
 });
 
 test.describe('the headline and the number of days', { tag: HOME_TAG }, () => {
+  // The style the test adds is not one the page's policy lists.
+  test.use({ bypassCSP: true });
+
   test.afterAll(async () => {
     await resetHome();
   });
@@ -904,12 +907,16 @@ test.describe('the headline and the number of days', { tag: HOME_TAG }, () => {
         await page.setViewportSize({ width, height: 844 });
         await page.goto(`${HOME}?lang=${locale}`);
         await entranceDone(page);
-        // "preparando" is too wide for what the number leaves: at the full size it fell under it.
-        const { tops, line } = await linesOf(page);
-        for (const [index, top] of tops.slice(1).entries()) {
-          expect(top - (tops[index] ?? 0)).toBeLessThan(1.5 * line);
+        // "preparando" is too wide for what the number leaves: at the full size it fell under it. In the device's own
+        // font, then in the served one, which is wider than Apple's.
+        for (const font of ['own', 'served']) {
+          if (font === 'served') await forceServedFont(page);
+          const { tops, line } = await linesOf(page);
+          for (const [index, top] of tops.slice(1).entries()) {
+            expect(top - (tops[index] ?? 0), font).toBeLessThan(1.5 * line);
+          }
+          expect(await fitsTheScreen(page), font).toBe(true);
         }
-        expect(await fitsTheScreen(page)).toBe(true);
       });
     }
   }

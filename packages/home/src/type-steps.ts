@@ -82,8 +82,12 @@ const WIDEST_CUT = 0.82;
 /** A first line under this much of the column takes the next word with it. */
 const SHORT = 0.36;
 
-/** What the number of days, of three digits, leaves of a phone's column for the lines beside it. */
-const BESIDE = 0.6;
+/**
+ * What the number of days, of three digits, leaves of a phone's column for the lines beside it. It takes 0.42 of it in
+ * Apple's font and in the served one; what is over is for a browser that sets the same letters a little wider, as
+ * WebKit on Linux does.
+ */
+const BESIDE = 0.56;
 
 /** How a phone sets words of `widths` when it starts from `step`, and the words after its first line, by their share. */
 function phoneLook(

@@ -259,7 +259,7 @@ describe('headlineLook', () => {
 
   test.each([
     ['Echipa se pregătește', { size: 1, phone: 3 }],
-    ['El equipo se está preparando', { size: 2, phone: 3 }],
+    ['El equipo se está preparando', { size: 2, phone: 4 }],
     ['Las inscripciones están abiertas', { size: 2, phone: 4 }],
   ] as const)(
     'sets "%s" smaller on a phone beside the number, or a word would fall under it with a hole above',
