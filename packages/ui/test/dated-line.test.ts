@@ -69,3 +69,15 @@ describe('the tenth of the way', () => {
     }
   });
 });
+
+describe('a day in hours', () => {
+  test('gives the place of an hour a part of the line and never the room of its name', () => {
+    const sheet = readFileSync(
+      new URL('../src/components/dated-line.css', import.meta.url),
+      'utf8',
+    );
+    const head = /\.mp-line--hours \.mp-step-head \{[^}]*\}/.exec(sheet)?.[0] ?? '';
+    // With `auto` a long place took the whole of the line, and the name stood in it letter under letter.
+    expect(head).toContain('minmax(0, 1fr) fit-content(38%)');
+  });
+});

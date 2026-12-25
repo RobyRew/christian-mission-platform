@@ -4,11 +4,13 @@
  * which counts the click and passes the post on to the payment provider. It needs no script. Beside the
  * button the provider is named, since the press leaves the site: nobody is sent off without a word. The button
  * is described by that note, so a screen reader that lands on it says it too.
+ *
+ * Outlined, as "Donate" is wherever another action leads; `ink` fills it on the page whose one action it is
+ * (docs/plan/05-design.md §2, Buttons).
  */
 import { donateForm } from '@platform/core/donate';
 import { translator, type Locale } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
-import Icon from '@robyrew/ui/components/Icon.astro';
 
 interface Props {
   locale: Locale;
@@ -18,16 +20,16 @@ interface Props {
   from?: string | undefined;
   /** The id of the note beside the button, unique on the page: given where a page can draw two. */
   noteId?: string;
-  /** The one action of its section: filled with ink, as wide as its column on a phone and large above. */
-  wide?: boolean;
+  /** The one action of its page: filled with ink. */
+  ink?: boolean;
 }
 
-const { locale, buttonId, from, noteId = 'donate-opens', wide = false } = Astro.props;
+const { locale, buttonId, from, noteId = 'donate-opens', ink = false } = Astro.props;
 const t = translator(locale);
 const { action, fields } = donateForm(buttonId, from);
 ---
 
-<div class:list={['flex flex-wrap items-center gap-x-4 gap-y-2', wide && 'w-full sm:w-auto']}>
+<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
   <form method="post" action={action} target="_top" class="contents">
     {fields.map(({ name, value }) => (
       <input type="hidden" name={name} value={value} />
@@ -36,17 +38,13 @@ const { action, fields } = donateForm(buttonId, from);
       variant="secondary"
       size="large"
       type="submit"
-      class:list={[
-        'cursor-pointer',
-        wide && 'w-full bg-ink! text-ground hover:bg-ink-2! sm:w-auto sm:min-w-56',
-      ]}
+      class:list={['cursor-pointer', ink && 'bg-ink! text-ground hover:bg-ink-2!']}
       aria-describedby={noteId}
     >
       {t('shell.donate')}
     </Button>
   </form>
-  <span id={noteId} class="inline-flex items-center gap-1.5 text-small text-ink-3">
-    <Icon name="external" size={16} />
+  <span id={noteId} class="text-small text-ink-2">
     {t('give.opens')}
   </span>
 </div>

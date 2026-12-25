@@ -1,10 +1,13 @@
 /**
- * Computes the contrast of every combination in src/contrast-pairs.ts from the tokens a page ends up with,
- * and fails when one is below what it must reach (docs/plan/05-design.md §2 and §11: AA or better).
+ * Computes the contrast of every combination in src/contrast-pairs.ts from the tokens a page ends up with, in
+ * light and in dark, and fails when one is below what it must reach (docs/plan/05-design.md §2 and §11: AA or
+ * better; docs/slices/P1-23.md, section 6).
  *
- * Run with `npm run check:contrast`. Prints one line per combination and exits 1 when any falls short, or
- * when a token a combination names is missing or is not a colour.
+ * Run with `npm run check:contrast`. Prints the two sets one after the other, one line per combination, and names
+ * at its end the sets that fell short; it exits 1 when any did, or when a token a combination names is missing or
+ * is not a colour.
  */
+import { type Appearance, APPEARANCES } from '../src/appearance.ts';
 import { CONTRAST_PAIRS, type ContrastPair, type Paint } from '../src/contrast-pairs.ts';
 import {
   type Colour,
@@ -84,8 +87,26 @@ export function report(measurements: readonly Measurement[]): string {
   return [...lines, '', summary].join('\n');
 }
 
+/** Both sets measured, each with its own report, and the names of those that fell short. */
+export function reportSets(measured: ReadonlyMap<Appearance, readonly Measurement[]>): {
+  text: string;
+  short: readonly Appearance[];
+} {
+  const short = [...measured]
+    .filter(([, measurements]) => measurements.some(({ passes }) => !passes))
+    .map(([appearance]) => appearance);
+  const parts = [...measured].map(
+    ([appearance, measurements]) => `${appearance}\n${report(measurements)}`,
+  );
+  const verdict =
+    short.length === 0 ? 'No set falls short.' : `Falls short in: ${short.join(', ')}.`;
+  return { text: [...parts, verdict].join('\n\n'), short };
+}
+
 if (import.meta.main) {
-  const measurements = measure(readTheme());
-  process.stdout.write(`${report(measurements)}\n`);
-  if (measurements.some(({ passes }) => !passes)) process.exitCode = 1;
+  const { text, short } = reportSets(
+    new Map(APPEARANCES.map((appearance) => [appearance, measure(readTheme(appearance))])),
+  );
+  process.stdout.write(`${text}\n`);
+  if (short.length > 0) process.exitCode = 1;
 }

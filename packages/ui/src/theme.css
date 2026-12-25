@@ -4,7 +4,8 @@
  *     @import 'tailwindcss';
  *     @import '@platform/ui/theme.css';
  *
- * and the page declares the light theme on its root element: <html data-theme="light">.
+ * and the page writes the choice of light or dark on its root element: <html data-theme={Astro.locals.appearance}>.
+ * Without a choice there is no attribute, and the device decides (tokens.css; docs/slices/P1-23.md, section 6).
  *
  * In order: Tailwind's own scales are taken out (reset.css); the design system comes in with its controls,
  * its glass material and the Tailwind names of its tokens (bg-ground, text-ink-2, rounded-card, shadow-e2
@@ -35,7 +36,7 @@
   --color-on-accent: initial;
 
   /*
-   * text-display, text-scene, text-title, text-heading, text-body, text-small; and the home page's
+   * text-display, text-scene, text-title, text-heading, text-sub, text-body, text-small; and the home page's
    * text-split, text-countdown, text-unit, text-verb, text-card
    */
   --text-display: var(--mp-text-display);
@@ -54,6 +55,10 @@
   --text-heading--line-height: var(--mp-leading-heading);
   --text-heading--letter-spacing: var(--mp-tracking-heading);
   --text-heading--font-weight: var(--mp-weight-heading);
+  --text-sub: var(--mp-text-sub);
+  --text-sub--line-height: var(--mp-leading-sub);
+  --text-sub--letter-spacing: var(--mp-tracking-heading);
+  --text-sub--font-weight: var(--mp-weight-heading);
   --text-split: var(--mp-text-split);
   --text-split--line-height: var(--mp-leading-display);
   --text-split--letter-spacing: var(--mp-tracking-display);
@@ -87,6 +92,9 @@
   /* h-hero-frame, h-hero-frame-wide, max-h-scene-frame */
   --spacing-hero-frame: var(--mp-hero-frame);
   --spacing-hero-frame-wide: var(--mp-hero-frame-wide);
+  /* h-page-frame, h-page-frame-wide */
+  --spacing-page-frame: var(--mp-page-frame);
+  --spacing-page-frame-wide: var(--mp-page-frame-wide);
   --spacing-scene-frame: var(--mp-scene-frame);
   --container-content: var(--site-max);
   --container-measure: var(--mp-measure);
@@ -105,6 +113,40 @@
   /* What a bare `transition` utility takes. */
   --default-transition-duration: var(--rw-dur-1);
   --default-transition-timing-function: var(--rw-ease);
+}
+
+/*
+ * A part of a page may be drawn in a set of its own: data-theme counts on any element, and what lies on a photograph
+ * stays light on a dark page (docs/slices/P1-23.md, section 6). Tailwind writes its names of the colours on the root
+ * element, where each takes the value of the page's set, and a part inherits the value. So the names stand here again,
+ * for the element a set begins on. test/theme-build.test.ts compares them with those of the root.
+ */
+[data-theme] {
+  --color-ground: var(--ground);
+  --color-ground-2: var(--ground-2);
+  --color-panel: var(--panel);
+  --color-hair: var(--hair);
+  --color-hair-soft: var(--hair-soft);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-g-ink: var(--g-ink);
+  --color-g-ink-dim: var(--g-ink-dim);
+  --color-g-ink-mute: var(--g-ink-mute);
+  --color-g-fill: var(--g-fill);
+  --color-g-fill-2: var(--g-fill-2);
+  --color-g-fill-3: var(--g-fill-3);
+  --color-g-hair: var(--g-hair);
+  --color-ok: var(--rw-ok);
+  --color-warn: var(--rw-warn);
+  --color-danger: var(--rw-danger);
+  --color-fill: var(--rw-fill);
+  --color-fill-2: var(--rw-fill-2);
+  --color-fill-3: var(--rw-fill-3);
+  --color-brand: var(--mp-brand);
+  --color-on-brand: var(--mp-on-brand);
+  --color-focus: var(--rw-focus);
+  --color-control-line: var(--mp-control-line);
 }
 
 /*

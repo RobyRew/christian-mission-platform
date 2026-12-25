@@ -57,6 +57,9 @@ const HOLES = {
   // 6): `survey` is its title in the reader's language, `due` its closing day as their language writes it.
   'survey.invitation': ['givenName', 'survey', 'due', 'season', 'organisation'],
   'survey.reminder': ['givenName', 'survey', 'due', 'season', 'organisation'],
+  // What an accepted person still has to do for a season, sent when staff press Remind (docs/slices/P1-22.md, section
+  // 6, item 2): `missing` is the list of it as one phrase in the reader's language (packages/apply/src/staff/remind.ts).
+  'trip.reminder': ['givenName', 'missing', 'season'],
   // What happened to a delegation, told to each of its two people (docs/slices/P4-07.md, choice 7):
   // `givenName` is the reader's, `personName` the other person's, `role` what is delegated, `scope` where.
   'delegation.received': ['givenName', 'personName', 'role', 'scope'],
@@ -156,6 +159,19 @@ export const TEMPLATES: Readonly<Record<TemplateKey, TemplateEntry>> = Object.fr
     paragraphs: 2,
     action: 'required',
     replyTo: false,
+    editable: false,
+    seasonBound: false,
+    sharedSubject: false,
+    recipient: 'C2',
+  }),
+  // The reminder of one's own place in a season: transactional, as every email about it is, with a button to the season
+  // in My trip, and the reply-to, since the answer may be "I gave it to the team yesterday". As the code writes it: an
+  // override could leave `{missing}` out, which is all it says.
+  'trip.reminder': entry('trip.reminder', {
+    priority: 'transactional',
+    paragraphs: 2,
+    action: 'required',
+    replyTo: true,
     editable: false,
     seasonBound: false,
     sharedSubject: false,

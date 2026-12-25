@@ -248,3 +248,20 @@ export function renderLayout(input: LayoutInput): { html: string; text: string }
 
   return { html, text: `${text}\n` };
 }
+
+/** Whether a part of the text ends with an address on a line of its own: the button, or the footer's link. */
+const isLink = (part: string | undefined): boolean =>
+  part !== undefined && /\nhttps?:\/\/\S+$/.test(part);
+
+/**
+ * The paragraphs of a message, from the text part `renderLayout` made: without the organisation's name and the
+ * heading over them, and without the button and the footer under them, which are the same in every message. For a page
+ * that shows what an email says before it goes.
+ */
+export function paragraphsOf(text: string): string[] {
+  const parts = text.trim().split('\n\n');
+  if (isLink(parts.at(-1))) parts.pop();
+  parts.pop();
+  if (isLink(parts.at(-1))) parts.pop();
+  return parts.slice(2);
+}

@@ -6,6 +6,7 @@
   "exports": {
     "./campaigns/announcements": "./src/campaigns/announcements.ts",
     "./campaigns/campaigns": "./src/campaigns/campaigns.ts",
+    "./campaigns/find": "./src/campaigns/find.ts",
     "./campaigns/choice": "./src/campaigns/choice.ts",
     "./campaigns/confirm": "./src/campaigns/confirm.ts",
     "./campaigns/delivery": "./src/campaigns/delivery.ts",

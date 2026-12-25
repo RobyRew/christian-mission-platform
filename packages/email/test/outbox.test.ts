@@ -1,7 +1,8 @@
 /**
  * The retry schedule and the daily budget of the outbox (docs/slices/P0-08.md, acceptance tests 9 and 10).
  * No clock, network or database: the moment and the random source are given. Also the refusal of a message
- * to a C3 address (docs/slices/P1-14.md, the review's ruling 6), on a client that records each statement.
+ * to a C3 address (docs/slices/P1-14.md, the review's ruling 6), on a client that records each statement; and
+ * the act a message names, which can be taken back while it waits (docs/slices/P1-22.md, 3.1).
  */
 import { describe, expect, test } from 'vitest';
 
@@ -159,5 +160,57 @@ describe('enqueue and a message to a C3 address (P1-14, ruling 6)', () => {
       html: '<p>A text part.</p>',
     });
     expect(statements).toHaveLength(1);
+  });
+});
+
+describe('a message of an act that can be taken back', () => {
+  const ACT = '5eed0085-0000-4000-8000-000000000001';
+  const MESSAGE = {
+    priority: 'transactional',
+    kind: 'test',
+    recipient: 'reader@example.org',
+    locale: 'en',
+    subject: 'A subject',
+    text: 'A text part.',
+    html: '<p>A text part.</p>',
+  } as const;
+
+  function recorder() {
+    const statements: { text: string; values: readonly unknown[] }[] = [];
+    return {
+      statements,
+      query(text: string, values: readonly unknown[] = []): Promise<unknown> {
+        statements.push({ text, values });
+        return Promise.resolve({ rows: [], rowCount: 1 });
+      },
+    };
+  }
+
+  test('names the act and leaves the hour to the database', async () => {
+    const client = recorder();
+    await enqueue(client, MESSAGE, { act: ACT });
+    expect(client.statements).toHaveLength(1);
+    const [statement] = client.statements;
+    expect(statement?.text).toMatch(/list_unsubscribe, act\)/);
+    expect(statement?.values.at(-1)).toBe(ACT);
+    expect(statement?.text).not.toContain('next_attempt_at');
+  });
+
+  test('without an act the statement names none', async () => {
+    const client = recorder();
+    await enqueue(client, MESSAGE);
+    expect(client.statements[0]?.text).not.toMatch(/\bact\b/);
+  });
+
+  test('to a C3 address an act is refused before anything is written', async () => {
+    const client = recorder();
+    const guardian = {
+      ...MESSAGE,
+      kind: 'guardian.consent_request',
+      recipient: 'guardian@example.org',
+    };
+    const refused = enqueue(client, guardian, { act: ACT, addressSecret: new Uint8Array(32) });
+    await expect(refused).rejects.toMatchObject({ code: 'invalid', field: 'act' });
+    expect(client.statements).toEqual([]);
   });
 });

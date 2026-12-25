@@ -30,7 +30,7 @@ interface Props extends Step {
   hours?: boolean;
 }
 
-const { name, state, when, note, href, today, t, hours = false } = Astro.props;
+const { name, nameLang, state, when, note, href, today, t, hours = false } = Astro.props;
 const holds = await slotMarkup(Astro.slots);
 const end = await slotMarkup(Astro.slots, 'end');
 // Nothing is said by the ring alone: the word is drawn where nothing else stands in the step, and then read once.
@@ -58,7 +58,15 @@ const sun = t(hours ? 'line.now' : 'line.today');
   <div class="mp-step-text">
     <div class="mp-step-head">
       <span class="mp-step-name">
-        {href === undefined ? name : <a href={href}>{name}</a>}
+        {href !== undefined ? (
+          <a href={href} lang={nameLang}>
+            {name}
+          </a>
+        ) : nameLang !== undefined ? (
+          <span lang={nameLang}>{name}</span>
+        ) : (
+          name
+        )}
         {wordDrawn ? undefined : <span class="mp-step-said">{`: ${t(`line.${state}`)}.`}</span>}
       </span>
       {when !== undefined && <span class="mp-step-when">{when}</span>}

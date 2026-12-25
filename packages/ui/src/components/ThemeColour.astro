@@ -1,0 +1,23 @@
+---
+/**
+ * The colour of the browser's own bars, in the head of a page (docs/slices/P1-23.md, section 6; ../theme-colour.ts):
+ * one line for a choice, two with a media query each where the device decides.
+ *
+ *     <ThemeColour appearance={Astro.locals.appearance} />
+ *     <ThemeColour appearance={Astro.locals.appearance} ground="--mp-frame" />
+ */
+import type { Appearance } from '../appearance.ts';
+import { themeColours } from '../theme-colour.ts';
+
+interface Props {
+  appearance: Appearance | undefined;
+  /** The token of the ground the page begins with, when it is not the canvas. */
+  ground?: string | undefined;
+}
+
+const { appearance, ground } = Astro.props;
+---
+
+{themeColours(appearance, ground).map(({ colour, media }) => (
+  <meta name="theme-color" content={colour} media={media} />
+))}

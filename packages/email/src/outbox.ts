@@ -52,6 +52,11 @@ export interface EnqueueOptions {
    * it. Without it, or with any other length, such a message is refused.
    */
   addressSecret?: Uint8Array | undefined;
+  /**
+   * The act the message tells of, when it can be taken back (migrations/0085_answer_undone.sql). The database
+   * then sets the message's earliest hour 30 seconds later, and whoever undoes the act recalls it meanwhile.
+   */
+  act?: string | undefined;
 }
 
 /** Whether `secret` is a secret for addresses: 32 bytes. */
@@ -135,6 +140,9 @@ export function recipientClassOf(kind: string): RecipientClass {
  * `queued_by_system`, which no service can name). Outside a context, or under `mail-delivery` or
  * `mail-webhook`, the database refuses the row. The insert has no `returning`: `app_rw` reads nothing of
  * the outbox.
+ *
+ * With `options.act` the row names the act that caused it. How long it then waits is the database's to say
+ * and not the caller's: no service holds a right to the hour. Only a C2 message takes one.
  */
 export async function enqueue(
   client: Queryable,
@@ -158,12 +166,22 @@ export async function enqueue(
   if (recipientClassOf(parsed.kind) === 'C3') {
     const secret = options.addressSecret;
     if (!isAddressSecret(secret)) throw new EmailError('invalid', 'recipient');
+    if (options.act !== undefined) throw new EmailError('invalid', 'act');
     await client.query(
       `insert into email_outbox
          (id, priority, kind, recipient, locale, reply_to, subject, body_text, body_html, list_unsubscribe,
           recipient_class, recipient_key)
        values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'C3', $11::bytea)`,
       [...values, addressKey(secret, parsed.recipient)],
+    );
+    return id;
+  }
+  if (options.act !== undefined) {
+    await client.query(
+      `insert into email_outbox
+         (id, priority, kind, recipient, locale, reply_to, subject, body_text, body_html, list_unsubscribe, act)
+       values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::uuid)`,
+      [...values, options.act],
     );
     return id;
   }

@@ -563,6 +563,7 @@ export const SETTINGS_MODULES: Readonly<
   app: {
     modules: [
       'apps/app/src/settings.ts',
+      'apps/app/src/site-domain.ts',
       'packages/media/src/settings.ts',
       'packages/season/src/chat/settings.ts',
       'packages/season/src/finance/reader.ts',

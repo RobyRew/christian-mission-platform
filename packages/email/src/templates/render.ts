@@ -55,6 +55,13 @@ export interface TemplateCall<K extends TemplateKey> {
   seasonId?: string;
   /** The button's address; required, allowed or refused as the key's entry says. */
   action?: { href: string };
+  /** The act the message tells of, when it can be taken back (`EnqueueOptions.act`, ../outbox.ts). */
+  act?: string | undefined;
+  /**
+   * Paragraphs of the platform's own that follow the template's, in the reader's language: the days a season
+   * promises (docs/slices/P1-22.md, P-297). They stand under an override too, whose writer does not know them.
+   */
+  after?: readonly string[];
 }
 
 /** The most code points of a value (decision 5). */
@@ -235,7 +242,8 @@ export async function prepareMessage<K extends TemplateKey>(
   if (entry.recipient === 'C3' && !isAddressSecret(settings.addressSecret)) {
     throw new EmailError('invalid', 'recipient');
   }
-  const values = checkValues(entry, call.values);
+  const checked = checkValues(entry, call.values);
+  const values = { ...checked, body: [...checked.body, ...(call.after ?? [])] };
   const action = checkAction(entry, call.action);
 
   let chosen: Override | undefined;
@@ -272,7 +280,7 @@ export async function sendTemplate<K extends TemplateKey>(
   settings: SendSettings,
 ): Promise<string> {
   const message = await prepareMessage(client, call, settings);
-  return enqueue(client, message, { addressSecret: settings.addressSecret });
+  return enqueue(client, message, { addressSecret: settings.addressSecret, act: call.act });
 }
 
 /** The address a rendered default is written to; `.invalid` is a name no mail ever reaches (RFC 2606). */

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, test } from 'vitest';
 
-import { measure, paint, report } from '../scripts/check-contrast.ts';
+import { measure, paint, report, reportSets } from '../scripts/check-contrast.ts';
 import { toHex } from '../scripts/lib/colour.ts';
 import {
   conditionalProperties,
@@ -10,9 +10,11 @@ import {
   INSTANCE_TOKENS,
   readTheme,
 } from '../scripts/lib/tokens.ts';
+import { APPEARANCES } from '../src/appearance.ts';
 import { CONTRAST_PAIRS, type ContrastPair, type Paint } from '../src/contrast-pairs.ts';
 
 const theme = readTheme();
+const dark = readTheme('dark');
 
 function withTokens(changes: Record<string, string>): Map<string, string> {
   return new Map([...theme, ...Object.entries(changes)]);
@@ -67,9 +69,18 @@ describe('paint', () => {
 });
 
 describe('the combinations of the theme', () => {
-  test('all reach their minimum with the installed design system', () => {
-    const short = measure(theme).filter(({ passes }) => !passes);
-    expect(short).toEqual([]);
+  test.each(APPEARANCES)(
+    'all reach their minimum in %s with the installed design system',
+    (one) => {
+      const short = measure(readTheme(one)).filter(({ passes }) => !passes);
+      expect(short).toEqual([]);
+    },
+  );
+
+  test('are asked of two sets that differ: the ink of each is near the canvas of the other', () => {
+    const pair: ContrastPair = { what: 'ink', text: '--ink', on: '--ground', min: 4.5 };
+    expect(measure(theme, [pair])[0]).toMatchObject({ text: '#1d1d1f', on: '#fbf8f3' });
+    expect(measure(dark, [pair])[0]).toMatchObject({ text: '#f6f1e9', on: '#1e1b18' });
   });
 
   test('ask for 4.5:1 or 3:1 and each have their own description', () => {
@@ -86,7 +97,37 @@ describe('the combinations of the theme', () => {
         expect(described).toContain(`text: ${ink} on ${surface}`);
       }
     }
-    expect(described).toContain('focus ring: focus on brand');
+    for (const surface of ['ground', 'ground-2', 'panel']) {
+      expect(described).toContain(`focus ring: focus on ${surface}`);
+    }
+  });
+
+  test('ask nothing of the ring on the orange, since it stands off its element', () => {
+    for (const set of [theme, dark]) expect(set.get('--rw-focus-o')).toBe('2px');
+  });
+
+  test("cover the app's frame, what is chosen in it, a state in its tag, and each team's initials", () => {
+    const described = CONTRAST_PAIRS.map(({ what }) => what);
+    for (const surface of ['frame', 'sheet', 'well']) {
+      for (const ink of ['ink', 'ink-2', 'ink-3']) {
+        expect(described).toContain(`text of the frame: ${ink} on ${surface}`);
+        expect(described).toContain(
+          `chosen place, search, soft button: ${ink} on press over ${surface}`,
+        );
+      }
+    }
+    for (const state of ['ok', 'warn', 'danger']) {
+      expect(described).toContain(`state in a tag: ${state} on ${state}-soft`);
+    }
+    const teams = [...theme.keys()].filter((token) => token.startsWith('--mp-team-'));
+    expect(teams).toHaveLength(8);
+    for (const token of teams) {
+      const team = token.slice('--mp-team-'.length);
+      expect(described.filter((what) => what.startsWith(`initials in the ${team} team`))).toEqual([
+        expect.any(String),
+      ]);
+      expect(described).toContain(`square of a team: team-${team} on sheet`);
+    }
   });
 
   test('cover a state on a wash of itself, the destructive button, and where an input control is', () => {
@@ -126,8 +167,8 @@ describe('the tokens the combinations name', () => {
     CONTRAST_PAIRS.flatMap(({ text, on }) => [...tokensOf(text), ...tokensOf(on)]),
   );
 
-  test('all have a value in the theme', () => {
-    expect([...named].filter((token) => !theme.has(token))).toEqual([]);
+  test('all have a value in the theme, light and dark', () => {
+    expect([...named].filter((token) => !theme.has(token) || !dark.has(token))).toEqual([]);
     expect(named.size).toBeGreaterThan(25);
   });
 
@@ -144,7 +185,10 @@ describe('the tokens the combinations name', () => {
       readFileSync(designSystemTokensFile(), 'utf8'),
       (condition) => condition.includes('prefers-color-scheme: light'),
     );
-    const instance = conditionalProperties(readFileSync(INSTANCE_TOKENS, 'utf8'));
+    // The instance's dark set stands under a condition as well: the combinations are asked of it on its own.
+    const instance = conditionalProperties(readFileSync(INSTANCE_TOKENS, 'utf8'), (condition) =>
+      condition.startsWith('screen'),
+    );
     expect(designSystem.size).toBeGreaterThan(0);
     expect(instance.size).toBeGreaterThan(0);
     const conditional = [...named].filter(
@@ -157,6 +201,31 @@ describe('the tokens the combinations name', () => {
         expect(described).toContain(`text on dense glass: ${ink} on glass over ${surface}`);
       }
     }
+  });
+});
+
+describe('measure in dark', () => {
+  const changed = (changes: Record<string, string>): string[] =>
+    measure(new Map([...dark, ...Object.entries(changes)]))
+      .filter(({ passes }) => !passes)
+      .map(({ what }) => what);
+
+  test("fails the light set's states, its control line and its team colours on the dark surfaces", () => {
+    expect(changed({ '--rw-ok': '#006b3e' })).toEqual(
+      expect.arrayContaining(['state as text: ok on ground', 'state in a tag: ok on ok-soft']),
+    );
+    expect(changed({ '--mp-control-line': '#7c776f' })).toContain(
+      'outline of a field: control-line on fill-2 over panel',
+    );
+    expect(changed({ '--mp-team-violet': '#6a4ce2' })).toContain(
+      'square of a team: team-violet on panel',
+    );
+  });
+
+  test('fails a white knob on a switch that is on, were its track the ink of the dark set', () => {
+    expect(changed({ '--mp-switch-on': 'var(--ink)' })).toContain(
+      'knob of a switch: knob on switch-on',
+    );
   });
 });
 
@@ -218,6 +287,39 @@ describe('measure', () => {
   test('counts a ratio equal to the minimum as reaching it', () => {
     const [same] = measure(theme, [{ what: 'same', text: '--ink', on: '--ink', min: 1 }]);
     expect(same).toMatchObject({ ratio: 1, passes: true });
+  });
+});
+
+describe('reportSets', () => {
+  const pair: ContrastPair = {
+    what: 'ok on the canvas',
+    text: '--rw-ok',
+    on: '--ground',
+    min: 4.5,
+  };
+
+  test('prints each set under its name and says that none falls short', () => {
+    const { text, short } = reportSets(
+      new Map([
+        ['light', measure(theme, [pair])],
+        ['dark', measure(dark, [pair])],
+      ]),
+    );
+    expect(short).toEqual([]);
+    expect(text).toMatch(/^light\npass .*\n\n1 combinations.*\n\ndark\npass /);
+    expect(text.endsWith('No set falls short.')).toBe(true);
+  });
+
+  test('names the set that falls short, and that one alone', () => {
+    const wrong = new Map([...dark, ['--rw-ok', '#006b3e']]);
+    const { text, short } = reportSets(
+      new Map([
+        ['light', measure(theme, [pair])],
+        ['dark', measure(wrong, [pair])],
+      ]),
+    );
+    expect(short).toEqual(['dark']);
+    expect(text.endsWith('Falls short in: dark.')).toBe(true);
   });
 });
 

@@ -9,9 +9,15 @@
  *
  * The block is declared on :root outside any cascade layer. The design system's own blocks sit inside a
  * layer, so a value written here wins whatever the order or the specificity. A token that is not written
- * here keeps the design system's value for its light theme, which applies when the page says so:
+ * here keeps the design system's value.
  *
- *     <html data-theme="light">
+ * Two sets of colours stand under the same names (docs/slices/P1-23.md, section 6), and nothing else changes with
+ * them. A page writes the choice of the device on its root element, data-theme="light" or data-theme="dark", and no
+ * attribute where nobody chose.
+ *
+ * The dark set therefore stands twice: for the choice, and for a device that asks for dark. Both hold for a screen
+ * alone, since paper is light; test/tokens.test.ts compares them. Either attribute counts on any element, so that a
+ * part of a page can show the other set.
  *
  * Names starting with --mp- are tokens this platform adds. Every other name is the design system's own.
  *
@@ -19,7 +25,136 @@
  * be written: `npm run lint:theme` rejects them anywhere else.
  */
 :root {
-  /* ---- Colour. One light theme; a dark set can be added later under the same names. ---- */
+  /* ---- Type. ---- */
+
+  /*
+   * The system font on Apple devices, where the first two names resolve and no font file is fetched; Inter,
+   * served by the platform itself, on every other device.
+   */
+  --g-font:
+    -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif;
+
+  /* Fluid sizes in rem. Display is the headline of a page; scene is the single word of a story scene. */
+  --mp-text-display: clamp(2.5rem, 1.5rem + 4.2vw, 6rem);
+  --mp-text-scene: clamp(3.75rem, 0.5rem + 16vw, 9rem);
+  --mp-text-title: clamp(1.75rem, 1.2rem + 2.2vw, 3rem);
+  --mp-text-heading: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+  --mp-text-body: 1.0625rem;
+  --mp-text-small: 0.875rem;
+  /* The heading inside a part of a page, and the name of a row (docs/slices/P1-22.md, 3.14). */
+  --mp-text-sub: 1.25rem;
+  /*
+   * Sizes of the home page's hero and story (concept C, D-44). Split: the headline beside the countdown on a
+   * wide screen, and the words that close a page: at most 18 parts of 100 of the window, which counts on a phone
+   * with its text at twice the size, where "nosotros" was wider than the page. Countdown: the day figure. Unit: the hours, minutes and seconds beside their names. Verb:
+   * a scene's words beside its photograph from 48 rem, sized so the longest Romanian verb fits its column.
+   * Card: a scene's words on a phone's snap card.
+   */
+  --mp-text-split: min(18vw, clamp(3.5rem, 1.5rem + 3.4vw, 5rem));
+  --mp-text-countdown: clamp(4rem, 2.6rem + 6vw, 7rem);
+  --mp-text-unit: 1.5rem;
+  --mp-text-verb: clamp(3.75rem, 1rem + 8vw, 9rem);
+  --mp-text-card: clamp(3rem, 1rem + 11vw, 4.5rem);
+
+  --mp-leading-display: 1.04;
+  --mp-leading-scene: 0.92;
+  --mp-leading-title: 1.08;
+  --mp-leading-heading: 1.15;
+  --mp-leading-sub: 1.3;
+  --mp-leading-body: 1.45;
+  --mp-leading-countdown: 0.95;
+
+  --mp-tracking-display: -0.035em;
+  --mp-tracking-scene: -0.05em;
+  --mp-tracking-title: -0.03em;
+  --mp-tracking-heading: -0.02em;
+  --mp-tracking-countdown: -0.04em;
+  --mp-tracking-unit: -0.01em;
+
+  --mp-weight-display: 800;
+  --mp-weight-heading: 700;
+
+  /*
+   * The widest a column of running text becomes. In em, so it follows the size of the text. At this width
+   * sample prose in the three languages set 50 to 59 characters to a line on average, and its longest line
+   * held 64, under the 65 of the plan. A line of narrow letters can hold more. A column of 65ch held 84 to
+   * 94: the unit ch is the width of a zero.
+   */
+  --mp-measure: 27em;
+
+  /* ---- Space. Steps of 4 px come from the spacing scale; these are the named distances. ---- */
+
+  /* The margin between content and the edge of the screen. */
+  --gutter: 1rem;
+  /* The widest a column of content, or a photograph on a wide screen, becomes: 1200 px. */
+  --site-max: 75rem;
+  /* The height of the platform's navigation bar. */
+  --mp-bar: 3.5rem;
+  /* The distance between two sections: 64 px on a small phone, up to 160 px on a wide screen. */
+  --mp-section: clamp(4rem, 2rem + 8vw, 10rem);
+  /* The smallest side of anything a finger has to hit: 44 px. */
+  --mp-target: 2.75rem;
+  /*
+   * The height of a hero's photograph frame (concept C, D-44): 200 to 560 px on a phone, 320 to 560 px from
+   * 48 rem, as a share of the viewport between. The frame of a story's photograph from 48 rem is at most
+   * the viewport below the bar less 96 px, and 640 px, so a pinned scene fits the screen.
+   */
+  --mp-hero-frame: clamp(12.5rem, 38svh, 35rem);
+  --mp-hero-frame-wide: clamp(20rem, 50svh, 35rem);
+  /*
+   * The same frame on a page that is not the home page (docs/slices/P1-22.md, 3.14, About us and Donate): lower,
+   * so that the page's own button and the links to its parts stand in the first screen.
+   */
+  --mp-page-frame: clamp(9rem, 24svh, 14rem);
+  --mp-page-frame-wide: clamp(14rem, 34svh, 20rem);
+  --mp-scene-frame: min(calc(100svh - var(--mp-bar) - 6rem), 40rem);
+
+  /* ---- Shape. Continuous corners for controls, cards and large media. ---- */
+
+  --rw-r-ctl: 12px;
+  --rw-r-card: 20px;
+  --mp-radius-media: 32px;
+  /* The white sheet a record lies on, and the bar of its decision on a phone (docs/slices/P1-22.md, 3.1). */
+  --mp-radius-sheet: 28px;
+
+  /*
+   * The button and the field are 44 px high whatever points at them, where the design system gives 44 px
+   * to a finger only; the large button, which the main action uses, is 52 px. The small button keeps the
+   * design system's size.
+   */
+  --rw-ctl-h: 2.75rem;
+  --rw-ctl-h-lg: 3.25rem;
+
+  /* ---- Motion (docs/plan/05-design.md §3). src/motion.ts carries the same values for scripts. ---- */
+
+  /* Things changing in place. */
+  --rw-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  /* Things arriving: quick at first, settling slowly. */
+  --rw-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* A press, a toggle. */
+  --rw-dur-1: 150ms;
+  /* A sheet opening, a panel changing. */
+  --rw-dur-3: 300ms;
+  /* The reveal of a hero. */
+  --mp-duration-hero: 800ms;
+  /* The delay between two lines that enter one after the other. */
+  --mp-stagger: 60ms;
+  /* A figure counting up to its value, once. */
+  --mp-duration-count-up: 1200ms;
+  /* One digit of the countdown rolling to the next. */
+  --mp-duration-digit: 300ms;
+  /* The furthest a photograph drifts while the page scrolls. */
+  --mp-drift: 4vh;
+}
+
+/*
+ * Light, by day: the set of every page that says nothing else, and of paper.
+ */
+:root,
+[data-theme='light'] {
+  /* The browser's own controls, its scroll bars and the ground it paints before the page. */
+  color-scheme: light;
 
   /* The canvas: a warm, very light paper. */
   --ground: #fbf8f3;
@@ -76,117 +211,443 @@
   /* Glass takes the colour of the canvas, so floating chrome reads as the same paper. */
   --glass-rgb: 251 248 243;
 
-  /* ---- Type. ---- */
+  /*
+   * The app's frame (docs/slices/P1-23.md, section 3): the sand the side bar stands on, the sheet the work lies on, the
+   * well under a list beside a record, and what a thing pressed or chosen is washed with. A card is the panel.
+   */
+  --mp-frame: #f1eadf;
+  --mp-sheet: #fffdfa;
+  --mp-well: #f7f2ea;
+  --mp-press: rgb(107 74 31 / 0.09);
+
+  /* The light ground of the orange and of each state, for a chosen place and for a small tag. */
+  --mp-brand-soft: #fdecd2;
+  --mp-ok-soft: #dff1e6;
+  --mp-warn-soft: #fbeccb;
+  --mp-danger-soft: #fbe3e5;
+
+  /* A switch that is on, under its white knob. */
+  --mp-switch-on: #006b3e;
+
+  /* What lies on the frame, what floats over a page, and what a page is dimmed with under a sheet. */
+  --mp-shadow: 0 1px 2px rgb(59 42 16 / 0.06), 0 10px 30px rgb(59 42 16 / 0.11);
+  --mp-lift: 0 2px 4px rgb(59 42 16 / 0.08), 0 24px 60px rgb(59 42 16 / 0.22);
+  --mp-veil: rgb(26 18 8 / 0.2);
 
   /*
-   * The system font on Apple devices, where the first two names resolve and no font file is fetched; Inter,
-   * served by the platform itself, on every other device.
+   * A menu, a strip or a tab bar over a page. And the colour a shadow is mixed from where a style sheet mixes its own:
+   * the ink gives a shadow on paper and a glow on the evening, so a shadow never names it.
    */
-  --g-font:
-    -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI', Roboto, 'Helvetica Neue',
-    Arial, sans-serif;
-
-  /* Fluid sizes in rem. Display is the headline of a page; scene is the single word of a story scene. */
-  --mp-text-display: clamp(2.5rem, 1.5rem + 4.2vw, 6rem);
-  --mp-text-scene: clamp(3.75rem, 0.5rem + 16vw, 9rem);
-  --mp-text-title: clamp(1.75rem, 1.2rem + 2.2vw, 3rem);
-  --mp-text-heading: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
-  --mp-text-body: 1.0625rem;
-  --mp-text-small: 0.875rem;
-  /*
-   * Sizes of the home page's hero and story (concept C, D-44). Split: the headline beside the countdown on a
-   * wide screen. Countdown: the day figure. Unit: the hours, minutes and seconds beside their names. Verb:
-   * a scene's words beside its photograph from 48 rem, sized so the longest Romanian verb fits its column.
-   * Card: a scene's words on a phone's snap card.
-   */
-  --mp-text-split: clamp(3.5rem, 1.5rem + 3.4vw, 5rem);
-  --mp-text-countdown: clamp(4rem, 2.6rem + 6vw, 7rem);
-  --mp-text-unit: 1.5rem;
-  --mp-text-verb: clamp(3.75rem, 1rem + 8vw, 9rem);
-  --mp-text-card: clamp(3rem, 1rem + 11vw, 4.5rem);
-
-  --mp-leading-display: 1.04;
-  --mp-leading-scene: 0.92;
-  --mp-leading-title: 1.08;
-  --mp-leading-heading: 1.15;
-  --mp-leading-body: 1.45;
-  --mp-leading-countdown: 0.95;
-
-  --mp-tracking-display: -0.035em;
-  --mp-tracking-scene: -0.05em;
-  --mp-tracking-title: -0.03em;
-  --mp-tracking-heading: -0.02em;
-  --mp-tracking-countdown: -0.04em;
-  --mp-tracking-unit: -0.01em;
-
-  --mp-weight-display: 800;
-  --mp-weight-heading: 700;
+  --mp-float:
+    0 0.75rem 2rem color-mix(in srgb, var(--ink) 12%, transparent),
+    0 0.125rem 0.375rem color-mix(in srgb, var(--ink) 6%, transparent);
+  --mp-shade: var(--ink);
 
   /*
-   * The widest a column of running text becomes. In em, so it follows the size of the text. At this width
-   * sample prose in the three languages set 50 to 59 characters to a line on average, and its longest line
-   * held 64, under the 65 of the plan. A line of narrow letters can hold more. A column of 65ch held 84 to
-   * 94: the unit ch is the width of a zero.
+   * A team's colour: its square, its places taken, and the ground of its people's initials. The name stands beside
+   * it always. `none` is for somebody without a team.
    */
-  --mp-measure: 27em;
-
-  /* ---- Space. Steps of 4 px come from the spacing scale; these are the named distances. ---- */
-
-  /* The margin between content and the edge of the screen. */
-  --gutter: 1rem;
-  /* The widest a column of content, or a photograph on a wide screen, becomes: 1200 px. */
-  --site-max: 75rem;
-  /* The height of the platform's navigation bar. */
-  --mp-bar: 3.5rem;
-  /* The distance between two sections: 64 px on a small phone, up to 160 px on a wide screen. */
-  --mp-section: clamp(4rem, 2rem + 8vw, 10rem);
-  /* The smallest side of anything a finger has to hit: 44 px. */
-  --mp-target: 2.75rem;
-  /*
-   * The height of a hero's photograph frame (concept C, D-44): 200 to 560 px on a phone, 320 to 560 px from
-   * 48 rem, as a share of the viewport between. The frame of a story's photograph from 48 rem is at most
-   * the viewport below the bar less 96 px, and 640 px, so a pinned scene fits the screen.
-   */
-  --mp-hero-frame: clamp(12.5rem, 38svh, 35rem);
-  --mp-hero-frame-wide: clamp(20rem, 50svh, 35rem);
-  --mp-scene-frame: min(calc(100svh - var(--mp-bar) - 6rem), 40rem);
-
-  /* ---- Shape. Continuous corners for controls, cards and large media. ---- */
-
-  --rw-r-ctl: 12px;
-  --rw-r-card: 20px;
-  --mp-radius-media: 32px;
-  /* The white sheet a record lies on, and the bar of its decision on a phone (docs/slices/P1-22.md, 3.1). */
-  --mp-radius-sheet: 28px;
+  --mp-team-blue: #257de0;
+  --mp-team-aqua: #00977a;
+  --mp-team-pink: #d9568f;
+  --mp-team-green: #2d8a1c;
+  --mp-team-violet: #6a4ce2;
+  --mp-team-red: #dd3d3f;
+  --mp-team-yellow: #b87a00;
+  --mp-team-none: #8a847a;
 
   /*
-   * The button and the field are 44 px high whatever points at them, where the design system gives 44 px
-   * to a finger only; the large button, which the main action uses, is 52 px. The small button keeps the
-   * design system's size.
+   * The seas of the seasons: the sky from its upper to its lower edge, the sun, and three waves from the far one to
+   * the near one. The rules of `data-season` below hand one of them on as --mp-sea-*. Grey is for a season that is
+   * archived.
    */
-  --rw-ctl-h: 2.75rem;
-  --rw-ctl-h-lg: 3.25rem;
+  --mp-sea-orange-sky-a: #ffe9c6;
+  --mp-sea-orange-sky-b: #fff6e6;
+  --mp-sea-orange-1: #fbcf92;
+  --mp-sea-orange-2: #f7b767;
+  --mp-sea-orange-3: #ef9c3d;
+  --mp-sea-green-sky-a: #d9efd9;
+  --mp-sea-green-sky-b: #f1f9ec;
+  --mp-sea-green-1: #b5dbab;
+  --mp-sea-green-2: #86c283;
+  --mp-sea-green-3: #58a56c;
+  --mp-sea-rose-sky-a: #fbdcd6;
+  --mp-sea-rose-sky-b: #fff1ec;
+  --mp-sea-rose-1: #f4b8ad;
+  --mp-sea-rose-2: #ea9488;
+  --mp-sea-rose-3: #d86f66;
+  --mp-sea-blue-sky-a: #d3e5f9;
+  --mp-sea-blue-sky-b: #f0f6fd;
+  --mp-sea-blue-1: #b5d3f4;
+  --mp-sea-blue-2: #92bef0;
+  --mp-sea-blue-3: #6ba7ea;
+  --mp-sea-violet-sky-a: #e1dbf9;
+  --mp-sea-violet-sky-b: #f5f2fd;
+  --mp-sea-violet-1: #ccc2f5;
+  --mp-sea-violet-2: #b5a6f1;
+  --mp-sea-violet-3: #9a85eb;
+  --mp-sea-grey-sky-a: #e6e2db;
+  --mp-sea-grey-sky-b: #f3f0ea;
+  --mp-sea-grey-sun: #c9c2b6;
+  --mp-sea-grey-1: #d6d0c5;
+  --mp-sea-grey-2: #c2bbae;
+  --mp-sea-grey-3: #aea698;
 
-  /* ---- Motion (docs/plan/05-design.md §3). src/motion.ts carries the same values for scripts. ---- */
+  /* Words on a season's sky. An evening sky is lighter than any other ground of its set, so they take the ink there. */
+  --mp-on-sky: var(--ink-2);
 
-  /* Things changing in place. */
-  --rw-ease: cubic-bezier(0.4, 0, 0.2, 1);
-  /* Things arriving: quick at first, settling slowly. */
-  --rw-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  /* A press, a toggle. */
-  --rw-dur-1: 150ms;
-  /* A sheet opening, a panel changing. */
-  --rw-dur-3: 300ms;
-  /* The reveal of a hero. */
-  --mp-duration-hero: 800ms;
-  /* The delay between two lines that enter one after the other. */
-  --mp-stagger: 60ms;
-  /* A figure counting up to its value, once. */
-  --mp-duration-count-up: 1200ms;
-  /* One digit of the countdown rolling to the next. */
-  --mp-duration-digit: 300ms;
-  /* The furthest a photograph drifts while the page scrolls. */
-  --mp-drift: 4vh;
+  /*
+   * What the design system lays over a surface, its avatars and its glass: its own values for a light page, written out
+   * so that paper keeps them when the screen is dark. test/tokens.test.ts compares each with the installed design
+   * system.
+   */
+  --accent-soft: rgb(0 0 0 / 0.05);
+  --rw-fill: rgb(0 0 0 / 0.045);
+  --rw-fill-2: rgb(0 0 0 / 0.07);
+  --rw-fill-3: rgb(0 0 0 / 0.11);
+  --rw-well: rgb(0 0 0 / 0.05);
+  --rw-thumb: rgb(255 255 255 / 0.96);
+  --rw-thumb-sh: 0 1px 3px rgb(0 0 0 / 0.13), 0 0 0 0.5px rgb(0 0 0 / 0.05);
+  --rw-knob: #ffffff;
+  --rw-scrim: rgb(0 0 0 / 0.22);
+  --rw-av-0: #f2d2cf;
+  --rw-av-1: #ebd7c2;
+  --rw-av-2: #d9dec3;
+  --rw-av-3: #c7e3d3;
+  --rw-av-4: #c0e2e6;
+  --rw-av-5: #c9ddf2;
+  --rw-av-6: #dcd7f1;
+  --rw-av-7: #ecd2e2;
+  --rw-av-ink: #1d1d1f;
+  --rim-rgb: 255 255 255;
+  --edge-rgb: 0 0 0;
+  --t-edge: 0.07;
+  --t-alpha: 0.66;
+  --t-alpha-dense: 0.86;
+  --t-sat: 160%;
+  --t-rim: 0.75;
+  --t-sh-a: 0.12;
+  --g-ink: #1d1d1f;
+  --g-ink-dim: #4b4b50;
+  --g-ink-mute: #66666b;
+  --g-fill: rgb(0 0 0 / 0.045);
+  --g-fill-2: rgb(0 0 0 / 0.075);
+  --g-fill-3: rgb(0 0 0 / 0.11);
+  --g-hair: rgb(0 0 0 / 0.08);
+  --g-track: rgb(0 0 0 / 0.1);
+  --g-meter: rgb(0 0 0 / 0.72);
+}
+
+/*
+ * Dark: the yard after sunset, warm and neither grey nor blue. The sheet lies over a darker frame, a card is a step
+ * lighter than its sheet, and the seas turn to evening. The two blocks hold the same values: the first for whoever
+ * chose dark, the second for a device that asks for dark where nobody chose. Edit both together.
+ */
+@media screen {
+  [data-theme='dark'] {
+    color-scheme: dark;
+
+    --ground: #1e1b18;
+    --ground-2: #181512;
+    --panel: #282420;
+    --hair: #3d3730;
+    --hair-soft: #302b26;
+
+    --ink: #f6f1e9;
+    --ink-2: #d0c8bc;
+    --ink-3: #aba195;
+
+    --mp-brand: #ffa230;
+    --mp-on-brand: #1d1d1f;
+
+    --accent: var(--ink);
+    --on-accent: var(--ground);
+
+    --rw-ok: #6fd6a4;
+    --rw-warn: #f4bb68;
+    --rw-danger: #ff949c;
+
+    --mp-control-line: #90867a;
+    --rw-focus: var(--ink);
+    --glass-rgb: 30 27 24;
+
+    --mp-frame: #13110f;
+    --mp-sheet: #1e1b18;
+    --mp-well: #181512;
+    --mp-press: rgb(246 241 233 / 0.09);
+
+    --mp-brand-soft: #46331b;
+    --mp-ok-soft: #1d3629;
+    --mp-warn-soft: #3e301a;
+    --mp-danger-soft: #43242a;
+    --mp-switch-on: #2c9b69;
+
+    --mp-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 30px rgb(0 0 0 / 0.4);
+    --mp-lift: 0 2px 6px rgb(0 0 0 / 0.53), 0 24px 60px rgb(0 0 0 / 0.73);
+    --mp-veil: rgb(0 0 0 / 0.53);
+    --mp-float: 0 0.75rem 2rem rgb(0 0 0 / 0.5), 0 0.125rem 0.375rem rgb(0 0 0 / 0.35);
+    --mp-shade: #000;
+
+    --mp-team-blue: #5aa5f5;
+    --mp-team-aqua: #2fc3a4;
+    --mp-team-pink: #f07fae;
+    --mp-team-green: #55c24c;
+    --mp-team-violet: #a596f5;
+    --mp-team-red: #f47a7a;
+    --mp-team-yellow: #e0a53a;
+    --mp-team-none: #9a9186;
+
+    --mp-sea-orange-sky-a: #4a2f4d;
+    --mp-sea-orange-sky-b: #8a4a44;
+    --mp-sea-orange-1: #5e3b52;
+    --mp-sea-orange-2: #452f49;
+    --mp-sea-orange-3: #2d2338;
+    --mp-sea-green-sky-a: #1d3a3c;
+    --mp-sea-green-sky-b: #3a6152;
+    --mp-sea-green-1: #2f5a4a;
+    --mp-sea-green-2: #23473d;
+    --mp-sea-green-3: #183530;
+    --mp-sea-rose-sky-a: #4b2736;
+    --mp-sea-rose-sky-b: #7a3d42;
+    --mp-sea-rose-1: #64323f;
+    --mp-sea-rose-2: #4d2836;
+    --mp-sea-rose-3: #391f2b;
+    --mp-sea-blue-sky-a: #25374b;
+    --mp-sea-blue-sky-b: #345579;
+    --mp-sea-blue-1: #2d4662;
+    --mp-sea-blue-2: #25374b;
+    --mp-sea-blue-3: #202c38;
+    --mp-sea-violet-sky-a: #39344b;
+    --mp-sea-violet-sky-b: #564e79;
+    --mp-sea-violet-1: #484162;
+    --mp-sea-violet-2: #39344b;
+    --mp-sea-violet-3: #2d2938;
+    --mp-sea-grey-sky-a: #2b2825;
+    --mp-sea-grey-sky-b: #37332f;
+    --mp-sea-grey-sun: #6d655b;
+    --mp-sea-grey-1: #3b3732;
+    --mp-sea-grey-2: #322e2a;
+    --mp-sea-grey-3: #292622;
+    --mp-on-sky: var(--ink);
+
+    --accent-soft: rgb(246 241 233 / 0.08);
+    --rw-fill: rgb(246 241 233 / 0.055);
+    --rw-fill-2: rgb(246 241 233 / 0.085);
+    --rw-fill-3: rgb(246 241 233 / 0.13);
+    --rw-well: rgb(246 241 233 / 0.06);
+    --rw-thumb: #4b443c;
+    --rw-thumb-sh: inset 0 1px 0 rgb(246 241 233 / 0.1), 0 1px 2px rgb(0 0 0 / 0.3);
+    --rw-knob: #ffffff;
+    --rw-scrim: rgb(0 0 0 / 0.53);
+    --rw-av-0: #543734;
+    --rw-av-1: #4e3c27;
+    --rw-av-2: #3f4228;
+    --rw-av-3: #2b4738;
+    --rw-av-4: #22464a;
+    --rw-av-5: #2f4255;
+    --rw-av-6: #413b54;
+    --rw-av-7: #4f3747;
+    --rw-av-ink: #f6f1e9;
+    --rim-rgb: 214 206 196;
+    --edge-rgb: initial;
+    --t-edge: initial;
+    --t-alpha: 0.72;
+    --t-alpha-dense: 0.88;
+    --t-sat: 140%;
+    --t-rim: 0.24;
+    --t-sh-a: 0.4;
+    --g-ink: #f6f1e9;
+    --g-ink-dim: #d0c8bc;
+    --g-ink-mute: #aba195;
+    --g-fill: rgb(246 241 233 / 0.07);
+    --g-fill-2: rgb(246 241 233 / 0.12);
+    --g-fill-3: rgb(246 241 233 / 0.18);
+    --g-hair: rgb(246 241 233 / 0.1);
+    --g-track: rgb(246 241 233 / 0.16);
+    --g-meter: rgb(246 241 233 / 0.86);
+  }
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
+    --ground: #1e1b18;
+    --ground-2: #181512;
+    --panel: #282420;
+    --hair: #3d3730;
+    --hair-soft: #302b26;
+
+    --ink: #f6f1e9;
+    --ink-2: #d0c8bc;
+    --ink-3: #aba195;
+
+    --mp-brand: #ffa230;
+    --mp-on-brand: #1d1d1f;
+
+    --accent: var(--ink);
+    --on-accent: var(--ground);
+
+    --rw-ok: #6fd6a4;
+    --rw-warn: #f4bb68;
+    --rw-danger: #ff949c;
+
+    --mp-control-line: #90867a;
+    --rw-focus: var(--ink);
+    --glass-rgb: 30 27 24;
+
+    --mp-frame: #13110f;
+    --mp-sheet: #1e1b18;
+    --mp-well: #181512;
+    --mp-press: rgb(246 241 233 / 0.09);
+
+    --mp-brand-soft: #46331b;
+    --mp-ok-soft: #1d3629;
+    --mp-warn-soft: #3e301a;
+    --mp-danger-soft: #43242a;
+    --mp-switch-on: #2c9b69;
+
+    --mp-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 30px rgb(0 0 0 / 0.4);
+    --mp-lift: 0 2px 6px rgb(0 0 0 / 0.53), 0 24px 60px rgb(0 0 0 / 0.73);
+    --mp-veil: rgb(0 0 0 / 0.53);
+    --mp-float: 0 0.75rem 2rem rgb(0 0 0 / 0.5), 0 0.125rem 0.375rem rgb(0 0 0 / 0.35);
+    --mp-shade: #000;
+
+    --mp-team-blue: #5aa5f5;
+    --mp-team-aqua: #2fc3a4;
+    --mp-team-pink: #f07fae;
+    --mp-team-green: #55c24c;
+    --mp-team-violet: #a596f5;
+    --mp-team-red: #f47a7a;
+    --mp-team-yellow: #e0a53a;
+    --mp-team-none: #9a9186;
+
+    --mp-sea-orange-sky-a: #4a2f4d;
+    --mp-sea-orange-sky-b: #8a4a44;
+    --mp-sea-orange-1: #5e3b52;
+    --mp-sea-orange-2: #452f49;
+    --mp-sea-orange-3: #2d2338;
+    --mp-sea-green-sky-a: #1d3a3c;
+    --mp-sea-green-sky-b: #3a6152;
+    --mp-sea-green-1: #2f5a4a;
+    --mp-sea-green-2: #23473d;
+    --mp-sea-green-3: #183530;
+    --mp-sea-rose-sky-a: #4b2736;
+    --mp-sea-rose-sky-b: #7a3d42;
+    --mp-sea-rose-1: #64323f;
+    --mp-sea-rose-2: #4d2836;
+    --mp-sea-rose-3: #391f2b;
+    --mp-sea-blue-sky-a: #25374b;
+    --mp-sea-blue-sky-b: #345579;
+    --mp-sea-blue-1: #2d4662;
+    --mp-sea-blue-2: #25374b;
+    --mp-sea-blue-3: #202c38;
+    --mp-sea-violet-sky-a: #39344b;
+    --mp-sea-violet-sky-b: #564e79;
+    --mp-sea-violet-1: #484162;
+    --mp-sea-violet-2: #39344b;
+    --mp-sea-violet-3: #2d2938;
+    --mp-sea-grey-sky-a: #2b2825;
+    --mp-sea-grey-sky-b: #37332f;
+    --mp-sea-grey-sun: #6d655b;
+    --mp-sea-grey-1: #3b3732;
+    --mp-sea-grey-2: #322e2a;
+    --mp-sea-grey-3: #292622;
+    --mp-on-sky: var(--ink);
+
+    --accent-soft: rgb(246 241 233 / 0.08);
+    --rw-fill: rgb(246 241 233 / 0.055);
+    --rw-fill-2: rgb(246 241 233 / 0.085);
+    --rw-fill-3: rgb(246 241 233 / 0.13);
+    --rw-well: rgb(246 241 233 / 0.06);
+    --rw-thumb: #4b443c;
+    --rw-thumb-sh: inset 0 1px 0 rgb(246 241 233 / 0.1), 0 1px 2px rgb(0 0 0 / 0.3);
+    --rw-knob: #ffffff;
+    --rw-scrim: rgb(0 0 0 / 0.53);
+    --rw-av-0: #543734;
+    --rw-av-1: #4e3c27;
+    --rw-av-2: #3f4228;
+    --rw-av-3: #2b4738;
+    --rw-av-4: #22464a;
+    --rw-av-5: #2f4255;
+    --rw-av-6: #413b54;
+    --rw-av-7: #4f3747;
+    --rw-av-ink: #f6f1e9;
+    --rim-rgb: 214 206 196;
+    --edge-rgb: initial;
+    --t-edge: initial;
+    --t-alpha: 0.72;
+    --t-alpha-dense: 0.88;
+    --t-sat: 140%;
+    --t-rim: 0.24;
+    --t-sh-a: 0.4;
+    --g-ink: #f6f1e9;
+    --g-ink-dim: #d0c8bc;
+    --g-ink-mute: #aba195;
+    --g-fill: rgb(246 241 233 / 0.07);
+    --g-fill-2: rgb(246 241 233 / 0.12);
+    --g-fill-3: rgb(246 241 233 / 0.18);
+    --g-hair: rgb(246 241 233 / 0.1);
+    --g-track: rgb(246 241 233 / 0.16);
+    --g-meter: rgb(246 241 233 / 0.86);
+  }
+}
+
+/*
+ * The sea of a season (docs/slices/P1-23.md, section 10), by the colour its year has: `data-season` on the element that
+ * draws it, and the orange one where nothing is named. The two rules stand apart so that a part of a page with the other
+ * set of colours takes that set's sea.
+ */
+:root,
+[data-theme],
+[data-season] {
+  --mp-sea-sky-a: var(--mp-sea-orange-sky-a);
+  --mp-sea-sky-b: var(--mp-sea-orange-sky-b);
+  --mp-sea-sun: var(--mp-brand);
+  --mp-sea-1: var(--mp-sea-orange-1);
+  --mp-sea-2: var(--mp-sea-orange-2);
+  --mp-sea-3: var(--mp-sea-orange-3);
+}
+
+[data-season='green'] {
+  --mp-sea-sky-a: var(--mp-sea-green-sky-a);
+  --mp-sea-sky-b: var(--mp-sea-green-sky-b);
+  --mp-sea-1: var(--mp-sea-green-1);
+  --mp-sea-2: var(--mp-sea-green-2);
+  --mp-sea-3: var(--mp-sea-green-3);
+}
+
+[data-season='rose'] {
+  --mp-sea-sky-a: var(--mp-sea-rose-sky-a);
+  --mp-sea-sky-b: var(--mp-sea-rose-sky-b);
+  --mp-sea-1: var(--mp-sea-rose-1);
+  --mp-sea-2: var(--mp-sea-rose-2);
+  --mp-sea-3: var(--mp-sea-rose-3);
+}
+
+[data-season='blue'] {
+  --mp-sea-sky-a: var(--mp-sea-blue-sky-a);
+  --mp-sea-sky-b: var(--mp-sea-blue-sky-b);
+  --mp-sea-1: var(--mp-sea-blue-1);
+  --mp-sea-2: var(--mp-sea-blue-2);
+  --mp-sea-3: var(--mp-sea-blue-3);
+}
+
+[data-season='violet'] {
+  --mp-sea-sky-a: var(--mp-sea-violet-sky-a);
+  --mp-sea-sky-b: var(--mp-sea-violet-sky-b);
+  --mp-sea-1: var(--mp-sea-violet-1);
+  --mp-sea-2: var(--mp-sea-violet-2);
+  --mp-sea-3: var(--mp-sea-violet-3);
+}
+
+[data-season='grey'] {
+  --mp-sea-sky-a: var(--mp-sea-grey-sky-a);
+  --mp-sea-sky-b: var(--mp-sea-grey-sky-b);
+  --mp-sea-sun: var(--mp-sea-grey-sun);
+  --mp-sea-1: var(--mp-sea-grey-1);
+  --mp-sea-2: var(--mp-sea-grey-2);
+  --mp-sea-3: var(--mp-sea-grey-3);
 }
 
 /*
@@ -201,7 +662,8 @@
 /*
  * Input controls. The design system draws a field as a faint fill inside a separator line, and a switch
  * that is off as a faint track; neither can be told from the surface at 3:1. Each takes the control line
- * in place of the token it reads.
+ * in place of the token it reads. A switch that is on is green, since its knob is white in both sets and the ink of
+ * the dark one is nearly so.
  */
 .rw-field {
   --hair: var(--mp-control-line);
@@ -209,6 +671,7 @@
 
 .rw-switch {
   --rw-fill-3: var(--mp-control-line);
+  --accent: var(--mp-switch-on);
 }
 
 /*

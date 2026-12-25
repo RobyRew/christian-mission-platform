@@ -16,6 +16,7 @@ import { type MigratedDatabase, migratedDatabase } from '../../db/test/support/d
 
 import { announcementReach, writeAnnouncement } from '../src/campaigns/announcements.ts';
 import {
+  checkSchedule,
   readAudienceMembers,
   readPickable,
   scheduleCampaign,
@@ -176,14 +177,18 @@ describe('P2-08: scheduleCampaign and unscheduleCampaign fix and remove the reci
           `select count(*)::int as n from campaign_recipient where campaign_id = $1`,
           [WEST_DRAFT],
         );
+        const stands = () =>
+          asSuperuser<{ n: number; state: string }>(
+            client,
+            'app_rw',
+            `select (select count(*)::int from campaign_recipient where campaign_id = $1) as n,
+                    (select state from campaign where id = $1) as state`,
+            [WEST_DRAFT],
+          );
+        const checked = await checkSchedule(client, { id: WEST_DRAFT, expected: 2, at: null });
+        const untouched = await stands();
         const scheduled = await scheduleCampaign(client, { id: WEST_DRAFT, expected: 2, at: null });
-        const after = await asSuperuser<{ n: number; state: string }>(
-          client,
-          'app_rw',
-          `select (select count(*)::int from campaign_recipient where campaign_id = $1) as n,
-                  (select state from campaign where id = $1) as state`,
-          [WEST_DRAFT],
-        );
+        const after = await stands();
         await unscheduleCampaign(client, { id: WEST_DRAFT, expected: 3 });
         const back = await asSuperuser<{ n: number; state: string; scheduled_at: Date | null }>(
           client,
@@ -193,9 +198,12 @@ describe('P2-08: scheduleCampaign and unscheduleCampaign fix and remove the reci
                   (select scheduled_at from campaign where id = $1) as scheduled_at`,
           [WEST_DRAFT],
         );
-        return { before, scheduled, after, back };
+        return { before, checked, untouched, scheduled, after, back };
       });
       expect(results.before).toEqual([{ n: 0 }]);
+      // The question before it (docs/slices/P1-22.md, 3.1) names the same numbers and writes nothing.
+      expect(results.untouched).toEqual([{ n: 0, state: 'draft' }]);
+      expect(results.checked).toEqual(results.scheduled);
       expect(results.scheduled.recipients).toBeGreaterThan(0);
       expect(results.after).toEqual([{ n: results.scheduled.recipients, state: 'scheduled' }]);
       expect(results.back).toEqual([{ n: 0, state: 'draft', scheduled_at: null }]);
@@ -216,13 +224,21 @@ describe('P2-08: scheduleCampaign and unscheduleCampaign fix and remove the reci
 });
 
 describe('P2-08: scheduleCampaign refuses', () => {
+  /** The code of a schedule, which the check before its question gives too. */
   const schedule = (
     setup: ((client: pg.Client) => Promise<void>) | undefined,
     input: { id: string; expected: number; at: string | null },
   ) =>
-    inContext(ORG_SENDER, (client) => codeOf(() => scheduleCampaign(client, input)), {
-      ...(setup === undefined ? {} : { setup }),
-    });
+    inContext(
+      ORG_SENDER,
+      async (client) => {
+        const checked = await codeOf(() => checkSchedule(client, input));
+        const scheduled = await codeOf(() => scheduleCampaign(client, input));
+        expect(checked).toBe(scheduled);
+        return scheduled;
+      },
+      setup === undefined ? {} : { setup },
+    );
 
   test(
     'a campaign without a subject or a text in the fallback language: incomplete',

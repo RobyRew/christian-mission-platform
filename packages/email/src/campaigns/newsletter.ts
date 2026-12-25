@@ -173,6 +173,7 @@ const NOTICE_WORDS: Readonly<
     paragraphs: [
       'newsletter.notice.registration_open.dates',
       'newsletter.notice.registration_open.closes',
+      'newsletter.notice.registration_open.age',
     ],
     action: 'newsletter.notice.registration_open.action',
   },

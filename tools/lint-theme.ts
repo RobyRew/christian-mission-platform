@@ -5,8 +5,9 @@
  * - a colour written out: `#rrggbb`, `rgb(…)` and the other colour functions, a colour name, or a colour
  *   of Tailwind's own palette (`bg-red-500`, `text-white`);
  * - a pixel value (`12px`);
- * - a page whose root element does not declare the light theme, without which the design system's tokens
- *   that the instance theme leaves alone take their dark values when the device prefers dark.
+ * - a page whose root element does not carry the choice of light or dark that the middleware read, as
+ *   data-theme={Astro.locals.appearance} (docs/slices/P1-23.md, section 6): with none, or with one written
+ *   out, the page keeps its colours when somebody chooses others.
  *
  * A style sheet is parsed: a .css file, a <style> element and a style="…" attribute are read declaration
  * by declaration, so a value is found whatever its property and however it is laid out. Everything else
@@ -74,7 +75,8 @@ const EXPLANATIONS: Record<Rule, string> = {
   'named-colour': 'a colour written out by name; use a token of the theme',
   'palette-colour': "a colour of Tailwind's own palette, which the theme has taken out",
   'pixel-value': 'a pixel value; use the spacing scale or a token of the theme',
-  'theme-not-declared': 'the root element does not carry data-theme="light"',
+  'theme-not-declared':
+    'the root element does not carry the choice, data-theme={Astro.locals.appearance}',
   'style-not-read': 'a style sheet that could not be parsed, and so was not checked',
   'allowance-without-reason': 'an allowance has to say why',
   'allowance-not-opened': 'theme-lint-allow-end without a theme-lint-allow-start before it',
@@ -390,7 +392,8 @@ export function lintSource(file: string, original: string): Finding[] {
   }
 
   for (const match of source.matchAll(/<html\b[^>]*>/gi)) {
-    if (/\sdata-theme\s*=\s*["']light["']/.test(match[0])) continue;
+    // An expression of a page, or of a template string for a page that is written as text.
+    if (/\sdata-theme\s*=\s*(?:\{|["']\$\{)/.test(match[0])) continue;
     report(lineAt(match.index), 'theme-not-declared', match[0].replace(/\s+/g, ' '));
   }
 

@@ -19,11 +19,8 @@
  *   featured season; given to every component. Without it no variable resolves, so a text holding one is
  *   missing and a text without one is drawn as written.
  *
- * - `giving`: given by Get involved alone, whose first `donate` block is then drawn as the giving section
- *   (`GiveSection.astro`) with the picture given, the block's own first, and the text its link points at on
- *   this page folded into it instead of drawn as a section of its own.
- * - The slot `before-call` is drawn before a last block that is a call to action, else after every block, so
- *   that the call stays the last thing of the page.
+ * - `opens`: false for blocks that stand under a head of the page's own (Donate, docs/slices/P1-22.md, 3.14): the
+ *   first of them does not open the page, so its picture is not fetched at once.
  *
  * - `feeds`: the items of the blocks the site fills from what is published (docs/slices/P2-15.md); absent
  *   in `app`'s preview, which draws each such block as a box naming what fills it.
@@ -34,15 +31,14 @@
  */
 import type { Locale } from '@platform/i18n';
 
-import type { Block, DonateBlock, RichTextBlock } from '../blocks.ts';
+import type { Block, RichTextBlock } from '../blocks.ts';
 import type { BlockFeeds } from '../feeds.ts';
 import type { PublicImage } from '../public.ts';
 import { SECTION_CLASS } from '../section.ts';
-import { fallbackLang, resolvedRichText, resolvedText, type Values } from '../values.ts';
+import { fallbackLang, resolvedRichText, type Values } from '../values.ts';
 import CallToAction from './CallToAction.astro';
 import DonateBand from './DonateBand.astro';
 import Facts from './Facts.astro';
-import GiveSection from './GiveSection.astro';
 import Hero from './Hero.astro';
 import Numbers from './Numbers.astro';
 import People from './People.astro';
@@ -65,10 +61,10 @@ interface Props {
   };
   values?: Values | undefined;
   feeds?: BlockFeeds | undefined;
-  giving?: { picture?: { image: PublicImage; alt: string } | undefined } | undefined;
+  opens?: boolean;
 }
 
-const { blocks, locale, images, src, actions = {}, values, feeds, giving } = Astro.props;
+const { blocks, locale, images, src, actions = {}, values, feeds, opens = true } = Astro.props;
 const { apply, donateButtonId, from } = actions;
 /**
  * A rich text with something to draw once resolved: its own component writes no wrapper, so the section is
@@ -78,36 +74,13 @@ function hasRichText(block: RichTextBlock): boolean {
   const parts = resolvedRichText(block.body, locale, values);
   return parts !== null && parts.length > 0;
 }
-/** The block drawn as the giving section, and the text its link points at on this page. */
-const given =
-  giving === undefined
-    ? undefined
-    : blocks.find((block): block is DonateBlock => block.type === 'donate');
-const waysLink =
-  given?.link !== undefined && (resolvedText(given.link.label, locale, values) ?? '') !== ''
-    ? given.link.href
-    : undefined;
-const others = blocks.find(
-  (block): block is RichTextBlock =>
-    block.type === 'rich_text' && waysLink?.endsWith(`#${block.key}`) === true,
-);
-/** The block's own picture, with its alternative text resolved. */
-function ownPicture(block: DonateBlock): { image: PublicImage; alt: string } | undefined {
-  if (block.picture === undefined) return undefined;
-  const image = images.get(block.picture.asset);
-  const alt =
-    block.picture.decorative === true ? '' : resolvedText(block.picture.alt, locale, values);
-  return image === undefined || alt === null ? undefined : { image, alt };
-}
-const drawn = blocks.filter((block) => block !== others);
-const callIsLast = drawn.at(-1)?.type === 'call_to_action';
 // The class of every section, shared with the home page (src/section.ts).
 const section = SECTION_CLASS;
 ---
 
-{drawn.map((block, index) => {
+{blocks.map((block, index) => {
   // The first block's components draw their first picture eager and every other one lazy (decision 20).
-  const first = index === 0;
+  const first = opens && index === 0;
   switch (block.type) {
     case 'hero':
       return (
@@ -145,19 +118,7 @@ const section = SECTION_CLASS;
     case 'steps':
       return <Steps block={block} locale={locale} values={values} class={section} />;
     case 'donate':
-      return block === given ? (
-        <GiveSection
-          block={block}
-          others={others}
-          picture={ownPicture(block) ?? giving?.picture}
-          locale={locale}
-          values={values}
-          donateButtonId={donateButtonId}
-          from={from}
-          src={src}
-          class={section}
-        />
-      ) : (
+      return (
         <DonateBand
           block={block}
           locale={locale}
@@ -171,18 +132,15 @@ const section = SECTION_CLASS;
       return <Questions block={block} locale={locale} values={values} class={section} />;
     case 'call_to_action':
       return (
-        <>
-          {callIsLast && index === drawn.length - 1 && <slot name="before-call" />}
-          <CallToAction
-            block={block}
-            locale={locale}
-            values={values}
-            apply={apply}
-            donateButtonId={donateButtonId}
-            from={from}
-            class={section}
-          />
-        </>
+        <CallToAction
+          block={block}
+          locale={locale}
+          values={values}
+          apply={apply}
+          donateButtonId={donateButtonId}
+          from={from}
+          class={section}
+        />
       );
     case 'rich_text':
       return (
@@ -228,4 +186,3 @@ const section = SECTION_CLASS;
       );
   }
 })}
-{!callIsLast && <slot name="before-call" />}

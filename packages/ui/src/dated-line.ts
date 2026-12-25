@@ -18,6 +18,8 @@ export type LineWords = (key: LineWord) => string;
 export interface Step {
   /** The step's name: "Registration", "Radu confirms". */
   name: string;
+  /** The language of the name, where it is another than the page's. */
+  nameLang?: string | undefined;
   state: StepState;
   /** The day, the hour or the person that belongs to it: "Until 31 May", "11:30", "by Ana or Sam". */
   when?: string | undefined;

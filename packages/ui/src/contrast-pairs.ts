@@ -1,7 +1,7 @@
 /**
  * The combinations of text and background this theme promises to keep readable, each with the least
  * contrast it must reach: 4.5:1 for text, 3:1 for a mark or the outline of a control (WCAG 2.2, level AA).
- * `npm run check:contrast` computes every one from the tokens and fails when one falls short.
+ * `npm run check:contrast` computes every one from the tokens, in light and in dark, and fails when one falls short.
  *
  * A combination is here when the design system's controls or the platform's own components put that text
  * on that background, and one of the two is a value this theme sets. A combination that is not here is not
@@ -13,7 +13,8 @@
  * - a token that holds a colour;
  * - a token laid over another paint, at its own opacity or at the one given (a number, or the token that
  *   holds it);
- * - two tokens mixed as `color-mix(in oklab, first share, second)`.
+ * - two tokens mixed as `color-mix(in oklab, first share, second)`. A share of `color-mix(in srgb, …)` is the same as
+ *   the first token laid over the second at that opacity.
  */
 export type Paint =
   | string
@@ -34,6 +35,15 @@ const MARK = 3;
 
 /** The three opaque surfaces of a page. */
 const SURFACES = ['--ground', '--ground-2', '--panel'] as const;
+
+/** The surfaces of the app's frame (docs/slices/P1-23.md, section 3), beside the panel, which its cards are. */
+const FRAME = ['--mp-frame', '--mp-sheet', '--mp-well'] as const;
+
+/** The colours a season's sky can have (docs/slices/P1-23.md, section 10), and the one of an archived season. */
+const SEASONS = ['orange', 'green', 'rose', 'blue', 'violet', 'grey'] as const;
+
+/** The colours a team can have (docs/slices/P1-23.md, section 6), and the one of whoever has no team. */
+const TEAMS = ['blue', 'aqua', 'pink', 'green', 'violet', 'red', 'yellow', 'none'] as const;
 
 function name(paint: Paint): string {
   if (typeof paint === 'string') {
@@ -57,8 +67,12 @@ function each(
 }
 
 /** A translucent token over each surface. */
-function overSurfaces(wash: string, alpha?: number): Paint[] {
-  return SURFACES.map((surface) =>
+function overSurfaces(
+  wash: string,
+  alpha?: number,
+  surfaces: readonly string[] = SURFACES,
+): Paint[] {
+  return surfaces.map((surface) =>
     alpha === undefined ? { wash, over: surface } : { wash, alpha, over: surface },
   );
 }
@@ -143,7 +157,45 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
     MARK,
   ),
   ...each('track of a switch that is off', ['--mp-control-line'], SURFACES, MARK),
-  ...each('knob of a switch', ['--rw-knob'], ['--mp-control-line', '--accent'], MARK),
+  ...each('knob of a switch', ['--rw-knob'], ['--mp-control-line', '--mp-switch-on'], MARK),
+
+  // The app's frame: the side bar on the sand, the sheet, the well, and what is chosen on each.
+  ...each('text of the frame', ['--ink', '--ink-2', '--ink-3'], FRAME, TEXT),
+  ...each(
+    'chosen place, search, soft button',
+    ['--ink', '--ink-2', '--ink-3'],
+    overSurfaces('--mp-press', undefined, [...FRAME, '--panel']),
+    TEXT,
+  ),
+  ...each('chosen place of the season', ['--ink', '--ink-2'], ['--mp-brand-soft'], TEXT),
+  ...each('number of what waits', ['--mp-sheet'], ['--ink'], TEXT),
+  ...each('state as text in the frame', STATES, FRAME, TEXT),
+  ...STATES.flatMap((state) =>
+    each('state in a tag', [state, '--ink'], [`--mp-${state.slice('--rw-'.length)}-soft`], TEXT),
+  ),
+  ...each('outline of a control in the frame', ['--mp-control-line'], FRAME, MARK),
+  ...each('focus ring in the frame', ['--rw-focus'], [...FRAME, '--mp-brand-soft'], MARK),
+
+  // The words under the door's card, on the season's sky from its upper edge to its lower one.
+  ...SEASONS.flatMap((season) =>
+    each(
+      `words on the ${season} sky`,
+      ['--mp-on-sky', '--ink'],
+      [`--mp-sea-${season}-sky-a`, `--mp-sea-${season}-sky-b`],
+      TEXT,
+    ),
+  ),
+
+  // A person's initials in the colour of their team, and the team's square beside its name.
+  ...TEAMS.flatMap((team) => [
+    ...each(
+      `initials in the ${team} team`,
+      [{ mix: [`--mp-team-${team}`, '--ink'], share: 0.62 }],
+      [{ wash: `--mp-team-${team}`, alpha: 0.17, over: '--panel' }],
+      TEXT,
+    ),
+    ...each('square of a team', [`--mp-team-${team}`], [...FRAME, '--panel'], MARK),
+  ]),
 
   // Floating chrome: the glass over each surface, and its fills over the glass.
   ...each('text on glass', ['--g-ink', '--g-ink-dim', '--g-ink-mute'], GLASS, TEXT),
@@ -168,6 +220,7 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   ),
   ...each('link on glass', ['--accent'], GLASS, TEXT),
 
-  // The focus ring against what it is drawn beside.
-  ...each('focus ring', ['--rw-focus'], [...SURFACES, '--mp-brand', glass('--ground')], MARK),
+  // The focus ring against what it is drawn beside. It stands off its element by --rw-focus-o, so a surface lies on
+  // both of its sides, on the main action too: the cream ring of the dark set is not asked of the orange.
+  ...each('focus ring', ['--rw-focus'], [...SURFACES, glass('--ground')], MARK),
 ];

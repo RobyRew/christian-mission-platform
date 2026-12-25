@@ -191,6 +191,10 @@ export async function readCampaignSeason(
     starts_on: string | null;
     ends_on: string | null;
     evaluation_day: string | null;
+    answers_on: string | null;
+    contribution_due_on: string | null;
+    travel_due_on: string | null;
+    stated_age: number | null;
     start_hour: string | null;
     training_hour: string | null;
     training_venue: string | null;
@@ -198,8 +202,9 @@ export async function readCampaignSeason(
   }>(
     await client.query(
       `select slug, name, registration_opens_on::text, registration_closes_on::text, training_day::text,
-              starts_on::text, ends_on::text, evaluation_day::text, start_hour::text, training_hour::text,
-              training_venue, training_address
+              starts_on::text, ends_on::text, evaluation_day::text, answers_on::text,
+              contribution_due_on::text, travel_due_on::text, stated_age, start_hour::text,
+              training_hour::text, training_venue, training_address
          from season where id = $1`,
       [season],
     ),
@@ -236,6 +241,10 @@ export async function readCampaignSeason(
       startsOn: row.starts_on,
       endsOn: row.ends_on,
       evaluationDay: row.evaluation_day,
+      answersOn: row.answers_on ?? null,
+      contributionDueOn: row.contribution_due_on ?? null,
+      travelDueOn: row.travel_due_on ?? null,
+      statedAge: row.stated_age ?? null,
       startHour: row.start_hour,
       trainingHour: row.training_hour,
       trainingVenue: row.training_venue,
@@ -279,7 +288,8 @@ export function linkValues(origins: LinkOrigins, slug: string | null): Map<strin
     return url.href;
   };
   return new Map([
-    ['link.portal', new URL('/home', origins.app).href],
+    // The app starts at its door, `/` (docs/slices/P1-23.md, section 2).
+    ['link.portal', new URL('/', origins.app).href],
     ['link.lessons', resources('lesson')],
     ['link.songs', resources('song')],
     ['link.planning', resources('planning')],

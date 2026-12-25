@@ -1,5 +1,5 @@
 /**
- * The address of a rule card on its page: the packing list of the Rules page is one that Get involved links to.
+ * The address of a rule card on its page, which a link to a packing list names.
  */
 import type { RuleCard } from '../blocks.ts';
 

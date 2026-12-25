@@ -1,11 +1,12 @@
 /**
  * The two additions to the base template (docs/slices/P1-14.md, decision 12 and acceptance test 8): a code
- * of 1 to 32 characters in a row of its own, and a plain footer link on an allowed origin.
+ * of 1 to 32 characters in a row of its own, and a plain footer link on an allowed origin. And the paragraphs a page
+ * shows of a message before it goes (docs/slices/P1-22.md, 3.1), read back from its text part.
  */
 import { describe, expect, test } from 'vitest';
 
 import { EmailError } from '../src/errors.ts';
-import { LAYOUT_COLOURS, renderLayout, type LayoutInput } from '../src/layout.ts';
+import { LAYOUT_COLOURS, paragraphsOf, renderLayout, type LayoutInput } from '../src/layout.ts';
 
 function input(patch: Partial<LayoutInput> = {}): LayoutInput {
   return {
@@ -163,5 +164,23 @@ describe('8. a code that holds a control character', () => {
     } catch (error) {
       expect(error).toMatchObject({ code: 'invalid', field: 'code' });
     }
+  });
+});
+
+describe('the paragraphs of a message', () => {
+  const PARAGRAPHS = ['The first one.', 'The second one,\non two lines.', 'The last one.'];
+
+  test.each([
+    ['with a button', { action: ACTION }],
+    ['without one', {}],
+    ['with a link in its footer', { footerLink: FOOTER_LINK }],
+    ['with both', { action: ACTION, footerLink: FOOTER_LINK }],
+  ])('%s are those it was made of, and nothing of what stands around them', (_, patch) => {
+    const { text } = renderLayout(input({ paragraphs: PARAGRAPHS, ...patch }));
+    expect(paragraphsOf(text)).toEqual(PARAGRAPHS);
+  });
+
+  test('are none for a message of a heading alone', () => {
+    expect(paragraphsOf(renderLayout(input({ paragraphs: [] })).text)).toEqual([]);
   });
 });

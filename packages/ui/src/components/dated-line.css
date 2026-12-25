@@ -459,9 +459,10 @@
   padding-block-end: 1.25rem;
 }
 
+/* The place takes a third of the line at most: with a long one the name beside it was left a letter's width. */
 .mp-line--hours .mp-step-head {
   display: grid;
-  grid-template-columns: 3.25rem minmax(0, 1fr) auto;
+  grid-template-columns: 3.25rem minmax(0, 1fr) fit-content(38%);
 }
 
 .mp-line--hours .mp-step-when {

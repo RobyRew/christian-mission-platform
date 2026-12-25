@@ -196,7 +196,7 @@ export interface DonateBlock {
   key: string;
   type: 'donate';
   sentence: Translated;
-  /** Drawn by the giving section of Get involved; the season's own picture stands in without one. */
+  /** Opens the page Donate; the season's own picture stands in without one. */
   picture?: Picture;
   /** To "other ways to give". */
   link?: Link;

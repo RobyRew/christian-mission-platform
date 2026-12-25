@@ -390,7 +390,7 @@ describe('in the style element and the style attribute of a page', () => {
 
   test('a style element that closes itself holds no sheet, and the page after it is still read', () => {
     const source = [
-      '<html lang="en" data-theme="light">',
+      '<html lang="en" data-theme={Astro.locals.appearance}>',
       '<head>',
       '<style is:inline set:html={critical} />',
       '</head>',
@@ -467,13 +467,18 @@ describe('the theme on the root element', () => {
   test('is asked of every page', () => {
     expect(rules('<html lang="en">\n<body></body>\n</html>')).toEqual(['theme-not-declared']);
     expect(rules('<html>')).toEqual(['theme-not-declared']);
-    expect(rules('<html data-theme="dark">')).toEqual(['theme-not-declared']);
   });
 
-  test('is satisfied by data-theme="light", in either quote and on any line of the tag', () => {
-    expect(rules('<html lang="en" data-theme="light">')).toEqual([]);
-    expect(rules("<html data-theme='light' lang={lang}>")).toEqual([]);
-    expect(rules('<html\n  lang={lang}\n  data-theme="light"\n>')).toEqual([]);
+  test('is not one that is written out, light or dark: the page would keep it whatever is chosen', () => {
+    expect(rules('<html data-theme="dark">')).toEqual(['theme-not-declared']);
+    expect(rules('<html lang="en" data-theme="light">')).toEqual(['theme-not-declared']);
+    expect(rules("<html data-theme='light' lang={lang}>")).toEqual(['theme-not-declared']);
+  });
+
+  test('is the choice of the request, on any line of the tag, or in a page written as text', () => {
+    expect(rules('<html lang={lang} data-theme={Astro.locals.appearance}>')).toEqual([]);
+    expect(rules('<html\n  lang={lang}\n  data-theme={appearance}\n>')).toEqual([]);
+    expect(rules('const page = `<html${chosen ? ` data-theme="${chosen}"` : ""}>`;')).toEqual([]);
   });
 
   test('reports the line the tag starts on', () => {

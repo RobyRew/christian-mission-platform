@@ -1,6 +1,6 @@
 /**
  * Reads custom properties out of style sheets, and puts together the tokens a page of this platform ends up
- * with: the design system's light theme with this instance's values over it.
+ * with: the design system's theme with this instance's values over it, in light or in dark.
  */
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -8,14 +8,29 @@ import { fileURLToPath } from 'node:url';
 
 import postcss, { type Container, type Rule } from 'postcss';
 
+import type { Appearance } from '../../src/appearance.ts';
+
 export type Tokens = ReadonlyMap<string, string>;
 
 /** Where this instance's values are written. */
 export const INSTANCE_TOKENS = fileURLToPath(new URL('../../src/tokens.css', import.meta.url));
 
+/** The rules of tokens.css that hold a set of colours: light, and dark for the choice and for the device. */
+export const LIGHT_SET = ":root, [data-theme='light']";
+export const DARK_SET = "[data-theme='dark']";
+export const DARK_OF_DEVICE = ":root:not([data-theme='light'])";
+/** The conditions the two dark blocks stand under: a screen, and a screen of a device that asks for dark. */
+export const ON_A_SCREEN = 'screen';
+export const ON_A_DARK_SCREEN = 'screen and (prefers-color-scheme: dark)';
+
+/** The selectors of a rule in one form, so that the quotes and the spaces of a sheet do not count. */
+function normal(selectors: readonly string[]): string {
+  return selectors.map((one) => one.replaceAll('"', "'").trim()).join(', ');
+}
+
 /**
  * The custom properties one rule of a style sheet declares itself, with their values on one line: the
- * first rule whose selector is exactly `selector`, at the top of the sheet or, with `inMedia`, at the top
+ * first rule whose list of selectors is exactly `selector`, at the top of the sheet or, with `inMedia`, at the top
  * of the first @media block whose condition holds that text. What a block nested in the rule declares is a
  * condition on the value, not the value, and is left out.
  *
@@ -37,7 +52,7 @@ export function customProperties(
   }
   const rule = within.nodes?.find(
     (node): node is Rule =>
-      node.type === 'rule' && node.selectors.length === 1 && node.selectors[0] === selector,
+      node.type === 'rule' && normal(node.selectors) === normal(selector.split(',')),
   );
   if (rule === undefined) {
     const place =
@@ -116,18 +131,29 @@ export function resolve(tokens: Tokens, name: string): string {
 }
 
 /**
- * The tokens of a page that declares the light theme: what the design system declares for every theme,
- * then its light theme, then the instance's own block, each later one replacing the earlier.
+ * The tokens of a page drawn in light, or in dark: what the design system declares for every theme, then its own
+ * light or dark, then the instance's block, its light and, for a dark page, its dark over it, as the cascade lays
+ * them; each later one replaces the earlier.
  *
- * Only what those three rules set outside any condition is read. A value a sheet sets under a condition (a
+ * Only what those rules set outside any other condition is read. A value a sheet sets under a condition (a
  * wider screen, a coarse pointer, a browser that knows a newer syntax) is not; no colour is set that way,
  * and test/contrast.test.ts fails if one that a listed combination uses ever is.
  */
-export function effectiveTokens(designSystemCss: string, instanceCss: string): Tokens {
+export function effectiveTokens(
+  designSystemCss: string,
+  instanceCss: string,
+  appearance: Appearance = 'light',
+): Tokens {
+  const dark = appearance === 'dark';
   return new Map([
     ...customProperties(designSystemCss, ':root'),
-    ...customProperties(designSystemCss, '[data-theme="light"]'),
+    ...customProperties(
+      designSystemCss,
+      dark ? ":root, [data-theme='dark']" : "[data-theme='light']",
+    ),
     ...customProperties(instanceCss, ':root'),
+    ...customProperties(instanceCss, LIGHT_SET),
+    ...(dark ? customProperties(instanceCss, DARK_SET, ON_A_SCREEN) : []),
   ]);
 }
 
@@ -141,9 +167,10 @@ export function designSystemTokensFile(): string {
 }
 
 /** The tokens of a page, read from the installed design system and from this package's tokens.css. */
-export function readTheme(): Tokens {
+export function readTheme(appearance: Appearance = 'light'): Tokens {
   return effectiveTokens(
     readFileSync(designSystemTokensFile(), 'utf8'),
     readFileSync(INSTANCE_TOKENS, 'utf8'),
+    appearance,
   );
 }

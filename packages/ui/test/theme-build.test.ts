@@ -93,6 +93,26 @@ describe('the theme compiled for an application', () => {
     expect(rule('.duration-hero')).toContain('var(--transition-duration-hero)');
   });
 
+  // docs/slices/P1-23.md, section 6: data-theme on a part of a page, such as the words on a photograph.
+  test('says the names of its colours again where a set of colours begins', () => {
+    const colours = (body: string): string[] =>
+      [...body.matchAll(/(--color-[\w-]+):\s*(var\([^;]*\));/g)].map(
+        ([, name = '', value = '']) => `${name}: ${value}`,
+      );
+    const part = colours(rule('[data-theme]') ?? '');
+    const root = colours(rule(':root, :host') ?? '');
+    expect(root).toContain('--color-ground: var(--ground)');
+    expect(part).toEqual(expect.arrayContaining(root));
+    // And those this fixture does not use: what the design system and this theme give Tailwind, less what is taken out.
+    const source = (path: string): string =>
+      readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const given = [
+      ...colours(source(createRequire(import.meta.url).resolve('@robyrew/web-config/theme.css'))),
+      ...colours(source(fileURLToPath(new URL('../src/theme.css', import.meta.url)))),
+    ].filter((one) => !/^--color-(?:on-)?accent/.test(one));
+    expect(new Set(part)).toEqual(new Set(given));
+  });
+
   test('binds each large size of type to its line height, letter spacing and weight', () => {
     for (const size of ['display', 'scene', 'title', 'heading']) {
       const utility = rule(`.text-${size}`);
@@ -176,7 +196,10 @@ describe('the theme compiled for an application', () => {
 
   test('gives a field and a switch that is off the control line, outside any layer', () => {
     const field = /\.rw-field\s*{\s*--hair:\s*var\(--mp-control-line\);\s*}/.exec(css);
-    const track = /\.rw-switch\s*{\s*--rw-fill-3:\s*var\(--mp-control-line\);\s*}/.exec(css);
+    const track =
+      /\.rw-switch\s*{\s*--rw-fill-3:\s*var\(--mp-control-line\);\s*--accent:\s*var\(--mp-switch-on\);\s*}/.exec(
+        css,
+      );
     expect(field).not.toBeNull();
     expect(track).not.toBeNull();
     expect(enclosing(field?.index ?? 0)).toEqual([]);

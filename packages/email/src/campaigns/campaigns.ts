@@ -528,15 +528,24 @@ async function momentOf(client: Queryable, at: string | null, zone: string): Pro
   return row.at;
 }
 
+/** What stands before a schedule: the draft under its lock, its moment, its audience and how many of it get it. */
+interface Ready {
+  campaign: Campaign;
+  /** The moment asked for; `null` for now. */
+  moment: Date | null;
+  members: AudienceMember[];
+  reachable: number;
+}
+
 /**
- * Schedules a draft read at `expected`, for `at` (a moment in the campaign's season's zone, or now when null):
- * its words checked (`incomplete`, `unknown_variable`), its recipients fixed (`no_audience` when none of them
- * has an address and takes campaigns), its state `scheduled`. Gives how many will be sent to.
+ * Locks a draft read at `expected` and refuses what keeps it from going out at `at`: its state, its words
+ * (`incomplete`, `unknown_variable`), its moment, and an audience of which nobody has an address and takes
+ * campaigns (`no_audience`). Writes nothing.
  */
-export async function scheduleCampaign(
+async function readyToGo(
   client: Queryable,
   input: { id: string; expected: number; at: string | null },
-): Promise<{ recipients: number; reachable: number }> {
+): Promise<Ready> {
   const campaign = await lockedCampaign(client, input.id, input.expected);
   if (campaign.state !== 'draft') throw new CampaignError('not_draft');
   const missing = [
@@ -555,6 +564,31 @@ export async function scheduleCampaign(
   const members = await readAudienceMembers(client, campaign.id);
   const reachable = members.filter((member) => member.email !== null && !member.optedOut).length;
   if (reachable === 0) throw new CampaignError('no_audience');
+  return { campaign, moment, members, reachable };
+}
+
+/**
+ * How many a draft read at `expected` would be sent to at `at`, for the question before its schedule: refused as
+ * the schedule itself would be, and nothing is written.
+ */
+export async function checkSchedule(
+  client: Queryable,
+  input: { id: string; expected: number; at: string | null },
+): Promise<{ recipients: number; reachable: number }> {
+  const { members, reachable } = await readyToGo(client, input);
+  return { recipients: members.length, reachable };
+}
+
+/**
+ * Schedules a draft read at `expected`, for `at` (a moment in the campaign's season's zone, or now when null):
+ * its words checked (`incomplete`, `unknown_variable`), its recipients fixed (`no_audience` when none of them
+ * has an address and takes campaigns), its state `scheduled`. Gives how many will be sent to.
+ */
+export async function scheduleCampaign(
+  client: Queryable,
+  input: { id: string; expected: number; at: string | null },
+): Promise<{ recipients: number; reachable: number }> {
+  const { campaign, moment, members, reachable } = await readyToGo(client, input);
   await refusing(async () =>
     client.query(
       `insert into campaign_recipient

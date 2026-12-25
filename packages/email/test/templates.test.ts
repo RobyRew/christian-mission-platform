@@ -125,7 +125,7 @@ function textsOf(key: TemplateKey, locale: Locale): Record<string, string | unde
 const encoder = new TextEncoder();
 
 describe('1. every key has its words in en, ro and es', () => {
-  test('1. the catalogue holds the thirteen keys of decision 2, the notice of a reason (P1-13), the assignment of a team (P2-03), the announcement of a season (P2-08), the two reports (P2-13), the invitation and reminder of a survey (P3-07), the System Admin the server made (P1-20) the five emails of a delegation (P4-07) and the code of an applicant (P1-19)', () => {
+  test('1. the catalogue holds the thirteen keys of decision 2, the notice of a reason (P1-13), the assignment of a team (P2-03), the announcement of a season (P2-08), the two reports (P2-13), the invitation and reminder of a survey (P3-07), the System Admin the server made (P1-20) the five emails of a delegation (P4-07), the code of an applicant (P1-19) and the reminder of a trip (P1-22)', () => {
     expect([...KEYS].sort()).toEqual(
       [
         'applicant.code',
@@ -153,6 +153,7 @@ describe('1. every key has its words in en, ro and es', () => {
         'notice.statistics_report',
         'survey.invitation',
         'survey.reminder',
+        'trip.reminder',
         'delegation.received',
         'delegation.waiting',
         'delegation.made',
@@ -413,14 +414,19 @@ describe('4. values and actions out of form', () => {
 });
 
 describe('5. reply-to', () => {
-  const WITH_REPLY_TO: readonly TemplateKey[] = [...APPLICATION_KEYS, 'contact.reply'];
+  const WITH_REPLY_TO: readonly TemplateKey[] = [
+    ...APPLICATION_KEYS,
+    'contact.reply',
+    'trip.reminder',
+  ];
 
-  test('5. the catalogue sets replyTo for the applicant, guardian and contact reply keys only', () => {
+  test('5. the catalogue sets replyTo for the applicant, guardian, contact reply and trip keys only', () => {
     for (const key of KEYS) {
       const expected =
         key.startsWith('application.') ||
         key === 'guardian.consent_request' ||
-        key === 'contact.reply';
+        key === 'contact.reply' ||
+        key === 'trip.reminder';
       expect(TEMPLATES[key].replyTo, key).toBe(expected);
     }
     expect(APPLICATION_KEYS).toHaveLength(6);
