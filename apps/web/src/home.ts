@@ -63,21 +63,42 @@ export function featuredFor(
 
 /**
  * The one action of the site for the featured season's state, on every page alike: apply while registration
- * is open, sign in while the team prepares, the giving section during the mission, "Get notified" in every
- * other state; null when the state's action has no address in this deployment. `from` is the host of the
- * other site the visitor came from, for the count of the donate action.
+ * is open, the giving section during the mission, "Get notified" in every other state; null when the state's action
+ * has no address in this deployment. `from` is the host of the other site the visitor came from, for the count of the
+ * donate action. `look` is where a season that is over can be seen, which the home page alone knows.
  */
 export function mainActionOf(
   season: PublicSeason | null,
   settings: Pick<WebSettings, 'appOrigin' | 'donate' | 'forms'>,
   from?: string,
+  look?: string,
 ): MainAction | null {
   return mainAction(homeState(season), {
     apply: siteActions(season, settings).apply,
     signIn: urlAt(settings.appOrigin, IDENTITY_PATHS.signIn),
     notify: settings.forms === undefined ? undefined : NEWSLETTER_PATH,
     give: settings.donate === undefined ? undefined : giveHref(from),
+    look,
   });
+}
+
+/** The page a season that is over is seen on, while it has enough pictures. */
+export const GALLERY_PATH = '/gallery';
+
+/**
+ * The season's button of the frame (docs/slices/P1-22.md, 3.14), in the bar and in the menu of every page: the main
+ * action of the season's state, so that it says what the page's own says. None for the two whose way stands in the bar
+ * already, Donate and the sign-in, and none on the page it leads to.
+ */
+export function frameActionOf(
+  season: PublicSeason | null,
+  settings: Pick<WebSettings, 'appOrigin' | 'donate' | 'forms'>,
+  here: string,
+  look?: string,
+): MainAction | undefined {
+  const action = mainActionOf(season, settings, undefined, look);
+  if (action === null || action.kind === 'donate' || action.kind === 'sign_in') return undefined;
+  return action.href === here ? undefined : action;
 }
 
 /** Reads the images of the home page that no block names. */

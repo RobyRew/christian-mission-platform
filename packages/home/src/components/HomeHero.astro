@@ -1,56 +1,52 @@
 ---
 /**
- * The hero of the home page (docs/slices/P1-06.md, decisions 5, 8, 12, 13, 21; 05 §5 row 1), always the
- * first section, laid out as concept C lays it out (D-44). In order: the picture in its frame right below
- * the bar; a panel of the canvas cut into the frame's lower-left corner holding the season's name and the
- * headline as the page's only `h1`; the sentence; the actions (the main action of the season's state, then
- * the hero block's quiet link); the countdown. On a phone and up to 64 rem the countdown follows the
- * actions below a hairline; from 64 rem it stands at the right of the words, aligned to their foot, and the
- * words take seven parts of the column to its four.
+ * The opening of the home page (docs/slices/P1-22.md, 3.14, and the picture 40 of docs/slices/P1-23.md), always the
+ * first section. In order: the season's photograph, or the drawn yard (`Yard.astro`) while there is none, in a frame
+ * with a panel of the page cut into its lower-left corner; the headline as the page's only `h1`, whose first line stands
+ * in that panel; the season's name and one sentence; the action of the season's state with what its days say of it;
+ * and the days that are left, very large.
  *
- * - Words: the featured season's words for its state, else the state's defaults (`home.state.<state>.*`);
- *   with no featured season, the hero block's words, else the organisation's name and no sentence. Each
- *   text resolves its variables against the featured season (P-197). A season that gives a headline and
- *   no sentence shows no sentence (ruling 19): the default one was written for the default headline.
- * - The headline is set at the display size, at the split size from 64 rem, at most 14 characters wide
- *   (9 em from 64 rem) so it breaks into two or three lines; it steps down one size past its threshold
- *   (`stepFor`); a word wider than the column breaks. From 64 rem the cap was 17 ch, the concept's
- *   figure, but a `ch` is the width of a zero, wider than the mean letter of the face: 17 ch measured
- *   816 px at the split size, so "Applications are open" (9.4 em) stood on one line. 9 em breaks it,
- *   and still holds "Următoarea misiune" (8.8 em), so the Romanian default keeps two lines.
- * - The panel is at least as tall as its overlap of the frame, so the sentence below it always starts on
- *   the canvas under the frame's foot, even under a headline of one line.
- * - The apply action names the season's year when the season has a start day (`home.action.applyFor`).
- *   It carries `data-apply-anchor`, so the bar's pill stays hidden while it is on screen (P1-05). The quiet
- *   link is underlined, with an arrow down for a link to a part of a page (an address with a fragment)
- *   and across for one to a whole page. The row of actions wraps rather than overlaps.
- * - The countdown counts in `announced`, `registration_open` and `preparation` with a start instant. In
- *   `in_mission` its place is empty: the default headline says the in-mission words (ruling 20).
- * - The picture: the season's hero, else the hero block's picture, else none: a hero of words, with no
- *   panel, at the hero's distance from the bar.
- * - On a short phone (below 48 rem wide and 46.25 rem high) the words and actions fill what the frame
- *   leaves of the first viewport, so the countdown starts below its edge instead of being cut by it.
- * - From 64 rem the words stand at the top of their row, so the panel's top edge stays at the same
- *   distance above the frame's foot whatever the height of the countdown beside them.
- * - The entrance runs with the first paint, in CSS: each part rises a few pixels inside a still wrapper
- *   that clips, 60 ms after the one before; only `transform` animates and nothing starts invisible. The
- *   wrappers keep room for the tallest marks of the type and for the focus ring. With reduced motion there
- *   is no entrance.
+ * - Words: the featured season's words for its state. Without them the season's name is the headline while people may
+ *   still come (before and during registration), since it says what this is, and in the other states the state's own
+ *   line is (`home.state.<state>.*`). Without a season, the hero block's words, else the organisation's name. Each text
+ *   resolves its variables against the featured season (P-197). A season that gives a headline and no sentence shows
+ *   no sentence (ruling 19): the default one was written for the default headline.
+ * - The headline's size and the panel's width on a phone follow its words (`headlineLook`), so no word is parted and
+ *   the first line never lies on the picture. A word that finds no room beside the number goes under it whole; only at
+ *   the smallest size, where a word may be wider than the page, may it break. From 64 rem the panel is as wide as in the picture, half the frame.
+ * - The apply action names the season's year when the season has a start day (`home.action.applyFor`) and says until
+ *   which day it is open. The action of every state carries `data-apply-anchor`, so the season's button of the bar,
+ *   which says the same, stays hidden while it is on screen (P1-05; docs/slices/P1-22.md, 3.14).
+ *   Before registration the line beside the action says from which day, and after it that applications are closed.
+ * - The hero block's own link is drawn only without a season. A season has its one action.
+ * - The countdown counts in `announced`, `registration_open` and `preparation` with a start instant. On a phone the
+ *   number stands at the right of the headline's lower lines, which flow around it, so it comes before them in the
+ *   document. In the last week it has a row of hours beside it and stands under the action instead. From 64 rem it
+ *   stands at the foot of the opening, at the right.
+ * - The action stands in the first screen of a phone of 375 by 667, also with every text at its limit: the picture is
+ *   lower on a short phone, and a long name of a season steps down in size.
+ * - The entrance runs with the first paint, in CSS: each part rises a few pixels inside a still wrapper that clips,
+ *   60 ms after the one before; only `transform` animates and nothing starts invisible. With reduced motion there is
+ *   no entrance.
  */
 import { resolveText } from '@platform/core/season/variables';
 import type { HeroBlock } from '@platform/content/blocks';
 import { safeHref } from '@platform/content/links';
 import type { PublicImage } from '@platform/content/public';
 import { SECTION_CLASS } from '@platform/content/section';
-import { resolvedText, type Values } from '@platform/content/values';
+import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
+import { dayIn } from '@platform/core/season/time';
 import { translator, type Locale } from '@platform/i18n';
 import type { PublicSeason } from '@platform/season/public';
 import Button from '@platform/ui/components/Button.astro';
 
 import type { HomeState, MainAction } from '../compose.ts';
-import { stepFor } from '../type-steps.ts';
+import { countdownView, DAYS_ALONE } from '../countdown.ts';
+import { dayInWords } from '../facts.ts';
+import { headlineLook } from '../type-steps.ts';
 import Countdown from './Countdown.astro';
 import HeroPicture from './HeroPicture.astro';
+import Yard from './Yard.astro';
 
 interface Props {
   block: HeroBlock | null;
@@ -69,13 +65,25 @@ interface Props {
 const { block, season, state, locale, values, organisation, action, images, src, now } =
   Astro.props;
 const t = translator(locale);
+const seasonName = season === null ? '' : (season.name[locale] ?? season.name.en);
+const nameLang = season === null ? undefined : fallbackLang(season.name, locale);
 
-/** The headline and the sentence of the hero, as decision 5 chooses them. */
-function wordsOf(): { headline: string; sentence: string } {
+interface Words {
+  headline: string;
+  sentence: string;
+  /** `en` where the English words stand in for the page's language. */
+  headlineLang?: 'en' | undefined;
+  sentenceLang?: 'en' | undefined;
+}
+
+/** The headline and the sentence of the opening. */
+function wordsOf(): Words {
   if (season !== null) {
     // Only words written in the page's language count: a season worded in English alone gives the
-    // state's defaults in Spanish, never its English words (decision 5, "else the defaults").
-    const words = season.words;
+    // defaults in Spanish, never its English words (decision 5, "else the defaults").
+    // The words are those of the state the season is in. Outside its days of registration, whatever state it was put
+    // in, they would say that it takes applications.
+    const words = state === season.state ? season.words : null;
     const own = words?.headline[locale];
     const headline =
       own === undefined || own === ''
@@ -93,40 +101,64 @@ function wordsOf(): { headline: string; sentence: string } {
   if (state !== 'none') {
     // The defaults hold no year, date, place or price (SEA-04); a variable in one still resolves.
     const given = values ?? new Map<string, string>();
-    const headline = resolveText(t(`home.state.${state}.headline`), given);
+    const named = (state === 'announced' || state === 'registration_open') && seasonName !== '';
+    const headline = named ? seasonName : resolveText(t(`home.state.${state}.headline`), given);
     const sentence = resolveText(t(`home.state.${state}.sentence`), given);
-    return { headline: headline ?? organisation, sentence: sentence ?? '' };
+    return {
+      headline: headline ?? organisation,
+      sentence: sentence ?? '',
+      headlineLang: named ? nameLang : undefined,
+    };
   }
   const headline = block === null ? null : resolvedText(block.headline, locale, values);
   if (block !== null && headline !== null && headline !== '') {
     const sentence =
       block.sentence === undefined ? '' : (resolvedText(block.sentence, locale, values) ?? '');
-    return { headline, sentence };
+    return {
+      headline,
+      sentence,
+      headlineLang: fallbackLang(block.headline, locale),
+      sentenceLang: fallbackLang(block.sentence, locale),
+    };
   }
   return { headline: t('home.evergreen.headline', { organisation }), sentence: '' };
 }
 
-const { headline, sentence } = wordsOf();
-const seasonName = season === null ? '' : (season.name[locale] ?? season.name.en);
-const headlineSize =
-  stepFor(headline, 'headline') === 'display' ? 'text-display lg:text-split' : 'text-title';
+const { headline, sentence, headlineLang, sentenceLang } = wordsOf();
+/** The most characters of a season's name at the size of the picture, two lines on a phone. */
+const NAME_LONG = 60;
 // The season's year, from its first day, for the apply action's label.
 const year = season?.startsOn?.slice(0, 4) ?? '';
 const applyLabel = /^\d{4}$/.test(year) ? t('home.action.applyFor', { year }) : t('shell.apply');
 
-// The hero block's own link: the quiet second action, beside the main one.
+/**
+ * What the days of registration say beside the action, or nothing. A first day that has passed while the season is
+ * still announced is not said: nobody has opened it, and the line would promise a day that is gone.
+ */
+function openLine(): string {
+  if (season === null) return '';
+  if (state === 'preparation') return t('home.open.over');
+  const { registrationOpensOn: opens, registrationClosesOn: closes, timeZone } = season;
+  const ahead = opens !== null && opens >= (dayIn(now, timeZone) ?? '');
+  const [day, key] =
+    state === 'registration_open'
+      ? ([closes, 'home.open.until'] as const)
+      : ([state === 'announced' && ahead ? opens : null, 'home.open.from'] as const);
+  const words = dayInWords(day, locale, now);
+  return words === null ? '' : t(key, { day: words });
+}
+const open = openLine();
+
+// The hero block's own link: the one more way on of a page without a season.
 const linkLabel =
-  block?.link === undefined ? '' : (resolvedText(block.link.label, locale, values) ?? '');
+  season !== null || block?.link === undefined
+    ? ''
+    : (resolvedText(block.link.label, locale, values) ?? '');
 const linkTarget = block?.link === undefined ? undefined : safeHref(block.link.href);
 const link =
   linkTarget !== undefined && 'href' in linkTarget && linkLabel !== ''
-    ? {
-        href: linkTarget.href,
-        label: linkLabel,
-        arrow: linkTarget.href.includes('#') ? '↓' : '→',
-      }
+    ? { href: linkTarget.href, label: linkLabel }
     : undefined;
-const hasActions = action !== null || link !== undefined;
 
 /** The picture: the season's hero, else the hero block's, with its alternative text resolved. */
 function pictureOf(): { image: PublicImage; alt: string } | undefined {
@@ -144,118 +176,396 @@ function pictureOf(): { image: PublicImage; alt: string } | undefined {
   return image === undefined || alt === null ? undefined : { image, alt };
 }
 
-// A picture with no copy draws nothing (`HeroPicture` needs a copy for its `img`), so the hero then is
-// one of words and does not hold the first viewport's height.
+// A picture with no copy draws nothing (`HeroPicture` needs a copy for its `img`), so the yard stands there.
 const drawn = pictureOf();
 const picture = drawn !== undefined && drawn.image.variants.length > 0 ? drawn : undefined;
 
-// The column of every section, with the hero's own distance from the bar instead of a section's.
+// The column of every section, with the opening's own distance from the bar instead of a section's.
 const column = SECTION_CLASS.replace('pt-section', '');
-// In `in_mission` the countdown's place stays empty: the headline says it (ruling 20).
 const counts =
   season !== null &&
   season.startsAt !== null &&
   (state === 'announced' || state === 'registration_open' || state === 'preparation');
+const view = counts ? countdownView(season.startsAt ?? now, now, locale) : null;
+/** The number is alone until the last week, when a row of hours stands under it. */
+const alone = view !== null && Number(view.days) > DAYS_ALONE;
+/** The number stands beside the headline while it is a number alone, of at most three digits, and the words leave room. */
+const look = headlineLook(headline, alone && view.days.length <= 3);
 ---
 
-<section
-  id={block?.key ?? 'home'}
-  class:list={[column, picture === undefined ? 'pt-6 md:pt-12' : 'pt-1']}
-  data-home-hero
->
-  {picture !== undefined && <HeroPicture image={picture.image} alt={picture.alt} src={src} />}
-  <div class="grid items-end lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] lg:gap-x-10">
-    <div class:list={['min-w-0 lg:self-start', picture !== undefined && counts && 'hero-copy']}>
-      <div
-        class:list={[
-          'hero-panel relative flex flex-col gap-2.5 bg-ground',
-          picture !== undefined &&
-            '-ms-gutter -mt-16 min-h-16 w-[calc(100%-min(1.5rem,7.5vw))] rounded-tr-media ps-gutter pe-[min(1.25rem,6.25vw)] pt-4.5 md:-mt-24 md:min-h-24 md:w-[min(78%,47.5rem)] md:pe-8 md:pt-6 lg:-mt-32 lg:min-h-32 lg:w-[calc(100%+var(--gutter))] lg:pt-7',
-        ]}
-      >
-        {seasonName !== '' && (
-          <div class="hero-clip">
-            {/* A step down before a word of the season's name is parted, as the headline under it. */}
-            <p class="hero-rise max-w-measure text-[length:min(var(--text-small),7.5vw)] font-semibold text-ink-2">
-              {seasonName}
-            </p>
-          </div>
-        )}
-        <div class="hero-clip">
-          <h1
-            class:list={[
-              'hero-rise hero-step-1 max-w-[14ch] text-balance wrap-anywhere text-ink lg:max-w-[9em]',
-              headlineSize,
-            ]}
-          >
-            {headline}
-          </h1>
-        </div>
-      </div>
-      {sentence !== '' && (
-        <div class="mt-3.5">
-          <div class="hero-clip">
-            <p class="hero-rise hero-step-2 max-w-measure text-body text-pretty text-ink-2">
-              {sentence}
-            </p>
+<section id={block?.key ?? 'home'} class:list={[column, 'hero-box pt-1']} data-home-hero>
+  <div
+    class="hero"
+    data-size={look.size}
+    data-phone={look.phone}
+    data-cut={look.cut}
+    data-days={view === null ? undefined : ''}
+    data-hours={view === null || alone ? undefined : ''}
+  >
+    <div class="hero-frame">
+      {picture === undefined ? (
+        <Yard />
+      ) : (
+        <HeroPicture image={picture.image} alt={picture.alt} src={src} />
+      )}
+      <span class="hero-panel"></span>
+    </div>
+    <div class="hero-words">
+      <span class="hero-aside"></span>
+      {season !== null && look.beside && (
+        <div class="hero-days">
+          <div class="hero-clip hero-clip--ring">
+            <div class="hero-rise hero-step-4">
+              <Countdown season={season} state={state} locale={locale} now={now} beside />
+            </div>
           </div>
         </div>
       )}
-      {hasActions && (
-        <div class="mt-5">
+      <div class="hero-clip">
+        <h1
+          lang={headlineLang}
+          class:list={[
+            'hero-rise hero-line text-ink',
+            look.size === 4 ? 'wrap-anywhere' : 'wrap-normal',
+          ]}
+        >
+          {headline}
+        </h1>
+      </div>
+      {(sentence !== '' || (seasonName !== '' && seasonName !== headline)) && (
+        <div class="hero-clip hero-said">
+          <div class="hero-rise hero-step-2">
+            {seasonName !== '' && seasonName !== headline && (
+              <p
+                lang={nameLang}
+                class:list={[
+                  'font-bold text-ink',
+                  Array.from(seasonName).length > NAME_LONG
+                    ? 'text-small leading-tight lg:text-sub'
+                    : 'text-sub lg:text-unit',
+                ]}
+              >
+                {seasonName}
+              </p>
+            )}
+            {sentence !== '' && (
+              <p lang={sentenceLang} class="max-w-measure text-body text-pretty text-ink-2">
+                {sentence}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+      {(action !== null || open !== '' || link !== undefined) && (
+        <div class="hero-clip hero-clip--ring hero-act">
+          <div class="hero-rise hero-step-3 flex flex-wrap items-center gap-x-4 gap-y-3">
+            {action !== null && (
+              <Button
+                href={action.href}
+                variant={action.kind === 'donate' ? 'secondary' : 'primary'}
+                size="large"
+                class="h-auto w-full max-w-full py-2 text-center whitespace-normal sm:w-auto"
+                data-apply-anchor
+              >
+                {action.kind === 'apply'
+                  ? applyLabel
+                  : t(
+                      action.kind === 'donate'
+                        ? 'shell.donate'
+                        : action.kind === 'sign_in'
+                          ? 'home.action.signIn'
+                          : action.kind === 'look'
+                            ? 'home.action.look'
+                            : 'home.action.notify',
+                    )}
+              </Button>
+            )}
+            {open !== '' && <p class="text-body font-semibold text-ink">{open}</p>}
+            {link !== undefined && (
+              <a
+                href={link.href}
+                lang={fallbackLang(block?.link?.label, locale)}
+                class="inline-flex min-h-target items-center rounded-ctl font-semibold text-ink underline decoration-control-line decoration-1 underline-offset-4 hover:decoration-ink"
+              >
+                {link.label}
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+      {season !== null && counts && !look.beside && (
+        <div class="hero-days hero-days--under">
           <div class="hero-clip hero-clip--ring">
-            <div class="hero-rise hero-step-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-              {action?.kind === 'apply' && (
-                <Button
-                  href={action.href}
-                  class="h-auto max-w-full py-2 text-center whitespace-normal"
-                  data-apply-anchor
-                >
-                  {applyLabel}
-                </Button>
-              )}
-              {action?.kind === 'sign_in' && (
-                <Button href={action.href}>{t('home.action.signIn')}</Button>
-              )}
-              {action?.kind === 'notify' && (
-                <Button href={action.href}>{t('home.action.notify')}</Button>
-              )}
-              {action?.kind === 'donate' && (
-                <Button href={action.href} variant="secondary" size="large">
-                  {t('shell.donate')}
-                </Button>
-              )}
-              {link !== undefined && (
-                <a
-                  href={link.href}
-                  class="inline-flex min-h-target items-center gap-1 rounded-ctl font-semibold text-ink underline decoration-hair decoration-1 underline-offset-4 hover:decoration-ink"
-                >
-                  {link.label}
-                  <span class="inline-block no-underline" aria-hidden="true">
-                    {link.arrow}
-                  </span>
-                </a>
-              )}
+            <div class="hero-rise hero-step-4">
+              <Countdown season={season} state={state} locale={locale} now={now} />
             </div>
           </div>
         </div>
       )}
     </div>
-    {season !== null && counts && (
-      <div class="mt-10 border-t border-hair pt-5 lg:mt-0 lg:border-t-0 lg:pt-0">
-        <div class="hero-clip hero-clip--ring">
-          <div class="hero-rise hero-step-4">
-            <Countdown season={season} state={state} locale={locale} now={now} />
-          </div>
-        </div>
-      </div>
-    )}
   </div>
 </section>
 
 <style>
   /*
-   * The still wrapper of a part of the hero: it clips what rises inside it (05 §3 "unmasks it, using
+   * The opening as picture 40 of the one app draws it. `--cut` is how much of the frame the panel takes across,
+   * `--deep` how far it reaches up into it, `--line` the size of the headline. The headline grows with its column and
+   * no further than the column holds, so with enlarged text it grows less the larger it already is. On a phone the
+   * panel is as deep as the first line, so the second has the whole column.
+   */
+  .hero-box {
+    container-type: inline-size;
+  }
+
+  .hero {
+    --cut: 60cqi;
+    --line: min(3.75rem, 16.3cqi);
+    --deep: calc(0.98 * var(--line) + 0.25rem);
+
+    position: relative;
+    isolation: isolate;
+  }
+
+  .hero[data-cut='2'] {
+    --cut: 72cqi;
+  }
+
+  .hero[data-cut='3'] {
+    --cut: 84cqi;
+  }
+
+  .hero[data-cut='4'] {
+    --cut: 93.5cqi;
+  }
+
+  @media (max-width: 47.99rem) {
+    .hero[data-phone='2'] {
+      --line: min(3.0625rem, 13.6cqi);
+    }
+
+    .hero[data-phone='3'] {
+      --line: min(2.5rem, 11.1cqi);
+    }
+
+    .hero[data-phone='4'] {
+      --line: min(2.0625rem, 9.15cqi);
+    }
+  }
+
+  /* Under the words, whose first line stands in it. Its lower-left corner is the panel's, which has no picture. */
+  .hero-frame {
+    position: relative;
+    z-index: -1;
+    height: var(--mp-hero-frame);
+    overflow: clip;
+    border-radius: var(--mp-radius-media);
+    border-end-start-radius: 0;
+    background: var(--ground-2);
+  }
+
+  /*
+   * The panel, and the two corners it leaves round: the frame's own above it, and the picture's at its right. Each is
+   * a square of the page's ground with a quarter of a circle taken out.
+   *
+   * `--bend` is how round the panel's edge is where it turns down to the picture's corner. Under a small headline the
+   * panel is less deep than two corners of the frame, and beside a long first word the strip of picture at its right
+   * is hardly wider than two: at the frame's own roundness the two curves crossed there and left a thorn.
+   */
+  .hero-panel {
+    --bend: clamp(
+      0.5rem,
+      min(var(--deep) / 2, 100cqi - var(--cut) - var(--mp-radius-media)),
+      var(--mp-radius-media)
+    );
+
+    position: absolute;
+    inset-block-end: -0.0625rem;
+    inset-inline-start: -0.0625rem;
+    width: var(--cut);
+    height: var(--deep);
+    border-start-end-radius: var(--bend);
+    background: var(--ground);
+  }
+
+  .hero-panel::before,
+  .hero-panel::after {
+    content: '';
+    position: absolute;
+    width: var(--round);
+    height: var(--round);
+    background: radial-gradient(
+      circle at 100% 0,
+      transparent calc(var(--round) - 0.03125rem),
+      var(--ground) var(--round)
+    );
+  }
+
+  .hero-panel::before {
+    --round: var(--mp-radius-media);
+
+    inset-block-end: 100%;
+    inset-inline-start: 0;
+  }
+
+  .hero-panel::after {
+    --round: var(--bend);
+
+    inset-block-end: 0;
+    inset-inline-start: 100%;
+  }
+
+  .hero-words {
+    position: relative;
+    margin-block-start: calc(0.5rem - var(--deep));
+  }
+
+  /*
+   * What the first line leaves free beside the panel, where the picture is. It ends where the second line begins:
+   * lower and that line would be as short, higher and the number would shorten the first.
+   */
+  .hero-aside {
+    float: inline-end;
+    width: calc(100% - var(--cut));
+    height: var(--deep);
+  }
+
+  .hero-days:not(.hero-days--under) {
+    float: inline-end;
+    clear: inline-end;
+    margin-block-start: 0.75rem;
+    margin-inline-start: 0.5rem;
+  }
+
+  .hero-days--under {
+    margin-block-start: 1.75rem;
+  }
+
+  .hero-line {
+    font-size: var(--line);
+    font-weight: var(--mp-weight-display);
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+  }
+
+  .hero-said {
+    margin-block-start: calc(0.875rem - 0.2em);
+  }
+
+  .hero-act {
+    clear: both;
+    margin-block-start: 0.625rem;
+  }
+
+  /* A short phone: the picture gives way, so that the action stands in the first screen. */
+  @media (max-width: 47.99rem) and (max-height: 46.25rem) {
+    .hero-frame {
+      height: 12.5rem;
+    }
+  }
+
+  @media (min-width: 48rem) {
+    .hero {
+      --deep: 6rem;
+      --cut: 60cqi;
+      --line: min(4.75rem, 9.4vw);
+    }
+
+    .hero[data-size='2'] {
+      --line: min(4rem, 8vw);
+    }
+
+    .hero[data-size='3'] {
+      --line: min(3.375rem, 6.7vw);
+    }
+
+    .hero[data-size='4'] {
+      --line: min(2.75rem, 5.4vw);
+    }
+
+    .hero[data-cut] {
+      --cut: 60cqi;
+    }
+
+    .hero-frame {
+      height: var(--mp-hero-frame-wide);
+    }
+
+    .hero-aside {
+      height: calc(var(--deep) + 1.5rem);
+    }
+  }
+
+  /*
+   * The last of the three sizes is the column of the words: with enlarged text its margin and the frame's grow while
+   * the window does not, and the end of a long first word was cut off at the column's edge.
+   */
+  @media (min-width: 64rem) {
+    .hero {
+      --deep: 9rem;
+      --line: min(6.125rem, 8.2vw, 0.187 * (var(--cut) - 1.25rem));
+    }
+
+    .hero[data-size='2'] {
+      --line: min(5.25rem, 7vw, 0.1595 * (var(--cut) - 1.25rem));
+    }
+
+    .hero[data-size='3'] {
+      --line: min(4.375rem, 5.85vw, 0.1335 * (var(--cut) - 1.25rem));
+    }
+
+    .hero[data-size='4'] {
+      --line: min(3.5rem, 4.7vw, 0.1075 * (var(--cut) - 1.25rem));
+    }
+
+    .hero[data-cut] {
+      --cut: 49.7cqi;
+    }
+
+    .hero-words {
+      width: calc(var(--cut) - 1.25rem);
+      position: static;
+      margin-block-start: calc(1.25rem - var(--deep));
+    }
+
+    /*
+     * The number stands at the foot of the words, on the other side. Under a headline of one line it would reach up
+     * into the picture, so the words keep the height it takes beneath the frame, and that of the hours below it.
+     */
+    .hero[data-days] .hero-words {
+      --foot: 0rem;
+
+      min-height: calc(var(--deep) + 0.8 * min(11.875rem, 13.2vw) + var(--foot));
+    }
+
+    .hero[data-hours] .hero-words {
+      --foot: 4.5rem;
+    }
+
+    .hero-aside {
+      display: none;
+    }
+
+    .hero-days,
+    .hero-days:not(.hero-days--under) {
+      position: absolute;
+      inset-block-end: 0;
+      inset-inline-end: 0;
+      float: none;
+      max-width: 48%;
+      margin: 0;
+    }
+
+    .hero-said {
+      margin-block-start: calc(1.0625rem - 0.2em);
+    }
+
+    .hero-act {
+      margin-block-start: 0.875rem;
+    }
+  }
+
+  /*
+   * The still wrapper of a part of the opening: it clips what rises inside it (05 §3 "unmasks it, using
    * transform and clip only", read as a clip that does not animate, docs/slices/P1-06.md conflict 1). Its
    * padding, taken back by a negative margin, keeps the accents of a capital and the tails of a letter
    * inside the clip without moving anything.
@@ -263,38 +573,28 @@ const counts =
   .hero-clip {
     overflow: clip;
     padding-block: 0.2em;
-    margin-block: -0.2em;
+    margin-block-end: -0.2em;
   }
 
   /*
-   * The headline stands in the panel cut into the photograph, narrower than the page: with enlarged text, and on a
-   * screen of 320, it grows less the larger the text already is, so that a word of thirteen letters ("inscripciones")
-   * keeps to one line of a phone.
+   * The headline's lines are lower than its letters, and that padding, in the page's own size, cut the tails of "g" and
+   * "y". Its clip reaches past the box by a part of the headline's size, which moves nothing.
    */
-  .hero-panel {
-    --text-display: min(var(--mp-text-display), calc(13.2vw - 0.5rem));
-    --text-title: min(var(--mp-text-title), calc(13.2vw - 0.5rem));
+  .hero-clip:not(.hero-said, .hero-clip--ring) {
+    margin-block-start: -0.2em;
+    overflow: visible;
+    clip-path: inset(calc(-0.1 * var(--line)) calc(-0.05 * var(--line)) calc(-0.2 * var(--line)));
   }
 
-  /* Around the actions and the countdown, room for the focus ring on every side. */
+  /* Around the action and the countdown, room for the focus ring on every side. */
   .hero-clip--ring {
     padding: 0.5rem;
-    margin: -0.5rem;
+    margin-block-end: -0.5rem;
+    margin-inline: -0.5rem;
   }
 
-  /*
-   * A short phone: the copy fills what the frame leaves of the first viewport (less the bar, the top
-   * safe area and the hero's 0.25 rem from the bar), so the countdown starts below the edge rather than
-   * cut by it. The copy's box starts at the frame's foot: it is a grid item, so the panel's negative
-   * margin pulls the panel up out of it instead of moving the box. The concept's `+ 4rem` for that
-   * overlap was dropped, since here it put the countdown's hairline 64 px lower than the concept's.
-   */
-  @media (max-width: 47.99rem) and (max-height: 46.25rem) {
-    .hero-copy {
-      min-height: calc(
-        100svh - var(--mp-bar) - env(safe-area-inset-top) - 0.25rem - var(--mp-hero-frame)
-      );
-    }
+  .hero-days .hero-clip--ring {
+    margin-block-start: -0.5rem;
   }
 
   @keyframes hero-rise {
@@ -305,10 +605,6 @@ const counts =
 
   .hero-rise {
     animation: hero-rise var(--mp-duration-hero) var(--rw-ease-out) both;
-  }
-
-  .hero-step-1 {
-    animation-delay: var(--mp-stagger);
   }
 
   .hero-step-2 {

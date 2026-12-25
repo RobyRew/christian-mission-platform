@@ -1,0 +1,90 @@
+---
+/**
+ * Three voices of those who came (docs/slices/P1-22.md, 3.14), the newest the site gives the page. Cards beside each
+ * other from 48 rem; on a phone a row that moves sideways, the next card in sight at the edge.
+ * The part answers for the page of testimonials, so it is `#voices`, and the editor's block keeps its own anchor.
+ *
+ * Under the words stand the name and the season, never a place: no village stands beside a person on the site. With
+ * fewer than three voices the part is not drawn (`drawnItems`).
+ */
+import type { FedBlock } from '@platform/content/blocks';
+import Picture from '@platform/content/components/Picture.astro';
+import { type FeedVoice } from '@platform/content/feeds';
+import { SECTION_CLASS } from '@platform/content/section';
+import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
+import { translator, type Locale } from '@platform/i18n';
+
+interface Props {
+  block: FedBlock;
+  voices: readonly FeedVoice[];
+  locale: Locale;
+  values: Values | undefined;
+  src: (name: string) => string;
+}
+
+const { block, voices, locale, values, src } = Astro.props;
+const t = translator(locale);
+/** The most the page draws. */
+const MOST = 3;
+const own = resolvedText(block.heading, locale, values) ?? '';
+const heading = own === '' ? t('content.teaser.testimonials.heading') : own;
+---
+
+{voices.length > 0 && (
+  <section id="voices" class={SECTION_CLASS} data-home-voices>
+    <h2
+      id="voices-heading"
+      lang={own === '' ? undefined : fallbackLang(block.heading, locale)}
+      class="mb-5 text-title text-ink"
+    >
+      {heading}
+    </h2>
+    <div
+      id={block.key}
+      class="-mx-gutter snap-x snap-mandatory scroll-px-gutter overflow-x-auto overscroll-x-contain px-gutter md:mx-0 md:overflow-visible md:px-0"
+      role="region"
+      aria-labelledby="voices-heading"
+      tabindex="0"
+    >
+      <ul role="list" class="flex list-none gap-3 ps-0 md:grid md:grid-cols-3 md:gap-5">
+        {voices.slice(0, MOST).map((voice) => (
+          <li class="w-[min(82%,22rem)] flex-none snap-start md:w-auto">
+            <figure class="flex h-full min-w-0 flex-col justify-between gap-6 rounded-card bg-ground-2 p-[min(1.25rem,5.4vw)] lg:p-7">
+              <blockquote lang={voice.lang}>
+                <p class="text-sub font-semibold text-pretty text-ink wrap-break-word">
+                  {voice.quote}
+                </p>
+              </blockquote>
+              <figcaption class="flex flex-wrap items-center gap-3">
+                {voice.photo === null ? (
+                  <span
+                    aria-hidden="true"
+                    class="flex size-11 flex-none items-center justify-center rounded-full bg-ground text-body font-bold text-ink-2"
+                  >
+                    {[...voice.name][0] ?? ''}
+                  </span>
+                ) : (
+                  <Picture
+                    image={voice.photo}
+                    alt=""
+                    sizes="2.75rem"
+                    src={src}
+                    class="size-11 flex-none rounded-full object-cover"
+                  />
+                )}
+                <span class="max-w-full min-w-min flex-1">
+                  <span class="block font-semibold text-ink wrap-break-word">{voice.name}</span>
+                  {voice.where !== undefined && voice.where.length > 0 && (
+                    <span class="block text-small text-ink-2 wrap-break-word">
+                      {voice.where.join(', ')}
+                    </span>
+                  )}
+                </span>
+              </figcaption>
+            </figure>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+)}

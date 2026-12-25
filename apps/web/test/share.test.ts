@@ -299,6 +299,23 @@ describe('the home page’s description', () => {
     expect(homeSentence(worded, hero, 'en')).toBe('Ten days together.');
   });
 
+  test('says the words written for open applications on the days of registration alone', () => {
+    const words = { headline: { en: 'Applications are open' }, sentence: { en: 'Apply now.' } };
+    const early = pictured({ words, registrationOpensOn: '2031-03-01' });
+    expect(homeSentence(early, hero, 'en')).toBe(translate('en', 'home.state.announced.sentence'));
+    const closed = pictured({
+      words,
+      state: 'registration_open',
+      registrationClosesOn: '2025-05-31',
+    });
+    expect(homeSentence(closed, hero, 'en')).toBe(
+      translate('en', 'home.state.preparation.sentence'),
+    );
+    expect(homeSentence(pictured({ words, state: 'registration_open' }), hero, 'en')).toBe(
+      'Apply now.',
+    );
+  });
+
   test('is the hero block’s sentence without a season, else the site’s own', () => {
     expect(homeDescription(null, hero, 'en')).toBe('An invented sentence.');
     expect(homeDescription(null, hero, 'es')).toBe(translate('es', 'preview.home'));

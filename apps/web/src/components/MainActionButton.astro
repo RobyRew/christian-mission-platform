@@ -1,13 +1,15 @@
 ---
 /**
- * The main action of the site for the season's state (`mainActionOf`, src/home.ts) as a button: apply and "Get
- * notified" filled, the sign-in filled, donate outlined, as it is everywhere (docs/plan/05-design.md §2).
+ * The main action of the site for the season's state (`mainActionOf`, src/home.ts) as a button: apply, "Get
+ * notified", "See how it went" and the sign-in filled, donate outlined, as it is everywhere (docs/plan/05-design.md §2).
  *
- * `anchor`: the action stands in the page's first screen, so the bar's own apply pill steps aside for it.
+ * `anchor`: the action stands in the page's first screen, so the season's button of the bar steps aside for it.
  */
 import type { MainAction } from '@platform/home/compose';
-import { type MessageKey, translator } from '@platform/i18n';
+import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
+
+import { ACTION_NAMES } from '../site-actions.ts';
 
 interface Props {
   action: MainAction;
@@ -16,20 +18,14 @@ interface Props {
 
 const { action, anchor = false } = Astro.props;
 const t = translator(Astro.locals.locale);
-
-const LABELS: Readonly<Record<MainAction['kind'], MessageKey>> = {
-  apply: 'shell.apply',
-  notify: 'home.action.notify',
-  sign_in: 'home.action.signIn',
-  donate: 'shell.donate',
-};
 ---
 
 <Button
   href={action.href}
   variant={action.kind === 'donate' ? 'secondary' : 'primary'}
   size="large"
-  data-apply-anchor={anchor && action.kind === 'apply' ? '' : undefined}
+  class="h-auto max-w-full py-2 text-center whitespace-normal"
+  data-apply-anchor={anchor ? '' : undefined}
 >
-  {t(LABELS[action.kind])}
+  {t(ACTION_NAMES[action.kind])}
 </Button>

@@ -118,6 +118,15 @@ const kept = (...names: string[]): Record<string, string> =>
   );
 const ofMaterials = kept('season', 'kind', 'q');
 const ofDates = view.view === 'month' ? kept('view', 'month') : {};
+/**
+ * The part an address without an anchor asks for. `/calendar` and `/resources` lead here so (src/moved.ts): the anchor
+ * of a row in a link to them is still the browser's to follow, and without one the page opens at its part.
+ */
+const opensAt: ReadyPart | undefined = ['season', 'kind', 'q'].some((name) => asked.has(name))
+  ? 'materials'
+  : ['view', 'month'].some((name) => asked.has(name))
+    ? 'dates'
+    : undefined;
 
 // ---- How it goes ----
 
@@ -262,7 +271,7 @@ const blocksOf = {
       )}
 
       {drawn.dates && (
-        <PagePart id="dates" name={names.dates} after={after('dates')}>
+        <PagePart id="dates" name={names.dates} after={after('dates')} opens={opensAt === 'dates'}>
           {line.length > 0 && <SeasonLine steps={line} />}
           {seasonFile !== undefined && (
             <a
@@ -403,7 +412,12 @@ const blocksOf = {
       )}
 
       {drawn.materials && (
-        <PagePart id="materials" name={names.materials} after={after('materials')}>
+        <PagePart
+          id="materials"
+          name={names.materials}
+          after={after('materials')}
+          opens={opensAt === 'materials'}
+        >
           {resources !== null && (
             <Fragment slot="beside">
               <ResourceSeason resources={materials} filter={filter} place={place} />

@@ -233,6 +233,19 @@ html::after,
   }
 }
 
+/* At a desk the links of the footer end on the edge of the page, and Settings is the last of them. */
+@media (min-width: 64rem) {
+  .site-settings--foot .site-settings-sheet:popover-open {
+    inset-inline: auto max(var(--gutter), (100vw - var(--site-max)) / 2);
+  }
+
+  @supports (top: anchor(bottom)) {
+    .site-settings--foot .site-settings-sheet:popover-open {
+      inset-inline: auto calc(anchor(right) - 0.75rem);
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .site-settings-sheet:popover-open {
     transition: opacity var(--rw-dur-1) var(--rw-ease);
@@ -255,7 +268,7 @@ html::after,
   }
 
   /* A line of its own among the links of the footer, with its words under theirs. */
-  .site-settings--foot {
+  .site-settings-line {
     flex-basis: 100%;
     margin-inline-start: -0.75rem;
   }

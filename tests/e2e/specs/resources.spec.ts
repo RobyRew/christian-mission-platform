@@ -20,13 +20,30 @@ import {
 } from '../support/resources-fixture.ts';
 import { HOME_TAG, WEB_HOME_ORIGIN, WEB_ORIGIN } from '../support/servers.ts';
 
-// docs/slices/P1-08.md, acceptance tests 24 to 26: the public resources page in WebKit on a phone, against
+// docs/slices/P1-08.md, acceptance tests 24 to 26: the published resources in WebKit on a phone, which are the part
+// "Materials" of Get ready (docs/slices/P1-22.md, 3.14; `/resources` leads there, redirects.spec.ts), against
 // the fifth instance of the site and the resources the fixture writes (support/resources-fixture.ts). Test
 // 25 is a rendering test of the project `web` (apps/web/test/resources.render.test.ts, after the review,
 // ruling 13); the blocks marked "test 25" here read the same parts from the page the server draws on the
 // seeded database, with the files it answers.
 
-const RESOURCES = `${WEB_HOME_ORIGIN}/resources`;
+/** The page that holds them. */
+const PATH = '/rules';
+
+/** What the filter asks of the page; `kind` is `all` unless given, as every one of its links says. */
+interface Asked {
+  season?: string;
+  kind?: string;
+}
+
+/** The address of the materials for `asked`: every one of the list and not its first few. */
+function materials({ season, kind = 'all' }: Asked = {}): string {
+  const query = new URLSearchParams({ ...(season === undefined ? {} : { season }), kind });
+  return `${WEB_HOME_ORIGIN}${PATH}?${query.toString()}`;
+}
+
+/** The part of the page that holds them. */
+const part = (page: Page): Locator => page.locator('#materials');
 
 /** The fixture's state is one for the file: its tests run one after another. */
 test.describe.configure({ mode: 'default' });
@@ -39,44 +56,32 @@ function textIn(words: Words, locale: 'en' | 'ro' | 'es'): string {
   return text === undefined || text.trim() === '' ? words.en : text;
 }
 
-/** What a filter link leads to: the page's own path with these parameters, and no others. */
-interface Destination {
-  season?: string;
-  kind?: string;
-}
-
 /**
- * The link of the filter that leads to `to`. A season link carries `season` and no `kind`; a kind link
- * carries `kind`, and a `season` equal to `to.season` or none (the page's own season is then read again
- * from its default). Read through attributes, which needs no script in the page.
+ * The link of the filter that leads to `to`: one of the seasons' list, or with a kind one of the chips. Each carries the
+ * season, the kind and the anchor of the part, and nothing else. Read through attributes, which needs no script in
+ * the page.
  */
-async function filterLink(page: Page, to: Destination): Promise<Locator> {
-  for (const link of await page.locator('main a[href]').all()) {
-    const href = await link.getAttribute('href');
-    if (href === null) continue;
-    const url = new URL(href, page.url());
-    if (url.origin !== new URL(page.url()).origin || url.pathname !== '/resources') continue;
-    const names = [...url.searchParams.keys()];
-    if (names.some((name) => name !== 'season' && name !== 'kind')) continue;
-    const season = url.searchParams.get('season');
-    const kind = url.searchParams.get('kind');
-    if (to.kind === undefined) {
-      if (kind === null && season === (to.season ?? null)) return link;
-    } else if (kind === to.kind && (season === null || season === (to.season ?? null))) {
-      return link;
-    }
+async function filterLink(page: Page, to: Asked): Promise<Locator> {
+  const control = to.kind === undefined ? seasons(page) : part(page).locator('[data-search-kinds]');
+  for (const link of await control.locator('a[href]').all()) {
+    const url = new URL((await link.getAttribute('href')) ?? '', page.url());
+    if (url.origin !== new URL(page.url()).origin || url.pathname !== PATH) continue;
+    if (url.hash !== '#materials') continue;
+    if ([...url.searchParams.keys()].some((name) => name !== 'season' && name !== 'kind')) continue;
+    if (url.searchParams.get('kind') !== (to.kind ?? 'all')) continue;
+    if (url.searchParams.get('season') === (to.season ?? null)) return link;
   }
   throw new Error(`No filter link leads to ${JSON.stringify(to)} on ${page.url()}`);
 }
 
 /** The control of the season: it holds the links to every one, the one in use marked. */
 function seasons(page: Page): Locator {
-  return page.locator('main details[data-season-menu]');
+  return part(page).locator('details[data-season-menu]');
 }
 
 /** The sentence that names the season in use, beside its control. */
 function seasonInUse(page: Page): Locator {
-  return page.locator('main p:has(+ details[data-season-menu])');
+  return part(page).locator('p:has(+ details[data-season-menu])');
 }
 
 /** The one element an `aria-describedby` of `link` names: what the link does, with the language and the size. */
@@ -85,14 +90,18 @@ async function descriptionOf(page: Page, link: Locator): Promise<Locator> {
 }
 
 /** The link of the filter that leads to `to`, in view: the seasons stand in a list that opens. */
-async function shownLink(page: Page, to: Destination): Promise<Locator> {
+async function shownLink(page: Page, to: Asked): Promise<Locator> {
   const link = await filterLink(page, to);
-  if (!(await link.isVisible())) await seasons(page).locator('summary').click();
+  // Read from the list itself: a page whose style sheet is on its way shows no link at all, and the list opened then
+  // would lie over the kinds.
+  if (to.kind === undefined && (await seasons(page).getAttribute('open')) === null) {
+    await seasons(page).locator('summary').click();
+  }
   return link;
 }
 
 /** Whether the filter offers a link to `to`. */
-async function offers(page: Page, to: Destination): Promise<boolean> {
+async function offers(page: Page, to: Asked): Promise<boolean> {
   try {
     await filterLink(page, to);
     return true;
@@ -101,21 +110,14 @@ async function offers(page: Page, to: Destination): Promise<boolean> {
   }
 }
 
-/** Every link of the filter: those of the page's main element that lead to `/resources` with a query. */
-async function filterLinks(page: Page): Promise<Locator[]> {
-  const found: Locator[] = [];
-  for (const link of await page.locator('main a[href]').all()) {
-    const href = await link.getAttribute('href');
-    if (href === null) continue;
-    const url = new URL(href, page.url());
-    if (url.pathname === '/resources' && url.search !== '') found.push(link);
-  }
-  return found;
+/** Every link of the filter, in the order of the page: the seasons', then the kinds'. */
+function filterLinks(page: Page): Promise<Locator[]> {
+  return part(page).locator('[data-season-menu] a[href], [data-search-kinds] a[href]').all();
 }
 
 /** A resource's row: the article named by the resource's title in `locale`. */
 function card(page: Page, resource: FixtureResource, locale: 'en' | 'ro' | 'es' = 'en'): Locator {
-  return page.getByRole('article', { name: textIn(resource.title, locale), exact: true });
+  return part(page).getByRole('article', { name: textIn(resource.title, locale), exact: true });
 }
 
 async function top(locator: Locator): Promise<number> {
@@ -150,10 +152,10 @@ test.describe('test 24: a post to /resources', () => {
 // Tests 25 and 26: the page on the seeded database
 // ---------------------------------------------------------------------------------------------------------
 
-test.describe('the public resources page', { tag: HOME_TAG }, () => {
+test.describe('the materials of Get ready', { tag: HOME_TAG }, () => {
   test.skip(
     ({ browserName }) => browserName !== 'webkit',
-    'The resources page test 26 runs in WebKit (docs/slices/P1-08.md, "Browser")',
+    'The test 26 of the resources runs in WebKit (docs/slices/P1-08.md, "Browser")',
   );
 
   let restored: RestoredResources;
@@ -168,8 +170,8 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
     test('leads from the featured season to all, to the past season and through the kinds', async ({
       page,
     }) => {
-      await page.goto(RESOURCES);
-      const main = page.locator('main');
+      await page.goto(materials());
+      const main = part(page);
 
       // The featured season, read from no parameter: its lesson and song, not its unpublished planning
       // document, nor the game of 2025 or the untagged one.
@@ -212,7 +214,7 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
       await (await shownLink(page, { season: CURRENT_SEASON.slug })).click();
       await expect(main).toContainText(LESSON.title.en);
       await (await shownLink(page, { season: CURRENT_SEASON.slug, kind: 'song' })).click();
-      await expect(page).toHaveURL(/[?&]kind=song(&|$)/);
+      await expect(page).toHaveURL(/[?&]kind=song(?:[&#]|$)/);
       await expect(main).toContainText(SONG.title.en);
       await expect(main).not.toContainText(LESSON.title.en);
       await expect(
@@ -227,11 +229,11 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
 
     test('reads a filter it does not know as absent, never as a missing page', async ({ page }) => {
       for (const query of ['?season=no-such-season', '?season=NOT%20A%20SLUG', '?kind=sermon']) {
-        const response = await page.goto(`${RESOURCES}${query}`);
+        const response = await page.goto(`${WEB_HOME_ORIGIN}${PATH}${query}`);
         expect(response?.status(), query).toBe(200);
         // As without the parameter: the featured season's resources.
-        await expect(page.locator('main'), query).toContainText(LESSON.title.en);
-        await expect(page.locator('main'), query).not.toContainText(UNTAGGED_GAME.title.en);
+        await expect(part(page), query).toContainText(LESSON.title.en);
+        await expect(part(page), query).not.toContainText(UNTAGGED_GAME.title.en);
       }
     });
   });
@@ -241,7 +243,7 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
       page,
       browserName,
     }) => {
-      await page.goto(RESOURCES);
+      await page.goto(materials());
       // The control of the season opens by a key press, and its list comes next in the order.
       await seasons(page).locator('summary').focus();
       await page.keyboard.press('Enter');
@@ -273,28 +275,28 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
     });
 
     test('scrolls no view sideways', async ({ page }) => {
-      for (const query of [
-        '',
-        '?season=all',
-        `?season=${PAST_SEASON_SLUG}`,
-        `?season=${CURRENT_SEASON.slug}&kind=song`,
+      for (const asked of [
+        {},
+        { season: 'all' },
+        { season: PAST_SEASON_SLUG },
+        { season: CURRENT_SEASON.slug, kind: 'song' },
       ]) {
-        await page.goto(`${RESOURCES}${query}`);
-        expect(await fitsTheScreen(page), query || 'no query').toBe(true);
+        await page.goto(materials(asked));
+        expect(await fitsTheScreen(page), JSON.stringify(asked)).toBe(true);
       }
     });
 
     test('breaks no rule of WCAG 2.2 AA in the featured and the past season', async ({ page }) => {
-      for (const query of ['', `?season=${PAST_SEASON_SLUG}`]) {
-        await page.goto(`${RESOURCES}${query}`);
-        expect(await a11yViolations(page), query || 'no query').toEqual([]);
+      for (const asked of [{}, { season: PAST_SEASON_SLUG }]) {
+        await page.goto(materials(asked));
+        expect(await a11yViolations(page), JSON.stringify(asked)).toEqual([]);
       }
     });
   });
 
   test.describe('test 25: what a card shows, in English', () => {
     test('one list of rows, in the order lesson, song, planning, game', async ({ page }) => {
-      await page.goto(`${RESOURCES}?season=all`);
+      await page.goto(materials({ season: 'all' }));
       const lesson = card(page, LESSON);
       const song = card(page, SONG);
 
@@ -311,7 +313,7 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
       page,
       request,
     }) => {
-      await page.goto(RESOURCES);
+      await page.goto(materials());
       const song = card(page, SONG);
 
       const english = song.locator(`a[href="/files/${restored.songPdf.en}"]`);
@@ -337,7 +339,7 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
     });
 
     test('a link keeps its address as stored and opens in the same window', async ({ page }) => {
-      await page.goto(RESOURCES);
+      await page.goto(materials());
       const lesson = card(page, LESSON);
       for (const locale of ['en', 'ro'] as const) {
         const link = lesson.locator(`a[href="${linkOf(LESSON, locale)}"]`);
@@ -350,7 +352,7 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
     test('the season in use is named once, above the list, and by no resource', async ({
       page,
     }) => {
-      await page.goto(RESOURCES);
+      await page.goto(materials());
       await expect(seasonInUse(page)).toContainText(CURRENT_SEASON.name.en);
       await expect(card(page, LESSON)).not.toContainText(CURRENT_SEASON.name.en);
     });
@@ -358,7 +360,7 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
     test('a description as typed: a {…} kept, a line break, a blank line between paragraphs', async ({
       page,
     }) => {
-      await page.goto(RESOURCES);
+      await page.goto(materials());
       const lesson = card(page, LESSON);
       const first = lesson.locator('p').filter({ hasText: LESSON_DESCRIPTION.firstLine });
 
@@ -373,14 +375,15 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
       await expect(first.locator('span > *:not(br)')).toHaveCount(0);
     });
 
-    test('with nothing published: a sentence and no filter', async ({ page }) => {
+    test('with nothing published: the page without the part, and no error', async ({ page }) => {
       await withNothingPublished(async () => {
-        const response = await page.goto(RESOURCES);
+        const response = await page.goto(materials());
         expect(response?.status()).toBe(200);
         const main = page.locator('main');
+        await expect(part(page)).toHaveCount(0);
+        await expect(main.locator('a[href$="#materials"]')).toHaveCount(0);
         await expect(main).not.toContainText(LESSON.title.en);
         await expect(main).not.toContainText(UNTAGGED_GAME.title.en);
-        expect(await filterLinks(page)).toEqual([]);
         await expect(main.locator('a[href^="/files/"]')).toHaveCount(0);
       });
     });
@@ -392,7 +395,7 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
     test('the title, the season name and the items in the visitor language first', async ({
       page,
     }) => {
-      await page.goto(RESOURCES);
+      await page.goto(materials());
       await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
 
       const lesson = card(page, LESSON, 'ro');
@@ -413,7 +416,7 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
     });
 
     test('the past season by its name in Romanian', async ({ page }) => {
-      await page.goto(`${RESOURCES}?season=${PAST_SEASON_SLUG}`);
+      await page.goto(materials({ season: PAST_SEASON_SLUG }));
       await expect(seasonInUse(page)).toContainText(textIn(restored.pastSeasonName, 'ro'));
     });
   });
@@ -424,7 +427,7 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
     test('a season name is written in Spanish, or in English where it has none', async ({
       page,
     }) => {
-      await page.goto(`${RESOURCES}?season=${PAST_SEASON_SLUG}`);
+      await page.goto(materials({ season: PAST_SEASON_SLUG }));
       await expect(page.locator('html')).toHaveAttribute('lang', 'es');
       const past = card(page, PAST_GAME, 'es');
       await expect(seasonInUse(page)).toContainText(textIn(restored.pastSeasonName, 'es'));

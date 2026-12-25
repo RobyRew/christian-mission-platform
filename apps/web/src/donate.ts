@@ -60,6 +60,21 @@ export function cameFrom(request: Request, url: URL, origin: string): string | u
   return visitFrom(request, origin) ?? otherHost(url.searchParams.get(DONATE_FROM) ?? '', origin);
 }
 
+/**
+ * `cameFrom` for the links to Donate that stand on every page whether or not a gift can be made there. `undefined`
+ * where none is counted: the pages do not vary on `Referer` there (src/middleware.ts), so the host in the link would
+ * reach the next visitor through a shared cache.
+ */
+export function countedFrom(
+  request: Request,
+  url: URL,
+  settings: Pick<WebSettings, 'donate' | 'origin' | 'preview'>,
+): string | undefined {
+  return settings.donate === undefined && !settings.preview
+    ? undefined
+    : cameFrom(request, url, settings.origin);
+}
+
 /** The country of a click when no trusted proxy names one. ISO 3166-1 leaves the code to its users. */
 export const UNKNOWN_COUNTRY = 'ZZ';
 

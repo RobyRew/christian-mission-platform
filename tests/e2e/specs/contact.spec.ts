@@ -26,12 +26,14 @@ import {
 
 // docs/slices/P1-09.md, acceptance tests 18 to 24, as docs/slices/P1-22.md, 3.14 draws the forms: "Write to us" on
 // About us, the one place for a message and for the offer of a place, and the two addresses the forms post to, which
-// draw their answers. The tests of the forms run against the fifth instance of the site, the one with the seeded
+// draw their answers and lead a visitor who opens them to that part (redirects.spec.ts). The tests of the forms run against the fifth instance of the site, the one with the seeded
 // database, the form settings and the bot check's stand-in (support/servers.ts); test 23 runs against the first,
 // which has neither database nor form settings.
 
 const ABOUT_PATH = '/about';
 const ABOUT = `${WEB_HOME_ORIGIN}${ABOUT_PATH}`;
+/** That page with the offer of a place open. */
+const ABOUT_PLACE = `${ABOUT}?subject=place`;
 const CONTACT_PATH = '/contact';
 const LOCATION_PATH = '/contact/location';
 const CONTACT = `${WEB_HOME_ORIGIN}${CONTACT_PATH}`;
@@ -450,7 +452,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     }, testInfo) => {
       const headers = clientOf(testInfo, CLIENT.subject);
       const answer = await postFields(request, CONTACT_PATH, headers, [
-        ...hiddenFieldsOf(await drawPage(request, CONTACT_PATH, headers)),
+        ...hiddenFieldsOf(await drawPage(request, ABOUT_PATH, headers)),
         ['route', 'location'],
         ['name', 'Placed Example'],
       ]);
@@ -531,7 +533,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 320, height: 568 });
-    const drawnAt = await open(page, LOCATION, clientOf(testInfo, CLIENT.manyFaults));
+    const drawnAt = await open(page, ABOUT_PLACE, clientOf(testInfo, CLIENT.manyFaults));
     const fields = proposalFields(page, en);
     await waitForFillTime(drawnAt);
 
@@ -562,7 +564,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     test('a refused post with many faults draws the summary before the fields and focus on the first one', async ({
       page,
     }, testInfo) => {
-      const drawnAt = await open(page, LOCATION, clientOf(testInfo, CLIENT.manyFaultsNoScript));
+      const drawnAt = await open(page, ABOUT_PLACE, clientOf(testInfo, CLIENT.manyFaultsNoScript));
       const fields = proposalFields(page, en);
       await waitForFillTime(drawnAt);
 
@@ -592,12 +594,12 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     request,
   }, testInfo) => {
     const headers = clientOf(testInfo, CLIENT.tooFast);
-    await open(page, CONTACT, headers);
+    await open(page, ABOUT, headers);
     const names = await contactFieldNames(page);
     const responseField = await responseFieldName(page);
     const message = goodMessage('Hasty');
 
-    const sent = hiddenFieldsOf(await drawPage(request, CONTACT_PATH, headers));
+    const sent = hiddenFieldsOf(await drawPage(request, ABOUT_PATH, headers));
     const answer = await postFields(request, CONTACT_PATH, headers, [
       ...sent,
       [names.name, message.name],
@@ -624,7 +626,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
 
   // Acceptance test 19: the honeypot.
   test('a filled honeypot shows the thanks view and stores nothing', async ({ page }, testInfo) => {
-    const drawnAt = await open(page, CONTACT, clientOf(testInfo, CLIENT.honeypot));
+    const drawnAt = await open(page, ABOUT, clientOf(testInfo, CLIENT.honeypot));
     const fields = contactFields(page, en);
     const honeypot = formOf(page).locator('input[name="website"]');
     await expect(honeypot).toHaveAttribute('tabindex', '-1');
@@ -647,7 +649,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
   test('a field at fault answers 422 with the message under the field, focus on the first fault and the typed text kept', async ({
     page,
   }, testInfo) => {
-    const drawnAt = await open(page, CONTACT, clientOf(testInfo, CLIENT.fault));
+    const drawnAt = await open(page, ABOUT, clientOf(testInfo, CLIENT.fault));
     const fields = contactFields(page, en);
     const typed = { name: 'Faulty Example', email: 'faulty at example.org', body: 'Too short' };
     await fillContact(page, en, typed);
@@ -681,7 +683,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
       },
       [BOT_CHECK.tokenGlobal, 'refused-by-the-stand-in'] as const,
     );
-    const drawnAt = await open(page, CONTACT, clientOf(testInfo, CLIENT.refusedToken));
+    const drawnAt = await open(page, ABOUT, clientOf(testInfo, CLIENT.refusedToken));
     const fields = contactFields(page, en);
     const message = goodMessage('Refused');
     await fillContact(page, en, message);
@@ -713,13 +715,13 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     request,
   }, testInfo) => {
     const headers = clientOf(testInfo, CLIENT.sixth);
-    const drawnAt = await open(page, CONTACT, headers);
+    const drawnAt = await open(page, ABOUT, headers);
     const names = await contactFieldNames(page);
     const responseField = await responseFieldName(page);
 
     const drawings: [string, string][][] = [];
     for (let index = 0; index < 5; index += 1) {
-      drawings.push(hiddenFieldsOf(await drawPage(request, CONTACT_PATH, headers)));
+      drawings.push(hiddenFieldsOf(await drawPage(request, ABOUT_PATH, headers)));
     }
     await waitForFillTime(Date.now());
     for (const [index, sent] of drawings.entries()) {
@@ -795,10 +797,10 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
   });
 
   // Acceptance test 21.
-  test('no page with a form holds an address; each answers no-store and names the stand-in in its policy, another page does not', async ({
+  test('the page with the forms holds no address, answers no-store and names the stand-in in its policy, another page does not', async ({
     request,
   }) => {
-    for (const path of [ABOUT_PATH, CONTACT_PATH, LOCATION_PATH]) {
+    for (const path of [ABOUT_PATH, `${ABOUT_PATH}?subject=place`]) {
       const response = await request.get(`${WEB_HOME_ORIGIN}${path}`);
       expect(response.status(), path).toBe(200);
       const html = await response.text();
@@ -910,11 +912,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     page,
   }, testInfo) => {
     const words = WORDS.ro;
-    const drawnAt = await open(
-      page,
-      `${CONTACT}?lang=ro`,
-      clientOf(testInfo, CLIENT.contactWidths),
-    );
+    const drawnAt = await open(page, `${ABOUT}?lang=ro`, clientOf(testInfo, CLIENT.contactWidths));
     const fields = contactFields(page, words);
     await fillContact(page, words, {
       name: romanianAt(80),
@@ -940,7 +938,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     const words = WORDS.ro;
     const drawnAt = await open(
       page,
-      `${LOCATION}?lang=ro`,
+      `${ABOUT_PLACE}&lang=ro`,
       clientOf(testInfo, CLIENT.locationWidths),
     );
     const fields = proposalFields(page, words);
@@ -982,10 +980,11 @@ function directivesOf(header: string): Map<string, string[]> {
 // apps/web/test/contact.integration.test.ts (docs/slices/P1-09.md, "As built: part 1", ruling 10).
 test.describe('the contact forms without the form settings', () => {
   for (const path of [CONTACT_PATH, LOCATION_PATH]) {
-    test(`${path} says the form is not available and draws no form`, async ({ page }) => {
-      await page.goto(`${WEB_ORIGIN}${path}`);
+    test(`${path} leads to About us, which draws no form`, async ({ page }) => {
+      const response = await page.goto(`${WEB_ORIGIN}${path}`);
 
-      await expect(page.getByText(en['contact.unavailable'])).toBeVisible();
+      expect(response?.status()).toBe(200);
+      expect(new URL(page.url()).pathname).toBe(ABOUT_PATH);
       await expect(page.locator('input[name="website"]')).toHaveCount(0);
       await expect(page.getByRole('button', { name: en['contact.send'] })).toHaveCount(0);
       await expect(page.getByRole('button', { name: en['proposal.send'] })).toHaveCount(0);

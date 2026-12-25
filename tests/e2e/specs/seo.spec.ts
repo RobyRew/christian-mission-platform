@@ -154,9 +154,9 @@ test.describe('a deployment that is indexed and counts its visits', () => {
     const written = await sitemap.text();
     expect(written.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
     // This deployment has no database, so its content pages have nothing to show and are not listed
-    // (src/shown-pages.ts); Get involved holds the giving section of its donate action. The preview and the
-    // error pages, which are not pages of the site, are absent.
-    const paths = ['/', '/contact', '/contact/location', '/get-involved', '/newsletter'];
+    // (src/shown-pages.ts); Donate holds the button of its donate action. The preview and the error pages, which are
+    // not pages of the site, are absent, and so is every address that leads on (src/moved.ts).
+    const paths = ['/', '/get-involved', '/newsletter'];
     expect(written.match(/<loc>[^<]*<\/loc>/g)).toEqual(
       paths.map((path) => `<loc>${WEB_LIVE_ORIGIN}${path}</loc>`),
     );

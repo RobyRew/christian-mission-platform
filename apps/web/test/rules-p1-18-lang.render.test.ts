@@ -169,11 +169,11 @@ describe('the Settings of the site', () => {
 describe('the frame', () => {
   const page = {
     path: '/about',
-    name: 'nav.about',
+    name: 'pages.about.title',
     group: 'site',
   } as unknown as Navigation['site'][number];
-  const withPage: Navigation = { bar: [page], site: [page], legal: [] };
-  const empty: Navigation = { bar: [], site: [], legal: [] };
+  const withPage: Navigation = { site: [page], legal: [] };
+  const empty: Navigation = { site: [], legal: [] };
   const frame = { organisation: 'Lantern Hollow Fellowship', signIn: 'https://app.example.org/' };
 
   // The menu always holds something, the Settings at least, so its button does not depend on the pages.
@@ -184,7 +184,7 @@ describe('the frame', () => {
     'has one Settings in the bar, one in the menu and one in the footer, %s',
     async (_name, navigation) => {
       const container = await AstroContainer.create();
-      const props = { ...frame, navigation, donates: false };
+      const props = { ...frame, navigation };
       const header = await container.renderToString(SiteHeader, {
         props,
         locals: testLocals('en'),

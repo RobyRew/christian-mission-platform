@@ -6,6 +6,9 @@
  *
  * `anchor` is a second address of the part, where the first is a word of the site and an older link names the
  * block it comes from.
+ *
+ * `opens`: the page is asked for this part by its address and not by an anchor. Its name takes the focus as the page
+ * loads, which brings the part into view without a script; a browser leaves that out for an address with an anchor.
  */
 interface Props {
   id: string;
@@ -14,9 +17,10 @@ interface Props {
   /** What stands above it: the head of the page, another part, or a section with a distance of its own. */
   after: 'head' | 'part' | 'section';
   anchor?: string | undefined;
+  opens?: boolean;
 }
 
-const { id, name, nameLang, after, anchor } = Astro.props;
+const { id, name, nameLang, after, anchor, opens = false } = Astro.props;
 ---
 
 <div
@@ -36,7 +40,12 @@ const { id, name, nameLang, after, anchor } = Astro.props;
         <h2
           id={`${id}-name`}
           lang={nameLang}
-          class="text-title text-balance wrap-break-word text-ink"
+          class:list={[
+            'text-title text-balance wrap-break-word text-ink',
+            opens && 'scroll-mb-[80vh] outline-none',
+          ]}
+          tabindex={opens ? -1 : undefined}
+          autofocus={opens ? true : undefined}
         >
           {name}
         </h2>

@@ -1,0 +1,141 @@
+---
+/**
+ * Who looks after you (docs/slices/P1-22.md, 3.14): for the parents who read the page too. What is promised, each
+ * promise with its line, and the people who promise it, with a way to write to them.
+ *
+ * The promises are the organisation's own and nobody else writes them, so the part is drawn from the cards an editor
+ * wrote on the home page and does not exist without one: the card's title is the promise, its first item the line
+ * under it. The people are the page's block of people. A person is a name and what they do here, never where: no
+ * place stands beside a person on the site, so a region written for them is not drawn.
+ */
+import type { PeopleBlock, RuleCardsBlock } from '@platform/content/blocks';
+import Picture from '@platform/content/components/Picture.astro';
+import type { PublicImage } from '@platform/content/public';
+import { SECTION_CLASS, SPLIT_CLASS } from '@platform/content/section';
+import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
+import { translator, type Locale } from '@platform/i18n';
+
+interface Props {
+  block: RuleCardsBlock;
+  people: PeopleBlock | null;
+  locale: Locale;
+  values: Values | undefined;
+  images: Map<string, PublicImage>;
+  src: (name: string) => string;
+  /** The subjects the form of About us offers: a link is drawn for a person who answers one of them. */
+  routes: readonly string[];
+}
+
+const { block, people, locale, values, images, src, routes } = Astro.props;
+const t = translator(locale);
+
+const promises = block.cards
+  .map(({ title, items }) => {
+    const line = items.find(({ text }) => (resolvedText(text, locale, values) ?? '') !== '');
+    return {
+      title: resolvedText(title, locale, values) ?? '',
+      titleLang: fallbackLang(title, locale),
+      line: line === undefined ? '' : (resolvedText(line.text, locale, values) ?? ''),
+      lineLang: line === undefined ? undefined : fallbackLang(line.text, locale),
+    };
+  })
+  .filter(({ title }) => title !== '');
+
+const faces = (people?.people ?? [])
+  .map(({ name, role, picture, contact }) => {
+    const alt =
+      picture === undefined || picture.decorative === true
+        ? ''
+        : resolvedText(picture.alt, locale, values);
+    return {
+      name,
+      // The first name alone, as one person writes to another; a title before it ("Dr.") is left out.
+      given: name.split(/\s+/u).find((word) => word !== '' && !word.endsWith('.')) ?? name,
+      role: resolvedText(role, locale, values) ?? '',
+      roleLang: fallbackLang(role, locale),
+      image: picture === undefined || alt === null ? undefined : images.get(picture.asset),
+      alt: alt ?? '',
+      route: contact !== undefined && routes.includes(contact) ? contact : undefined,
+    };
+  })
+  .filter(({ name, role }) => name !== '' && role !== '');
+
+const heading =
+  block.heading === undefined ? '' : (resolvedText(block.heading, locale, values) ?? '');
+const headingLang = heading === '' ? undefined : fallbackLang(block.heading, locale);
+/** Up to three promises stand beside each other; more go on in rows of two. */
+const columns = promises.length === 3 ? 'md:grid-cols-3' : promises.length > 1 && 'md:grid-cols-2';
+---
+
+{promises.length > 0 && (
+  <section id={block.key} class={SECTION_CLASS} data-home-care>
+    <div class={SPLIT_CLASS}>
+      <h2 lang={headingLang} class="text-title text-balance text-ink">
+        {heading === '' ? t('home.care.heading') : heading}
+      </h2>
+      <div class="flex min-w-0 flex-col gap-7">
+        <ul role="list" class:list={['grid list-none gap-x-7 ps-0', columns]}>
+          {promises.map(({ title, titleLang, line, lineLang }) => (
+            <li class="min-w-0 border-t border-hair py-4 md:pb-0">
+              <h3 lang={titleLang} class="text-sub font-bold text-balance text-ink">
+                {title}
+              </h3>
+              {line !== '' && (
+                <p lang={lineLang} class="mt-1 text-body text-pretty text-ink-2">
+                  {line}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+        {faces.length > 0 && (
+          <ul role="list" class="flex list-none flex-wrap items-center gap-x-9 gap-y-4 ps-0">
+            {faces.map((person) => (
+              <li class="flex min-w-0 max-w-full items-center gap-3.5">
+                {person.image === undefined ? (
+                  <span
+                    aria-hidden="true"
+                    class="flex size-14 flex-none items-center justify-center rounded-full bg-ground-2 text-sub font-bold text-ink-2"
+                  >
+                    {[...person.name][0] ?? ''}
+                  </span>
+                ) : (
+                  <span class="size-14 flex-none overflow-clip rounded-full">
+                    <Picture
+                      image={person.image}
+                      alt={person.alt}
+                      sizes="3.5rem"
+                      src={src}
+                      class="size-full object-cover object-[50%_40%]"
+                    />
+                  </span>
+                )}
+                <span class="min-w-0">
+                  <span class="block text-body leading-snug font-semibold text-ink">
+                    {person.name}
+                  </span>
+                  <span lang={person.roleLang} class="block text-small text-ink-2">
+                    {person.role}
+                  </span>
+                </span>
+              </li>
+            ))}
+            {faces.map(
+              ({ route, given }) =>
+                route !== undefined && (
+                  <li>
+                    <a
+                      href={`/about?to=${encodeURIComponent(route)}#write`}
+                      class="inline-flex min-h-target items-center text-body font-semibold text-ink underline decoration-control-line decoration-1 underline-offset-4 hover:decoration-ink"
+                    >
+                      {t('contact.person.write', { name: given })}
+                    </a>
+                  </li>
+                ),
+            )}
+          </ul>
+        )}
+      </div>
+    </div>
+  </section>
+)}

@@ -264,7 +264,7 @@ const HERO_RECIPE: PictureRecipe = {
   seed: 7,
 };
 
-/** The story's three scenes: fewer, larger shapes, each picture in colours of its own. */
+/** The three scenes of the day at camp: fewer, larger shapes, each picture in colours of its own. */
 const STORY_RECIPES: readonly PictureRecipe[] = [
   {
     width: 1600,
@@ -330,7 +330,7 @@ export interface RecordedVariant {
 /** What the global setup made: the ids of the pictures, and the sizes of the hero's copies. */
 export interface HomeRecord {
   hero: { id: string; width: number; height: number; variants: RecordedVariant[] };
-  /** The asset of each scene of the story, in order. */
+  /** The asset of each scene of the day at camp, in order. */
   story: string[];
 }
 
@@ -376,7 +376,7 @@ export const STORY_BLOCK_KEY = 'bfixstory01';
 
 /**
  * The fixture's home page: the seeded blocks, with a story of the generated pictures after the facts
- * block (05 §5 puts the story third, after the hero and the facts).
+ * block, which the page draws as a day at camp (docs/slices/P1-22.md, 3.14).
  */
 export async function homeBlocks(): Promise<Block[]> {
   const { story } = await homeRecord();
@@ -503,16 +503,20 @@ export async function setFeaturedState(state: PublicState): Promise<void> {
 /**
  * Moves the seeded season's days so that it starts `days` days from today, or back to the seed's with `null`:
  * the countdown draws hours, minutes and seconds in its last week alone. The guard of the table is turned off
- * for the statement, as `setFeaturedState` does, since an open registration would not take such days.
+ * for the statement, as `setFeaturedState` does, since an open registration would not take such days. Its
+ * registration is over, or opens `opensIn` days from today for a month.
  */
-export async function setSeasonStart(days: number | null): Promise<void> {
+export async function setSeasonStart(days: number | null, opensIn?: number): Promise<void> {
   const day = (offset: number): string =>
     new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
   // The answers come between the last day to apply and the first day, and both dues by the first day (0088).
   const [opens, closes, training, starts, ends, evaluation, answers, contribution, travel] =
     days === null
       ? SEASON_DAYS
-      : [-60, -1, 0, days, days + 10, days + 20, days - 1, days, days].map(day);
+      : [
+          ...(opensIn === undefined ? [-60, -1, 0] : [opensIn, opensIn + 30, opensIn + 31]),
+          ...[days, days + 10, days + 20, days - 1, days, days],
+        ].map(day);
   await asManager(async (client) => {
     await client.query('alter table season disable trigger season_guard');
     await client.query(

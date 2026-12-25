@@ -75,9 +75,65 @@ test.describe(`the old addresses of the seed ${HOME_TAG}`, () => {
     ]);
 
     // The cookie keeps the language on the next page, which names none.
-    await page.goto(`${WEB_HOME_ORIGIN}/mission`);
+    await page.goto(`${WEB_HOME_ORIGIN}/rules`);
     await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
     expect(blockedRequests).toEqual([]);
+  });
+});
+
+// docs/slices/P1-22.md, "Every old address of the site": what it leads to is held by apps/web/test/moved.test.ts for each
+// of them; here a browser follows it, with what only a browser does, the anchor of a link and the first scroll.
+test.describe(`the addresses of the pages that became a part of another ${HOME_TAG}`, () => {
+  for (const [from, to, part] of [
+    ['/mission', '/#mission', '#mission'],
+    ['/calendar', '/rules?view=list', '#dates-name'],
+    ['/calendar?month=2027-08', '/rules?month=2027-08', '#dates-name'],
+    ['/resources?season=all', '/rules?season=all&kind=all', '#materials-name'],
+    ['/contact', '/about#write', '#write'],
+    ['/contact/location?lang=ro', '/about?lang=ro&subject=place#write', '#write'],
+  ] as const) {
+    test(`${from} leads to ${to} in one step, with its part in sight`, async ({ page }) => {
+      // Asked for apart: WebKit names no request before the one it followed to an address with an anchor.
+      const step = await page.request.get(`${WEB_HOME_ORIGIN}${from}`, { maxRedirects: 0 });
+      expect(step.status()).toBe(301);
+      expect(new URL(step.headers()['location'] ?? '', WEB_HOME_ORIGIN).href).toBe(
+        `${WEB_HOME_ORIGIN}${to}`,
+      );
+
+      const response = await page.goto(`${WEB_HOME_ORIGIN}${from}`);
+      expect(response?.status()).toBe(200);
+      expect(page.url()).toBe(`${WEB_HOME_ORIGIN}${to}`);
+      await expect(page.locator(part)).toBeInViewport();
+    });
+  }
+
+  test('a link to a date and one to a material still open at their row', async ({ page }) => {
+    await page.goto(`${WEB_HOME_ORIGIN}/rules?kind=all`);
+    const event = await page.locator('#dates [id^="event-"]').first().getAttribute('id');
+    const resource = await page.locator('#materials [id^="resource-"]').last().getAttribute('id');
+
+    for (const [from, to, row] of [
+      ['/calendar', '/rules?view=list', event],
+      ['/resources', '/rules?kind=all', resource],
+    ] as const) {
+      expect(row, from).not.toBeNull();
+      await page.goto('about:blank');
+      await page.goto(`${WEB_HOME_ORIGIN}${from}#${row ?? ''}`);
+      expect(page.url()).toBe(`${WEB_HOME_ORIGIN}${to}#${row ?? ''}`);
+      await expect(page.locator(`[id="${row ?? 'none'}"]`)).toBeInViewport();
+    }
+  });
+
+  test('an address from outside in what they are asked for leads nowhere else', async ({
+    request,
+  }) => {
+    const answer = await request.get(
+      `${WEB_HOME_ORIGIN}/calendar?month=//example.org&next=https://example.org/`,
+      { maxRedirects: 0 },
+    );
+
+    expect(answer.status()).toBe(301);
+    expect(answer.headers()['location']).toBe(`${WEB_HOME_ORIGIN}/rules?month=%2F%2Fexample.org`);
   });
 });
 

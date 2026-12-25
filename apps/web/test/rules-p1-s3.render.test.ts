@@ -18,7 +18,7 @@ import {
   NEWSLETTER_LIMIT,
   takeFor,
 } from '../src/forms/limit.ts';
-import { handleNewsletterPost } from '../src/forms/newsletter.ts';
+import { HAND_OVER, handleNewsletterPost, STEP_FIELD } from '../src/forms/newsletter.ts';
 import type { FormState, PostContext } from '../src/forms/post.ts';
 import { CHALLENGE_FIELD, HONEYPOT_FIELD, TOKEN_FIELD } from '../src/forms/post.ts';
 import { issueToken } from '../src/forms/token.ts';
@@ -298,18 +298,41 @@ describe('P1-S3: the footer box', () => {
     return /<footer\b[\s\S]*?<\/footer>/i.exec(markup)?.[0] ?? '';
   }
 
-  // The box is a link to the page of the box, where the address is typed once.
+  // The field stands in the footer itself since docs/slices/P1-22.md, section 2, "The site": before, a link led to the
+  // page of the box, and the footer held no form.
   test('drawn on a page when form settings exist, not on /newsletter, not without form settings', async () => {
-    const box = /<a\b[^>]*href="\/newsletter"/;
+    const box = /<form\b[^>]*action="\/newsletter"/;
     expect(await footer('/about')).toMatch(box);
     expect(await footer('/')).toMatch(box);
-    expect(await footer('/newsletter')).not.toMatch(box);
+    expect(await footer('/newsletter')).not.toMatch(/<(form|input)\b/);
     const without = testSettings();
     expect(without.forms).toBeUndefined();
-    expect(await footer('/about', without)).not.toMatch(box);
+    expect(await footer('/about', without)).not.toMatch(/<(form|input)\b/);
   });
 
-  test('it holds no form, so the page stays cacheable and takes no address', async () => {
-    expect(await footer('/about')).not.toMatch(/<(form|input)\b/);
+  test('it hands the address over and holds no token and no bot check, so a page stays cacheable', async () => {
+    const markup = await footer('/about');
+    const fields = [...markup.matchAll(/<input\b[^>]*>/g)].map(([field]) => field);
+    expect(fields.map((field) => /\sname="([^"]*)"/.exec(field)?.[1])).toEqual([
+      STEP_FIELD,
+      'email',
+    ]);
+    expect(fields[0]).toContain(`value="${HAND_OVER}"`);
+    expect(markup).not.toContain('turnstile');
+    expect(markup).not.toContain(TOKEN_FIELD);
+    expect(markup).not.toContain('<script');
+  });
+
+  test('the page of the box draws the address again beside its consent; nothing is stored and nobody is asked', async () => {
+    const db = database();
+    const bot = vendor(true);
+    const over = { [STEP_FIELD]: HAND_OVER, [TOKEN_FIELD]: '', [CHALLENGE_FIELD]: '' };
+    const state = await send({ fields: { ...over, email: ' visitor@example.org ' } }, { db, bot });
+    expect(state).toMatchObject({ view: 'form', status: 200, errors: [] });
+    expect(state.values).toEqual({ email: 'visitor@example.org' });
+    const wrong = await send({ fields: { ...over, email: 'not an address' } }, { db, bot });
+    expect(wrong).toMatchObject({ view: 'form', status: 422, notice: 'fields' });
+    expect(db.statements).toHaveLength(0);
+    expect(bot.calls()).toBe(0);
   });
 });

@@ -4,7 +4,8 @@
  * link as stored without a target, the season names in the visitor's language or English with an archived
  * one marked, a description as typed, the active filter marked `aria-current`, and the two empty states.
  * Ruling 12: the page keeps only the resources with an item, so one without draws no card, offers no season
- * and no kind, and is never the default.
+ * and no kind, and is never the default. The page is Get ready, whose part "Materials" they are; `/resources` leads
+ * on to it (docs/slices/P1-22.md, 3.14; moved.test.ts).
  *
  * The page's readers are replaced: `publicResources` gives the invented resources below, `pageContent`
  * gives no page, and the featured season is handed in through the locals, as `featuredFor` keeps it. Words
@@ -22,10 +23,12 @@ import ResourceFilterView from '../src/components/resources/ResourceFilter.astro
 import ResourceSeason from '../src/components/resources/ResourceSeason.astro';
 import ResourceList from '../src/components/resources/ResourceList.astro';
 import type * as ContentModule from '../src/content.ts';
-import ResourcesPage from '../src/pages/resources.astro';
+import type * as EventsModule from '../src/events.ts';
+import ReadyPage from '../src/pages/rules.astro';
 import type * as PicturesModule from '../src/pictures.ts';
 import type * as ResourcesModule from '../src/resources.ts';
 import { publicResources } from '../src/resources.ts';
+import type * as SeasonModule from '../src/season.ts';
 import { testLocals } from './support/locals.ts';
 
 // Every page reads the drawn pictures for its preview (docs/slices/P1-21.md); these tests draw it without any.
@@ -37,6 +40,16 @@ vi.mock('../src/pictures.ts', async (importOriginal) => {
 vi.mock('../src/resources.ts', async (importOriginal) => {
   const original = await importOriginal<typeof ResourcesModule>();
   return { ...original, publicResources: vi.fn(() => Promise.resolve([])) };
+});
+
+// Get ready reads the dates too; these tests draw it without any.
+vi.mock('../src/season.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof SeasonModule>();
+  return { ...original, publicSeasons: () => Promise.resolve([]) };
+});
+vi.mock('../src/events.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof EventsModule>();
+  return { ...original, publicEvents: () => Promise.resolve([]) };
 });
 
 vi.mock('../src/content.ts', async (importOriginal) => {
@@ -249,7 +262,7 @@ async function renderList(
   const container = await AstroContainer.create();
   return container.renderToString(ResourceList, {
     props: { resources, filter, locale },
-    locals: testLocals(locale, { path: '/resources' }),
+    locals: testLocals(locale, { path: '/rules' }),
     partial: true,
   });
 }
@@ -262,7 +275,7 @@ async function renderFilter(
   const container = await AstroContainer.create();
   return container.renderToString(ResourceFilterView, {
     props: { resources, filter, locale },
-    locals: testLocals(locale, { path: '/resources' }),
+    locals: testLocals(locale, { path: '/rules' }),
     partial: true,
   });
 }
@@ -275,7 +288,7 @@ async function renderSeasons(
   const container = await AstroContainer.create();
   return container.renderToString(ResourceSeason, {
     props: { resources, filter, locale },
-    locals: testLocals(locale, { path: '/resources' }),
+    locals: testLocals(locale, { path: '/rules' }),
     partial: true,
   });
 }
@@ -284,12 +297,16 @@ async function renderCard(resource: PublicResource, locale: Locale = 'en'): Prom
   const container = await AstroContainer.create();
   return container.renderToString(ResourceCard, {
     props: { resource, locale },
-    locals: testLocals(locale, { path: '/resources' }),
+    locals: testLocals(locale, { path: '/rules' }),
     partial: true,
   });
 }
 
-/** The whole page at `/resources` with `query`, the readers giving `resources` and the featured season. */
+/** The address of the materials of `season`, of `kind`, for a search of `words`. */
+const at = (season: string, kind = 'all', words = ''): string =>
+  `/rules?season=${season}&kind=${kind}${words === '' ? '' : `&q=${words}`}#materials`;
+
+/** The materials of Get ready asked for `query`, the readers giving `resources` and the featured season. */
 async function renderPage(
   resources: PublicResource[],
   season: PublicSeason | null,
@@ -297,11 +314,13 @@ async function renderPage(
 ): Promise<string> {
   vi.mocked(publicResources).mockResolvedValue(resources);
   const container = await AstroContainer.create();
-  const locals = { ...testLocals('en', { path: '/resources' }), featured: Promise.resolve(season) };
-  return container.renderToString(ResourcesPage, {
+  const locals = { ...testLocals('en', { path: '/rules' }), featured: Promise.resolve(season) };
+  const markup = await container.renderToString(ReadyPage, {
     locals,
-    request: new Request(`https://www.example.org/resources${query}`),
+    request: new Request(`https://www.example.org/rules${query}`),
   });
+  const start = markup.indexOf('<section id="materials"');
+  return start === -1 ? '' : markup.slice(start, markup.indexOf('<footer'));
 }
 
 const t = translator('en');
@@ -365,7 +384,7 @@ describe('test 25: the list', () => {
     expect(cards(markup)).toEqual([]);
     const links = elements(markup, 'a');
     expect(links.map((link) => [link.attributes.get('href'), link.text])).toEqual([
-      ['/resources?season=all', t('resources.public.toAllSeasons')],
+      [at('all'), t('resources.public.toAllSeasons')],
     ]);
   });
 
@@ -517,17 +536,17 @@ describe('test 25: the filter', () => {
     const markup = await renderFilter(ALL_RESOURCES, { season: CURRENT.slug, kind: 'song' });
     expect(drawn(markup)).toEqual([
       {
-        href: `/resources?season=${CURRENT.slug}`,
+        href: at(CURRENT.slug),
         current: null,
         text: t('resources.public.allKinds'),
       },
       {
-        href: `/resources?season=${CURRENT.slug}&kind=lesson`,
+        href: at(CURRENT.slug, 'lesson'),
         current: null,
         text: t('resources.public.kind.lesson'),
       },
       {
-        href: `/resources?season=${CURRENT.slug}&kind=song`,
+        href: at(CURRENT.slug, 'song'),
         current: 'true',
         text: t('resources.public.kind.song'),
       },
@@ -549,9 +568,9 @@ describe('test 25: the filter', () => {
     const older = await renderSeasons(ALL_RESOURCES, { season: PAST.slug, kind: 'all' });
     expect(elements(older, 'summary')[0]?.text).toBe(t('ready.otherSeasons'));
     expect(drawn(markup)).toEqual([
-      { href: '/resources?season=all', current: null, text: t('resources.public.allSeasons') },
-      { href: `/resources?season=${CURRENT.slug}`, current: 'true', text: CURRENT.name.en },
-      { href: `/resources?season=${PAST.slug}`, current: null, text: PAST.name.en },
+      { href: at('all'), current: null, text: t('resources.public.allSeasons') },
+      { href: at(CURRENT.slug), current: 'true', text: CURRENT.name.en },
+      { href: at(PAST.slug), current: null, text: PAST.name.en },
     ]);
     expect(textOf(markup)).toContain(t('resources.public.pastSeasons'));
     // No Romanian name: the English one, marked as such.
@@ -589,17 +608,11 @@ describe('ruling 12: the page works from the resources with an item', () => {
     expect(markup).not.toContain(LONELY.name.en);
     expect(markup).not.toContain(`season=${LONELY.slug}`);
     expect(markup).not.toContain('kind=planning');
-    // The featured season is carried by the empty resource alone, so the default is every season. The
-    // language switch of the frame marks its own link; the filter's links lead to `/resources?…`.
+    // The featured season is carried by the empty resource alone, so the default is every season.
     const current = elements(markup, 'a').filter(
-      (link) =>
-        link.attributes.get('aria-current') === 'true' &&
-        (link.attributes.get('href') ?? '').startsWith('/resources?'),
+      (link) => link.attributes.get('aria-current') === 'true',
     );
-    expect(current.map((link) => link.attributes.get('href'))).toEqual([
-      '/resources?season=all',
-      '/resources?season=all',
-    ]);
+    expect(current.map((link) => link.attributes.get('href'))).toEqual([at('all'), at('all')]);
     expect(cards(markup)).toHaveLength(ALL_RESOURCES.length);
   });
 
@@ -618,12 +631,10 @@ describe('ruling 12: the page works from the resources with an item', () => {
     expect(markup).not.toContain(UNTAGGED_GAME.title.en);
   });
 
-  test('only resources without an item: the sentence that nothing is published, and no filter', async () => {
-    const markup = await renderPage([EMPTY_PLANNING], featured(LONELY));
-    expect(textOf(markup)).toContain(t('resources.public.emptyAll'));
-    expect(markup).not.toContain(EMPTY_PLANNING.title.en);
-    expect(markup).not.toContain('/resources?season=');
-    expect(cards(markup)).toEqual([]);
+  // A part of Get ready with nothing in it is not drawn, where the page of the resources said so in a sentence.
+  test('only resources without an item: no part, and so no filter', async () => {
+    expect(await renderPage([LESSON], featured(CURRENT))).not.toBe('');
+    expect(await renderPage([EMPTY_PLANNING], featured(LONELY))).toBe('');
   });
 });
 
@@ -648,8 +659,8 @@ describe('the search by title above a long list of songs', () => {
       `?season=${CURRENT.slug}&kind=lesson&q=river`,
     );
     expect(markup).toMatch(/<input[^>]*type="search"[^>]*value="river"/);
-    expect(linksTo(markup, `/resources?season=${CURRENT.slug}&kind=song&q=river`)).toHaveLength(1);
-    expect(linksTo(markup, `/resources?season=${CURRENT.slug}&q=river`)).toHaveLength(1);
+    expect(linksTo(markup, at(CURRENT.slug, 'song', 'river'))).toHaveLength(1);
+    expect(linksTo(markup, at(CURRENT.slug, 'all', 'river'))).toHaveLength(1);
   });
 
   test('without a script the address filters: a title in any language, without its marks', async () => {
@@ -659,7 +670,7 @@ describe('the search by title above a long list of songs', () => {
         (row) => !/\bhidden\b/.test((row[1] ?? '').replace(/class="[^"]*"/, '')),
       ).length;
     };
-    expect(await shown('')).toBe(13);
+    expect(await shown('?kind=all')).toBe(13);
     expect(await shown('?q=cantec+12')).toBe(1);
     expect(await shown('?q=nothing-of-the-kind')).toBe(0);
     expect(await renderPage(songs(13), featured(CURRENT), '?q=nothing')).toContain(

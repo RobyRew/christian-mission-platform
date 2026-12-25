@@ -502,7 +502,7 @@ describe('a site with the donate button, a database and a trusted proxy that nam
   test(
     'every page, the not-found page included, varies by the referrer; an answer that is no page does not',
     async () => {
-      for (const path of ['/', '/get-involved', '/contact', '/an-address-without-a-page']) {
+      for (const path of ['/', '/get-involved', '/about', '/an-address-without-a-page']) {
         const page = await send(site, { path });
         expect(page.headers['content-type']).toContain('text/html');
         // "Donate" of the frame leads to the head of that page, which alone holds the button.

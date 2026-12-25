@@ -1,5 +1,5 @@
 /**
- * Acceptance test 13 of docs/slices/P1-06.md, drawn through Astro's container API by `HomePage` with the
+ * The four facts of the home page (docs/slices/P1-22.md, 3.14) and acceptance test 13 of docs/slices/P1-06.md, drawn through Astro's container API by `HomePage` with the
  * props "The pieces" gives it: the facts (decisions 9 and 10): the contribution of the region the browser's languages
  * name chosen among the chips of every region, or none chosen when none is detected.
  *
@@ -192,7 +192,6 @@ function homeProps(overrides: Record<string, unknown> = {}): Record<string, unkn
     locale: 'en',
     acceptLanguage: null,
     links: { apply: APPLY, signIn: SIGN_IN },
-    pagePaths: [],
     organisation: ORGANISATION,
     src,
     now: NOW,
@@ -357,20 +356,59 @@ describe('acceptance 13: the facts', () => {
     );
   });
 
-  it('13: draws "When", then the deadline, then the contribution, each under its label', async () => {
+  it('draws when, where, who can come and what it costs, in that order and no more than four', async () => {
     const t = translator('en');
-    const root = await drawFacts('en-ES');
+    const block: Block = {
+      key: 'bfacts00001',
+      type: 'facts',
+      items: [
+        { label: { en: 'Where' }, value: { en: 'Thornbury valley' }, note: { en: 'By the river' } },
+        { label: { en: 'Language' }, value: { en: 'Two languages' } },
+      ],
+    };
+    const season = seasonIn('registration_open', {
+      costs: COSTS,
+      statedAge: 16,
+      place: { en: 'Villages of Thornbury' },
+    });
+    const root = await drawFacts('en-ES', { season, blocks: [block] });
     const [list] = byTag(root, 'dl');
     if (list === undefined) throw new Error('no list');
-    const text = textOf(list);
-    const when = text.indexOf(t('home.facts.when'));
-    const applyBy = text.indexOf(t('home.facts.applyBy'));
-    expect(when).toBeGreaterThanOrEqual(0);
-    expect(text.indexOf('July', when)).toBeGreaterThan(when);
-    expect(applyBy).toBeGreaterThan(when);
-    // English days are written day before month (concept C, D-44).
-    expect(text.indexOf('31 May 2027', applyBy)).toBeGreaterThan(applyBy);
-    expect(text.indexOf(amount(250, 'EUR'))).toBeGreaterThan(applyBy);
+    expect(byTag(list, 'dt').map((term) => textOf(term))).toEqual([
+      t('home.facts.when'),
+      t('home.facts.where'),
+      t('home.facts.who'),
+      t('home.facts.cost'),
+    ]);
+    // The season says where, and the editor's words for it stand under that.
+    const [when, where, who] = byTag(list, 'dd').map((value) => textOf(value));
+    expect(when).toContain('Training together on 20 June');
+    expect(where).toBe('Villages of Thornbury By the river');
+    expect(who).toContain('From 16 years');
+    // The last day of registration stands beside the action of the opening, not among the facts.
+    expect(textOf(list)).not.toContain('31 May');
+  });
+
+  it('says that a place or a fact nobody translated is English, so that it is read as such', async () => {
+    const block: Block = {
+      key: 'bfacts00001',
+      type: 'facts',
+      items: [{ label: { en: 'Language', ro: 'Limba' }, value: { en: 'Two languages' } }],
+    };
+    const season = seasonIn('registration_open', { place: { en: 'Villages of Thornbury' } });
+    /** The `lang` of each element whose own text is `text`. */
+    const languages = (root: Node, text: string) =>
+      elementsOf(root)
+        .filter((node) =>
+          node.children.some((child) => typeof child === 'string' && child.trim() === text),
+        )
+        .map((node) => node.attributes.get('lang'));
+    const root = await drawFacts('ro-RO', { season, blocks: [block], locale: 'ro' });
+    expect(languages(root, 'Villages of Thornbury')).toEqual(['en']);
+    expect(languages(root, 'Two languages')).toEqual(['en']);
+    expect(new Set(languages(root, 'Limba'))).toEqual(new Set([undefined]));
+    const english = await drawFacts('en-GB', { season, blocks: [block] });
+    expect(languages(english, 'Villages of Thornbury')).toEqual([undefined]);
   });
 
   it('13: draws no contribution in in_mission and no facts at all in thanks', async () => {

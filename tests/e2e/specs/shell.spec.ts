@@ -125,6 +125,13 @@ function settingsAt(
   };
 }
 
+/** The pages of the menu, each with the quiet line of what it holds (docs/slices/P1-22.md, section 2). */
+const MENU_PAGES = [
+  /^\s*Get ready\s*Dates, what to bring, songs\s*$/,
+  /^\s*About us\s*Who we are and what a camp is\s*$/,
+  /^\s*Donate\s*What your gift pays for\s*$/,
+];
+
 /** The way into the app that stands in the bar. */
 const doorOf = (page: Page): Locator => page.locator('[data-site-bar] [data-sign-in]');
 
@@ -171,8 +178,8 @@ test.describe('an address without a page', () => {
   }
 
   // The frame lists the pages with something to show (apps/web/src/shown-pages.ts): this instance has no
-  // database, so its contact page alone. The preview page below draws the frame with every page.
-  test('shows the pages the site has in the menu and the footer, and one Settings at its foot', async ({
+  // database, no form and no donate action, so none of the three. The preview page below draws the frame with them.
+  test('names no page that has nothing to show, and has one Settings at its foot', async ({
     page,
   }) => {
     await page.goto(NOWHERE);
@@ -184,15 +191,12 @@ test.describe('an address without a page', () => {
     await expect(bar.getByRole('button')).toHaveCount(1);
     await expect(bar.getByRole('button')).toHaveAccessibleName('Menu');
     await expect(footer.getByRole('navigation', { name: 'Footer' }).getByRole('link')).toHaveText([
-      'Contact',
       'Sign in',
     ]);
-    // A wrong address is no dead end: the pages that exist are offered under the sentence.
-    await expect(page.getByRole('main').getByRole('link')).toHaveText(['Contact', 'Home page']);
+    // A wrong address is no dead end: the way home stands under the sentence, after the pages that exist.
+    await expect(page.getByRole('main').getByRole('link')).toHaveText(['Home page']);
     await bar.getByRole('button', { name: 'Menu' }).click();
-    await expect(
-      page.getByRole('dialog', { name: 'Menu' }).getByRole('navigation').getByRole('link'),
-    ).toHaveText(['Contact']);
+    await expect(page.getByRole('dialog', { name: 'Menu' }).getByRole('navigation')).toHaveCount(0);
     await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Close' }).click();
     // One quiet word for the two choices a visitor has: the sheet opens from it, with a list for each.
     const { button, sheet } = settingsAt(page, 'foot');
@@ -220,18 +224,7 @@ test.describe('an address without a page', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page not found');
     await page.getByRole('button', { name: 'Menu' }).click();
     const menu = page.getByRole('dialog', { name: 'Menu' });
-    await expect(menu.getByRole('navigation').getByRole('link')).toHaveText([
-      'Mission',
-      'About',
-      'Get involved',
-      'Calendar',
-      'Donate',
-      'Resources',
-      'Get ready',
-      'Testimonials',
-      'Gallery',
-      'Contact',
-    ]);
+    await expect(menu.getByRole('navigation').getByRole('link')).toHaveText(MENU_PAGES);
     await expect(
       page.getByRole('contentinfo').getByRole('link', { name: 'Donate' }),
     ).toBeAttached();
@@ -274,7 +267,7 @@ test.describe('the frame on a phone', () => {
 
     await expect(bar.getByRole('link', { name: `${ORGANISATION}, home page` })).toBeVisible();
     await expect(bar.getByRole('button', { name: 'Menu' })).toBeVisible();
-    await expect(bar.getByRole('link', { name: 'Mission', exact: true })).toBeHidden();
+    await expect(bar.getByRole('link', { name: 'Get ready', exact: true })).toBeHidden();
     // The app's one address: the sign-in card for a visitor, Today for whoever has a session.
     await expect(bar.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
       'href',
@@ -319,7 +312,7 @@ test.describe('the frame on a phone', () => {
     expect(button.height).toBeGreaterThanOrEqual(TARGET);
   });
 
-  test('opens the menu with the pages of the site and donate, and Settings with what stands at its foot', async ({
+  test('opens the menu with the three pages of the site, the season with its button and Settings', async ({
     page,
   }) => {
     await page.goto(PREVIEW);
@@ -331,26 +324,21 @@ test.describe('the frame on a phone', () => {
     await expect(menu).toBeVisible();
     await expect(button).toHaveAttribute('aria-expanded', 'true');
     // The legal pages are the footer's.
-    await expect(menu.getByRole('navigation').getByRole('link')).toHaveText([
-      'Mission',
-      'About',
-      'Get involved',
-      'Calendar',
-      'Donate',
-      'Resources',
-      'Get ready',
-      'Testimonials',
-      'Gallery',
-      'Contact',
-    ]);
+    await expect(menu.getByRole('navigation').getByRole('link')).toHaveText(MENU_PAGES);
     // The menu is a page of its own whose top line lies over the bar's, so nothing moves as it opens.
     const door = menu.locator('[data-sign-in]');
     await expect(door).toHaveText('Sign in');
     expect(await box(door)).toEqual(await box(doorOf(page)));
-    // The foot of the menu stays in sight: the site's action, then Settings with the two choices that stand.
-    const foot = menu.locator('[data-menu-foot]');
-    await expect(foot.getByRole('link', { name: 'Apply', exact: true })).toBeInViewport();
+    // The season with its name, its place and its button, then Settings with the two choices that stand.
+    const season = menu.locator('[data-menu-season]');
+    await expect(season.getByRole('heading', { name: 'Summer of 2027' })).toBeVisible();
+    await expect(season).toContainText('Example Valley');
+    await expect(season.getByRole('link', { name: 'Apply', exact: true })).toHaveAttribute(
+      'href',
+      /#apply$/,
+    );
     const { button: settings, sheet } = settingsAt(page, 'menu');
+    await settings.scrollIntoViewIfNeeded();
     await expect(settings).toBeInViewport();
     await expect(settings).toHaveText(/^\s*Settings\s*English, same as the device\s*$/);
     await expect(sheet).toBeHidden();
@@ -426,11 +414,16 @@ test.describe('the frame on a phone', () => {
     await page.getByRole('button', { name: 'Menu' }).click();
     const menu = page.getByRole('dialog', { name: 'Menu' });
     const { button, sheet } = settingsAt(page, 'menu');
-    const mission = await box(menu.getByRole('link', { name: 'Mission', exact: true }));
+    // Below the menu's top line, which stands over nothing: the first page of the site.
+    const under = await box(menu.getByRole('link', { name: /^Get ready/ }));
     await button.click();
     await expect(sheet).toBeVisible();
+    // Settings is the last row, so a small screen has scrolled the menu to press it: back to where that page stood.
+    await menu.evaluate((element) => {
+      element.scrollTop = 0;
+    });
 
-    await page.touchscreen.tap(mission.x + 20, mission.y + mission.height / 2);
+    await page.touchscreen.tap(under.x + 20, under.y + under.height / 2);
 
     await expect(sheet).toBeHidden();
     await expect(menu).toBeVisible();
@@ -438,23 +431,22 @@ test.describe('the frame on a phone', () => {
     await expect(page).toHaveURL(PREVIEW);
   });
 
-  // WCAG 2.4.11: the foot stays in sight over the end of the list, and had covered the link that has the focus.
-  test('shows the link that has the focus above the foot of the menu, on a small screen', async ({
-    page,
-  }) => {
+  // WCAG 2.4.11: nothing of the menu lies over its rows; it scrolls to whatever has the focus.
+  test('shows whole whatever of the menu has the focus, on a small screen', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 560 });
-    await signedIn(page, 'edit');
     await page.goto(PREVIEW);
     await page.locator('[data-menu-button]').focus();
     await page.keyboard.press('Enter');
     const menu = page.getByRole('dialog', { name: 'Menu' });
-    for (const name of ['Resources', 'Get ready', 'Testimonials', 'Gallery', 'Contact']) {
-      const link = menu.getByRole('link', { name, exact: true });
-      await keyTo(page, link);
-      const at = await box(link);
-      const foot = await box(menu.locator('[data-menu-foot]'));
-      expect(at.y + at.height, name).toBeLessThanOrEqual(foot.y);
-      await expect(link).toBeInViewport({ ratio: 1 });
+    for (const control of [
+      menu.getByRole('link', { name: /^Get ready/ }),
+      menu.getByRole('link', { name: /^About us/ }),
+      menu.getByRole('link', { name: /^Donate/ }),
+      menu.getByRole('link', { name: 'Apply', exact: true }),
+      settingsAt(page, 'menu').button,
+    ]) {
+      await keyTo(page, control);
+      await expect(control).toBeInViewport({ ratio: 1 });
     }
   });
 
@@ -475,7 +467,10 @@ test.describe('the frame on a phone', () => {
       );
     });
 
-    await menu.getByRole('navigation').getByRole('link', { name: 'Mission', exact: true }).click();
+    await menu
+      .getByRole('navigation')
+      .getByRole('link', { name: /^About us/ })
+      .click();
 
     await expect(menu).toBeHidden();
     await expect(page.getByRole('button', { name: 'Menu' })).toHaveAttribute(
@@ -512,7 +507,7 @@ test.describe('the frame on a phone', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
     await page.getByRole('button', { name: 'Meniu' }).click();
     const menu = page.getByRole('dialog', { name: 'Meniu' });
-    await expect(menu.getByRole('link', { name: 'Misiunea' })).toBeVisible();
+    await expect(menu.getByRole('link', { name: /^Pregătește-te/ })).toBeVisible();
     await expect(button).toHaveText(/^\s*Setări\s*Română, la fel ca dispozitivul\s*$/);
     await button.click();
     await expect(sheet).toHaveAccessibleName('Setări');
@@ -806,17 +801,15 @@ test.describe('the frame with the text at 200%', () => {
 test.describe('the frame on a wide screen', () => {
   test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
 
-  test('shows four links and donate, Settings, the sign-in, and no menu button', async ({
+  test('shows two pages and donate, Settings, the sign-in, and no menu button', async ({
     page,
   }) => {
     await page.goto(PREVIEW);
     const bar = page.getByRole('banner');
 
     await expect(bar.getByRole('navigation', { name: 'Main menu' }).getByRole('link')).toHaveText([
-      'Mission',
-      'About',
-      'Resources',
-      'Get involved',
+      'Get ready',
+      'About us',
       'Donate',
     ]);
     // A drawing with a name: the one button of the bar until the menu's is needed.
@@ -885,7 +878,7 @@ test.describe('the frame on a wide screen', () => {
 
     await expect(page).toHaveURL(`${PREVIEW}?lang=es`);
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
-    await expect(page.getByRole('banner').getByRole('link', { name: 'La misión' })).toBeVisible();
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Prepárate' })).toBeVisible();
   });
 
   test('ends in the sign-in on a site that has no apply action', async ({ page }) => {
@@ -963,15 +956,8 @@ test.describe('the frame on a wide screen', () => {
     const footer = page.getByRole('contentinfo');
 
     await expect(footer.getByRole('navigation', { name: 'Footer' }).getByRole('link')).toHaveText([
-      'Mission',
-      'About',
-      'Resources',
-      'Get involved',
       'Get ready',
-      'Calendar',
-      'Testimonials',
-      'Gallery',
-      'Contact',
+      'About us',
       'Donate',
       'Sign in',
     ]);
@@ -1045,13 +1031,13 @@ test.describe('the frame for whoever is signed in to the app', () => {
   });
 
   // The preview pages have no editor: the way to one is held by apps/web/test/signed-in.render.test.ts, on every page,
-  // and by the page of the contact here, which this instance has.
+  // and by About us here, which answers at its address on every instance.
   test('has "Edit this page" on a page that has an editor, for whoever may edit', async ({
     page,
   }) => {
     await signedIn(page, 'edit');
-    await page.goto(`${WEB_ORIGIN}/contact`);
-    const address = `${APP_ORIGIN}/admin/pages/contact`;
+    await page.goto(`${WEB_ORIGIN}/about`);
+    const address = `${APP_ORIGIN}/admin/pages/about`;
     await page.getByRole('button', { name: 'Menu' }).click();
     const menu = page.getByRole('dialog', { name: 'Menu' });
     await expect(menu.getByRole('link', { name: 'Edit this page' })).toHaveAttribute(
@@ -1060,7 +1046,7 @@ test.describe('the frame for whoever is signed in to the app', () => {
     );
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`${WEB_ORIGIN}/contact`);
+    await page.goto(`${WEB_ORIGIN}/about`);
     const edit = page.getByRole('banner').getByRole('link', { name: 'Edit this page' });
     await expect(edit).toBeVisible();
     await expect(edit).toHaveAttribute('href', address);

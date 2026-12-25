@@ -24,7 +24,7 @@ import { wordsIn } from '@platform/showcase/input';
 import type { PublicGalleryItem, PublicTestimonial } from '@platform/showcase/public';
 
 import { publicEvents } from './events.ts';
-import { publicResources, RESOURCES_PATH } from './resources.ts';
+import { filterHref, publicResources, RESOURCES_PLACE } from './resources.ts';
 import { showcaseReader } from './showcase.ts';
 
 /** What the feeds are read through; the process's readers unless a test gives its own. */
@@ -54,7 +54,7 @@ export function fedTypesOf(blocks: readonly Block[]): Set<FedBlockType> {
 
 /**
  * The resources of the teaser: those tagged with the featured season when it has any, else every published
- * one, in the order of the page of resources; each leads to its card there.
+ * one, in the order Get ready lists them; each leads to its row there.
  */
 export function resourceLines(
   resources: readonly PublicResource[],
@@ -71,13 +71,15 @@ export function resourceLines(
     title: textIn(resource.title, locale),
     lang: fallbackLang(resource.title, locale),
     detail: t(`resources.public.kind.${resource.kind}`),
-    // No filter in the address: a link of the home page to the site carries no parameter but the language,
-    // and the resources page opens on the featured season.
-    href: `${RESOURCES_PATH}#resource-${resource.id}`,
+    // Every season and every kind: Get ready shows the first few of the featured season, and the row is among all.
+    href: filterHref('all', 'all', '', { ...RESOURCES_PLACE, anchor: `resource-${resource.id}` }),
   }));
 }
 
-/** The next public events that are not cancelled, each with its day in its own time zone and its place. */
+/**
+ * The next public events that are not cancelled, each with its day in its own time zone and its place; each leads to its
+ * row among the dates of Get ready.
+ */
 export function eventLines(events: readonly PublicEvent[], locale: Locale): FeedLine[] {
   return events
     .filter((event) => !event.cancelled)
@@ -92,7 +94,7 @@ export function eventLines(events: readonly PublicEvent[], locale: Locale): Feed
         timeZone: event.timeZone,
       }).format(event.startsAt),
       description: event.place ?? undefined,
-      href: '/calendar',
+      href: `/rules#event-${event.id}`,
     }));
 }
 

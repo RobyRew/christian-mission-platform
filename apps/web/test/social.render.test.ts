@@ -188,10 +188,11 @@ function linksTo(markup: string, host: string): Anchor[] {
   return anchors;
 }
 
-/** The name a screen reader gives a link that draws a sign and no words. */
+/** The name of a link that draws a sign and its words. */
 function nameOf(anchor: Anchor | undefined): string | undefined {
-  expect(anchor?.text).toBe('');
-  return /\baria-label="([^"]*)"/i.exec(anchor?.attributes ?? '')?.[1];
+  // Written beside the sign since docs/slices/P1-22.md, section 2, "The site", and by nothing else.
+  expect(anchor?.attributes).not.toMatch(/\baria-label=/i);
+  return anchor?.text;
 }
 
 describe('acceptance 11: the footer drawn', () => {

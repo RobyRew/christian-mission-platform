@@ -1,7 +1,7 @@
 /**
  * Rules of P2-07 that live in the public site (docs/hardening.md, "P2-07 — events, calendar views, feeds"):
- * the view an address asks of /calendar (`calendarViewOf`), the public events counting as the page's content,
- * and the Subscribe and Download links appearing only with a public event. Events and seasons are given to
+ * the view an address asks of the dates (`calendarViewOf`), the public events counting as the page's content,
+ * and the Subscribe and Download links, on Get ready now, appearing only with a public event. Events and seasons are given to
  * the page by replacing its readers; names are invented.
  */
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
@@ -16,8 +16,9 @@ import type * as ContentModule from '../src/content.ts';
 import { pageContent } from '../src/content.ts';
 import type * as EventsModule from '../src/events.ts';
 import { publicEvents } from '../src/events.ts';
-import CalendarPage from '../src/pages/calendar.astro';
+import ReadyPage from '../src/pages/rules.astro';
 import type * as PicturesModule from '../src/pictures.ts';
+import type * as ResourcesModule from '../src/resources.ts';
 import type * as SeasonModule from '../src/season.ts';
 import { publicSeasons } from '../src/season.ts';
 import { testLocals, testSettings } from './support/locals.ts';
@@ -36,6 +37,12 @@ vi.mock('../src/season.ts', async (importOriginal) => {
 vi.mock('../src/events.ts', async (importOriginal) => {
   const original = await importOriginal<typeof EventsModule>();
   return { ...original, publicEvents: vi.fn(() => Promise.resolve([])) };
+});
+
+// Get ready reads the materials too; these tests draw it without any.
+vi.mock('../src/resources.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof ResourcesModule>();
+  return { ...original, publicResources: () => Promise.resolve([]) };
 });
 
 vi.mock('../src/content.ts', async (importOriginal) => {
@@ -63,7 +70,7 @@ const EVENT: PublicEvent = {
 
 /** A published revision of the page, so that the page is drawn whether or not it lists an event. */
 const WORDS: PublishedPage = {
-  key: 'calendar',
+  key: 'rules',
   publishedAt: new Date('2026-11-30T10:00:00Z'),
   blocks: [
     { key: 'brich000001', type: 'rich_text', body: { en: 'An invented word on the year.' } },
@@ -124,17 +131,17 @@ describe('the public events count as the content of /calendar', () => {
   });
 });
 
-describe('Subscribe and Download on /calendar', () => {
+describe('Subscribe and Download beside the dates of Get ready', () => {
   const t = translator('en');
 
   async function render(): Promise<string> {
     const container = await AstroContainer.create();
-    const response = await container.renderToResponse(CalendarPage, {
+    const response = await container.renderToResponse(ReadyPage, {
       locals: {
-        ...testLocals('en', { path: '/calendar', settings: testSettings({ WEB_ROBOTS: 'index' }) }),
+        ...testLocals('en', { path: '/rules', settings: testSettings({ WEB_ROBOTS: 'index' }) }),
         featured: Promise.resolve(null),
       },
-      request: new Request('https://www.example.org/calendar'),
+      request: new Request('https://www.example.org/rules'),
     });
     return response.text();
   }

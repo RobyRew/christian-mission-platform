@@ -40,8 +40,8 @@ html {
 }
 
 /*
- * `pill-hidden:` styles the bar while its apply pill is hidden, which is while the page shows an apply
- * action of its own (src/components/SiteHeader.astro). The bar's script marks the bar.
+ * `pill-hidden:` styles the bar while the season's button in it is hidden, which is while the page shows its own main
+ * button (src/components/SiteHeader.astro). The bar's script marks the bar.
  */
 @custom-variant pill-hidden ([data-site-bar][data-pill-hidden] &);
 

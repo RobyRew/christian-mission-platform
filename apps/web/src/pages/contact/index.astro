@@ -11,26 +11,26 @@
  * pressed Enter on the subject) is not a refusal: the page answers with the fields of the offer, and what was typed
  * for the message stands in the ones that ask the same.
  *
- * `?to=<route>`, the link of a person's button, opens the form with that route chosen, and `?subject=place` the
- * offer of a place; any other value is read as none.
+ * Whoever opens the address without a post is led on to the form on About us, with the subject it asks for (`?to=`,
+ * `?subject=place`; src/moved.ts).
  */
 import { translator } from '@platform/i18n';
 
-import { askedSubject, PLACE } from '../../components/contact/form-view.ts';
+import { PLACE } from '../../components/contact/form-view.ts';
 import WritePage from '../../components/contact/WritePage.astro';
 import { freshState, handleContactPost } from '../../forms/post.ts';
 import { answerWith, listedRoutes, nearCountries } from '../../forms/write.ts';
+import { leadOn } from '../../moved.ts';
 
 export const prerender = false;
+
+if (Astro.request.method !== 'POST') return leadOn(Astro);
 
 const { locale, settings } = Astro.locals;
 const t = translator(locale);
 
 // The post first: what it stores or refuses depends on nothing else the page reads.
-const answered =
-  Astro.request.method === 'POST'
-    ? await handleContactPost(Astro, 'message')
-    : freshState('message', settings);
+const answered = await handleContactPost(Astro, 'message');
 const offers = answered.values['route'] === PLACE;
 const message = offers ? freshState('message', settings) : answered;
 const { name = '', email = '', body = '' } = answered.values;
@@ -47,5 +47,5 @@ const [listed, near] =
   place={offers ? { ...place, values: { name, email, aim: body } } : place}
   listed={listed}
   near={near}
-  asked={offers ? PLACE : askedSubject(Astro.url.searchParams)}
+  asked={offers ? PLACE : undefined}
 />

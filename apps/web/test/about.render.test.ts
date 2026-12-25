@@ -374,13 +374,14 @@ describe('the answers', () => {
     expect(form).toMatch(/<option value="MD" selected/);
   });
 
-  // Below "Write to us" a heading is one level under it: a part of About us, the heading of the two addresses.
+  // Below "Write to us" a heading is one level under it: a part of About us, the heading of the two addresses, which
+  // draw the answer of a post alone (src/moved.ts).
   test.each([
-    ['/about', 'h3'],
-    ['/contact', 'h2'],
-    ['/contact/location', 'h2'],
-  ] as const)('a heading in the forms of %s is an %s', async (path, level) => {
-    const { html } = await ask(path);
+    ['/about', 'h3', {}],
+    ['/contact', 'h2', { body: 'route=director' }],
+    ['/contact/location', 'h2', { body: 'site=church' }],
+  ] as const)('a heading in the forms of %s is an %s', async (path, level, asked) => {
+    const { html } = await ask(path, asked);
     const forms = ['/contact', '/contact/location'].map((action) => formTo(html, action)).join('');
     expect([...forms.matchAll(/<(h[1-6])\b/g)].map((match) => match[1])).toEqual([level]);
   });
@@ -430,7 +431,7 @@ describe('the answers', () => {
   ] as const)('the thanks of %s are the one thing on the page', async (path, words, again) => {
     // The honeypot is answered as a stored post is, and needs no database.
     const token = /name="form_token" value="([^"]+)"/.exec(
-      formTo((await ask(path)).html, path),
+      formTo((await ask('/about')).html, path),
     )?.[1];
     const { html, status } = await ask(path, {
       body: `form_token=${encodeURIComponent(token ?? '')}&website=x`,

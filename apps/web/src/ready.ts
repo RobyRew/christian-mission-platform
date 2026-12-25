@@ -23,6 +23,7 @@ import type { PublishedPage } from '@platform/content/public';
 import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
 import { dayIn } from '@platform/core/season/time';
 import { variablesIn } from '@platform/core/season/variables';
+import { homeState } from '@platform/home/compose';
 import type { Locale, MessageKey, Translate } from '@platform/i18n';
 import type { PublicResource } from '@platform/resources/listing';
 import { monthSpan } from '@platform/season/events/calendar';
@@ -226,8 +227,13 @@ interface Entry extends Omit<ReadyStep, 'state' | 'today'> {
   to?: string | undefined;
 }
 
-/** The steps the season itself has a day for, in the order of their days. */
-function seasonEntries(season: PublicSeason, t: Translate, locale: Locale, today: string): Entry[] {
+/** The steps the season itself has a day for, in the order of their days; `ahead` while it takes no applications yet. */
+function seasonEntries(
+  season: PublicSeason,
+  t: Translate,
+  locale: Locale,
+  { today, ahead: early }: { today: string; ahead: boolean },
+): Entry[] {
   const day = (value: string): string => daysInWords(value, null, locale, { today });
   const entries: Entry[] = [];
   const add = (key: StepKey, name: MessageKey, on: string | null, more: Partial<Entry> = {}) => {
@@ -236,7 +242,7 @@ function seasonEntries(season: PublicSeason, t: Translate, locale: Locale, today
 
   const { registrationOpensOn: opens, registrationClosesOn: closes } = season;
   if (opens !== null || closes !== null) {
-    const ahead = opens !== null && (season.state === 'announced' || closes === null);
+    const ahead = opens !== null && (early || closes === null);
     entries.push({
       key: 'apply',
       name: t('shell.apply'),
@@ -305,7 +311,8 @@ function stepOf(item: StepItem, season: PublicSeason): { key: StepKey; day: stri
  * season, the day the mission begins and the day it ends, are both drawn: the first names the entry, the second
  * stands at its own day. Hours written beside a day are said after it, "28 August, 17:00".
  *
- * - Applying is "now" for as long as the season takes applications. Any other step is done once its last day has
+ * - Applying is "now" for as long as the season takes applications, by its days of registration and not by its state
+ *   alone (`homeState`). Any other step is done once its last day has
  *   passed and "now" on its days; one step at most is "now", the first of them.
  * - The sun stands after the last step that has begun (`placeToday`), at today where the season is.
  * - What nobody wrote is not said. The one sentence of the site's own is the form's, "One form. No account needed.",
@@ -318,7 +325,8 @@ export function seasonLine(
 ): ReadyStep[] {
   const { locale, values, now, t } = options;
   const today = dayIn(now, season.timeZone) ?? now.toISOString().slice(0, 10);
-  const line = seasonEntries(season, t, locale, today);
+  const at = homeState(season, now);
+  const line = seasonEntries(season, t, locale, { today, ahead: at === 'announced' });
 
   /** The place after which the next step of the editor's own goes. */
   let after = -1;
@@ -371,10 +379,9 @@ export function seasonLine(
     line.splice(after, 0, entry);
   }
 
-  const applying = season.state === 'registration_open';
   const states = line.map((entry): StepState | null => {
     if (entry.key === 'apply') {
-      return season.state === 'announced' ? 'next' : applying ? 'now' : 'done';
+      return at === 'announced' ? 'next' : at === 'registration_open' ? 'now' : 'done';
     }
     const { from, to } = entry;
     if (from === undefined) return null;

@@ -1,7 +1,7 @@
 ---
 /**
- * The countdown of the hero (docs/slices/P1-06.md, decision 8; SEA-09; 05 §5 "Countdown"), drawn as concept
- * C draws it (D-44): purely typographic, no fill.
+ * The countdown of the opening (docs/slices/P1-06.md, decision 8; SEA-09; 05 §5 "Countdown"), as picture 40 of the
+ * one app draws it (docs/slices/P1-23.md): a number and its words, no fill.
  *
  * In `announced`, `registration_open` and `preparation`, with a start instant, the server draws the time
  * left from `countdownView`: the days as the very large figure (`text-countdown`) with "days until the
@@ -13,12 +13,13 @@
  * first tick changes digits and never widths. From 64 rem, where the
  * countdown stands at the right of the hero's words, every line is set against the right edge. The drawn
  * figures are hidden from screen readers, which read one sentence instead ("100 days until the mission")
- * in an element without `aria-live`: nothing is announced on a tick. Beneath, the start in the season's
- * zone with the zone named (`startLine`), in a line that keeps the height of two lines below 64 rem, so
- * the script's rewrite in the visitor's zone moves nothing below it. From 64 rem the countdown stands
- * beside the hero's words, whose column is the taller and sets the row's height, so the line takes its
- * own height there: the empty second line had lifted the day figure 20 px towards the frame and left the
- * start line a line above the foot of the actions.
+ * in an element without `aria-live`: nothing is announced on a tick. With that row, and not before, the start stands
+ * beneath in the season's zone with the zone named (`startLine`), in a line that keeps the height of two lines below
+ * 64 rem, so the script's rewrite in the visitor's zone moves nothing below it: months away the days of the season are
+ * said by the facts right under the opening, and in the last week the hour begins to matter.
+ *
+ * `beside`: on a phone the number stands at the right of the headline, with its words under it, both against the right
+ * edge, and narrower with three digits. From 64 rem it has the words beside it on its baseline, as without it.
  *
  * Past the instant while the season is not yet `in_mission` (the worker moves it within minutes), the
  * in-mission line is drawn in place of the figures. In `in_mission` the countdown draws nothing: the hero's
@@ -53,9 +54,11 @@ interface Props {
   locale: Locale;
   /** The moment of the request: the server's figures count from it. */
   now: Date;
+  /** On a phone the number stands beside the headline, its words under it. */
+  beside?: boolean;
 }
 
-const { season, state, locale, now } = Astro.props;
+const { season, state, locale, now, beside = false } = Astro.props;
 const t = translator(locale);
 
 /** The states whose hero counts down (decision 4). */
@@ -112,7 +115,8 @@ const smallUnits =
 
 {view !== null && startsAt !== null && (
   <div
-    class="flex flex-col gap-2.5"
+    class:list={['countdown flex flex-col gap-2.5', beside && 'countdown--beside']}
+    data-digits={view.dayDigits}
     data-countdown
     data-starts-at={startsAt.toISOString()}
     data-locale={locale}
@@ -132,8 +136,14 @@ const smallUnits =
     </p>
     <p class="hidden text-body text-ink-2" data-countdown-now></p>
     <div class="flex flex-col gap-2.5 text-ink tabular-nums" data-countdown-row>
-      <span class="flex flex-wrap items-baseline gap-x-3 gap-y-1 lg:justify-end" aria-hidden="true">
-        <span class:list={['flex', dayBox, dayFigure, 'lg:justify-end']} data-unit="days">
+      <span
+        class="countdown-days flex flex-wrap items-end gap-x-3 gap-y-1 lg:justify-end lg:gap-x-4"
+        aria-hidden="true"
+      >
+        <span
+          class:list={['flex', dayBox, dayFigure, beside ? 'justify-end' : 'lg:justify-end']}
+          data-unit="days"
+        >
           {Array.from(view.days).map((digit) => (
             <span class="relative block overflow-clip">
               <span class="block" data-digit>
@@ -143,7 +153,7 @@ const smallUnits =
           ))}
         </span>
         <span
-          class="max-w-[11em] text-body leading-tight font-semibold text-ink-2 lg:text-end"
+          class="countdown-label max-w-[11em] text-body leading-tight font-semibold text-ink lg:max-w-none"
           data-days-label
         >
           {dayLabel}
@@ -209,12 +219,80 @@ const smallUnits =
         </span>
       )}
     </div>
-    <p class="min-h-[2lh] text-small text-ink-3 lg:min-h-0 lg:text-end" data-start-line>
-      {startLine(startsAt, season.timeZone, locale)}
-    </p>
+    {smallUnits.length > 0 && (
+      <p class="min-h-[2lh] text-small text-ink-3 lg:min-h-0 lg:text-end" data-start-line>
+        {startLine(startsAt, season.timeZone, locale)}
+      </p>
+    )}
   </div>
 )}
 {nowLine && <p class="text-body text-ink-2">{t('home.countdown.now')}</p>}
+
+<style>
+  /* The number of picture 40: as large as the frame above it lets it be, its box no taller than its digits. */
+  .countdown {
+    --text-countdown: min(5.25rem, 21.5vw);
+    --text-countdown--line-height: 0.8;
+    --text-countdown--letter-spacing: -0.055em;
+  }
+
+  .countdown[data-digits='3'] {
+    --text-countdown: min(4.25rem, 17.4vw);
+  }
+
+  /* The digits are drawn close by their cells, not by their tracking: a cell clips what rolls in it, and a tracked
+     cell is narrower than its digit. */
+  .countdown [data-unit='days'] {
+    letter-spacing: 0;
+  }
+
+  .countdown [data-unit='days'] > :not(:last-child) {
+    margin-inline-end: calc(var(--text-countdown--letter-spacing) - 0.02em);
+  }
+
+  /* The words stand on the line of the digits by the lengths of the two lines, not by the baseline of their font:
+     the row keeps its height when the served font takes the place of the device's. */
+  .countdown-label {
+    margin-block-end: calc(var(--text-countdown) * 0.03 - 0.255em);
+  }
+
+  @media (max-width: 63.99rem) {
+    .countdown--beside .countdown-days {
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0.5rem;
+    }
+
+    .countdown--beside .countdown-label {
+      margin-block-end: 0;
+      max-width: min(7em, 32vw);
+      font-size: 0.9375rem;
+      text-align: end;
+      text-wrap: balance;
+    }
+  }
+
+  @media (min-width: 48rem) {
+    .countdown,
+    .countdown[data-digits='3'] {
+      --text-countdown: min(8rem, 15vw);
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .countdown {
+      --text-countdown: min(11.875rem, 13.2vw);
+    }
+
+    .countdown[data-digits='3'] {
+      --text-countdown: min(10.25rem, 11.4vw);
+    }
+
+    .countdown-label {
+      font-size: 1.1875rem;
+    }
+  }
+</style>
 
 <script>
   import { startCountdowns } from '../client/countdown.ts';

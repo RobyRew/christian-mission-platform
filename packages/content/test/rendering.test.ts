@@ -1643,7 +1643,7 @@ describe('the actions of a page', () => {
     };
     const reading = read(await draw({ blocks: [people], locale: 'en' }));
     expect(all(reading, 'a').map((link) => link.attributes.get('href'))).toEqual([
-      '/contact?to=example_east#contact-form',
+      '/about?to=example_east#write',
     ]);
     expect(reading.text).toContain(translator('en')('contact.person.write', { name: 'Ana' }));
   });

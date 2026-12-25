@@ -1,0 +1,235 @@
+---
+/**
+ * The drawn yard (docs/slices/P1-23.md): what stands in the opening of the home page while neither the season nor the
+ * page has a photograph. Its shapes are `yard.ts`, its colours the tokens of the season's sea and of the teams
+ * (`yard.css`), so it turns to evening in the dark set, with stars, and to another year's colours under another
+ * `data-season`.
+ *
+ * It fills the frame it is given. On a wide frame the whole yard shows, with the sun and the houses at the left; on a
+ * phone and a tablet the right half, where the sun and a smaller cloth stand. The two differ in the style sheet alone,
+ * but for a few balls. It is a drawing beside the words and says nothing they do not, so a screen reader passes it by.
+ */
+import { ball, bunting, cloth, hill, PICKETS, YARD } from '../yard.ts';
+import './yard.css';
+
+const HILLS = [hill(168, 20, 780, 0.4), hill(192, 15, 560, 2.5), hill(214, 9, 860, 4.2)] as const;
+const STARS = [
+  [52, 98],
+  [200, 112],
+  [236, 26],
+  [430, 22],
+  [505, 104],
+  [600, 92],
+  [690, 24],
+  [828, 106],
+  [905, 22],
+  [1010, 104],
+  [1150, 98],
+  [1120, 18],
+  [95, 20],
+  [700, 122],
+] as const;
+/** Each house: where its left foot stands, its width, its height, the colour of its roof. */
+const HOUSES = [
+  [92, 214, 44, 26, 'red'],
+  [152, 219, 58, 33, 'blue'],
+  [1061, 214, 54, 31, 'red'],
+  [1000, 210, 40, 24, 'aqua'],
+] as const;
+/** Each poplar: its foot, its height, and whether it is of the bluer green. */
+const POPLARS = [
+  [70, 220, 58, false],
+  [228, 224, 70, false],
+  [246, 226, 52, true],
+  [980, 214, 62, false],
+  [1142, 218, 66, false],
+  [1160, 220, 48, true],
+] as const;
+const TREES = [
+  [446, 262, 34, false],
+  [34, 282, 44, true],
+] as const;
+const LINES = [
+  bunting([-20, 18], [566, 30], 46, 15, 0),
+  bunting([566, 30], [1230, 6], 58, 17, 3),
+] as const;
+const CLOTH = cloth(268, 88);
+/** Each ball: where it is, its radius, its colour, and the frames it is on. */
+const BALLS = [
+  [752, 196, 17, 'red', 'wide'],
+  [1030, 138, 14, 'violet', 'wide'],
+  [328, 280, 16, 'red', 'wide'],
+  [886, 156, 21, 'blue', 'both'],
+  [806, 202, 17, 'red', 'narrow'],
+  [966, 410, 25, 'violet', 'narrow'],
+] as const;
+const leaf = (other: boolean): string => (other ? 'y-leaf-2' : 'y-leaf');
+---
+
+<svg
+  class="yard"
+  viewBox={`0 0 ${String(YARD.width)} ${String(YARD.height)}`}
+  preserveAspectRatio="xMidYMid slice"
+  aria-hidden="true"
+  focusable="false"
+  data-yard
+>
+  <defs>
+    <linearGradient id="yard-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop class="y-sky-a" offset="0"></stop>
+      <stop class="y-sky-b" offset=".5"></stop>
+    </linearGradient>
+    <linearGradient id="yard-ground" x1="0" y1="0" x2="0" y2="1">
+      <stop class="y-ground-a" offset="0"></stop>
+      <stop class="y-ground-b" offset="1"></stop>
+    </linearGradient>
+    <radialGradient id="yard-light" cx=".36" cy=".2" r=".85">
+      <stop class="y-lit" offset="0" stop-opacity=".34"></stop>
+      <stop class="y-lit" offset=".5" stop-opacity="0"></stop>
+      <stop class="y-dim" offset=".72" stop-opacity="0"></stop>
+      <stop class="y-dim" offset="1" stop-opacity=".2"></stop>
+    </radialGradient>
+    <filter id="yard-soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="9"></feGaussianBlur>
+    </filter>
+  </defs>
+  <rect width="1200" height="450" fill="url(#yard-sky)"></rect>
+  <g class="y-stars">
+    {STARS.map(([x, y], index) => (
+      <circle cx={x} cy={y} r={index % 3 === 0 ? 2.3 : 1.5} />
+    ))}
+  </g>
+  <g class="y-sunrise y-sun">
+    <circle r="87" opacity=".1"></circle>
+    <circle r="65" opacity=".16"></circle>
+    <circle r="46"></circle>
+  </g>
+  {HILLS.map((d, index) => (
+    <path class={`y-hill-${String(index + 1)}`} d={d} />
+  ))}
+  {HOUSES.map(([x, y, w, h, roof]) => (
+    <g transform={`translate(${String(x)} ${String(y - h)})`}>
+      <path class="y-wall" d={`M0 0h${String(w)}v${String(h)}h-${String(w)}z`} />
+      <path
+        class="y-shade"
+        opacity=".07"
+        d={`M${String(w * 0.62)} 0H${String(w)}v${String(h)}H${String(w * 0.62)}z`}
+      />
+      <path
+        class={`y-${roof} y-edge`}
+        d={`M${String(-w * 0.09)} 0L${String(w / 2)} ${String(-h * 0.72)}L${String(w * 1.09)} 0Z`}
+      />
+      <rect class="y-glass" x={w * 0.16} y={h * 0.28} width={w * 0.2} height={h * 0.34} rx="1.5" />
+      <rect class="y-glass" x={w * 0.64} y={h * 0.28} width={w * 0.2} height={h * 0.34} rx="1.5" />
+      <rect
+        class="y-hill-3"
+        x={w * 0.42}
+        y={h * 0.48}
+        width={w * 0.17}
+        height={h * 0.52}
+        rx="1.5"
+      />
+    </g>
+  ))}
+  {POPLARS.map(([x, y, h, other]) => (
+    <g transform={`translate(${String(x)} ${String(y)})`}>
+      <rect class="y-trunk" x="-1.6" y={-h * 0.3} width="3.2" height={h * 0.3} />
+      <ellipse class={leaf(other)} cy={-h * 0.6} rx={h * 0.17} ry={h * 0.44} />
+      <path
+        class="y-shade"
+        opacity=".12"
+        d={`M0 ${String(-h * 1.04)}a${String(h * 0.17)} ${String(h * 0.44)} 0 0 1 0 ${String(h * 0.88)}z`}
+      />
+    </g>
+  ))}
+  <path d="M0 226C200 222 420 220 640 222S1040 221 1200 226V450H0Z" fill="url(#yard-ground)"></path>
+  <path class="y-wall" d={`${PICKETS}M0 216h1200v4H0zM0 227h1200v4H0z`}></path>
+  <path class="y-foot" opacity=".14" d="M0 236H1200"></path>
+  <path
+    class="y-shade"
+    opacity=".1"
+    d="M402 264a44 6 0 0 1 88 0a44 6 0 0 1-88 0zM-20 284a56 7 0 0 1 112 0a56 7 0 0 1-112 0z"
+  ></path>
+  {TREES.map(([x, y, r, other]) => (
+    <g transform={`translate(${String(x)} ${String(y)})`}>
+      <rect class="y-trunk" x="-3" y={-r * 1.1} width="6" height={r * 1.1} rx="2" />
+      <circle class={leaf(other)} cy={-r * 1.75} r={r} />
+      <path
+        class="y-shade"
+        opacity=".12"
+        d={`M0 ${String(-r * 2.75)}a${String(r)} ${String(r)} 0 0 1 0 ${String(r * 2)}z`}
+      />
+    </g>
+  ))}
+  <path class="y-pole" d="M566 268V26"></path>
+  <circle class="y-sun" cx="566" cy="22" r="6"></circle>
+  {LINES.map(({ line, flags, folds }) => (
+    <>
+      <path class="y-line" d={line} />
+      {flags.map(({ colour, d }) => (
+        <path class={`y-${colour} y-edge`} d={d} />
+      ))}
+      <path class="y-shade" opacity=".1" d={folds} />
+    </>
+  ))}
+  <g class="y-cloth">
+    <ellipse
+      class="y-shade"
+      cx="5"
+      cy="15"
+      rx="273"
+      ry="90"
+      opacity=".2"
+      filter="url(#yard-soft)"
+    ></ellipse>
+    <g class="y-loops">
+      {CLOTH.loops.map(({ x, y, turn }) => (
+        <ellipse rx="8.2" ry="4.7" transform={`translate(${x} ${y}) rotate(${turn})`} />
+      ))}
+    </g>
+    {CLOTH.gores.map(({ colour, d }) => (
+      <path class={`y-${colour}`} d={d} />
+    ))}
+    <path class="y-shade" opacity=".1" d={CLOTH.folds}></path>
+    <path class="y-seams" d={CLOTH.seams}></path>
+    <path d={CLOTH.rim} fill="url(#yard-light)"></path>
+    <ellipse class="y-wall" cy={CLOTH.hub} rx="17.7" ry="7.9"></ellipse>
+    <ellipse class="y-shade" cy={CLOTH.hub} rx="9.6" ry="4.4" opacity=".3"></ellipse>
+  </g>
+  {BALLS.map(([x, y, r, colour, on]) => {
+    const { band, shade } = ball(r);
+    return (
+      <g
+        class={on === 'both' ? undefined : `y-${on}`}
+        transform={`translate(${String(x)} ${String(y)}) rotate(-28)`}
+      >
+        <circle class={`y-${colour}`} r={r} />
+        <path class="y-pale" d={band} />
+        <path class="y-shade" opacity=".14" d={shade} />
+      </g>
+    );
+  })}
+  <circle class="y-ring" cx="642" cy="142" r="11"></circle>
+  <rect
+    class="y-pink"
+    x="776"
+    y="116"
+    width="17"
+    height="17"
+    rx="4"
+    transform="rotate(24 784 124)"
+  ></rect>
+  <path class="y-green y-edge" d="M958 122l12 20h-24z"></path>
+  <circle class="y-pink" cx="1096" cy="124" r="8"></circle>
+  <rect
+    class="y-aqua"
+    x="150"
+    y="118"
+    width="14"
+    height="14"
+    rx="3.5"
+    transform="rotate(-18 157 125)"
+  ></rect>
+  <circle class="y-red" cx="242" cy="122" r="6"></circle>
+  <path class="y-blue y-edge" d="M486 126l9 15h-18z"></path>
+</svg>

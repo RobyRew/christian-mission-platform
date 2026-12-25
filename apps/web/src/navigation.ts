@@ -1,54 +1,37 @@
 /**
- * The navigation of the public site (docs/slices/P1-05.md): the launch pages in the order they are shown,
- * of which an entry appears only when its page exists and has something to show (`shown-pages.ts`).
+ * The navigation of the public site (docs/slices/P1-22.md, section 2, "The site"): three pages in the bar, the menu and
+ * the footer, and the legal pages in the footer. An entry appears only when its page exists and has something to show
+ * (`shown-pages.ts`). The other pages are opened from where they belong: the gallery from the pictures of the home
+ * page, the newsletter from its field.
  */
+import { GIVE_PATH } from '@platform/content/components/give.ts';
 import { LEGAL_PATHS } from '@platform/core/identity';
 import type { MessageKey } from '@platform/i18n';
 
 export interface LaunchPage {
-  /** The key of the page's name in the messages. */
+  /** The key of the page's name in the messages: the name it has at its head. */
   name: MessageKey;
   path: string;
   /** Pages of the site, or the legal pages, which only the footer lists. */
   group: 'site' | 'legal';
+  /** What the page holds, the quiet line under its name in the menu of a phone. */
+  line?: MessageKey;
 }
 
-/** The pages the site launches with (decision A-28), in the order the navigation shows them. */
+/** The pages of the navigation, in the order it shows them. */
 export const LAUNCH_PAGES: readonly LaunchPage[] = [
-  { name: 'nav.mission', path: '/mission', group: 'site' },
-  { name: 'nav.about', path: '/about', group: 'site' },
-  { name: 'nav.resources', path: '/resources', group: 'site' },
-  { name: 'nav.getInvolved', path: '/get-involved', group: 'site' },
-  { name: 'nav.rules', path: '/rules', group: 'site' },
-  { name: 'nav.calendar', path: '/calendar', group: 'site' },
-  { name: 'nav.testimonials', path: '/testimonials', group: 'site' },
-  { name: 'nav.gallery', path: '/gallery', group: 'site' },
-  { name: 'nav.contact', path: '/contact', group: 'site' },
+  { name: 'nav.rules', path: '/rules', group: 'site', line: 'nav.rules.line' },
+  { name: 'pages.about.title', path: '/about', group: 'site', line: 'nav.about.line' },
+  { name: 'shell.donate', path: GIVE_PATH, group: 'site', line: 'nav.donate.line' },
   { name: 'nav.privacy', path: LEGAL_PATHS.privacy, group: 'legal' },
   { name: 'nav.terms', path: LEGAL_PATHS.terms, group: 'legal' },
 ];
 
-/** The bar shows at most this many links (docs/plan/05-design.md §5). */
-export const BAR_LINKS = 4;
-
 export interface Navigation {
-  /** The links of the bar on a wide screen. */
-  bar: LaunchPage[];
-  /** Every page of the site: the menu and the footer. */
+  /** The pages of the site: the bar, the menu and the footer. */
   site: LaunchPage[];
   /** The legal pages: the footer. */
   legal: LaunchPage[];
-}
-
-/** The pages the menu sheet sets as large rows, in this order; it sets every other one small, in two columns. */
-const MENU_MAIN: readonly string[] = ['/mission', '/about', '/get-involved', '/calendar'];
-
-/** The pages of the menu sheet in its two groups. */
-export function menuOf(site: readonly LaunchPage[]): { main: LaunchPage[]; rest: LaunchPage[] } {
-  return {
-    main: MENU_MAIN.flatMap((path) => site.filter((page) => page.path === path)),
-    rest: site.filter((page) => !MENU_MAIN.includes(page.path)),
-  };
 }
 
 /** The navigation for a site that has pages at `paths`. */
@@ -57,10 +40,8 @@ export function navigation(
   pages: readonly LaunchPage[] = LAUNCH_PAGES,
 ): Navigation {
   const existing = pages.filter((page) => paths.has(page.path));
-  const site = existing.filter((page) => page.group === 'site');
   return {
-    bar: site.slice(0, BAR_LINKS),
-    site,
+    site: existing.filter((page) => page.group === 'site'),
     legal: existing.filter((page) => page.group === 'legal'),
   };
 }

@@ -1,5 +1,5 @@
 // Acceptance tests 3 and 5 of docs/slices/P1-06.md: the season's facts by state (decision 9) and the
-// contribution for the visitor's region (decision 10).
+// contribution for the visitor's region (decision 10). And the four facts of the home page (docs/slices/P1-22.md, 3.14).
 import { describe, expect, test } from 'vitest';
 
 import { siteDateLocale } from '@platform/content/dates';
@@ -7,7 +7,14 @@ import type { Locale } from '@platform/i18n';
 import type { PublicSeason, PublicSeasonCost } from '@platform/season/public';
 
 import type { HomeState } from '../src/compose.ts';
-import { contributionOf, dayRange, seasonFacts } from '../src/facts.ts';
+import {
+  contributionOf,
+  dayInWords,
+  dayRange,
+  FACTS_MOST,
+  homeFacts,
+  seasonFacts,
+} from '../src/facts.ts';
 
 const LOCALES: readonly Locale[] = ['en', 'ro', 'es'];
 
@@ -332,5 +339,93 @@ describe('acceptance 5: contributionOf', () => {
     const result = contributionOf(season(), 'asia', 'en');
     expect(result.detected).toBeNull();
     expect(result.others.map((other) => other.region)).toEqual(['europe', 'americas', 'moldova']);
+  });
+});
+
+describe('homeFacts', () => {
+  const NOW = new Date('2027-03-01T10:00:00Z');
+  const own = (label: string, value: string, note = '') => ({ label, value, note });
+  const given = (
+    subject: PublicSeason | null,
+    options: Partial<Parameters<typeof homeFacts>[0]> = {},
+  ) =>
+    homeFacts({
+      season: subject,
+      state: subject === null ? 'none' : (subject.state as HomeState),
+      locale: 'en',
+      now: NOW,
+      costs: true,
+      own: [],
+      ...options,
+    });
+
+  test('are when, where, who can come and what it costs, and never more than four', () => {
+    const facts = given(season({ place: { en: 'Villages' }, statedAge: 16 }), {
+      own: [own('Language', 'Two languages'), own('Teams', 'Eight people')],
+    });
+    expect(facts.map(({ key }) => key)).toEqual(['when', 'where', 'who', 'cost']);
+    expect(facts).toHaveLength(FACTS_MOST);
+  });
+
+  test('give the places the season leaves to the editor’s own facts, in their order', () => {
+    const extra = [own('Language', 'Two languages', 'One is enough'), own('Teams', 'Eight people')];
+    const facts = given(season({ statedAge: null }), { own: extra });
+    expect(facts.map(({ key, label }) => [key, label])).toEqual([
+      ['when', 'When'],
+      ['cost', 'What it costs'],
+      ['own', 'Language'],
+      ['own', 'Teams'],
+    ]);
+    // A line of its own, or none: the component then draws the label under the value.
+    expect(facts.map(({ note }) => note).slice(2)).toEqual(['One is enough', undefined]);
+    expect(given(null, { costs: false, own: extra }).map(({ label }) => label)).toEqual([
+      'Language',
+      'Teams',
+    ]);
+  });
+
+  test('say where once: the season’s place, with the editor’s words for it under it', () => {
+    const where = (subject: PublicSeason, words: ReturnType<typeof own>[]) =>
+      given(subject, { own: words }).filter(({ label }) => label === 'Where');
+    const placed = season({ place: { en: 'Villages' } });
+    expect(where(placed, [own('where', 'Five villages', 'In one of them')])).toEqual([
+      { key: 'where', label: 'Where', value: 'Villages', note: 'In one of them' },
+    ]);
+    expect(where(placed, [own('Where', 'Five villages')])).toEqual([
+      { key: 'where', label: 'Where', value: 'Villages', note: 'Five villages' },
+    ]);
+    expect(where(season(), [own('Where', 'Five villages')])).toEqual([
+      { key: 'where', label: 'Where', value: 'Five villages' },
+    ]);
+    expect(where(season(), [])).toEqual([]);
+  });
+
+  test('name the training day under the dates until it has passed', () => {
+    const note = (now: Date) => given(season(), { now })[0]?.note;
+    expect(note(NOW)).toBe('Training together on 20 June');
+    // The day itself still counts, in the season's zone; it ends in Bucharest at 21:00 UTC.
+    expect(note(new Date('2027-06-20T20:59:00Z'))).toBe('Training together on 20 June');
+    expect(note(new Date('2027-06-20T21:01:00Z'))).toBeUndefined();
+    expect(given(season({ trainingDay: null }))[0]?.note).toBeUndefined();
+  });
+
+  test('ask nobody’s age once applications are over, nor anything when the season is', () => {
+    const aged = { statedAge: 16 };
+    expect(given(season({ ...aged, state: 'preparation' })).map(({ key }) => key)).toEqual([
+      'when',
+      'cost',
+    ]);
+    expect(given(season({ ...aged, state: 'thanks' }), { costs: false })).toEqual([]);
+  });
+});
+
+describe('dayInWords', () => {
+  test('writes the year of a day that is far away alone, and nothing for no day', () => {
+    const now = new Date('2027-01-10T10:00:00Z');
+    expect(dayInWords('2027-05-31', 'en', now)).toBe('31 May');
+    expect(dayInWords('2028-05-31', 'en', now)).toBe('31 May 2028');
+    expect(dayInWords('2027-05-31', 'ro', now)).toBe('31 mai');
+    expect(dayInWords('2027-05-31', 'es', now)).toBe('31 de mayo');
+    expect(dayInWords(null, 'en', now)).toBeNull();
   });
 });

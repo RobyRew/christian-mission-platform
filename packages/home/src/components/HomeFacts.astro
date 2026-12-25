@@ -1,33 +1,29 @@
 ---
 /**
- * The facts of the home page (docs/slices/P1-06.md, decisions 9 and 10; 05 §5 row 2): one description list,
- * drawn as concept C draws it (D-44): one rule of ink over the grid, a hairline under each fact, each value
- * at the title size with an optional note beneath. Without a block the season's facts are a section of
- * their own; with neither, nothing is drawn.
+ * The four facts of the home page (docs/slices/P1-22.md, 3.14): when, where, who can come and what it costs in each
+ * region, chosen by `homeFacts` (facts.ts). They answer for the old page Mission, so the part is `#mission`, and the
+ * block of an editor keeps its own anchor inside it.
  *
- * - The season's own facts come first, as on the Mission page: "When", its deadline ("Registration opens" in
- *   `announced`, "Apply by" in `registration_open`), who can come and the contribution; then the items of the
- *   first `facts` block (where, in which language). The deadline had stood last, a screen below the heading on a
- *   phone. A missing day leaves its fact out, never shown as a dash.
- * - One column on a phone, two from 40 rem, three from 64 rem; the last fact takes the cells its row leaves,
- *   so the grid ends on a full row (five facts: the last spans two of three columns).
- * - The contribution, in `announced`, `registration_open` and `preparation`: the regions as chips and the one
- *   amount of the region chosen, the visitor's detected region first (`Contribution.astro`, which the Mission
- *   page draws too). Every region with its amount and the same note repeated had made this fact the tallest
- *   of a phone and left the visitor to find the line that is theirs.
- * - The block's items keep their own words, and their note under the value; their variables resolve with
- *   the visitor's region as the `cost` region (the page's `values`). A fact whose label or value is blank
- *   is left out.
- * - The section follows the hero at 72 px on a phone and 120 px from 64 rem, the concept's distance.
+ * As picture 40 of the one app draws them: one rule of ink, and under it four values beside each other, each with a
+ * line of its own. What a value is the value says, so its label is read and not drawn. On a phone and a tablet they
+ * stand under one another with the label at their left, a hairline between them. An editor's own fact without a line
+ * of its own ("Eight to twelve people") shows its label there instead, since its value alone does not say what it is.
+ * The rule stands close under the opening; after the pictures, which come first during the mission, it keeps the
+ * distance of every section.
+ * Where enlarged text leaves the list less than 17 rem, the label stands over its value.
+ *
+ * The contribution draws its regions as chips and the amount of the one chosen (`Contribution.astro`), in
+ * `announced`, `registration_open` and `preparation`. A fact with a missing day or a blank value is left out, never
+ * shown as a dash.
  */
 import type { FactsBlock } from '@platform/content/blocks';
 import { SECTION_CLASS } from '@platform/content/section';
-import { resolvedText, type Values } from '@platform/content/values';
+import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
 import { translator, type Locale } from '@platform/i18n';
 import type { PublicSeason } from '@platform/season/public';
 
 import type { HomeState } from '../compose.ts';
-import { CONTRIBUTION_STATES, contributionOf, seasonFacts } from '../facts.ts';
+import { CONTRIBUTION_STATES, contributionOf, homeFacts } from '../facts.ts';
 import Contribution from './Contribution.astro';
 
 interface Props {
@@ -39,80 +35,79 @@ interface Props {
   /** The visitor's region, detected from the browser's languages, or null. */
   region: string | null;
   values: Values | undefined;
+  now: Date;
 }
 
-const { block, season, state, locale, region, values } = Astro.props;
+const { block, season, state, locale, region, values, now } = Astro.props;
 const t = translator(locale);
 
-const dated = season === null ? [] : seasonFacts(season, state, locale);
 const contribution =
   season !== null && CONTRIBUTION_STATES.has(state)
     ? contributionOf(season, null, locale).others
     : [];
-const hasContribution = contribution.length > 0;
-
-const heading =
-  block?.heading === undefined ? '' : (resolvedText(block.heading, locale, values) ?? '');
-const items = (block?.items ?? [])
+const own = (block?.items ?? [])
   .map((item) => ({
     label: resolvedText(item.label, locale, values) ?? '',
     value: resolvedText(item.value, locale, values) ?? '',
     note: item.note === undefined ? '' : (resolvedText(item.note, locale, values) ?? ''),
+    labelLang: fallbackLang(item.label, locale),
+    valueLang: fallbackLang(item.value, locale),
+    noteLang: fallbackLang(item.note, locale),
   }))
   .filter(({ label, value }) => label !== '' && value !== '');
+const facts = homeFacts({ season, state, locale, now, costs: contribution.length > 0, own });
 
-const count = dated.length + items.length + (hasContribution ? 1 : 0);
-const drawn = count > 0;
-
-/**
- * The span of the last fact, so the grid ends on a full row: in two columns an odd count's last fact
- * spans both; in three, it spans what its row leaves. Written out, so the style sheet finds each class.
- */
-const LAST_SPAN: Readonly<Record<string, string>> = {
-  'odd-0': 'sm:col-span-2 lg:col-span-1',
-  'odd-1': 'sm:col-span-2 lg:col-span-3',
-  'odd-2': 'sm:col-span-2 lg:col-span-2',
-  'even-0': '',
-  'even-1': 'lg:col-span-3',
-  'even-2': 'lg:col-span-2',
-};
-const lastSpan = LAST_SPAN[`${count % 2 === 1 ? 'odd' : 'even'}-${String(count % 3)}`] ?? '';
-/** Which part of the list draws the last fact. */
-const lastIs = items.length > 0 ? 'item' : hasContribution ? 'contribution' : 'dated';
-const fact = 'flex min-w-0 flex-col border-b border-hair pt-5 pb-6';
-const label = 'text-small font-semibold text-ink-3';
-const value = 'mt-1.5 text-title text-balance text-ink';
-const note = 'mt-2 max-w-measure text-small text-ink-3';
+const heading =
+  block?.heading === undefined ? '' : (resolvedText(block.heading, locale, values) ?? '');
+/** As many columns as facts, so the row is full whatever the season says. */
+const COLUMNS = ['', 'lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4'];
 ---
 
-{drawn && (
+{facts.length > 0 && (
   <section
-    id={block?.key ?? 'facts'}
-    class:list={[SECTION_CLASS.replace('pt-section', 'pt-18 lg:pt-30'), 'flex flex-col gap-8']}
+    id="mission"
+    class={`${SECTION_CLASS} [[data-home-hero]+&]:pt-10 lg:[[data-home-hero]+&]:pt-8`}
+    aria-label={heading === '' ? t('content.page.mission') : heading}
     data-home-facts
   >
-    {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
-    <dl class="grid grid-cols-1 border-t border-ink sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-3">
-      {dated.map(({ label: name, value: text, note: under }, index) => (
-        <div class:list={[fact, lastIs === 'dated' && index === dated.length - 1 && lastSpan]}>
-          <dt class={label}>{name}</dt>
-          <dd class={value}>{text}</dd>
-          {under !== undefined && <dd class={note}>{under}</dd>}
-        </div>
-      ))}
-      {hasContribution && (
-        <div class:list={[fact, lastIs === 'contribution' && lastSpan]}>
-          <dt class={label}>{t('home.facts.contribution')}</dt>
-          <dd>
-            <Contribution contributions={contribution} region={region} locale={locale} />
-          </dd>
-        </div>
-      )}
-      {items.map(({ label: name, value: text, note: under }, index) => (
-        <div class:list={[fact, index === items.length - 1 && lastSpan]}>
-          <dt class={label}>{name}</dt>
-          <dd class={value}>{text}</dd>
-          {under !== '' && <dd class={note}>{under}</dd>}
+    <dl
+      id={block?.key}
+      class:list={[
+        '@container border-t border-ink lg:grid lg:gap-x-7 lg:pt-5',
+        COLUMNS[facts.length],
+      ]}
+    >
+      {facts.map(({ key, label, value, note, labelLang, valueLang, noteLang }) => (
+        <div class="grid min-w-0 gap-x-4 border-b border-hair py-4 @[17rem]:grid-cols-[minmax(0,7fr)_minmax(0,15fr)] @[36rem]:grid-cols-[minmax(0,1fr)_minmax(0,3fr)] lg:block lg:border-0 lg:py-0">
+          <dt lang={labelLang} class="pt-1.5 text-small font-semibold text-ink-2 lg:sr-only">
+            {label}
+          </dt>
+          {key === 'cost' ? (
+            <dd class="min-w-0">
+              <Contribution contributions={contribution} region={region} locale={locale} small />
+            </dd>
+          ) : (
+            <dd class="min-w-0">
+              <span lang={valueLang} class="block text-unit text-balance text-ink">
+                {value}
+              </span>
+              {note !== undefined ? (
+                <span lang={noteLang} class="mt-1 block text-small text-pretty text-ink-3">
+                  {note}
+                </span>
+              ) : (
+                key === 'own' && (
+                  <span
+                    lang={labelLang}
+                    class="mt-1 hidden text-small text-pretty text-ink-3 lg:block"
+                    aria-hidden="true"
+                  >
+                    {label}
+                  </span>
+                )
+              )}
+            </dd>
+          )}
         </div>
       ))}
     </dl>

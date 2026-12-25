@@ -28,6 +28,7 @@ import {
 } from '@platform/ui/appearance';
 import { defineMiddleware, sequence } from 'astro:middleware';
 
+import { MOVED_PATHS, redirectTo, targetNow } from './moved.ts';
 import { redirectMap } from './redirects.ts';
 import { methodsFor, PAGE_PATHS, ROUTES } from './routes.ts';
 import { routePath } from './seo.ts';
@@ -39,8 +40,8 @@ import { SIGNED_IN_COOKIE, signedInOf } from './signed-in.ts';
 const settings = loadSettings(process.env);
 
 /**
- * Whether the pages draw the donate action: it is in the frame of every page when the deployment has one,
- * and the preview pages show a frame that has one whatever the deployment has.
+ * Whether a gift can be made: the pages then carry the donate action and the site a visitor came from, and the
+ * preview pages show a frame that has one whatever the deployment has. The link to the page Donate stands without it.
  */
 const drawsDonate = settings.donate !== undefined || settings.preview;
 
@@ -225,15 +226,13 @@ const origin = defineMiddleware((context, next) => {
 const NOT_FOUND_PATTERN = '/404';
 
 /**
- * The home and the pages of the site (src/routes.ts): the paths a redirect may lead to, and the sources the
- * step passes over whatever the map holds (docs/slices/P1-15.md, ruling 9 of "After the review: part 1").
- * As a source, `/` is the home without a kept query. The site's own page wins, and a spelling of it the
- * router does not match (`/About`) answers the not-found page rather than the map.
+ * The home, the pages of the site (src/routes.ts) and the addresses of the pages that became a part of another
+ * (src/moved.ts): the paths a target may name, and the sources the step passes over whatever the map holds
+ * (docs/slices/P1-15.md, ruling 9 of "After the review: part 1"). As a source, `/` is the home without a kept query.
+ * The site's own page wins, and a spelling of it the router does not match (`/About`) answers the not-found page
+ * rather than the map.
  */
-const SITE_PATHS: ReadonlySet<string> = new Set(['/', ...PAGE_PATHS]);
-
-/** How long a browser or a cache keeps a redirect: a day bounds how long a wrong entry lives there. */
-const REDIRECT_CACHE = 'public, max-age=86400';
+const SITE_PATHS: ReadonlySet<string> = new Set(['/', ...PAGE_PATHS, ...MOVED_PATHS]);
 
 /**
  * Whether a request may be an old address: a read the router found no route for, or the home with one of
@@ -251,8 +250,9 @@ function mayRedirect(method: string, routePattern: string, search: URLSearchPara
  * site's public origin (docs/slices/P1-15.md, decision 12). A reduced source that is the home without a
  * query or a page of the site is passed over before the map is read (ruling 9). The target comes from the
  * map, never from the request, and is checked again here: one that is not a path of the site in form, or whose path is
- * neither the home nor a page, is passed over and the address is answered as unknown. The answer has no
- * body, sets no cookie and has no language, as the language step after this one is not reached. A miss,
+ * neither the home nor a page, is passed over and the address is answered as unknown. A target whose page became
+ * a part of another is answered with the address of that part, so that nobody is led on twice (`targetNow`). The
+ * answer has no body, sets no cookie and has no language, as the language step after this one is not reached. A miss,
  * or a map that could not be read, goes on unchanged.
  */
 const redirects = defineMiddleware(async (context, next) => {
@@ -262,10 +262,7 @@ const redirects = defineMiddleware(async (context, next) => {
   if (source === null || SITE_PATHS.has(source)) return next();
   const target = (await redirectMap()).get(source);
   if (!isRedirectTarget(target) || !SITE_PATHS.has(redirectTargetPath(target))) return next();
-  return new Response(null, {
-    status: 301,
-    headers: { Location: `${settings.origin}${target}`, 'Cache-Control': REDIRECT_CACHE },
-  });
+  return redirectTo(settings.origin, targetNow(target));
 });
 
 export const onRequest = sequence(

@@ -4,9 +4,9 @@ import { describe, expect, test } from 'vitest';
 
 import { HEADLINE_MAX, SCENE_WORDS_MAX } from '@platform/content/limits';
 
-import { stepFor, TYPE_THRESHOLDS } from '../src/type-steps.ts';
+import { headlineLook, stepFor, TYPE_THRESHOLDS } from '../src/type-steps.ts';
 
-type Slot = 'headline' | 'scene' | 'dayFigure';
+type Slot = 'scene' | 'dayFigure';
 type Step = ReturnType<typeof stepFor>;
 
 /** The sizes from the largest down: the scene size, then display, then title. */
@@ -36,44 +36,6 @@ const LONGEST_RO_SCENE = 'Cântece în fiecare seară';
  * at each limit (long Romanian words, from each word of its text in turn).
  */
 const MEASURED = {
-  headline: [
-    {
-      width: 320,
-      font: 'system',
-      column: 288,
-      size: 40,
-      smaller: 28,
-      widest: { own: 740, smaller: 529, linesOwn: 4, linesSmaller: 3 },
-      holds: 33,
-    },
-    {
-      width: 320,
-      font: 'served',
-      column: 288,
-      size: 40,
-      smaller: 28,
-      widest: { own: 739, smaller: 529, linesOwn: 4, linesSmaller: 3 },
-      holds: 33,
-    },
-    {
-      width: 375,
-      font: 'system',
-      column: 343,
-      size: 40,
-      smaller: 28,
-      widest: { own: 740, smaller: 529, linesOwn: 3, linesSmaller: 2 },
-      holds: 39,
-    },
-    {
-      width: 375,
-      font: 'served',
-      column: 343,
-      size: 40,
-      smaller: 28,
-      widest: { own: 739, smaller: 529, linesOwn: 3, linesSmaller: 2 },
-      holds: 39,
-    },
-  ],
   scene: [
     {
       width: 320,
@@ -113,10 +75,6 @@ const MEASURED = {
     },
   ],
 } as const;
-
-/** The widest Romanian headline at the limit in every measure, and the one whose start binds `holds` at 320. */
-const WIDEST_RO_HEADLINE = 'vară încep întotdeauna împreună cu pregă';
-const BINDING_RO_HEADLINE = 'încep întotdeauna împreună cu pregătirea';
 
 /** The widest Romanian scene words at the limit in every measure, and the ones that bind `holds`. */
 const WIDEST_RO_SCENE = 'încep întotdeauna împreu';
@@ -173,11 +131,11 @@ describe('acceptance 8: the recorded strings', () => {
 
 describe('acceptance 8: TYPE_THRESHOLDS', () => {
   test('holds a threshold for each slot', () => {
-    expect(Object.keys(TYPE_THRESHOLDS).sort()).toEqual(['dayFigure', 'headline', 'scene']);
+    expect(Object.keys(TYPE_THRESHOLDS).sort()).toEqual(['dayFigure', 'scene']);
   });
 
   test('are the least the own size holds in every measure (ruling 5)', () => {
-    for (const slot of ['headline', 'scene'] as const) {
+    for (const slot of ['scene'] as const) {
       const least = Math.min(...MEASURED[slot].map((measure) => measure.holds));
       expect(TYPE_THRESHOLDS[slot].threshold, slot).toBe(least);
     }
@@ -185,7 +143,7 @@ describe('acceptance 8: TYPE_THRESHOLDS', () => {
   });
 
   test('take the line budget from the step down at the limit', () => {
-    for (const slot of ['headline', 'scene'] as const) {
+    for (const slot of ['scene'] as const) {
       const most = Math.max(...MEASURED[slot].map((measure) => measure.widest.linesSmaller));
       expect(most, slot).toBe(LINE_BUDGET);
     }
@@ -203,19 +161,13 @@ describe('acceptance 8: TYPE_THRESHOLDS', () => {
 
 describe('acceptance 8: the measured strings', () => {
   test('are at the limits of P1-04, in code points', () => {
-    for (const text of [WIDEST_RO_HEADLINE, BINDING_RO_HEADLINE]) {
-      expect(Array.from(text)).toHaveLength(HEADLINE_MAX);
-    }
     for (const text of [WIDEST_RO_SCENE, BINDING_RO_SCENE]) {
       expect(Array.from(text)).toHaveLength(SCENE_WORDS_MAX);
     }
   });
 
   test('step down past the threshold and keep the own size up to it', () => {
-    for (const [slot, text] of [
-      ['headline', BINDING_RO_HEADLINE],
-      ['scene', BINDING_RO_SCENE],
-    ] as const) {
+    for (const [slot, text] of [['scene', BINDING_RO_SCENE]] as const) {
       const step = TYPE_THRESHOLDS[slot];
       const start = Array.from(text).slice(0, step.threshold).join('');
       const longer = Array.from(text)
@@ -224,7 +176,6 @@ describe('acceptance 8: the measured strings', () => {
       expect(stepFor(start, slot), slot).toBe(step.size);
       expect(stepFor(longer, slot), slot).toBe(step.smaller);
     }
-    expect(stepFor(WIDEST_RO_HEADLINE, 'headline')).toBe('title');
     expect(stepFor(WIDEST_RO_SCENE, 'scene')).toBe('display');
     expect(stepFor('100', 'dayFigure')).toBe('display');
     expect(stepFor('1000', 'dayFigure')).toBe('title');
@@ -232,28 +183,12 @@ describe('acceptance 8: the measured strings', () => {
 });
 
 describe('acceptance 8: stepFor', () => {
-  test('gives a short headline the display size and a short scene the scene size', () => {
-    expect(stepFor('Vino', 'headline')).toBe('display');
+  test('gives a short scene the scene size', () => {
     expect(stepFor('Bucurie', 'scene')).toBe('scene');
-  });
-
-  test('gives the longest Romanian headline the title size', () => {
-    expect(stepFor(LONGEST_RO_HEADLINE, 'headline')).toBe('title');
   });
 
   test('gives the longest Romanian scene words the display size', () => {
     expect(stepFor(LONGEST_RO_SCENE, 'scene')).toBe('display');
-  });
-
-  test('steps the headline down once, from display to title, past a threshold within the limit', () => {
-    const threshold = thresholdOf('headline', 'ă', HEADLINE_MAX);
-    expect(threshold).not.toBeNull();
-    expect(threshold ?? 0).toBeGreaterThan(1);
-    expect(threshold ?? Infinity).toBeLessThanOrEqual(HEADLINE_MAX);
-    const length = threshold ?? 0;
-    expect(stepFor('ă'.repeat(length - 1), 'headline')).toBe('display');
-    expect(stepFor('ă'.repeat(length), 'headline')).toBe('title');
-    expect(stepFor('ă'.repeat(HEADLINE_MAX), 'headline')).toBe('title');
   });
 
   test('steps the scene words down once, from scene to display, past a threshold within the limit', () => {
@@ -268,10 +203,7 @@ describe('acceptance 8: stepFor', () => {
   });
 
   test('counts code points, not UTF-16 units', () => {
-    for (const [slot, max] of [
-      ['headline', HEADLINE_MAX],
-      ['scene', SCENE_WORDS_MAX],
-    ] as const) {
+    for (const [slot, max] of [['scene', SCENE_WORDS_MAX]] as const) {
       const threshold = thresholdOf(slot, 'ă', max) ?? 2;
       // Each of these letters is one code point and two UTF-16 units.
       const wide = '𝐀'.repeat(threshold - 1);
@@ -281,8 +213,8 @@ describe('acceptance 8: stepFor', () => {
   });
 
   test('never gives a longer text a larger size, and steps at most once, in every slot', () => {
-    const units: Record<Slot, string> = { headline: 'ă', scene: 'ă', dayFigure: '9' };
-    for (const slot of ['headline', 'scene', 'dayFigure'] as const) {
+    const units: Record<Slot, string> = { scene: 'ă', dayFigure: '9' };
+    for (const slot of ['scene', 'dayFigure'] as const) {
       const steps: Step[] = [];
       for (let length = 1; length <= 60; length += 1) {
         steps.push(stepFor(units[slot].repeat(length), slot));
@@ -296,15 +228,60 @@ describe('acceptance 8: stepFor', () => {
     }
   });
 
-  test('gives the headline and the day figure sizes of their own steps', () => {
-    for (const text of ['Vino', LONGEST_RO_HEADLINE]) {
-      expect(['display', 'title']).toContain(stepFor(text, 'headline'));
-    }
+  test('gives the scene and the day figure sizes of their own steps', () => {
     for (const text of ['Bucurie', LONGEST_RO_SCENE]) {
       expect(['scene', 'display']).toContain(stepFor(text, 'scene'));
     }
     for (const figure of ['7', '100', '1000']) {
       expect(['display', 'title']).toContain(stepFor(figure, 'dayFigure'));
     }
+  });
+});
+
+// docs/slices/P1-23.md, picture 40: the headline is as large as its longest word lets it be on a phone, and the panel
+// cut into the picture is as wide as its first line. The sizes and the cuts are those of `HomeHero.astro`.
+describe('headlineLook', () => {
+  test.each([
+    ['Twelve days in a village', { size: 1, phone: 1, cut: 1 }],
+    ['Summer Camps 2027', { size: 1, phone: 1, cut: 2 }],
+    // A short first word takes the next one with it, or the second line would have begun on the picture.
+    ['A summer that serves', { size: 1, phone: 1, cut: 3 }],
+    // "Douăsprezece" and "Campamentos" hold the size down. They would leave a sliver of the picture beside them, so a
+    // phone sets them one size smaller again.
+    ['Douăsprezece zile într-un sat', { size: 2, phone: 3, cut: 3 }],
+    ['Campamentos de verano 2027', { size: 2, phone: 3, cut: 3 }],
+    [LONGEST_RO_HEADLINE, { size: 3, phone: 3, cut: 1 }],
+    ['', { size: 1, phone: 1, cut: 1 }],
+  ] as const)('sets "%s", with the number of days beside it or without', (text, look) => {
+    expect(headlineLook(text)).toEqual({ ...look, beside: false });
+    expect(headlineLook(text, true)).toEqual({ ...look, beside: true });
+  });
+
+  test.each([
+    ['Echipa se pregătește', { size: 1, phone: 3 }],
+    ['El equipo se está preparando', { size: 2, phone: 3 }],
+    ['Las inscripciones están abiertas', { size: 2, phone: 4 }],
+  ] as const)(
+    'sets "%s" smaller on a phone beside the number, or a word would fall under it with a hole above',
+    (text, look) => {
+      expect(headlineLook(text, true)).toMatchObject({ ...look, beside: true });
+      // Without the number, and from 48 rem, it is as large as before.
+      expect(headlineLook(text)).toMatchObject({ size: look.size, phone: look.size });
+    },
+  );
+
+  test('puts the number under words that no size sets beside it', () => {
+    const text = 'Tabăra responsabilităților';
+    expect(headlineLook(text, true)).toEqual({ ...headlineLook(text), beside: false });
+  });
+
+  test('never sets a longer word larger, nor its line narrower than the panel of a shorter one', () => {
+    let before = headlineLook('n');
+    for (let length = 2; length <= HEADLINE_MAX; length += 1) {
+      const look = headlineLook('n'.repeat(length));
+      expect(look.size, String(length)).toBeGreaterThanOrEqual(before.size);
+      before = look;
+    }
+    expect(before).toEqual({ size: 4, phone: 4, cut: 4, beside: false });
   });
 });

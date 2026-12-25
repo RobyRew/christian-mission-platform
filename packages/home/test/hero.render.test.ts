@@ -1,8 +1,10 @@
 /**
- * Acceptance test 11 of docs/slices/P1-06.md, drawn through Astro's container API by `HomePage` with the
- * props "The pieces" gives it: the hero (decision 5): the season's name above the page's only `h1`, the season's words for its
- * state, else the state's default, else (no season) the hero block's words, else the organisation's name; the
- * apply action carries `data-apply-anchor` in `registration_open` only (P1-05's bar hides its pill by it).
+ * The opening of the home page (docs/slices/P1-22.md, 3.14; docs/slices/P1-23.md, picture 40), drawn through Astro's
+ * container API by `HomePage`: the season's words for its state as the page's only `h1` with the season's name under
+ * them, else the season's name while people may still come and the state's default line in the other states, else (no
+ * season) the hero block's words, else the organisation's name; the action of the state with what the days of
+ * registration say of it; the action of every state carries `data-apply-anchor`, by which the bar hides the season's
+ * button, which says the same (docs/slices/P1-22.md, 3.14).
  *
  * The markup is read as a small tree, so no assertion depends on the order of attributes or on the classes
  * a component writes. Words are read from `@platform/i18n` by key, never copied here.
@@ -210,7 +212,6 @@ function homeProps(overrides: Record<string, unknown> = {}): Record<string, unkn
     locale: 'en',
     acceptLanguage: null,
     links: { apply: APPLY, signIn: SIGN_IN },
-    pagePaths: [],
     organisation: ORGANISATION,
     src,
     now: NOW,
@@ -294,7 +295,7 @@ describe('acceptance 11: the hero', () => {
     onlyHeading(await drawHome({ blocks: [HERO_BLOCK] }));
   });
 
-  it("11: draws the season's name above the h1", async () => {
+  it("11: draws the season's name under the h1, before the action", async () => {
     for (const locale of LOCALES) {
       const season = seasonIn('registration_open', { words: SEASON_WORDS });
       const root = await drawHome({ season, locale });
@@ -302,8 +303,10 @@ describe('acceptance 11: the hero', () => {
       const name = season.name[locale] ?? season.name.en;
       expect(textOf(heading)).not.toContain(name);
       const holder = firstHolding(root, name);
-      expect(holder).toBeDefined();
-      if (holder !== undefined) expect(precedes(root, holder, heading)).toBe(true);
+      const [anchor] = withAttribute(root, 'data-apply-anchor');
+      if (holder === undefined || anchor === undefined) throw new Error('no name or no action');
+      expect(precedes(root, heading, holder)).toBe(true);
+      expect(precedes(root, holder, anchor)).toBe(true);
     }
   });
 
@@ -326,14 +329,24 @@ describe('acceptance 11: the hero', () => {
     }
   });
 
-  it("11: draws the state's default words when the season has none for its state", async () => {
+  it("11: without words of its own, says the season's name while people may come and the state's line after", async () => {
     for (const state of PUBLIC_STATES) {
       for (const locale of LOCALES) {
         const t = translator(locale);
-        const root = await drawHome({ season: seasonIn(state), blocks: [HERO_BLOCK], locale });
+        const season = seasonIn(state);
+        const root = await drawHome({ season, blocks: [HERO_BLOCK], locale });
         const headline = textOf(onlyHeading(root));
+        const name = season.name[locale] ?? season.name.en;
+        const named = state === 'announced' || state === 'registration_open';
+        if (named) expect(headline, state).toBe(name);
         // A default may name a variable of the season (P-197), so the holes match any value.
-        expect(headline).toMatch(messagePattern(t(`home.state.${state}.headline` as MessageKey)));
+        else {
+          expect(headline, state).toMatch(
+            messagePattern(t(`home.state.${state}.headline` as MessageKey)),
+          );
+        }
+        // Said once, as the headline or under it.
+        expect(textOf(heroOf(root)).split(name), state).toHaveLength(2);
         expect(textOf(root)).toMatch(
           messagePattern(t(`home.state.${state}.sentence` as MessageKey)),
         );
@@ -384,10 +397,20 @@ describe('acceptance 11: the hero', () => {
     expect(precedes(root, first, list)).toBe(true);
   });
 
-  it('11: no element carries data-apply-anchor in any other state, nor without an apply address', async () => {
-    for (const state of PUBLIC_STATES.filter((each) => each !== 'registration_open')) {
-      const root = await drawHome({ season: seasonIn(state) });
-      expect(withAttribute(root, 'data-apply-anchor'), state).toEqual([]);
+  it('11: the one action of every other state carries it too, and nothing does where there is none', async () => {
+    const links = { apply: APPLY, signIn: SIGN_IN, notify: '/newsletter', look: '/gallery' };
+    const leads: Partial<Record<SeasonState, string>> = {
+      announced: '/newsletter',
+      preparation: '/newsletter',
+      thanks: '/gallery',
+    };
+    for (const state of PUBLIC_STATES.filter((each) => leads[each] !== undefined)) {
+      const root = await drawHome({ season: seasonIn(state), links });
+      const anchors = withAttribute(root, 'data-apply-anchor');
+      expect(
+        anchors.map((anchor) => anchor.attributes.get('href')),
+        state,
+      ).toEqual([leads[state]]);
     }
     expect(withAttribute(await drawHome(), 'data-apply-anchor')).toEqual([]);
     expect(
@@ -396,6 +419,93 @@ describe('acceptance 11: the hero', () => {
         'data-apply-anchor',
       ),
     ).toEqual([]);
+  });
+});
+
+/** The words of the opening's action, and of what stands beside it. */
+function actOf(root: Node): string {
+  const [act] = elementsOf(heroOf(root)).filter((node) => classesOf(node).includes('hero-act'));
+  return act === undefined ? '' : textOf(act);
+}
+
+// docs/slices/P1-22.md, 3.14, and docs/slices/P1-23.md, section 10: the button follows the days of registration.
+describe('the action of the opening and what the days of registration say beside it', () => {
+  const LINKS = {
+    apply: APPLY,
+    signIn: SIGN_IN,
+    notify: '/newsletter',
+    look: '/gallery',
+  };
+  const act = async (state: SeasonState, now: Date = NOW, locale: Locale = 'en') =>
+    actOf(await drawHome({ season: seasonIn(state), links: LINKS, now, locale }));
+
+  it('is Apply with the season’s year, open until its last day', async () => {
+    expect(await act('registration_open')).toBe('Apply for 2027 Open until 31 May');
+    expect(await act('registration_open', NOW, 'ro')).toBe(
+      'Înscrie-te 2027 Înscrieri până pe 31 mai',
+    );
+    expect(await act('registration_open', NOW, 'es')).toBe(
+      'Inscríbete 2027 Abierto hasta el 31 de mayo',
+    );
+  });
+
+  it('is Get notified before the first day, which it names, with its year when that is far', async () => {
+    expect(await act('announced', new Date('2026-12-02T10:00:00Z'))).toBe(
+      'Get notified Applications open on 15 January',
+    );
+    expect(await act('announced', new Date('2026-01-02T10:00:00Z'))).toBe(
+      'Get notified Applications open on 15 January 2027',
+    );
+  });
+
+  it('is not Apply before the first day, though the season was opened by hand', async () => {
+    const before = new Date('2027-01-14T10:00:00Z');
+    expect(await act('registration_open', before)).toBe(
+      'Get notified Applications open on 15 January',
+    );
+    const root = await drawHome({
+      season: seasonIn('registration_open', { words: SEASON_WORDS }),
+      links: LINKS,
+      now: before,
+    });
+    expect(
+      withAttribute(root, 'data-apply-anchor').map((one) => one.attributes.get('href')),
+    ).toEqual(['/newsletter']);
+    // Its words are written for a form that is open.
+    expect(textOf(root)).not.toContain(SEASON_WORDS.sentence.en);
+  });
+
+  it('names no first day that has gone by while the season is still announced', async () => {
+    expect(await act('announced', new Date('2027-01-15T10:00:00Z'))).toBe(
+      'Get notified Applications open on 15 January',
+    );
+    expect(await act('announced', new Date('2027-01-16T10:00:00Z'))).toBe('Get notified');
+  });
+
+  it('is not Apply from the day after the last one, whether or not the season was moved on', async () => {
+    const after = new Date('2027-06-01T10:00:00Z');
+    for (const state of ['registration_open', 'preparation'] as const) {
+      expect(await act(state, after), state).toBe('Get notified Applications are closed');
+      const root = await drawHome({ season: seasonIn(state), links: LINKS, now: after });
+      expect(
+        withAttribute(root, 'data-apply-anchor').map((one) => one.attributes.get('href')),
+        state,
+      ).toEqual(['/newsletter']);
+    }
+  });
+
+  it('says the words of a state no longer than the state holds', async () => {
+    const season = seasonIn('registration_open', { words: SEASON_WORDS });
+    const headline = async (now: Date) => textOf(onlyHeading(await drawHome({ season, now })));
+    expect(await headline(new Date('2027-05-31T10:00:00Z'))).toBe(SEASON_WORDS.headline.en);
+    // "Applications are open" over a form that is closed, while nobody has moved the season on.
+    expect(await headline(new Date('2027-06-01T10:00:00Z'))).toBe(
+      translator('en')('home.state.preparation.headline'),
+    );
+  });
+
+  it('leads to what the season left once it is over', async () => {
+    expect(await act('thanks')).toBe('See how it went');
   });
 });
 
@@ -490,29 +600,73 @@ describe('ruling 7, as concept C changes it: the picture first, then the words',
     if (countdown === undefined) throw new Error('no countdown');
     expect(precedes(root, img, onlyHeading(root))).toBe(true);
     expect(precedes(root, onlyHeading(root), anchor)).toBe(true);
+    // The number stands beside the headline, whose lines flow round it, so it comes before them.
+    expect(precedes(root, img, countdown)).toBe(true);
+    expect(precedes(root, countdown, onlyHeading(root))).toBe(true);
+  });
+
+  it('7: in the last week the countdown has its row of hours and stands under the action', async () => {
+    const root = await drawHome({
+      season: seasonIn('registration_open', { registrationClosesOn: null }),
+      now: new Date('2027-07-06T03:55:55Z'),
+    });
+    const [anchor] = withAttribute(root, 'data-apply-anchor');
+    const [countdown] = withAttribute(root, 'data-countdown');
+    if (anchor === undefined || countdown === undefined) throw new Error('no action or countdown');
     expect(precedes(root, anchor, countdown)).toBe(true);
+  });
+
+  it('7: the drawn yard stands where there is no photograph, and is not read', async () => {
+    for (const season of [null, seasonIn('registration_open')]) {
+      const hero = heroOf(await drawHome({ season }));
+      const [yard] = withAttribute(hero, 'data-yard');
+      if (yard === undefined) throw new Error('no yard');
+      expect(yard.attributes.get('aria-hidden')).toBe('true');
+    }
+    const pictured = await drawHome({
+      season: seasonIn('registration_open', { hero: { asset: PICTURE_ID, alt: PICTURE_ALT } }),
+      images: new Map([[PICTURE_ID, PICTURE]]),
+    });
+    expect(withAttribute(pictured, 'data-yard')).toEqual([]);
   });
 });
 
 describe("design round 1: the hero's words and its quiet link", () => {
-  it("draws the state's default words in the page's language when the season's words are in English only", async () => {
+  it("draws the season's name in the page's language when its words are in English only", async () => {
     const english = {
       headline: { en: SEASON_WORDS.headline.en },
       sentence: { en: SEASON_WORDS.sentence.en },
     };
     for (const locale of ['ro', 'es'] as const) {
       const t = translator(locale);
-      const root = await drawHome({
-        season: seasonIn('registration_open', { words: english }),
-        locale,
-      });
-      expect(textOf(onlyHeading(root))).toMatch(
-        messagePattern(t('home.state.registration_open.headline')),
-      );
+      const season = seasonIn('registration_open', { words: english });
+      const root = await drawHome({ season, locale });
+      expect(textOf(onlyHeading(root))).toBe(season.name[locale]);
       expect(textOf(root)).toMatch(messagePattern(t('home.state.registration_open.sentence')));
       expect(textOf(root)).not.toContain(SEASON_WORDS.headline.en);
       expect(textOf(root)).not.toContain(english.sentence.en);
     }
+  });
+
+  it('says that a name or a sentence nobody translated is English, so that it is read as such', async () => {
+    const languages = async (overrides: Record<string, unknown>, text: string) => {
+      const root = await drawHome(overrides);
+      return firstHolding(heroOf(root), text)?.attributes.get('lang');
+    };
+    const name = { en: 'Brindle Summer Season' };
+    const named = { season: seasonIn('registration_open', { name }) };
+    expect(await languages({ ...named, locale: 'ro' }, name.en)).toBe('en');
+    expect(await languages({ ...named, locale: 'en' }, name.en)).toBeUndefined();
+    // Under the headline, where the season stands once nobody can come any more.
+    const under = { season: seasonIn('preparation', { name }), locale: 'es' };
+    expect(await languages(under, name.en)).toBe('en');
+    const block = {
+      blocks: [{ ...HERO_BLOCK, headline: { en: 'Only English' }, sentence: { en: 'And this.' } }],
+      locale: 'ro',
+    };
+    expect(await languages(block, 'Only English')).toBe('en');
+    expect(await languages(block, 'And this.')).toBe('en');
+    expect(await languages({ blocks: [HERO_BLOCK], locale: 'ro' }, 'Marrowfield')).toBeUndefined();
   });
 
   const LINKED: HeroBlock = {
@@ -529,36 +683,21 @@ describe("design round 1: the hero's words and its quiet link", () => {
     return link;
   }
 
-  // Concept C draws the quiet link as underlined text with no inline padding, so it starts on the left
-  // edge of the words when it is alone and needs no padding taken off.
-  it('draws the quiet link underlined with no inline padding, alone or after a main action', async () => {
-    for (const state of ['announced', 'thanks', 'registration_open', 'in_mission'] as const) {
-      const root = await drawHome({
-        season: seasonIn(state),
-        blocks: [LINKED],
-        donateButtonId: 'HOSTEDBUTTON1',
-      });
-      const classes = classesOf(quietLink(root));
-      expect(classes, state).toContain('underline');
-      expect(classes, state).toContain('min-h-target');
-      expect(
-        classes.filter((name) => /^p[xs]-/.test(name)),
-        state,
-      ).toEqual([]);
-    }
+  it('draws the quiet link without a season alone, underlined and with no arrow after it', async () => {
+    const link = quietLink(await drawHome({ blocks: [LINKED] }));
+    const classes = classesOf(link);
+    expect(classes).toEqual(expect.arrayContaining(['underline', 'min-h-target']));
+    expect(classes.filter((name) => /^p[xs]-/.test(name))).toEqual([]);
+    // docs/slices/P1-23.md: no arrow after a link.
+    expect(textOf(link)).toBe('See the mission');
   });
 
-  it('gives the quiet link an arrow across to another page and down to a part of this one', async () => {
-    const arrowOf = (root: Node): string =>
-      textOf(quietLink(root)).replace('See the mission', '').trim();
-    expect(arrowOf(await drawHome({ blocks: [LINKED] }))).toBe('→');
-    const inPage = await drawHome({
-      blocks: [{ ...HERO_BLOCK, link: { label: { en: 'See the mission' }, href: '/#story' } }],
-    });
-    const [link] = byTag(heroOf(inPage), 'a').filter(
-      (element) => element.attributes.get('href') === '/#story',
-    );
-    expect(link === undefined ? '' : textOf(link).replace('See the mission', '').trim()).toBe('↓');
+  it('draws no quiet link beside the action of a season, in any state', async () => {
+    for (const state of PUBLIC_STATES) {
+      const root = await drawHome({ season: seasonIn(state), blocks: [LINKED] });
+      const hrefs = byTag(heroOf(root), 'a').map((link) => link.attributes.get('href'));
+      expect(hrefs, state).not.toContain('/the-mission');
+    }
   });
 });
 
@@ -630,42 +769,11 @@ describe('the donate actions of a season in its mission', () => {
   });
 });
 
-describe("design round 2: the quiet link alone, and the page's last band", () => {
+describe("design round 2: the page's last band", () => {
   const LINKED: HeroBlock = {
     ...HERO_BLOCK,
     link: { label: { en: 'See the mission' }, href: '/the-mission' },
   };
-
-  /** The still wrapper around the row of actions that holds the hero's link to `/the-mission`. */
-  function actionsWrapper(root: Node): Node {
-    const [link] = byTag(heroOf(root), 'a').filter(
-      (element) => element.attributes.get('href') === '/the-mission',
-    );
-    let node = link?.parent ?? null;
-    while (node !== null && !classesOf(node).includes('hero-clip--ring')) node = node.parent;
-    if (node === null) throw new Error('no wrapper of the actions');
-    return node;
-  }
-
-  // Concept C sets the actions at a fixed distance below the sentence, so the row alone takes no
-  // compensating margin.
-  it('keeps one wrapper of the row whether the quiet link is alone in it or not', async () => {
-    for (const state of ['announced', 'thanks'] as const) {
-      const root = await drawHome({ season: seasonIn(state), blocks: [LINKED] });
-      expect(classesOf(actionsWrapper(root)), state).toEqual(['hero-clip', 'hero-clip--ring']);
-    }
-  });
-
-  it('keeps the row at the main action’s height when the quiet link follows one', async () => {
-    for (const state of ['registration_open', 'preparation', 'in_mission'] as const) {
-      const root = await drawHome({
-        season: seasonIn(state),
-        blocks: [LINKED],
-        donateButtonId: 'HOSTEDBUTTON1',
-      });
-      expect(classesOf(actionsWrapper(root)), state).not.toContain('hero-clip--lone');
-    }
-  });
 
   it('adds no space below the last section: the footer’s own section gap follows it', async () => {
     const root = await drawHome({ season: seasonIn('thanks'), blocks: [LINKED] });
@@ -675,18 +783,10 @@ describe("design round 2: the quiet link alone, and the page's last band", () =>
   });
 });
 
-describe('design pass 2: rulings 19, 20, 23 and 24', () => {
+describe('design pass 2: rulings 19, 20 and 24', () => {
   /** The element children of `node`. */
   const elementChildren = (node: Node): Node[] =>
     node.children.filter((child): child is Node => typeof child !== 'string');
-
-  /** The child of `ancestor` that holds `node`. */
-  function childHolding(ancestor: Node, node: Node): Node {
-    let current: Node | null = node;
-    while (current !== null && current.parent !== ancestor) current = current.parent;
-    if (current === null) throw new Error('not inside');
-    return current;
-  }
 
   it('19: a season with a headline and no sentence shows none, and its actions follow the headline', async () => {
     for (const locale of LOCALES) {
@@ -695,24 +795,20 @@ describe('design pass 2: rulings 19, 20, 23 and 24', () => {
         headline: { en: 'Marrowfield season headline', [locale]: 'Marrowfield season headline' },
         sentence: null,
       };
-      const root = await drawHome({ season: seasonIn('registration_open', { words }), locale });
+      const season = seasonIn('registration_open', { words });
+      const root = await drawHome({ season, locale });
       const hero = heroOf(root);
       const heading = onlyHeading(root);
       expect(textOf(heading), locale).toBe('Marrowfield season headline');
       expect(textOf(root), locale).not.toMatch(
         messagePattern(t('home.state.registration_open.sentence')),
       );
-      // The headline ends the panel of words, and the row of actions is the column's next part, with
-      // nothing drawn where a sentence was.
-      const [anchor] = withAttribute(hero, 'data-apply-anchor');
-      if (anchor === undefined) throw new Error('no action');
-      let column: Node | null = heading.parent;
-      while (column !== null && !byTag(column, 'a').includes(anchor)) column = column.parent;
-      if (column === null) throw new Error('no column holding the words and the actions');
-      const group = childHolding(column, heading);
-      expect(elementChildren(group).at(-1), locale).toBe(childHolding(group, heading));
-      const parts = elementChildren(column);
-      expect(parts.indexOf(childHolding(column, anchor)), locale).toBe(parts.indexOf(group) + 1);
+      // The season's name alone stands between the headline and the action, with nothing drawn where a sentence was.
+      const [name] = byTag(hero, 'p').filter((element) =>
+        textOf(element).includes(season.name[locale] ?? season.name.en),
+      );
+      if (name === undefined) throw new Error('no name');
+      expect(elementChildren(name.parent ?? hero), locale).toEqual([name]);
     }
   });
 
@@ -724,13 +820,6 @@ describe('design pass 2: rulings 19, 20, 23 and 24', () => {
       expect(headline, locale).toBe(t('home.countdown.now'));
       expect(Array.from(headline).length, locale).toBeLessThanOrEqual(40);
     }
-  });
-
-  it("23: the season's name keeps the sentence's measure", async () => {
-    const root = await drawHome({ season: seasonIn('registration_open') });
-    const name = firstHolding(root, 'Brindle Summer Season');
-    if (name === undefined) throw new Error('no season name');
-    expect(classesOf(name)).toContain('max-w-measure');
   });
 
   it('24: a hero with a picture that ends the page leaves the space below it to the footer', async () => {

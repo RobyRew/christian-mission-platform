@@ -6,13 +6,9 @@
  * head preloads the same phone candidates with the same sizes (`preloadOf`), so the browser fetches that
  * file once. A picture whose fitting copies are all narrow is drawn softer, not heavier.
  *
- * The frame is inset with the corners of large media and spans the column, at most `--site-max` wide
- * (decision 5). It comes first in the hero, right below the bar, at the height concept C gives it (D-44):
- * `--mp-hero-frame` on a phone (200 to 560 px, 38% of the viewport between), `--mp-hero-frame-wide` from
- * 48 rem (320 to 560 px, half the viewport between), whatever the photograph's proportion. The picture is
- * laid over the frame and the `img` covers it, its crop anchored at 50% across and 45% down. With the first
- * paint the photograph settles from a scale of 106% over `--mp-duration-hero`, clipped by the frame; with
- * reduced motion it stands still.
+ * It fills the frame the opening gives it (HomeHero.astro), whatever the photograph's proportion, its crop anchored
+ * at 50% across and 45% down. With the first paint the photograph settles from a scale of 106% over
+ * `--mp-duration-hero`, clipped by the frame; with reduced motion it stands still.
  */
 import type { PublicImage, PublicVariant } from '@platform/content/public';
 
@@ -40,25 +36,23 @@ const fallback = webp.at(-1) ?? avif.at(-1);
 ---
 
 {fallback !== undefined && (
-  <div class="relative mx-auto h-hero-frame w-full max-w-content overflow-clip rounded-media bg-ground-2 md:h-hero-frame-wide">
-    <picture class="absolute inset-0 block">
-      {phone.length > 0 && (
-        <source media={PHONE_MEDIA} type="image/avif" srcset={srcset(phone)} sizes={PHONE_SIZES} />
-      )}
-      {avif.length > 0 && <source type="image/avif" srcset={srcset(avif)} sizes={WIDE_SIZES} />}
-      {webp.length > 0 && <source type="image/webp" srcset={srcset(webp)} sizes={WIDE_SIZES} />}
-      <img
-        src={src(fallback.name)}
-        alt={alt}
-        width={image.width}
-        height={image.height}
-        loading="eager"
-        decoding="async"
-        fetchpriority="high"
-        class="hero-settle size-full object-cover object-[50%_45%]"
-      />
-    </picture>
-  </div>
+  <picture class="absolute inset-0 block">
+    {phone.length > 0 && (
+      <source media={PHONE_MEDIA} type="image/avif" srcset={srcset(phone)} sizes={PHONE_SIZES} />
+    )}
+    {avif.length > 0 && <source type="image/avif" srcset={srcset(avif)} sizes={WIDE_SIZES} />}
+    {webp.length > 0 && <source type="image/webp" srcset={srcset(webp)} sizes={WIDE_SIZES} />}
+    <img
+      src={src(fallback.name)}
+      alt={alt}
+      width={image.width}
+      height={image.height}
+      loading="eager"
+      decoding="async"
+      fetchpriority="high"
+      class="hero-settle size-full object-cover object-[50%_45%]"
+    />
+  </picture>
 )}
 
 <style>

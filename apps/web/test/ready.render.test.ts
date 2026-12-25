@@ -323,6 +323,26 @@ describe('the parts of the page', () => {
     expect(textOf(partOf(markup, 'dates'))).toContain(t('ready.failed'));
   });
 
+  // `/calendar` and `/resources` lead here without an anchor, since the one of a visitor's link is the browser's to
+  // keep (src/moved.ts), so the question says which part was meant.
+  test.each([
+    ['', undefined],
+    ['?lang=ro', undefined],
+    ['?view=list', 'dates'],
+    ['?month=2027-08', 'dates'],
+    ['?kind=all', 'materials'],
+    ['?q=lantern', 'materials'],
+    ['?month=2027-08&season=all', 'materials'],
+  ])('asked for "%s" it opens at the part that was meant: %s', async (query, part) => {
+    const { markup } = await draw({ query });
+    const opened = [...mainOf(markup).matchAll(/<h2\b[^>]*\sautofocus[^>]*>/g)].map(([tag]) => tag);
+    expect(opened).toHaveLength(part === undefined ? 0 : 1);
+    if (part === undefined) return;
+    expect(opened[0]).toContain(`id="${part}-name"`);
+    // A name takes the focus from the page alone, and is no stop of the keyboard.
+    expect(opened[0]).toContain('tabindex="-1"');
+  });
+
   test('carries no style attribute, which the policy of the site refuses', async () => {
     const { markup } = await draw({ query: '?view=month' });
     expect(markup).not.toMatch(/\sstyle\s*=/);

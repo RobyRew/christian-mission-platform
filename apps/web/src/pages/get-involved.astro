@@ -41,7 +41,6 @@ import Site from '../layouts/Site.astro';
 import type { PartLink } from '../page-parts.ts';
 import { letterOf } from '../ready.ts';
 import { publicResources, ResourceReadError } from '../resources.ts';
-import { shownPages } from '../shown-pages.ts';
 import { siteActions } from '../site-actions.ts';
 
 const { locale, settings } = Astro.locals;
@@ -129,7 +128,7 @@ const said = [donate, hero].flatMap((block) => {
   return words === '' ? [] : [{ words, lang: fallbackLang(block?.sentence, locale) }];
 })[0];
 
-// Where "Come with us" leads: the application; the newsletter while nobody can apply; without that box the mission.
+// Where "Come with us" leads: the application; the newsletter while nobody can apply; without that box the season's facts on the home page.
 const join =
   actions.apply !== undefined && season !== null
     ? {
@@ -143,8 +142,8 @@ const join =
           name: t('closing.apply'),
           text: t('getInvolved.join.closed'),
         }
-      : (await shownPages(settings)).has('/mission')
-        ? { href: '/mission', name: t('closing.apply'), text: t('getInvolved.join.text') }
+      : season !== null
+        ? { href: '/#mission', name: t('closing.apply'), text: t('getInvolved.join.text') }
         : undefined;
 // The letter as Get ready finds it, unless every address it holds is one the site refuses as a link.
 const letter =

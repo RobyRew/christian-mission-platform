@@ -1,0 +1,75 @@
+---
+/**
+ * The season in the menu of a phone: a card under its sea, with the season's name, its days and its place, and the
+ * season's button (docs/slices/P1-22.md, 3.14). Without a season the button stands alone; during the mission, when
+ * Donate is the action and has its own row above, the card stands without one.
+ *
+ * The sea is the one of the door, three waves and a sun, in the colours a page has without naming a season's: the site
+ * knows no colour of a season. It is a picture beside the words and says nothing they do not.
+ */
+import type { MainAction } from '@platform/home/compose';
+import { translator } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+import { ACTION_NAMES } from '../site-actions.ts';
+import { type MenuSeason, menuSeasonWords } from './menu-season.ts';
+
+interface Props {
+  season: MenuSeason | undefined;
+  action: MainAction | undefined;
+}
+
+const { season, action } = Astro.props;
+const { locale } = Astro.locals;
+const t = translator(locale);
+const words = season === undefined ? undefined : menuSeasonWords(season, locale);
+
+/** The waves in a box of 360 by 92, the furthest first: each a long swell with a shorter one on it. */
+const WAVES = [
+  'M0 56C13 53 27 52 40 53.5S67 58.5 80 61S107 64 120 64.5S147 65.5 160 65.5S187 65.5 200 63S227 56.5 240 54.5S267 52 280 54.5S307 61 320 64S347 67 360 66.5V92H0Z',
+  'M0 66.5C13 69 27 74.5 40 76.5S67 77 80 75.5S107 73 120 71.5S147 67.5 160 66.5S187 66.5 200 70S227 78 240 78.5S267 75.5 280 73S307 69 320 68.5S347 67 360 67.5V92H0Z',
+  'M0 89C13 90.5 27 91 40 90S67 86.5 80 85S107 82 120 82S147 81.5 160 81.5S187 81 200 81.5S227 83.5 240 85S267 89 280 90S307 90.5 320 89S347 84.5 360 82.5V92H0Z',
+] as const;
+---
+
+{words === undefined ? (
+  action !== undefined && (
+    <Button href={action.href} class="w-full" data-menu-action>
+      {t(ACTION_NAMES[action.kind])}
+    </Button>
+  )
+) : (
+  <section class="site-menu-season" data-menu-season>
+    <svg
+      viewBox="0 0 360 92"
+      preserveAspectRatio="xMidYMax slice"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle cx="167" cy="33.5" r="18.5"></circle>
+      {WAVES.map((path) => (
+        <path d={path} />
+      ))}
+    </svg>
+    <div class="px-4 pt-3.5 pb-4">
+      <h2 lang={words.name.lang} class="text-sub wrap-break-word text-ink">
+        {words.name.text}
+      </h2>
+      {words.facts.length > 0 && (
+        <p class="mt-0.5 text-[0.9375rem] leading-normal wrap-break-word text-ink-3">
+          {words.facts.map((fact, index) => (
+            <>
+              {index > 0 && ', '}
+              <span lang={fact.lang}>{fact.text}</span>
+            </>
+          ))}
+        </p>
+      )}
+      {action !== undefined && (
+        <Button href={action.href} class="mt-3.5 w-full" data-menu-action>
+          {t(ACTION_NAMES[action.kind])}
+        </Button>
+      )}
+    </div>
+  </section>
+)}

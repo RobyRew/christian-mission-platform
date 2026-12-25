@@ -17,13 +17,14 @@ import {
   resetHome,
   setFeaturedState,
   setSeasonStart,
+  setSeasonWords,
   unfeatureSeason,
 } from '../support/home-fixture.ts';
 import { watchRefusals } from '../support/policy.ts';
 import { APP_ORIGIN, HOME_TAG, ORGANISATION, WEB_HOME_ORIGIN } from '../support/servers.ts';
 
-// docs/slices/P1-06.md, acceptance tests 23 to 32 and 34: the home page in WebKit on a phone, against the
-// fifth instance of the site and the database the home fixture fills (support/home-fixture.ts).
+// docs/slices/P1-06.md, acceptance tests 23 to 32 and 34, with the page in the order of docs/slices/P1-22.md, 3.14:
+// the home page in WebKit on a phone, against the fifth instance of the site and the database the home fixture fills (support/home-fixture.ts).
 
 const HOME = `${WEB_HOME_ORIGIN}/`;
 /** Where the apply action of the seeded season leads (decision 6). */
@@ -38,7 +39,7 @@ const QUALIFIER: Record<Locale, string> = { en: 'your time', ro: 'ora ta', es: '
 const START_LINE: Record<Locale, RegExp> = { en: /^Starts /, ro: /^Începe /, es: /^Empieza / };
 const SEASON_NAME = 'Summer Camps 2027';
 const SEASON_SENTENCE = 'Join a team of the summer camps.';
-const DEFAULT_FINAL_LINE = 'Ready to join the team?';
+const DEFAULT_FINAL_LINE = 'Come with us';
 const SEEDED_FINAL_LINE = 'Ready to come along?';
 
 /** The fixture's page and the state is shared by every test of this file: they run one after another. */
@@ -78,9 +79,9 @@ function countdown(page: Page): Locator {
   return page.locator('[data-starts-at]');
 }
 
-/** The hero's quiet link, the hero block's own ("See the mission" in the seed). */
-function quietLink(page: Page): Locator {
-  return hero(page).locator('a[href^="/mission"]');
+/** The row of the hero's action, with what the days of registration say beside it. */
+function actionRow(page: Page): Locator {
+  return hero(page).locator('.hero-act');
 }
 
 /** Whether the page is no wider than the screen. */
@@ -216,7 +217,7 @@ test.describe('the apply action at 375 by 667', { tag: HOME_TAG }, () => {
  */
 const IN_MISSION_LINE = 'We are there now';
 
-type Action = 'none' | 'apply' | 'sign_in' | 'donate';
+type Action = 'apply' | 'notify' | 'donate' | 'look';
 
 interface StateView {
   headline: string;
@@ -225,13 +226,15 @@ interface StateView {
   countdown: boolean;
   /** Whether the hero says the in-mission words, once (ruling 20). */
   inMissionLine: boolean;
+  /** What the days of registration say beside the action. */
+  open?: string;
   /** The season's facts, by label. */
-  facts: { when: boolean; opens: boolean; applyBy: boolean; contribution: boolean };
+  facts: { when: boolean; who: boolean; cost: boolean };
   /** The text of each kind of section, and whether the state shows it. */
   shown: {
     factsItems: boolean;
-    story: boolean;
-    steps: boolean;
+    day: boolean;
+    dates: boolean;
     questions: boolean;
     numbers: boolean;
     donate: boolean;
@@ -243,8 +246,8 @@ interface StateView {
 
 const SECTION_TEXT: Record<keyof StateView['shown'], string> = {
   factsItems: 'Five villages',
-  story: 'Games in the yard',
-  steps: 'How it works',
+  day: 'Games in the yard',
+  dates: 'Add the dates to my calendar',
   questions: 'Do I need to speak Romanian?',
   numbers: NUMBERS_HEADING,
   donate: DONATE_SENTENCE,
@@ -253,24 +256,37 @@ const SECTION_TEXT: Record<keyof StateView['shown'], string> = {
 
 const ALL_SHOWN = {
   factsItems: true,
-  story: true,
-  steps: true,
+  day: true,
+  dates: true,
   questions: true,
   numbers: true,
   donate: true,
   seededFinal: false,
 };
 
-// Decision 4's table, with the seed's words: the season has its own for `registration_open` and a
-// headline for `thanks`; the other states take the defaults of packages/i18n.
+// The announced season opens its registration in some days, whatever day the tests run on: a first day that has
+// passed is not said.
+const OPENS_IN = 20;
+function opensInWords(): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(Date.now() + OPENS_IN * 86_400_000);
+}
+
+// The states of docs/slices/P1-22.md, 3.14, with the seed's words: the season has its own for `registration_open`
+// and a headline for `thanks`. Without words of its own the season's name is the headline while people may still
+// come, and the state's default line in the others.
 const STATES: Record<PublicState | 'none', StateView> = {
   announced: {
-    headline: 'The next mission is on its way',
+    headline: SEASON_NAME,
     seasonName: true,
-    action: 'none',
+    action: 'notify',
     countdown: true,
     inMissionLine: false,
-    facts: { when: true, opens: true, applyBy: false, contribution: true },
+    open: `Applications open on ${opensInWords()}`,
+    facts: { when: true, who: true, cost: true },
     shown: ALL_SHOWN,
   },
   registration_open: {
@@ -279,17 +295,19 @@ const STATES: Record<PublicState | 'none', StateView> = {
     action: 'apply',
     countdown: true,
     inMissionLine: false,
-    facts: { when: true, opens: false, applyBy: true, contribution: true },
+    open: 'Open until 31 May',
+    facts: { when: true, who: true, cost: true },
     shown: { ...ALL_SHOWN, seededFinal: true },
   },
   preparation: {
     headline: 'The team is getting ready',
     seasonName: true,
-    action: 'sign_in',
+    action: 'notify',
     countdown: true,
     inMissionLine: false,
-    facts: { when: true, opens: false, applyBy: false, contribution: true },
-    shown: { ...ALL_SHOWN, steps: false },
+    open: 'Applications are closed',
+    facts: { when: true, who: false, cost: true },
+    shown: ALL_SHOWN,
   },
   in_mission: {
     headline: IN_MISSION_LINE,
@@ -297,35 +315,35 @@ const STATES: Record<PublicState | 'none', StateView> = {
     action: 'donate',
     countdown: false,
     inMissionLine: true,
-    facts: { when: true, opens: false, applyBy: false, contribution: false },
-    shown: { ...ALL_SHOWN, steps: false },
+    facts: { when: true, who: false, cost: false },
+    shown: ALL_SHOWN,
   },
   thanks: {
     headline: 'Thank you for this summer',
     seasonName: true,
-    action: 'none',
+    action: 'look',
     countdown: false,
     inMissionLine: false,
-    facts: { when: false, opens: false, applyBy: false, contribution: false },
+    facts: { when: false, who: false, cost: false },
     shown: {
       factsItems: false,
-      story: false,
-      steps: false,
+      day: false,
+      dates: false,
       questions: false,
       numbers: true,
       donate: false,
       seededFinal: false,
     },
-    first: NUMBERS_HEADING,
+    first: 'Voices from the camps',
   },
   none: {
     headline: 'A summer that stays with you.',
     seasonName: false,
-    action: 'none',
+    action: 'notify',
     countdown: false,
     inMissionLine: false,
-    facts: { when: false, opens: false, applyBy: false, contribution: false },
-    shown: ALL_SHOWN,
+    facts: { when: false, who: false, cost: false },
+    shown: { ...ALL_SHOWN, dates: false },
   },
 };
 
@@ -338,28 +356,26 @@ async function setState(state: PublicState | 'none'): Promise<void> {
 async function expectMainAction(page: Page, action: Action): Promise<void> {
   const top = hero(page);
   const anchors = page.locator('[data-apply-anchor]');
-  const signIn = top.getByRole('link', { name: 'Sign in' });
+  const notify = top.getByRole('link', { name: 'Get notified', exact: true });
+  const look = top.getByRole('link', { name: 'See how it went', exact: true });
   const donate = top.getByRole('link', { name: 'Donate' });
   const toApp = top.locator(`a[href^="${APP_ORIGIN}"]`);
 
+  // The main action of every state is marked: the season's button of the bar steps aside while it is on screen.
+  await expect(anchors).toHaveCount(1);
   if (action === 'apply') {
     // The hero's apply action names the season's year (concept C, D-44): the seeded season starts in 2027.
     const apply = top.getByRole('link', { name: 'Apply for 2027', exact: true });
     await expect(apply).toHaveAttribute('href', APPLY);
     await expect(apply).toHaveAttribute('data-apply-anchor');
-    await expect(anchors).toHaveCount(1);
-  } else {
-    await expect(anchors).toHaveCount(0);
   }
 
-  if (action === 'sign_in') {
-    const href = await signIn.getAttribute('href');
-    const target = new URL(href ?? '', HOME);
-    expect(target.origin).toBe(APP_ORIGIN);
-    expect(target.pathname).toBe('/auth/sign-in');
-  } else {
-    await expect(signIn).toHaveCount(0);
-  }
+  if (action === 'notify') await expect(notify).toHaveAttribute('href', '/newsletter');
+  else await expect(notify).toHaveCount(0);
+
+  // What the season left: the gallery while it is shown, else the voices of this page.
+  if (action === 'look') await expect(look).toHaveAttribute('href', /^(?:\/gallery|#voices)$/);
+  else await expect(look).toHaveCount(0);
 
   if (action === 'donate') {
     await expect(donate).toBeVisible();
@@ -373,7 +389,8 @@ async function expectMainAction(page: Page, action: Action): Promise<void> {
     await expect(donate).toHaveCount(0);
   }
 
-  if (action === 'none') await expect(toApp).toHaveCount(0);
+  // The hero leads to the application service for the apply action alone.
+  await expect(toApp).toHaveCount(action === 'apply' ? 1 : 0);
 }
 
 test.describe('the page in each state of the featured season', { tag: HOME_TAG }, () => {
@@ -381,11 +398,13 @@ test.describe('the page in each state of the featured season', { tag: HOME_TAG }
     await publishHome(await everySectionBlocks());
   });
   test.afterAll(async () => {
+    await setSeasonStart(null);
     await resetHome();
   });
 
   for (const [state, view] of Object.entries(STATES) as [PublicState | 'none', StateView][]) {
-    test(`shows what decision 4 gives in ${state}`, async ({ page }) => {
+    test(`shows the parts of ${state} in their order`, async ({ page }) => {
+      await setSeasonStart(state === 'announced' ? 200 : null, OPENS_IN);
       await setState(state);
       await page.goto(HOME);
 
@@ -398,6 +417,7 @@ test.describe('the page in each state of the featured season', { tag: HOME_TAG }
         await expect(hero(page).getByText(SEASON_SENTENCE, { exact: true })).toBeVisible();
       }
       await expectMainAction(page, view.action);
+      if (view.open !== undefined) await expect(actionRow(page)).toContainText(view.open);
       await expect(hero(page).locator('[data-starts-at]')).toHaveCount(view.countdown ? 1 : 0);
       await expect(hero(page).getByText(IN_MISSION_LINE, { exact: true })).toHaveCount(
         view.inMissionLine ? 1 : 0,
@@ -406,16 +426,26 @@ test.describe('the page in each state of the featured season', { tag: HOME_TAG }
       const main = page.locator('main');
       for (const [label, shown] of [
         ['When', view.facts.when],
-        ['Registration opens', view.facts.opens],
-        ['Apply by', view.facts.applyBy],
-        ['Contribution', view.facts.contribution],
+        ['Who can come', view.facts.who],
+        ['What it costs', view.facts.cost],
       ] as const) {
         await expect(main.locator('dt').filter({ hasText: new RegExp(`^${label}$`) })).toHaveCount(
           shown ? 1 : 0,
         );
       }
 
+      // At most four facts, and one place for each part, whatever order the editor wrote the blocks in.
+      expect(await main.locator('[data-home-facts] dt').count()).toBeLessThanOrEqual(4);
       const after = await sectionsAfterHero(page);
+      const order = [
+        SECTION_TEXT.factsItems,
+        SECTION_TEXT.day,
+        SECTION_TEXT.dates,
+        SECTION_TEXT.questions,
+      ]
+        .map((text) => after.findIndex((section) => section.includes(text)))
+        .filter((index) => index >= 0);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
       for (const [kind, text] of Object.entries(SECTION_TEXT) as [
         keyof StateView['shown'],
         string,
@@ -431,16 +461,17 @@ test.describe('the page in each state of the featured season', { tag: HOME_TAG }
         .getByRole('link', { name: OTHER_WAYS.label, exact: true });
       if (view.shown.donate) await expect(otherWays).toHaveAttribute('href', OTHER_WAYS.href);
       else await expect(otherWays).toHaveCount(0);
-      // The lists of this page lead to the resources and the calendar, so Prepare, which would repeat both, is
-      // not drawn (packages/home/test/prepare.render.test.ts draws its cards).
-      await expect(page.locator('main section#prepare')).toHaveCount(0);
+      // The steps, the resources and the coming events are parts of Get ready (docs/slices/P1-22.md, 3.14).
+      for (const elsewhere of ['How it works', 'Coming events', 'Prepare with us']) {
+        await expect(main.getByRole('heading', { name: elsewhere })).toHaveCount(0);
+      }
       // Every state ends with one call: the page's own while registration is open, else the site's action.
       expect(after.at(-1) ?? '').toContain(
         {
           apply: SEEDED_FINAL_LINE,
-          sign_in: 'See your team and your tasks',
+          notify: 'Do not miss the next mission',
           donate: 'Stand with the team',
-          none: 'Do not miss the next mission',
+          look: 'Come with us next time',
         }[view.action],
       );
       if (view.first !== undefined) {
@@ -495,7 +526,7 @@ test.describe('the page in each state of the featured season', { tag: HOME_TAG }
 
     await expect(page.locator('h1')).toHaveText(ORGANISATION);
     await expect(page.locator('[data-starts-at]')).toHaveCount(0);
-    await expect(page.locator('[data-apply-anchor]')).toHaveCount(0);
+    await expect(hero(page).getByRole('link', { name: /^Apply/ })).toHaveCount(0);
   });
 });
 
@@ -528,11 +559,13 @@ test.describe('the final apply call in registration_open', { tag: HOME_TAG }, ()
 
     const after = await sectionsAfterHero(page);
     expect(after.at(-1) ?? '').toContain(DEFAULT_FINAL_LINE);
-    const last = page
-      .locator('main section')
-      .filter({ hasText: DEFAULT_FINAL_LINE })
-      .getByRole('link', { name: 'Apply', exact: true });
-    await expect(last).toHaveAttribute('href', APPLY);
+    const last = page.locator('main [data-closing-action]');
+    await expect(last.getByRole('link', { name: 'Apply', exact: true })).toHaveAttribute(
+      'href',
+      APPLY,
+    );
+    // Share stands beside it, at the end of the page.
+    await expect(last.locator('[data-share-open]')).toBeVisible();
   });
 });
 
@@ -808,6 +841,13 @@ test.describe("the hero's row of actions in the served font", { tag: HOME_TAG },
   // The style the test adds is not one the page's policy lists.
   test.use({ bypassCSP: true });
 
+  /** What stands beside the action: until which day it is open. */
+  const OPEN_LINE: Record<Locale, RegExp> = {
+    en: /^Open until/,
+    ro: /^Înscrieri până/,
+    es: /^Abierto/,
+  };
+
   for (const width of [320, 375, 430]) {
     for (const locale of LOCALES) {
       test(`wraps without overlapping at ${String(width)} (${locale})`, async ({ page }) => {
@@ -817,17 +857,17 @@ test.describe("the hero's row of actions in the served font", { tag: HOME_TAG },
         await entranceDone(page);
 
         const apply = page.locator('[data-apply-anchor]');
-        const quiet = quietLink(page);
+        const open = actionRow(page).getByText(OPEN_LINE[locale]);
         const applyBox = await box(apply);
-        const quietBox = await box(quiet);
-        expect(overlaps(applyBox, quietBox)).toBe(false);
-        for (const measured of [applyBox, quietBox]) {
+        const openBox = await box(open);
+        expect(overlaps(applyBox, openBox)).toBe(false);
+        for (const measured of [applyBox, openBox]) {
           expect(measured.x).toBeGreaterThanOrEqual(0);
           expect(measured.x + measured.width).toBeLessThanOrEqual(width);
         }
-        for (const action of [apply, quiet]) {
+        for (const part of [apply, open]) {
           expect(
-            await action.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+            await part.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
           ).toBe(true);
         }
         expect(await fitsTheScreen(page)).toBe(true);
@@ -836,15 +876,67 @@ test.describe("the hero's row of actions in the served font", { tag: HOME_TAG },
   }
 });
 
+test.describe('the headline and the number of days', { tag: HOME_TAG }, () => {
+  test.afterAll(async () => {
+    await resetHome();
+  });
+
+  /** The tops of the lines of the headline, and the height of one. */
+  function linesOf(page: Page): Promise<{ tops: number[]; line: number }> {
+    return page.locator('h1').evaluate((heading) => {
+      const range = document.createRange();
+      range.selectNodeContents(heading);
+      const tops = [...range.getClientRects()].map((rect) => Math.round(rect.top));
+      return {
+        tops: [...new Set(tops)].sort((a, b) => a - b),
+        line: Number.parseFloat(getComputedStyle(heading).lineHeight),
+      };
+    });
+  }
+
+  for (const width of [320, 390]) {
+    for (const locale of LOCALES) {
+      test(`leave no hole in the headline of a season that prepares at ${String(width)} (${locale})`, async ({
+        page,
+      }) => {
+        await setFeaturedState('preparation');
+        await setSeasonWords('preparation', null);
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto(`${HOME}?lang=${locale}`);
+        await entranceDone(page);
+        // "preparando" is too wide for what the number leaves: at the full size it fell under it.
+        const { tops, line } = await linesOf(page);
+        for (const [index, top] of tops.slice(1).entries()) {
+          expect(top - (tops[index] ?? 0)).toBeLessThan(1.5 * line);
+        }
+        expect(await fitsTheScreen(page)).toBe(true);
+      });
+    }
+  }
+
+  for (const width of [1024, 1440]) {
+    test(`keep the number under the picture beside a headline of one line at ${String(width)}`, async ({
+      page,
+    }) => {
+      await setFeaturedState('registration_open');
+      await setSeasonWords('registration_open', { headline: { en: 'Camps' } });
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(HOME);
+      await entranceDone(page);
+      const frame = await box(hero(page).locator('.hero-frame'));
+      const number = await box(hero(page).locator('[data-unit="days"]'));
+      expect(number.y).toBeGreaterThanOrEqual(frame.y + frame.height);
+    });
+  }
+});
+
 // ---------------------------------------------------------------------------------------------------------
 // 28. The facts and the visitor's region
 // ---------------------------------------------------------------------------------------------------------
 
-/** The description list of the facts: the one holding the contribution. */
+/** The description list of the facts, in any language. */
 function facts(page: Page): Locator {
-  return page
-    .locator('main dl')
-    .filter({ has: page.locator('dt').filter({ hasText: /^Contribution$/ }) });
+  return page.locator('[data-home-facts] dl');
 }
 
 /** The amounts of the contribution in sight: one, or none while no region is chosen. */
@@ -932,8 +1024,28 @@ test.describe('the facts for a visitor whose browser names no country', { tag: H
 // 29. The start line in the visitor's zone, and boxes that stay still
 // ---------------------------------------------------------------------------------------------------------
 
+/** The hour of `instant` on a clock of `timeZone`, "3:00" in New York for the 10:00 of Bucharest. */
+function hourIn(instant: number, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  }).formatToParts(instant);
+  const part = (type: string): string => parts.find((found) => found.type === type)?.value ?? '';
+  return `${String(Number(part('hour')))}:${part('minute')}`;
+}
+
+// The line stands beside the countdown in its last week alone, when the hour counts.
 test.describe("the start line in the visitor's zone", { tag: HOME_TAG }, () => {
   test.use({ timezoneId: 'America/New_York' });
+
+  test.beforeAll(async () => {
+    await setSeasonStart(5);
+  });
+  test.afterAll(async () => {
+    await setSeasonStart(null);
+  });
 
   for (const locale of LOCALES) {
     test(`is rewritten with the "your time" qualifier (${locale})`, async ({ page }) => {
@@ -941,8 +1053,7 @@ test.describe("the start line in the visitor's zone", { tag: HOME_TAG }, () => {
       const line = hero(page).getByText(START_LINE[locale]);
 
       await expect(line).toContainText(QUALIFIER[locale]);
-      // 10:00 in Bucharest on 2 August is 3:00 in New York.
-      await expect(line).toContainText('3:00');
+      await expect(line).toContainText(hourIn(await startInstant(page), 'America/New_York'));
     });
   }
 
@@ -954,7 +1065,7 @@ test.describe("the start line in the visitor's zone", { tag: HOME_TAG }, () => {
       const line = hero(page).getByText(START_LINE.en);
 
       await expect(line).toContainText('10:00');
-      await expect(line).toContainText('GMT+3');
+      await expect(line).toContainText(/GMT\+[23]/);
       await expect(line).not.toContainText(QUALIFIER.en);
     });
   });
@@ -965,12 +1076,10 @@ async function stillBoxes(page: Page): Promise<Record<string, Box>> {
   const top = hero(page);
   const parts: Record<string, Locator> = {
     headline: page.locator('main h1'),
-    sentence: top.getByText(SEASON_SENTENCE, { exact: true }),
+    sentence: top.locator('.hero-said p').last(),
     // The row of actions is the part (decision 5): a button inside it follows its label's width, which the
     // served font changes, while the row keeps its box.
-    actions: page.locator(
-      'xpath=//*[@data-apply-anchor]/ancestor::*[.//a[starts-with(@href, "/mission")]][1]',
-    ),
+    actions: actionRow(page),
     countdown: countdown(page),
     startLine: top.getByText(START_LINE.en),
     facts: facts(page),
@@ -996,6 +1105,14 @@ test.describe("the boxes of the hero's parts and of the facts", { tag: HOME_TAG 
     viewport: { width: 375, height: 667 },
     timezoneId: 'America/New_York',
     bypassCSP: true,
+  });
+
+  // In the last week, when the script draws the most: the hours, the start line in the visitor's zone.
+  test.beforeAll(async () => {
+    await setSeasonStart(5);
+  });
+  test.afterAll(async () => {
+    await setSeasonStart(null);
   });
 
   test('are equal before and after the script runs and after the served font loads', async ({
@@ -1026,43 +1143,34 @@ test.describe("the boxes of the hero's parts and of the facts", { tag: HOME_TAG 
     await page.waitForTimeout(1_200);
     expectSameBoxes(await stillBoxes(page), before);
 
+    // A device draws its own font or the served one, and Inter is wider than Apple's: a line under a fact may take one
+    // more line in it. The parts of the hero keep their boxes in either.
     await forceServedFont(page);
-    expectSameBoxes(await stillBoxes(page), before);
+    const held = Object.entries(before).filter(([name]) => name !== 'facts');
+    expectSameBoxes(await stillBoxes(page), Object.fromEntries(held));
   });
 });
 
 // ---------------------------------------------------------------------------------------------------------
-// 30. The story
+// 30. A day at camp
 // ---------------------------------------------------------------------------------------------------------
 
 const SCENE_WORDS = ['Games in the yard', 'Songs after lunch', 'Stories at dusk'] as const;
 
-/** How opaque an element is drawn: its own opacity times that of every ancestor. */
-function drawnOpacity(page: Page, words: string): Promise<number> {
-  return page.evaluate((text) => {
-    const element = [...document.querySelectorAll('main *')].find(
-      (candidate) => candidate.children.length === 0 && candidate.textContent.trim() === text,
-    );
-    if (element === undefined) throw new Error(`No scene reads "${text}".`);
-    let opacity = 1;
-    for (let node: Element | null = element; node !== null; node = node.parentElement) {
-      opacity *= Number.parseFloat(getComputedStyle(node).opacity);
-    }
-    return opacity;
-  }, words);
+/** The scenes of the day: a choice of one, which the style sheet draws (packages/home, HomeDay.astro). */
+function day(page: Page): Locator {
+  return page.getByRole('group', { name: 'A day at camp' });
 }
 
-/** Where each scene's words stand on the page, from its top. */
-function sceneTops(page: Page): Promise<number[]> {
-  return page.evaluate((words) => {
-    return words.map((text) => {
-      const element = [...document.querySelectorAll('main *')].find(
-        (candidate) => candidate.children.length === 0 && candidate.textContent.trim() === text,
-      );
-      if (element === undefined) throw new Error(`No scene reads "${text}".`);
-      return element.getBoundingClientRect().top + window.scrollY;
-    });
-  }, SCENE_WORDS);
+/** The scenes whose photograph is drawn, by their place. */
+function picturesShown(page: Page): Promise<number[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('[data-home-day] .day-picture')].flatMap((picture, index) =>
+      getComputedStyle(picture).opacity === '1' && picture.getClientRects().length > 0
+        ? [index]
+        : [],
+    ),
+  );
 }
 
 /**
@@ -1179,26 +1287,28 @@ function cutElements(page: Page): Promise<string[]> {
   });
 }
 
-test.describe('the story at 375', { tag: HOME_TAG }, () => {
+test.describe('the day at 375', { tag: HOME_TAG }, () => {
   test.use({ viewport: { width: 375, height: 667 } });
 
-  test('is a row of snap cards that arrow keys scroll', async ({ page }) => {
+  test('is a row of snap cards that arrow keys bring into view', async ({ page }) => {
     await page.goto(HOME);
-    const row = page.getByRole('region', { name: 'Our story' });
+    const row = day(page);
     await row.scrollIntoViewIfNeeded();
 
     expect(await row.evaluate((element) => getComputedStyle(element).scrollSnapType)).toMatch(
       /x mandatory/,
     );
-    // The next card is in sight at the edge.
-    const second = await box(row.getByText(SCENE_WORDS[1]));
+    // The next card is in sight at the edge, and every card has its photograph.
+    const second = await box(row.locator('.day-scene').nth(1));
     expect(second.x).toBeLessThan(375);
+    expect(await picturesShown(page)).toEqual([0, 1, 2]);
     // The first snap position is where the row rests, which its own padding may set a few pixels in.
     const resting = await row.evaluate((element) => element.scrollLeft);
 
-    await row.focus();
+    await row.getByRole('radio', { name: SCENE_WORDS[0] }).focus();
     await page.keyboard.press('ArrowRight');
 
+    await expect(row.getByRole('radio', { name: SCENE_WORDS[1] })).toBeFocused();
     await expect
       .poll(() => row.evaluate((element) => element.scrollLeft))
       .toBeGreaterThan(resting + 50);
@@ -1216,74 +1326,55 @@ test.describe('the story at 375', { tag: HOME_TAG }, () => {
   });
 });
 
-test.describe('the story at 1280', { tag: HOME_TAG }, () => {
+test.describe('the day at 1280', { tag: HOME_TAG }, () => {
   test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
 
-  test('pins each scene and fades the next one in through the middle of its scroll, never two headlines at once', async ({
+  /** Chooses each scene in turn by the keyboard: its photograph and its size are the only ones drawn large. */
+  async function expectEachSceneAlone(page: Page): Promise<void> {
+    const row = day(page);
+    const scenes = row.getByRole('radio');
+    await expect(scenes).toHaveCount(SCENE_WORDS.length);
+    await expect(scenes.nth(0)).toBeChecked();
+    await scenes.nth(0).focus();
+    for (const [index, words] of SCENE_WORDS.entries()) {
+      if (index > 0) await page.keyboard.press('ArrowDown');
+      await expect(row.getByRole('radio', { name: words })).toBeChecked();
+      await expect.poll(() => picturesShown(page)).toEqual([index]);
+      const sizes = await row
+        .locator('.day-words')
+        .evaluateAll((all) => all.map((one) => Number.parseFloat(getComputedStyle(one).fontSize)));
+      expect(sizes.indexOf(Math.max(...sizes))).toBe(index);
+    }
+  }
+
+  test('draws the scene that is chosen large with its photograph, the others by their names, and the page stays still', async ({
     page,
   }) => {
     await page.goto(HOME);
-    await page.waitForLoadState('load');
-    const [first] = await sceneTops(page);
-    await page.evaluate((top) => {
-      window.scrollTo(0, Math.max(0, top - window.innerHeight));
-    }, first ?? 0);
-    await expect(page.locator('.pin-spacer').first()).toBeAttached({ timeout: 15_000 });
+    await day(page).scrollIntoViewIfNeeded();
+    await expectEachSceneAlone(page);
+    await expect(page.locator('.pin-spacer')).toHaveCount(0);
 
-    const start = await page.evaluate(() => window.scrollY);
-    const end = await page.evaluate(() => document.documentElement.scrollHeight);
-    const seen: number[] = [];
-    // The words come in over a fifth of half a screen, so the page is read every 20 pixels.
-    for (let y = start; y < end; y += 20) {
-      await page.evaluate((top) => {
-        window.scrollTo(0, top);
-      }, y);
-      await page.waitForTimeout(60);
-      const leaving = await drawnOpacity(page, SCENE_WORDS[0]);
-      const coming = await drawnOpacity(page, SCENE_WORDS[1]);
-      expect(Math.min(leaving, coming), `at ${String(y)}`).toBeLessThan(0.1);
-      seen.push(coming);
-      if (coming > 0.9) break;
-    }
-
-    expect(Math.min(...seen)).toBeLessThan(0.1);
-    expect(Math.max(...seen)).toBeGreaterThan(0.9);
-    expect(seen.some((opacity) => opacity > 0.15 && opacity < 0.85)).toBe(true);
+    // Pressed as well as chosen by the keyboard.
+    await day(page).getByRole('radio', { name: SCENE_WORDS[1] }).click();
+    await expect.poll(() => picturesShown(page)).toEqual([1]);
   });
 
-  test('is stacked with plain fades with reduced motion', async ({ page }) => {
+  test('does the same with reduced motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(HOME);
-    await page.waitForLoadState('load');
-    await page.waitForTimeout(1_000);
-    // Set by the script before it observes: the last scene waits out of sight, faded.
-    expect(await drawnOpacity(page, SCENE_WORDS[2])).toBeLessThan(1);
-
-    await scrollToTheEnd(page);
-    const tops = await sceneTops(page);
-    await page.evaluate((top) => {
-      window.scrollTo(0, Math.max(0, top - window.innerHeight / 2));
-    }, tops[2] ?? 0);
-
-    await expect.poll(() => drawnOpacity(page, SCENE_WORDS[2])).toBe(1);
-    await expect(page.locator('.pin-spacer')).toHaveCount(0);
-    const [a = 0, b = 0, c = 0] = await sceneTops(page);
-    expect(b).toBeGreaterThan(a);
-    expect(c).toBeGreaterThan(b);
+    await day(page).scrollIntoViewIfNeeded();
+    await expectEachSceneAlone(page);
   });
 
-  test('is stacked with the root font at 200%', async ({ page }) => {
-    await rootFontAt(page, '200%');
-    await page.goto(HOME);
-    expect(await rootFontSize(page)).toBe(32);
-    await page.waitForLoadState('load');
-    await scrollToTheEnd(page);
-    await page.waitForTimeout(1_000);
+  test.describe('where scripts do not run', () => {
+    test.use({ javaScriptEnabled: false });
 
-    await expect(page.locator('.pin-spacer')).toHaveCount(0);
-    const [a = 0, b = 0, c = 0] = await sceneTops(page);
-    expect(b).toBeGreaterThan(a);
-    expect(c).toBeGreaterThan(b);
+    test('changes the scene all the same', async ({ page }) => {
+      await page.goto(HOME);
+      await day(page).getByRole('radio', { name: SCENE_WORDS[2] }).click();
+      await expect(day(page).getByRole('radio', { name: SCENE_WORDS[2] })).toBeChecked();
+    });
   });
 });
 
@@ -1431,8 +1522,6 @@ for (const viewport of [
 
         expect(refusals).toEqual([]);
         expect(blockedRequests).toEqual([]);
-        // At 1280 the story pins, so GSAP's dynamic import was among what the policy let through.
-        if (viewport.wide) await expect(page.locator('.pin-spacer').first()).toBeAttached();
       });
     },
   );
@@ -1482,7 +1571,7 @@ test.describe('accessibility of the home page', { tag: HOME_TAG }, () => {
     });
   }
 
-  test('lets the keyboard reach the skip link, the actions, the regions, the story and the final call in order, each with the focus ring', async ({
+  test('lets the keyboard reach the skip link, the actions, the regions, the day and the final call in order, each with the focus ring', async ({
     page,
   }) => {
     // The tests of each state leave the last one set.
@@ -1491,9 +1580,9 @@ test.describe('accessibility of the home page', { tag: HOME_TAG }, () => {
     const targets: Locator[] = [
       page.getByRole('link', { name: 'Skip to content' }),
       page.locator('[data-apply-anchor]'),
-      quietLink(page),
       facts(page).getByRole('radio', { name: 'East' }),
-      page.getByRole('region', { name: 'Our story' }),
+      day(page).getByRole('radio', { name: SCENE_WORDS[0] }),
+      page.getByRole('link', { name: 'Add the dates to my calendar' }),
       page.locator('#bseedcall01').getByRole('link', { name: 'Apply' }),
     ];
     for (const [index, target] of targets.entries()) {
@@ -1538,7 +1627,7 @@ test.describe('accessibility of the home page', { tag: HOME_TAG }, () => {
     for (const target of targets) {
       await target.focus();
       await expect(target).toBeFocused();
-      // A chip's radio button lies over the chip, not drawn: the chip carries the ring.
+      // A chip's radio button, and a scene's, lies over its words, not drawn: the label carries the ring.
       const ringed =
         (await target.getAttribute('type')) === 'radio' ? target.locator('xpath=..') : target;
       await expect(ringed).toHaveCSS('outline-style', 'solid');

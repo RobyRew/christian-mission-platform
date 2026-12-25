@@ -43,11 +43,15 @@ const COMPONENTS = [
   'Countdown.astro',
   'HomeFacts.astro',
   'Contribution.astro',
-  'HomeStory.astro',
+  'HomeCare.astro',
+  'HomeDay.astro',
+  'HomeDates.astro',
+  'HomeVoices.astro',
+  'HomePictures.astro',
   'HomeNumbers.astro',
-  'Prepare.astro',
   'FinalCall.astro',
   'HeroPicture.astro',
+  'Yard.astro',
 ];
 
 describe('acceptance 16: the sources of packages/home', () => {
@@ -55,13 +59,14 @@ describe('acceptance 16: the sources of packages/home', () => {
     const names = FILES.map((file) => file.name);
     for (const name of [
       'compose.ts',
+      'day.ts',
       'facts.ts',
       'region.ts',
       'countdown.ts',
       'type-steps.ts',
       'poster.ts',
+      'yard.ts',
       'client/countdown.ts',
-      'client/story.ts',
       'client/count-up.ts',
     ]) {
       expect(names).toContain(name);

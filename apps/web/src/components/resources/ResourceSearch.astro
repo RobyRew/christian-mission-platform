@@ -10,17 +10,17 @@ import { translator } from '@platform/i18n';
 import type { ResourceFilter } from '@platform/resources/listing';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
-import { type ResourcePlace, RESOURCES_PATH } from '../../resources.ts';
+import { type ResourcePlace, RESOURCES_PLACE } from '../../resources.ts';
 import { SEARCH_MAX } from './search.ts';
 
 interface Props {
   filter: ResourceFilter;
   query: string;
-  /** Where the form leads without a script; the page of the resources when not given. */
+  /** Where the form leads without a script; the materials of Get ready when not given. */
   place?: ResourcePlace | undefined;
 }
 
-const { filter, query, place = { path: RESOURCES_PATH } } = Astro.props;
+const { filter, query, place = RESOURCES_PLACE } = Astro.props;
 const t = translator(Astro.locals.locale);
 const action = place.anchor === undefined ? place.path : `${place.path}#${place.anchor}`;
 ---

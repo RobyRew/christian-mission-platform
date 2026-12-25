@@ -1,8 +1,9 @@
 /**
- * The public resources page in the route list of the public site (docs/slices/P1-08.md, "apps/web — part
+ * The address of the resources in the route list of the public site (docs/slices/P1-08.md, "apps/web — part
  * 1", acceptance test 24): `/resources` with `GET`, so that a `POST` is answered 405 with `Allow: GET, HEAD`
- * by the middleware, which writes the methods of `methodsFor` into that header. The answer itself is read
- * from a running server in tests/e2e/specs/resources.spec.ts.
+ * by the middleware, which writes the methods of `methodsFor` into that header. It leads on to the materials of Get
+ * ready (docs/slices/P1-22.md, "Every old address of the site"). The answer itself is read from a running server in
+ * tests/e2e/specs/resources.spec.ts.
  */
 import { describe, expect, test } from 'vitest';
 
@@ -31,8 +32,8 @@ describe('test 24: the resources page in the route list', () => {
     expect(ROUTE_FILES).toContain(FILE);
     expect(PAGE_FILES).toContain(FILE);
     expect(patternOf(FILE)).toBe(PATH);
-    // A page of the site: the navigation and the sitemap are made from these addresses.
-    expect(PAGE_PATHS).toContain(PATH);
+    // It leads on: the navigation and the sitemap are made from these addresses and do not name it.
+    expect(PAGE_PATHS).not.toContain(PATH);
   });
 
   test('one route file answers /resources, and every route file has its entry', () => {

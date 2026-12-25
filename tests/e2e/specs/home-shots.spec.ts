@@ -8,13 +8,12 @@ import {
   HOME_STATES,
   nextScrollStop,
   parseHomeArguments,
-  pinPositions,
 } from '../tools/home-shots.ts';
 import { REVIEW_SIZES } from '../tools/screenshots.ts';
 
 // The pure parts of the home page's capture command (tools/home-shots.ts; docs/slices/P1-06.md,
-// decision 24 and rulings 6 and 26): its arguments, the set of captures, the steps of its scroll through
-// a page, and the choice of the story's pin positions. No page and no database is opened here.
+// decision 24 and rulings 6 and 26): its arguments, the set of captures, and the steps of its scroll through
+// a page. No page and no database is opened here.
 
 const REPOSITORY = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -92,27 +91,5 @@ test.describe('the scroll through a page', () => {
 
   test('refuses a step that does not move', () => {
     expect(() => nextScrollStop(0, 0, 2000)).toThrow(RangeError);
-  });
-});
-
-test.describe('the story pin positions', () => {
-  test('take the middle of the longest run in which a scene alone is drawn', () => {
-    const samples = [
-      { top: 0, opacities: [1, 0] },
-      { top: 10, opacities: [0.5, 0.5] },
-      { top: 20, opacities: [1, 0] },
-      { top: 30, opacities: [1, 0] },
-      { top: 40, opacities: [1, 0] },
-      { top: 50, opacities: [0, 1] },
-    ];
-    expect(pinPositions(samples)).toEqual([30, 50]);
-  });
-
-  test('refuse a story in which a scene is never drawn alone', () => {
-    const samples = [
-      { top: 0, opacities: [1, 0] },
-      { top: 10, opacities: [0.5, 0.5] },
-    ];
-    expect(() => pinPositions(samples)).toThrow(/scene 2/);
   });
 });

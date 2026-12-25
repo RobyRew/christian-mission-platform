@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import { type Method, patternOf } from '@platform/core/routes';
 
+import { MOVED_PATHS } from '../src/moved.ts';
 import { pagePaths } from '../src/navigation.ts';
 import { methodsFor, PAGE_FILES, PAGE_PATHS, ROUTE_FILES, ROUTES } from '../src/routes.ts';
 
@@ -17,8 +18,10 @@ describe('the page files of the public site', () => {
     expect(PAGE_FILES.every((file) => /^\.\/pages\/.+\.astro$/.test(file))).toBe(true);
   });
 
-  test('give the addresses of the site, without the error pages and the preview pages', () => {
-    expect(PAGE_PATHS).toEqual(pagePaths(PAGE_FILES));
+  test('give the addresses of the site, without the error pages, the preview pages and the ones that lead on', () => {
+    expect(PAGE_PATHS).toEqual(pagePaths(PAGE_FILES).filter((path) => !MOVED_PATHS.includes(path)));
+    // Those that lead on have their file and are no page of the site (src/moved.ts).
+    for (const path of MOVED_PATHS) expect(pagePaths(PAGE_FILES)).toContain(path);
     expect(PAGE_PATHS).not.toContain('/404');
     expect(PAGE_PATHS.some((path) => path.startsWith('/preview'))).toBe(false);
   });

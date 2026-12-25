@@ -3,18 +3,23 @@
  * What an error page says (docs/plan/05-design.md §7): a plain sentence, and where to go from there.
  *
  * - `notFound`: the words in the frame of a hero, under the featured season's photograph when it has one, then
- *   the mission, the calendar and the contact form as rows, those with something to show, and the way home, so
- *   that a wrong address is not a dead end. A reading that fails leaves its part out and the words stand.
+ *   the pages of the site as rows (docs/slices/P1-22.md, "Every old address of the site"), those with something to
+ *   show, and the way home, so that a wrong address is not a dead end. A reading that fails leaves its part out and
+ *   the words stand.
  * - `server`: the sentence and the home page alone. It reads nothing, since a reading may be what failed.
  */
+import { GIVE_PATH, giveHref } from '@platform/content/components/give.ts';
 import Hero from '@platform/content/components/Hero.astro';
 import LinkCards from '@platform/content/components/LinkCards.astro';
 import type { PublicImage } from '@platform/content/public';
 import { SECTION_CLASS } from '@platform/content/section';
 import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
+import type { IconName } from '@robyrew/ui/icons';
 
+import { countedFrom } from '../donate.ts';
 import { featuredFor, seasonImages } from '../home.ts';
+import { navigation } from '../navigation.ts';
 import { shownPages } from '../shown-pages.ts';
 import PageHeader from './PageHeader.astro';
 
@@ -48,14 +53,14 @@ const [picture, links]: [PublicImage | undefined, ReadonlySet<string>] =
     ? await Promise.all([photograph(), shownPages(settings)])
     : [undefined, new Set()];
 
-const WAYS = [
-  { path: '/mission', icon: 'flag', name: 'nav.mission' },
-  { path: '/calendar', icon: 'calendar', name: 'nav.calendar' },
-  { path: '/contact', icon: 'message', name: 'nav.contact' },
-] as const;
-const ways = WAYS.filter(({ path }) => links.has(path)).map(({ path, icon, name }) => ({
-  href: path,
-  icon,
+const ICONS = new Map<string, IconName>([
+  ['/rules', 'calendar'],
+  ['/about', 'users'],
+  [GIVE_PATH, 'heart'],
+]);
+const ways = navigation(links).site.map(({ path, name }) => ({
+  href: path === GIVE_PATH ? giveHref(countedFrom(Astro.request, Astro.url, settings)) : path,
+  icon: ICONS.get(path) ?? ('chevronRight' as const),
   name: t(name),
 }));
 ---

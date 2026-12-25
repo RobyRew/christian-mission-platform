@@ -95,13 +95,14 @@ export function homeSentence(
 ): string | undefined {
   if (season !== null) {
     const values: Values = seasonValues(factsOf(season), locale);
-    const { words } = season;
+    const state = homeState(season);
+    // The words of the state the season is in, as the page says them (packages/home, HomeHero.astro).
+    const words = state === season.state ? season.words : null;
     if (words !== null && resolvedText(words.headline, locale, values) !== null) {
       if (words.sentence === null) return undefined;
       const own = ownText(words.sentence, locale, values);
       if (own !== null) return own;
     }
-    const state = homeState(season);
     return state === 'none'
       ? undefined
       : (resolveText(translate(locale, `home.state.${state}.sentence`), values) ?? undefined);

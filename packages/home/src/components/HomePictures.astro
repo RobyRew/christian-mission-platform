@@ -1,0 +1,74 @@
+---
+/**
+ * Six pictures of the gallery and the way to the rest (docs/slices/P1-22.md, 3.14), each a link to its own page. One
+ * square with no hole in it at every width: on a phone the first at twice the size and five around it, from 48 rem two
+ * large ones with four small ones between them. With fewer than six the part is not drawn (`drawnItems`).
+ */
+import type { FedBlock } from '@platform/content/blocks';
+import Picture from '@platform/content/components/Picture.astro';
+import { FEED_PATHS, type FeedTile } from '@platform/content/feeds';
+import { SECTION_CLASS } from '@platform/content/section';
+import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
+import { translator, type Locale } from '@platform/i18n';
+
+interface Props {
+  block: FedBlock;
+  tiles: readonly FeedTile[];
+  locale: Locale;
+  values: Values | undefined;
+  src: (name: string) => string;
+}
+
+const { block, tiles, locale, values, src } = Astro.props;
+const t = translator(locale);
+const own = resolvedText(block.heading, locale, values) ?? '';
+const heading = own === '' ? t('content.teaser.gallery.heading') : own;
+/** The first is large everywhere; the last is large from 48 rem, at the end of the row. */
+const LAST = 5;
+const place = (index: number): string =>
+  index === 0
+    ? 'col-span-2 row-span-2'
+    : index === LAST
+      ? 'md:col-span-2 md:col-start-5 md:row-span-2 md:row-start-1'
+      : '';
+const sizes = (index: number): string =>
+  index === 0
+    ? '(min-width: 48rem) 25rem, 67vw'
+    : index === LAST
+      ? '(min-width: 48rem) 25rem, 33vw'
+      : '(min-width: 48rem) 12.5rem, 33vw';
+---
+
+{tiles.length > 0 && (
+  <section id={block.key} class={SECTION_CLASS} data-home-pictures>
+    <div class="mb-5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+      <h2
+        lang={own === '' ? undefined : fallbackLang(block.heading, locale)}
+        class="text-title text-ink"
+      >
+        {heading}
+      </h2>
+      <a
+        href={FEED_PATHS.gallery}
+        class="inline-flex min-h-target items-center text-body font-semibold text-ink underline decoration-control-line decoration-1 underline-offset-4 hover:decoration-ink"
+      >
+        {t('content.teaser.gallery.all')}
+      </a>
+    </div>
+    <ul role="list" class="grid list-none grid-cols-3 gap-2 ps-0 md:grid-cols-6 md:gap-3">
+      {tiles.slice(0, LAST + 1).map((tile, index) => (
+        <li class:list={['min-w-0', place(index)]}>
+          <a href={tile.href} class="block h-full overflow-hidden rounded-card">
+            <Picture
+              image={tile.image}
+              alt={tile.alt}
+              sizes={sizes(index)}
+              src={src}
+              class="aspect-square size-full object-cover"
+            />
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}

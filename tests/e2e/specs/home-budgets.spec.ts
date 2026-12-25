@@ -9,13 +9,12 @@ import { HOME_TAG, WEB_HOME_ORIGIN } from '../support/servers.ts';
 
 // docs/slices/P1-06.md, decision 22 and acceptance tests 33 and 35: the budgets of the home page. This file
 // reads the page as the home fixture leaves it (the seeded season in `registration_open`, the fixture's
-// page with its story) and changes nothing in the database.
+// page with its day at camp) and changes nothing in the database.
 
 const HOME = `${WEB_HOME_ORIGIN}/`;
 
-/** Script in all, compressed, and GSAP with ScrollTrigger alone (05 §10). */
+/** Script in all, compressed (05 §10). */
 const SCRIPT_BUDGET = 120_000;
-const GSAP_BUDGET = 45_000;
 /** The hero picture a phone fetches (decision 15). */
 const PHONE_POSTER_BUDGET = 120_000;
 const LAYOUT_SHIFT_BUDGET = 0.05;
@@ -23,7 +22,7 @@ const LCP_BUDGET_MS = 2_000;
 const INP_BUDGET_MS = 200;
 
 /**
- * The release of GSAP the build bundles: every chunk of GSAP and of ScrollTrigger writes it as the value of
+ * The release of GSAP the build would bundle: every chunk of GSAP and of ScrollTrigger writes it as the value of
  * its `version`, which is how a chunk of the build is told to be GSAP's whatever its file is called.
  */
 const GSAP_VERSION = (
@@ -71,13 +70,11 @@ function gzipped(fetched: Fetched): number {
 }
 
 /** A visit of the home page that scrolls to the end, and the scripts it fetched. */
-async function scriptsOfAVisit(page: Page, wide: boolean): Promise<Fetched[]> {
+async function scriptsOfAVisit(page: Page): Promise<Fetched[]> {
   const scripts = collect(page, isScript);
   await page.goto(HOME);
   await page.waitForLoadState('load');
   await scrollToTheEnd(page);
-  // At 1280 the story pins once GSAP has loaded (decision 12): its chunks are then among the responses.
-  if (wide) await expect(page.locator('.pin-spacer').first()).toBeAttached({ timeout: 15_000 });
   await page.waitForLoadState('networkidle');
   return scripts();
 }
@@ -92,40 +89,32 @@ test.describe('the budgets WebKit measures', { tag: HOME_TAG }, () => {
     'Decision 22 measures these budgets in WebKit, locally and in CI',
   );
 
-  test.describe('at 375', () => {
-    test.use({ viewport: { width: 375, height: 667 } });
+  // The page draws a day at camp with its style sheet alone (docs/slices/P1-22.md, 3.14), where a story pinned by
+  // GSAP had stood: no width fetches GSAP any more.
+  for (const viewport of [
+    { width: 375, height: 667, phone: true },
+    { width: 1280, height: 800, phone: false },
+  ]) {
+    test.describe(`the scripts at ${String(viewport.width)}`, () => {
+      test.use({
+        viewport: { width: viewport.width, height: viewport.height },
+        ...(viewport.phone ? {} : { isMobile: false, hasTouch: false }),
+      });
 
-    test('keeps the scripts within 120 KB compressed and fetches no GSAP', async ({ page }) => {
-      const scripts = await scriptsOfAVisit(page, false);
+      test('keep within 120 KB compressed and hold no GSAP', async ({ page }) => {
+        const scripts = await scriptsOfAVisit(page);
 
-      expect(scripts.length).toBeGreaterThan(0);
-      expect(scripts.filter(isGsap).map(({ url }) => url)).toEqual([]);
-      const total = scripts.reduce((sum, fetched) => sum + gzipped(fetched), 0);
-      test.info().annotations.push({ type: 'scripts at 375 (gzip -9)', description: `${total} B` });
-      expect(total).toBeLessThanOrEqual(SCRIPT_BUDGET);
+        expect(scripts.length).toBeGreaterThan(0);
+        expect(scripts.filter(isGsap).map(({ url }) => url)).toEqual([]);
+        const total = scripts.reduce((sum, fetched) => sum + gzipped(fetched), 0);
+        test.info().annotations.push({
+          type: `scripts at ${String(viewport.width)} (gzip -9)`,
+          description: `${total} B`,
+        });
+        expect(total).toBeLessThanOrEqual(SCRIPT_BUDGET);
+      });
     });
-  });
-
-  test.describe('at 1280', () => {
-    test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
-
-    test('keeps the scripts within 120 KB and GSAP within 45 KB, compressed', async ({ page }) => {
-      const scripts = await scriptsOfAVisit(page, true);
-
-      const gsap = scripts.filter(isGsap);
-      expect(gsap.length).toBeGreaterThan(0);
-      const total = scripts.reduce((sum, fetched) => sum + gzipped(fetched), 0);
-      const gsapTotal = gsap.reduce((sum, fetched) => sum + gzipped(fetched), 0);
-      test
-        .info()
-        .annotations.push(
-          { type: 'scripts at 1280 (gzip -9)', description: `${total} B` },
-          { type: 'GSAP at 1280 (gzip -9)', description: `${gsapTotal} B` },
-        );
-      expect(total).toBeLessThanOrEqual(SCRIPT_BUDGET);
-      expect(gsapTotal).toBeLessThanOrEqual(GSAP_BUDGET);
-    });
-  });
+  }
 
   for (const viewport of [
     { width: 375, height: 667 },

@@ -7,7 +7,8 @@
  * It is a link to `/share`, which holds the same choices as a page. The script (src/scripts/share-open.ts) opens the
  * popup in its place, and leaves the link alone where the browser has no dialog or a modifier key is held. The sheet
  * is empty here: its panel is `/share/panel`, asked for when the button is near. The chips of the panel take their
- * styles from the page, where the season's contribution has them.
+ * styles from the page, where the season's contribution has them. Its sides give way on a small phone with enlarged
+ * text, where the word alone takes the row.
  */
 import { translator } from '@platform/i18n';
 import type { PublicSeason } from '@platform/season/public';
@@ -31,6 +32,7 @@ const offer = offerOf(await picturesFor(Astro.locals), season.id);
 <Button
   variant="quiet"
   size="large"
+  class="px-[min(1.75rem,7.5vw)]"
   href={shareHref(languageOf(offer, locale))}
   rel="nofollow"
   aria-haspopup="dialog"

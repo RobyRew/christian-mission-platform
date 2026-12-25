@@ -19,9 +19,6 @@ import { readPublicResources } from '@platform/resources/public';
 
 import { codeOf, failureFields, type PoolSource, webDatabase } from './database.ts';
 
-/** The address of the page: the filter's links and the canonical address (P-43) start from it. */
-export const RESOURCES_PATH = '/resources';
-
 /**
  * A reading of the resources that failed (P-185): the code of the failure, and nothing else. The driver's
  * error is not its `cause`: the framework logs a thrown error with its stack, message and cause, and the
@@ -84,8 +81,8 @@ export interface ResourcePlace {
   keep?: Readonly<Record<string, string>> | undefined;
 }
 
-/** The page of the resources alone. */
-const RESOURCES_PLACE: ResourcePlace = { path: RESOURCES_PATH };
+/** Where the site shows them: the materials of Get ready. */
+export const RESOURCES_PLACE: ResourcePlace = { path: '/rules', anchor: 'materials' };
 
 /**
  * The address of a view of the filter (decision 13): `?season=<slug>` or `?season=all`, then `&kind=<kind>`

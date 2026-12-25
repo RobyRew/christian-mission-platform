@@ -13,17 +13,11 @@ interface Props {
   /** The address of the file of the public events, where the page does not offer it elsewhere. */
   download?: string | undefined;
   /** The addresses of the two views. */
-  list?: string;
-  month?: string;
+  list: string;
+  month: string;
 }
 
-const {
-  view,
-  subscribe,
-  download,
-  list = '/calendar',
-  month = '/calendar?view=month',
-} = Astro.props;
+const { view, subscribe, download, list, month } = Astro.props;
 const t = translator(Astro.locals.locale);
 const links = [
   view === 'list'

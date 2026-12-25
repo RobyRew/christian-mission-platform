@@ -30,7 +30,6 @@ import {
 import { ContentReadError } from '../src/content.ts';
 import { loadContentPage } from '../src/content-page.ts';
 import { SEASON_DAYS } from '../src/mission.ts';
-import { navigation } from '../src/navigation.ts';
 import { methodsFor, PAGE_PATHS, ROUTE_FILES, ROUTES } from '../src/routes.ts';
 import { SeasonReadError } from '../src/season.ts';
 
@@ -617,28 +616,15 @@ describe('decision 11: the content of a page’s own', () => {
 // ---------------------------------------------------------------------------------------------------------
 
 describe('test 9: the page in the routes, the navigation and the page keys', () => {
-  test('/calendar is listed with GET alone and answered by its page file', () => {
+  // The page leads on to the dates of Get ready (docs/slices/P1-22.md, "Every old address of the site"); its files
+  // of single dates keep their addresses, which calendars and emails hold.
+  test('/calendar is listed with GET alone and is no page of the site, its files stand', () => {
     expect(ROUTES['/calendar']).toEqual(['GET']);
     expect(methodsFor(ROUTES, '/calendar')).toEqual(['GET', 'HEAD']);
     expect(ROUTES['/calendar/[date].ics']).toEqual(['GET']);
     expect(ROUTE_FILES).toContain('./pages/calendar.astro');
     expect(ROUTE_FILES).toContain('./pages/calendar/[date].ics.ts');
-    expect(PAGE_PATHS).toContain('/calendar');
-  });
-
-  test('joins the site group after Rules & preparation and leaves the bar as it was', () => {
-    const names = (pages: readonly { name: string }[]): string[] => pages.map(({ name }) => name);
-    const pages = ['/about', '/get-involved', '/mission', '/privacy', '/rules', '/terms'];
-    for (const beside of [pages, [...pages, '/resources', '/contact']]) {
-      const without = navigation(new Set(beside));
-      const found = navigation(new Set([...beside, '/calendar']));
-      expect(names(found.bar)).toEqual(names(without.bar));
-      expect(names(found.bar)).not.toContain('nav.calendar');
-      expect(names(found.legal)).toEqual(names(without.legal));
-      const site = names(without.site);
-      site.splice(site.indexOf('nav.rules') + 1, 0, 'nav.calendar');
-      expect(names(found.site)).toEqual(site);
-    }
+    expect(PAGE_PATHS).not.toContain('/calendar');
   });
 
   test('`calendar` is a page key, after `rules`', () => {

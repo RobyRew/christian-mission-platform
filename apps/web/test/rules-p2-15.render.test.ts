@@ -88,7 +88,8 @@ describe('resourceLines', () => {
   test('prefers the resources tagged with the featured season and links to the card anchor', () => {
     const lines = resourceLines(all, season('summer-example'), 'en');
     expect(lines.map((line) => line.title)).toEqual(['Tagged for the featured season']);
-    expect(lines[0]?.href).toBe('/resources#resource-r2');
+    // Among every season and every kind, where the row is whatever Get ready shows first (P1-22, 3.14).
+    expect(lines[0]?.href).toBe('/rules?season=all&kind=all#resource-r2');
   });
 
   test('takes every resource when none is tagged with the featured season, or when there is none', () => {
@@ -104,6 +105,8 @@ describe('eventLines', () => {
       'en',
     );
     expect(lines.map((line) => line.title)).toEqual(['Meeting']);
+    // Its row among the dates of Get ready.
+    expect(lines[0]?.href).toBe('/rules#event-e2');
   });
 });
 
@@ -205,24 +208,26 @@ describe('composeHome', () => {
       state,
       hasApply: true,
       hasDonate: true,
-      prepareCards: 0,
+      hasDates: true,
     });
     return sections.map((section) =>
       section.kind === 'block' ? section.block.type : section.kind,
     );
   }
 
-  test('in_mission moves the first gallery to just after the hero, before the donate band', () => {
+  test('in_mission moves the pictures to just after the hero, before the donate band', () => {
     const blocks = [block('hero'), block('story'), block('donate'), block('gallery')];
     const inMission = names('in_mission', blocks);
-    expect(inMission.indexOf('gallery')).toBe(1);
-    expect(inMission.indexOf('gallery')).toBeLessThan(inMission.indexOf('donate'));
-    // The control: in another state the gallery stays where the editor put it.
+    expect(inMission.indexOf('pictures')).toBe(1);
+    expect(inMission.indexOf('pictures')).toBeLessThan(inMission.indexOf('donate'));
+    // The control: in another state the pictures come after the day and the band.
     const announced = names('announced', blocks);
-    expect(announced.indexOf('gallery')).toBeGreaterThan(announced.indexOf('story'));
+    expect(announced.indexOf('pictures')).toBeGreaterThan(announced.indexOf('day'));
+    expect(announced.indexOf('pictures')).toBeGreaterThan(announced.indexOf('donate'));
   });
 
-  test('keeps the testimonials in every state and hides the teasers in thanks only', () => {
+  // docs/slices/P1-22.md, 3.14: the resources and the coming events are parts of Get ready.
+  test('keeps the testimonials in every state and draws the teasers of Get ready in none', () => {
     const blocks = [
       block('hero'),
       block('testimonials'),
@@ -231,9 +236,9 @@ describe('composeHome', () => {
     ];
     const states: HomeState[] = ['none', 'announced', 'registration_open', 'in_mission', 'thanks'];
     for (const state of states) {
-      expect(names(state, blocks), state).toContain('testimonials');
+      expect(names(state, blocks), state).toContain('voices');
       const teasers = names(state, blocks).filter((name) => name.endsWith('_teaser'));
-      expect(teasers, state).toHaveLength(state === 'thanks' ? 0 : 2);
+      expect(teasers, state).toEqual([]);
     }
   });
 });

@@ -1,13 +1,17 @@
 ---
 /**
- * The home page (docs/slices/P1-06.md, decisions 16 and 20): it reads, and `HomePage` of `@platform/home`
- * composes and draws.
+ * The home page (docs/slices/P1-22.md, 3.14; docs/slices/P1-06.md, decisions 16 and 20): it reads, and `HomePage` of
+ * `@platform/home` composes and draws.
  *
  * Read in parallel: the published blocks of `home`, the featured season (shared with the frame through
  * `featuredFor`) and the regions; then the published images of the season's hero, which no block names, and
  * the items of the blocks the site fills from what is published (src/feeds.ts; docs/slices/P2-15.md). A
  * failed reading answers with the error page (500); each reader has logged it by its name and code. Without
- * `DATABASE_WEB_URL` there are no blocks and no season, so the page is the evergreen hero alone.
+ * `DATABASE_WEB_URL` there are no blocks and no season, so the page is the evergreen opening and its last action.
+ *
+ * The dated line is the season's own days as Get ready draws them (`seasonLine`), less the three that are for whoever
+ * has applied (the answers, the contribution, the travel details): a first visitor reads four steps, and Get ready
+ * and the file of the calendar hold them all.
  *
  * What a search engine and a link preview read (docs/slices/P1-21.md, "Link previews"): the title is the
  * organisation's name alone, and the preview's the season's name before it while a season is featured; the
@@ -16,7 +20,7 @@
  * featured with a start day, the season as an `Event` beside the organisation.
  */
 import type { Block, HeroBlock } from '@platform/content/blocks';
-import type { BlockFeeds } from '@platform/content/feeds';
+import { type BlockFeeds, drawnItems } from '@platform/content/feeds';
 import type { PublicImage } from '@platform/content/public';
 import { resolvedText } from '@platform/content/values';
 import { IDENTITY_PATHS, urlAt } from '@platform/core/identity';
@@ -27,19 +31,25 @@ import { translator } from '@platform/i18n';
 import { factsOf, type PublicRegion, type PublicSeason } from '@platform/season/public';
 
 import ClosingAction from '../components/ClosingAction.astro';
+import { PLACE, subjectsOf } from '../components/contact/form-view.ts';
 import ErrorMessage from '../components/ErrorMessage.astro';
 import ShareButton from '../components/ShareButton.astro';
 import { ContentReadError, pageContent } from '../content.ts';
 import { cameFrom } from '../donate.ts';
 import { blockFeeds } from '../feeds.ts';
 import { NEWSLETTER_PATH } from '../forms/newsletter.ts';
+import { listedRoutes } from '../forms/write.ts';
 import { featuredFor, HomeReadError, seasonEvent, seasonImages } from '../home.ts';
 import Site from '../layouts/Site.astro';
 import { homeDescription, previewPicture, seasonNameIn } from '../link-preview.ts';
 import { picturesFor } from '../pictures.ts';
+import { daysAhead, seasonLine } from '../ready.ts';
 import { regions, SeasonReadError } from '../season.ts';
 import { shownPages } from '../shown-pages.ts';
 import { siteActions } from '../site-actions.ts';
+
+/** The page a season that is over is seen on. */
+const GALLERY = '/gallery';
 
 const { locale, settings } = Astro.locals;
 const t = translator(locale);
@@ -125,9 +135,43 @@ const event = seasonEvent(season, {
     origin: settings.origin,
   })?.address,
 });
-const apply = siteActions(season, settings).apply;
-// "Already coming?" links to the pages the navigation holds, which are the ones with something to show.
-const shown = await shownPages(settings);
+const apply = siteActions(season, settings, now).apply;
+
+/** Where a season that is over can be seen: the gallery while it is worth opening, else the voices of this page. */
+async function lookOf(): Promise<string | undefined> {
+  if (season?.state !== 'thanks') return undefined;
+  if ((await shownPages(settings)).has(GALLERY)) return GALLERY;
+  const voices =
+    found?.blocks.some(({ type }) => type === 'testimonials') === true &&
+    drawnItems('testimonials', found.feeds.testimonials).length > 0;
+  return voices ? '#voices' : undefined;
+}
+const look = await lookOf();
+
+/** The dated line, and the file with the days while one is still to come. */
+const dates =
+  season === null
+    ? undefined
+    : {
+        steps: seasonLine(
+          { ...season, answersOn: null, contributionDueOn: null, travelDueOn: null },
+          null,
+          { locale, values: values ?? new Map(), now, t },
+        ).map(({ name, when, state, today }) => ({ name, when, state, today })),
+        file:
+          daysAhead(season, { locale, now, t }).length > 0
+            ? `/calendar/season-${season.slug}.ics`
+            : undefined,
+      };
+
+/** The subjects the form of About us offers, asked for only when a person on this page answers one. */
+const answered = found?.blocks.some(
+  (block) => block.type === 'people' && block.people.some(({ contact }) => contact !== undefined),
+);
+const routes =
+  answered === true && settings.forms !== undefined
+    ? subjectsOf(await listedRoutes(), locale, t).flatMap(({ key }) => (key === PLACE ? [] : [key]))
+    : [];
 ---
 
 {found === null ? (
@@ -140,6 +184,7 @@ const shown = await shownPages(settings);
     previewTitle={season === null ? undefined : seasonNameIn(season, locale)}
     preload={preload}
     event={event}
+    look={look}
   >
     <HomePage
       blocks={found.blocks}
@@ -153,10 +198,12 @@ const shown = await shownPages(settings);
         signIn: urlAt(settings.appOrigin, IDENTITY_PATHS.signIn),
         // "Get notified" leads to the newsletter box, where the deployment can answer it (P1-S3).
         ...(settings.forms === undefined ? {} : { notify: NEWSLETTER_PATH }),
+        look,
       }}
       donateButtonId={settings.donate?.paypalButtonId}
       from={cameFrom(Astro.request, Astro.url, settings.origin)}
-      pagePaths={[...shown]}
+      dates={dates}
+      routes={routes}
       organisation={settings.organisation}
       src={src}
       now={now}
@@ -166,7 +213,7 @@ const shown = await shownPages(settings);
       {season === null ? (
         <ClosingAction slot="closing" locale={locale} season={season} />
       ) : (
-        <ClosingAction slot="closing" locale={locale} season={season}>
+        <ClosingAction slot="closing" locale={locale} season={season} look={look}>
           <ShareButton season={season} />
         </ClosingAction>
       )}

@@ -1,7 +1,7 @@
 ---
 /**
- * The end of the home page: one large line and the one action of the season's state (Apply, Get notified, Sign in or
- * Donate). The home page alone ends with it; every other page has that action in its bar (docs/slices/P1-22.md, 3.14).
+ * The end of the home page: one large line and the one action of the season's state (Apply, Get notified, See
+ * how it went, Donate). The home page alone ends with it; every other page has that action in its bar (docs/slices/P1-22.md, 3.14).
  * Nothing is drawn when the state's action leads nowhere, as "Get notified" on a deployment without the newsletter's
  * settings.
  *
@@ -21,12 +21,15 @@ interface Props {
   locale: Locale;
   /** The featured season, or null without one. */
   season: PublicSeason | null;
+  /** Where a season that is over can be seen: the gallery, or the voices of the home page. */
+  look?: string | undefined;
 }
 
-const { locale, season } = Astro.props;
+const { locale, season, look } = Astro.props;
 const { settings } = Astro.locals;
 const t = translator(locale);
-const action = mainActionOf(season, settings, cameFrom(Astro.request, Astro.url, settings.origin));
+const from = cameFrom(Astro.request, Astro.url, settings.origin);
+const action = mainActionOf(season, settings, from, look);
 
 const beside = Astro.slots.has('default');
 
@@ -35,12 +38,13 @@ const LINES: Readonly<Record<MainAction['kind'], MessageKey>> = {
   notify: 'closing.notify',
   sign_in: 'closing.signIn',
   donate: 'closing.donate',
+  look: 'closing.look',
 };
 ---
 
 {action !== null ? (
   <section class:list={[SECTION_CLASS, 'flex flex-col items-start gap-5']} data-closing-action>
-    <h2 class="max-w-[15ch] text-split text-balance wrap-break-word text-ink">
+    <h2 class="w-full max-w-[15ch] text-split text-balance wrap-break-word text-ink">
       {t(LINES[action.kind])}
     </h2>
     {beside ? (

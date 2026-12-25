@@ -4,10 +4,10 @@
  * payment provider and holds the button that posts to it (docs/plan/05-design.md §7). It had been that
  * button itself, drawn as a link, and one tap sent a visitor to the provider without a word.
  *
- * `look` is the place it stands in, whose links it looks like (looks.ts): the bar, the large rows of the menu, or
- * the footer.
+ * `look` is the place it stands in, whose links it looks like (looks.ts): the bar, the rows of the menu, which give
+ * their name and their line as its content, or the footer.
  */
-import { giveHref } from '@platform/content/components/give.ts';
+import { GIVE_PATH, giveHref } from '@platform/content/components/give.ts';
 import { translator } from '@platform/i18n';
 
 import { BAR_LINK, FOOTER_LINK, MENU_ROW } from './looks.ts';
@@ -23,6 +23,11 @@ const t = translator(Astro.locals.locale);
 const LOOKS = { bar: BAR_LINK, menu: MENU_ROW, footer: FOOTER_LINK } as const;
 ---
 
-<a href={giveHref(from)} class={LOOKS[look]} data-donate>
-  {t('shell.donate')}
+<a
+  href={giveHref(from)}
+  aria-current={look !== 'footer' && Astro.locals.path === GIVE_PATH ? 'page' : undefined}
+  class={LOOKS[look]}
+  data-donate
+>
+  <slot>{t('shell.donate')}</slot>
 </a>

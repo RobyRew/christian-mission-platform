@@ -1,18 +1,21 @@
 /**
- * The composition of the home page (docs/slices/P1-06.md, decisions 3, 4, 17, 18 and 23): the published
- * blocks of `home` in the editor's order, with what the featured season decides around them. Pure: the page
- * reads, this module orders, the components draw. It never changes a stored block; it adds the season's
- * parts (the hero, the season's facts, the default final call), inserts Prepare, and hides or moves what
- * the state says.
+ * The composition of the home page (docs/slices/P1-22.md, 3.14, "Home"): one order for every season, the opening,
+ * four facts, who looks after you, a day at camp, the season's dates, voices, pictures, questions, and the one
+ * action again. Pure: the page reads, this module orders, the components draw. It never changes a stored block; the
+ * place of a part is the page's, its words are the editor's, and what the season's state has no use for is left out.
  */
 import type {
   Block,
   CallToActionBlock,
   FactsBlock,
+  FedBlock,
   HeroBlock,
   NumbersBlock,
+  PeopleBlock,
+  RuleCardsBlock,
   StoryBlock,
 } from '@platform/content/blocks';
+import { dayIn } from '@platform/core/season/time';
 import type { PublicSeason } from '@platform/season/public';
 
 /** The featured season's state, or `none` when no season is featured. */
@@ -26,29 +29,37 @@ export type MainAction =
   /** The page's give band or the giving section, never the payment provider: both say what a gift pays for. */
   | { kind: 'donate'; href: string }
   /** The newsletter box (P1-S3). */
-  | { kind: 'notify'; href: string };
+  | { kind: 'notify'; href: string }
+  /** The pictures or the voices of the season that is over (docs/slices/P1-22.md, 3.14). */
+  | { kind: 'look'; href: string };
 
 export type HomeSection =
   | { kind: 'hero'; block: HeroBlock | null }
   /** `season`: the season's facts come first in the list (decision 9). */
   | { kind: 'facts'; block: FactsBlock | null; season: boolean }
-  | { kind: 'story'; block: StoryBlock }
+  /** Who looks after you: what is promised to parents, and the people who promise it. */
+  | { kind: 'care'; block: RuleCardsBlock; people: PeopleBlock | null }
+  /** A day at camp. */
+  | { kind: 'day'; block: StoryBlock }
+  /** The dated line of the season. */
+  | { kind: 'dates' }
+  | { kind: 'voices'; block: FedBlock }
+  | { kind: 'pictures'; block: FedBlock }
   | { kind: 'numbers'; block: NumbersBlock }
-  | { kind: 'prepare' }
-  /** `null`: the default apply call (decision 18). */
-  | { kind: 'final'; block: CallToActionBlock | null }
+  /** The editor's own apply call, whose words then stand at the end of the page. */
+  | { kind: 'final'; block: CallToActionBlock }
   /** Drawn by P1-04's component of its type. */
   | { kind: 'block'; block: Block };
 
 export interface ComposeInput {
   blocks: readonly Block[];
   state: HomeState;
-  /** Whether the page has an apply address (the featured season is in `registration_open`). */
+  /** Whether the page has an apply address (the featured season takes applications). */
   hasApply: boolean;
   /** Whether the site has a donate action (a hosted button id). */
   hasDonate: boolean;
-  /** The Prepare cards whose pages exist. */
-  prepareCards: number;
+  /** Whether the season has a day for its dated line. */
+  hasDates: boolean;
 }
 
 /** The states that draw the season's facts (decision 4, row "Season facts"). */
@@ -69,20 +80,48 @@ export const STEPS_STATES: ReadonlySet<HomeState> = new Set([
   'none',
 ]);
 
-/** The states that draw Prepare (decision 4, row "Prepare"). */
-const PREPARE_STATES: ReadonlySet<HomeState> = new Set([
-  'announced',
-  'registration_open',
-  'preparation',
-  'none',
-]);
+/** What of a season says whether it takes applications. */
+type Registration = Pick<
+  PublicSeason,
+  'state' | 'registrationOpensOn' | 'registrationClosesOn' | 'timeZone'
+>;
 
-/** The season's state as the home page reads it; a season outside the public states counts as none. */
-export function homeState(season: PublicSeason | null): HomeState {
+/**
+ * Where `now` stands to the days of registration of a season in `registration_open`, in its own time zone: before the
+ * first of them, among them or after the last. The state is moved by the worker or by hand, so a season can stand in it
+ * before its first day and a while after its last one.
+ */
+function registrationAt(season: Registration, now: Date): 'before' | 'open' | 'after' {
+  const today = dayIn(now, season.timeZone);
+  const { registrationOpensOn: opens, registrationClosesOn: closes } = season;
+  // Days written YYYY-MM-DD compare as texts.
+  if (today === null) return 'open';
+  if (opens !== null && today < opens) return 'before';
+  return closes !== null && today > closes ? 'after' : 'open';
+}
+
+/**
+ * Whether `season` takes applications at `now`: it is in `registration_open`, and today is one of its days of
+ * registration (docs/slices/P1-23.md, section 10), as the database asks before it takes one
+ * (`season_accepts_applications`). By the state alone the button promised a form that was closed.
+ */
+export function takesApplications(season: Registration, now: Date = new Date()): boolean {
+  return season.state === 'registration_open' && registrationAt(season, now) === 'open';
+}
+
+/**
+ * The season's state as the site reads it; a season outside the public states counts as none. One in
+ * `registration_open` counts as announced before its first day of registration and as preparing after the last, though
+ * its state says otherwise.
+ */
+export function homeState(season: PublicSeason | null, now: Date = new Date()): HomeState {
   if (season === null) return 'none';
   switch (season.state) {
+    case 'registration_open': {
+      const at = registrationAt(season, now);
+      return at === 'before' ? 'announced' : at === 'after' ? 'preparation' : season.state;
+    }
     case 'announced':
-    case 'registration_open':
     case 'preparation':
     case 'in_mission':
     case 'thanks':
@@ -98,9 +137,11 @@ function given(value: string | undefined): string | undefined {
 }
 
 /**
- * The hero's main action for `state` (decision 4), or null when that state has none or its address is
- * missing: apply only with an apply address, notify only with the box's address, donate only with the
- * address of the giving section or of a give band. Sign in always has its address.
+ * The one action of the season's state (docs/slices/P1-22.md, 3.14), or null when its address is missing: apply while
+ * the season takes applications; "Get notified" before that, after its last day of registration and without a season;
+ * donate during the mission; and once it is over the pictures or the voices of it (`look`), or "Get notified" on a
+ * page that has neither. Sign in, which stands in the head of every page, takes the place of "Get notified" after the
+ * last day only on a deployment without the newsletter's settings.
  */
 export function mainAction(
   state: HomeState,
@@ -109,25 +150,30 @@ export function mainAction(
     signIn: string;
     notify?: string | undefined;
     give?: string | undefined;
+    look?: string | undefined;
   },
 ): MainAction | null {
+  const notify = given(links.notify);
+  const notified: MainAction | null =
+    notify === undefined ? null : { kind: 'notify', href: notify };
   switch (state) {
     case 'registration_open': {
       const href = given(links.apply);
       return href === undefined ? null : { kind: 'apply', href };
     }
     case 'preparation':
-      return { kind: 'sign_in', href: links.signIn };
+      return notified ?? { kind: 'sign_in', href: links.signIn };
     case 'in_mission': {
       const href = given(links.give);
       return href === undefined ? null : { kind: 'donate', href };
     }
-    case 'announced':
-    case 'thanks':
-    case 'none': {
-      const href = given(links.notify);
-      return href === undefined ? null : { kind: 'notify', href };
+    case 'thanks': {
+      const href = given(links.look);
+      return href === undefined ? notified : { kind: 'look', href };
     }
+    case 'announced':
+    case 'none':
+      return notified;
   }
 }
 
@@ -144,104 +190,128 @@ function callLeads(block: CallToActionBlock, input: ComposeInput): boolean {
   }
 }
 
-function isApplyCall(section: HomeSection | undefined): boolean {
-  return section?.kind === 'final' && section.block?.action.kind === 'apply';
+/** The first block of `type` among `blocks`. */
+function firstOf<T extends Block['type']>(
+  blocks: readonly Block[],
+  type: T,
+): Extract<Block, { type: T }> | null {
+  return blocks.find((block): block is Extract<Block, { type: T }> => block.type === type) ?? null;
 }
 
 /**
- * The ordered sections of the home page (decisions 3, 4, 17, 18, 23). The hero is first, with the page's
- * first `hero` block or none; then what the state moves after the hero (the numbers in `thanks`, the first
- * gallery in `in_mission`); then the season's facts as a section of their own when no
- * `facts` block carries them; then the blocks in the editor's order, less what the state hides. In
- * `registration_open` the default apply call ends the page when no apply call is last. Prepare goes after
- * the last questions, else before the first final call, else last: it serves people already accepted, not a
- * first visitor. The give band stays where the editor put it in every state that has it: moved under the hero
- * in `in_mission`, it had set two "Donate" beside each other that did different things. A block type without a
- * row is drawn in place.
+ * The first cards of `blocks` that can be read as promises. The part draws a card without its tone, so what a card
+ * forbids or asks people to bring would stand there as something the organisation promises.
+ */
+function promisesOf(blocks: readonly Block[]): RuleCardsBlock | null {
+  return (
+    blocks.find(
+      (block): block is RuleCardsBlock =>
+        block.type === 'rule_cards' &&
+        block.cards.every(({ tone }) => tone !== 'dont' && tone !== 'bring'),
+    ) ?? null
+  );
+}
+
+/** The first block of `blocks` the site itself fills with `type`. */
+function firstFed(blocks: readonly Block[], type: FedBlock['type']): FedBlock | null {
+  return blocks.find((block): block is FedBlock => block.type === type) ?? null;
+}
+
+/**
+ * The ordered sections of the home page. The order is the page's own, whatever order the blocks were written in:
+ *
+ * 1. the opening, with the page's first `hero` or none;
+ * 2. the facts of the season and the first `facts`;
+ * 3. who looks after you: the first `rule_cards` that forbids nothing and asks for nothing (`promisesOf`), whose cards
+ *    are the promises, with the first `people`. Without the cards there is no such part, since nobody has written it,
+ *    and the people are a part of the editor's own;
+ * 4. a day at camp: the first `story`;
+ * 5. the parts of the editor's own, in the order they were written: numbers, texts, a give band, people without
+ *    promises, rules, a call that is not for applying;
+ * 6. the dated line of the season;
+ * 7. the voices, the pictures and the questions.
+ *
+ * The page ends with the action of the season's state, which the site draws; an editor's own apply call takes its
+ * place while the season takes applications.
+ *
+ * During the mission the pictures come first after the opening (docs/slices/P2-15.md, choice 9). After it the page is
+ * the thanks, the pictures, the voices and the numbers: what was to be decided before is over. The steps, the
+ * resources and the coming events are not drawn here: they are parts of Get ready (docs/slices/P1-22.md, 3.14).
  */
 export function composeHome(input: ComposeInput): HomeSection[] {
-  const { state } = input;
+  const { blocks, state } = input;
+  const over = state === 'thanks';
   const seasonFacts = SEASON_FACT_STATES.has(state);
-  const hero = input.blocks.find((block): block is HeroBlock => block.type === 'hero') ?? null;
 
-  const moved: HomeSection[] = [];
-  const body: HomeSection[] = [];
-  // docs/slices/P2-15.md, choice 9: in `in_mission` the first gallery comes first after the hero.
-  let galleryMoved = false;
-  let factsTaken = false;
+  const facts = firstOf(blocks, 'facts');
+  const promises = promisesOf(blocks);
+  const people = promises === null ? null : firstOf(blocks, 'people');
+  const day = firstOf(blocks, 'story');
+  const voices = firstFed(blocks, 'testimonials');
+  const pictures = firstFed(blocks, 'gallery');
+  const taken = new Set<Block | null>([facts, promises, people, day, voices, pictures]);
 
-  for (const block of input.blocks) {
+  const own: HomeSection[] = [];
+  const questions: HomeSection[] = [];
+  const calls: CallToActionBlock[] = [];
+  for (const block of blocks) {
+    if (taken.has(block)) continue;
     switch (block.type) {
       case 'hero':
-        // The hero is the first section whatever its place; a second one would be a second `h1`.
-        break;
-      case 'facts':
-        if (state === 'thanks') break;
-        body.push({ kind: 'facts', block, season: seasonFacts && !factsTaken });
-        factsTaken = true;
-        break;
-      case 'story':
-        if (state !== 'thanks') body.push({ kind: 'story', block });
-        break;
-      case 'numbers':
-        if (state === 'thanks') moved.push({ kind: 'numbers', block });
-        else body.push({ kind: 'numbers', block });
+      case 'testimonials':
+      case 'gallery':
+        // A second hero would be a second `h1`; a second block of voices or of pictures would draw the same ones.
         break;
       case 'steps':
-        if (STEPS_STATES.has(state)) body.push({ kind: 'block', block });
+      case 'resources_teaser':
+      case 'events_teaser':
+        break;
+      case 'numbers':
+        own.push({ kind: 'numbers', block });
         break;
       case 'questions':
+        if (!over) questions.push({ kind: 'block', block });
+        break;
+      case 'call_to_action':
+        if (!callLeads(block, input)) break;
+        if (block.action.kind === 'apply') calls.push(block);
+        else own.push({ kind: 'block', block });
+        break;
+      case 'facts':
+      case 'story':
       case 'people':
       case 'rich_text':
       case 'donate':
-        if (state !== 'thanks') body.push({ kind: 'block', block });
+      case 'rule_cards':
+        if (!over) own.push({ kind: 'block', block });
         break;
-      case 'call_to_action':
-        if (callLeads(block, input)) body.push({ kind: 'final', block });
-        break;
-      case 'gallery':
-        if (state === 'in_mission' && !galleryMoved) {
-          moved.unshift({ kind: 'block', block });
-          galleryMoved = true;
-        } else {
-          body.push({ kind: 'block', block });
-        }
-        break;
-      case 'testimonials':
-        // Kept in every state, `thanks` included (05 §5, "By season state").
-        body.push({ kind: 'block', block });
-        break;
-      case 'resources_teaser':
-      case 'events_teaser':
-        if (state !== 'thanks') body.push({ kind: 'block', block });
-        break;
-      default:
-        // A type this table has no row for (decision 23): drawn where the editor put it.
-        body.push({ kind: 'block', block });
+      default: {
+        // Every type of the library has its place above: a type added without one does not type-check here.
+        const unhandled: never = block;
+        own.push({ kind: 'block', block: unhandled });
+      }
     }
   }
 
-  const sections: HomeSection[] = [{ kind: 'hero', block: hero }, ...moved];
-  if (seasonFacts && !factsTaken) sections.push({ kind: 'facts', block: null, season: true });
-  sections.push(...body);
+  const sections: HomeSection[] = [{ kind: 'hero', block: firstOf(blocks, 'hero') }];
+  const seen: HomeSection[] = pictures === null ? [] : [{ kind: 'pictures', block: pictures }];
+  const heard: HomeSection[] = voices === null ? [] : [{ kind: 'voices', block: voices }];
+  if (over) return [...sections, ...seen, ...heard, ...own];
 
-  if (state === 'registration_open' && input.hasApply && !isApplyCall(sections.at(-1))) {
-    sections.push({ kind: 'final', block: null });
+  if (state === 'in_mission') sections.push(...seen);
+  if (seasonFacts || facts !== null) {
+    sections.push({ kind: 'facts', block: facts, season: seasonFacts });
   }
-
-  if (PREPARE_STATES.has(state) && input.prepareCards > 0) {
-    insertPrepare(sections);
+  if (promises !== null) sections.push({ kind: 'care', block: promises, people });
+  if (day !== null) sections.push({ kind: 'day', block: day });
+  sections.push(...own);
+  if (seasonFacts && input.hasDates) sections.push({ kind: 'dates' });
+  sections.push(...heard);
+  if (state !== 'in_mission') sections.push(...seen);
+  sections.push(...questions);
+  const [call] = calls;
+  if (call !== undefined && state === 'registration_open') {
+    sections.push({ kind: 'final', block: call });
   }
-
   return sections;
-}
-
-/** Puts Prepare after the last questions, else before the first final call, else last. */
-function insertPrepare(sections: HomeSection[]): void {
-  const questions = sections.findLastIndex(
-    (section) => section.kind === 'block' && section.block.type === 'questions',
-  );
-  const final = sections.findIndex((section) => section.kind === 'final');
-  const at = questions > 0 ? questions + 1 : final > 0 ? final : sections.length;
-  sections.splice(at, 0, { kind: 'prepare' });
 }

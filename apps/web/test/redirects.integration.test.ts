@@ -478,13 +478,26 @@ describe('acceptance 21: the seed redirects', () => {
     expectMoved(await get(main, '/ro/despre-noi/'), '/about?lang=ro');
   });
 
-  test('21: /2019-mission-trip leads to /mission', async () => {
-    expectMoved(await get(main, '/2019-mission-trip/'), '/mission');
+  // The mission is a part of the home page (docs/slices/P1-22.md, "Every old address of the site"): a target that has
+  // gone elsewhere itself is passed over, so the old address is answered with one step.
+  test('21: /2019-mission-trip leads to the mission on the home page in one step', async () => {
+    expectMoved(await get(main, '/2019-mission-trip/'), '/#mission');
   });
 
-  test('21: /?page_id=12 leads to /mission, other parameters beside it ignored', async () => {
-    expectMoved(await get(main, '/?page_id=12'), '/mission');
-    expectMoved(await get(main, '/?page_id=12&utm_source=example'), '/mission');
+  test('21: /?page_id=12 leads there too, other parameters beside it ignored', async () => {
+    expectMoved(await get(main, '/?page_id=12'), '/#mission');
+    expectMoved(await get(main, '/?page_id=12&utm_source=example'), '/#mission');
+  });
+
+  test('21: an address of the site that has gone elsewhere answers the same, whatever the map holds', async () => {
+    for (const instance of [main, plain]) {
+      expectMoved(await get(instance, '/mission'), '/#mission');
+      expectMoved(await get(instance, '/calendar?month=2027-08'), '/rules?month=2027-08');
+      expectMoved(
+        await get(instance, '/contact/location?lang=ro'),
+        '/about?lang=ro&subject=place#write',
+      );
+    }
   });
 
   test('21: /?page_id=13 answers the home page', async () => {

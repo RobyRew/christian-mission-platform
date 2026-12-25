@@ -16,10 +16,6 @@ import {
   DONATE_BAND,
   GIVE_STEPS_HEADING,
   LEGAL_TEXTS,
-  MISSION_LEAVE,
-  MISSION_QUESTION,
-  MISSION_STEPS_HEADING,
-  MISSION_TRAIN,
   OTHER_WAYS,
   PAGE_BLOCKS,
   publishContent,
@@ -40,10 +36,11 @@ import {
   WEB_ORIGIN,
 } from '../support/servers.ts';
 
-// docs/slices/P1-07.md, acceptance tests 16 to 24: the six content pages in the browser, against the fifth
+// docs/slices/P1-07.md, acceptance tests 16 to 24: the content pages in the browser, against the fifth
 // instance of the site with the seeded database and the revisions of support/pages-fixture.ts, against the
 // first instance, which has no database, against the second, which has no database and is indexed, and
-// against the sixth, whose database cannot be reached.
+// against the sixth, whose database cannot be reached. What Mission showed is read where it stands now: the season and
+// its contribution on the home page (home.spec.ts), its days on Get ready here, and its old address in redirects.spec.ts.
 
 const LOCALES = ['en', 'ro', 'es'] as const;
 type Locale = (typeof LOCALES)[number];
@@ -59,7 +56,6 @@ test.describe.configure({ mode: 'default' });
 const NAMES: Record<ContentPageKey, Record<Locale, string>> = {
   // Its own name (`pages.about.title`); in Spanish "Quiénes somos" is its first part (docs/slices/P1-22.md, 3.14).
   about: { en: 'About us', ro: 'Despre noi', es: 'Sobre nosotros' },
-  mission: { en: 'Mission', ro: 'Misiunea', es: 'La misión' },
   // Its own name (`ready.title`): Get ready stands at this address (docs/slices/P1-22.md, 3.14).
   rules: { en: 'Get ready', ro: 'Pregătește-te', es: 'Prepárate' },
   'get-involved': { en: 'Donate', ro: 'Donează', es: 'Dona' },
@@ -69,11 +65,6 @@ const NAMES: Record<ContentPageKey, Record<Locale, string>> = {
 
 /** `pages.<key>.description`: the description of a page whose first block is not a hero (decision 15). */
 const DESCRIPTIONS: Record<Exclude<ContentPageKey, 'about'>, Record<Locale, string>> = {
-  mission: {
-    en: 'The next mission: its dates, the contribution and how to take part.',
-    ro: 'Următoarea misiune: datele, contribuția și cum poți participa.',
-    es: 'La próxima misión: sus fechas, la aportación y cómo participar.',
-  },
   rules: {
     en: 'The dates of the season, what to bring, our rules and the materials.',
     ro: 'Datele sezonului, ce să iei cu tine, regulile noastre și materialele.',
@@ -96,13 +87,6 @@ const DESCRIPTIONS: Record<Exclude<ContentPageKey, 'about'>, Record<Locale, stri
   },
 };
 
-/** The seeded season's name (packages/db/src/seed/data.ts). */
-const SEASON_NAME: Record<Locale, string> = {
-  en: 'Summer Camps 2027',
-  ro: 'Tabere de vară 2027',
-  es: 'Campamentos de verano 2027',
-};
-
 const EMPTY_TEXT: Record<Locale, string> = {
   en: 'This page is being written. Please come back soon.',
   ro: 'Această pagină este în lucru. Te rugăm să revii în curând.',
@@ -115,50 +99,14 @@ const HOME_BUTTON: Record<Locale, string> = {
   es: 'Página principal',
 };
 
-const MISSION_NONE: Record<Locale, string> = {
-  en: 'The next mission has not been announced yet.',
-  ro: 'Următoarea misiune nu a fost anunțată încă.',
-  es: 'La próxima misión aún no se ha anunciado.',
-};
-
 /**
- * The labels of the season's days, in decision 7's order (`mission.date.*`), the three days it promises among them
- * (docs/slices/P1-22.md, P-297).
+ * The days of the season on the line of Get ready beside the ones a visitor applies and travels on: when the answers
+ * are sent, the training day and the day the teams look back, which has one name here and in the calendar's file.
  */
-const DATE_LABELS: Record<Locale, readonly string[]> = {
-  en: [
-    'Registration opens',
-    'Apply by',
-    'All answers sent',
-    'Contribution due',
-    'Training day',
-    'Travel details due',
-    'The mission begins',
-    'The mission ends',
-    'Evaluation day',
-  ],
-  ro: [
-    'Înscrierile se deschid',
-    'Înscrieri până pe',
-    'Toate răspunsurile trimise',
-    'Termenul contribuției',
-    'Ziua de instruire',
-    'Termenul detaliilor de călătorie',
-    'Misiunea începe',
-    'Misiunea se încheie',
-    'Ziua de evaluare',
-  ],
-  es: [
-    'Se abren las inscripciones',
-    'Se cierran las inscripciones',
-    'Todas las respuestas enviadas',
-    'Plazo de la aportación',
-    'Día de formación',
-    'Plazo de los datos de viaje',
-    'Comienza la misión',
-    'Termina la misión',
-    'Día de evaluación',
-  ],
+const LINE_DAYS: Record<Locale, readonly string[]> = {
+  en: ['All answers sent', 'Training day', 'Looking back'],
+  ro: ['Toate răspunsurile trimise', 'Ziua de instruire', 'Privim înapoi'],
+  es: ['Todas las respuestas enviadas', 'Día de formación', 'Miramos atrás'],
 };
 
 /** Where the apply action of the seeded season leads while its registration is open (P1-06, decision 6). */
@@ -197,19 +145,6 @@ const VIEWS: Record<ContentPageKey, Omit<PageView, 'key' | 'path'>> = {
     english: [ABOUT_TEAM.en, 'Camp coordinator'],
     romanian: [ABOUT_TEAM.ro],
     untranslated: [ABOUT_HERO.sentence, 'Camp coordinator'],
-  },
-  // With a featured season its name is the `h1` (the lead's ruling 1).
-  mission: {
-    h1: SEASON_NAME,
-    // After the days of the season, as in every preview of it (docs/slices/P1-21.md, "Link previews").
-    description: {
-      en: `2\u2009–\u200913 August 2027. ${DESCRIPTIONS.mission.en}`,
-      ro: `2–13 august 2027. ${DESCRIPTIONS.mission.ro}`,
-      es: `2–13 de agosto de 2027. ${DESCRIPTIONS.mission.es}`,
-    },
-    english: [MISSION_STEPS_HEADING.en, MISSION_TRAIN.text, MISSION_QUESTION.question],
-    romanian: [MISSION_STEPS_HEADING.ro],
-    untranslated: [MISSION_TRAIN.text, MISSION_QUESTION.question],
   },
   rules: {
     h1: NAMES.rules,
@@ -286,31 +221,6 @@ async function settled(page: Page): Promise<void> {
   );
 }
 
-/** The season's section of the Mission page. */
-const seasonSection = (page: Page): Locator => page.locator('[data-mission-season]');
-
-/** Opens the disclosure of every date, and gives its labels, in order. */
-async function dateLabels(page: Page): Promise<string[]> {
-  const dates = seasonSection(page).locator('details');
-  await expect(dates).not.toHaveAttribute('open');
-  await dates.locator('summary').click();
-  const labels = await dates.locator('dt > span:first-child > span:first-child').allInnerTexts();
-  return labels.map((label) => label.trim());
-}
-
-/** The contribution of the region whose chip is pressed: the one amount in sight, with its note. */
-async function contributionOf(page: Page, region: string): Promise<string> {
-  const section = seasonSection(page);
-  await section
-    .locator('label')
-    .filter({ hasText: new RegExp(`^\\s*${escaped(region)}\\s*$`) })
-    .click();
-  await expect(section.getByRole('radio', { name: region, exact: true })).toBeChecked();
-  const amounts = section.locator('#contribution-amounts li:visible');
-  await expect(amounts).toHaveCount(1);
-  return (await amounts.innerText()).trim();
-}
-
 /** The words of the links of `scope`, in order. */
 async function linkWords(scope: Locator): Promise<string[]> {
   return (await scope.getByRole('link').allInnerTexts()).map((name) => name.trim());
@@ -348,7 +258,7 @@ async function expectEmptyState(
 // The fifth instance: the seeded database with the fixture's revisions
 // ---------------------------------------------------------------------------------------------------------
 
-test.describe('the six pages with the seeded database', { tag: HOME_TAG }, () => {
+test.describe('the content pages with the seeded database', { tag: HOME_TAG }, () => {
   test.beforeAll(async () => {
     // The seeded season featured in `registration_open`, with the seed's name, cost notes and region names,
     // whatever an earlier spec left; then the fixture's revision of each page.
@@ -371,7 +281,7 @@ test.describe('the six pages with the seeded database', { tag: HOME_TAG }, () =>
         await expect(page.getByRole('contentinfo')).toContainText(ORGANISATION);
         await expect(page.locator('h1')).toHaveCount(1);
         await expect(page.locator('h1')).toHaveText(view.h1[locale]);
-        // The title keeps the page's name, the Mission page's too (decision 15).
+        // The title keeps the page's name (decision 15).
         await expect(page).toHaveTitle(`${NAMES[view.key][locale]} · ${ORGANISATION}`);
         await expect(page.locator('meta[name="description"]')).toHaveAttribute(
           'content',
@@ -393,72 +303,16 @@ test.describe('the six pages with the seeded database', { tag: HOME_TAG }, () =>
     }
   }
 
-  // 17. The Mission page with the seeded featured season.
-  test('Mission shows the featured season: its name, three large facts, one contribution at a time and every date', async ({
-    page,
-  }) => {
-    await page.goto(`${WEB_HOME_ORIGIN}/mission`);
-    const main = page.getByRole('main');
-    const section = seasonSection(page);
-
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEASON_NAME.en);
-    // The page's own name is not drawn as a heading beside the season's (the lead's ruling 1).
-    await expect(main.getByRole('heading', { name: NAMES.mission.en, exact: true })).toHaveCount(0);
-
-    for (const label of ['When', 'Apply by', 'Contribution']) {
-      await expect(
-        section.locator('dt').filter({ hasText: new RegExp(`^${label}$`) }),
-      ).toBeVisible();
-    }
-    expect(await dateLabels(page)).toEqual(DATE_LABELS.en);
-    // The hour and the place are the training day's own line.
-    const training = section.locator('details dt').filter({ hasText: 'Training day' });
-    await expect(training).toContainText('Example Community Hall');
-    await expect(training).toContainText('1 Example Street, Example Town');
-    await expect(training).toContainText(/10[:.]00/);
-
-    const regions = section.getByRole('radio');
-    await expect(regions).toHaveCount(3);
-    expect(await contributionOf(page, 'East')).toContain('A voluntary contribution');
-    expect(await contributionOf(page, 'West')).toMatch(/100/);
-    expect(await contributionOf(page, 'Americas')).toMatch(/300/);
-
-    // The apply action while registration is open: one anchor, as the primary action of the page.
-    const anchor = page.locator('[data-apply-anchor]');
-    await expect(anchor).toHaveCount(1);
-    await expect(anchor).toHaveAttribute('href', APPLY);
-
-    // The season section comes before the page's blocks (decision 7).
-    const steps = main.getByRole('heading', { name: MISSION_STEPS_HEADING.en });
-    const stepsTop = (await steps.boundingBox())?.y ?? 0;
-    expect((await section.boundingBox())?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(stepsTop);
-
-    // The home page alone ends with the season's action (docs/slices/P1-22.md, 3.14): the bar carries it here.
-    await expect(page.locator('[data-closing-action]')).toHaveCount(0);
-  });
-
+  // 17: the days of the season, which Mission listed, stand on the line of Get ready.
   for (const locale of LOCALES) {
-    test(`Mission writes {season.start} in a block as a long date (${locale})`, async ({
-      page,
-    }) => {
-      // Spanish has no text of its own for the step: it shows the English, marked as English, and a date
-      // inside it takes the form of the text's language (the design pass of 2026-12-07).
-      await page.goto(addressOf(WEB_HOME_ORIGIN, '/mission', locale));
-      const words = locale === 'ro' ? MISSION_LEAVE.ro : MISSION_LEAVE.en;
-      const month = locale === 'ro' ? 'august' : 'August';
-      await expect(page.getByRole('main')).toContainText(
-        new RegExp(`${escaped(words.before)}\\d{1,2} ${month} 20\\d\\d${escaped(words.after)}`),
-      );
+    test(`Get ready names the days of the featured season (${locale})`, async ({ page }) => {
+      await page.goto(addressOf(WEB_HOME_ORIGIN, '/rules', locale));
+      const dates = page.locator('#dates');
+
+      for (const day of LINE_DAYS[locale]) await expect(dates).toContainText(day);
+      await expect(dates).toContainText('Example Community Hall');
     });
   }
-
-  test('Mission shows the region without an amount by its note, in Romanian', async ({ page }) => {
-    await page.goto(`${WEB_HOME_ORIGIN}/mission?lang=ro`);
-
-    expect(await dateLabels(page)).toEqual(DATE_LABELS.ro);
-    expect(await contributionOf(page, 'Est')).toContain('O contribuție benevolă');
-    await expect(seasonSection(page).getByRole('radio', { name: 'Americi' })).toHaveCount(1);
-  });
 
   // 18, and docs/slices/P1-22.md, 3.14: Get ready draws every list of the page `rules`, in the part it belongs to.
   for (const locale of ['en', 'ro'] as const) {
@@ -665,7 +519,7 @@ test.describe('the six pages with the seeded database', { tag: HOME_TAG }, () =>
   });
 
   // 22. With content, the pages are in the sitemap, each with its alternates.
-  test('the sitemap lists the six pages, each with its alternates', async ({ request }) => {
+  test('the sitemap lists every page, each with its alternates', async ({ request }) => {
     const written = async (): Promise<string> =>
       (await request.get(`${WEB_HOME_ORIGIN}/sitemap.xml`)).text();
     // The pages with something to show are read once a minute (src/shown-pages.ts).
@@ -685,7 +539,7 @@ test.describe('the six pages with the seeded database', { tag: HOME_TAG }, () =>
     }
   });
 
-  // 24, the six pages with content.
+  // 24, the pages with content.
   for (const view of PAGES) {
     for (const locale of LOCALES) {
       test(`${view.path} passes the accessibility checks and asks no other host (${locale})`, async ({
@@ -709,35 +563,27 @@ test.describe('the six pages with the seeded database', { tag: HOME_TAG }, () =>
       await setFeaturedState(HOME_SEASON.state);
     });
 
-    // 17, the second half.
-    test('Mission says the next mission is not announced and keeps the blocks without a variable', async ({
+    // 17, the second half: a text that names a day of the season is left out, and the rest of the page stands.
+    test('Get ready keeps what needs no season and leaves out a text that names one', async ({
       page,
     }) => {
-      const response = await page.goto(`${WEB_HOME_ORIGIN}/mission`);
+      const response = await page.goto(`${WEB_HOME_ORIGIN}/rules`);
       const main = page.getByRole('main');
 
       expect(response?.status()).toBe(200);
-      await expect(page.locator('h1')).toHaveCount(1);
-      await expect(page.locator('h1')).toHaveText(NAMES.mission.en);
-      await expect(main).toContainText(MISSION_NONE.en);
-      await expect(main).not.toContainText(SEASON_NAME.en);
-      await expect(seasonSection(page)).toHaveCount(0);
-      await expect(page.locator('[data-apply-anchor]')).toHaveCount(0);
-
-      await expect(main).toContainText(MISSION_QUESTION.question);
-      await expect(main).toContainText(MISSION_TRAIN.text);
-      await expect(main).not.toContainText(MISSION_LEAVE.en.before.trim());
+      await expect(page.locator('h1')).toHaveText(NAMES.rules.en);
+      await expect(main).toContainText(RULE_CARDS[0].items[0]);
+      await expect(main).not.toContainText('Every team meets on');
       await expect(main).not.toContainText('{season');
     });
 
-    // 24, the Mission page without a featured season.
+    // 24, without a featured season.
     for (const locale of LOCALES) {
-      test(`Mission passes the accessibility checks without a featured season (${locale})`, async ({
+      test(`Get ready passes the accessibility checks without a featured season (${locale})`, async ({
         page,
         blockedRequests,
       }) => {
-        await page.goto(addressOf(WEB_HOME_ORIGIN, '/mission', locale));
-        await expect(page.getByRole('main')).toContainText(MISSION_NONE[locale]);
+        await page.goto(addressOf(WEB_HOME_ORIGIN, '/rules', locale));
         await settled(page);
 
         expect(await a11yViolations(page)).toEqual([]);
@@ -781,12 +627,11 @@ test.describe('the six pages with the seeded database', { tag: HOME_TAG }, () =>
 // The first instance: no database
 // ---------------------------------------------------------------------------------------------------------
 
-test.describe('the six pages without a database', () => {
-  // 20, without `DATABASE_WEB_URL`: every page in the empty state, Mission included.
+test.describe('the content pages without a database', () => {
+  // 20, without `DATABASE_WEB_URL`: every page in the empty state.
   for (const view of CONTENT_PAGES) {
     test(`${view.path} answers 200 in the frame with the empty state`, async ({ page }) => {
       await expectEmptyState(page, WEB_ORIGIN, view, 'en');
-      await expect(page.getByRole('main')).not.toContainText(MISSION_NONE.en);
     });
   }
 
@@ -825,7 +670,7 @@ test.describe('the six pages without a database', () => {
 // The second instance: no database, and indexed
 // ---------------------------------------------------------------------------------------------------------
 
-test.describe('the six pages without a database on a deployment that is indexed', () => {
+test.describe('the content pages without a database on a deployment that is indexed', () => {
   // 20 again, after the review of part 1, ruling 8: this deployment lets its pages be indexed, so the
   // `noindex, nofollow` of the empty state comes from the page alone, and its address and alternates stay.
   test('the home page of this deployment asks nothing of a search engine', async ({ page }) => {
@@ -864,7 +709,7 @@ test.describe('the six pages without a database on a deployment that is indexed'
 // The sixth instance: a database that cannot be reached
 // ---------------------------------------------------------------------------------------------------------
 
-test.describe('the six pages while the database cannot be reached', () => {
+test.describe('the content pages while the database cannot be reached', () => {
   // 21.
   for (const view of CONTENT_PAGES) {
     test(`${view.path} answers 500 with the error page, not to be indexed and with no address`, async ({
@@ -894,40 +739,17 @@ test.describe('the six pages while the database cannot be reached', () => {
 // ---------------------------------------------------------------------------------------------------------
 
 /**
- * The pages of the site in the navigation's order (src/navigation.ts), as the preview page draws its frame
- * with every one. The bar holds the first four (after the review of part 1, ruling 10).
+ * The pages of the site in the navigation's order (src/navigation.ts), as the preview page draws its frame with every
+ * one: the bar, the menu and the footer name the same three (docs/slices/P1-22.md, section 2, "The site").
  */
-const SITE_PAGES = [
-  'Mission',
-  'About',
-  'Resources',
-  'Get involved',
-  'Get ready',
-  'Calendar',
-  'Testimonials',
-  'Gallery',
-  'Contact',
-];
-/** The menu's order: the four large rows and donate, then the small links. */
-const MENU_PAGES = [
-  'Mission',
-  'About',
-  'Get involved',
-  'Calendar',
-  'Donate',
-  'Resources',
-  'Get ready',
-  'Testimonials',
-  'Gallery',
-  'Contact',
-];
+const SITE_PAGES = ['Get ready', 'About us', 'Donate'];
 const FRAME = `${WEB_ORIGIN}/preview/shell`;
 
 test.describe('the navigation of the frame', () => {
   test.describe('on a wide screen', () => {
     test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
 
-    test('the bar shows the first four pages of the site and donate, and the footer every page and the legal ones', async ({
+    test('the bar and the footer show the three pages of the site, and the footer the legal ones', async ({
       page,
     }) => {
       await page.goto(FRAME);
@@ -935,7 +757,6 @@ test.describe('the navigation of the frame', () => {
       const footer = page.getByRole('contentinfo');
       expect(await linkWords(footer.getByRole('navigation', { name: 'Footer' }))).toEqual([
         ...SITE_PAGES,
-        'Donate',
         'Sign in',
       ]);
       for (const [name, path] of [
@@ -947,7 +768,7 @@ test.describe('the navigation of the frame', () => {
       }
 
       const bar = page.getByRole('banner').getByRole('navigation', { name: 'Main menu' });
-      expect(await linkWords(bar)).toEqual([...SITE_PAGES.slice(0, 4), 'Donate']);
+      expect(await linkWords(bar)).toEqual(SITE_PAGES);
       await expect(page.getByRole('banner').getByRole('button', { name: 'Menu' })).toBeHidden();
     });
   });
@@ -958,27 +779,30 @@ test.describe('the navigation of the frame', () => {
     const menu = page.getByRole('dialog', { name: 'Menu' });
     await expect(menu).toBeVisible();
 
-    expect(await linkWords(menu.getByRole('navigation'))).toEqual(MENU_PAGES);
-    await expect(menu.getByRole('link', { name: 'Get involved', exact: true })).toHaveAttribute(
+    // Each name has the line of what the page holds under it.
+    const names = (await linkWords(menu.getByRole('navigation'))).map((row) => row.split('\n')[0]);
+    expect(names).toEqual(SITE_PAGES);
+    await expect(menu.getByRole('link', { name: /^Donate/ })).toHaveAttribute(
       'href',
-      '/get-involved',
+      '/get-involved#give',
     );
   });
 
   // docs/slices/P1-07.md held that a page file is all a page needs to appear; it now needs something to
   // show as well, so that no link of the frame leads to "This page is being written".
-  test('a site with nothing published lists its contact page alone, in the frame and the sitemap', async ({
+  test('a site with nothing published names no page, in the frame and the sitemap', async ({
     page,
     request,
   }) => {
     await page.goto(`${WEB_ORIGIN}/about`);
     await page.getByRole('banner').getByRole('button', { name: 'Menu' }).click();
     const menu = page.getByRole('dialog', { name: 'Menu' });
-    expect(await linkWords(menu.getByRole('navigation'))).toEqual(['Contact']);
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('navigation')).toHaveCount(0);
 
     const written = await (await request.get(`${WEB_ORIGIN}/sitemap.xml`)).text();
     expect([...written.matchAll(/<loc>([^<]*)<\/loc>/g)].map((match) => match[1])).toEqual(
-      ['/', '/contact', '/contact/location', '/newsletter'].map((path) => `${WEB_ORIGIN}${path}`),
+      ['/', '/newsletter'].map((path) => `${WEB_ORIGIN}${path}`),
     );
   });
 });

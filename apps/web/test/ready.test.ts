@@ -168,7 +168,9 @@ describe('seasonLine', () => {
   ])(
     'while applications are open applying is now, and the sun stands at %s',
     (day, states, sun) => {
-      const steps = line(SEASON, { now: new Date(`${day}T09:00:00Z`) });
+      // Without a last day the form is open until the season is moved on.
+      const open = { ...SEASON, registrationClosesOn: null };
+      const steps = line(open, { now: new Date(`${day}T09:00:00Z`) });
       expect(steps.map((step) => step.state)).toEqual(states);
       expect(steps.findIndex((step) => step.today !== undefined)).toBe(sun);
     },
@@ -192,6 +194,18 @@ describe('seasonLine', () => {
       { now: new Date('2027-07-09T22:30:00Z') },
     );
     expect(steps[2]?.state).toBe('now');
+  });
+
+  test('goes by the days of registration, whatever state somebody has put the season in', () => {
+    const apply = (day: string) =>
+      line(SEASON, { steps: null, now: new Date(`${day}T09:00:00Z`) })[0];
+    const note = translator('en')('ready.apply.note');
+    expect(apply('2027-01-14')).toMatchObject({ when: 'From 15 January', note, state: 'next' });
+    expect(apply('2027-01-15')).toMatchObject({ when: 'Until 31 May', note, state: 'now' });
+    expect(apply('2027-05-31')).toMatchObject({ when: 'Until 31 May', note, state: 'now' });
+    // The form is closed, moved on or not: the line no longer says how to fill it in.
+    expect(apply('2027-06-01')?.state).toBe('done');
+    expect(apply('2027-06-01')?.note).toBeUndefined();
   });
 
   test('before applications open it says from when, and that the form needs no account', () => {
@@ -296,7 +310,7 @@ describe('seasonLine', () => {
   test('writes the year of a day that is a long way off', () => {
     const steps = line(SEASON, { now: new Date('2026-08-20T09:00:00Z') });
     expect(steps.map((step) => plain(step.when))).toEqual([
-      'Until 31 May',
+      'From 15 January',
       '19 June',
       '10 July, 10:00',
       '2 – 13 August 2027',
@@ -338,13 +352,13 @@ describe('daysAhead', () => {
     expect(ahead('2027-06-15T09:00:00Z').map(({ title, days }) => [title, days])).toEqual([
       ['Training day', ['2027-07-10']],
       ['The mission', ['2027-08-02', '2027-08-13']],
-      ['Evaluation day', ['2027-08-28']],
+      ['Looking back', ['2027-08-28']],
     ]);
   });
 
   test('keeps the mission until its last day has passed, and is empty after the last day', () => {
     expect(ahead('2027-08-10T09:00:00Z')[0]?.title).toBe('The mission');
-    expect(ahead('2027-08-20T09:00:00Z').map((item) => item.title)).toEqual(['Evaluation day']);
+    expect(ahead('2027-08-20T09:00:00Z').map((item) => item.title)).toEqual(['Looking back']);
     expect(ahead('2027-09-20T09:00:00Z')).toEqual([]);
   });
 

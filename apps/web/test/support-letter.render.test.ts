@@ -2,8 +2,8 @@
  * The support letter (docs/slices/P1-07.md, acceptance test 26 and rulings 19 to 23), drawn through Astro's
  * container API on Donate, the page that was Get involved: one line under "Help without money" that leads to the
  * letter on Get ready (docs/slices/P1-22.md, 3.14), and nothing without one. The letter is the first public
- * resource, by position, of kind `support_letter` tagged with the featured season. Beside it, its place in the list
- * of `/resources`, and the answer of the address a link leads to.
+ * resource, by position, of kind `support_letter` tagged with the featured season. Beside it, its place among the
+ * materials of Get ready, and the answer of the address a link leads to.
  *
  * The page's readers are replaced: `publicResources` gives the invented resources of each test,
  * `pageContent` the page's own revision, and the featured season is handed in through the locals, as
@@ -25,12 +25,14 @@ import type { PublicSeason } from '@platform/season/public';
 
 import type * as ContentModule from '../src/content.ts';
 import { ContentReadError, pageContent } from '../src/content.ts';
+import type * as EventsModule from '../src/events.ts';
 import { GET } from '../src/pages/files/[name].ts';
 import GetInvolvedPage from '../src/pages/get-involved.astro';
-import ResourcesPage from '../src/pages/resources.astro';
+import ReadyPage from '../src/pages/rules.astro';
 import type * as PicturesModule from '../src/pictures.ts';
 import type * as ResourcesModule from '../src/resources.ts';
 import { publicResources, ResourceReadError, supportLetter } from '../src/resources.ts';
+import type * as SeasonModule from '../src/season.ts';
 import { testLocals } from './support/locals.ts';
 
 // Every page reads the drawn pictures for its preview (docs/slices/P1-21.md); these tests draw it without any.
@@ -42,6 +44,16 @@ vi.mock('../src/pictures.ts', async (importOriginal) => {
 vi.mock('../src/resources.ts', async (importOriginal) => {
   const original = await importOriginal<typeof ResourcesModule>();
   return { ...original, publicResources: vi.fn(() => Promise.resolve([])) };
+});
+
+// Get ready reads the dates too; these tests draw it without any.
+vi.mock('../src/season.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof SeasonModule>();
+  return { ...original, publicSeasons: () => Promise.resolve([]) };
+});
+vi.mock('../src/events.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof EventsModule>();
+  return { ...original, publicEvents: () => Promise.resolve([]) };
 });
 
 vi.mock('../src/content.ts', async (importOriginal) => {
@@ -236,15 +248,15 @@ async function renderAsRead(
   return { status: response.status, markup: await response.text() };
 }
 
-/** The list of `/resources` with the readers as the test left them, the current season featured. */
-async function renderResources(locale: Locale): Promise<string> {
+/** Get ready with the readers as the test left them, the current season featured. */
+async function renderReady(locale: Locale, query: string): Promise<string> {
   const container = await AstroContainer.create();
-  return container.renderToString(ResourcesPage, {
+  return container.renderToString(ReadyPage, {
     locals: {
-      ...testLocals(locale, { path: '/resources' }),
+      ...testLocals(locale, { path: '/rules' }),
       featured: Promise.resolve(featured(CURRENT)),
     },
-    request: new Request('https://www.example.org/resources'),
+    request: new Request(`https://www.example.org/rules${query}`),
   });
 }
 
@@ -425,22 +437,27 @@ describe('ruling 20: a failed reading', () => {
   });
 });
 
-describe('ruling 19: the support letter on /resources', () => {
+// The page `/resources` drew the letter as the last row of its list. Since docs/slices/P1-22.md, 3.14, the letter of the
+// season has a part of its own on Get ready and is no row there; the letter of another season is one.
+describe('ruling 19: the support letter on Get ready', () => {
   test.each(LOCALES)(
-    'is the last row of the list and has a chip of its own kind, in %s',
+    'is its own part and no material, and another season’s is the last row with a chip, in %s',
     async (locale) => {
       const t = translator(locale);
       vi.mocked(publicResources).mockResolvedValue([
         letter(),
-        letter({ kind: 'game', title: { en: 'Hide the lantern' } }),
+        letter({ seasons: [PAST], title: { en: 'Example letter of an older season' } }),
+        letter({ kind: 'game', seasons: [PAST], title: { en: 'Hide the lantern' } }),
       ]);
-      const markup = await renderResources(locale);
+      const markup = await renderReady(locale, `?season=${PAST.slug}&kind=all`);
+      expect(markup).toContain('id="letter"');
       const cards = elements(markup, 'article').map((card) => card.text);
       expect(cards).toHaveLength(2);
-      expect(cards.at(-1)).toContain('Example letter to a sponsor');
+      expect(cards.at(-1)).toContain('Example letter of an older season');
       const [chip] = elements(markup, 'a').filter(
         (link) =>
-          link.attributes.get('href') === `/resources?season=${CURRENT.slug}&kind=support_letter`,
+          link.attributes.get('href') ===
+          `/rules?season=${PAST.slug}&kind=support_letter#materials`,
       );
       expect(chip?.text).toBe(t('resources.public.kind.support_letter'));
     },

@@ -170,7 +170,7 @@ export function seasonRows(
     // One date has one name on the page: while applications are open the large fact calls it "Apply by".
     label: translate(
       locale,
-      entry.field === 'registrationClosesOn' && homeState(season) === 'registration_open'
+      entry.field === 'registrationClosesOn' && homeState(season, now) === 'registration_open'
         ? 'home.facts.applyBy'
         : entry.label,
     ),
@@ -231,8 +231,8 @@ export function missionFacts(
   return {
     name: inLocale(season.name, locale),
     ...englishIn('nameLang', season.name, locale),
-    large: seasonFacts(season, homeState(season), locale),
-    contributes: CONTRIBUTION_STATES.has(homeState(season)),
+    large: seasonFacts(season, homeState(season, now), locale),
+    contributes: CONTRIBUTION_STATES.has(homeState(season, now)),
     rows: seasonRows(season, locale, values, now),
     dates,
     training,

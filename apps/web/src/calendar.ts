@@ -1,6 +1,6 @@
 /**
- * The key dates of the public site (docs/slices/P1-S2.md, decisions 4 to 9 and 11): what `/calendar` lists of
- * every public season, the featured one first, and the page's loader. The public events join them
+ * The key dates of the public site (docs/slices/P1-S2.md, decisions 4 to 9 and 11): what Get ready lists of
+ * every public season, the featured one first, and the loader of the page `/calendar` it replaced. The public events join them
  * (docs/slices/P2-07.md, choices 8 and 9) in one agenda: the key dates and the events alike, by month, with
  * the ones already gone apart; or a month's grid of the same, as the address asks.
  *
@@ -214,10 +214,10 @@ export type CalendarPage =
     };
 
 /**
- * The page `/calendar` (decisions 9 to 11): the blocks of the page key `calendar`, the key dates of every
- * public season and the public events of the view (docs/slices/P2-07.md). A public season or a public event
- * counts as content, so the page is empty only with neither a published revision, a public season nor an
- * event.
+ * The page `/calendar` as it was (decisions 9 to 11), which nothing of the site calls since that address leads on
+ * (src/moved.ts): the blocks of the page key `calendar`, the key dates of every public season and the public events
+ * of the view (docs/slices/P2-07.md). A public season or a public event counts as content, so the page is empty
+ * only with neither a published revision, a public season nor an event.
  */
 export async function loadCalendarPage(options: {
   locale: Locale;

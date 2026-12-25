@@ -8,6 +8,7 @@
  */
 import { allowedMethods, type Method } from '@platform/core/routes';
 
+import { MOVED_PATHS } from './moved.ts';
 import { pagePaths } from './navigation.ts';
 
 /**
@@ -29,28 +30,28 @@ export const ROUTES: Readonly<Record<string, readonly Method[]>> = {
   '/preview/shell': ['GET'],
   '/robots.txt': ['GET'],
   '/sitemap.xml': ['GET'],
-  // The six content pages (docs/slices/P1-07.md, part 1).
+  // The content pages (docs/slices/P1-07.md, part 1).
   '/about': ['GET'],
   '/get-involved': ['GET'],
-  '/mission': ['GET'],
   '/privacy': ['GET'],
   '/rules': ['GET'],
   '/terms': ['GET'],
-  // The key dates of the seasons (docs/slices/P1-S2.md).
+  // The pages that became a part of another one, whose addresses lead on (src/moved.ts).
+  '/mission': ['GET'],
   '/calendar': ['GET'],
-  // One of its rows as a calendar file ("Add to calendar").
+  '/resources': ['GET'],
+  '/testimonials': ['GET'],
+  // One of the dates as a calendar file ("Add to calendar", docs/slices/P1-S2.md).
   '/calendar/[date].ics': ['GET'],
   // The Share popup as a page (docs/slices/P1-21.md, "Without a script, and /share").
   '/share': ['GET'],
   // The panel of the popup alone, which the page's script asks for.
   '/share/panel': ['GET'],
-  // The public resources (docs/slices/P1-08.md, part 1).
-  '/resources': ['GET'],
-  // Testimonials and the gallery (docs/slices/P2-09.md).
-  '/testimonials': ['GET'],
+  // The gallery (docs/slices/P2-09.md).
   '/gallery': ['GET'],
   '/gallery/[item]': ['GET'],
-  // Contact and location proposals (docs/slices/P1-09.md, part 1): each page takes its form's post.
+  // Contact and location proposals (docs/slices/P1-09.md, part 1): each takes its form's post, and a visitor without
+  // one is led on to the forms on About us (src/moved.ts).
   '/contact': ['GET', 'POST'],
   '/contact/location': ['GET', 'POST'],
   // The newsletter box (docs/slices/P1-S3.md): the page takes the footer's hand-over and its own form's post.
@@ -85,5 +86,7 @@ export const ROUTE_FILES: readonly string[] = Object.keys(import.meta.glob('./pa
 /** Every page file, as its place under this directory. */
 export const PAGE_FILES: readonly string[] = Object.keys(import.meta.glob('./pages/**/*.astro'));
 
-/** The addresses of the pages of the site: without the error pages and the preview pages. */
-export const PAGE_PATHS: readonly string[] = pagePaths(PAGE_FILES);
+/** The addresses of the pages of the site: without the error pages, the preview pages and the addresses that lead on. */
+export const PAGE_PATHS: readonly string[] = pagePaths(PAGE_FILES).filter(
+  (path) => !MOVED_PATHS.includes(path),
+);

@@ -23,6 +23,7 @@ import {
   type MigratedDatabase,
   migratedDatabase,
 } from '../../../packages/db/test/support/database.ts';
+import { MOVED_PATHS } from '../src/moved.ts';
 import { PAGE_PATHS } from '../src/routes.ts';
 import { CARD, drawnSet, pictureName } from './support/pictures.ts';
 
@@ -203,12 +204,7 @@ const link = (language: string): string =>
   drawn.find((one) => one.format === 'link' && one.language === language)?.name ?? '';
 
 /** Every page a visitor can open: the site's own, the gallery's photograph and Share. */
-const pages = (): string[] => [
-  ...PAGE_PATHS,
-  '/contact/location',
-  `/gallery/${galleryItem}`,
-  '/share',
-];
+const pages = (): string[] => [...PAGE_PATHS, `/gallery/${galleryItem}`, '/share'];
 
 async function everyHead(expected: (language: string) => string | undefined): Promise<void> {
   const seen = new Set<string>();
@@ -230,7 +226,8 @@ async function everyHead(expected: (language: string) => string | undefined): Pr
       seen.add(path);
     }
   }
-  expect(seen.size).toBeGreaterThanOrEqual(14);
+  // Eight pages of the site beside the photograph and Share; an address that leads on has no head of its own.
+  expect(seen.size).toBeGreaterThanOrEqual(10);
 }
 
 describe('the head of every page, in three languages', () => {
@@ -243,7 +240,7 @@ describe('the head of every page, in three languages', () => {
   );
 
   test(
-    'names the season, its dates and its place on the home page, and the dates on Mission',
+    'names the season, its dates and its place on the home page, which /mission leads to',
     async () => {
       const home = await headOf('/', 'en');
       const name = SEASON.name['en'] ?? '';
@@ -251,9 +248,10 @@ describe('the head of every page, in three languages', () => {
       expect(home.meta.get('og:title')).toEqual([`${name} · ${ORGANISATION}`]);
       expect(home.meta.get('og:description')?.[0]).toMatch(/\d{4} · Example Valley\. \S/);
       expect(home.meta.get('og:image:alt')).toEqual([`${ORGANISATION}, ${name}`]);
-      const mission = await headOf('/mission', 'en');
-      expect(mission.meta.get('og:description')?.[0]).toMatch(/\d{4} · Example Valley\. \S/);
-      expect(mission.meta.get('og:title')).toEqual([mission.title]);
+      // A preview asked of the address that stood in a link before is read at the home page.
+      const mission = await fetch(new URL('/mission', origin), { redirect: 'manual' });
+      expect(mission.status).toBe(301);
+      expect(mission.headers.get('location')).toBe(`${WEB_ORIGIN}/#mission`);
 
       const event = [
         ...home.html.matchAll(/<script type="application\/ld\+json"[^>]*>(.*?)<\/script>/gs),
@@ -392,7 +390,8 @@ describe('/share', () => {
       expect(panel.headers.get('Set-Cookie')).toBeNull();
       expect(await panel.text()).toContain(translate('ro', 'share.fits.story'));
       const sitemap = await text('/sitemap.xml');
-      expect(sitemap).toContain('/mission');
+      expect(sitemap).toContain('/rules');
+      for (const moved of MOVED_PATHS) expect(sitemap).not.toContain(`${moved}<`);
       expect(sitemap).not.toContain('/share');
       const home = await text('/');
       expect(home.match(/href="[^"]*\/share[^"]*"/g)).toEqual(['href="/share?in=en"']);

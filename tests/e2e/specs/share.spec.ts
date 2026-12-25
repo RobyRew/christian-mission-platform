@@ -241,20 +241,19 @@ test.describe('Share', { tag: HOME_TAG }, () => {
     await expect(page).toHaveURL(`${WEB_HOME_ORIGIN}/share?in=en`);
   });
 
-  test('stands at the end of the season on Mission, and nowhere without a season', async ({
-    page,
-  }) => {
+  test('stands on the home page alone, and nowhere without a season', async ({ page }) => {
     await standIns(page);
+    // The address of the page that ended with it before leads to the home page (docs/slices/P1-22.md).
     await open(page, `${WEB_HOME_ORIGIN}/mission`);
     await popup(page).getByRole('button', { name: 'Close' }).click();
-    await page.goto(`${WEB_HOME_ORIGIN}/about`);
-    await expect(opener(page)).toHaveCount(0);
+    for (const path of ['/about', '/rules']) {
+      await page.goto(`${WEB_HOME_ORIGIN}${path}`);
+      await expect(opener(page)).toHaveCount(0);
+    }
     try {
       await unfeatureSeason();
-      for (const path of ['/', '/mission']) {
-        await page.goto(`${WEB_HOME_ORIGIN}${path}`);
-        await expect(opener(page)).toHaveCount(0);
-      }
+      await page.goto(HOME);
+      await expect(opener(page)).toHaveCount(0);
       await page.goto(`${WEB_HOME_ORIGIN}/share`);
       await expect(page.locator('[data-share-card]')).toContainText(ORGANISATION);
       await expect(page.locator('main')).not.toContainText(SEASON_NAME);

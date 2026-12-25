@@ -1,0 +1,229 @@
+/*
+ * The colours and the two frames of the drawn yard (Yard.astro). Every colour is a token of packages/ui or a mix of two
+ * of them, so the drawing has no palette of its own; the evening set of the dark theme is written twice, as tokens.css
+ * writes its own, for whoever chose dark and for a device that asks for it.
+ */
+.yard {
+  --y-pale: color-mix(in srgb, var(--mp-brand) 52%, var(--mp-sea-sky-a));
+  --y-wall: color-mix(in oklab, var(--mp-sheet) 88%, var(--mp-sea-1));
+  --y-glass: color-mix(in oklab, var(--mp-team-blue) 55%, var(--mp-sheet));
+  --y-leaf: color-mix(in oklab, var(--mp-team-green) 74%, var(--mp-sea-2));
+  --y-leaf-2: color-mix(in oklab, var(--mp-team-aqua) 66%, var(--mp-sea-2));
+  --y-trunk: color-mix(in oklab, var(--mp-sea-3) 55%, var(--ink));
+  --y-ground-a: color-mix(in oklab, var(--mp-sea-1) 62%, var(--mp-sheet));
+  --y-ground-b: color-mix(in oklab, var(--mp-sea-1) 28%, var(--mp-sheet));
+  --y-lit: var(--mp-sheet);
+  --y-loop: var(--mp-sea-3);
+  --y-shade: var(--mp-on-brand);
+  --y-stars: 0;
+
+  position: absolute;
+  inset-block: 0;
+  /* The right half of the yard: 640 of its 1200, from the 540th on. */
+  inset-inline-start: -84.4%;
+  width: 187.5%;
+  height: 100%;
+  max-width: none;
+}
+
+@media screen {
+  [data-theme='dark'] .yard {
+    --y-pale: color-mix(in oklab, var(--mp-brand) 52%, var(--ink));
+    --y-wall: color-mix(in oklab, var(--mp-sea-1) 62%, var(--ink));
+    --y-glass: var(--mp-brand);
+    --y-leaf: color-mix(in oklab, var(--mp-team-green) 38%, var(--mp-sea-3));
+    --y-leaf-2: color-mix(in oklab, var(--mp-team-aqua) 34%, var(--mp-sea-3));
+    --y-trunk: color-mix(in oklab, var(--mp-sea-3) 50%, var(--ink));
+    --y-ground-a: color-mix(in oklab, var(--mp-sea-2) 70%, var(--mp-sea-sky-b));
+    --y-ground-b: color-mix(in oklab, var(--mp-sea-3) 80%, var(--mp-sheet));
+    --y-lit: var(--ink);
+    --y-loop: color-mix(in oklab, var(--mp-brand) 70%, var(--mp-sea-1));
+    --y-shade: var(--mp-frame);
+    --y-stars: 0.75;
+    --y-sun-high: 37.3%;
+  }
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .yard {
+    --y-pale: color-mix(in oklab, var(--mp-brand) 52%, var(--ink));
+    --y-wall: color-mix(in oklab, var(--mp-sea-1) 62%, var(--ink));
+    --y-glass: var(--mp-brand);
+    --y-leaf: color-mix(in oklab, var(--mp-team-green) 38%, var(--mp-sea-3));
+    --y-leaf-2: color-mix(in oklab, var(--mp-team-aqua) 34%, var(--mp-sea-3));
+    --y-trunk: color-mix(in oklab, var(--mp-sea-3) 50%, var(--ink));
+    --y-ground-a: color-mix(in oklab, var(--mp-sea-2) 70%, var(--mp-sea-sky-b));
+    --y-ground-b: color-mix(in oklab, var(--mp-sea-3) 80%, var(--mp-sheet));
+    --y-lit: var(--ink);
+    --y-loop: color-mix(in oklab, var(--mp-brand) 70%, var(--mp-sea-1));
+    --y-shade: var(--mp-frame);
+    --y-stars: 0.75;
+    --y-sun-high: 37.3%;
+  }
+}
+
+.y-sky-a {
+  stop-color: var(--mp-sea-sky-a);
+}
+.y-sky-b {
+  stop-color: var(--mp-sea-sky-b);
+}
+.y-ground-a {
+  stop-color: var(--y-ground-a);
+}
+.y-ground-b {
+  stop-color: var(--y-ground-b);
+}
+.y-lit {
+  stop-color: var(--y-lit);
+}
+.y-dim {
+  stop-color: var(--mp-on-brand);
+}
+.y-stars {
+  fill: var(--ink);
+  opacity: var(--y-stars);
+}
+.y-sun {
+  fill: var(--mp-sea-sun, var(--mp-brand));
+}
+.y-hill-1 {
+  fill: var(--mp-sea-1);
+}
+.y-hill-2 {
+  fill: var(--mp-sea-2);
+}
+.y-hill-3 {
+  fill: var(--mp-sea-3);
+}
+.y-wall {
+  fill: var(--y-wall);
+}
+.y-glass {
+  fill: var(--y-glass);
+}
+.y-leaf {
+  fill: var(--y-leaf);
+}
+.y-leaf-2 {
+  fill: var(--y-leaf-2);
+}
+.y-trunk {
+  fill: var(--y-trunk);
+}
+.y-shade {
+  fill: var(--y-shade);
+}
+.y-red {
+  fill: var(--mp-team-red);
+}
+.y-red.y-edge {
+  stroke: var(--mp-team-red);
+}
+.y-pale {
+  fill: var(--y-pale);
+}
+.y-pale.y-edge {
+  stroke: var(--y-pale);
+}
+.y-blue {
+  fill: var(--mp-team-blue);
+}
+.y-blue.y-edge {
+  stroke: var(--mp-team-blue);
+}
+.y-green {
+  fill: var(--mp-team-green);
+}
+.y-green.y-edge {
+  stroke: var(--mp-team-green);
+}
+.y-pink {
+  fill: var(--mp-team-pink);
+}
+.y-pink.y-edge {
+  stroke: var(--mp-team-pink);
+}
+.y-aqua {
+  fill: var(--mp-team-aqua);
+}
+.y-aqua.y-edge {
+  stroke: var(--mp-team-aqua);
+}
+.y-violet {
+  fill: var(--mp-team-violet);
+}
+.y-violet.y-edge {
+  stroke: var(--mp-team-violet);
+}
+.y-sun.y-edge {
+  stroke: var(--mp-brand);
+}
+.y-edge {
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.y-line,
+.y-pole,
+.y-foot,
+.y-seams,
+.y-loops,
+.y-ring {
+  fill: none;
+}
+.y-line {
+  stroke: var(--ink-2);
+  stroke-width: 1.8;
+}
+.y-pole {
+  stroke: var(--y-trunk);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.y-foot {
+  stroke: var(--mp-on-brand);
+  stroke-width: 2;
+}
+.y-seams {
+  stroke: var(--mp-sheet);
+  stroke-width: 1.5;
+  opacity: 0.45;
+}
+.y-loops {
+  stroke: var(--y-loop);
+  stroke-width: 3.3;
+}
+.y-ring {
+  stroke: var(--mp-team-violet);
+  stroke-width: 5;
+}
+
+/* On a narrow frame the sun and a smaller cloth stand in the half of the yard that shows. */
+.y-sunrise {
+  transform: translate(59.7%, 32.4%) scale(0.913);
+}
+.y-cloth {
+  transform: translate(69.1%, 67.6%) scale(0.687);
+}
+.y-wide {
+  display: none;
+}
+
+@media (min-width: 64rem) {
+  .yard {
+    inset-inline-start: 0;
+    width: 100%;
+  }
+  .y-sunrise {
+    transform: translate(28.2%, var(--y-sun-high, 31.6%));
+  }
+  .y-cloth {
+    transform: translate(75.7%, 75.1%);
+  }
+  .y-wide {
+    display: inline;
+  }
+  .y-narrow {
+    display: none;
+  }
+}

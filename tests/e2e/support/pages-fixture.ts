@@ -1,7 +1,8 @@
 /**
  * The content pages' fixture (docs/slices/P1-07.md, acceptance tests 16 to 24): invented published
- * revisions of the six pages in the database of the fifth instance of the site (`WEB_HOME_ORIGIN`), and the
- * functions a test calls to publish them or to take a page's published revisions away.
+ * revisions of the content pages in the database of the fifth instance of the site (`WEB_HOME_ORIGIN`), and the
+ * functions a test calls to publish them or to take a page's published revisions away. Mission is none of them any
+ * more: its address leads to the home page (docs/slices/P1-22.md, "Every old address of the site").
  *
  * The spec publishes these revisions in its `beforeAll` whatever the seed holds, so that what it reads does
  * not follow the seed's words. Every text is invented; no block has a picture. Each page holds English
@@ -39,10 +40,9 @@ if (ADMIN === undefined) throw new Error('The seed holds no System Admin');
 /** The seeded System Admin, who writes and publishes the fixture's revisions. */
 const PERSON: string = ADMIN;
 
-/** The six pages of the slice, by key, with their paths (decision 2). */
+/** The pages of the slice that stand, by key, with their paths (decision 2). */
 export const CONTENT_PAGES = [
   { key: 'about', path: '/about' },
-  { key: 'mission', path: '/mission' },
   { key: 'rules', path: '/rules' },
   { key: 'get-involved', path: '/get-involved' },
   { key: 'privacy', path: '/privacy' },
@@ -77,64 +77,6 @@ const ABOUT_BLOCKS: Block[] = [
     people: [
       { name: 'Ada Example', role: { en: 'Director', ro: 'Director' } },
       { name: 'Teo Example', role: { en: 'Camp coordinator' } },
-    ],
-  },
-];
-
-// ---------------------------------------------------------------------------------------------------------
-// Mission: steps and questions, some of whose texts hold the season's variables (decision 16)
-// ---------------------------------------------------------------------------------------------------------
-
-export const MISSION_STEPS_HEADING = { en: 'How to take part', ro: 'Cum participi' } as const;
-
-/** A step whose text holds `{season.start}`, in English and Romanian, with the date's place marked. */
-export const MISSION_LEAVE = {
-  en: { before: 'We leave together on ', after: '.' },
-  ro: { before: 'Plecăm împreună pe ', after: '.' },
-} as const;
-
-/** A step label in English only, with a text that holds no variable. */
-export const MISSION_TRAIN = { label: 'Train', text: 'A Saturday of preparation with your team.' };
-
-/** A question and answer that hold no variable: shown with a featured season and without one. */
-export const MISSION_QUESTION = {
-  question: 'What does it cost?',
-  answer: 'The contribution depends on the region you travel from.',
-} as const;
-
-/** A question whose answer holds `{season.registration_closes}`. */
-export const MISSION_DEADLINE_QUESTION = 'When do applications close?';
-
-const MISSION_BLOCKS: Block[] = [
-  {
-    key: 'bpagemiss01',
-    type: 'steps',
-    heading: { ...MISSION_STEPS_HEADING },
-    items: [
-      { label: { en: 'Apply', ro: 'Înscrie-te' }, text: { en: 'One form, in ten minutes.' } },
-      { label: { en: MISSION_TRAIN.label }, text: { en: MISSION_TRAIN.text } },
-      {
-        label: { en: 'Travel', ro: 'Călătoria' },
-        text: {
-          en: `${MISSION_LEAVE.en.before}{season.start}${MISSION_LEAVE.en.after}`,
-          ro: `${MISSION_LEAVE.ro.before}{season.start}${MISSION_LEAVE.ro.after}`,
-        },
-      },
-    ],
-  },
-  {
-    key: 'bpagemiss02',
-    type: 'questions',
-    heading: { en: 'Questions', ro: 'Întrebări', es: 'Preguntas' },
-    items: [
-      {
-        question: { en: MISSION_QUESTION.question },
-        answer: { en: MISSION_QUESTION.answer },
-      },
-      {
-        question: { en: MISSION_DEADLINE_QUESTION },
-        answer: { en: 'On {season.registration_closes}, at the end of the day.' },
-      },
     ],
   },
 ];
@@ -296,7 +238,6 @@ function legalBlocks(key: 'privacy' | 'terms', prefix: string): Block[] {
 /** The blocks the fixture publishes for each page. */
 export const PAGE_BLOCKS: Readonly<Record<ContentPageKey, readonly Block[]>> = {
   about: ABOUT_BLOCKS,
-  mission: MISSION_BLOCKS,
   rules: RULES_BLOCKS,
   'get-involved': GET_INVOLVED_BLOCKS,
   privacy: legalBlocks('privacy', 'bpageprivc'),
@@ -334,7 +275,7 @@ export async function publishContent(key: PageKey, blocks: readonly Block[]): Pr
   });
 }
 
-/** Publishes the fixture's revision of every one of the six pages. */
+/** Publishes the fixture's revision of every one of the pages. */
 export async function publishContentPages(): Promise<void> {
   for (const { key } of CONTENT_PAGES) {
     await publishContent(key, PAGE_BLOCKS[key]);

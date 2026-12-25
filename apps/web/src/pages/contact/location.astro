@@ -5,7 +5,8 @@
  *
  * A post runs the guards of decision 8 (`handleContactPost`), and its answer is this page: the thanks, or the form
  * with what is to be corrected, never a redirect. The status is the form state's, and a refusal of the limit sends
- * `Retry-After`. Every answer is `Cache-Control: no-store` (`answerWith`).
+ * `Retry-After`. Every answer is `Cache-Control: no-store` (`answerWith`). Whoever opens the address without a post is
+ * led on to that form on About us (src/moved.ts).
  */
 import { translator } from '@platform/i18n';
 
@@ -13,17 +14,17 @@ import { PLACE } from '../../components/contact/form-view.ts';
 import WritePage from '../../components/contact/WritePage.astro';
 import { freshState, handleContactPost } from '../../forms/post.ts';
 import { answerWith, listedRoutes, nearCountries } from '../../forms/write.ts';
+import { leadOn } from '../../moved.ts';
 
 export const prerender = false;
+
+if (Astro.request.method !== 'POST') return leadOn(Astro);
 
 const { locale, settings } = Astro.locals;
 const t = translator(locale);
 
 // The post first: what it stores or refuses depends on nothing else the page reads.
-const place =
-  Astro.request.method === 'POST'
-    ? await handleContactPost(Astro, 'location')
-    : freshState('location', settings);
+const place = await handleContactPost(Astro, 'location');
 answerWith(Astro.response, place);
 const [listed, near] =
   place.view === 'form' ? await Promise.all([listedRoutes(), nearCountries()]) : [[], []];

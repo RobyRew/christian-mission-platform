@@ -8,6 +8,9 @@
  * a component writes. Words are read from `@platform/i18n` by key, never copied here.
  */
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
 import { type Block } from '@platform/content/blocks';
@@ -178,7 +181,6 @@ function homeProps(overrides: Record<string, unknown> = {}): Record<string, unkn
     locale: 'en',
     acceptLanguage: null,
     links: { apply: APPLY, signIn: SIGN_IN },
-    pagePaths: [],
     organisation: ORGANISATION,
     src,
     now: NOW,
@@ -381,17 +383,22 @@ describe('acceptance 14: the hero picture', () => {
  * it writes, the one place a rendering test can see it; the browser test of acceptance 26 measures it.
  */
 
+const HERO_SOURCE = readFileSync(
+  fileURLToPath(new URL('../src/components/HomeHero.astro', import.meta.url)),
+  'utf8',
+);
+
 function classesOf(node: Node): string[] {
   return (node.attributes.get('class') ?? '').split(/\s+/).filter((name) => name !== '');
 }
 
-/** The hero picture's frame: the child of the hero section that holds the picture's `img`. */
+/** The hero picture's frame, which holds the picture's `img`. */
 function frameOf(root: Node, id: string): Node {
   const img = byTag(root, 'img').find((element) => showsImage(element, id));
   const frame =
     img === undefined
       ? undefined
-      : [img, ...ancestorsOf(img)].find((node) => node.parent?.attributes.has('data-home-hero'));
+      : ancestorsOf(img).find((node) => classesOf(node).includes('hero-frame'));
   if (frame === undefined) throw new Error(`no frame of ${id}`);
   return frame;
 }
@@ -400,23 +407,19 @@ describe("ruling 7, as concept C changes it: the hero picture's frame of a fixed
   const heroSeason = (): PublicSeason =>
     seasonIn('registration_open', { hero: { asset: HERO_ID, alt: ALT } });
 
-  it("7: the frame takes the theme's hero heights, whatever the words beside it", async () => {
-    const classes = classesOf(
-      frameOf(await drawHome({ season: heroSeason(), images: IMAGES }), HERO_ID),
-    );
-    // --mp-hero-frame on a phone, --mp-hero-frame-wide from 48 rem (concept C, D-44).
-    expect(classes).toContain('h-hero-frame');
-    expect(classes).toContain('md:h-hero-frame-wide');
-    expect(classes).not.toContain('flex-1');
-  });
-
-  it("7: the frame is inset at decision 5's width, with the corners of large media", async () => {
-    const classes = classesOf(
-      frameOf(await drawHome({ season: heroSeason(), images: IMAGES }), HERO_ID),
-    );
-    expect(classes).toContain('max-w-content');
-    expect(classes).toContain('w-full');
-    expect(classes).toContain('rounded-media');
+  it("7: the frame takes the theme's hero heights and the corners of large media, whatever the words", async () => {
+    const root = await drawHome({ season: heroSeason(), images: IMAGES });
+    expect(byTag(frameOf(root, HERO_ID), 'img')).toHaveLength(1);
+    const yard = await drawHome({ season: seasonIn('registration_open') });
+    const frames = elementsOf(yard).filter((node) => classesOf(node).includes('hero-frame'));
+    expect(frames).toHaveLength(1);
+    // --mp-hero-frame on a phone, its least on a short one, --mp-hero-frame-wide from 48 rem (concept C, D-44).
+    const rule = /\.hero-frame \{([^}]*)\}/g;
+    const [narrow, short, wide] = [...HERO_SOURCE.matchAll(rule)].map(([, body]) => body ?? '');
+    expect(narrow).toContain('height: var(--mp-hero-frame);');
+    expect(narrow).toContain('border-radius: var(--mp-radius-media);');
+    expect(short).toContain('height: 12.5rem;');
+    expect(wide).toContain('height: var(--mp-hero-frame-wide);');
   });
 
   it('7: the img covers the frame, its crop anchored at 50% across and 45% down, with no ratio of its own', async () => {
@@ -430,19 +433,50 @@ describe("ruling 7, as concept C changes it: the hero picture's frame of a fixed
   });
 });
 
-describe("design round 1: the story's snap row on the gutter", () => {
-  it('bleeds the row to the screen edges on a phone and pads it, and its snap stops, by the gutter', async () => {
-    const root = await drawHome({ images: IMAGES, blocks: [STORY] });
-    const [track] = elementsOf(root).filter((element) =>
-      element.attributes.has('data-story-track'),
+// docs/slices/P1-22.md, 3.14, "a day at camp": the scenes are the radio buttons of one group, so the part needs no
+// script; the style sheet draws the one chosen large.
+describe('a day at camp', () => {
+  const scene = (words: string, line?: string) => ({
+    words: { en: words },
+    ...(line === undefined ? {} : { line: { en: line } }),
+  });
+  const textOf = (node: Node): string =>
+    node.children
+      .map((child) => (typeof child === 'string' ? child : textOf(child)))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const dayOf = (root: Node): Node[] =>
+    elementsOf(root).filter((node) => node.attributes.has('data-home-day'));
+  const day = (scenes: unknown[]) => ({ blocks: [{ ...STORY, scenes }], images: IMAGES });
+
+  it('sets the hour a scene begins with apart from its words, and the first scene is chosen', async () => {
+    const root = await drawHome(
+      day([
+        scene('10:00 Games in the yard', 'Harrowgate races.'),
+        scene('Songs'),
+        scene('20.30 Stories'),
+      ]),
     );
-    if (track === undefined) throw new Error('no story row');
-    const classes = classesOf(track);
-    // The first card rests on the gutter the other blocks start at, and the next one peeks at the edge.
-    expect(classes).toEqual(
-      expect.arrayContaining(['-mx-gutter', 'px-gutter', 'scroll-px-gutter']),
-    );
-    // From 48 rem the scenes are stacked in the column.
-    expect(classes).toEqual(expect.arrayContaining(['md:mx-0', 'md:px-0', 'md:scroll-px-0']));
+    const [part] = dayOf(root);
+    if (part === undefined) throw new Error('no day');
+    const names = byTag(part, 'label').map((label) => textOf(label));
+    expect(names).toEqual(['10:00 Games in the yard', 'Songs', '20.30 Stories']);
+    const holding = (name: string): string[] =>
+      elementsOf(part)
+        .filter((node) => classesOf(node).includes(name))
+        .map((node) => textOf(node));
+    expect(holding('day-hour')).toEqual(['10:00', '20.30']);
+    expect(holding('day-words')).toEqual(['Games in the yard', 'Songs', 'Stories']);
+    expect(holding('day-line')).toEqual(['Harrowgate races.']);
+    const radios = byTag(part, 'input');
+    expect(radios.map((radio) => radio.attributes.has('checked'))).toEqual([true, false, false]);
+    expect(new Set(radios.map((radio) => radio.attributes.get('name'))).size).toBe(1);
+  });
+
+  it('leaves out a scene with blank words, and the part with none left', async () => {
+    const one = await drawHome(day([scene(' '), scene('Songs')]));
+    expect(byTag(one, 'input')).toHaveLength(1);
+    expect(dayOf(await drawHome(day([scene('')])))).toEqual([]);
   });
 });

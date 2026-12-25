@@ -1,0 +1,369 @@
+---
+/**
+ * A day at camp (docs/slices/P1-22.md, 3.14): the scenes of the page's first `story`, in the order of the day. A scene
+ * is a few very large words, one line, a photograph, and the hour it begins with when its words do ("10:00 Games in
+ * the yard"): the hour is then set apart from the words.
+ *
+ * - On a phone and a tablet: cards in a row that moves sideways, the photograph above, the next card in sight.
+ * - From 64 rem: the day down the left, one scene large with its line and its photograph at the right, the others by
+ *   their names. Another is chosen by pressing its name: the scenes are radio buttons of no form, and the style sheet
+ *   shows the one that is checked (`:has`), so the part needs no script, holds the page still while it is read, and
+ *   works by arrow keys. A browser without `:has` keeps the cards.
+ *
+ * On a phone the same radio buttons carry the row for a keyboard: an arrow key brings the next card into view. The
+ * line of a scene that is not chosen is read and not drawn.
+ *
+ * A picture whose asset is not in `images` is not drawn; a scene with blank words is left out, and a block left with
+ * no scene is not drawn. Every picture is lazy: the part is below the opening.
+ */
+import type { StoryBlock } from '@platform/content/blocks';
+import Picture from '@platform/content/components/Picture.astro';
+import { storyStepped } from '@platform/content/limits';
+import type { PublicImage } from '@platform/content/public';
+import { SECTION_CLASS } from '@platform/content/section';
+import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
+import { translator, type Locale } from '@platform/i18n';
+
+import { hourOf } from '../day.ts';
+
+interface Props {
+  block: StoryBlock;
+  locale: Locale;
+  images: Map<string, PublicImage>;
+  src: (name: string) => string;
+  values: Values | undefined;
+}
+
+const { block, locale, images, src, values } = Astro.props;
+const t = translator(locale);
+
+const scenes = block.scenes
+  .map((scene) => {
+    const alt =
+      scene.picture === undefined || scene.picture.decorative === true
+        ? ''
+        : resolvedText(scene.picture.alt, locale, values);
+    return {
+      ...hourOf(resolvedText(scene.words, locale, values) ?? ''),
+      wordsLang: fallbackLang(scene.words, locale),
+      line: scene.line === undefined ? '' : (resolvedText(scene.line, locale, values) ?? ''),
+      lineLang: fallbackLang(scene.line, locale),
+      image:
+        scene.picture === undefined || alt === null ? undefined : images.get(scene.picture.asset),
+      alt: alt ?? '',
+    };
+  })
+  .filter(({ words }) => words !== '');
+/** One size for the words of every scene of the day. */
+const stepped = storyStepped(scenes.map(({ words }) => words));
+const timed = scenes.some(({ hour }) => hour !== undefined);
+const pictured = scenes.some(({ image }) => image !== undefined);
+---
+
+{scenes.length > 0 && (
+  <section id={block.key} class={SECTION_CLASS} data-home-day>
+    <div
+      class:list={[
+        'day',
+        stepped && 'day--stepped',
+        timed && 'day--timed',
+        pictured && 'day--pictured',
+      ]}
+    >
+      <h2 id={`${block.key}-heading`} class="day-heading text-title text-ink">
+        {t('home.day.heading')}
+      </h2>
+      <div class="day-scenes" role="group" aria-labelledby={`${block.key}-heading`}>
+        {scenes.map(({ hour, words, wordsLang, line, lineLang, image, alt }, index) => (
+          <div class="day-scene">
+            <div class="day-picture">
+              {image !== undefined && (
+                <Picture
+                  image={image}
+                  alt={alt}
+                  sizes="(min-width: 64rem) 28rem, min(82vw, 26rem)"
+                  src={src}
+                  class="absolute inset-0 size-full object-cover"
+                />
+              )}
+            </div>
+            <label class="day-name">
+              <input
+                type="radio"
+                class="day-choice"
+                name={`${block.key}-scene`}
+                checked={index === 0}
+              />
+              {hour !== undefined && <span class="day-hour">{hour}</span>}
+              <span lang={wordsLang} class="day-words wrap-break-word">
+                {words}
+              </span>
+            </label>
+            {line !== '' && (
+              <p lang={lineLang} class="day-line text-body text-pretty text-ink-2">
+                {line}
+              </p>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+)}
+
+<style>
+  .day-heading {
+    margin-block-end: 1.25rem;
+  }
+
+  .day-scenes {
+    display: flex;
+    gap: 0.75rem;
+    margin-inline: calc(-1 * var(--gutter));
+    padding-inline: var(--gutter);
+    padding-block-end: 0.5rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--gutter);
+  }
+
+  .day-scene {
+    position: relative;
+    flex: none;
+    width: min(82%, 26rem);
+    scroll-snap-align: start;
+  }
+
+  .day-picture {
+    position: relative;
+    aspect-ratio: 5 / 4;
+    overflow: clip;
+    border-radius: var(--mp-radius-media);
+    background: var(--ground-2);
+  }
+
+  .day:not(.day--pictured) .day-picture {
+    display: none;
+  }
+
+  .day-name {
+    position: relative;
+    display: block;
+    margin-block-start: 1rem;
+    border-radius: var(--rw-r-ctl);
+  }
+
+  /*
+   * The radio button lies over its words, which press it too: it is what a keyboard reaches, and it is not drawn. In
+   * the row it lies over the middle of them alone. A browser brings into view what has the focus only when nothing of
+   * it is in sight, and the edge of the next card is: over the whole of it, an arrow key left the row where it was.
+   */
+  .day-choice {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 40%;
+    z-index: 1;
+    width: 30%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .day-name:has(.day-choice:focus-visible) {
+    outline: var(--rw-focus-w) solid var(--rw-focus);
+    outline-offset: 0.25rem;
+  }
+
+  .day-hour {
+    display: block;
+    font-weight: var(--mp-weight-heading);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .day-words {
+    display: block;
+    color: var(--ink);
+    font-size: min(3.375rem, 13.8vw);
+    font-weight: var(--mp-weight-display);
+    line-height: 0.98;
+    letter-spacing: var(--mp-tracking-scene);
+    text-wrap: balance;
+  }
+
+  .day--stepped .day-words {
+    font-size: min(2.5rem, 10.2vw);
+  }
+
+  .day-line {
+    margin-block-start: 0.5rem;
+  }
+
+  @media (min-width: 64rem) {
+    @supports selector(:has(*)) {
+      .day {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2rem;
+      }
+
+      .day--pictured {
+        min-height: min(42rem, 82svh);
+        padding-inline-end: 44%;
+      }
+
+      .day-heading {
+        margin: 0;
+      }
+
+      .day-scenes {
+        --rail: 1.25rem;
+        --hour: 0rem;
+
+        position: static;
+        flex-direction: column;
+        gap: 0;
+        margin: 0;
+        padding: 0;
+        overflow: visible;
+      }
+
+      .day--timed .day-scenes {
+        --hour: 4.25rem;
+      }
+
+      /* The way from a mark to the next is drawn on the scene, under the marks: from the first to the last. */
+      .day-scene {
+        --from: 0rem;
+        --to: 100%;
+
+        position: static;
+        width: auto;
+        padding-block-end: 1.125rem;
+        background: linear-gradient(var(--hair), var(--hair)) calc(var(--rail) / 2 - 0.0625rem)
+          var(--from) / 0.125rem calc(var(--to) - var(--from)) no-repeat;
+      }
+
+      .day-scene:first-child {
+        --from: 1rem;
+      }
+
+      .day-scene:last-child {
+        --to: 1rem;
+        padding-block-end: 0;
+      }
+
+      .day-picture {
+        position: absolute;
+        inset-block: 0;
+        inset-inline-end: 0;
+        width: 39.5%;
+        aspect-ratio: auto;
+        opacity: 0;
+        transition: opacity var(--rw-dur-3) var(--rw-ease);
+      }
+
+      .day-scene:has(.day-choice:checked) .day-picture {
+        opacity: 1;
+      }
+
+      /* The name with its hour and its mark on one line; the mark is the dated line's, a ring, and filled when chosen. */
+      .day-name {
+        display: grid;
+        grid-template-columns: var(--rail) var(--hour) minmax(0, 1fr);
+        align-items: start;
+        column-gap: 1rem;
+        min-height: var(--mp-target);
+        margin: 0;
+      }
+
+      .day-choice {
+        inset-inline-start: 0;
+        width: 100%;
+      }
+
+      .day-name::before {
+        content: '';
+        grid-column: 1;
+        justify-self: center;
+        width: 0.75rem;
+        height: 0.75rem;
+        margin-block-start: 0.875rem;
+        border: 0.125rem solid var(--mp-control-line);
+        border-radius: 9999rem;
+        background: var(--ground);
+      }
+
+      .day-name:has(.day-choice:checked)::before {
+        width: 1.25rem;
+        height: 1.25rem;
+        margin-block-start: 0.5rem;
+        border-color: var(--ink);
+        background: var(--ink);
+      }
+
+      .day-hour {
+        grid-column: 2;
+        padding-block-start: 0.4375rem;
+        color: var(--ink-2);
+        font-weight: 400;
+      }
+
+      .day-name:has(.day-choice:checked) .day-hour {
+        color: var(--ink);
+        font-weight: var(--mp-weight-heading);
+      }
+
+      .day-words,
+      .day--stepped .day-words {
+        grid-column: 3;
+        color: var(--ink-3);
+        font-size: var(--mp-text-heading);
+        line-height: 1.15;
+        letter-spacing: var(--mp-tracking-heading);
+        font-weight: var(--mp-weight-heading);
+        padding-block-start: 0.0625rem;
+        transition: color var(--rw-dur-1) var(--rw-ease);
+      }
+
+      .day-name:hover .day-words {
+        color: var(--ink);
+      }
+
+      .day-name:has(.day-choice:checked) .day-words {
+        color: var(--ink);
+        font-size: min(6.25rem, 7vw);
+        font-weight: var(--mp-weight-display);
+        line-height: 0.95;
+        letter-spacing: var(--mp-tracking-scene);
+      }
+
+      .day--stepped .day-name:has(.day-choice:checked) .day-words {
+        font-size: min(4.5rem, 5vw);
+      }
+
+      .day-line {
+        margin-inline-start: calc(var(--rail) + var(--hour) + 2rem);
+      }
+
+      .day-scene:not(:has(.day-choice:checked)) .day-line {
+        position: absolute;
+        width: 0.0625rem;
+        height: 0.0625rem;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .day-picture,
+    .day-words {
+      transition: none;
+    }
+  }
+</style>

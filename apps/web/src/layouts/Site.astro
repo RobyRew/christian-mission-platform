@@ -4,8 +4,8 @@
  * (docs/slices/P1-05.md). The root element carries the choice of light or dark this device made, and nothing
  * where nobody chose (docs/slices/P1-23.md, section 6).
  *
- * The bar's apply action follows the featured season (docs/slices/P1-06.md, decision 7), read once per
- * request through `featuredFor`, which the home page shares. A failed reading gives no apply action: the
+ * The season's button follows the featured season (docs/slices/P1-06.md, decision 7), read once per
+ * request through `featuredFor`, which the home page shares. A failed reading is as no season: the
  * frame also draws the error page, which must not fail again. The reader of the seasons logs a failure by
  * its name and code; any other failure is logged here the same way.
  *
@@ -14,18 +14,19 @@
  */
 import '../styles/site.css';
 
+import type { MainAction } from '@platform/home/compose';
 import { translator } from '@platform/i18n';
 
 import type { PublicSeason } from '@platform/season/public';
 
+import type { MenuSeason } from '../components/menu-season.ts';
 import { failureFields, webDatabase } from '../database.ts';
-import { cameFrom } from '../donate.ts';
-import { NEWSLETTER_PATH } from '../forms/newsletter.ts';
-import { type EventData, featuredFor } from '../home.ts';
+import { countedFrom } from '../donate.ts';
+import { type EventData, featuredFor, frameActionOf, GALLERY_PATH } from '../home.ts';
 import { previewPicture } from '../link-preview.ts';
 import { picturesFor } from '../pictures.ts';
 import { SeasonReadError } from '../season.ts';
-import { siteActions, type SiteActions } from '../site-actions.ts';
+import type { SiteActions } from '../site-actions.ts';
 import Head from '../components/Head.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
@@ -50,6 +51,8 @@ interface Props {
    * be indexed and keeps the page's own address and alternates. True unless given.
    */
   indexed?: boolean;
+  /** Where a season that is over is seen, when the page knows better than the frame: the home page and its voices. */
+  look?: string | undefined;
   /**
    * What the frame shows in place of the site's own navigation, actions and name. Only the preview pages
    * give it, to show a frame the site does not fill yet. `donateButtonId` stands in for the hosted button
@@ -60,6 +63,7 @@ interface Props {
         navigation?: Navigation;
         organisation?: string | undefined;
         donateButtonId?: string | undefined;
+        season?: MenuSeason | undefined;
       })
     | undefined;
 }
@@ -72,6 +76,7 @@ const {
   event,
   error = false,
   indexed = true,
+  look,
   preview,
 } = Astro.props;
 const { appearance, locale, path, settings, signedIn } = Astro.locals;
@@ -92,7 +97,6 @@ async function featuredOrNone(): Promise<PublicSeason | null> {
 
 // A preview page shows the frame it gives, and reads no season and no picture; an error page has no preview.
 const season = preview === undefined ? await featuredOrNone() : null;
-const actions: SiteActions = preview ?? siteActions(season, settings);
 const picture =
   preview !== undefined || error
     ? undefined
@@ -102,12 +106,17 @@ const picture =
         origin: settings.origin,
       });
 // The pages that have something to show, read once a minute.
-const shown = preview?.navigation ?? navigationOf(await shownPages(settings));
-// The donate action is the settings' hosted button, or none.
-const donates = (preview?.donateButtonId ?? settings.donate?.paypalButtonId) !== undefined;
-const notify = settings.forms === undefined ? undefined : NEWSLETTER_PATH;
+const pages = await shownPages(settings);
+const shown = preview?.navigation ?? navigationOf(pages);
+/** The season's button: apply, "Get notified" or "See how it went". */
+const action: MainAction | undefined =
+  preview === undefined
+    ? frameActionOf(season, settings, path, look ?? (pages.has(GALLERY_PATH) ? GALLERY_PATH : ''))
+    : preview.apply === undefined
+      ? undefined
+      : { kind: 'apply', href: preview.apply };
 // Where the visitor came from, for the counter of the donate action.
-const from = cameFrom(Astro.request, Astro.url, settings.origin);
+const from = countedFrom(Astro.request, Astro.url, settings);
 const organisation = preview?.organisation ?? settings.organisation;
 // The way in for the team and the volunteers: the app's one address (docs/slices/P1-23.md, section 2), which is the card
 // that leads to the sign-in for a visitor without a session, and Today for whoever has one.
@@ -140,9 +149,8 @@ const edit = editor === undefined ? undefined : new URL(editor, settings.appOrig
     </a>
     <SiteHeader
       navigation={shown}
-      apply={actions.apply}
-      notify={notify}
-      donates={donates}
+      action={action}
+      season={season ?? preview?.season}
       signIn={signIn}
       edit={edit}
       from={from}
@@ -151,13 +159,7 @@ const edit = editor === undefined ? undefined : new URL(editor, settings.appOrig
     <main id="main" tabindex="-1" class="flex-1 outline-none">
       <slot />
     </main>
-    <SiteFooter
-      navigation={shown}
-      donates={donates}
-      signIn={signIn}
-      from={from}
-      organisation={organisation}
-    />
+    <SiteFooter navigation={shown} signIn={signIn} from={from} organisation={organisation} />
   </body>
 </html>
 

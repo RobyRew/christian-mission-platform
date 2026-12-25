@@ -261,6 +261,8 @@ function rulesPage(blocks: Block[]): PublishedPage {
 
 describe('the rows of the dates and the large facts', () => {
   const NOW = new Date('2027-06-01T09:00:00Z');
+  /** A day of the registration, which ends on 31 May. */
+  const OPEN = new Date('2027-05-20T09:00:00Z');
 
   test('a row per day in the order of the calendar, short, the year only where it is not the season’s', () => {
     const featured = season({ registrationOpensOn: '2026-11-01' });
@@ -280,7 +282,7 @@ describe('the rows of the dates and the large facts', () => {
   // docs/slices/P1-22.md, P-297: the days a season promises stand among the others, each only when there is one.
   test('the days a season promises are rows of their own, and an empty one is none', () => {
     const labels = (featured: PublicSeason) =>
-      missionFacts(featured, 'en', valuesFor(featured, 'en'), NOW).rows.map(({ label }) => label);
+      missionFacts(featured, 'en', valuesFor(featured, 'en'), OPEN).rows.map(({ label }) => label);
     const promised = season({
       answersOn: '2027-06-10',
       contributionDueOn: '2027-06-30',
@@ -301,7 +303,7 @@ describe('the rows of the dates and the large facts', () => {
   test('the age is a large fact until applications close, with what a minor needs under it', () => {
     const who = (state: PublicSeason['state'], statedAge: number | null) => {
       const featured = season({ state, statedAge });
-      return missionFacts(featured, 'en', valuesFor(featured, 'en'), NOW).large.find(
+      return missionFacts(featured, 'en', valuesFor(featured, 'en'), OPEN).large.find(
         ({ key }) => key === 'who',
       );
     };
@@ -340,24 +342,28 @@ describe('the rows of the dates and the large facts', () => {
   });
 
   test('the last day to apply has one name while applications are open, and its own afterwards', () => {
-    const labelIn = (state: PublicSeason['state']) => {
+    const labelIn = (state: PublicSeason['state'], now = OPEN) => {
       const featured = season({ state });
-      const { rows } = missionFacts(featured, 'en', valuesFor(featured, 'en'), NOW);
+      const { rows } = missionFacts(featured, 'en', valuesFor(featured, 'en'), now);
       return rows.find(({ day }) => day === featured.registrationClosesOn)?.label;
     };
     expect(labelIn('registration_open')).toBe(translate('en', 'home.facts.applyBy'));
     expect(labelIn('preparation')).toBe(translate('en', 'mission.date.registrationCloses'));
+    // From the day after the last one too, before anybody has moved the season on.
+    expect(labelIn('registration_open', NOW)).toBe(labelIn('preparation'));
   });
 
   test('the large facts follow the state, and the contribution ends when the mission begins', () => {
-    const of = (state: PublicSeason['state']) => {
+    const of = (state: PublicSeason['state'], now = OPEN) => {
       const featured = season({ state });
-      const facts = missionFacts(featured, 'en', valuesFor(featured, 'en'), NOW);
+      const facts = missionFacts(featured, 'en', valuesFor(featured, 'en'), now);
       return [facts.large.map(({ key }) => key), facts.contributes];
     };
     expect(of('announced')).toEqual([['when', 'registration_opens'], true]);
     expect(of('registration_open')).toEqual([['when', 'apply_by'], true]);
     expect(of('preparation')).toEqual([['when'], true]);
+    // The day after the last one names no day to apply by, though the season was not moved on.
+    expect(of('registration_open', NOW)).toEqual([['when'], true]);
     expect(of('in_mission')).toEqual([['when'], false]);
     expect(of('thanks')).toEqual([[], false]);
   });

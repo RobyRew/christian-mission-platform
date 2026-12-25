@@ -391,18 +391,19 @@ describe('the home page on the seeded database, read as web_ro', () => {
   }, LONG_TIMEOUT);
 
   test(
-    "17: / draws the seeded season's words, the apply action to APP_ORIGIN + /apply/summer-camps-2027, the facts with the seeded costs, the steps and the questions",
+    "17: / draws the seeded season's words, the apply action to APP_ORIGIN + /apply/summer-camps-2027, the four facts with the seeded costs, the season's dates and the questions",
     async () => {
       if (WORDS === undefined) throw new Error('The seed has no words for the state of its season');
+      const t = translator('en');
       const page = await visit(site, '/');
       expect(page.status).toBe(200);
       const text = textOf(page.main);
 
-      // The hero: the season's name above its one headline, which is the season's words for its state.
+      // The opening: its one headline, which is the season's words for its state, and the season's name under it.
       expect(textOf(only(page.main, 'h1'))).toBe(WORDS.headline['en']);
       expect(inners(page.html, 'h1')).toHaveLength(1);
       expect(text).toContain(SEASON.name['en']);
-      expect(text.indexOf(SEASON.name['en'] ?? '')).toBeLessThan(
+      expect(text.indexOf(SEASON.name['en'] ?? '')).toBeGreaterThan(
         text.indexOf(WORDS.headline['en'] ?? ''),
       );
       expect(text).toContain(WORDS.sentence?.['en']);
@@ -415,11 +416,11 @@ describe('the home page on the seeded database, read as web_ro', () => {
       expect(anchors[0]?.get('href')).toBe(APPLY);
       expect(linksTo(page.main, APPLY).length).toBeGreaterThanOrEqual(1);
 
-      // The facts: the block's items, the age the season says (docs/slices/P1-22.md, P-297), and the contribution
-      // of every region (no region is detected from a browser that asks for English alone), as the season's costs
-      // give them.
-      for (const value of ['Five villages', 'From 16 years', 'Eight to twelve people']) {
-        expect(text).toContain(value);
+      // The four facts (docs/slices/P1-22.md, 3.14): the dates, the block's words for where, the age the season says
+      // (P-297), and the contribution of every region (no region is detected from a browser that asks for English
+      // alone), as the season's costs give them.
+      for (const value of ['2–13 August 2027', 'Five villages', 'From 16 years']) {
+        expect(text.replace(/\s*–\s*/g, '–')).toContain(value);
       }
       const money = (minor: number, currency: string): string =>
         new Intl.NumberFormat('en', {
@@ -431,13 +432,11 @@ describe('the home page on the seeded database, read as web_ro', () => {
       expect(text).toContain(money(10000, 'EUR'));
       expect(text).toContain('A voluntary contribution');
 
-      // The steps and the questions of the seeded page.
+      // The dates of the season with their file for a calendar, and the questions of the seeded page.
+      expect(linksTo(page.main, `/calendar/season-${SEASON.slug}.ics`)).toHaveLength(1);
       for (const words of [
-        'How it works',
-        'One form, on one page.',
-        'Hear back',
-        'By 10 June 2027',
-        'A coordinator writes to you.',
+        t('ready.line'),
+        t('ready.addDates'),
         'Questions',
         'Do I need to speak Romanian?',
         'Where do we sleep?',
@@ -445,6 +444,11 @@ describe('the home page on the seeded database, read as web_ro', () => {
       ]) {
         expect(text).toContain(words);
       }
+      // The steps are on Get ready, and the page ends with the editor's own call to apply, in the place of the site's.
+      expect(text).not.toContain('How it works');
+      expect(text).toContain('Ready to come along?');
+      expect(text).not.toContain(t('closing.apply'));
+      expect(linksTo(page.main, APPLY)).toHaveLength(2);
     },
     LONG_TIMEOUT,
   );
@@ -645,8 +649,7 @@ describe('the home page without DATABASE_WEB_URL', () => {
       expect(pills(page.html)).toEqual([]);
       expect(startTags(page.main, 'img')).toEqual([]);
       expect(startTags(page.main, 'picture')).toEqual([]);
-      // Nothing after the hero: without a database no page has anything to show, so "Already coming?", whose links
-      // are the pages of the navigation, is not drawn either. No facts, no story, no final call.
+      // Nothing after the hero: no facts, no day at camp, no final call.
       expect(startTags(page.main, 'a')).toEqual([]);
       expect(inners(page.main, 'h2')).toEqual([]);
       expect(startTags(page.main, 'details')).toEqual([]);

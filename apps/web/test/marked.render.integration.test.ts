@@ -4,7 +4,8 @@
 // message's holes. A text node, a visible attribute or a `data-*` attribute a script may draw may then hold
 // only marked texts, the content of a row the listed pages read (ruling 24: never a text equal to a
 // message in any language), the organisation's name, a language's own name, and what `Intl` writes
-// (dates, figures, ages, month, day, country and currency names); a letter left over is a word written into a
+// (dates, figures, month, day, country and currency names, and the age a season states with its word for years); a
+// letter left over is a word written into a
 // component, and the test names the page and the text.
 //
 // The stand-in translator is the Romanian table of `MESSAGES` itself, every key set to its marked text for
@@ -26,6 +27,7 @@ import {
   MESSAGES,
   type MessageKey,
 } from '@platform/i18n';
+import { yearsText } from '@platform/i18n/dates';
 import { en } from '../../../packages/i18n/src/messages/en.ts';
 import { withClient } from '../../../packages/db/src/client.ts';
 import { seed } from '../../../packages/db/src/seed/seed.ts';
@@ -36,14 +38,11 @@ import {
 import { webDatabase } from '../src/database.ts';
 import NotFoundPage from '../src/pages/404.astro';
 import AboutPage from '../src/pages/about.astro';
-import CalendarPage from '../src/pages/calendar.astro';
 import ContactPage from '../src/pages/contact/index.astro';
 import LocationPage from '../src/pages/contact/location.astro';
 import GetInvolvedPage from '../src/pages/get-involved.astro';
 import HomePage from '../src/pages/index.astro';
-import MissionPage from '../src/pages/mission.astro';
 import PrivacyPage from '../src/pages/privacy.astro';
-import ResourcesPage from '../src/pages/resources.astro';
 import RulesPage from '../src/pages/rules.astro';
 import TermsPage from '../src/pages/terms.astro';
 import { loadSettings, type WebSettings } from '../src/settings.ts';
@@ -54,21 +53,25 @@ const LONG_TIMEOUT = 120_000;
 const ORIGIN = 'https://www.example.org';
 const ORGANISATION = 'Lantern Hollow Fellowship';
 
-/** The pages of decision 18 and the calendar (docs/slices/P1-S2.md), by the path the site answers them at. */
+/**
+ * The pages of decision 18, by the path the site answers them at. The addresses that lead on
+ * (docs/slices/P1-22.md, "Every old address of the site") draw nothing; the two of the forms draw the answer of a
+ * post, which is asked of them here.
+ */
 const PAGES = [
   ['/', HomePage],
   ['/about', AboutPage],
-  ['/mission', MissionPage],
   ['/rules', RulesPage],
-  ['/calendar', CalendarPage],
   ['/get-involved', GetInvolvedPage],
-  ['/resources', ResourcesPage],
   ['/contact', ContactPage],
   ['/contact/location', LocationPage],
   ['/privacy', PrivacyPage],
   ['/terms', TermsPage],
   ['/no-such-page', NotFoundPage],
 ] as const;
+
+/** The addresses among them that answer a post. */
+const POSTED: ReadonlySet<string> = new Set(['/contact', '/contact/location']);
 
 const OPEN = '⟦';
 const CLOSE = '⟧';
@@ -98,7 +101,7 @@ const READ_VIEWS = [
   'resource_season_public',
   'resource_item_public',
   'contact_route_public',
-  // docs/slices/P2-07.md: the public events /calendar lists.
+  // docs/slices/P2-07.md: the public events Get ready lists.
   'event_public',
   // docs/slices/P2-09.md, P2-15.md: the published testimonials and gallery pictures, which the home page's
   // blocks and their own pages draw.
@@ -298,16 +301,6 @@ function intlNames(): string[] {
         if (sign !== undefined) names.add(sign);
       }
     }
-    // The word of an age, as `yearsText` of @platform/i18n writes "16 ani" or "20 de ani" for {season.age}.
-    const years = new Intl.NumberFormat(locale, {
-      style: 'unit',
-      unit: 'year',
-      unitDisplay: 'long',
-    });
-    for (const age of [1, 2, 16, 20]) {
-      const unit = years.formatToParts(age).find((part) => part.type === 'unit');
-      if (unit !== undefined) names.add(unit.value);
-    }
   }
   return [...names].filter((name) => name.trim() !== '');
 }
@@ -327,6 +320,19 @@ function zoneNames(): string[] {
     }
   }
   return [...names];
+}
+
+/**
+ * The ages the shown seasons state, as the pages write them: `Intl` writes the word for years beside the figure
+ * (`yearsText`), and only these ages count, so a figure of years written into a component is still found.
+ */
+async function statedAges(webUrl: string): Promise<string[]> {
+  return withClient(webUrl, async (client) => {
+    const { rows } = await client.query<{ stated_age: number }>(
+      'select distinct stated_age from season_public where stated_age is not null',
+    );
+    return rows.map(({ stated_age: age }) => yearsText(age, 'ro'));
+  });
 }
 
 /** A person's monogram as the people grid draws it: the first letter of the first and of the last word. */
@@ -452,7 +458,7 @@ const DATA_ATTRIBUTE = /\s(data-[a-z0-9-]+)="([^"]*)"/gi;
  * a letter is read as a text the page shows.
  */
 const NAME_ATTRIBUTE =
-  /^data-(?:theme|unit|icon|tone|state|locale|language|action|appearance|callback|sitekey|response-field-name|contact-form|apply-anchor|bar-apply|starts-at|search-key|write-to|script|gallery-open|gallery-slide|share-open|site-settings|astro-cid-[a-z0-9]+)$/;
+  /^data-(?:theme|unit|icon|tone|state|locale|language|action|appearance|callback|sitekey|response-field-name|contact-form|apply-anchor|bar-apply|menu-action|starts-at|search-key|write-to|script|gallery-open|gallery-slide|share-open|site-settings|astro-cid-[a-z0-9]+)$/;
 
 /** A message's hole as a marked text carries it, which a client script fills before it draws the text. */
 const HOLE = /\{[a-z][A-Za-z0-9]*\}/g;
@@ -508,7 +514,7 @@ beforeAll(async () => {
   allowed = {
     whole: new Set([...named, ...rows, ...rows.map(monogramOf)]),
     templates: rows.map(templateOf).filter((template) => template !== null),
-    parts: [...named, ...intlNames(), ...zoneNames()]
+    parts: [...named, ...intlNames(), ...zoneNames(), ...(await statedAges(database.urls.web))]
       .filter(hasWord)
       .sort((a, b) => b.length - a.length),
   };
@@ -568,10 +574,13 @@ describe('acceptance 20: the marked rendering of the public pages in Romanian', 
       '<img src="/files/a.webp" alt="O fotografie">',
       '<h2>Întrebări frecvente</h2>',
       '<span data-label="Language" data-unit="days" data-done="⟦shell.skip⟧ gata"></span>',
+      '<p>99 ani</p>',
     ].join('');
     expect(unmarkedWords(planted)).toEqual([
       'Apasă aici',
       'Întrebări frecvente',
+      // An age no season states is a word of the component that wrote it.
+      '99 ani',
       'Deschide meniul',
       'O fotografie',
       'Language',
@@ -601,7 +610,13 @@ describe('acceptance 20: the marked rendering of the public pages in Romanian', 
       const container = await AstroContainer.create();
       const markup = await container.renderToString(page, {
         locals: testLocals('ro', { path, settings: fullSettings() }),
-        request: new Request(`${ORIGIN}${path}`, { headers: { 'accept-language': 'ro' } }),
+        request: new Request(`${ORIGIN}${path}`, {
+          headers: {
+            'accept-language': 'ro',
+            ...(POSTED.has(path) ? { 'content-type': 'application/x-www-form-urlencoded' } : {}),
+          },
+          ...(POSTED.has(path) ? { method: 'POST', body: 'name=' } : {}),
+        }),
       });
       expect(markup).toContain(`${OPEN}shell.skip${CLOSE}`);
 

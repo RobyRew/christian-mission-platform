@@ -1,0 +1,38 @@
+---
+/**
+ * The dated line of the season on the home page (docs/slices/P1-22.md, 3.1 and 3.14): from applying to the day
+ * everybody looks back on, with the sun at today, and the file that puts the days in a calendar. The steps are the
+ * site's (`seasonLine`, apps/web/src/ready.ts), the drawing DatedLine's: across where it has room, down on a phone.
+ */
+import { SECTION_CLASS } from '@platform/content/section';
+import { translator, type Locale } from '@platform/i18n';
+import DatedLine from '@platform/ui/components/DatedLine.astro';
+import type { Step } from '@platform/ui/dated-line';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  steps: readonly Step[];
+  /** The address of the calendar file, or nothing once no day is left to come. */
+  file?: string | undefined;
+  locale: Locale;
+}
+
+const { steps, file, locale } = Astro.props;
+const t = translator(locale);
+---
+
+{steps.length > 0 && (
+  <section id="season" class={SECTION_CLASS} data-home-dates>
+    <h2 class="mb-6 text-title text-ink">{t('ready.line')}</h2>
+    <DatedLine label={t('ready.line')} t={t} steps={steps} />
+    {file !== undefined && (
+      <a
+        href={file}
+        class="mt-3 inline-flex min-h-target max-w-full items-center gap-1.5 text-body font-semibold text-ink underline decoration-control-line decoration-1 underline-offset-4 hover:decoration-ink"
+      >
+        <Icon name="calendar" size={18} class="flex-none" />
+        {t('ready.addDates')}
+      </a>
+    )}
+  </section>
+)}

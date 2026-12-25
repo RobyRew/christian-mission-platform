@@ -4,8 +4,8 @@
  * zone, the sentence for screen readers outside every live region, the digits hidden from them; nothing of it
  * without a start instant, in `in_mission` or in `thanks`, and the in-mission line past the instant in
  * `preparation` only (ruling 10 as ruling 20 reads it: in `in_mission` the countdown's place is empty and
- * the default headline says those words once). Beside it, ruling 8: the hover tints of the pause control
- * and of Prepare's cards are not animated; ruling 21: the pause control after the seconds.
+ * the default headline says those words once). Beside it, ruling 8: the hover tint of the pause control
+ * is not animated; ruling 21: the pause control after the seconds.
  *
  * The markup is read as a small tree, so no assertion depends on the order of attributes or on the classes
  * a component writes. Words are read from `@platform/i18n` by key, never copied here.
@@ -211,7 +211,6 @@ function homeProps(overrides: Record<string, unknown> = {}): Record<string, unkn
     locale: 'en',
     acceptLanguage: null,
     links: { apply: APPLY, signIn: SIGN_IN },
-    pagePaths: [],
     organisation: ORGANISATION,
     src,
     now: NOW,
@@ -335,9 +334,13 @@ describe('acceptance 12: the countdown', () => {
     for (const region of role) expect(holdsSentence(textOf(region))).toBe(false);
   });
 
-  it("12: draws the start line in the season's zone, with the zone named", async () => {
+  it("12: draws the start line in the season's zone in the last week, with the zone named", async () => {
     for (const locale of ['en', 'ro', 'es'] as const) {
-      const root = await drawHome({ season: seasonIn('registration_open'), locale });
+      const root = await drawHome({
+        season: seasonIn('registration_open'),
+        locale,
+        now: LAST_WEEK,
+      });
       const spoken = spokenText(root);
       expect(spoken).toMatch(messagePattern(translator(locale)('home.countdown.startsZone')));
       expect(spoken).toContain(zoneName(STARTS_AT, 'Europe/Bucharest', locale));
@@ -348,11 +351,16 @@ describe('acceptance 12: the countdown', () => {
 
   it('12: names the zone of the season, whichever it is', async () => {
     const lisbon = seasonIn('registration_open', { timeZone: 'Europe/Lisbon' });
-    const spoken = spokenText(await drawHome({ season: lisbon }));
+    const spoken = spokenText(await drawHome({ season: lisbon, now: LAST_WEEK }));
     // 07:00 UTC is 08:00 in Lisbon in July (UTC+1).
     expect(spoken).toContain(zoneName(STARTS_AT, 'Europe/Lisbon', 'en'));
     expect(spoken).toContain('8:00');
     expect(spoken).not.toContain(zoneName(STARTS_AT, 'Europe/Bucharest', 'en'));
+  });
+
+  it('draws no start line while the days are counted alone: the first fact under them says the day', async () => {
+    const root = await drawHome({ season: seasonIn('registration_open') });
+    expect(withAttribute(root, 'data-start-line')).toEqual([]);
   });
 
   it('12: draws no in-mission line before the instant', async () => {
@@ -426,24 +434,13 @@ describe('ruling 8: no colour is animated (05 §3)', () => {
   /** A class that animates a property of colour: `transition`, `transition-colors` or `transition-all`. */
   const COLOUR_TRANSITION = /^transition(?:-colors|-all)?$/;
 
-  it("changes the tint of the pause control and of Prepare's cards at once on hover", async () => {
-    const root = await drawHome({
-      season: seasonIn('preparation'),
-      now: LAST_WEEK,
-      pagePaths: ['/resources', '/rules', '/calendar'],
-    });
+  it('changes the tint of the pause control at once on hover', async () => {
+    const root = await drawHome({ season: seasonIn('preparation'), now: LAST_WEEK });
     const pause = elementsOf(root).filter((element) =>
       element.attributes.has('data-countdown-pause'),
     );
-    const cards = elementsOf(root).filter(
-      (element) =>
-        element.tag === 'a' &&
-        ['/resources', '/rules', '/calendar'].includes(element.attributes.get('href') ?? '') &&
-        ancestorsOf(element).some((parent) => parent.attributes.get('id') === 'prepare'),
-    );
     expect(pause).toHaveLength(1);
-    expect(cards).toHaveLength(3);
-    for (const element of [...pause, ...cards]) {
+    for (const element of pause) {
       const classes = (element.attributes.get('class') ?? '').split(/\s+/);
       expect(classes.filter((name) => COLOUR_TRANSITION.test(name))).toEqual([]);
     }

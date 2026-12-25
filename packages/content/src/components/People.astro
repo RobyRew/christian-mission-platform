@@ -5,7 +5,7 @@
  * `images`, the card shows a monogram on a canvas tint (docs/plan/05-design.md §4): the first letter of
  * the first and of the last word of the name. The monogram is hidden from screen readers, which read the
  * name beside it. A person with a contact route carries a button that opens the contact form with that route
- * chosen (`/contact?to=<key>#contact-form`): someone who found their coordinator does not guess who reads.
+ * chosen (`/about?to=<key>#write`): someone who found their coordinator does not guess who reads.
  *
  * A person without a name or a role is left out, and a block left with no person is not drawn. A text
  * with a variable that has no value in `values` is missing (docs/slices/P1-01.md, decision 13): a role
@@ -118,7 +118,7 @@ const eagerPerson = first ? people.findIndex(({ image }) => image !== undefined)
               )}
               {person.contact !== undefined && (
                 <a
-                  href={`/contact?to=${person.contact}#contact-form`}
+                  href={`/about?to=${person.contact}#write`}
                   class="rw-btn mt-2 self-start rounded-full border-ink bg-transparent hover:bg-fill"
                 >
                   {t('contact.person.write', { name: person.first })}

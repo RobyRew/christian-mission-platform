@@ -1,63 +1,47 @@
 ---
 /**
- * The final call of the home page (docs/slices/P1-06.md, decision 18; 05 §5 row 11; PUB-01 "repeated at
- * the end"). With the editor's `call_to_action` block it is P1-04's component, which leaves out an action
- * that leads nowhere. Without one (the composition's default call in `registration_open`, when no apply
- * call is the last block drawn) it is the line `home.finalCall.line` and the apply action.
+ * An editor's own call at the end of the home page (docs/slices/P1-06.md, decision 18; docs/slices/P1-22.md, 3.14): its
+ * line, very large, with the apply action, as the site's own end is drawn (ClosingAction.astro of the site), whose
+ * place it takes while the season takes applications. Nothing is drawn without a line or without an address.
  *
- * The apply action here carries no `data-apply-anchor`: only the hero's does, so the bar's pill comes back
- * once the hero's action has left the screen (P1-05).
+ * The apply action here carries no `data-apply-anchor`: only the opening's does, so the bar's pill comes back
+ * once that action has left the screen (P1-05).
  *
- * The default slot is a quiet action on the row of the call's own: the site's Share (docs/slices/P1-21.md). Without
- * one both calls are drawn without the row.
+ * The default slot is a quiet action on the row of the call's own: the site's Share (docs/slices/P1-21.md).
  */
 import type { CallToActionBlock } from '@platform/content/blocks';
-import CallToAction from '@platform/content/components/CallToAction.astro';
 import { SECTION_CLASS } from '@platform/content/section';
-import type { Values } from '@platform/content/values';
+import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
 import { translator, type Locale } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 
 interface Props {
-  /** The editor's call, or null for the default apply call. */
-  block: CallToActionBlock | null;
+  block: CallToActionBlock;
   locale: Locale;
   values: Values | undefined;
-  /** Where the apply action leads, while registration is open. */
-  apply?: string | undefined;
-  /** The id of the organisation's hosted donate button, when the site has a donate action. */
-  donateButtonId?: string | undefined;
-  /** The host of the other site the visitor came from, counted with a click of the donate action. */
-  from?: string | undefined;
+  /** Where the apply action leads. */
+  apply: string | undefined;
 }
 
-const { block, locale, values, apply, donateButtonId, from } = Astro.props;
+const { block, locale, values, apply } = Astro.props;
 const t = translator(locale);
-const beside = Astro.slots.has('default');
-const call = { locale, values, apply, donateButtonId, from, class: SECTION_CLASS };
+const line = (resolvedText(block.line, locale, values) ?? '').trim();
+const drawn = line !== '' && apply !== undefined && apply !== '';
 ---
 
-{block !== null ? (
-  beside ? (
-    <CallToAction block={block} {...call}>
+{drawn && (
+  <section id={block.key} class:list={[SECTION_CLASS, 'flex flex-col items-start gap-5']}>
+    <h2
+      lang={fallbackLang(block.line, locale)}
+      class="w-full max-w-[15ch] text-split text-balance wrap-break-word text-ink"
+    >
+      {line}
+    </h2>
+    <div class="flex flex-wrap items-center gap-3">
+      <Button href={apply} size="large">
+        {t('shell.apply')}
+      </Button>
       <slot />
-    </CallToAction>
-  ) : (
-    <CallToAction block={block} {...call} />
-  )
-) : (
-  apply !== undefined &&
-  apply !== '' && (
-    <section id="final-call" class:list={[SECTION_CLASS, 'flex flex-col items-start gap-8']}>
-      <h2 class="max-w-measure text-title text-ink">{t('home.finalCall.line')}</h2>
-      {beside ? (
-        <div class="flex flex-wrap items-center gap-3">
-          <Button href={apply}>{t('shell.apply')}</Button>
-          <slot />
-        </div>
-      ) : (
-        <Button href={apply}>{t('shell.apply')}</Button>
-      )}
-    </section>
-  )
+    </div>
+  </section>
 )}

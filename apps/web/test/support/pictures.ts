@@ -21,7 +21,8 @@ export function pictured(overrides: Partial<PublicSeason> = {}): PublicSeason {
     state: 'registration_open',
     featured: true,
     timeZone: 'Europe/Bucharest',
-    registrationOpensOn: '2031-03-01',
+    // Before the day the tests run on, so that the season takes applications (`takesApplications`).
+    registrationOpensOn: '2026-11-01',
     registrationClosesOn: '2031-04-30',
     trainingDay: null,
     startsOn: '2031-08-03',

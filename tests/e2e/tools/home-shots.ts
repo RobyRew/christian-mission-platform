@@ -15,15 +15,14 @@
  *   viewport at each, and the whole page at 375 and 1280;
  * - `registration_open` with reduced motion at 375 and 1280, the first viewport and the whole page;
  * - `registration_open` in Spanish at 375 and 390, the first viewport and the whole page;
- * - the story at 1280 at each scene's pin, at a scroll position read from the page: the place, within the
- *   pinned scroll, where that scene alone is drawn;
+ * - the day at camp at 1280 with each of its scenes chosen;
  * - `registration_open` in Romanian with every field at its limit (`fillToLimits`) at 375, 390 and 1280,
  *   the first viewport and the whole page, and at 320x568 the first viewport.
  *
  * Before each shot the countdown is paused with its own pause control, so that no digit is caught part way
  * through its roll. Before each whole-page shot the page is scrolled from top to bottom one viewport at a
- * time, and the story's row of cards on a phone from its first card to its last, so that pictures that load
- * as they come near the viewport and scenes that fade in as they enter are drawn; the command waits for
+ * time, and the day's row of cards on a phone from its first card to its last, so that pictures that load
+ * as they come near the viewport are drawn; the command waits for
  * every drawn picture to decode, scrolls back to the top and waits for the page to settle.
  *
  * It stops the server and drops the database at the end, also when a step fails. The pictures are the
@@ -299,7 +298,7 @@ const DECODE_LIMIT = 20_000;
 /** How long the command waits after pausing the countdown for a digit's roll (300 ms, 05 §3) to end. */
 const ROLL_WAIT = 600;
 
-/** Waits two frames, by which ScrollTrigger has drawn the scroll position just set. */
+/** Scrolls the page to `top` and waits two frames, by which the position just set is drawn. */
 async function scrollTo(page: Page, top: number): Promise<void> {
   await page.evaluate(async (y) => {
     window.scrollTo({ top: y, behavior: 'instant' });
@@ -333,11 +332,11 @@ async function pauseCountdown(page: Page): Promise<void> {
 }
 
 /**
- * Scrolls each row of cards the page lays out sideways (the story on a phone) from its first card to its
+ * Scrolls each row of cards the page lays out sideways (the day at camp on a phone) from its first card to its
  * last one width at a time, with the row in the viewport, then back to its first card.
  */
 async function scrollRows(page: Page): Promise<void> {
-  const rows = page.locator('[data-story-track]');
+  const rows = page.locator('[data-home-day] .day-scenes');
   for (let index = 0; index < (await rows.count()); index += 1) {
     const row = rows.nth(index);
     const size = await row.evaluate((element) => ({
@@ -348,7 +347,7 @@ async function scrollRows(page: Page): Promise<void> {
     await row.scrollIntoViewIfNeeded();
     let left: number | null = 0;
     for (let steps = 0; left !== null; steps += 1) {
-      if (steps > MAX_SCROLL_STEPS) throw new Error('The story row did not reach its end');
+      if (steps > MAX_SCROLL_STEPS) throw new Error('The row of the day did not reach its end');
       await row.evaluate((element, x) => {
         element.scrollTo({ left: x, behavior: 'instant' });
       }, left);
@@ -400,8 +399,8 @@ async function picturesDecoded(page: Page): Promise<void> {
 }
 
 /**
- * Scrolls the story's row of cards through, then the page from top to bottom one viewport at a time (the
- * end read at each step, since a pinned scene lengthens the page as it is reached), waits for every drawn
+ * Scrolls the day's row of cards through, then the page from top to bottom one viewport at a time (the
+ * end read at each step, since what loads may lengthen the page), waits for every drawn
  * picture to decode, scrolls back to the top and waits for the page to settle (ruling 26).
  */
 async function scrollThrough(page: Page): Promise<void> {
@@ -455,110 +454,35 @@ async function captureAt(browser: Browser, out: string, capture: Capture): Promi
   return files;
 }
 
-/** How long the story's script may take to pin it after the page loads, in milliseconds. */
-const PIN_LIMIT = 15_000;
-
-/** How many places of the pinned scroll are read to find where each scene is drawn alone. */
-const PIN_SAMPLES = 60;
-
-/** The scroll range of the pinned story, read from the spacer ScrollTrigger wraps the track in. */
-function pinnedRange(page: Page): Promise<{ start: number; end: number; scenes: number } | null> {
-  return page.evaluate(() => {
-    const story = document.querySelector('[data-story-pinned]');
-    const track = story?.querySelector<HTMLElement>('[data-story-track]');
-    const spacer = track?.parentElement;
-    if (track === undefined || track === null || spacer === null || spacer === undefined)
-      return null;
-    if (!spacer.classList.contains('pin-spacer')) return null;
-    const bar = document.querySelector('[data-site-bar]')?.getBoundingClientRect().height ?? 0;
-    const start = spacer.getBoundingClientRect().top + window.scrollY - bar;
-    const distance = spacer.offsetHeight - track.offsetHeight;
-    const scenes = track.querySelectorAll('[data-story-scene]').length;
-    return { start: Math.round(start), end: Math.round(start + distance), scenes };
-  });
-}
-
-/** The opacity of each scene of the story, as drawn now. */
-function sceneOpacities(page: Page): Promise<number[]> {
-  return page.evaluate(() =>
-    [...document.querySelectorAll('[data-story-scene]')].map((scene) =>
-      Number.parseFloat(getComputedStyle(scene).opacity),
-    ),
-  );
-}
-
 /**
- * For each scene, the middle of the longest run of sampled positions at which it alone is drawn: its
- * opacity is 1 and every other scene's is 0.
+ * The day at camp at 1280 with each of its scenes chosen, in `registration_open`: the part stands still and draws
+ * the scene whose name is pressed, so each is pressed in turn and captured after its picture has decoded.
  */
-export function pinPositions(samples: readonly { top: number; opacities: number[] }[]): number[] {
-  const scenes = samples[0]?.opacities.length ?? 0;
-  const positions: number[] = [];
-  for (let scene = 0; scene < scenes; scene += 1) {
-    let best: number[] = [];
-    let run: number[] = [];
-    for (const sample of samples) {
-      const alone = sample.opacities.every((opacity, index) =>
-        index === scene ? opacity >= 0.99 : opacity <= 0.01,
-      );
-      if (alone) {
-        run.push(sample.top);
-        if (run.length > best.length) best = [...run];
-      } else {
-        run = [];
-      }
-    }
-    const middle = best[Math.floor(best.length / 2)];
-    if (middle === undefined)
-      throw new Error(`No scroll position draws scene ${String(scene + 1)}`);
-    positions.push(middle);
-  }
-  return positions;
-}
-
-/**
- * The story at 1280 at each scene's pin, in `registration_open`. The page is loaded with motion, scrolled
- * to the story so that the script loads GSAP and pins it, and the pinned scroll is read at `PIN_SAMPLES`
- * places; each scene is then captured where it alone is drawn, after its picture has decoded.
- */
-async function capturePins(
-  browser: Browser,
-  out: string,
-): Promise<{ files: string[]; positions: number[] }> {
+async function captureScenes(browser: Browser, out: string): Promise<string[]> {
   await enter('registration_open');
   const size = sized(1280);
   const context = await reviewContext(browser, size);
   try {
     const page = await context.newPage();
     await load(page, 'en');
-    await page.locator('[data-story]').scrollIntoViewIfNeeded();
-    await page.waitForSelector('[data-story-pinned] .pin-spacer [data-story-track]', {
-      state: 'attached',
-      timeout: PIN_LIMIT,
-    });
-    await page.waitForTimeout(SETTLE);
-    const range = await pinnedRange(page);
-    if (range === null) throw new Error('The story is marked pinned but has no pin spacer');
-    const samples: { top: number; opacities: number[] }[] = [];
-    for (let index = 0; index <= PIN_SAMPLES; index += 1) {
-      const top = Math.round(range.start + ((range.end - range.start) * index) / PIN_SAMPLES);
-      await scrollTo(page, top);
-      samples.push({ top, opacities: await sceneOpacities(page) });
-    }
-    const positions = pinPositions(samples);
+    const day = page.locator('[data-home-day]');
+    await day.scrollIntoViewIfNeeded();
+    const scenes = day.getByRole('radio');
+    const count = await scenes.count();
+    if (count === 0) throw new Error('The page draws no day at camp');
     const files: string[] = [];
-    for (const [index, top] of positions.entries()) {
-      await scrollTo(page, top);
+    for (let index = 0; index < count; index += 1) {
+      await scenes.nth(index).check();
       await picturesDecoded(page);
       await page.waitForTimeout(SETTLE);
       const file = join(
         out,
-        `en-registration_open-story-pin-${String(index + 1)}-${String(size.width)}x${String(size.height)}.png`,
+        `en-registration_open-day-${String(index + 1)}-${String(size.width)}x${String(size.height)}.png`,
       );
       await page.screenshot({ path: file });
       files.push(file);
     }
-    return { files, positions };
+    return files;
   } finally {
     await context.close();
   }
@@ -572,27 +496,22 @@ async function enter(state: PublicState | 'none'): Promise<void> {
 
 /**
  * Publishes the page that holds every section, then runs every capture of `HOME_CAPTURES` into `out`,
- * with the story's pins before the first capture at the limits, and returns the files written, in order.
+ * with the scenes of the day before the first capture at the limits, and returns the files written, in order.
  */
 export async function captureHome(browser: Browser, out: string): Promise<string[]> {
   mkdirSync(out, { recursive: true });
   const blocks = await everySectionBlocks();
   await publishHome(blocks);
   const files: string[] = [];
-  const pins = async (): Promise<void> => {
-    const taken = await capturePins(browser, out);
-    process.stdout.write(`story pins at 1280, scroll positions: ${taken.positions.join(', ')}\n`);
-    files.push(...taken.files);
-  };
   const firstLimits = HOME_CAPTURES.findIndex((capture) => capture.limits);
   for (const [index, capture] of HOME_CAPTURES.entries()) {
-    if (index === firstLimits) await pins();
+    if (index === firstLimits) files.push(...(await captureScenes(browser, out)));
     await enter(capture.state);
     // Fills the fields of the state just entered, on the page with every section.
     if (index === firstLimits) await fillToLimits(blocks);
     files.push(...(await captureAt(browser, out, capture)));
   }
-  if (firstLimits === -1) await pins();
+  if (firstLimits === -1) files.push(...(await captureScenes(browser, out)));
   return files;
 }
 

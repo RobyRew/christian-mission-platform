@@ -1,15 +1,16 @@
 /**
  * The key dates as they are drawn (docs/slices/P1-S2.md, acceptance test 10 and decisions 9 and 16), through
  * Astro's container API: `Agenda.astro` with the rows `agendaItems` gives of seasons and public events, and
- * the page `/calendar` with its readers replaced: the dates right under the page's name, the ones gone by
- * folded, a month's grid, the sentence without a season, the empty state and the error page. Words are read from `@platform/i18n` by key, never copied here.
+ * the dates of Get ready with its readers replaced: the ones gone by folded and a month's grid. The page `/calendar`
+ * had both until docs/slices/P1-22.md, 3.14, and leads on to them (moved.test.ts); what the page answers without
+ * dates and after a failed reading is read of Get ready in ready.render.test.ts. Words are read from `@platform/i18n`
+ * by key, never copied here.
  */
 import { readFile } from 'node:fs/promises';
 
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-import type { PublishedPage } from '@platform/content/public';
 import { type Locale, LOCALES, translator } from '@platform/i18n';
 import type { PublicEvent } from '@platform/season/events/public';
 import type { PublicSeason } from '@platform/season/public';
@@ -17,13 +18,14 @@ import type { PublicSeason } from '@platform/season/public';
 import { agendaItems, byMonth, calendarSeasons } from '../src/calendar.ts';
 import Agenda from '../src/components/Agenda.astro';
 import type * as ContentModule from '../src/content.ts';
-import { ContentReadError, pageContent } from '../src/content.ts';
+import { pageContent } from '../src/content.ts';
 import type * as EventsModule from '../src/events.ts';
 import { publicEvents } from '../src/events.ts';
-import CalendarPage from '../src/pages/calendar.astro';
+import ReadyPage from '../src/pages/rules.astro';
 import type * as PicturesModule from '../src/pictures.ts';
+import type * as ResourcesModule from '../src/resources.ts';
 import type * as SeasonModule from '../src/season.ts';
-import { publicSeasons, SeasonReadError } from '../src/season.ts';
+import { publicSeasons } from '../src/season.ts';
 import { testLocals, testSettings } from './support/locals.ts';
 
 // Every page reads the drawn pictures for its preview (docs/slices/P1-21.md); these tests draw it without any.
@@ -41,6 +43,12 @@ vi.mock('../src/season.ts', async (importOriginal) => {
 vi.mock('../src/events.ts', async (importOriginal) => {
   const original = await importOriginal<typeof EventsModule>();
   return { ...original, publicEvents: vi.fn(() => Promise.resolve([])) };
+});
+
+// Get ready reads the materials too; these tests draw it without any.
+vi.mock('../src/resources.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof ResourcesModule>();
+  return { ...original, publicResources: () => Promise.resolve([]) };
 });
 
 vi.mock('../src/content.ts', async (importOriginal) => {
@@ -187,39 +195,23 @@ async function renderAgenda(
   const container = await AstroContainer.create();
   return container.renderToString(Agenda, {
     props: { months: byMonth(items, locale), next: items.find((item) => !item.past)?.id, zoned },
-    locals: testLocals(locale, { path: '/calendar' }),
+    locals: testLocals(locale, { path: '/rules' }),
     partial: true,
   });
 }
 
-/** The page at `/calendar`, whose frame reads the featured season `featured` gives. */
-async function renderPage(
-  options: { locale?: Locale; featured?: Promise<PublicSeason | null>; query?: string } = {},
-): Promise<{ status: number; markup: string }> {
+/** Get ready at `/rules`, asked for `query`, on a site without a featured season. */
+async function renderPage(query = ''): Promise<string> {
   const container = await AstroContainer.create();
   const settings = testSettings({ WEB_ROBOTS: 'index' });
-  const response = await container.renderToResponse(CalendarPage, {
+  return container.renderToString(ReadyPage, {
     locals: {
-      ...testLocals(options.locale ?? 'en', { path: '/calendar', settings }),
-      featured: options.featured ?? Promise.resolve(null),
+      ...testLocals('en', { path: '/rules', settings }),
+      featured: Promise.resolve(null),
     },
-    request: new Request(`https://www.example.org/calendar${options.query ?? ''}`),
+    request: new Request(`https://www.example.org/rules${query}`),
   });
-  return { status: response.status, markup: await response.text() };
 }
-
-/** The page's own words: one paragraph. */
-const WORDS: PublishedPage = {
-  key: 'calendar',
-  publishedAt: new Date('2026-11-30T10:00:00Z'),
-  blocks: [
-    { key: 'brich000001', type: 'rich_text', body: { en: 'An invented word on the year.' } },
-  ],
-  skipped: [],
-  images: new Map(),
-};
-
-const NOINDEX = /<meta name="robots" content="noindex, nofollow"\s*\/?>/;
 
 beforeEach(() => {
   vi.mocked(publicSeasons).mockReset().mockResolvedValue([]);
@@ -398,7 +390,7 @@ describe('test 10: the rows of the agenda', () => {
     expect(markup).not.toMatch(/<style\b/);
   });
 
-  test.each(['components/Agenda.astro', 'components/MonthCalendar.astro', 'pages/calendar.astro'])(
+  test.each(['components/Agenda.astro', 'components/MonthCalendar.astro', 'pages/rules.astro'])(
     'the source of %s writes no markup of its own making',
     async (file) => {
       const source = await readFile(new URL(`../src/${file}`, import.meta.url), 'utf8');
@@ -410,10 +402,10 @@ describe('test 10: the rows of the agenda', () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------
-// The page's two views, at the clock of the process: the dates are far ahead or a little behind it
+// The two views of the dates, at the clock of the process: the dates are far ahead or a little behind it
 // ---------------------------------------------------------------------------------------------------------
 
-describe('the views of /calendar', () => {
+describe('the views of the dates', () => {
   const t = translator('en');
   const AHEAD: PublicEvent = {
     ...MEETING,
@@ -421,15 +413,15 @@ describe('the views of /calendar', () => {
     endsAt: new Date('2099-07-10T17:00:00Z'),
   };
 
-  test('the list folds what has gone by under "Earlier", after what is to come', async () => {
+  test('the list folds what has gone by, after what is to come', async () => {
     const gone = {
       ...CANCELLED,
       startsAt: new Date(Date.now() - 3 * 86_400_000),
       endsAt: new Date(Date.now() - 2 * 86_400_000),
     };
     vi.mocked(publicEvents).mockResolvedValue([gone, AHEAD]);
-    const { markup } = await renderPage();
-    const places = [`id="event-${AHEAD.id}"`, t('events.public.earlier'), `id="event-${gone.id}"`];
+    const markup = await renderPage();
+    const places = [`id="event-${AHEAD.id}"`, t('ready.past'), `id="event-${gone.id}"`];
     expect(places.map((piece) => markup.indexOf(piece))).not.toContain(-1);
     expect(places.map((piece) => markup.indexOf(piece))).toEqual(
       places.map((piece) => markup.indexOf(piece)).sort((a, b) => a - b),
@@ -438,7 +430,7 @@ describe('the views of /calendar', () => {
 
   test('the month opens on the first that holds something, its day a link to its row', async () => {
     vi.mocked(publicEvents).mockResolvedValue([AHEAD]);
-    const { markup } = await renderPage({ query: '?view=month' });
+    const markup = await renderPage('?view=month');
     expect(textOf(markup)).toContain('July 2099');
     const [table] = elements(markup, 'table');
     expect(
@@ -452,7 +444,7 @@ describe('the views of /calendar', () => {
       { ...SUMMER, startsOn: '2099-07-29', endsOn: '2099-08-03', trainingDay: null },
     ]);
     const linksOf = async (query: string) => {
-      const [table] = elements((await renderPage({ query })).markup, 'table');
+      const [table] = elements(await renderPage(query), 'table');
       return elements(table?.inner ?? '', 'a').map((link) => [
         link.attributes.get('href'),
         elements(link.inner, 'time')[0]?.attributes.get('datetime'),
@@ -473,98 +465,13 @@ describe('the views of /calendar', () => {
 
   test('an empty month says so and leads to the next date', async () => {
     vi.mocked(publicEvents).mockResolvedValue([AHEAD]);
-    const { markup } = await renderPage({ query: '?month=2099-03' });
+    const markup = await renderPage('?month=2099-03');
     expect(textOf(markup)).toContain(t('events.month.none'));
     const next = elements(markup, 'a').filter(
-      (link) => link.attributes.get('href') === `/calendar?month=2099-07#event-${AHEAD.id}`,
+      (link) => link.attributes.get('href') === `/rules?month=2099-07#event-${AHEAD.id}`,
     );
     expect(next.map((link) => link.text)).toEqual([
       t('events.month.toNext', { date: '10 Jul', title: AHEAD.title.en }),
     ]);
   });
-});
-
-// ---------------------------------------------------------------------------------------------------------
-// The page: decisions 3, 9 and 10
-// ---------------------------------------------------------------------------------------------------------
-
-describe('decision 9: what /calendar answers', () => {
-  const t = translator('en');
-
-  test('the seasons without a revision: the list under the page’s name, and no sentence for none', async () => {
-    vi.mocked(publicSeasons).mockResolvedValue([SUMMER, AUTUMN]);
-    const { status, markup } = await renderPage({ featured: Promise.resolve(SUMMER) });
-    expect(status).toBe(200);
-    expect(elements(markup, 'h1').map((heading) => heading.text)).toEqual([t('nav.calendar')]);
-    expect(markup).toContain('id="date-larkspur-summer-2027-start"');
-    expect(markup).toContain('id="date-willow-autumn-2027-start"');
-    expect(textOf(markup)).not.toContain(t('calendar.none'));
-    expect(markup).not.toMatch(NOINDEX);
-    // Without a public event there is no feed and no file of them to offer.
-    expect(markup).not.toContain('/events.ics');
-    expect(textOf(markup)).not.toContain(t('events.public.subscribe'));
-    expect(markup).not.toMatch(/"@type":\s*"Event"/);
-  });
-
-  test('the dates stand right under the page’s name, and its words after them', async () => {
-    vi.mocked(publicSeasons).mockResolvedValue([SUMMER]);
-    vi.mocked(pageContent).mockResolvedValue(WORDS);
-    const { markup } = await renderPage({ featured: Promise.resolve(SUMMER) });
-    const places = [
-      '<h1',
-      'id="date-larkspur-summer-2027-start"',
-      'An invented word on the year.',
-    ].map((piece) => markup.indexOf(piece));
-    expect(places).not.toContain(-1);
-    expect([...places].sort((a, b) => a - b)).toEqual(places);
-  });
-
-  test.each(LOCALES)(
-    'a revision and no season: its blocks and one sentence, in %s',
-    async (locale) => {
-      vi.mocked(pageContent).mockResolvedValue(WORDS);
-      const { status, markup } = await renderPage({ locale });
-      expect(status).toBe(200);
-      expect(textOf(markup)).toContain('An invented word on the year.');
-      expect(textOf(markup).split(translator(locale)('calendar.none'))).toHaveLength(2);
-      expect(markup).not.toContain('id="date-');
-      expect(markup).not.toMatch(NOINDEX);
-    },
-  );
-
-  test('neither: the page being written, which asks not to be indexed', async () => {
-    const { status, markup } = await renderPage();
-    expect(status).toBe(200);
-    expect(textOf(markup)).toContain(t('pages.empty.text'));
-    expect(textOf(markup)).not.toContain(t('calendar.none'));
-    expect(markup).toMatch(NOINDEX);
-    expect(markup).toContain('<link rel="canonical" href="https://www.example.org/calendar">');
-  });
-
-  test.each(['publicSeasons', 'pageContent', 'featuredSeason'] as const)(
-    'a failed reading of %s: the error page with status 500',
-    async (name) => {
-      vi.mocked(publicSeasons).mockResolvedValue([SUMMER]);
-      vi.mocked(pageContent).mockResolvedValue(WORDS);
-      let featured: Promise<PublicSeason | null> = Promise.resolve(SUMMER);
-      if (name === 'publicSeasons') {
-        vi.mocked(publicSeasons).mockRejectedValue(
-          new SeasonReadError('public_seasons', 'ECONNREFUSED'),
-        );
-      } else if (name === 'pageContent') {
-        vi.mocked(pageContent).mockRejectedValue(new ContentReadError('calendar', 'ECONNREFUSED'));
-      } else {
-        featured = Promise.reject(new SeasonReadError('featured_season', 'ECONNREFUSED'));
-        // As `featuredFor` does: a rejection awaited later is not reported as unhandled.
-        void featured.catch(() => undefined);
-      }
-      const { status, markup } = await renderPage({ featured });
-      expect(status).toBe(500);
-      expect(textOf(markup)).toContain(t('error.server.title'));
-      expect(markup).not.toContain('id="date-');
-      expect(textOf(markup)).not.toContain('An invented word on the year.');
-      expect(markup).toMatch(NOINDEX);
-      expect(markup).not.toContain('rel="canonical"');
-    },
-  );
 });

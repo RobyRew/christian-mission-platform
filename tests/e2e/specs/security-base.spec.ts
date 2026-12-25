@@ -104,7 +104,7 @@ function expectLoading(policy: Map<string, string[]>, statistics: boolean, what:
 }
 
 test.describe('the base headers', () => {
-  test('web sends them with a page, an unknown address, a file of the build, the probe, the files a route writes and a refusal', async ({
+  test('web sends them with a page, an unknown address, a file of the build, the probe, the files a route writes, an address that leads on and a refusal', async ({
     request,
   }) => {
     const page = await request.get(`${WEB_ORIGIN}/preview/shell`);
@@ -124,8 +124,10 @@ test.describe('the base headers', () => {
       ['/healthz', 200],
       ['/robots.txt', 200],
       ['/sitemap.xml', 200],
+      // An address that leads on to the page that holds it now (apps/web/src/moved.ts).
+      ['/calendar', 301],
     ] as const) {
-      const response = await request.get(`${WEB_ORIGIN}${path}`);
+      const response = await request.get(`${WEB_ORIGIN}${path}`, { maxRedirects: 0 });
       expect(response.status(), path).toBe(status);
       expectBaseHeaders(response.headers(), 'web', path);
     }

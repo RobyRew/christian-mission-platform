@@ -250,7 +250,7 @@ test.describe('requests of a page that has the action', () => {
 });
 
 test.describe('a site without the setting', () => {
-  // A phone has the menu, which holds the pages with something to show and no donate action either.
+  // A phone has the menu, which names the pages with something to show: none on this instance, and no donate action.
   test('shows no donate action, in the bar, the footer or the menu on a phone', async ({
     page,
   }) => {
@@ -265,7 +265,7 @@ test.describe('a site without the setting', () => {
     await page.getByRole('button', { name: 'Menu' }).click();
     const menu = page.getByRole('dialog', { name: 'Menu' });
     await expect(menu).toBeVisible();
-    await expect(menu.getByRole('navigation').getByRole('link').first()).toBeVisible();
+    await expect(menu.getByRole('navigation')).toHaveCount(0);
     await expect(menu.getByRole('button', { name: 'Donate' })).toHaveCount(0);
     await expect(menu.getByRole('link', { name: 'Donate' })).toHaveCount(0);
   });
@@ -290,7 +290,7 @@ test.describe('how "Donate" looks beside its neighbours', () => {
       page
         .getByRole('dialog', { name: 'Menu' })
         .getByRole('navigation')
-        .getByRole('link', { name: 'Calendar', exact: true }),
+        .getByRole('link', { name: /^About us/ }),
     );
 
     expect(link).toEqual(row);
@@ -304,7 +304,7 @@ test.describe('how "Donate" looks beside its neighbours', () => {
       const link = page
         .getByRole('banner')
         .getByRole('navigation', { name: 'Main menu' })
-        .getByRole('link', { name: 'Mission', exact: true });
+        .getByRole('link', { name: 'About us', exact: true });
 
       expect(await look(await donateIn(page, 'bar'))).toEqual(await look(link));
     });
@@ -314,7 +314,7 @@ test.describe('how "Donate" looks beside its neighbours', () => {
       const link = page
         .getByRole('contentinfo')
         .getByRole('navigation', { name: 'Footer' })
-        .getByRole('link', { name: 'Mission', exact: true });
+        .getByRole('link', { name: 'About us', exact: true });
 
       expect(await look(await donateIn(page, 'footer'))).toEqual(await look(link));
     });

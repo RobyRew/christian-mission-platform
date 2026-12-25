@@ -1,25 +1,26 @@
 ---
 /**
- * The home page (docs/slices/P1-06.md, decisions 3 to 19; PUB-01; 05 §5), as `web` draws it at `/` and
- * `app`'s preview of a draft of `home` will (P1-04 part 2), so both compose the page the same way.
+ * The home page (docs/slices/P1-22.md, 3.14, "Home"; docs/slices/P1-06.md, decisions 3 to 19; PUB-01), as `web` draws
+ * it at `/`.
  *
- * It reads nothing: the page gives the published blocks of `home`, their images and the season's, the
- * featured season, the regions, the visitor's `Accept-Language`, the addresses of the main actions and the
- * pages that exist. `composeHome` orders the sections; each is drawn here by the home page's component or
- * by P1-04's component of its type, in the column of the site (`SECTION_CLASS`).
+ * It reads nothing: the page gives the published blocks of `home`, their images and the season's, the featured season
+ * with the steps of its dated line, the regions, the visitor's `Accept-Language`, and the addresses of the main
+ * actions. `composeHome` orders the sections; each is drawn here by the home page's component or by P1-04's component
+ * of its type, in the column of the site (`SECTION_CLASS`).
  *
  * The values of the season's variables are made once, with the visitor's region as the `cost` region
- * (P1-01 decision 13), and given to every text. Only the hero's picture is fetched at once and first;
+ * (P1-01 decision 13), and given to every text. Only the opening's picture is fetched at once and first;
  * every other picture is lazy.
  *
  * The slot `closing` is the page's one next step (the site's action for the season's state), drawn after the
- * sections unless the last of them is a call already. The slot `share` is the site's Share button, on the row of
- * that call's action while there is a season (docs/slices/P1-21.md); the slot `closing` brings its own.
+ * sections unless the last of them is an editor's own apply call. The slot `share` is the site's Share button, on the
+ * row of that call while there is a season (docs/slices/P1-21.md); the slot `closing` brings its own.
  *
  * The page adds no space below its last section: the site's footer opens with the section gap, and a
  * padding here doubled it.
  */
 import type { Block, RichTextBlock } from '@platform/content/blocks';
+import CallToAction from '@platform/content/components/CallToAction.astro';
 import DonateBand from '@platform/content/components/DonateBand.astro';
 import Facts from '@platform/content/components/Facts.astro';
 import Numbers from '@platform/content/components/Numbers.astro';
@@ -27,25 +28,27 @@ import People from '@platform/content/components/People.astro';
 import Questions from '@platform/content/components/Questions.astro';
 import RichText from '@platform/content/components/RichText.astro';
 import RuleCards from '@platform/content/components/RuleCards.astro';
-import Steps from '@platform/content/components/Steps.astro';
 import Story from '@platform/content/components/Story.astro';
-import Teaser from '@platform/content/components/Teaser.astro';
 import { giveHref } from '@platform/content/components/give.ts';
-import { type BlockFeeds, drawnItems, FEED_PATHS } from '@platform/content/feeds';
+import { type BlockFeeds, drawnItems } from '@platform/content/feeds';
 import type { PublicImage } from '@platform/content/public';
 import { SECTION_CLASS } from '@platform/content/section';
 import { pageValues, resolvedRichText, resolvedText, type Values } from '@platform/content/values';
 import type { Locale } from '@platform/i18n';
 import { factsOf, type PublicRegion, type PublicSeason } from '@platform/season/public';
+import type { Step } from '@platform/ui/dated-line';
 
 import { composeHome, homeState, mainAction } from '../compose.ts';
 import { regionFromLanguages } from '../region.ts';
 import FinalCall from './FinalCall.astro';
+import HomeCare from './HomeCare.astro';
+import HomeDates from './HomeDates.astro';
+import HomeDay from './HomeDay.astro';
 import HomeFacts from './HomeFacts.astro';
 import HomeHero from './HomeHero.astro';
 import HomeNumbers from './HomeNumbers.astro';
-import HomeStory from './HomeStory.astro';
-import Prepare from './Prepare.astro';
+import HomePictures from './HomePictures.astro';
+import HomeVoices from './HomeVoices.astro';
 
 interface Props {
   blocks: readonly Block[];
@@ -55,13 +58,23 @@ interface Props {
   regions: readonly PublicRegion[];
   locale: Locale;
   acceptLanguage: string | null;
-  /** The addresses of the main actions (decision 6); `apply` only while registration is open. */
-  links: { apply?: string | undefined; signIn: string; notify?: string | undefined };
+  /**
+   * The addresses of the main actions (decision 6); `apply` only while registration is open, `look` where what the
+   * season that is over left can be seen.
+   */
+  links: {
+    apply?: string | undefined;
+    signIn: string;
+    notify?: string | undefined;
+    look?: string | undefined;
+  };
   donateButtonId?: string | undefined;
   /** The host of the other site the visitor came from, counted with a click of the donate action. */
   from?: string | undefined;
-  /** The paths of the pages of the site, for Prepare. */
-  pagePaths: readonly string[];
+  /** The steps of the season's dated line, and the address of the file with its days. */
+  dates?: { steps: readonly Step[]; file?: string | undefined } | undefined;
+  /** The subjects the form of About us offers, for the people who answer them. */
+  routes?: readonly string[];
   organisation: string;
   /** The address of a published copy by its name. */
   src: (name: string) => string;
@@ -81,14 +94,15 @@ const {
   links,
   donateButtonId,
   from,
-  pagePaths,
+  dates,
+  routes = [],
   organisation,
   src,
   now,
   feeds,
 } = Astro.props;
 
-const state = homeState(season);
+const state = homeState(season, now);
 const region = regionFromLanguages(acceptLanguage, regions);
 const values: Values | undefined =
   season === null
@@ -116,37 +130,24 @@ const action = mainAction(state, {
   signIn: links.signIn,
   ...(apply === undefined ? {} : { apply }),
   ...(notify === undefined ? {} : { notify }),
+  look: links.look,
   ...(donate === undefined ? {} : { give: band === undefined ? giveHref(from) : `#${band.key}` }),
 });
 
-/**
- * The Prepare cards whose pages exist (decision 17), less a page that a list of this page leads to already. When
- * that leaves one card alone there is none: a section of its own for one link says less than the menu.
- */
-const PREPARE_PATHS = ['/resources', '/rules', '/calendar'];
-const listed = new Set(
-  blocks.flatMap((block) =>
-    (block.type === 'resources_teaser' || block.type === 'events_teaser') &&
-    (feeds === undefined || drawnItems(block.type, feeds[block.type]).length > 0)
-      ? [FEED_PATHS[block.type]]
-      : [],
-  ),
-);
-const existing = PREPARE_PATHS.filter((path) => pagePaths.includes(path));
-const unlisted = existing.filter((path) => !listed.has(path));
-const preparePaths = unlisted.length === 1 && existing.length > 1 ? [] : unlisted;
-
 // A slot counts as given though what stands in it draws nothing: the site shares a season only.
 const shares = season !== null && Astro.slots.has('share');
-const call = { locale, values, apply, donateButtonId: donate, from };
-
 const sections = composeHome({
   blocks,
   state,
   hasApply: apply !== undefined,
   hasDonate: donate !== undefined,
-  prepareCards: preparePaths.length,
-});
+  hasDates: dates !== undefined && dates.steps.length > 0,
+}).filter(
+  // A call whose words do not resolve gives the end of the page back to the site's own.
+  (section) =>
+    section.kind !== 'final' ||
+    (resolvedText(section.block.line, locale, values) ?? '').trim() !== '',
+);
 
 /** A rich text with something to draw once resolved: its component writes no wrapper of its own. */
 function hasRichText(block: RichTextBlock): boolean {
@@ -182,11 +183,24 @@ function hasRichText(block: RichTextBlock): boolean {
             locale={locale}
             region={region}
             values={values}
+            now={now}
           />
         );
-      case 'story':
+      case 'care':
         return (
-          <HomeStory
+          <HomeCare
+            block={section.block}
+            people={section.people}
+            locale={locale}
+            values={values}
+            images={images}
+            src={src}
+            routes={routes}
+          />
+        );
+      case 'day':
+        return (
+          <HomeDay
             block={section.block}
             locale={locale}
             images={images}
@@ -194,23 +208,43 @@ function hasRichText(block: RichTextBlock): boolean {
             values={values}
           />
         );
+      case 'dates':
+        return (
+          dates !== undefined && <HomeDates steps={dates.steps} file={dates.file} locale={locale} />
+        );
+      case 'voices':
+        return (
+          <HomeVoices
+            block={section.block}
+            voices={drawnItems('testimonials', feeds?.testimonials)}
+            locale={locale}
+            values={values}
+            src={src}
+          />
+        );
+      case 'pictures':
+        return (
+          <HomePictures
+            block={section.block}
+            tiles={drawnItems('gallery', feeds?.gallery)}
+            locale={locale}
+            values={values}
+            src={src}
+          />
+        );
       case 'numbers':
         return <HomeNumbers block={section.block} locale={locale} values={values} />;
-      case 'prepare':
-        return <Prepare locale={locale} pagePaths={preparePaths} />;
       case 'final':
-        return shares && sections.at(-1) === section ? (
-          <FinalCall block={section.block} {...call}>
+        return shares ? (
+          <FinalCall block={section.block} locale={locale} values={values} apply={apply}>
             <slot name="share" />
           </FinalCall>
         ) : (
-          <FinalCall block={section.block} {...call} />
+          <FinalCall block={section.block} locale={locale} values={values} apply={apply} />
         );
       case 'block': {
         const { block } = section;
         switch (block.type) {
-          case 'steps':
-            return <Steps block={block} locale={locale} values={values} class={SECTION_CLASS} />;
           case 'donate':
             return (
               <DonateBand
@@ -237,9 +271,13 @@ function hasRichText(block: RichTextBlock): boolean {
               )
             );
           case 'people':
+            // No place stands beside a person on this page, so what an editor wrote as their region is not drawn.
             return (
               <People
-                block={block}
+                block={{
+                  ...block,
+                  people: block.people.map(({ region: _, ...person }) => person),
+                }}
                 locale={locale}
                 values={values}
                 images={images}
@@ -247,8 +285,7 @@ function hasRichText(block: RichTextBlock): boolean {
                 class={SECTION_CLASS}
               />
             );
-          // The composition gives these kinds of their own; drawn here by P1-04's still form should a
-          // later composition hand one over as a plain block.
+          // The first of each of these has a part of its own; a second one is drawn by P1-04's still form.
           case 'facts':
             return <Facts block={block} locale={locale} values={values} class={SECTION_CLASS} />;
           case 'story':
@@ -266,35 +303,28 @@ function hasRichText(block: RichTextBlock): boolean {
             return <Numbers block={block} locale={locale} values={values} class={SECTION_CLASS} />;
           case 'call_to_action':
             return (
-              <FinalCall
+              <CallToAction
                 block={block}
                 locale={locale}
                 values={values}
                 apply={apply}
                 donateButtonId={donate}
                 from={from}
+                class={SECTION_CLASS}
               />
             );
           case 'rule_cards':
             return (
               <RuleCards block={block} locale={locale} values={values} class={SECTION_CLASS} />
             );
+          case 'hero':
+          case 'steps':
           case 'resources_teaser':
           case 'events_teaser':
           case 'testimonials':
           case 'gallery':
-            return (
-              <Teaser
-                block={block}
-                locale={locale}
-                values={values}
-                feeds={feeds}
-                src={src}
-                class={SECTION_CLASS}
-              />
-            );
-          case 'hero':
-            // The hero is the first section; a second would be a second `h1`.
+            // Never handed over as a plain block (`composeHome`): the voices and the pictures have parts of their
+            // own, and the other three stand on Get ready.
             return null;
           default: {
             // Every type of the library has a case above: a type added to it without one does not

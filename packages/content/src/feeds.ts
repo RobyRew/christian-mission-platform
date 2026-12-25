@@ -53,11 +53,11 @@ export const FEED_COUNTS: Readonly<Record<FedBlockType, { most: number; fewest: 
   gallery: { most: 6, fewest: 6 },
 };
 
-/** The page of the site each fed block leads to, at its end. */
+/** Where on the site each fed block leads to, at its end (docs/slices/P1-22.md, "Every old address of the site"). */
 export const FEED_PATHS: Readonly<Record<FedBlockType, string>> = {
-  resources_teaser: '/resources',
-  events_teaser: '/calendar',
-  testimonials: '/testimonials',
+  resources_teaser: '/rules?season=all&kind=all#materials',
+  events_teaser: '/rules#dates',
+  testimonials: '/#voices',
   gallery: '/gallery',
 };
 

@@ -10,6 +10,9 @@
  * Every post names a client of its own in `X-Forwarded-For`, and the loopback address is a trusted proxy:
  * the forms allow five posts an hour per client (decision 9).
  *
+ * The forms are drawn on About us; a visit to either of their own addresses leads there (docs/slices/P1-22.md, "Every
+ * old address of the site"), and a post to one is answered by it.
+ *
  * The middleware reads the settings once, when the server takes its first request, so each set of settings
  * has a server of its own: one with the forms, one with a database and no form settings.
  */
@@ -600,8 +603,7 @@ describe('the two forms posted to the site with the forms, on a database read as
       WEB_TRUSTED_PROXIES: '127.0.0.1,::1,::ffff:127.0.0.1',
     });
     // The first requests compile the pages and their styles.
-    await visit(site, '/contact', '198.51.100.250');
-    await visit(site, '/contact/location', '198.51.100.250');
+    await visit(site, '/about', '198.51.100.250');
   }, LONG_TIMEOUT);
 
   afterAll(async () => {
@@ -617,9 +619,9 @@ describe('the two forms posted to the site with the forms, on a database read as
   const MESSAGE_BODY = 'Bună ziua! Aș vrea să ajut la misiunea din vara viitoare, în satul nostru.';
 
   test(
-    '/contact draws the form that posts to it, with a token, the honeypot website and the fields of decision 6, and is not cached',
+    'About us draws the form that posts to /contact, with a token, the honeypot website and the fields of decision 6, and is not cached',
     async () => {
-      const page = await visit(site, '/contact', '198.51.100.1');
+      const page = await visit(site, '/about', '198.51.100.1');
       expect(page.status).toBe(200);
       expect(page.headers.get('cache-control') ?? '').toContain('no-store');
       const form = onlyForm(page.html);
@@ -645,7 +647,7 @@ describe('the two forms posted to the site with the forms, on a database read as
       expect(honeypot?.has('style')).toBe(false);
 
       // Each drawing carries a token of its own.
-      const again = onlyForm((await visit(site, '/contact', '198.51.100.1')).html);
+      const again = onlyForm((await visit(site, '/about', '198.51.100.1')).html);
       expect(tokenOf(again).value).not.toBe(tokenOf(form).value);
 
       // Decision 19: the policy of a form page names the bot check's origin as a frame's source; another
@@ -666,7 +668,7 @@ describe('the two forms posted to the site with the forms, on a database read as
     '9: a message posted after 3 seconds is stored with the language of the page, the route general and the addressee coordinator, and the thanks view answers 200',
     async () => {
       const client = '198.51.100.2';
-      const form = onlyForm((await visit(site, '/contact', client, 'ro')).html);
+      const form = onlyForm((await visit(site, '/about', client, 'ro')).html);
       await sleep(FILL_WAIT_MS);
       const answer = await post(
         site,
@@ -752,7 +754,7 @@ describe('the two forms posted to the site with the forms, on a database read as
     'a message posted with the subject "A place for a mission" is answered with the fields of the offer, not a refusal',
     async () => {
       const client = '198.51.100.31';
-      const form = onlyForm((await visit(site, '/contact', client)).html);
+      const form = onlyForm((await visit(site, '/about', client)).html);
       await sleep(FILL_WAIT_MS);
       const answer = await post(site, '/contact', filled(form, { route: 'location' }), { client });
       expect(answer.status).toBe(200);
@@ -767,7 +769,7 @@ describe('the two forms posted to the site with the forms, on a database read as
     '9: the same form posted twice stores one message, and both answers are the thanks view',
     async () => {
       const client = '198.51.100.3';
-      const form = onlyForm((await visit(site, '/contact', client)).html);
+      const form = onlyForm((await visit(site, '/about', client)).html);
       await sleep(FILL_WAIT_MS);
       const body = filled(form, {
         name: 'Bianca Example',
@@ -789,10 +791,10 @@ describe('the two forms posted to the site with the forms, on a database read as
     '9: a proposal posted from /contact/location is stored with its fields, the kind location and the addressee of location',
     async () => {
       const client = '198.51.100.4';
-      const page = await visit(site, '/contact/location', client, 'es');
+      const page = await visit(site, '/about', client, 'es');
       expect(page.status).toBe(200);
       expect(page.headers.get('cache-control') ?? '').toContain('no-store');
-      // Decision 19: the second form page's policy names the bot check's origin too.
+      // Decision 19: the policy names the bot check's origin in every language.
       expect(sourcesOf(page.headers.get('content-security-policy'), 'frame-src')).toContain(
         standIn.origin,
       );
@@ -872,7 +874,7 @@ describe('the two forms posted to the site with the forms, on a database read as
     'a field at fault answers 422 with the form again, what was typed kept, nothing stored and no call to the vendor',
     async () => {
       const client = '198.51.100.5';
-      const form = onlyForm((await visit(site, '/contact', client)).html);
+      const form = onlyForm((await visit(site, '/about', client)).html);
       await sleep(FILL_WAIT_MS);
       const answer = await post(
         site,
@@ -900,7 +902,7 @@ describe('the two forms posted to the site with the forms, on a database read as
     'a filled honeypot shows the thanks view, stores nothing, calls no vendor, logs contact refused with reason honeypot and takes a token of the bucket',
     async () => {
       const client = '198.51.100.6';
-      const form = onlyForm((await visit(site, '/contact', client)).html);
+      const form = onlyForm((await visit(site, '/about', client)).html);
       await sleep(FILL_WAIT_MS);
       const before = await messageCount();
       const body = filled(form, {
@@ -928,7 +930,7 @@ describe('the two forms posted to the site with the forms, on a database read as
       // of them, a post of the same client that would pass is refused at the limit, before the vendor.
       const forms: DrawnForm[] = [];
       for (let count = 0; count < 5; count += 1) {
-        forms.push(onlyForm((await visit(site, '/contact', client)).html));
+        forms.push(onlyForm((await visit(site, '/about', client)).html));
       }
       for (const drawn of forms.slice(0, 4)) {
         const more = filled(drawn, {
@@ -960,7 +962,7 @@ describe('the two forms posted to the site with the forms, on a database read as
     'a send faster than 3 seconds answers 400 with the form again, what was typed kept and a fresh token, and stores nothing',
     async () => {
       const client = '198.51.100.7';
-      const form = onlyForm((await visit(site, '/contact', client)).html);
+      const form = onlyForm((await visit(site, '/about', client)).html);
       const answer = await post(
         site,
         '/contact',
@@ -1005,11 +1007,8 @@ describe('the two forms posted to the site with the forms, on a database read as
     'a token with one character changed, and a token of the other form, answer 400 and store nothing',
     async () => {
       const client = '198.51.100.8';
-      const form = onlyForm((await visit(site, '/contact', client)).html);
-      const other = onlyForm(
-        (await visit(site, '/contact/location', client)).html,
-        '/contact/location',
-      );
+      const form = onlyForm((await visit(site, '/about', client)).html);
+      const other = onlyForm((await visit(site, '/about', client)).html, '/contact/location');
       await sleep(FILL_WAIT_MS);
       const token = tokenOf(form);
       const fields = {
@@ -1041,7 +1040,7 @@ describe('the two forms posted to the site with the forms, on a database read as
     'a token the vendor refuses answers 400 with the sentence of the bot check and stores nothing',
     async () => {
       const client = '198.51.100.9';
-      const form = onlyForm((await visit(site, '/contact', client)).html);
+      const form = onlyForm((await visit(site, '/about', client)).html);
       await sleep(FILL_WAIT_MS);
       const answer = await post(
         site,
@@ -1069,7 +1068,7 @@ describe('the two forms posted to the site with the forms, on a database read as
       const client = '198.51.100.10';
       const forms: DrawnForm[] = [];
       for (let count = 0; count < 6; count += 1) {
-        forms.push(onlyForm((await visit(site, '/contact', client)).html));
+        forms.push(onlyForm((await visit(site, '/about', client)).html));
       }
       await sleep(FILL_WAIT_MS);
       const fields = {
@@ -1097,7 +1096,7 @@ describe('the two forms posted to the site with the forms, on a database read as
       expect(await storedFrom('horia.visitor@example.org')).toEqual([]);
 
       const otherClient = '198.51.100.11';
-      const otherForm = onlyForm((await visit(site, '/contact', otherClient)).html);
+      const otherForm = onlyForm((await visit(site, '/about', otherClient)).html);
       await sleep(FILL_WAIT_MS);
       const other = await post(
         site,
@@ -1115,7 +1114,7 @@ describe('the two forms posted to the site with the forms, on a database read as
     'the vendor not answering within 5 seconds answers 503 with the form again and stores nothing',
     async () => {
       const client = '198.51.100.12';
-      const form = onlyForm((await visit(site, '/contact', client)).html);
+      const form = onlyForm((await visit(site, '/about', client)).html);
       await sleep(FILL_WAIT_MS);
       const started = Date.now();
       const answer = await post(
@@ -1141,7 +1140,7 @@ describe('the two forms posted to the site with the forms, on a database read as
     '22: a post without a matching Origin is refused 403, a PUT 405, and nothing is stored',
     async () => {
       const client = '198.51.100.13';
-      const form = onlyForm((await visit(site, '/contact', client)).html);
+      const form = onlyForm((await visit(site, '/about', client)).html);
       await sleep(FILL_WAIT_MS);
       const body = filled(form, {
         name: 'Julia Example',
@@ -1172,7 +1171,7 @@ describe('the two forms posted to the site with the forms, on a database read as
     'a body of another type answers 415, and one of 131,073 bytes 413, storing nothing',
     async () => {
       const client = '198.51.100.14';
-      const form = onlyForm((await visit(site, '/contact', client)).html);
+      const form = onlyForm((await visit(site, '/about', client)).html);
       await sleep(FILL_WAIT_MS);
       const body = filled(form, {
         name: 'Kira Example',
@@ -1226,7 +1225,7 @@ describe('23: the site with a database and without the form settings', () => {
 
   beforeAll(async () => {
     site = await startSite(await freePort(), { DATABASE_WEB_URL: database.urls.web });
-    await visit(site, '/contact', '198.51.100.250');
+    await visit(site, '/about', '198.51.100.250');
   }, LONG_TIMEOUT);
 
   afterAll(async () => {
@@ -1250,13 +1249,17 @@ describe('23: the site with a database and without the form settings', () => {
   );
 
   test(
-    '/contact and /contact/location show the sentence that the form is not available',
+    '/contact and /contact/location lead on to that page, with what they were asked for',
     async () => {
-      for (const path of ['/contact', '/contact/location']) {
+      for (const [path, target] of [
+        ['/contact?to=general&lang=ro', '/about?lang=ro&to=general#write'],
+        ['/contact/location', '/about?subject=place#write'],
+      ] as const) {
         const page = await visit(site, path, '198.51.100.21');
-        expect([path, page.status]).toEqual([path, 200]);
-        expect(textOf(page.html)).toContain(translator('en')('contact.unavailable'));
-        expect(postForms(page.html)).toEqual([]);
+        expect([path, page.status]).toEqual([path, 301]);
+        expect(page.headers.get('location')).toBe(`${site.origin}${target}`);
+        expect(page.headers.get('set-cookie')).toBeNull();
+        expect(page.html).toBe('');
       }
     },
     LONG_TIMEOUT,

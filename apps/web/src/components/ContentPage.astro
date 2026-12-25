@@ -10,7 +10,7 @@
  *   the site's actions (the apply address while registration is open, the donate button of the settings).
  * - No page ends with the season's action (docs/slices/P1-22.md, 3.14): the bar carries it on every page, and the
  *   home page alone says it once more at its end. A call an editor wrote is drawn where they put it.
- * - `empty`: the page has no published revision. Its name, one plain sentence, the mission where that page has
+ * - `empty`: the page has no published revision. Its name, one plain sentence, Get ready where that page has
  *   something to show, "Get notified", and the head asks not to be indexed while keeping the page's address.
  * - `failed`: the page file draws the error page itself with status 500; drawn here the same way.
  */
@@ -22,6 +22,7 @@ import type { ContentPageResult } from '../content-page.ts';
 import { cameFrom } from '../donate.ts';
 import { NEWSLETTER_PATH } from '../forms/newsletter.ts';
 import Site from '../layouts/Site.astro';
+import { READY_PATH } from '../ready.ts';
 import { shownPages } from '../shown-pages.ts';
 import { siteActions } from '../site-actions.ts';
 import ErrorMessage from './ErrorMessage.astro';
@@ -54,13 +55,13 @@ const describedBy = description === '' ? {} : { description };
 
 const LEGAL: ReadonlySet<string> = new Set(['privacy', 'terms']);
 const drawsItself = Astro.slots.has('page');
-/** Whether an empty page offers the mission: never from one empty page to another. */
-const offersMission =
+/** Whether an empty page offers Get ready: never from one empty page to another, nor from that page to itself. */
+const offersReady =
   result.state === 'empty' &&
-  name !== 'nav.mission' &&
-  (await shownPages(settings)).has('/mission');
+  Astro.locals.path !== READY_PATH &&
+  (await shownPages(settings)).has(READY_PATH);
 /** Whether the way home is an empty page's only one. */
-const alone = !offersMission && settings.forms === undefined;
+const alone = !offersReady && settings.forms === undefined;
 /** A button whose words take two lines where one is wider than the screen, at twice the size of text. */
 const WRAPS = 'max-w-full text-center whitespace-normal';
 ---
@@ -73,9 +74,9 @@ const WRAPS = 'max-w-full text-center whitespace-normal';
   <Site title={t(name)} {...describedBy} indexed={false}>
     <PageHeader title={result.heading} text={t('pages.empty.text')} />
     <div class="frame flex flex-wrap items-center gap-3 pt-8">
-      {offersMission && (
-        <Button variant="secondary" size="large" href="/mission" class={WRAPS}>
-          {t('pages.empty.mission')}
+      {offersReady && (
+        <Button variant="secondary" size="large" href={READY_PATH} class={WRAPS}>
+          {t('nav.rules')}
         </Button>
       )}
       {settings.forms !== undefined && (

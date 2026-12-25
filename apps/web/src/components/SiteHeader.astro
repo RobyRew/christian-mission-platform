@@ -1,21 +1,21 @@
 ---
 /**
- * The navigation bar and the menu of a phone (docs/slices/P1-23.md, sections 2 and 5; docs/plan/05-design.md §5, row 0).
+ * The navigation bar and the menu of a phone (docs/slices/P1-23.md, sections 2 and 5; docs/slices/P1-22.md, section 2,
+ * "The site"; docs/plan/05-design.md §5, row 0).
  *
- * On a wide screen: the organisation's name, at most four links and donate; at the other end one quiet Settings, the
- * sign-in with an outline and, last, the season's button. On a phone: the name, the sign-in and the menu button. The
- * season's button stands in the bar from 40 rem of it; under that the page itself and the foot of the menu hold it.
+ * On a wide screen: the organisation's name, which leads home, and the pages of the site, Get ready, About us and Donate;
+ * at the other end one quiet Settings, the sign-in with an outline and, last, the season's button. On a phone: the name,
+ * the sign-in and the menu button. The season's button stands in the bar from 40 rem of it; under that the page itself
+ * and the menu hold it.
  *
  * Whoever is signed in finds "Open the app" where the sign-in stood (AppDoor.astro), and whoever may edit the page they
  * read "Edit this page" beside Settings. Nothing else of the site changes for them.
  *
- * The menu is a page of its own over the page, with the bar's top line at its place: the pages most visitors look for
- * and donate are large rows, the others small links in two columns, and a foot that never scrolls away holds the site's
- * action (apply, else "Get notified"), the page's editor and Settings with the choices that stand. On a screen lower
- * than 34 rem, as with enlarged text, the foot scrolls with the list, of which it would leave one row in sight. The
- * other pages stand two to a line, one where enlarged text would set two names against each other. As it opens the
- * menu takes the focus itself where a browser lets a dialog have it, so its name is read and a press draws no ring
- * around its close button; elsewhere its first link does.
+ * The menu is a page of its own over the page, with the bar's top line at its place: the same pages as very large rows,
+ * each with a line of what it holds, the season with its button (MenuSeason.astro), and at the foot the page's editor
+ * and Settings with the choices that stand. From 44 rem the season stands beside the rows. As it opens the menu takes
+ * the focus itself where a browser lets a dialog have it, so its name is read and a press draws no ring around its close
+ * button; elsewhere its first link does.
  *
  * What the bar draws depends on its own width in the size of the text and not on the window's, so a text twice as large
  * at a desk gives the bar of a phone. A name too long for its line runs onto a second. In a bar narrower than 18 rem, a
@@ -24,32 +24,35 @@
  * The bar is clear at the top of a page and takes the glass material once the page has scrolled: the dense glass,
  * because photographs pass under it.
  *
- * The season's button is hidden while the page shows an apply action of its own (the `pill-hidden` variant of
- * src/styles/site.css, and the rules beside it for the time before this script has looked). It keeps its
+ * The season's button is hidden while the page shows its own main button (`data-apply-anchor`; the `pill-hidden` variant
+ * of src/styles/site.css, and the rules beside it for the time before this script has looked). It keeps its
  * width in the bar meanwhile, so the wordmark and the links beside it never reflow; it stands before the controls
  * then, and they end on the edge of the bar.
  */
 import './site-menu.css';
 
+import { GIVE_PATH } from '@platform/content/components/give.ts';
+import type { MainAction } from '@platform/home/compose';
 import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
-import { menuOf, type Navigation } from '../navigation.ts';
+import type { Navigation } from '../navigation.ts';
+import { ACTION_NAMES } from '../site-actions.ts';
 import AppDoor from './AppDoor.astro';
 import Donate from './Donate.astro';
-import { BAR_LINK, MENU_FOOT_ROW, MENU_LINK, MENU_ROW } from './looks.ts';
+import { BAR_LINK, MENU_FOOT_ROW, MENU_LINE, MENU_NAME, MENU_ROW } from './looks.ts';
+import type { MenuSeason as Season } from './menu-season.ts';
+import MenuSeason from './MenuSeason.astro';
 import SiteSettings from './SiteSettings.astro';
 
 interface Props {
   navigation: Navigation;
   organisation: string;
-  /** Where the apply action leads, while registration is open. */
-  apply?: string | undefined;
-  /** The newsletter box, where the site has one: the menu's action while there is nothing to apply to. */
-  notify?: string | undefined;
-  /** Whether the site has a donate action. */
-  donates: boolean;
+  /** The season's button: apply, "Get notified" or "See how it went"; none while the bar says it already. */
+  action?: MainAction | undefined;
+  /** The featured season, which the menu names over that button. */
+  season?: Season | undefined;
   /** The host of the other site the visitor came from, counted with a click of the donate action. */
   from?: string | undefined;
   /** The app's one address: the sign-in card, or Today for whoever is signed in. */
@@ -58,11 +61,10 @@ interface Props {
   edit?: string | undefined;
 }
 
-const { navigation, organisation, apply, notify, donates, from, signIn, edit } = Astro.props;
+const { navigation, organisation, action, season, from, signIn, edit } = Astro.props;
 const t = translator(Astro.locals.locale);
 const here = Astro.locals.path;
 const MENU = 'site-menu';
-const menu = menuOf(navigation.site);
 
 /** The name, the same in the bar and at the top of the menu, so that nothing moves as the menu opens. */
 const NAME =
@@ -83,25 +85,24 @@ const LAST_DRAWING = 'size-5 @max-[18rem]:size-[min(1.25rem,8cqw)]';
       {organisation}
     </a>
 
-    {(navigation.bar.length > 0 || donates) && (
+    {navigation.site.length > 0 && (
       <nav
         aria-label={t('shell.main')}
         class="ms-3 hidden items-center @min-[63rem]:flex @min-[76rem]:ms-4"
       >
-        {navigation.bar.map((page) => (
-          <a
-            href={page.path}
-            aria-current={page.path === here ? 'page' : undefined}
-            class:list={[
-              BAR_LINK,
-              // The current page in ink and underlined: a mark beside the colour (WCAG 1.4.1).
-              'aria-[current=page]:text-ink aria-[current=page]:underline aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-6',
-            ]}
-          >
-            {t(page.name)}
-          </a>
-        ))}
-        {donates && <Donate look="bar" from={from} />}
+        {navigation.site.map((page) =>
+          page.path === GIVE_PATH ? (
+            <Donate look="bar" from={from} />
+          ) : (
+            <a
+              href={page.path}
+              aria-current={page.path === here ? 'page' : undefined}
+              class={BAR_LINK}
+            >
+              {t(page.name)}
+            </a>
+          ),
+        )}
       </nav>
     )}
 
@@ -115,7 +116,7 @@ const LAST_DRAWING = 'size-5 @max-[18rem]:size-[min(1.25rem,8cqw)]';
             data-edit-page
           >
             <Icon name="pencil" size={17} />
-            {/* Its words are for a reader's ears and its title: beside seven others in Inter, whose letters are wider than
+            {/* Its words are for a reader's ears and its title: beside the others in Inter, whose letters are wider than
                 those of Apple's font, they set the name of the site on two lines in Romanian and Spanish. */}
             <span class="sr-only">{t('shell.editPage')}</span>
           </a>
@@ -123,14 +124,14 @@ const LAST_DRAWING = 'size-5 @max-[18rem]:size-[min(1.25rem,8cqw)]';
         <SiteSettings at="bar" class="hidden @min-[63rem]:block" />
         <AppDoor look="bar" href={signIn} />
       </div>
-      {apply && (
+      {action !== undefined && (
         <Button
-          href={apply}
+          href={action.href}
           size="small"
           class="transition-[opacity,visibility] duration-interface ease-interface pill-hidden:invisible pill-hidden:-order-1 pill-hidden:opacity-0 pill-hidden:transition-none @max-[40rem]:hidden @min-[63rem]:delay-(--rw-dur-1)"
           data-bar-apply
         >
-          {t('shell.apply')}
+          {t(ACTION_NAMES[action.kind])}
         </Button>
       )}
       <button
@@ -170,63 +171,38 @@ const LAST_DRAWING = 'size-5 @max-[18rem]:size-[min(1.25rem,8cqw)]';
       </form>
     </div>
   </div>
-  <nav aria-label={t('shell.main')} class="frame flex flex-1 flex-col gap-3 pt-4 pb-10">
-    {(menu.main.length > 0 || donates) && (
-      <ul role="list" class="grid list-none ps-0">
-        {menu.main.map((page) => (
-          <li>
-            <a
-              href={page.path}
-              aria-current={page.path === here ? 'page' : undefined}
-              class={MENU_ROW}
-            >
-              {t(page.name)}
-            </a>
-          </li>
-        ))}
-        {donates && (
-          <li>
-            <Donate look="menu" from={from} />
-          </li>
-        )}
-      </ul>
-    )}
-    {menu.rest.length > 0 && (
-      <ul
-        role="list"
-        class="grid list-none grid-cols-[repeat(auto-fit,minmax(max(8rem,40%),1fr))] gap-x-4 ps-0"
-      >
-        {menu.rest.map((page) => (
-          <li class="min-w-0">
-            <a
-              href={page.path}
-              aria-current={page.path === here ? 'page' : undefined}
-              class={MENU_LINK}
-            >
-              {t(page.name)}
-            </a>
-          </li>
-        ))}
-      </ul>
-    )}
-  </nav>
-  {/*
-    The foot stays in sight while the pages above it scroll on a small screen. The distance from the bottom is 0
-    from 34 rem of screen up; below that it is so far under the edge that the foot never sticks. A length and not a
-    media query, which reads the browser's own text size and not the page's.
-    Over its edge the pages fade out: cut off at the button, they looked like the end of the list. The fade is as high
-    as the space under the last of them, so it covers no word once the list has come to its end.
-  */}
-  <div
-    class="sticky bottom-[min(0rem,calc((100dvh-34rem)*1000))] flex-none bg-ground pb-[env(safe-area-inset-bottom)] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-10 before:bg-linear-to-t before:from-ground before:to-transparent"
-    data-menu-foot
-  >
-    <div class="frame pb-2">
-      {(apply ?? notify) !== undefined && (
-        <Button href={apply ?? notify ?? ''} class="mb-4 w-full">
-          {t(apply === undefined ? 'home.action.notify' : 'shell.apply')}
-        </Button>
+  <div class="@container flex flex-1 flex-col">
+    <div class="frame grid flex-1 content-start gap-x-10 gap-y-5 pt-4 pb-6 @min-[44rem]:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] @min-[44rem]:pt-10">
+      {navigation.site.length > 0 && (
+        <nav aria-label={t('shell.main')}>
+          <ul role="list" class="list-none ps-0">
+            {navigation.site.map((page) => (
+              <li>
+                {page.path === GIVE_PATH ? (
+                  <Donate look="menu" from={from}>
+                    <span class={MENU_NAME}>{t(page.name)}</span>
+                    {page.line !== undefined && <span class={MENU_LINE}>{t(page.line)}</span>}
+                  </Donate>
+                ) : (
+                  <a
+                    href={page.path}
+                    aria-current={page.path === here ? 'page' : undefined}
+                    class={MENU_ROW}
+                  >
+                    <span class={MENU_NAME}>{t(page.name)}</span>
+                    {page.line !== undefined && <span class={MENU_LINE}>{t(page.line)}</span>}
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </nav>
       )}
+      <div class="min-w-0">
+        <MenuSeason season={season} action={action} />
+      </div>
+    </div>
+    <div class="frame pb-[calc(env(safe-area-inset-bottom)+0.5rem)]" data-menu-foot>
       {edit !== undefined && (
         <a href={edit} class={MENU_FOOT_ROW} data-edit-page>
           <Icon name="pencil" size={21} class="flex-none" />
@@ -240,7 +216,7 @@ const LAST_DRAWING = 'size-5 @max-[18rem]:size-[min(1.25rem,8cqw)]';
 
 <script>
   /**
-   * The bar's behaviours. Without this script the bar stays clear, the apply pill stays in view and the
+   * The bar's behaviours. Without this script the bar stays clear, the season's button stays in view and the
    * menu button still opens the sheet where the browser knows the command attribute.
    */
   import { cubicBezier, EASE_INTERFACE, MOTION, REDUCED_MOTION_QUERY } from '@platform/ui/motion';
@@ -265,7 +241,7 @@ const LAST_DRAWING = 'size-5 @max-[18rem]:size-[min(1.25rem,8cqw)]';
     mark();
   }
 
-  // The pill of the bar is hidden while the page's own apply action is on screen. Where each thing stands
+  // The season's button of the bar is hidden while the page's own main button is on screen. Where each thing stands
   // in either state is the style sheet's doing, also before this has run; what is added here is the travel
   // of the links from one place to the other, which a visitor who asked for less motion does not get.
   if (bar && pill && anchor && 'IntersectionObserver' in window) {
