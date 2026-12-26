@@ -1,9 +1,10 @@
 /**
  * What the public site reads of the seasons (docs/slices/P1-01.md, decisions 13 to 15; migration
  * 0016_season.sql): the seasons from `announced` to `thanks` with the words of their current state and their
- * costs, and the regions, through the views `season_public`, `season_cost_public` and `region_public`. It
+ * costs, and the regions, through the views `season_public`, `season_cost_public` and `region_public`, with
+ * the day the teams open from `season_team_day` (0095_team_reveal.sql). It
  * reads nothing else: no table, no draft, no archived season, no contact, no history, neither `auto_advance`
- * nor `version`. `web` calls it on a connection of the role `web_ro`, which may read those three views and
+ * nor `version`. `web` calls it on a connection of the role `web_ro`, which may read those views and
  * nothing of the tables.
  *
  * Raw SQL with bound values only. A calendar day is read as the text `YYYY-MM-DD` and an hour as `HH:MM`
@@ -64,6 +65,11 @@ export interface PublicSeason {
   words: { headline: Translated; sentence: Translated | null } | null;
   /** The costs by region, in the regions' order. */
   costs: PublicSeasonCost[];
+  /**
+   * Whether who goes in which team is a secret until it is opened, and the day it opens, `YYYY-MM-DD`, where the office
+   * shows the hour (docs/slices/P1-24.md).
+   */
+  teams?: { secret: boolean; opensOn: string | null };
 }
 
 /** A region with the countries that belong to it, as the facts section offers it to a visitor (05 §5). */
@@ -102,6 +108,8 @@ interface SeasonRow {
   hero_alt: Translated | null;
   headline: Translated | null;
   sentence: Translated | null;
+  teams_secret: boolean | null;
+  teams_open_on: string | null;
 }
 
 interface CostRow {
@@ -119,7 +127,10 @@ interface RegionRow {
   countries: string[] | null;
 }
 
-/** The columns of `season_public`, in the order `seasonOf` reads them; `s` is the view. */
+/**
+ * The columns of `season_public`, in the order `seasonOf` reads them; `s` is the view, and `d` is `season_team_day`
+ * (`SEASONS_FROM`).
+ */
 const SEASON_COLUMNS = `s.id, s.slug, s.name, s.place, s.kind, s.state, s.featured, s.time_zone,
   s.registration_opens_on::text as registration_opens_on,
   s.registration_closes_on::text as registration_closes_on, s.training_day::text as training_day,
@@ -128,7 +139,10 @@ const SEASON_COLUMNS = `s.id, s.slug, s.name, s.place, s.kind, s.state, s.featur
   s.travel_due_on::text as travel_due_on, s.stated_age,
   to_char(s.start_hour, 'HH24:MI') as start_hour, s.starts_at, s.training_venue, s.training_address,
   to_char(s.training_hour, 'HH24:MI') as training_hour, s.hero_asset_id, s.hero_alt, s.headline,
-  s.sentence`;
+  s.sentence, d.secret as teams_secret, d.opens_on::text as teams_open_on`;
+
+/** The seasons with what may be said of the day their teams open (0095_team_reveal.sql). */
+const SEASONS_FROM = 'season_public s left join season_team_day d on d.season_id = s.id';
 
 /** The featured season first, then by start day; the id settles a tie, so that two readings agree. */
 const SEASON_ORDER = 's.featured desc, s.starts_on asc nulls last, s.id';
@@ -171,6 +185,7 @@ function seasonOf(row: SeasonRow, costs: PublicSeasonCost[]): PublicSeason {
     words:
       row.headline === null ? null : { headline: row.headline, sentence: row.sentence ?? null },
     costs,
+    teams: { secret: row.teams_secret ?? true, opensOn: row.teams_open_on ?? null },
   };
 }
 
@@ -209,7 +224,7 @@ async function costsOf(
 /** The seasons of `season_public` that pass `where` (a fixed clause, no value), with their costs. */
 async function readSeasons(client: Queryable, where: string): Promise<PublicSeason[]> {
   const result = await client.query(
-    `select ${SEASON_COLUMNS} from season_public s ${where} order by ${SEASON_ORDER}`,
+    `select ${SEASON_COLUMNS} from ${SEASONS_FROM} ${where} order by ${SEASON_ORDER}`,
   );
   const rows = rowsOf<SeasonRow>(result);
   const costs = await costsOf(

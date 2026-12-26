@@ -400,7 +400,8 @@ describe('nextStepOf (dashboard.ts)', () => {
   test('each other status maps to its own step, whether or not the season takes applications', () => {
     const steps: [ApplicationStatus, NextStep][] = [
       ['submitted', 'sent'],
-      ['in_review', 'review'],
+      // That somebody of the office opened it is told to nobody (docs/slices/P1-24.md, 2.3, rule 10).
+      ['in_review', 'sent'],
       ['accepted', 'accepted'],
       ['waitlisted', 'waitlisted'],
       ['declined', 'declined'],

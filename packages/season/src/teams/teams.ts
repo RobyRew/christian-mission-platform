@@ -1,8 +1,8 @@
 /**
  * The teams of a season (docs/slices/P2-03.md, TEA-01): a location in the season with a name, the children
- * expected, their age groups and the album's address. Every function runs in its caller's transaction, in a
- * context made for `teams.read` (the readers) or `teams.manage` (the writers), and sends raw SQL with bound
- * values only. A season the context does not reach shows no team, and a write to one is `not_found`.
+ * expected, their age groups, the album's address and the number of places. Every function runs in its caller's
+ * transaction, in a context made for `teams.read` (the readers) or `teams.manage` (the writers), and sends raw SQL
+ * with bound values only. A season the context does not reach shows no team, and a write to one is `not_found`.
  */
 import { isId } from '@platform/core/access/scopes';
 import type { SeasonState } from '@platform/core/season/states';
@@ -32,6 +32,10 @@ export interface Team {
   expectedChildren: number | null;
   ageGroups: AgeGroup[];
   albumUrl: string | null;
+  /** How many places it has; null when nobody said so. A full team takes one more: the number is a word. */
+  places: number | null;
+  /** Its place among the teams of the season in the order they were made, from nought, which gives it its colour. */
+  order: number;
   version: number;
   /** The members by function. */
   counts: Record<TeamFunction, number>;
@@ -75,12 +79,16 @@ interface TeamRow {
   expected_children: number | null;
   age_groups: AgeGroup[];
   album_url: string | null;
+  places: number | null;
+  order: number;
   version: number;
   counts: Partial<Record<TeamFunction, number>> | null;
 }
 
 const TEAM_COLUMNS = `t.id::text as id, t.name, t.location_id::text as location, l.name as location_name,
-  l.place as location_place, t.expected_children, t.age_groups, t.album_url, t.version,
+  l.place as location_place, t.expected_children, t.age_groups, t.album_url, t.places, t.version,
+  (select count(*)::integer from team b
+    where b.season_id = t.season_id and (b.created_at, b.id) < (t.created_at, t.id)) as "order",
   (select jsonb_object_agg(f.function, f.n)
      from (select m.function, count(*)::integer as n from team_member m where m.team_id = t.id
            group by m.function) f) as counts`;
@@ -95,6 +103,8 @@ function teamOf(row: TeamRow): Team {
     expectedChildren: row.expected_children,
     ageGroups: row.age_groups,
     albumUrl: row.album_url,
+    places: row.places,
+    order: row.order,
     version: row.version,
     counts: {
       leader: row.counts?.leader ?? 0,
@@ -160,8 +170,8 @@ export async function addTeam(
   const [row] = rowsOf<{ id: string }>(
     await refusing(() =>
       client.query(
-        `insert into team (season_id, location_id, name, expected_children, age_groups, album_url)
-         values ($1, $2, $3, $4, $5::jsonb, $6)
+        `insert into team (season_id, location_id, name, expected_children, age_groups, album_url, places)
+         values ($1, $2, $3, $4, $5::jsonb, $6, $7)
          returning id::text as id`,
         [
           season,
@@ -170,6 +180,7 @@ export async function addTeam(
           values.expectedChildren,
           JSON.stringify(values.ageGroups),
           values.albumUrl,
+          values.places,
         ],
       ),
     ),
@@ -179,7 +190,7 @@ export async function addTeam(
     action: 'team.add',
     entity: 'team',
     entityId: row.id,
-    fields: ['location_id', 'name', 'expected_children', 'age_groups', 'album_url'],
+    fields: ['location_id', 'name', 'expected_children', 'age_groups', 'album_url', 'places'],
   });
   return row.id;
 }
@@ -205,7 +216,7 @@ export async function saveTeam(
     client.query(
       `update team
           set location_id = $3, name = $4, expected_children = $5, age_groups = $6::jsonb,
-              album_url = $7, version = version + 1, updated_at = now()
+              album_url = $7, places = $8, version = version + 1, updated_at = now()
         where id = $1 and season_id = $2`,
       [
         team,
@@ -215,6 +226,7 @@ export async function saveTeam(
         values.expectedChildren,
         JSON.stringify(values.ageGroups),
         values.albumUrl,
+        values.places,
       ],
     ),
   );
@@ -222,7 +234,7 @@ export async function saveTeam(
     action: 'team.change',
     entity: 'team',
     entityId: team,
-    fields: ['location_id', 'name', 'expected_children', 'age_groups', 'album_url'],
+    fields: ['location_id', 'name', 'expected_children', 'age_groups', 'album_url', 'places'],
   });
 }
 

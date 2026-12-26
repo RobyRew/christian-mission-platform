@@ -10,7 +10,13 @@
  */
 import { type AssignmentFacts, standing, waiting } from './assignments.ts';
 import { type Actor, authorize, isPlain } from './authorize.ts';
-import { isPermissionKey, isRoleKey, opensSensitiveData, type RoleKey } from './catalogue.ts';
+import {
+  isPermissionKey,
+  isRoleKey,
+  opensSensitiveData,
+  type PermissionKey,
+  type RoleKey,
+} from './catalogue.ts';
 import { type DefinedRole, GRANT_TABLE, mayGrant } from './grants.ts';
 import { ORGANISATION, type ScopeType } from './scopes.ts';
 
@@ -48,6 +54,7 @@ export interface RoleDefinition extends DefinedRole {
  * - `beyond-granter`: a role that grants this one does not hold a permission given to it, or holds it only
  *   under a condition the addition lacks.
  * - `granted-holds`: a role this one grants still holds a permission taken from it.
+ * - `counts-alone`: the counts of applications without the list of them.
  * - `name`: the name is empty, too long or holds a control character.
  * - `key`: the name gives no key a role can have.
  * - `taken`: a role already has that key.
@@ -61,6 +68,7 @@ export type DefinitionRefusal =
   | 'unknown-permission'
   | 'beyond-granter'
   | 'granted-holds'
+  | 'counts-alone'
   | 'name'
   | 'key'
   | 'taken'
@@ -95,6 +103,13 @@ export function grantOfAdded(permission: string): RoleGrant {
   return { permission, conditions: sensitive ? ['reason'] : [], reach: 'scope' };
 }
 
+/**
+ * What counts people, and what lists them. A count over two or three applications says of each of them what the list says,
+ * to somebody who knows them, so nobody is given the counts without the list (docs/slices/P1-24.md, 2.3, rule 10).
+ */
+const COUNTS: PermissionKey = 'statistics.people';
+const LISTS: PermissionKey = 'applications.read';
+
 /** The roles that grant `role` by the table of who grants what (P-107). */
 export function grantersOf(role: string): RoleKey[] {
   const granters = new Set<RoleKey>();
@@ -109,7 +124,8 @@ export function grantersOf(role: string): RoleKey[] {
  * `grantOfAdded` makes them, and the permissions to take away; kept ones keep their conditions and reach.
  * A permission added to a role the table grants is refused unless each role that grants it holds it by a
  * way with no condition the addition lacks (choice 9), the granter named; a permission taken from a role
- * is refused while a role it grants still holds it, that role named.
+ * is refused while a role it grants still holds it, that role named. A set that counts applications and does not list them
+ * is refused.
  */
 export function checkPermissionsEdit(
   actor: Actor,
@@ -125,6 +141,7 @@ export function checkPermissionsEdit(
     return refused('unknown-permission');
   }
   const wanted = new Set<string>(next);
+  if (wanted.has(COUNTS) && !wanted.has(LISTS)) return refused('counts-alone');
   const current = new Set(role.grants.map((grant) => grant.permission));
   const added = [...wanted].filter((permission) => !current.has(permission)).sort();
   const removed = [...current].filter((permission) => !wanted.has(permission)).sort();

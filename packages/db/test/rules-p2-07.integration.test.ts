@@ -1,9 +1,10 @@
 /**
  * Rules of P2-07 that the database holds (docs/hardening.md, "P2-07 — events, calendar views, feeds"; the
- * migration 0038_events.sql and the feed's functions as 0072 defines them): the reach of a context made for
- * `events.manage`, `event_visible_to`, the waiting assignment, `own_events`, the two feed functions, the
- * feed token, the audience check and the view `event_public`. Rows are written as the superuser; each
- * question is asked as `app_rw` in a context made by hand. Names are invented.
+ * migrations 0038_events.sql, 0072 and 0094_calendar_links.sql): the reach of a context made for
+ * `events.manage`, `event_visible_to`, the waiting assignment, `own_events`, the feed functions, the feed
+ * tokens, a season's days for a person and for the public, "Tell them now", the audience check and the view
+ * `event_public`. Rows are written as the superuser; each question is asked as `app_rw` in a context made by
+ * hand. Names are invented.
  */
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -533,21 +534,121 @@ describe('calendar_feed_token', () => {
   }, LONG_TIMEOUT);
 
   const hash = (): Buffer => createHash('sha256').update(randomBytes(32)).digest();
-  const make = (who: Context, token: Buffer = hash()) =>
+  const make = (who: Context, token: Buffer = hash(), madeFor = 'other') =>
     asApp(who, (client) =>
-      client.query(`insert into calendar_feed_token (token_hash) values ($1)`, [token]),
+      client.query(`insert into calendar_feed_token (token_hash, made_for) values ($1, $2)`, [
+        token,
+        madeFor,
+      ]),
     );
   const revokeAll = (who: Context) =>
     asApp(who, (client) =>
       client.query(`update calendar_feed_token set revoked_at = now() where revoked_at is null`),
     );
 
-  test('a person holds one live token, revokes it once, and makes another after', async () => {
+  test('a person holds five live tokens at most, stops one alone, and makes another in its place', async () => {
+    const most = { code: '23514', constraint: 'calendar_feed_token_most' };
+    for (const madeFor of ['apple', 'google', 'outlook', 'other', 'apple']) {
+      expect(await refusalOf(make(own(person), hash(), madeFor))).toBeNull();
+    }
+    expect(await refusalOf(make(own(person)))).toMatchObject(most);
+    // Somebody else's are counted alone.
+    expect(await refusalOf(make(own(await addPerson('Counted alone'))))).toBeNull();
+    const stopped = await asApp(own(person), (client) =>
+      client.query(
+        `update calendar_feed_token set revoked_at = now() where made_for = 'google' and revoked_at is null`,
+      ),
+    );
+    expect(stopped.rowCount).toBe(1);
     expect(await refusalOf(make(own(person)))).toBeNull();
-    expect(await refusalOf(make(own(person)))).toMatchObject({ code: '23505' });
-    expect((await revokeAll(own(person))).rowCount).toBe(1);
+    expect(await refusalOf(make(own(person)))).toMatchObject(most);
+    expect((await revokeAll(own(person))).rowCount).toBe(5);
     expect((await revokeAll(own(person))).rowCount).toBe(0);
-    expect(await refusalOf(make(own(person)))).toBeNull();
+  });
+
+  test('two posts of one person at the same moment make no sixth token', async () => {
+    const who = await addPerson('Two hands');
+    for (let made = 0; made < 4; made += 1) await make(own(who));
+    const waits = () =>
+      adminValue<boolean>(
+        `select exists (
+           select from pg_locks l join pg_database d on d.oid = l.database
+            where l.locktype = 'advisory' and not l.granted and d.datname = current_database()
+         ) as value`,
+      );
+    // The second post comes while the first has written its token and has not ended.
+    let second: ReturnType<typeof refusalOf> | undefined;
+    await asApp(own(who), async (client) => {
+      await client.query(`insert into calendar_feed_token (token_hash) values ($1)`, [hash()]);
+      const answered = new AbortController();
+      second = refusalOf(make(own(who))).finally(() => {
+        answered.abort();
+      });
+      for (let asked = 0; asked < 200; asked += 1) {
+        if (answered.signal.aborted || (await waits())) break;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    });
+    expect(await second).toMatchObject({ constraint: 'calendar_feed_token_most' });
+  });
+
+  test('a token names one of the four kinds of calendar', async () => {
+    const who = await addPerson('Other maker');
+    expect(await refusalOf(make(own(who), hash(), 'another'))).toMatchObject({
+      code: '23514',
+      constraint: 'calendar_feed_token_made_for',
+    });
+  });
+
+  test('the day it was read is written once a day, by the feed alone, and nothing else about the reading', async () => {
+    const who = await addPerson('Read holder');
+    const token = hash();
+    await make(own(who), token, 'google');
+    const row = () =>
+      adminRows<{ day: string | null; today: string; changed: string }>(
+        `select last_read_on::text as day, (now() at time zone 'Europe/Bucharest')::date::text as today,
+                xmin::text as changed
+           from calendar_feed_token where token_hash = $1`,
+        [token],
+      ).then(([first]) => first);
+    const mark = (context: Context) =>
+      asApp(context, (client) =>
+        client.query(`select calendar_feed_mark($1, 'Europe/Bucharest')`, [token]),
+      );
+    // Outside the feed's context the function writes nothing, and the owner cannot write the day by hand.
+    await mark(own(who));
+    expect((await row())?.day).toBeNull();
+    expect(
+      await refusalOf(
+        asApp(own(who), (client) =>
+          client.query(`update calendar_feed_token set last_read_on = current_date`),
+        ),
+      ),
+    ).toMatchObject({ code: '42501' });
+    await mark(FEED);
+    const first = await row();
+    expect(first?.day).toBe(first?.today);
+    await mark(FEED);
+    expect((await row())?.changed).toBe(first?.changed);
+    // The columns the table has: a new one about the reader has to be thought of here.
+    expect(
+      await adminValue<string[]>(
+        `select array_agg(column_name::text order by column_name) as value
+           from information_schema.columns where table_name = 'calendar_feed_token'`,
+      ),
+    ).toEqual([
+      'created_at',
+      'id',
+      'last_read_on',
+      'made_for',
+      'person_id',
+      'revoked_at',
+      'token_hash',
+    ]);
+    // A stopped token is read no more, and keeps the day it had.
+    await revokeAll(own(who));
+    await mark(FEED);
+    expect((await row())?.day).toBe(first?.day);
   });
 
   test('nothing but the revocation changes, and a token is revoked once, as the guard holds even for the superuser', async () => {
@@ -634,6 +735,345 @@ describe('calendar_feed_token', () => {
     );
     expect(mine.rows).toHaveLength(1);
     expect((await revokeAll(own(holder))).rowCount).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// 0094_calendar_links.sql: the season's days, an event of a team in a link, and "Tell them now".
+// ---------------------------------------------------------------------------------------------------------
+
+/** A statement as the superuser with the triggers of `table` off, for a state no test here is about; each is put back
+    as it was, `enable always` included. */
+async function unguarded(table: string, text: string, values: unknown[]): Promise<void> {
+  await withClient(database.urls.admin, async (client) => {
+    await client.query('begin');
+    await client.query(`set local session_replication_role = 'replica'`);
+    const { rows } = await client.query<{ name: string }>(
+      `select tgname as name from pg_trigger
+        where tgrelid = $1::regclass and not tgisinternal and tgenabled = 'A'`,
+      [table],
+    );
+    for (const { name } of rows) await client.query(`alter table ${table} disable trigger ${name}`);
+    await client.query(text, values);
+    for (const { name } of rows) {
+      await client.query(`alter table ${table} enable always trigger ${name}`);
+    }
+    await client.query('commit');
+  });
+}
+
+async function addApplication(season: string, person: string, status: string): Promise<void> {
+  await unguarded(
+    'application',
+    `insert into application (season_id, person_id, form_definition_id, status, submitted_at, idempotency_key,
+                              withdrawn_at)
+     values ($1, $2, gen_random_uuid(), $3::text, case when $3 <> 'draft' then now() end,
+             case when $3 <> 'draft' then gen_random_uuid() end, case when $3 = 'withdrawn' then now() end)`,
+    [season, person, status],
+  );
+}
+
+/** A season with every day set, and the hour of its teams. */
+async function fullSeason({ countdown = true, state = 'preparation' } = {}): Promise<string> {
+  const season = await adminValue<string>(
+    `insert into season (slug, name, kind, time_zone, state, registration_opens_on, registration_closes_on,
+                         answers_on, training_day, training_hour, training_venue, training_address, starts_on,
+                         ends_on, evaluation_day, contribution_due_on, travel_due_on)
+     values ($1, '{"en":"Example Season"}', 'mission', 'Europe/Bucharest', $2, current_date - 10,
+             current_date + 10, current_date + 12, current_date + 30, '10:00', 'Example Hall',
+             '4 Example Street', current_date + 60, current_date + 70, current_date + 90, current_date + 40,
+             current_date + 45)
+     returning id::text as value`,
+    [slug('p207'), state],
+  );
+  await adminRows(
+    `insert into team_opening (season_id, way, opens_at, countdown, version)
+     values ($1, 'hour', now() + interval '30 days', $2, 1)`,
+    [season, countdown],
+  );
+  return season;
+}
+
+type Dates = Record<string, unknown>;
+
+const CLOSE = ['registration_closes_on'];
+const SENT = [
+  ...CLOSE,
+  'answers_on',
+  'training_day',
+  'training_hour',
+  'training_venue',
+  'training_address',
+  'starts_on',
+  'ends_on',
+  'evaluation_day',
+];
+const ACCEPTED = [...SENT, 'contribution_due_on', 'travel_due_on'];
+const DAYS = [...ACCEPTED, 'teams_open_at'];
+
+/** The names of the days a row gives. */
+const daysOf = (row: Dates | undefined): string[] =>
+  DAYS.filter((day) => row?.[day] !== null && row?.[day] !== undefined);
+
+/** The days of a person's seasons, as their calendar in the app reads them. */
+const ownDates = (person: string): Promise<Dates[]> =>
+  asApp(own(person), async (client) => {
+    const { rows } = await client.query<Dates>(`select * from own_season_dates()`);
+    return rows;
+  });
+
+/** The same by a new link of theirs, and its events. */
+async function linkOf(person: string): Promise<{ dates: Dates[]; events: Dates[] }> {
+  const token = createHash('sha256').update(randomBytes(32)).digest();
+  await adminRows(`insert into calendar_feed_token (person_id, token_hash) values ($1, $2)`, [
+    person,
+    token,
+  ]);
+  return asApp(FEED, async (client) => {
+    const { rows: dates } = await client.query<Dates>(`select * from calendar_feed_dates($1)`, [
+      token,
+    ]);
+    const { rows: events } = await client.query<Dates>(`select * from calendar_feed_events($1)`, [
+      token,
+    ]);
+    return { dates, events };
+  });
+}
+
+describe('the days of a season for a person (season_dates_for)', () => {
+  test('follow the application, and are the same in the calendar and by the link', async () => {
+    const season = await fullSeason();
+    const given: Record<string, string[] | null> = {
+      draft: CLOSE,
+      submitted: SENT,
+      in_review: SENT,
+      waitlisted: SENT,
+      accepted: DAYS,
+      declined: null,
+      withdrawn: null,
+    };
+    for (const [status, days] of Object.entries(given)) {
+      const person = await addPerson(`Applicant ${status}`);
+      await addApplication(season, person, status);
+      const own = await ownDates(person);
+      expect([status, own.length === 0 ? null : daysOf(own[0])]).toEqual([status, days]);
+      expect((await linkOf(person)).dates).toEqual(own);
+    }
+    expect(await ownDates(await addPerson('Nobody'))).toEqual([]);
+  });
+
+  test('the hour of the teams is one for everybody who is accepted, placed, leading or in no team', async () => {
+    const season = await fullSeason();
+    const team = await addTeam(season, false);
+    // The leaders know before the others, at an hour of their own, which stands in no calendar.
+    await adminRows(
+      `update team_opening set leaders = 'before', leaders_at = now() - interval '1 hour' where season_id = $1`,
+      [season],
+    );
+    const rows: Dates[] = [];
+    for (const place of ['none', 'participant', 'leader']) {
+      const person = await addPerson(`Accepted ${place}`);
+      await addApplication(season, person, 'accepted');
+      if (place !== 'none') await addMember(team, season, person);
+      if (place === 'leader') {
+        await unguarded(
+          'team_member',
+          `update team_member set function = 'leader', opened_at = now(), opened_how = 'pressed'
+            where person_id = $1`,
+          [person],
+        );
+      }
+      const [row] = await ownDates(person);
+      if (row === undefined) throw new Error(`No dates for ${place}`);
+      rows.push(row);
+    }
+    expect(rows[0]?.['teams_open_at']).toBeInstanceOf(Date);
+    expect(rows[1]).toEqual(rows[0]);
+    expect(rows[2]).toEqual(rows[0]);
+  });
+
+  test('no hour of the teams while the office does not show it', async () => {
+    const season = await fullSeason({ countdown: false });
+    const person = await addPerson('Uncounted');
+    await addApplication(season, person, 'accepted');
+    expect(daysOf((await ownDates(person))[0])).toEqual(ACCEPTED);
+  });
+
+  test('no hour of the teams once people know their team when they are placed, though one was planned', async () => {
+    const season = await fullSeason();
+    const person = await addPerson('Told when placed');
+    await addApplication(season, person, 'accepted');
+    expect(daysOf((await ownDates(person))[0])).toEqual(DAYS);
+    await adminRows(`update team_opening set participants = 'placed' where season_id = $1`, [
+      season,
+    ]);
+    const own = await ownDates(person);
+    expect(daysOf(own[0])).toEqual(ACCEPTED);
+    expect((await linkOf(person)).dates).toEqual(own);
+  });
+
+  test('nothing for a suspended person, for a draft of a season, outside the own context and outside the feed', async () => {
+    const season = await fullSeason();
+    const person = await addPerson('Suspended later');
+    await addApplication(season, person, 'accepted');
+    expect(await ownDates(person)).toHaveLength(1);
+    const read = (context: Context, text: string, values: unknown[] = []) =>
+      asApp(context, async (client) => (await client.query<Dates>(text, values)).rows);
+    const token = createHash('sha256').update(randomBytes(32)).digest();
+    await adminRows(`insert into calendar_feed_token (person_id, token_hash) values ($1, $2)`, [
+      person,
+      token,
+    ]);
+    const byLink = `select * from calendar_feed_dates($1)`;
+    expect(await read(FEED, byLink, [token])).toHaveLength(1);
+    expect(await read(own(person), byLink, [token])).toEqual([]);
+    expect(await read(manager(person, { org: true }), `select * from own_season_dates()`)).toEqual(
+      [],
+    );
+    expect(
+      await refusalOf(read(own(person), `select * from season_dates_for($1)`, [person])),
+    ).toMatchObject({ code: '42501' });
+
+    const unsaid = await fullSeason({ state: 'draft' });
+    await addApplication(unsaid, person, 'accepted');
+    expect((await ownDates(person)).map((row) => row['season'])).toEqual([season]);
+
+    await unguarded(
+      'person',
+      `update person set suspended_at = now(), suspended_by = id where id = $1`,
+      [person],
+    );
+    expect(await ownDates(person)).toEqual([]);
+    expect(await read(FEED, byLink, [token])).toEqual([]);
+  });
+
+  test('the public view has the seasons the site shows, and no hour of a team', async () => {
+    const shown = await fullSeason();
+    const hidden = await addSeason('draft');
+    const over = await addSeason('archived');
+    const { rows, fields } = await withClient(database.urls.app, (client) =>
+      client.query<{ season: string }>(`select * from season_dates_public`),
+    );
+    const seasons = rows.map((row) => row.season);
+    expect(seasons).toContain(shown);
+    expect(seasons).not.toContain(hidden);
+    expect(seasons).not.toContain(over);
+    expect(fields.map(({ name }) => name).filter((name) => name.includes('team'))).toEqual([]);
+  });
+});
+
+describe('an event of a team in a link (calendar_feed_events)', () => {
+  test('gives its kind and its hours, and no title, words or place, once the team is open to them', async () => {
+    const season = await addSeason('preparation');
+    const team = await addTeam(season, true);
+    const member = await addPerson('Opened member');
+    await assign(member, 'missionary', { season });
+    await addMember(team, season, member);
+    const event = await addEvent({ visibility: 'team', season, team });
+    const shared = await addEvent({ visibility: 'season', season });
+    await adminRows(
+      `update event set place = 'Example Hall', description = '{"en":"Example words"}' where id = any ($1)`,
+      [[event, shared]],
+    );
+    const { events } = await linkOf(member);
+    expect(events.find((row) => row['id'] === event)).toMatchObject({
+      kind: 'meeting',
+      visibility: 'team',
+      title: null,
+      description: null,
+      place: null,
+    });
+    // The control: an event of the season keeps what was written of it.
+    expect(events.find((row) => row['id'] === shared)).toMatchObject({
+      title: { en: 'Example event' },
+      place: 'Example Hall',
+    });
+  });
+});
+
+describe('"Tell them now" (event_change_tell)', () => {
+  const tell = (context: Context, event: string): Promise<boolean | undefined> =>
+    asApp(context, async (client) => {
+      const { rows } = await client.query<{ told: boolean }>(
+        `select event_change_tell($1) as told`,
+        [event],
+      );
+      return rows[0]?.told;
+    });
+  let season: string;
+  let staff: string;
+  let goer: string;
+  let elsewhere: string;
+  let office: Context;
+
+  beforeAll(async () => {
+    season = await addSeason('preparation');
+    staff = await addPerson('Teller');
+    await assign(staff, 'coordinator', { season });
+    goer = await addPerson('Told');
+    await assign(goer, 'missionary', { season });
+    elsewhere = await addPerson('Elsewhere');
+    await assign(elsewhere, 'missionary', { season: await addSeason('preparation') });
+    office = manager(staff, { seasons: [season] });
+  }, LONG_TIMEOUT);
+
+  /** Who of the three was told, once for each notice: a region's role of the tests above reads every season. */
+  const toldOf = (event: string): Promise<string[]> =>
+    adminRows<{ person: string }>(
+      `select person_id::text as person from notification
+        where kind = 'event_changed' and subject_id = $1 and person_id = any ($2) order by 1`,
+      [event, [staff, goer, elsewhere]],
+    ).then((rows) => rows.map((row) => row.person));
+
+  test('writes one notice to whoever may see the event, not to whoever tells, once a version', async () => {
+    const event = await addEvent({ visibility: 'season', season });
+    expect(await tell(office, event)).toBe(true);
+    expect(await toldOf(event)).toEqual([goer]);
+    expect(await tell(office, event)).toBe(false);
+    expect(await toldOf(event)).toEqual([goer]);
+    // The next change is told again.
+    await adminRows(`update event set version = version + 1 where id = $1`, [event]);
+    expect(await tell(office, event)).toBe(true);
+    expect(await toldOf(event)).toEqual([goer, goer]);
+  });
+
+  test('tells a role its own event alone, and nobody of one that ended or of a season that is a draft', async () => {
+    const roles = await addEvent({ visibility: 'role', season, role: 'coordinator' });
+    expect(await tell(office, roles)).toBe(true);
+    expect(await toldOf(roles)).toEqual([]);
+    const over = await addEvent({ visibility: 'season', season, days: -2 });
+    expect(await tell(office, over)).toBe(false);
+    expect(await toldOf(over)).toEqual([]);
+    const draft = await addSeason('draft');
+    const early = await addEvent({ visibility: 'season', season: draft });
+    expect(await tell(manager(staff, { seasons: [draft] }), early)).toBe(false);
+  });
+
+  test('tells nobody of an event of a team that is a secret, and says so', async () => {
+    const team = await addTeam(season, false);
+    await addMember(team, season, goer);
+    const event = await addEvent({ visibility: 'team', season, team });
+    expect(await tell(office, event)).toBe(false);
+    expect(await toldOf(event)).toEqual([]);
+    // The control: the same event once the teams are out, which is the first time this version is told.
+    await adminRows(`insert into team_opening (season_id, participants) values ($1, 'placed')`, [
+      season,
+    ]);
+    expect(await tell(office, event)).toBe(true);
+    expect(await toldOf(event)).toEqual([goer]);
+  });
+
+  test('is refused out of the reach of whoever tells, and in a context made for nothing', async () => {
+    const event = await addEvent({ visibility: 'season', season });
+    for (const context of [
+      own(staff),
+      own(goer),
+      manager(staff, { seasons: [await addSeason('preparation')] }),
+      manager(staff, { org: true, purpose: 'seasons.manage' }),
+    ]) {
+      expect(await refusalOf(tell(context, event))).toMatchObject({ code: '42501' });
+    }
+    expect(await toldOf(event)).toEqual([]);
   });
 });
 

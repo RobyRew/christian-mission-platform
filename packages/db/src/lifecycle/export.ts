@@ -89,6 +89,31 @@ const OTHERS: Readonly<Record<string, readonly string[]>> = {
   travel_details: ['fetcher_id', 'fetch_set_by'],
 };
 
+/** The columns that say who did something, or whom a message was for: `decided_by`, `author_id`, `assignee`. */
+const WHO =
+  /(?:^|_)(?:by|by_person|author|author_id|actor|actor_id|actor_person|addressed_person|assignee|owner_id|leader_id)$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const OFFICE = 'the office';
+
+/**
+ * A row with everybody else who did something in it written as the office. The same code in two rows said who wrote a
+ * note about the person to whoever knew who had made the other row, from a telephone call for instance
+ * (docs/slices/P1-24.md, 2.3, rule 10). The days stay.
+ */
+function withoutOthers(
+  item: Record<string, unknown>,
+  themselves: ReadonlySet<unknown>,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(item).map(([column, value]) => [
+      column,
+      WHO.test(column) && typeof value === 'string' && UUID.test(value) && !themselves.has(value)
+        ? OFFICE
+        : value,
+    ]),
+  );
+}
+
 /**
  * The parts of the file: `data.json`, `README.txt` and each file the store holds. A file the store does not
  * hold is named in `data.json` under `missing_files`.
@@ -100,6 +125,11 @@ export async function exportParts(
 ): Promise<ZipPart[]> {
   const tables: Record<string, Record<string, unknown>[]> = {};
   const files: { asset: string; name: string | null }[] = [];
+  // The person, and the records merged into theirs.
+  const themselves = new Set<unknown>([
+    person,
+    ...items.filter(({ entity }) => entity === 'person').map(({ item }) => item['id']),
+  ]);
   for (const { entity, item } of items) {
     if (entity === 'file') {
       const asset = typeof item['asset'] === 'string' ? item['asset'] : undefined;
@@ -110,7 +140,10 @@ export async function exportParts(
     }
     const others = OTHERS[entity] ?? [];
     (tables[entity] ??= []).push(
-      Object.fromEntries(Object.entries(item).filter(([column]) => !others.includes(column))),
+      withoutOthers(
+        Object.fromEntries(Object.entries(item).filter(([column]) => !others.includes(column))),
+        themselves,
+      ),
     );
   }
   const parts: ZipPart[] = [];

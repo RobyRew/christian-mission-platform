@@ -31,6 +31,14 @@ function rowsOf<R>(result: unknown): R[] {
   return (result as { rows: R[] }).rows;
 }
 
+/**
+ * A notice of an application is written with the press that decides (0085_answer_undone.sql), and the email of it waits
+ * for as long as the press can be taken back. The list, the count and "all read" wait with the email, and none of them
+ * holds that somebody of the office opened the application (docs/slices/P1-24.md, 2.3, rule 10).
+ */
+const TOLD = `(kind <> 'application_status'
+          or (created_at <= now() - undo_time() and detail is distinct from 'in_review'))`;
+
 /** Whether `value` is the form of an id: anything else names no row and is not sent to the database. */
 export function isId(value: unknown): value is string {
   return typeof value === 'string' && UUID.test(value);
@@ -54,7 +62,7 @@ export async function listNotifications(
       `select id::text as id, kind, season_id::text as season_id, subject_id::text as subject_id, detail,
               created_at, read_at
          from notification
-        where person_id = ctx_person()
+        where person_id = ctx_person() and ${TOLD}
         order by created_at desc, id
         limit $1`,
       [most],
@@ -83,7 +91,7 @@ export async function unreadCount(client: Queryable): Promise<number> {
     await client.query(
       `select count(*)::integer as count
          from notification
-        where person_id = ctx_person() and read_at is null`,
+        where person_id = ctx_person() and read_at is null and ${TOLD}`,
     ),
   );
   return row?.count ?? 0;
@@ -128,7 +136,8 @@ export async function openNotification(client: Queryable, id: string): Promise<N
 /** Marks every unread notification of the person read, and gives how many. */
 export async function markAllRead(client: Queryable): Promise<number> {
   const result = (await client.query(
-    `update notification set read_at = now() where person_id = ctx_person() and read_at is null`,
+    `update notification set read_at = now()
+      where person_id = ctx_person() and read_at is null and ${TOLD}`,
   )) as { rowCount?: number | null };
   return result.rowCount ?? 0;
 }

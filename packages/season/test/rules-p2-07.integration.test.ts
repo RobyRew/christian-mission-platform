@@ -1,7 +1,7 @@
 /**
  * Rules of P2-07 that live in the season package (docs/hardening.md, "P2-07 — events, calendar views,
  * feeds"): what `readEvent` reads of a form, how the database makes the instants of an event, the version
- * and the reach of `saveEvent`, `setCancelled` and `removeEvent`, the feed link's issue and revocation,
+ * and the reach of `saveEvent`, `setCancelled` and `removeEvent`, the calendar links' issue and stop,
  * `feedTokenHash`, `eventDays` and `monthGrid`. Rows are written as the superuser; each call is made as the
  * service makes it, as `app_rw` in a person's context. Names and addresses are invented.
  */
@@ -21,11 +21,12 @@ import {
   setCancelled,
 } from '../src/events/events.ts';
 import {
+  FEED_LINKS_MOST,
   feedTokenHash,
   issueFeedLink,
   newFeedToken,
-  readFeedLink,
-  revokeFeedLink,
+  readFeedLinks,
+  stopFeedLink,
 } from '../src/events/feed.ts';
 import { type EventValues, readEvent } from '../src/events/input.ts';
 
@@ -330,45 +331,64 @@ describe('saveEvent, setCancelled and removeEvent', () => {
 // The feed link (feed.ts)
 // ---------------------------------------------------------------------------------------------------------
 
-describe('issueFeedLink and revokeFeedLink', () => {
-  const liveOf = (person: string) =>
-    adminRows<{ revoked: boolean }>(
-      `select (revoked_at is not null) as revoked from calendar_feed_token where person_id = $1 order by created_at, id`,
-      [person],
-    );
+describe('issueFeedLink and stopFeedLink', () => {
+  const linksOf = (person: string) => asApp(own(person), (client) => readFeedLinks(client));
 
-  test('issueFeedLink revokes the previous live link before it inserts the new one', async () => {
+  test('a link is made beside those the person has, with the kind of calendar it is for, and only its digest is kept', async () => {
     const person = await newPerson('Subscriber');
-    const first = await asApp(own(person), (client) => issueFeedLink(client));
-    expect(await liveOf(person)).toEqual([{ revoked: false }]);
-    const second = await asApp(own(person), (client) => issueFeedLink(client));
+    const first = await asApp(own(person), (client) => issueFeedLink(client, 'apple'));
+    const second = await asApp(own(person), (client) => issueFeedLink(client, 'google'));
     expect(second).not.toBe(first);
-    expect(await liveOf(person)).toEqual([{ revoked: true }, { revoked: false }]);
-    expect(await asApp(own(person), (client) => readFeedLink(client))).not.toBeNull();
-    // Only the digest of the live token is kept.
-    const hash = feedTokenHash(second);
-    expect(hash).toBeDefined();
-    expect(
-      await adminValue<boolean>(
-        `select exists (select from calendar_feed_token where person_id = $1 and revoked_at is null and token_hash = $2)
-           as value`,
-        [person, Buffer.from(hash ?? [])],
-      ),
-    ).toBe(true);
+    const links = await linksOf(person);
+    expect(links.map(({ madeFor, lastReadOn }) => ({ madeFor, lastReadOn }))).toEqual([
+      { madeFor: 'apple', lastReadOn: null },
+      { madeFor: 'google', lastReadOn: null },
+    ]);
+    // The list says nothing of the address.
+    expect(Object.keys(links[0] ?? {}).sort()).toEqual([
+      'createdAt',
+      'id',
+      'lastReadOn',
+      'madeFor',
+    ]);
+    for (const token of [first, second]) {
+      expect(
+        await adminValue<boolean>(
+          `select exists (select from calendar_feed_token where person_id = $1 and revoked_at is null and token_hash = $2)
+             as value`,
+          [person, Buffer.from(feedTokenHash(token) ?? [])],
+        ),
+      ).toBe(true);
+    }
   });
 
-  test('revokeFeedLink without a live link is not_found, with one it revokes it', async () => {
+  test('the sixth is refused by its own name, and is made once one of the five is stopped', async () => {
+    const person = await newPerson('Collector');
+    for (let made = 0; made < FEED_LINKS_MOST; made += 1) {
+      await asApp(own(person), (client) => issueFeedLink(client, 'other'));
+    }
+    const sixth = () => asApp(own(person), (client) => issueFeedLink(client, 'apple'));
+    await expect(sixth()).rejects.toMatchObject({ code: 'too_many' });
+    const [oldest] = await linksOf(person);
+    await asApp(own(person), (client) => stopFeedLink(client, oldest?.id ?? ''));
+    await sixth();
+    expect(await linksOf(person)).toHaveLength(FEED_LINKS_MOST);
+  });
+
+  test('a stop ends one link and leaves the others; a stopped one, another person’s and no id are not_found', async () => {
     const person = await newPerson('Leaver');
-    await expect(asApp(own(person), (client) => revokeFeedLink(client))).rejects.toMatchObject({
-      code: 'not_found',
-    });
-    await asApp(own(person), (client) => issueFeedLink(client));
-    await asApp(own(person), (client) => revokeFeedLink(client));
-    expect(await liveOf(person)).toEqual([{ revoked: true }]);
-    expect(await asApp(own(person), (client) => readFeedLink(client))).toBeNull();
-    await expect(asApp(own(person), (client) => revokeFeedLink(client))).rejects.toMatchObject({
-      code: 'not_found',
-    });
+    const other = await newPerson('Bystander');
+    await asApp(own(person), (client) => issueFeedLink(client, 'apple'));
+    await asApp(own(person), (client) => issueFeedLink(client, 'google'));
+    const [apple, google] = await linksOf(person);
+    const stop = (who: string, id: string) => asApp(own(who), (client) => stopFeedLink(client, id));
+    await expect(stop(other, apple?.id ?? '')).rejects.toMatchObject({ code: 'not_found' });
+    expect(await linksOf(person)).toHaveLength(2);
+    await stop(person, apple?.id ?? '');
+    expect((await linksOf(person)).map(({ id }) => id)).toEqual([google?.id]);
+    for (const id of [apple?.id ?? '', randomUUID(), 'not-an-id']) {
+      await expect(stop(person, id)).rejects.toMatchObject({ code: 'not_found' });
+    }
   });
 });
 

@@ -155,6 +155,53 @@ describe('P4-02: files missing from the store are listed in data.json (export.ts
   });
 });
 
+// docs/slices/P1-24.md, 2.3, rule 10: the same id in two rows said who wrote a note about the person.
+describe('P1-24: who did something in a row of a person is the office in their file (export.ts)', () => {
+  test('others who wrote, set or placed lose their id, the days stay, and what the person did stays theirs', async () => {
+    const THIRD = '5ca1e000-0000-4000-8000-0000000000a3';
+    const parts = await exportParts(
+      PERSON,
+      [
+        { entity: 'person', item: { id: PERSON, locale: 'en' } },
+        {
+          entity: 'person_note',
+          item: { person_id: PERSON, author_id: OTHER, body: 'Invented words', at: '2027-03-02' },
+        },
+        { entity: 'application_event', item: { actor_person: OTHER, created_at: '2027-03-02' } },
+        { entity: 'application_event', item: { actor_person: PERSON, created_at: '2027-03-01' } },
+        { entity: 'contribution', item: { set_by: THIRD, state: 'paid' } },
+        { entity: 'team_member', item: { placed_by: null, function: 'other' } },
+        {
+          entity: 'contact_message',
+          item: { addressed_person: OTHER, assignee: THIRD, body: 'Invented question' },
+        },
+      ],
+      {
+        readFile: () => Promise.resolve(null),
+        readme: () => 'An invented readme.',
+        now: new Date('2027-01-02T03:04:05Z'),
+      },
+    );
+    const data = parts.find((part) => part.name === 'data.json');
+    const text = new TextDecoder().decode(data?.content);
+    expect(text).not.toContain(OTHER);
+    expect(text).not.toContain(THIRD);
+    const { tables } = JSON.parse(text) as { tables: Record<string, Record<string, unknown>[]> };
+    expect(tables['person_note']).toEqual([
+      { person_id: PERSON, author_id: 'the office', body: 'Invented words', at: '2027-03-02' },
+    ]);
+    expect(tables['application_event']?.map((row) => row['actor_person'])).toEqual([
+      'the office',
+      PERSON,
+    ]);
+    expect(tables['contribution']).toEqual([{ set_by: 'the office', state: 'paid' }]);
+    expect(tables['team_member']).toEqual([{ placed_by: null, function: 'other' }]);
+    expect(tables['contact_message']).toEqual([
+      { addressed_person: 'the office', assignee: 'the office', body: 'Invented question' },
+    ]);
+  });
+});
+
 describe('0091: who fetches a person is not named by an id in their file (export.ts)', () => {
   test('the travel keeps what is theirs and a name in words, without the ids of others', async () => {
     const parts = await exportParts(

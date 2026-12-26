@@ -16,6 +16,7 @@ import { seed } from '../../db/src/seed/seed.ts';
 import { type MigratedDatabase, migratedDatabase } from '../../db/test/support/database.ts';
 import { SurveyError, type SurveyErrorCode } from '../src/surveys/errors.ts';
 import {
+  readersTeams,
   readRespondents,
   respondentAnswers,
   resultsSheet,
@@ -437,9 +438,20 @@ describe('saveOwnResponse: draft validated as draft and send as submit; stale ve
   );
 });
 
+const SHEET_WORDS: SheetWords = {
+  sheet: 'Example',
+  familyName: 'Family',
+  givenName: 'Given',
+  team: 'Team',
+  stateHead: 'State',
+  state: (state) => state,
+  sentAt: 'Sent',
+  day: (day) => day,
+};
+
 describe("surveyResults narrows only to a team present among the respondents ('none' for no team)", () => {
-  const results = (team: string | null) =>
-    asManager((client) => surveyResults(client, CHECKIN_SURVEY, { team, locale: 'en' }));
+  const results = (team: string | null, ownTeams: readonly string[] = []) =>
+    asManager((client) => surveyResults(client, CHECKIN_SURVEY, { team, locale: 'en', ownTeams }));
 
   test(
     'a team of the respondents and none narrow the responses, a team that is not there narrows nothing',
@@ -461,6 +473,74 @@ describe("surveyResults narrows only to a team present among the respondents ('n
     },
     LONG_TIMEOUT,
   );
+
+  // docs/slices/P1-24.md, 2.3, rule 10.
+  test(
+    'whoever was in a team is given none of its answers: not in the sums, the texts, the page of one person, the sheet',
+    async () => {
+      const everyone = await results(null);
+      const theirs = await results(null, [TEAM_RIVERSIDE]);
+      expect(theirs.sent).toBe(everyone.sent - 2);
+      const line = theirs.teams.find((each) => each.team === TEAM_RIVERSIDE);
+      expect(line).toMatchObject({ own: true });
+      expect(line?.averages.every((average) => average === null)).toBe(true);
+      expect(theirs.teams.filter((each) => each.own)).toHaveLength(1);
+      const own = new Set(
+        theirs.respondents
+          .filter((each) => each.team === TEAM_RIVERSIDE)
+          .map((each) => each.assignment),
+      );
+      expect(own.size).toBeGreaterThan(0);
+      const written = theirs.questions.flatMap((each) => (each.kind === 'text' ? each.texts : []));
+      expect(written.filter((each) => own.has(each.assignment))).toEqual([]);
+      // Asked for by its address the team is none of theirs to narrow to.
+      expect(await results(TEAM_RIVERSIDE, [TEAM_RIVERSIDE])).toMatchObject({
+        team: null,
+        sent: everyone.sent - 2,
+      });
+
+      const [assignment = ''] = own;
+      const answers = (ownTeams: readonly string[]) =>
+        asManager((client) => respondentAnswers(client, CHECKIN_SURVEY, assignment, ownTeams));
+      expect((await answers([])).own).toBe(false);
+      expect(await answers([TEAM_RIVERSIDE])).toMatchObject({ own: true, response: null });
+
+      const sheet = (ownTeams: readonly string[]) =>
+        asManager((client) =>
+          resultsSheet(client, CHECKIN_SURVEY, { locale: 'en', words: SHEET_WORDS, ownTeams }),
+        );
+      const answered = async (ownTeams: readonly string[]): Promise<number> =>
+        (await sheet(ownTeams)).sheet.rows.filter((row) =>
+          row.slice(5).some((cell) => cell !== null),
+        ).length;
+      expect(await answered([TEAM_RIVERSIDE])).toBe((await answered([])) - 2);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'a question that fewer than three of a group answered has no average and no counts',
+    async () => {
+      const riverside = await results(TEAM_RIVERSIDE);
+      expect(riverside.sent).toBe(2);
+      const kinds = (page: typeof riverside) => new Set(page.questions.map((each) => each.kind));
+      expect([...kinds(riverside)].filter((kind) => kind !== 'few' && kind !== 'text')).toEqual([]);
+      expect(kinds(riverside)).toContain('few');
+      expect(kinds(await results(TEAM_NORTH))).not.toContain('few');
+      const line = riverside.teams.find((each) => each.team === TEAM_RIVERSIDE);
+      expect(line?.averages.every((average) => average === null)).toBe(true);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'the teams of the reader are read in their own context',
+    async () => {
+      expect(await asPerson(teamPerson(1), (client) => readersTeams(client))).toContain(TEAM_NORTH);
+      expect(await asPerson(SAM, (client) => readersTeams(client))).toEqual([]);
+    },
+    LONG_TIMEOUT,
+  );
 });
 
 describe('every read of respondents and answers is a data_access_event; the sheet is recorded as an export', () => {
@@ -479,16 +559,6 @@ describe('every read of respondents and answers is a data_access_event; the shee
   }
   const last = () =>
     value<number>(`select coalesce(max(id), 0)::int as value from data_access_event`);
-  const WORDS: SheetWords = {
-    sheet: 'Example',
-    familyName: 'Family',
-    givenName: 'Given',
-    team: 'Team',
-    stateHead: 'State',
-    state: (state) => state,
-    sentAt: 'Sent',
-    day: (day) => day,
-  };
 
   test(
     'respondents, results and one respondent are reads, the sheet is an export',
@@ -501,7 +571,7 @@ describe('every read of respondents and answers is a data_access_event; the shee
 
       const second = await last();
       await asManager((client) =>
-        surveyResults(client, CHECKIN_SURVEY, { team: null, locale: 'en' }),
+        surveyResults(client, CHECKIN_SURVEY, { team: null, locale: 'en', ownTeams: [] }),
       );
       expect((await eventsAfter(second)).map((row) => [row.kind, row.subject])).toEqual([
         ['read', 'survey_respondents'],
@@ -510,7 +580,7 @@ describe('every read of respondents and answers is a data_access_event; the shee
 
       const third = await last();
       await asManager((client) =>
-        respondentAnswers(client, CHECKIN_SURVEY, '5eed0307-0003-4000-8000-000000000001'),
+        respondentAnswers(client, CHECKIN_SURVEY, '5eed0307-0003-4000-8000-000000000001', []),
       );
       expect((await eventsAfter(third)).map((row) => [row.kind, row.subject])).toEqual([
         ['read', 'survey_respondents'],
@@ -519,7 +589,7 @@ describe('every read of respondents and answers is a data_access_event; the shee
 
       const fourth = await last();
       await asManager((client) =>
-        resultsSheet(client, CHECKIN_SURVEY, { locale: 'en', words: WORDS }),
+        resultsSheet(client, CHECKIN_SURVEY, { locale: 'en', words: SHEET_WORDS, ownTeams: [] }),
       );
       const events = await eventsAfter(fourth);
       expect(events.map((row) => [row.kind, row.subject])).toContainEqual([

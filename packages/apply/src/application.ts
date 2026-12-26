@@ -72,6 +72,7 @@ import { isStepKey, STEP_KEYS, type StepKey, stepsFor } from './steps.ts';
 // submit.ts imports this module too; both use each other's functions only when called, never as the
 // modules load.
 import { askGuardian, type SubmitSettings } from './submit.ts';
+import { closedByUs, toldStatus, toldVersion } from './told.ts';
 
 // ---------------------------------------------------------------------------------------------------------
 // What the functions share
@@ -106,8 +107,15 @@ export interface PartState {
 export interface OwnApplication {
   id: string;
   season: string;
+  /** What they have been told of it (`toldStatus` of ./told.ts): never "in review", nor an answer still taken back. */
   status: ApplicationStatus;
+  /** Whether the answers still change here. The page does not say so before the person asks for it. */
+  editable: boolean;
+  /** It was withdrawn by the office, and not by the person. */
+  closedByUs: boolean;
   version: number;
+  /** The version the forms of the person carry (`toldVersion` of ./told.ts), and the only one a page of theirs holds. */
+  toldVersion: number;
   /** The furthest step saved; null for a row made outside the steps. */
   step: StepKey | null;
   minor: boolean;
@@ -300,11 +308,18 @@ export interface ApplicationRow {
   extra: Record<string, unknown>;
   idempotencyKey: string | null;
   submittedAt: string | null;
+  /** The status its applicant has been told (./told.ts); `status` is the office's. */
+  told: ApplicationStatus;
+  /** The version its applicant may know, which their forms carry; `version` is the row's. */
+  toldVersion: number;
+  closedByUs: boolean;
 }
 
 const ROW_COLUMNS = `id::text as id, season_id::text as season_id, person_id::text as person_id, status,
   version, step, minor, form_definition_id::text as form_definition_id, core, extra,
-  idempotency_key::text as idempotency_key, submitted_at`;
+  idempotency_key::text as idempotency_key, submitted_at,
+  ${toldStatus('application')} as told, ${toldVersion('application')} as told_version,
+  ${closedByUs('application')} as closed_by_us`;
 
 interface RawRow {
   id: string;
@@ -319,6 +334,9 @@ interface RawRow {
   extra: unknown;
   idempotency_key: string | null;
   submitted_at: unknown;
+  told: ApplicationStatus;
+  told_version: number;
+  closed_by_us: boolean;
 }
 
 function rowOf(raw: RawRow): ApplicationRow {
@@ -335,6 +353,9 @@ function rowOf(raw: RawRow): ApplicationRow {
     extra: isPlainObject(raw.extra) ? raw.extra : {},
     idempotencyKey: raw.idempotency_key,
     submittedAt: iso(raw.submitted_at),
+    told: raw.told,
+    toldVersion: raw.told_version,
+    closedByUs: raw.closed_by_us,
   };
 }
 
@@ -395,8 +416,11 @@ async function ownOf(client: Client, row: ApplicationRow): Promise<OwnApplicatio
   return {
     id: row.id,
     season: row.season,
-    status: row.status,
+    status: row.told,
+    editable: row.status === 'draft' || row.status === 'submitted',
+    closedByUs: row.closedByUs && row.told === 'withdrawn',
     version: row.version,
+    toldVersion: row.toldVersion,
     step: row.step,
     minor: row.minor,
     formDefinitionId: row.formDefinitionId,
@@ -594,7 +618,7 @@ export async function readOwnApplication(
   );
   const [consent] = stands as { given: boolean; answered: boolean }[];
   const given = consent?.given === true;
-  const asked = row.minor && GUARDIAN_ASKED_IN.has(row.status) && !given;
+  const asked = row.minor && GUARDIAN_ASKED_IN.has(row.told) && !given;
   const limit = asked && latest !== undefined ? limitOf(latest) : null;
 
   return {
@@ -632,8 +656,8 @@ function limitOf(made: { total: number; recent: number }): GuardianLimit | null 
 export async function listOwnApplications(client: Client, person: string): Promise<OwnSummary[]> {
   if (!isId(person)) return [];
   const { rows } = await client.query(
-    `select a.id::text as id, a.season_id::text as season_id, s.slug, s.name, a.status,
-            a.submitted_at
+    `select a.id::text as id, a.season_id::text as season_id, s.slug, s.name,
+            ${toldStatus('a')} as status, a.submitted_at
        from application a join season s on s.id = a.season_id
       where a.person_id = $1
       order by a.created_at desc, a.id`,
@@ -1382,7 +1406,8 @@ export const WITHDRAWABLE: ReadonlySet<ApplicationStatus> = new Set([
  * Withdraws the person's application (decision 24) from `submitted`, `in_review`, `waitlisted` or
  * `accepted`, in one transaction with its event, its audit entry (`application.withdraw`) and the message
  * `application.withdrawn` to the verified address. Refused: `not-found`, `not-editable` from any other
- * status, `stale` for a version that is not the row's. The Applicant role stays.
+ * status, `stale` for a `version` that is not the one the applicant may know (`toldVersion`): an answer was told since
+ * the page was drawn. The Applicant role stays.
  */
 export async function withdrawApplication(
   client: Client,
@@ -1392,7 +1417,7 @@ export async function withdrawApplication(
   const row = await readRow(client, a.person, { application: a.application }, true);
   if (row === undefined) throw new ApplyError('not-found');
   if (!WITHDRAWABLE.has(row.status)) throw new ApplyError('not-editable');
-  if (row.version !== a.version) throw new ApplyError('stale');
+  if (row.toldVersion !== a.version) throw new ApplyError('stale');
 
   const { rowCount } = await client.query(
     `update application

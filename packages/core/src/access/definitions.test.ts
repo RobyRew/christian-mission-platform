@@ -183,3 +183,38 @@ describe('checkPermissionsEdit keeps granters holding what they grant', () => {
     );
   });
 });
+
+// docs/slices/P1-24.md, 2.3, rule 10: a count over two people says of each what the list says.
+describe('checkPermissionsEdit gives no counts of applications without the list', () => {
+  const added: RoleDefinition = {
+    key: 'helper',
+    name: 'Helper',
+    system: false,
+    automatic: false,
+    staff: true,
+    scopes: ['season'],
+    grants: [],
+  };
+  const edit = (next: readonly string[]) => checkPermissionsEdit(ADMIN, added, next, DEFINITIONS);
+
+  test('the counts alone are refused, and so is taking the list from beside them', () => {
+    expect(edit(['statistics.people'])).toEqual({ allowed: false, reason: 'counts-alone' });
+    const without = permissionsOf('coordinator').filter((key) => key !== 'applications.read');
+    expect(
+      checkPermissionsEdit(ADMIN, DEFINITIONS.get('coordinator'), without, DEFINITIONS),
+    ).toEqual({ allowed: false, reason: 'counts-alone' });
+  });
+
+  test('both, the list alone and neither are taken (the control)', () => {
+    for (const next of [['statistics.people', 'applications.read'], ['applications.read'], []]) {
+      expect(edit(next)).toMatchObject({ allowed: true });
+    }
+  });
+
+  test('every role of the platform that counts them lists them', () => {
+    for (const role of DEFINITIONS.keys()) {
+      const held = permissionsOf(role);
+      if (held.includes('statistics.people')) expect(held).toContain('applications.read');
+    }
+  });
+});

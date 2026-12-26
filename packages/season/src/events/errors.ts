@@ -8,9 +8,11 @@
  * - `no_person`: the account has no person yet, so it has no calendar of its own.
  * - `not_public`: the event is not one to tell the newsletter: not public, not shown by the public site,
  *   cancelled or begun (docs/slices/P4-07.md, choice 9).
+ * - `too_many`: the person has five live calendar links (docs/slices/P1-24.md, section 6).
  */
 
-export type EventErrorCode = 'not_found' | 'invalid' | 'stale' | 'no_person' | 'not_public';
+export type EventErrorCode =
+  'not_found' | 'invalid' | 'stale' | 'no_person' | 'not_public' | 'too_many';
 
 const MESSAGES: Readonly<Record<EventErrorCode, string>> = {
   not_found: 'There is no such event, season, region, team or feed link within reach',
@@ -18,6 +20,7 @@ const MESSAGES: Readonly<Record<EventErrorCode, string>> = {
   stale: 'The event has changed since it was read',
   no_person: 'The account has no person yet',
   not_public: 'The event is not a public one that has not begun',
+  too_many: 'The person has five live calendar links',
 };
 
 export class EventError extends Error {
@@ -47,9 +50,10 @@ const CHECKS: Readonly<Record<string, string>> = {
 
 /**
  * The refusal a database error stands for, or nothing for one this module does not name: a named check of
- * 0038 (`invalid` on its field), another check (`invalid`), a foreign key (`not_found`: the season, region,
- * team or role is not there), row security (`not_found`: what the context does not reach is not there for
- * it), and a value the database cannot read (`invalid`). The driver's message is never passed on.
+ * 0038 (`invalid` on its field), the most links a person has (0094: `too_many`), another check (`invalid`),
+ * a foreign key (`not_found`: the season, region, team or role is not there), row security (`not_found`: what
+ * the context does not reach is not there for it), and a value the database cannot read (`invalid`). The
+ * driver's message is never passed on.
  */
 export function eventRefusalOf(error: unknown): EventError | undefined {
   if (typeof error !== 'object' || error === null) return undefined;
@@ -57,6 +61,7 @@ export function eventRefusalOf(error: unknown): EventError | undefined {
   const name = typeof constraint === 'string' ? constraint : '';
   switch (code) {
     case '23514': {
+      if (name === 'calendar_feed_token_most') return new EventError('too_many');
       const field = CHECKS[name];
       return new EventError('invalid', field === undefined ? undefined : [field]);
     }

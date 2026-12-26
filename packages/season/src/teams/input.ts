@@ -122,6 +122,18 @@ export interface TeamValues {
   expectedChildren: number | null;
   ageGroups: AgeGroup[];
   albumUrl: string | null;
+  /** How many places it has; null when nobody said so. */
+  places: number | null;
+}
+
+/** The most places a team can be given. */
+export const MOST_PLACES = 99;
+
+/** The number of places typed in a field: 1 to 99; `null` for an empty one, `undefined` for anything else. */
+function readPlaces(value: unknown): number | null | undefined {
+  const number = count(value);
+  if (number === null || number === undefined) return number;
+  return number >= 1 && number <= MOST_PLACES ? number : undefined;
 }
 
 /** A whole number of 0 to 9,999 typed in a field; `null` for an empty one, `undefined` for anything else. */
@@ -145,7 +157,7 @@ function album(value: unknown): string | null | undefined {
 
 /**
  * A team's fields: its location by id, a name of 1 to 120 code points (the location's name when left
- * empty), the children expected, the age groups and the album's address.
+ * empty), the children expected, the age groups, the album's address and the number of places.
  */
 export function readTeam(
   form: {
@@ -154,6 +166,7 @@ export function readTeam(
     expectedChildren?: unknown;
     ageGroups?: unknown;
     albumUrl?: unknown;
+    places?: unknown;
   },
   locationName?: (id: string) => string | undefined,
 ): TeamValues {
@@ -165,13 +178,15 @@ export function readTeam(
   const expectedChildren = count(form.expectedChildren);
   const ageGroups = readAgeGroups(form.ageGroups);
   const albumUrl = album(form.albumUrl);
-  refuseMissing({ location, name, expectedChildren, ageGroups, albumUrl });
+  const places = readPlaces(form.places);
+  refuseMissing({ location, name, expectedChildren, ageGroups, albumUrl, places });
   return {
     location: location ?? '',
     name: name ?? '',
     expectedChildren: expectedChildren ?? null,
     ageGroups: ageGroups ?? [],
     albumUrl: albumUrl ?? null,
+    places: places ?? null,
   };
 }
 

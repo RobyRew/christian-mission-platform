@@ -13,6 +13,7 @@ import type { Queryable } from '@platform/db/context';
 import { recordAccess, recordChange } from '@platform/db/records';
 import { charCount, normaliseText } from '@platform/forms/text';
 
+import { toldStatus } from '../told.ts';
 import { type ContributionState, expectedOf, type Money } from './contributions.ts';
 import { refusing, TripError } from './errors.ts';
 
@@ -278,7 +279,8 @@ const OWN_QUERY = `select a.id::text as application, s.id::text as season, s.slu
   left join travel_details t on t.application_id = a.id
   left join contribution c on c.application_id = a.id
   left join season_cost k on k.season_id = a.season_id and k.region_id = a.region_id
- where a.person_id = $1 and a.status = 'accepted' and s.state <> 'archived'`;
+ where a.person_id = $1 and a.status = 'accepted' and ${toldStatus('a')} = 'accepted'
+   and s.state <> 'archived'`;
 
 /**
  * The seasons the person is accepted for and that are not archived, the soonest first, each with the

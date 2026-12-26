@@ -4,6 +4,10 @@
  * their authors), per team, per respondent, and as a sheet. Answers are named (SUR-01): every read of them is
  * recorded as a read of personal data, and the sheet as an export (choice 9). A draft is its person's own
  * until sent (choice 7): only sent responses are read.
+ *
+ * Two more rules (docs/slices/P1-24.md, 2.3, rule 10). A question that fewer than three people of a group answered has
+ * no average and no counts, for they would be the answers of those people; what each wrote is read by name. And whoever
+ * was in a team themselves is given nothing that this team answered: it may be about them. The team is named instead.
  */
 import { isId } from '@platform/core/access/scopes';
 import type { Queryable } from '@platform/db/context';
@@ -90,6 +94,22 @@ export async function readRespondents(client: Queryable, id: string): Promise<Re
   }));
 }
 
+/** How many answers a sum needs: with fewer it says what one person answered. */
+export const FEWEST_ANSWERS = 3;
+
+/** The teams the context's person is or was in, read in their own context, for `ownTeams` of the reads below. */
+export async function readersTeams(client: Queryable): Promise<string[]> {
+  return rowsOf<{ team: string }>(
+    await client.query('select team::text as team from own_teams()'),
+  ).map((row) => row.team);
+}
+
+/** The people of a survey whose answers its reader is not given: those of the reader's own teams. */
+function keptFrom(respondents: readonly Respondent[], ownTeams: readonly string[]): Respondent[] {
+  const own = new Set(ownTeams);
+  return respondents.filter((each) => each.team !== null && own.has(each.team));
+}
+
 /** A sent response: whose, its answers and its notes per day. */
 export interface SentResponse {
   assignment: string;
@@ -112,14 +132,19 @@ function daysOf(value: unknown): Record<string, string> {
   );
 }
 
-async function sentResponses(client: Queryable, id: string): Promise<SentResponse[]> {
+/** The sent responses of a survey, but for those of the assignments in `without`. */
+async function sentResponses(
+  client: Queryable,
+  id: string,
+  without: readonly string[],
+): Promise<SentResponse[]> {
   return rowsOf<{ assignment_id: string; answers: unknown; days: unknown; sent_at: Date | null }>(
     await client.query(
       `select assignment_id::text as assignment_id, answers, days, sent_at
          from survey_response
-        where survey_id = $1 and state = 'sent'
+        where survey_id = $1 and state = 'sent' and assignment_id <> all ($2::uuid[])
         order by sent_at, id`,
-      [id],
+      [id, without],
     ),
   ).map((row) => ({
     assignment: row.assignment_id,
@@ -171,7 +196,9 @@ export type QuestionResult =
       question: Question;
       answered: number;
       texts: { assignment: string; text: string }[];
-    };
+    }
+  /** Too few answered for a sum of it. */
+  | { kind: 'few'; question: Question; answered: number };
 
 function given(answer: Answer | undefined): answer is Answer {
   if (answer === undefined) return false;
@@ -266,6 +293,14 @@ export function questionResult(
   }
 }
 
+/** The result, or only how many answered when they are too few for a sum. The texts stand beside their names. */
+export function summed(result: QuestionResult): QuestionResult {
+  if (result.kind === 'text' || result.answered === 0 || result.answered >= FEWEST_ANSWERS) {
+    return result;
+  }
+  return { kind: 'few', question: result.question, answered: result.answered };
+}
+
 /** One team's line of the results: its people, who sent, and the mean of each rating question. */
 export interface TeamResult {
   /** The team's id, or null for the people in no team, and for those whose team is still a secret. */
@@ -275,8 +310,10 @@ export interface TeamResult {
   secret: boolean;
   people: number;
   sent: number;
-  /** By the key of each rating question, in their order. */
+  /** By the key of each rating question, in their order; null where too few answered. */
   averages: (number | null)[];
+  /** The reader is or was in it, and is given none of its answers. */
+  own: boolean;
 }
 
 export interface SurveyResults {
@@ -292,18 +329,27 @@ export interface SurveyResults {
 
 /**
  * A survey's results, narrowed to one team (its id, or `none`) when `team` names one of the survey's: per
- * question, and per team over every response. Not there is `not_found`.
+ * question, and per team over every response. Not there is `not_found`. `ownTeams` are the reader's (`readersTeams`):
+ * their answers are not read, and the results cannot be narrowed to them.
  */
 export async function surveyResults(
   client: Queryable,
   id: string,
-  options: { team: string | null; locale: Locale },
+  options: { team: string | null; locale: Locale; ownTeams: readonly string[] },
 ): Promise<SurveyResults> {
   const survey = await getSurvey(client, id);
   if (survey === null) throw new SurveyError('not_found');
   const definition = await askedDefinition(client, survey);
   const respondents = await readRespondents(client, id);
-  const responses = definition === null ? [] : await sentResponses(client, id);
+  const kept = keptFrom(respondents, options.ownTeams);
+  const responses =
+    definition === null
+      ? []
+      : await sentResponses(
+          client,
+          id,
+          kept.map((each) => each.assignment),
+        );
   await recordAccess(client, {
     kind: 'read',
     subject: 'survey_response',
@@ -311,14 +357,17 @@ export async function surveyResults(
     rowCount: responses.length,
   });
   const teamOf = new Map(respondents.map((each) => [each.assignment, each.team ?? 'none']));
-  const known = new Set(respondents.map((each) => each.team ?? 'none'));
+  const own = new Set(kept.map((each) => each.team));
+  const known = new Set(
+    respondents.filter((each) => !own.has(each.team)).map((each) => each.team ?? 'none'),
+  );
   const team = options.team !== null && known.has(options.team) ? options.team : null;
   const chosen =
     team === null
       ? responses
       : responses.filter((response) => teamOf.get(response.assignment) === team);
   const questions = (definition?.questions ?? []).map((question) =>
-    questionResult(question, chosen, options.locale),
+    summed(questionResult(question, chosen, options.locale)),
   );
 
   const ratings = (definition?.questions ?? []).filter(
@@ -334,6 +383,7 @@ export async function surveyResults(
       people: 0,
       sent: 0,
       averages: [],
+      own: own.has(each.team),
     };
     group.people += 1;
     group.secret ||= each.placed;
@@ -341,9 +391,9 @@ export async function surveyResults(
     groups.set(key, group);
   }
   for (const [key, group] of groups) {
-    const own = responses.filter((response) => teamOf.get(response.assignment) === key);
+    const theirs = responses.filter((response) => teamOf.get(response.assignment) === key);
     group.averages = ratings.map((question) => {
-      const result = questionResult(question, own, options.locale);
+      const result = summed(questionResult(question, theirs, options.locale));
       return result.kind === 'rating' ? result.average : null;
     });
   }
@@ -368,13 +418,17 @@ export interface RespondentAnswers {
   survey: Survey;
   definition: Definition | null;
   respondent: Respondent;
+  /** Null before they are sent, and for somebody of the reader's own team. */
   response: SentResponse | null;
+  /** The respondent is of a team the reader is or was in, whose answers the reader is not given. */
+  own: boolean;
 }
 
 export async function respondentAnswers(
   client: Queryable,
   id: string,
   assignment: string,
+  ownTeams: readonly string[],
 ): Promise<RespondentAnswers> {
   const survey = await getSurvey(client, id);
   if (survey === null || !isId(assignment)) throw new SurveyError('not_found');
@@ -382,6 +436,9 @@ export async function respondentAnswers(
   const respondent = respondents.find((each) => each.assignment === assignment.toLowerCase());
   if (respondent === undefined) throw new SurveyError('not_found');
   const definition = await askedDefinition(client, survey);
+  if (keptFrom([respondent], ownTeams).length > 0) {
+    return { survey, definition, respondent, response: null, own: true };
+  }
   const [row] = rowsOf<{ answers: unknown; days: unknown; sent_at: Date | null }>(
     await client.query(
       `select answers, days, sent_at from survey_response
@@ -399,6 +456,7 @@ export async function respondentAnswers(
     survey,
     definition,
     respondent,
+    own: false,
     response:
       row === undefined
         ? null
@@ -444,7 +502,8 @@ export function missionDays(survey: Pick<Survey, 'startsOn' | 'endsOn' | 'dailyN
  * every question's answer as `formatAnswer` writes it, and each mission day's note. Narrowed to one team (its
  * id, or `none` for the people in no team) when `team` names one of the survey's, as `surveyResults` is; a
  * team the survey does not have gives every team, as the results page does. Recorded as an export of
- * personal data (choice 9), with the team in its filter.
+ * personal data (choice 9), with the team in its filter. The people of the reader's own teams (`ownTeams`) stand in it
+ * without their answers.
  *
  * docs/hardening.md, review H4, P3-07.4: the sheet held every team whatever the results page showed, so the
  * download of a page narrowed to one team gave the named answers and notes of every team. `team` is that
@@ -453,7 +512,12 @@ export function missionDays(survey: Pick<Survey, 'startsOn' | 'endsOn' | 'dailyN
 export async function resultsSheet(
   client: Queryable,
   id: string,
-  options: { locale: Locale; words: SheetWords; team?: string | null | undefined },
+  options: {
+    locale: Locale;
+    words: SheetWords;
+    team?: string | null | undefined;
+    ownTeams: readonly string[];
+  },
 ): Promise<{ survey: Survey; sheet: Sheet; team: string | null }> {
   const survey = await getSurvey(client, id);
   if (survey === null) throw new SurveyError('not_found');
@@ -464,7 +528,14 @@ export async function resultsSheet(
     asked !== null && everyone.some((each) => (each.team ?? 'none') === asked) ? asked : null;
   const respondents =
     team === null ? everyone : everyone.filter((each) => (each.team ?? 'none') === team);
-  const responses = definition === null ? [] : await sentResponses(client, id);
+  const responses =
+    definition === null
+      ? []
+      : await sentResponses(
+          client,
+          id,
+          keptFrom(everyone, options.ownTeams).map((each) => each.assignment),
+        );
   const byAssignment = new Map(responses.map((response) => [response.assignment, response]));
   const { words, locale } = options;
   const questions = definition?.questions ?? [];

@@ -366,6 +366,15 @@ async function seed(url: string): Promise<void> {
        SELECT id, team_id, 'helper', updated_at, $2 FROM team_member WHERE person_id = $2 AND team_id = $1`,
       [must(placed.rows[0]).id, personId],
     );
+    // docs/slices/P1-23.md, section 8: a move that one Undo takes back, with the one person in it.
+    await client.query(
+      `WITH act AS (
+         INSERT INTO team_act (season_id, team_id, acted_by) VALUES ($1, $2, $3) RETURNING id
+       )
+       INSERT INTO team_act_person (act_id, person_id, application_id, outcome)
+       SELECT id, $3, $4, 'same' FROM act`,
+      [seasonId, must(placed.rows[0]).id, personId, applicationId],
+    );
     // docs/slices/P3-05.md: a task of the team, given to the person placed in it, with one checklist item.
     const tasked = await client.query<{ id: string }>(
       `INSERT INTO task (team_id, season_id, title) VALUES ($1, $2, 'Example task') RETURNING id`,

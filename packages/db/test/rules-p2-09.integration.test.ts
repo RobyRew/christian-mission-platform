@@ -767,7 +767,8 @@ describe('P2-09: what the public site reads (testimonial_public, gallery_item_pu
       expect(result.pictures.map((row) => row.id)).toEqual([result.picture]);
       for (const columns of [result.testimonialColumns, result.galleryColumns]) {
         expect(columns.length).toBeGreaterThan(3);
-        for (const name of ['author_id', 'version', 'season_id', 'status']) {
+        // A village stands beside no person (P-300).
+        for (const name of ['author_id', 'version', 'season_id', 'status', 'place']) {
           expect(columns).not.toContain(name);
         }
         expect(columns.some((name) => name.startsWith('consent'))).toBe(false);

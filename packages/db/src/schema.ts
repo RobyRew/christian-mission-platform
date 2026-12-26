@@ -1213,6 +1213,8 @@ export const team = pgTable('team', {
   /** When the office opened this team by itself (docs/slices/P1-24.md), and who. */
   openedAt: instant('opened_at'),
   openedBy: uuid('opened_by').references(() => person.id),
+  /** How many places it has, when somebody said so (0093_team_places.sql); a full team takes one more. */
+  places: integer('places'),
 });
 
 /**
@@ -1278,6 +1280,54 @@ export const teamMove = pgTable('team_move', {
   movedAt: instant('moved_at').notNull().defaultNow(),
   undoing: transaction('undoing'),
 });
+
+/**
+ * One move of one or several people between the teams of a season, for the seconds of its Undo
+ * (0093_team_places.sql; docs/slices/P1-23.md, section 8); the owner's functions alone read it.
+ */
+export const teamAct = pgTable('team_act', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id, { onDelete: 'cascade' }),
+  /** Where they went; null for a move out of their teams. */
+  teamId: uuid('team_id').references(() => team.id, { onDelete: 'cascade' }),
+  actedBy: uuid('acted_by')
+    .notNull()
+    .references(() => person.id, { onDelete: 'cascade' }),
+  actedAt: instant('acted_at')
+    .notNull()
+    .default(sql`clock_timestamp()`),
+  undoneAt: instant('undone_at'),
+  undoing: transaction('undoing'),
+});
+
+/** What became of each person of a move, with the membership and the tasks they had before it. */
+export const teamActPerson = pgTable(
+  'team_act_person',
+  {
+    actId: uuid('act_id')
+      .notNull()
+      .references(() => teamAct.id, { onDelete: 'cascade' }),
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => person.id, { onDelete: 'cascade' }),
+    /** The application they are in the season by; what is kept of them goes with it. */
+    applicationId: uuid('application_id')
+      .notNull()
+      .references(() => application.id, { onDelete: 'cascade' }),
+    /** `moved`, `same`, or why they stayed: `self`, `candidate`, `consent`, `changed`. */
+    outcome: text('outcome').notNull(),
+    told: boolean('told').notNull().default(false),
+    knew: boolean('knew').notNull().default(false),
+    cash: boolean('cash').notNull().default(false),
+    member: jsonb('member'),
+    tasks: jsonb('tasks'),
+    memberId: uuid('member_id'),
+    leftAt: instant('left_at'),
+  },
+  (table) => [primaryKey({ columns: [table.actId, table.personId] })],
+);
 
 /** A task of a team (docs/slices/P3-05.md, TSK-01): its words, due date, state and one optional file. */
 export const task = pgTable('task', {
@@ -1737,9 +1787,14 @@ export const event = pgTable('event', {
   updatedAt: instant('updated_at').notNull().defaultNow(),
   /** The start its reminder was written for (docs/slices/P4-07.md, choice 2). */
   remindedFor: instant('reminded_for'),
+  /** The version its people were last told of (docs/slices/P1-24.md, section 6). */
+  toldVersion: integer('told_version'),
 });
 
-/** A person's feed link (docs/slices/P2-07.md, choice 7): the token's SHA-256 alone, revoked once. */
+/**
+ * A person's calendar links, five live ones at most (docs/slices/P2-07.md, choice 7): the token's SHA-256 alone, the
+ * kind of calendar it was made for and the day it was last read; revoked once.
+ */
 export const calendarFeedToken = pgTable('calendar_feed_token', {
   id: uuid('id').primaryKey().defaultRandom(),
   personId: uuid('person_id')
@@ -1748,6 +1803,8 @@ export const calendarFeedToken = pgTable('calendar_feed_token', {
   tokenHash: bytes('token_hash').notNull(),
   createdAt: instant('created_at').notNull().defaultNow(),
   revokedAt: instant('revoked_at'),
+  madeFor: text('made_for').notNull().default('other'),
+  lastReadOn: date('last_read_on'),
 });
 
 /**
@@ -2509,6 +2566,8 @@ export const TABLES = {
   location,
   team,
   team_member: teamMember,
+  team_act: teamAct,
+  team_act_person: teamActPerson,
   team_move: teamMove,
   team_opening: teamOpening,
   task,

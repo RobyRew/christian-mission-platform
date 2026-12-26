@@ -163,7 +163,8 @@ export async function setFetcher(
 /**
  * The name of whoever fetches the person of the context, by their application: read in the person's own context,
  * which gets the name alone, and `null` for somebody of a team while the teams are a secret (docs/slices/P1-24.md).
- * Nothing for an application nobody is named for.
+ * `null` too for somebody of a team while the person's own team is not opened (0096_team_clues.sql): a leader mostly
+ * fetches their own, so the name said who leads it. Nothing for an application nobody is named for.
  */
 export async function readOwnFetchers(client: Queryable): Promise<Map<string, string | null>> {
   const rows = rowsOf<{ application: string; name: string | null }>(

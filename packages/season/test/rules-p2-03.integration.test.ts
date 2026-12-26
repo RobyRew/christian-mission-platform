@@ -14,10 +14,15 @@ import type { Queryable } from '../../db/src/context.ts';
 import { withClient } from '../../db/src/client.ts';
 import { seed } from '../../db/src/seed/seed.ts';
 import { type MigratedDatabase, migratedDatabase } from '../../db/test/support/database.ts';
-import { place, readBoard, statsOf, type Candidate, undoMove } from '../src/teams/board.ts';
+import { readBoard, statsOf, type Candidate } from '../src/teams/board.ts';
 import { TeamError, teamRefusalOf } from '../src/teams/errors.ts';
-import { readAgeGroups, readTeam as readTeamValues } from '../src/teams/input.ts';
+import {
+  readAgeGroups,
+  readTeam as readTeamValues,
+  type TeamFunction,
+} from '../src/teams/input.ts';
 import { addLocation, saveLocation } from '../src/teams/locations.ts';
+import { movePeople, undoPeople } from '../src/teams/move.ts';
 import {
   chooseWhoKnows,
   closeOpening,
@@ -30,6 +35,7 @@ import {
   readOpenings,
   readOwnDoors,
 } from '../src/teams/opening.ts';
+import { teamsInOrder } from '../src/teams/order.ts';
 import { readOwnTeams } from '../src/teams/portal.ts';
 import { addTeam, readTeam, removeTeam, saveTeam } from '../src/teams/teams.ts';
 
@@ -306,10 +312,12 @@ describe('what the board counts (statsOf)', () => {
   function candidate(name: string, over: Partial<Candidate>): Candidate {
     return {
       person: name,
+      application: name,
       givenName: name,
       familyName: 'Example',
       age: 20,
       minor: false,
+      consentMissing: false,
       languages: [],
       otherLanguage: null,
       region: null,
@@ -385,7 +393,7 @@ describe('names, versions and use (errors.ts, locations.ts, teams.ts)', () => {
         await client.query('rollback to savepoint attempt');
         return refused;
       };
-      const values = { expectedChildren: null, ageGroups: [], albumUrl: null };
+      const values = { expectedChildren: null, ageGroups: [], albumUrl: null, places: null };
       const location = await attempt(() =>
         addLocation(client, { name: 'EXAMPLE LAKESIDE', place: null, note: null }),
       );
@@ -426,6 +434,7 @@ describe('names, versions and use (errors.ts, locations.ts, teams.ts)', () => {
         expectedChildren: 10,
         ageGroups: [{ from: 4, to: 6 }],
         albumUrl: null,
+        places: null,
       }),
     );
     expect(added).toMatch(/^[0-9a-f-]{36}$/u);
@@ -449,6 +458,7 @@ describe('names, versions and use (errors.ts, locations.ts, teams.ts)', () => {
         expectedChildren: null,
         ageGroups: [],
         albumUrl: null,
+        places: null,
       };
       const teamStale = await refusedWith(
         saveTeam(client, { season, team: hill, expected: current.version + 1, values: teamValues }),
@@ -480,6 +490,7 @@ describe('names, versions and use (errors.ts, locations.ts, teams.ts)', () => {
         expectedChildren: null,
         ageGroups: [],
         albumUrl: null,
+        places: null,
       });
       await removeTeam(client, season, empty);
       const gone = await refusedWith(readTeam(client, season, empty));
@@ -502,6 +513,7 @@ describe('the teams of an archived season do not change (refuseArchived)', () =>
           expectedChildren: null,
           ageGroups: [],
           albumUrl: null,
+          places: null,
         }),
       );
       const saved = await refusedWith(
@@ -515,6 +527,7 @@ describe('the teams of an archived season do not change (refuseArchived)', () =>
             expectedChildren: null,
             ageGroups: [],
             albumUrl: null,
+            places: null,
           },
         }),
       );
@@ -530,7 +543,18 @@ describe('the teams of an archived season do not change (refuseArchived)', () =>
   });
 });
 
-describe('place() (board.ts)', () => {
+// Placing one person by hand went through `place` of board.ts until 0093_team_places.sql; there is one way now.
+describe('moving one person (move.ts)', () => {
+  const place = (
+    client: pg.Client,
+    to: { person: string; team: string; function: TeamFunction },
+  ): Promise<string> =>
+    movePeople(client, {
+      season,
+      team: to.team,
+      function: to.function,
+      items: [{ person: to.person }],
+    });
   const counts = async (client: pg.Client): Promise<{ place: number; move: number }> => ({
     place: (await auditOf(client, 'team_member.place')).length,
     move: (await auditOf(client, 'team_member.move')).length,
@@ -549,17 +573,17 @@ describe('place() (board.ts)', () => {
           )
         )[0]?.told === true;
       const start = await counts(client);
-      await place(client, { season, person: toldPerson, team: north, function: 'helper' });
+      await place(client, { person: toldPerson, team: north, function: 'helper' });
       const afterSame = await counts(client);
       const toldAfterSame = await told();
-      await place(client, { season, person: toldPerson, team: north, function: 'teacher' });
+      await place(client, { person: toldPerson, team: north, function: 'teacher' });
       const afterFunction = await counts(client);
       const functionFields = (await auditOf(client, 'team_member.move')).map((row) => row.fields);
-      await place(client, { season, person: toldPerson, team: riverside, function: 'teacher' });
+      await place(client, { person: toldPerson, team: riverside, function: 'teacher' });
       const afterMove = await counts(client);
       const moveFields = (await auditOf(client, 'team_member.move')).map((row) => row.fields);
       const newcomer = unplacedPerson(0);
-      await place(client, { season, person: newcomer, team: hill, function: 'helper' });
+      await place(client, { person: newcomer, team: hill, function: 'helper' });
       const afterInsert = await counts(client);
       const rows = await rowsIn<{ n: number }>(
         client,
@@ -598,7 +622,6 @@ describe('place() (board.ts)', () => {
     const refused = await inContext(manage([season]), nothing, (client) =>
       refusedWith(
         place(client, {
-          season,
           person: unplacedPerson(0),
           team: '5eed0203-0021-4000-8000-0000000000ff',
           function: 'helper',
@@ -795,12 +818,12 @@ describe('the opening of the teams (opening.ts)', () => {
             [toldMember],
           )
         )[0]?.team;
-      await place(client, { season, person: toldPerson, team: hill, function: 'helper' });
+      const act = await movePeople(client, { season, team: hill, items: [{ person: toldPerson }] });
       const moved = await teamOf();
-      const outcomes = [await undoMove(client, toldMember), await undoMove(client, toldMember)];
+      const outcomes = [await undoPeople(client, act), await undoPeople(client, act)];
       return { moved, outcomes, back: await teamOf() };
     });
-    expect(result).toEqual({ moved: hill, outcomes: ['undone', 'none'], back: north });
+    expect(result).toEqual({ moved: hill, outcomes: ['undone', 'undone'], back: north });
   });
 
   test('a leader who knows first reads the numbers of their team, and of its people those who lead', async () => {
@@ -831,6 +854,95 @@ describe('the opening of the teams (opening.ts)', () => {
     );
     expect(open).toMatchObject([{ team: north, secret: false, numbers: null }]);
     expect(open[0]?.roster).toHaveLength(5);
+  });
+
+  // docs/slices/P1-24.md, 2.3, rule 5: what the lists, the search and the records of the office ask.
+  test.each([
+    ['nobody has chosen anything', '', false],
+    ['the hour is ahead', `'secret', 'with_all', 'hour', now() + interval '1 hour'`, false],
+    ['the hour has come', `'secret', 'with_all', 'hour', now() - interval '1 minute'`, true],
+    ['they are open now', `'secret', 'with_all', 'now', now()`, true],
+    ['they open one by one, and none has', `'secret', 'with_all', 'room', null`, false],
+    ['the leaders alone know', `'secret', 'placed', null, null`, false],
+    ['nothing is kept', `'placed', 'with_all', null, null`, true],
+  ])('teamsInOrder says whether a team is out as the database does: %s', async (_, chosen, out) => {
+    const setup = async (client: pg.Client): Promise<void> => {
+      await closed(client);
+      await client.query('update team set opened_at = null where season_id = $1', [season]);
+      if (chosen !== '') {
+        await client.query(
+          `insert into team_opening (season_id, participants, leaders, way, opens_at)
+           values ($1, ${chosen})`,
+          [season],
+        );
+      }
+    };
+    const read = (client: pg.Client) => teamsInOrder(client, [season]);
+    const reader = { person: actor, purpose: 'teams.read', seasons: [season] };
+    const said = await inContext(reader, setup, async (client) => ({
+      here: (await read(client)).map((each) => [each.id, each.out]),
+      there: await asSuperuser(client, () =>
+        rowsIn<{ id: string; out: boolean }>(
+          client,
+          'select id::text as id, team_is_out(id) as out from team where season_id = $1 order by created_at, id',
+          [season],
+        ),
+      ),
+    }));
+    expect(said.here).toEqual(said.there.map((each) => [each.id, each.out]));
+    expect(new Set(said.here.map(([, is]) => is))).toEqual(new Set([out]));
+  });
+
+  test('teamsInOrder says that one team is out on the evening that opens them one by one', async () => {
+    const setup = async (client: pg.Client): Promise<void> => {
+      await closed(client);
+      await client.query('update team set opened_at = null where season_id = $1', [season]);
+      await client.query(`insert into team_opening (season_id, way) values ($1, 'room')`, [season]);
+      await client.query('update team set opened_at = now() where id = $1', [north]);
+    };
+    const reader = { person: actor, purpose: 'teams.read', seasons: [season] };
+    const teams = await inContext(reader, setup, (client) => teamsInOrder(client, [season]));
+    expect(teams.filter((each) => each.out).map((each) => each.id)).toEqual([north]);
+  });
+
+  test('teamsInOrder has no secret of a season that is archived', async () => {
+    const setup = async (client: pg.Client): Promise<void> => {
+      await closed(client);
+      await archiveSeason(client);
+    };
+    const reader = { person: actor, purpose: 'teams.read', seasons: [season] };
+    const teams = await inContext(reader, setup, (client) => teamsInOrder(client, [season]));
+    expect(teams.map((each) => each.out)).toEqual(teams.map(() => true));
+    expect(teams.length).toBeGreaterThan(0);
+  });
+
+  // Rule 10: on the page of the team, and neither among its tasks nor in its chat, would read as suspended.
+  test('a member who is suspended leaves the page of their team, as they leave its tasks', async () => {
+    const roster = (setup: (client: pg.Client) => Promise<unknown>) =>
+      inContext({ person: toldPerson }, setup, async (client) => {
+        const [team] = await readOwnTeams(client, toldPerson);
+        const tasks = await rowsIn<{ person: string }>(
+          client,
+          'select person::text as person from task_people($1)',
+          [north],
+        );
+        return {
+          page: (team?.roster ?? []).map((each) => each.person).toSorted(),
+          tasks: tasks.map((each) => each.person).toSorted(),
+        };
+      });
+    const before = await roster(nothing);
+    const other = before.page.find((person) => person !== toldPerson) ?? '';
+    const after = await roster((client) =>
+      client.query('update person set suspended_at = now(), suspended_by = $2 where id = $1', [
+        other,
+        actor,
+      ]),
+    );
+    expect(before.page).toEqual(before.tasks);
+    expect(before.page).toHaveLength(5);
+    expect(after.page).toEqual(before.page.filter((person) => person !== other));
+    expect(after.tasks).toEqual(after.page);
   });
 
   test('a season out of reach is not found, and one that is archived is refused before anything is written', async () => {

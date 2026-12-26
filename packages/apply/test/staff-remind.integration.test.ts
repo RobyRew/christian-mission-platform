@@ -214,7 +214,7 @@ describe('1. one email that names what is missing', () => {
     expect(asked.preview).toEqual({
       application: applicant.id,
       locale: 'ro',
-      text: 'Bună, Tudor! Pentru Example Season mai ai de dat contribuția de 500 RON, de completat detaliile de călătorie și de citit regulile.',
+      text: 'Bună, Tudor! Pentru Example Season mai ai de dat contribuția, de completat detaliile de călătorie și de citit regulile.',
     });
     expect(await queued('trip.reminder')).toEqual([]);
 
@@ -361,7 +361,9 @@ describe('3. under the permission it is sent with', () => {
       guardian: null,
     });
     const [message] = await queued('trip.reminder');
-    expect(message?.text).toContain('give your contribution of 500 RON.');
+    expect(message?.text).toContain('give your contribution.');
+    // What each of them gives is not said in an email that a friend may hold beside their own.
+    expect(message?.text).not.toMatch(/500|RON/);
     expect(message?.text).not.toMatch(/travel|rules/);
   });
 

@@ -484,6 +484,15 @@ async function fillEveryTable(url: string): Promise<{ person: string; season: st
        SELECT id, team_id, 'helper', updated_at, $2 FROM team_member WHERE person_id = $2 AND team_id = $1`,
       [must(placed.rows[0]).id, personId],
     );
+    // The act by which somebody was placed, which is kept for as long as it can be taken back (0093_team_places.sql).
+    await client.query(
+      `WITH act AS (
+         INSERT INTO team_act (season_id, team_id, acted_by) VALUES ($1, $2, $3) RETURNING id
+       )
+       INSERT INTO team_act_person (act_id, person_id, application_id, outcome)
+       SELECT act.id, $3, $4, 'moved' FROM act`,
+      [seasonId, must(placed.rows[0]).id, personId, applicationId],
+    );
     // docs/slices/P3-05.md: a task of the team, given to the person placed in it, with one checklist item.
     const tasked = await client.query<{ id: string }>(
       `INSERT INTO task (team_id, season_id, title, created_by) VALUES ($1, $2, 'Example task', $3) RETURNING id`,
@@ -1061,7 +1070,8 @@ describe('the feed and the notices of a suspended person', () => {
       await setSuspended(ana, true);
       try {
         expect(await feedOf(hash, FEED)).toEqual(none);
-        expect(await withContext(app, FEED, (client) => readFeed(client, hash))).toBeNull();
+        const day = { zone: 'Europe/Bucharest', now: new Date() };
+        expect(await withContext(app, FEED, (client) => readFeed(client, hash, day))).toBeNull();
         expect(await (await routeLoader())(app, hash)).toBeNull();
       } finally {
         await setSuspended(ana, false);

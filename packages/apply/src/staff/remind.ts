@@ -1,7 +1,8 @@
 /**
  * The reminder of what somebody still has to do for a season (docs/slices/P1-22.md, 3.4 and section 6, item 2): one
- * email that names only what is missing, the contribution, the travel details, the rules, the agreement of a parent,
- * with one button to the season in My trip. For a minor who waits for an answer the parent gets the link again.
+ * email that names only what is missing, the contribution, the travel details, the rules, the agreement of a parent, the
+ * team that is open and was not looked at (docs/slices/P1-24.md, section 4; which team it is stands nowhere in it), with
+ * one button to the season in My trip. For a minor who waits for an answer the parent gets the link again.
  *
  * What is missing and who is left out is read by `reminder_people`, and a reminder is taken by `reminder_take`, which
  * reads it all again and holds one a day for a person (0086_reminder.sql). Both follow the context: under
@@ -28,7 +29,7 @@ import { siteDateLocale } from '@platform/i18n/dates';
 import { type Client, seasonText } from '../application.ts';
 
 /** What a reminder may name, in the order it names them. */
-export const REMINDER_THINGS = ['contribution', 'travel', 'rules', 'guardian'] as const;
+export const REMINDER_THINGS = ['contribution', 'travel', 'rules', 'guardian', 'team'] as const;
 
 export type ReminderThing = (typeof REMINDER_THINGS)[number];
 
@@ -166,7 +167,9 @@ function dueText(day: string, locale: Locale): string {
 }
 
 function thingText(thing: ReminderThing, row: Missing, locale: Locale): string {
-  if (thing === 'rules' || thing === 'guardian') return translate(locale, `reminder.do.${thing}`);
+  if (thing === 'rules' || thing === 'guardian' || thing === 'team') {
+    return translate(locale, `reminder.do.${thing}`);
+  }
   const due = thing === 'contribution' ? row.contribution_due : row.travel_due;
   const values = {
     amount:

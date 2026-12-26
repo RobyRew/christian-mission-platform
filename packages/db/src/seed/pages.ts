@@ -238,7 +238,7 @@ const MISSION_BLOCKS: readonly unknown[] = [
       {
         label: { en: 'Meet your team' },
         date: { en: '19 June 2027', ro: '19 iunie 2027', es: '19 de junio de 2027' },
-        text: { en: 'A coordinator calls you and introduces the people you will travel with.' },
+        text: { en: 'Everybody finds out their team on the same day.' },
       },
       {
         label: { en: 'Training day', ro: 'Ziua de instruire' },

@@ -49,8 +49,9 @@ interface Facts {
  * `expected`, the status written, the message of the new status queued to the applicant's verified address
  * in their language with the season's override, one event with who, from, to and what became of the email,
  * and one audit entry (`application.status`). With `email` false nothing is queued and the event says that
- * the sender held it back. The button of the message leads to the application (`applicationLink`), or to
- * `link(slug)` when given.
+ * the sender held it back. That the reading begins is no news of the applicant's and is never sent, whatever `email`
+ * says (docs/slices/P1-24.md, 2.3, rule 10); an application that is opened again is told. The button of the
+ * message leads to the application (`applicationLink`), or to `link(slug)` when given.
  *
  * What the application was is kept with the change (`application_undo_keep`), so that `undoStatus` can put it
  * back; the message names that act and waits 30 seconds.
@@ -119,7 +120,8 @@ export async function changeStatus(
   }
   if (written !== 1) throw new StaffError('stale');
 
-  const message = a.email ? await tell(client, row, a.to, facts.slug, act, a) : null;
+  const told = a.email && !(from === 'submitted' && a.to === 'in_review');
+  const message = told ? await tell(client, row, a.to, facts.slug, act, a) : null;
   await client.query(
     `insert into application_event
        (application_id, kind, from_status, to_status, outbox_id, mail_held)

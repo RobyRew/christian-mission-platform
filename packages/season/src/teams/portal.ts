@@ -1,8 +1,11 @@
 /**
  * A member's own teams (docs/slices/P2-03.md, TEA-05): each team that is open to them (docs/slices/P1-24.md), with
- * its roster, the leaders' contact and the album's address. Read in the person's own context through `own_teams` and
- * `team_roster` (0089_team_opening.sql), which give nothing in any other and nothing of a team that is still a
- * secret for them. Records one read of `team_roster` with the number of people listed.
+ * its place among the teams of its season (0095_team_reveal.sql), its roster, the leaders' contact and the album's
+ * address. Read in the person's own context through `own_teams` and `team_roster` (0089_team_opening.sql), which give
+ * nothing in any other and nothing of a team that is still a secret for them. A roster leaves out whom `task_people`
+ * (0090) leaves out, which the tasks and the chat of a team ask too: a member who is on this page and in neither of
+ * those would be read as suspended (docs/slices/P1-24.md, 2.3, rule 10). Records one read of `team_roster` with
+ * the number of people listed.
  */
 import type { SeasonState } from '@platform/core/season/states';
 import type { Queryable } from '@platform/db/context';
@@ -34,6 +37,8 @@ export interface OwnTeam {
   team: string;
   season: { id: string; slug: string; name: Record<string, string>; state: SeasonState };
   name: string;
+  /** Its place among the teams of its season in the order they were made, from nought, which gives it its colour. */
+  order?: number;
   location: { name: string; place: string | null };
   albumUrl: string | null;
   expectedChildren: number | null;
@@ -69,19 +74,22 @@ export async function readOwnTeams(client: Queryable, person: string): Promise<O
     age_groups: AgeGroup[];
     function: TeamFunction;
     is_out: boolean;
+    place: number;
     leader_waits: boolean;
   }>(
     await client.query(
       `select o.team::text as team, o.season::text as season, o.season_slug, o.season_name,
               o.season_state, o.team_name, o.location_name, o.location_place, o.album_url,
-              o.expected_children, o.age_groups, o.function, o.is_out,
+              o.expected_children, o.age_groups, o.function, o.is_out, p.place,
               exists (
                 select from role_assignment a
                  where a.person_id = $1 and a.team_id = o.team and a.role = 'team_leader'
                    and not a.active and a.revoked_at is null
                    and (a.ends_at is null or a.ends_at > now())
               ) as leader_waits
-         from own_teams() o`,
+         from own_teams() o
+         join own_team_places() p on p.team = o.team
+        order by o.starts_on desc nulls last, o.season, o.team_name`,
       [person],
     ),
   );
@@ -98,8 +106,11 @@ export async function readOwnTeams(client: Queryable, person: string): Promise<O
     }>(
       await client.query(
         `select person::text as person, given_name, family_name, function, email, phone
-           from team_roster($1)`,
-        [team.team],
+           from team_roster($1) r
+          where not $2
+             or r.person = $3
+             or exists (select from task_people($1) p where p.person = r.person)`,
+        [team.team, team.is_out, person],
       ),
     );
     listed += roster.length;
@@ -119,6 +130,7 @@ export async function readOwnTeams(client: Queryable, person: string): Promise<O
         state: team.season_state,
       },
       name: team.team_name,
+      order: team.place,
       location: { name: team.location_name, place: team.location_place },
       albumUrl: team.album_url,
       expectedChildren: team.expected_children,

@@ -28,6 +28,7 @@ import {
   recordGuardianConsent,
   requestGuardianConsent,
   viewGuardianRequest,
+  viewGuardianVillage,
 } from '../src/guardian.ts';
 import { type GuardianWait, readDashboard } from '../src/portal/dashboard.ts';
 import { newGuardianToken } from '../src/token.ts';
@@ -1493,6 +1494,39 @@ describe("21: staff's record of a guardian's consent", () => {
     },
     LONG_TIMEOUT,
   );
+});
+
+describe('what a link says after the consent was given with it (docs/slices/P1-24.md, section 3)', () => {
+  const seen = (hash: Uint8Array, context: Context = GUARDIAN_CONSENT) =>
+    asApp(world, context, (client) => viewGuardianVillage(client, hash));
+
+  test('the child and the season, with no village while no team is open; nothing for any other link', async () => {
+    const minor = await minorApplication();
+    const hash = await issued(minor);
+    expect(await seen(hash)).toBeNull();
+    expect(await confirmUnder(GUARDIAN_CONSENT, hash, 'given', confirmAnswers(ALL_GIVEN))).toBe(
+      'recorded',
+    );
+    const [person] = await adminRows<{ given_name: string }>(
+      world,
+      'select given_name from person where id = $1',
+      [minor.person],
+    );
+    expect(await seen(hash)).toMatchObject({
+      givenName: person?.given_name,
+      locale: 'ro',
+      village: undefined,
+      opened: false,
+    });
+    expect((await seen(hash))?.seasonName['en']).toBeTruthy();
+    expect(await seen(newGuardianToken().hash)).toBeNull();
+    expect(await seen(hash, own(minor.person))).toBeNull();
+
+    const refused = await minorApplication();
+    const declined = await issued(refused);
+    await confirmUnder(GUARDIAN_CONSENT, declined, 'declined', confirmAnswers(ALL_GIVEN));
+    expect(await seen(declined)).toBeNull();
+  });
 });
 
 describe('the dashboard says that the consent of a guardian is missing (docs/slices/P2-15.md)', () => {

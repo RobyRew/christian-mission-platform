@@ -158,10 +158,44 @@ describe('who fetches a person who arrives (fetch.ts)', () => {
     );
     expect(await withContext(pool, own(driver), readOwnFetchers)).toEqual(new Map());
 
-    expect(await setting({ words: 'A neighbour' }, 1)).toBe('done');
-    expect(await fetchOf()).toMatchObject({ person: null, name: 'A neighbour', version: 2 });
-    expect(await setting(null, 2)).toBe('done');
-    expect(await fetchOf()).toMatchObject({ person: null, name: null, version: 3 });
+    // Between the two locks somebody of the office is still named. Somebody of a team is not: they may be the leader of
+    // the team the person has not opened yet.
+    const { id: member } = await one<{ id: string }>(
+      `insert into team_member (team_id, season_id, person_id, function)
+       select t.id, t.season_id, $2, 'helper' from team t where t.season_id = $1 order by t.id limit 1
+       on conflict (season_id, person_id) do update set opened_at = null, opened_how = null
+       returning id::text as id`,
+      [season, arrival.person],
+    );
+    await rows(
+      `insert into team_opening (season_id, way, opens_at) values ($1, 'now', now() - interval '1 hour')
+       on conflict (season_id) do update set way = 'now', opens_at = now() - interval '1 hour'`,
+      [season],
+    );
+    expect(await withContext(pool, own(arrival.person), readOwnFetchers)).toEqual(
+      new Map([[arrival.application, 'Pavel Corn']]),
+    );
+    const ofTeam = await one<{ id: string; name: string }>(
+      `select p.id::text as id, p.given_name || ' ' || p.family_name as name
+         from arrival_drivers($1) d join person p on p.id = d.person
+        where not d.office and p.id <> $2 order by p.id limit 1`,
+      [season, arrival.person],
+    );
+    expect(await setting({ person: ofTeam.id }, 1)).toBe('done');
+    expect(await withContext(pool, own(arrival.person), readOwnFetchers)).toEqual(
+      new Map([[arrival.application, null]]),
+    );
+    await rows(`update team_member set opened_at = now(), opened_how = 'pressed' where id = $1`, [
+      member,
+    ]);
+    expect(await withContext(pool, own(arrival.person), readOwnFetchers)).toEqual(
+      new Map([[arrival.application, ofTeam.name]]),
+    );
+
+    expect(await setting({ words: 'A neighbour' }, 2)).toBe('done');
+    expect(await fetchOf()).toMatchObject({ person: null, name: 'A neighbour', version: 3 });
+    expect(await setting(null, 3)).toBe('done');
+    expect(await fetchOf()).toMatchObject({ person: null, name: null, version: 4 });
     expect(await withContext(pool, own(arrival.person), readOwnFetchers)).toEqual(new Map());
     expect(
       await rows(
@@ -171,17 +205,18 @@ describe('who fetches a person who arrives (fetch.ts)', () => {
       ),
     ).toEqual([
       { entity: 'travel_details', fields: ['fetcher_id'] },
+      { entity: 'travel_details', fields: ['fetcher_id'] },
       { entity: 'travel_details', fields: ['fetcher_name'] },
       { entity: 'travel_details', fields: ['fetcher_id'] },
     ]);
   });
 
   test('refused by its reason: nobody to ask, out of reach, no application', async () => {
-    expect(await setting({ person: actor }, 3)).toBe('invalid fetcher');
+    expect(await setting({ person: actor }, 4)).toBe('invalid fetcher');
     expect(
-      await setting({ person: driver }, 3, office(['5eed0002-0000-4000-8000-0000000000ff'])),
+      await setting({ person: driver }, 4, office(['5eed0002-0000-4000-8000-0000000000ff'])),
     ).toBe('not_found');
-    expect(await setting({ person: driver }, 3, own(arrival.person))).toBe('not_found');
+    expect(await setting({ person: driver }, 4, own(arrival.person))).toBe('not_found');
     expect(await setting({ person: driver }, 0, office(), 'none')).toBe('not_found');
   });
 });

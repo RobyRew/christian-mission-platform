@@ -11,6 +11,8 @@ import type { Audience } from './input.ts';
 /** An event of the person's calendar. */
 export interface OwnEvent extends CalendarEvent {
   visibility: Audience;
+  /** The season it belongs to, by its id; null for one of a region or of the organisation. */
+  season?: string | null;
 }
 
 function rowsOf<R>(result: unknown): R[] {
@@ -24,8 +26,8 @@ export async function readOwnEvents(
 ): Promise<OwnEvent[]> {
   return rowsOf<OwnEvent>(
     await client.query(
-      `select id::text as id, kind, visibility, title, description, place, starts_at as "startsAt",
-              ends_at as "endsAt", all_day as "allDay", time_zone as "timeZone", cancelled,
+      `select id::text as id, season::text as season, kind, visibility, title, description, place,
+              starts_at as "startsAt", ends_at as "endsAt", all_day as "allDay", time_zone as "timeZone", cancelled,
               season_name as "seasonName", region_name as "regionName"
          from own_events($1, $2)`,
       [span.from, span.to],

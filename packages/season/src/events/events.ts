@@ -237,6 +237,18 @@ export async function setCancelled(
   });
 }
 
+/**
+ * "Tell them now" (docs/slices/P1-24.md, section 6): tells the event as it stands to everyone who may see it, once a
+ * version, by `event_change_tell` of 0094_calendar_links.sql, and says whether it did: not while nobody may see
+ * it, and not of an event that has ended.
+ */
+export async function tellEventChange(client: Queryable, id: string): Promise<boolean> {
+  const [row] = rowsOf<{ told: boolean }>(
+    await refusing(() => client.query(`select event_change_tell($1) as told`, [id])),
+  );
+  return row?.told ?? false;
+}
+
 /** Removes an event the caller read at version `expected` (choice 5: for a mistake). */
 export async function removeEvent(
   client: Queryable,

@@ -274,6 +274,55 @@ export async function viewGuardianRequest(
   };
 }
 
+/** What the page of a parent who agreed says: their child, the season, and the village once the office has opened it. */
+export interface GuardianVillage {
+  /** The request's id. */
+  request: string;
+  givenName: string;
+  seasonName: Record<string, string>;
+  /** The language of the request. */
+  locale: Locale;
+  /** The village, from the office's hour on (docs/slices/P1-24.md, section 3); never the team or its people. */
+  village: string | undefined;
+  /** Whether the child has opened their team; false without a village. */
+  opened: boolean;
+}
+
+/**
+ * What the link a parent agreed with still shows, on the connection of a transaction under `guardian-consent`, until
+ * the season's last day (`guardian_village`, 0095_team_reveal.sql); null for a link that was not used to agree, for a
+ * consent taken back, for a child who does not go, and under any other context. Whether the child was accepted is no part
+ * of it: they are told so by their own email, and the page reads the same before it.
+ */
+export async function viewGuardianVillage(
+  client: Client,
+  tokenHash: Uint8Array,
+): Promise<GuardianVillage | null> {
+  if (!(tokenHash instanceof Uint8Array) || tokenHash.length !== 32) return null;
+  const { rows } = await client.query(
+    `select request::text as request, given_name, season_name, locale, village, opened
+       from guardian_village($1)`,
+    [Buffer.from(tokenHash)],
+  );
+  const [row] = rows as {
+    request: string;
+    given_name: string;
+    season_name: unknown;
+    locale: string;
+    village: string | null;
+    opened: boolean;
+  }[];
+  if (row === undefined) return null;
+  return {
+    request: row.request,
+    givenName: row.given_name,
+    seasonName: namesOf(row.season_name),
+    locale: isLocale(row.locale) ? row.locale : 'en',
+    village: row.village ?? undefined,
+    opened: row.village !== null && row.opened,
+  };
+}
+
 /** The answers the definer function takes: under each kind, whether it was given and the text shown. */
 function guardianAnswers(
   given: Readonly<Record<GuardianConsent, boolean>>,

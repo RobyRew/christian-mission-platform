@@ -186,19 +186,29 @@ async function refuseClosedSeason(client: Queryable, season: string): Promise<vo
  * Plans an opening, moves its hour, or opens the teams now, which is in thirty seconds, and gives the new version. An
  * hour that is not ahead by the clock of the database is `invalid` on `opensAt`, leaders after the others `invalid` on
  * `leadersAt`, a plan somebody changed meanwhile `stale`, and one that closes a team somebody knows `known`.
+ *
+ * An hour of the leaders that was chosen less than thirty seconds ahead is held to the microsecond, and a `Date` has
+ * milliseconds. Given back as it was read it was another hour: moving the others' closed the leaders again, or was
+ * refused once one of them had opened. So the hour that is held is given back when it is the same millisecond.
  */
 export async function planOpening(client: Queryable, plan: OpeningPlan): Promise<number> {
   await refuseClosedSeason(client, plan.season);
   const [row] = rowsOf<{ version: number }>(
     await refusing(() =>
-      client.query(`select team_opening_set($1, $2, $3, $4, $5, $6) as version`, [
-        plan.season,
-        plan.way,
-        plan.way === 'hour' ? (plan.opensAt ?? null) : null,
-        plan.countdown ?? false,
-        plan.leadersAt ?? null,
-        plan.version,
-      ]),
+      client.query(
+        `select team_opening_set($1, $2, $3, $4,
+                  coalesce((select o.leaders_at from team_opening o
+                             where o.season_id = $1
+                               and abs(extract(epoch from o.leaders_at - $5::timestamptz)) < 0.001), $5), $6) as version`,
+        [
+          plan.season,
+          plan.way,
+          plan.way === 'hour' ? (plan.opensAt ?? null) : null,
+          plan.countdown ?? false,
+          plan.leadersAt ?? null,
+          plan.version,
+        ],
+      ),
     ),
   );
   await recordChange(client, {

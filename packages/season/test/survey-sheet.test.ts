@@ -94,6 +94,7 @@ describe("the sheet holds the results page's team (P3-07.4)", () => {
     const { sheet, team } = await resultsSheet(clientOf(records), SURVEY, {
       locale: 'en',
       words: WORDS,
+      ownTeams: [],
       team: TEAM_A,
     });
 
@@ -106,6 +107,7 @@ describe("the sheet holds the results page's team (P3-07.4)", () => {
     const { sheet, team } = await resultsSheet(clientOf([]), SURVEY, {
       locale: 'en',
       words: WORDS,
+      ownTeams: [],
       team: 'none',
     });
 
@@ -115,10 +117,15 @@ describe("the sheet holds the results page's team (P3-07.4)", () => {
 
   test('no team, or a team the survey does not have, gives every team (the controls)', async () => {
     const records: unknown[][] = [];
-    const every = await resultsSheet(clientOf(records), SURVEY, { locale: 'en', words: WORDS });
+    const every = await resultsSheet(clientOf(records), SURVEY, {
+      locale: 'en',
+      words: WORDS,
+      ownTeams: [],
+    });
     const other = await resultsSheet(clientOf([]), SURVEY, {
       locale: 'en',
       words: WORDS,
+      ownTeams: [],
       team: '5eed0307-0000-4000-8000-0000000000c1',
     });
 

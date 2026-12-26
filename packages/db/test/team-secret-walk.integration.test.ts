@@ -22,7 +22,15 @@ const FIRST_LOCK = /\b(?:team_is_out|season_is_out|team_secret_read|task_staff_r
 const READS =
   /(?:\b(?:from|join|update|into|using|only)\s+(?:public\.)?|\bpublic\.)(?:team|team_member|task_assignee|location)\b/i;
 /** The tables themselves, whatever a policy on them says. */
-const TABLES = new Set(['team', 'team_member', 'location', 'team_opening', 'team_move']);
+const TABLES = new Set([
+  'team',
+  'team_member',
+  'location',
+  'team_opening',
+  'team_move',
+  'team_act',
+  'team_act_person',
+]);
 
 /** Asked by the office for something else than the teams: a team is beside a person once it is out (rule 5 of 2.3). */
 const FIRST_LOCK_ALONE = [
@@ -57,7 +65,17 @@ const LISTED: Readonly<Record<string, readonly string[]>> = {
     'team_secret_read',
     'team_state',
   ],
+  'the office that moves people, under teams.manage of the season (0093)': [
+    'team_act_move',
+    'team_act_read',
+    'team_act_undo',
+  ],
+  'the office that reminds: it names a team that is open and not opened to teams.manage alone, never which (0096)':
+    ['reminder_state'],
   'the roles of a team, which follow its opening': ['team_role_wanted', 'team_roles_sync'],
+  'counts the teams made before one that own_teams gave, for its colour (0095)': [
+    'own_team_places',
+  ],
   'says whether a typed word is a village of the list, to whoever edits the public pages': [
     'names_a_village',
   ],

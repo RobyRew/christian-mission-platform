@@ -265,8 +265,12 @@ describe('3. STAFF_MOVES and application_guard', () => {
 // 15
 // ---------------------------------------------------------------------------------------------------------
 
+/** That the reading begins is no news of the applicant's (docs/slices/P1-24.md, 2.3, rule 10). */
+const UNTOLD = ([from, to]: readonly [Status, Status]): boolean =>
+  from === 'submitted' && to === 'in_review';
+
 describe('15. changeStatus: each move with its event, its audit entry and its email', () => {
-  test.each(MOVES)(
+  test.each(MOVES.filter((move) => !UNTOLD(move)))(
     'from %s to %s',
     async (from, to) => {
       const locale = LOCALES[MOVES.findIndex(([a, b]) => a === from && b === to) % 3] ?? 'en';
@@ -329,6 +333,22 @@ describe('15. changeStatus: each move with its event, its audit entry and its em
       }
       expect(email?.subject).toContain(season.name);
       expect(email?.subject).not.toContain('Ștefan');
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'that the reading begins sends nothing, whatever the sender chose, and the event says so',
+    async () => {
+      const row = await insertRow(world, { season });
+      await change(row, coordinator, { to: 'in_review', email: true });
+      expect(await written(row)).toMatchObject({
+        status: 'in_review',
+        events: 1,
+        audits: 1,
+        messages: 0,
+      });
+      expect(await eventsOf(row.id)).toMatchObject([{ outbox_id: null, mail_held: true }]);
     },
     LONG_TIMEOUT,
   );
@@ -506,7 +526,7 @@ describe('15. changeStatus: what it refuses, with nothing written', () => {
       const before = await written(row);
       await rejectionOf(
         change(row, coordinator, {
-          to: 'in_review',
+          to: 'waitlisted',
           link: (slug) => `https://elsewhere.example.net/apply/${slug}`,
         }),
       );
@@ -521,7 +541,7 @@ describe('15. changeStatus: what it refuses, with nothing written', () => {
       const row = await insertRow(world, { season });
       const before = await written(row);
       await whileRefused(world, 'audit_event', `new.action = 'application.status'`, () =>
-        rejectionOf(change(row, coordinator, { to: 'in_review' })),
+        rejectionOf(change(row, coordinator, { to: 'waitlisted' })),
       );
       expect(await written(row)).toEqual(before);
     },
@@ -674,7 +694,7 @@ describe('19. two changes of one application at once', () => {
       const outcomes = await Promise.all(
         Array.from({ length: 20 }, (_, index) =>
           change(row, index % 2 === 0 ? coordinator : director, {
-            to: index % 3 === 0 ? 'waitlisted' : 'in_review',
+            to: index % 3 === 0 ? 'waitlisted' : 'declined',
           }).then(
             () => 'done',
             (error: unknown) => (error as { reason?: unknown }).reason,

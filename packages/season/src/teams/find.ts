@@ -3,12 +3,16 @@
  * found. The teams in a context made for `teams.read`, the places in one made for `teams.manage`, as their own pages
  * read them (teams.ts, locations.ts); row security gives the rows. Raw SQL with bound values only. A reading that
  * names people, the leaders of a team or the team of a person, leaves a record; what was looked for is in none.
+ *
+ * A team that is a secret has its name and its size and no leader, and of a person who is in it a search says that they
+ * are placed (docs/slices/P1-24.md, 2.3, rule 5): the pair of the two stands on the pages of the teams alone.
  */
 import type { Queryable } from '@platform/db/context';
 import { recordAccess } from '@platform/db/records';
 import { beginsWords, holdsWords } from '@platform/db/search';
 
 import type { TeamFunction } from './input.ts';
+import { teamsInOrder } from './order.ts';
 
 /** A team as a line of the search. */
 export interface FoundTeam {
@@ -19,8 +23,8 @@ export interface FoundTeam {
   name: string;
   /** How many people it has. */
   people: number;
-  /** The names of its leaders, as the board gives them. */
-  leaders: string[];
+  /** The names of its leaders, as the board gives them; undefined while who is in it is a secret. */
+  leaders: string[] | undefined;
 }
 
 /** A place as a line of the search. */
@@ -35,8 +39,8 @@ export interface FoundLocation {
 export interface TeamOfPerson {
   person: string;
   season: string;
-  team: string;
-  function: TeamFunction;
+  /** Its name and what they are in it; undefined while it is a secret. */
+  in: { team: string; function: TeamFunction } | undefined;
 }
 
 function rowsOf<R>(result: unknown): R[] {
@@ -55,10 +59,18 @@ interface TeamRow {
   people: number;
 }
 
-/** The teams with the names of their leaders, and the record of having read those. */
+/** The ids of the teams of `seasons` that are out for everybody. */
+async function outOf(client: Queryable, seasons: readonly string[]): Promise<Set<string>> {
+  return new Set(
+    (await teamsInOrder(client, seasons)).filter((team) => team.out).map((team) => team.id),
+  );
+}
+
+/** The teams with the names of the leaders of those that are out, and the record of having read those. */
 async function withLeaders(client: Queryable, teams: readonly TeamRow[]): Promise<FoundTeam[]> {
   if (teams.length === 0) return [];
   const seasons = [...new Set(teams.map((team) => team.season))];
+  const out = await outOf(client, seasons);
   const leaders = rowsOf<{ team: string; name: string }>(
     await client.query(
       `select m.team_id::text as team, concat_ws(' ', c.given_name, c.family_name) as name
@@ -67,7 +79,7 @@ async function withLeaders(client: Queryable, teams: readonly TeamRow[]): Promis
          join team_member m on m.season_id = asked.season and m.person_id = c.person
         where m.function = 'leader' and m.team_id = any ($2::uuid[])
         order by fold_text(c.family_name), fold_text(c.given_name), c.person`,
-      [seasons, teams.map((team) => team.id)],
+      [seasons, teams.map((team) => team.id).filter((team) => out.has(team))],
     ),
   );
   if (leaders.length > 0) {
@@ -84,7 +96,9 @@ async function withLeaders(client: Queryable, teams: readonly TeamRow[]): Promis
     seasonName: team.season_name,
     name: team.name,
     people: team.people,
-    leaders: leaders.filter((each) => each.team === team.id).map((each) => each.name),
+    leaders: out.has(team.id)
+      ? leaders.filter((each) => each.team === team.id).map((each) => each.name)
+      : undefined,
   }));
 }
 
@@ -129,9 +143,15 @@ export async function teamsOfPeople(
   seasons: readonly string[],
 ): Promise<TeamOfPerson[]> {
   if (people.length === 0 || seasons.length === 0) return [];
-  const rows = rowsOf<TeamOfPerson>(
+  const rows = rowsOf<{
+    person: string;
+    season: string;
+    id: string;
+    team: string;
+    function: TeamFunction;
+  }>(
     await client.query(
-      `select m.person_id::text as person, m.season_id::text as season, t.name as team, m.function
+      `select m.person_id::text as person, m.season_id::text as season, t.id::text as id, t.name as team, m.function
          from team_member m join team t on t.id = m.team_id
         where m.person_id = any ($1::uuid[]) and m.season_id = any ($2::uuid[])`,
       [[...people], [...seasons]],
@@ -145,7 +165,12 @@ export async function teamsOfPeople(
       rowCount: rows.length,
     });
   }
-  return rows;
+  const out = rows.length === 0 ? new Set<string>() : await outOf(client, seasons);
+  return rows.map(({ person, season, id, team, function: what }) => ({
+    person,
+    season,
+    in: out.has(id) ? { team, function: what } : undefined,
+  }));
 }
 
 const LOCATION = `select l.id::text as id, l.name, l.place, l.archived from location l`;

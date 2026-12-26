@@ -286,7 +286,11 @@ describe('an answer taken back', () => {
       ).toEqual({ version: row.version + 2 });
 
       const mails = await mailsOf(row);
-      expect(mails.map(({ state, subject }) => [state, subject])).toEqual([['recalled', null]]);
+      // That the reading begins is sent to nobody (docs/slices/P1-24.md, 2.3, rule 10).
+      const told = !(from === 'submitted' && to === 'in_review');
+      expect(mails.map(({ state, subject }) => [state, subject])).toEqual(
+        told ? [['recalled', null]] : [],
+      );
       expect(
         await adminRows(
           world,
@@ -410,17 +414,17 @@ describe('an answer taken back', () => {
   test(
     'a second press takes nothing more back, and a new decision has an Undo of its own',
     async () => {
-      const row = await insertRow(world, { season, status: 'submitted' });
-      await decide(row, 'in_review');
-      const reviewed = await standing(row);
-      await decide({ ...row, version: row.version + 1 }, 'waitlisted');
+      const row = await insertRow(world, { season, status: 'in_review' });
+      await decide(row, 'waitlisted');
+      const waiting = await standing(row);
+      await decide({ ...row, version: row.version + 1 }, 'declined');
       expect(await undo(row, coordinator, row.version + 2)).toBe('undone');
-      expect((await standing(row))['application']).toEqual(reviewed['application']);
+      expect((await standing(row))['application']).toEqual(waiting['application']);
       // The same press once more is told what the first one did; it is not a press on the decision before it.
       expect(await undo(row, coordinator, row.version + 2)).toBe('undone');
       expect(await undo(row, coordinator, row.version + 3)).toBe('none');
       expect(await undo(row, colleague, row.version + 2)).toBe('none');
-      expect((await standing(row))['application']).toEqual(reviewed['application']);
+      expect((await standing(row))['application']).toEqual(waiting['application']);
       expect(await undoneLines(row)).toBe(1);
       // The email of the first decision is its own and still waits.
       expect((await mailsOf(row)).map((mail) => mail.state)).toEqual(['queued', 'recalled']);
@@ -593,7 +597,8 @@ describe('what is not taken back', () => {
         withdrawApplication(client, {
           person: withdrawn.person,
           application: withdrawn.id,
-          version: withdrawn.version + 1,
+          // Their form does not know of the acceptance yet.
+          version: withdrawn.version,
           settings: sendSettings(),
         }),
       );

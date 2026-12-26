@@ -14,17 +14,18 @@ import { recordAccess } from '@platform/db/records';
 import { type Announcement, ownAnnouncements } from '@platform/email/campaigns/announcements';
 
 import { type ApplicationStatus, type Client, GUARDIAN_REQUESTS } from '../application.ts';
+import { toldStatus } from '../told.ts';
 
 /**
  * What the dashboard asks of the person next, by the application's status:
  *
  * - `send`: a draft of a season that takes applications today: finish and send it.
  * - `closed`: a draft of a season that no longer takes applications: it cannot be sent.
- * - `sent`: sent; the person may still change it until review starts (APL-14).
- * - `review`, `accepted`, `waitlisted`, `declined`, `withdrawn`: the decision so far, with what follows it.
+ * - `sent`: sent, and no answer told. That somebody of the office opened it is theirs to know (../told.ts).
+ * - `accepted`, `waitlisted`, `declined`, `withdrawn`: the decision so far, with what follows it.
  */
 export type NextStep =
-  'send' | 'closed' | 'sent' | 'review' | 'accepted' | 'waitlisted' | 'declined' | 'withdrawn';
+  'send' | 'closed' | 'sent' | 'accepted' | 'waitlisted' | 'declined' | 'withdrawn';
 
 /** The season's dates the dashboard lists, by the names of the season's columns. */
 export const DASHBOARD_DATES = [
@@ -82,9 +83,8 @@ export function nextStepOf(status: ApplicationStatus, accepts: boolean): NextSte
     case 'draft':
       return accepts ? 'send' : 'closed';
     case 'submitted':
-      return 'sent';
     case 'in_review':
-      return 'review';
+      return 'sent';
     case 'accepted':
     case 'waitlisted':
     case 'declined':
@@ -118,7 +118,7 @@ interface Row {
  * page draws its button by: the home page offers no "Ask again" that is not there.
  */
 const GUARDIAN_STATE = `case
-              when a.minor and a.status in ('submitted', 'in_review', 'waitlisted')
+              when a.minor and ${toldStatus('a')} in ('submitted', 'waitlisted')
                    and not application_guardian_consent(a.id)
                    and not exists (
                      select from consent c
@@ -179,8 +179,8 @@ export function comingDates(
 export async function readDashboard(client: Client, person: string, now: Date): Promise<Dashboard> {
   if (!isId(person)) return { seasons: [], earlier: 0, announcements: [] };
   const { rows } = await client.query(
-    `select a.id::text as id, s.id::text as season_id, s.slug, s.name, a.status, s.state, s.time_zone,
-            season_accepts_applications(s.id) as accepts,
+    `select a.id::text as id, s.id::text as season_id, s.slug, s.name, ${toldStatus('a')} as status,
+            s.state, s.time_zone, season_accepts_applications(s.id) as accepts,
             case when s.starts_on is null then null
                  else season_start_instant(s.starts_on, s.start_hour, s.time_zone) end as starts_at,
             s.registration_closes_on::text as registration_closes_on,

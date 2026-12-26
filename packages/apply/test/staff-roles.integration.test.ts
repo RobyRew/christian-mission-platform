@@ -512,7 +512,8 @@ describe('18: the Missionary role', () => {
         withdrawApplication(client, {
           person: application.person,
           application: application.id,
-          version,
+          // Their form does not know of the acceptance yet.
+          version: version - 1,
           settings: sendSettings(),
         }),
       ),
