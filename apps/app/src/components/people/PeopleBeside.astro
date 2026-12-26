@@ -70,8 +70,8 @@ function detailOf(fold: FoldName, row: BesideRow): string | undefined {
     : t('applications.list.cameIn', { year: String(line.came.last) });
 }
 const colourOf = (row: BesideRow) => {
-  const placed = row.line === undefined ? undefined : list.teams?.get(row.line.person);
-  return placed === undefined ? undefined : teamColour(placed.order);
+  const team = row.line === undefined ? undefined : list.teams?.get(row.line.person)?.in;
+  return team === undefined ? undefined : teamColour(team.order);
 };
 const open =
   list.folds.find((fold) => fold.rows.some((row) => row.id === current))?.name ?? 'decide';

@@ -55,9 +55,7 @@ const several = rights.decide || rights.export || rights.remind;
   method="post"
   action={viewAddress(SELECTION_STATUS_PATH, view, url)}
   aria-label={t('applications.selection.title')}
->
-  <button type="submit" hidden></button>
-</form>
+></form>
 <PickBar locale={locale} count={ticked} clear={clear}>
   {several && (
     <>

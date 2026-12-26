@@ -73,6 +73,15 @@ export interface Waiting {
   money: PortalTeam[];
   /** The writes sent from a device that were refused and are still to be put right, as /portal/sync lists them. */
   refused: ToFix[];
+  /** The same reads as they came, for what is given already (./ready.ts). */
+  given?: Given | undefined;
+}
+
+/** What a person has given for their seasons, or has read. */
+export interface Given {
+  trips: readonly OwnTrip[];
+  rules: OwnRules | undefined;
+  lists: readonly OwnSeasonSummary[];
 }
 
 /** Whether nothing waits: the dashboard then draws no list. */
@@ -232,5 +241,6 @@ export async function loadWaiting(
     mine: tasks,
     money,
     refused,
+    given: { trips, rules: checklists?.own, lists: checklists?.seasons ?? [] },
   };
 }

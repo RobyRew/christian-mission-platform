@@ -388,10 +388,7 @@ export function besideList(): PeopleBesideList {
         personIdOf(ANA),
         {
           person: personIdOf(ANA),
-          team: TEAM,
-          name: 'Example Hill',
-          order: 0,
-          function: 'teacher',
+          in: { team: TEAM, name: 'Example Hill', order: 0, function: 'teacher' },
         },
       ],
     ]),

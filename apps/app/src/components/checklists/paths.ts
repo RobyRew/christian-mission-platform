@@ -3,16 +3,19 @@
  * its id, which the guard reads as the target of `checklists.use` or `applications.read`.
  */
 
-/** Rules and checklists: the person's list, of the season `?season=` names. */
+/**
+ * What to bring and the rules of whoever goes with no season, of the one `?season=` names. Whoever goes has both in My trip
+ * (../trip-steps/paths.ts), which is where a link leads, and is led there from here.
+ */
 export const CHECKLISTS_PATH = '/checklists';
 
-/** The rules, and the acknowledgement of them. */
+/** What the acknowledgement of the rules posts to; opened, it leads on to the rules. */
 export const RULES_PATH = '/checklists/rules';
 
 /**
- * The checklists of a season under an address of their own: what a tick posts to, and the copy a device keeps
- * (docs/slices/P3-06.md). Opened by a person it leads to `CHECKLISTS_PATH`, which is the address to link to: the
- * season's page in the portal and the list of refused writes still name this one, and take that step more.
+ * What to bring for a season under an address of its own: what a tick posts to, and My trip as a device keeps it
+ * (docs/slices/P3-06.md; docs/slices/P1-22.md, 3.12). Opened by a person it leads on; the list of refused writes still
+ * names it, and takes that step more.
  */
 export function seasonChecklistPath(season: string): string {
   return `/checklists/${season}`;

@@ -69,8 +69,9 @@ export type OwnOutcome =
 
 /**
  * Why an action on the whole application was refused: the token's reasons and the limit (decision 16), and
- * those of `ApplyError` (`stale`, `limit`, `not-editable`).
+ * those of `ApplyError` (`stale`, `limit`, `not-editable`). `ask-us`: the answers are changed by the office from now on;
+ * the page says so to whoever asks to change them, and to nobody before (docs/slices/P1-24.md, 2.3, rule 10).
  */
 export interface OwnRefusal {
-  code: 'token' | 'fast' | 'old' | 'limit' | 'stale' | 'not-editable' | 'failed';
+  code: 'token' | 'fast' | 'old' | 'limit' | 'stale' | 'not-editable' | 'ask-us' | 'failed';
 }

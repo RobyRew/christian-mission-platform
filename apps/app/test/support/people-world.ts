@@ -31,7 +31,7 @@ interface Example {
   wish?: string;
   came?: PersonLine['came'];
   team?: keyof typeof TEAMS;
-  role?: Placed['function'];
+  role?: NonNullable<Placed['in']>['function'];
   missing?: PersonLine['missing'];
   agreed?: boolean;
   church?: string;
@@ -189,8 +189,7 @@ export function peoplePage(over: Partial<PeoplePage> = {}, view: Partial<View> =
                 personIdOf(index + 1),
                 {
                   person: personIdOf(index + 1),
-                  ...TEAMS[one.team],
-                  function: one.role ?? 'helper',
+                  in: { ...TEAMS[one.team], function: one.role ?? 'helper' },
                 },
               ],
             ],

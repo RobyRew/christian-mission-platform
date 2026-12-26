@@ -233,7 +233,7 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
 
   for (const width of WIDTHS) {
     // Acceptance tests 29 and 30.
-    test(`at ${String(width)} pixels: the page in the request's language, a consent given with the keyboard, the thanks, then the unusable link`, async ({
+    test(`at ${String(width)} pixels: the page in the request's language, a consent given with the keyboard, the thanks, then what the link says afterwards`, async ({
       page,
       browserName,
       blockedRequests,
@@ -310,14 +310,14 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
         },
       });
 
-      // The same link again: the page of a link that cannot be used, in the browser's language, with the
-      // sentence that says what to do next (ruling 33).
+      // The same link again, in the request's language: whoever agreed reads that they may ask at any time where their
+      // child will be, and no village before the office opens the teams (docs/slices/P1-24.md, section 3).
       const again = await page.goto(linkOf(request));
-      expect(again?.status()).toBe(410);
+      expect(again?.status()).toBe(200);
       expect(again?.headers()['cache-control']).toBe('no-store');
-      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-      await expect(main.getByRole('heading', { level: 1 })).toHaveText(en['guardian.gone.title']);
-      await expect(main).toContainText(en['guardian.gone.text']);
+      await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
+      await expect(main.getByRole('heading', { level: 1 })).toHaveText(ro['guardian.thanks.title']);
+      await expect(main).toContainText(withName(ro['guardian.trip.ask'], request.givenName));
       await expect(page.locator('form')).toHaveCount(0);
       await expect(main.getByRole('button')).toHaveCount(0);
       await expect(page.locator('script')).toHaveCount(0);
@@ -540,7 +540,7 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
   test.describe('in Romanian', () => {
     test.use({ locale: 'ro-RO' });
 
-    test(`the form, the thanks and the page of an unusable link, with a given name of ${String(LIMITS.givenName)} characters, fit every review size and pass the accessibility check`, async ({
+    test(`the form, the thanks, the link afterwards and the page of an unusable one, with a given name of ${String(LIMITS.givenName)} characters, fit every review size and pass the accessibility check`, async ({
       page,
       blockedRequests,
     }) => {
@@ -583,20 +583,19 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
       await expect(main).toContainText(withName(ro['guardian.thanks.given'], request.givenName));
       await expectEveryReviewSize(page, 'the thanks');
 
+      // The same link again (docs/slices/P1-24.md, section 3).
+      expect((await page.goto(linkOf(request)))?.status()).toBe(200);
+      await expect(main).toContainText(withName(ro['guardian.trip.ask'], request.givenName));
+      await expectEveryReviewSize(page, 'the link of somebody who agreed');
+
       // The page of a link that cannot be used, in the browser's language: its heading and the sentence
       // that says what to do next.
-      const used = await page.goto(linkOf(request));
-      expect(used?.status()).toBe(410);
+      const unknown = await page.goto(`${APP_ORIGIN}/guardian/${newGuardianToken().token}`);
+      expect(unknown?.status()).toBe(410);
       await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
       await expect(main.getByRole('heading', { level: 1 })).toHaveText(ro['guardian.gone.title']);
       await expect(main).toContainText(ro['guardian.gone.text']);
-      const usedText = await main.innerText();
       await expectEveryReviewSize(page, 'the unusable link');
-
-      // A link no request ever held answers the same page, word for word.
-      const unknown = await page.goto(`${APP_ORIGIN}/guardian/${newGuardianToken().token}`);
-      expect(unknown?.status()).toBe(410);
-      expect(await main.innerText()).toBe(usedText);
       expect(blockedRequests).toEqual([]);
     });
   });

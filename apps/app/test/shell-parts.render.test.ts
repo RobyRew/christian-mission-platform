@@ -127,7 +127,7 @@ describe('New', () => {
     ]);
     // The season of the frame and the language go with it, and the page is asked for its form.
     const team = links[2]?.href ?? '';
-    expect(team).toMatch(new RegExp(`^/admin/seasons/${PLACES.seasonA}/teams\\?`));
+    expect(team).toMatch(new RegExp(`^/teams\\?season=${PLACES.seasonA}&`));
     expect(team).toContain('lang=ro');
     expect(team).toMatch(/&add=team#team-new$/);
   });

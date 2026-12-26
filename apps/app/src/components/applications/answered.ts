@@ -156,14 +156,21 @@ export function secondsLeft(change: Undoable, now: Date = new Date()): number {
   return Math.max(1, Math.ceil((change.until.getTime() - now.getTime()) / 5000)) * 5;
 }
 
-/** When the email leaves, or that none does. */
+/**
+ * When the email leaves, or that none does. Without one the answer is still told, on the page of the person, once it can no
+ * longer be taken back; that somebody opened the application is told nowhere (docs/slices/P1-24.md, 2.3, rule 10).
+ */
 export function emailText(
   t: Translate,
   locale: Locale,
   change: Undoable,
   now: Date = new Date(),
 ): string {
-  if (!change.mailed) return t('applications.changed.noEmail');
+  if (!change.mailed) {
+    return change.to === 'in_review'
+      ? t('applications.changed.noEmail')
+      : t('applications.changed.onPage', { name: change.givenName });
+  }
   const left = secondsLeft(change, now);
   return t(plural(locale, 'applications.changed.email', left), { count: countText(locale, left) });
 }

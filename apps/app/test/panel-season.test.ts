@@ -153,7 +153,7 @@ describe('a press on another season', () => {
       team: PLACES.teamA,
     });
     expect(addressInSeason(team, PLACES.seasonB, PLACES.seasonA)).toBe(
-      `/admin/seasons/${PLACES.seasonB}/teams`,
+      `/teams?season=${PLACES.seasonB}`,
     );
   });
 

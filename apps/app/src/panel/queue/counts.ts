@@ -188,6 +188,29 @@ export function peopleToPlace(client: Queryable): Promise<SeasonCount[]> {
   );
 }
 
+/**
+ * The seasons whose teams nobody has opened or set an hour for, one each, from a week before their first day until their
+ * last (docs/slices/P1-24.md, sections 2 and 4). Nothing opens them in the office's place: the morning after the first
+ * day stands for the press of a person alone, so a season that has begun is told of still. An hour after the first day
+ * counts as none, for the camp would begin with the teams a secret (a year typed wrong does that); once the season has
+ * begun, one of today or of tomorrow is somebody's answer to this row.
+ */
+export function teamsToOpen(client: Queryable): Promise<SeasonCount[]> {
+  return seasonCounts(
+    client,
+    `select s.id::text as season, count(*)::integer as count
+       from season s
+      cross join lateral team_opening_read(s.id) o
+      where ${PLACING}
+        and (now() at time zone s.time_zone)::date between s.starts_on - 7 and coalesce(s.ends_on, s.starts_on)
+        and o.participants = 'secret' and o.teams_out = 0 and o.people > 0
+        and (o.way is null
+             or (o.opens_at at time zone s.time_zone)::date
+                > greatest(s.starts_on, (now() at time zone s.time_zone)::date + 1))
+      group by s.id`,
+  );
+}
+
 export function contributionsToCome(client: Queryable): Promise<SeasonCount[]> {
   return seasonCounts(
     client,

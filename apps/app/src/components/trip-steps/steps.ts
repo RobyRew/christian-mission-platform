@@ -19,14 +19,21 @@ export interface TripCourse {
   startsOn: string | null;
   endsOn: string | null;
   evaluationDay: string | null;
+  /** The day the person was accepted, where the application remembers it. */
+  acceptedOn?: string | null;
   /** The person's application to it, or null for somebody of a team who sent none. */
   application: { next: NextStep; sentOn: string | null } | null;
+}
+
+/** A day the season promises, for as long as it is ahead: one gone by is no promise any more. */
+export function ahead(day: string | null, today: string): string | null {
+  return day === null || day < today ? null : day;
 }
 
 /** Where the person stands: they go, they wait for an answer, or there is nothing to wait for. */
 export type TripView = 'going' | 'waiting' | 'still';
 
-const WAITING: ReadonlySet<NextStep> = new Set(['sent', 'review', 'waitlisted']);
+const WAITING: ReadonlySet<NextStep> = new Set(['sent', 'waitlisted']);
 
 export function viewOf(course: TripCourse): TripView {
   const { application } = course;
@@ -40,7 +47,7 @@ export function isOver(course: Pick<TripCourse, 'state'>): boolean {
 }
 
 export type TripStepName =
-  'accepted' | 'sent' | 'read' | 'answer' | 'ready' | 'training' | 'mission' | 'after';
+  'accepted' | 'sent' | 'answer' | 'ready' | 'training' | 'mission' | 'after';
 
 export interface TripStep {
   step: TripStepName;
@@ -69,7 +76,7 @@ function going(course: TripCourse, today: string): TripStep[] {
   const there = course.state === 'in_mission';
   const begun = over || there;
   const accepted: TripStep[] =
-    course.application === null ? [] : [{ step: 'accepted', state: 'done' }];
+    course.application === null ? [] : [dated('accepted', 'done', course.acceptedOn ?? null)];
   const ready: TripStep = begun
     ? { step: 'ready', state: 'done' }
     : { step: 'ready', state: 'now', today: true };
@@ -96,10 +103,6 @@ function going(course: TripCourse, today: string): TripStep[] {
 function waiting(course: TripCourse, next: NextStep, sentOn: string | null): TripStep[] {
   return [
     dated('sent', 'done', sentOn),
-    {
-      step: 'read',
-      state: next === 'sent' ? 'next' : next === 'review' ? 'now' : 'done',
-    },
     { step: 'answer', state: next === 'waitlisted' ? 'now' : 'next' },
     ...(course.trainingDay === null ? [] : [dated('training', 'next', course.trainingDay)]),
     dated('mission', 'next', course.startsOn, course.endsOn),
@@ -140,4 +143,30 @@ export function tripOf<T extends TripCourse>(seasons: readonly T[]): T | undefin
     const days = (one.startsOn ?? '9').localeCompare(other.startsOn ?? '9');
     return rankOf(one) < 3 ? days : -days;
   })[0];
+}
+
+/**
+ * The season on whose page a part stands that had a page of its own (docs/slices/P1-23.md, section 4), for somebody who
+ * goes or went: the one `named`, by its id or its slug, or, with none named, the one they go to next. Nothing for
+ * somebody who goes with none, whose pages stay where they are.
+ */
+export function goesWith<
+  T extends TripCourse & { id: string; slug: string; startsOn: string | null; today: string },
+>(seasons: readonly T[], named?: string | null): T | undefined {
+  const going = seasons.filter((season) => viewOf(season) === 'going');
+  return named === undefined || named === null
+    ? tripOf(going)
+    : going.find(({ id, slug }) => id === named || slug === named);
+}
+
+/**
+ * The season somebody goes with now, for an address that names none and holds more than one season: the calendar, what to
+ * bring. An archived one is not it. Whoever is between two seasons, or runs this one and went with an earlier, would be
+ * led to a past year, where the dates ahead of them and the list of this year do not stand.
+ */
+export function goesNow<T extends TripCourse & Parameters<typeof goesWith>[0][number]>(
+  seasons: readonly T[],
+): T | undefined {
+  const trip = goesWith(seasons);
+  return trip?.state === 'archived' ? undefined : trip;
 }

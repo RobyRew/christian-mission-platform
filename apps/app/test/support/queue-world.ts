@@ -60,7 +60,7 @@ const team = (name: string, order: number, people: number, leader?: string): Cou
 export const TEAMS = [team('Example Hill', 0, 4, 'Nadia'), team('Example Lake', 1, 2)];
 
 export const COURSE: Course = {
-  coming: { coming: 9, placed: 6, teams: TEAMS },
+  coming: { coming: 9, placed: 6, teams: TEAMS, leaderless: 0 },
   money: {
     left: { amountMinor: 918_000, currency: 'USD' },
     total: { amountMinor: 1_200_000, currency: 'USD' },

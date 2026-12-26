@@ -1,0 +1,72 @@
+---
+/**
+ * The village (docs/slices/P1-24.md, section 3; the fourth phone of row-50): the sun is up, the sky has the colour of
+ * the team, and over it stand the village's name, when they go and the people, whoever leads first. It plays once as it
+ * comes (./reveal.css), a key or a tap ends that (./play.ts), and its button leads to the team's page. The page of an
+ * open team holds it a second time in a template, for whoever wants to see the sunrise again.
+ */
+import type { Locale, Translate } from '@platform/i18n';
+import type { OwnTeam } from '@platform/season/teams/portal';
+
+import { initialsOf } from '../../portal/person.ts';
+import Action from '../panel/Action.astro';
+import { teamColour } from '../panel/faces.ts';
+import type { OwnDoor } from './load.ts';
+import Stage from './Stage.astro';
+import { childrenText, companyText, nameSize, peopleOf, spanText } from './words.ts';
+
+interface Props {
+  door: OwnDoor;
+  team: OwnTeam;
+  locale: Locale;
+  t: Translate;
+  /** The team's page, where the button leads. */
+  meet: string;
+}
+
+const { door, team, locale, t, meet } = Astro.props;
+const { name } = team.location;
+const size = nameSize(name);
+const days = spanText(t, locale, door.startsOn, door.endsOn);
+const children = childrenText(t, locale, team);
+const company = companyText(t, locale, team);
+/** As many as stand in one row on a phone. */
+const MOST = 7;
+const people = peopleOf(team).slice(0, MOST);
+---
+
+<Stage at="day" season={door.colour} team={teamColour(team.order ?? 0)} state="open" plays>
+  <p class:list={['rv-name', size !== undefined && `rv-name--${size}`]} aria-hidden="true">
+    {name}
+  </p>
+  <p class="rv-text">
+    {days === undefined ? t('reveal.village.plain') : t('reveal.village', { days })}
+    {children !== undefined && (
+      <>
+        <br />
+        {children}
+      </>
+    )}
+  </p>
+  <ul class="rv-behind" slot="behind" aria-hidden="true">
+    {people.map((entry) => (
+      <li>
+        <span class:list={['rv-disc', entry.own && 'rv-disc--own']}>
+          {initialsOf({ given: entry.givenName, family: entry.familyName })}
+        </span>
+      </li>
+    ))}
+  </ul>
+  <Fragment slot="low">
+    {company !== undefined && <p>{company}</p>}
+    <Action kind="primary" href={meet}>
+      {t('reveal.meet')}
+    </Action>
+  </Fragment>
+</Stage>
+
+<script>
+  import { startMorning } from './play.ts';
+
+  startMorning(document);
+</script>

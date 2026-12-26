@@ -1,79 +1,108 @@
 ---
 /**
- * One season of the person's in My trip (docs/slices/P1-22.md, 3.10 to 3.12), behind the session guard, by the
- * season's slug as `/apply` and `/travel` name it. It gathers what the pages of today hold of the season under its
- * steps, and each row leads to the page it still has; components/trip-steps holds the parts.
+ * One season of the person's in My trip (docs/slices/P1-22.md, 3.10 to 3.12; docs/slices/P1-23.md, sections 3 and 7),
+ * behind the session guard, by the season's slug as `/apply` and `/travel` name it. All of a season is this one page, over
+ * the season's own sea, in the order a person needs it; components/trip-steps holds the parts, and the addresses they had
+ * as pages of their own lead to their places here (components/trip-steps/paths.ts).
  *
- * - Somebody who goes: the season's name, the steps with what is to prepare under "Getting ready" and the first thing
- *   missing as the page's main button, the team under the mission; beside it, or after it on a phone, the next dates
- *   and the way to take them into one's own calendar. Once the season says thank you, its thank-you stands first.
- * - Somebody who waits: the state of their application is the title, over the steps of the answer.
- * - An application not sent, declined or withdrawn: the state, its sentence and the way to it.
+ * - Somebody who goes: the dated line with what is missing under "Getting ready", the first thing that can be given here
+ *   with the page's one orange button, and the team under the mission, or where it stands while it is not open to them
+ *   (docs/slices/P1-24.md, section 3); then the travel, the contribution, what to bring, the rules and what they wrote.
+ *   Beside it, or in its place on a phone, the dates of the season and whom to reach.
+ * - After the mission: the thank-you, their own words and the pictures first, and the rest folded or beside it, with the
+ *   dates that are still ahead until the season is archived.
+ * - Somebody who waits, or whose application stands still: the application itself, as its own page draws it.
  *
- * Other seasons of the person's are chips at the top. A season that is not theirs, or none at all, is answered 404 in
- * the same words. The season is read in the person's own context (components/trip-steps/load.ts); a failure is logged by its name and code
- * and answered 500, and a part that fails is left out of the page. No script.
+ * Other seasons of the person's are chips under the title. A season that is not theirs, or none at all, is answered 404
+ * in the same words. Everything is read in the person's own context (components/trip-steps/load.ts); a failure is logged
+ * by its name and code and answered 500, and a part that fails is left out of the page. No script.
  */
 import { seasonText } from '@platform/apply/application';
-import { textIn } from '@platform/forms/definition';
-import type { PastSeason } from '@platform/season/thanks/past';
 import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 import DatedLine from '@platform/ui/components/DatedLine.astro';
 import LineStep from '@platform/ui/components/LineStep.astro';
 
 import { applicantRequest } from '../../applicant.ts';
-import { calendarAddress, seasonPath } from '../../components/application/paths.ts';
-import { CALENDAR_PATH, FEED_PATH } from '../../components/events/paths.ts';
+import AfterCamp from '../../components/application/AfterCamp.astro';
+import { isWithdrawable } from '../../components/application/actions.ts';
+import { loadOwnStatus, type OwnStatus } from '../../components/application/load.ts';
+import OwnForm from '../../components/application/OwnForm.astro';
+import { statusAddress } from '../../components/application/paths.ts';
+import { seasonLine, titleText, toldOf } from '../../components/application/state.ts';
+import StatusView from '../../components/application/StatusView.astro';
+import WhatYouWrote from '../../components/application/WhatYouWrote.astro';
+import { CHAT_PATH, chatServiceFor } from '../../components/chat/load.ts';
 import Action from '../../components/panel/Action.astro';
 import Empty from '../../components/panel/Empty.astro';
 import List from '../../components/panel/List.astro';
 import ListRow from '../../components/panel/ListRow.astro';
-import { instantDay, NEXT_STEP, shortDay } from '../../components/portal/words.ts';
-import { ownTestimonialPath } from '../../components/showcase/paths.ts';
+import Notice from '../../components/panel/Notice.astro';
+import SeasonTop from '../../components/portal/SeasonTop.astro';
+import { shortDay } from '../../components/portal/words.ts';
+import { seasonLook } from '../../components/portal/years.ts';
+import DoorLine from '../../components/reveal/DoorLine.astro';
+import { SEASON, TEAM_PATH } from '../../components/reveal/words.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure } from '../../components/staff/refusal.ts';
-import { loadPastSeasons } from '../../components/thanks/load.ts';
-import { pastSeasonPath } from '../../components/thanks/paths.ts';
-import ThanksText from '../../components/thanks/ThanksText.astro';
-import AlsoHere from '../../components/trip-steps/AlsoHere.astro';
+import Lines from '../../components/trip/Lines.astro';
 import {
   loadTripParts,
   loadTripSeasons,
   type TripParts,
   type TripSeason,
 } from '../../components/trip-steps/load.ts';
+import Part from '../../components/trip-steps/Part.astro';
 import ReadyRow from '../../components/trip-steps/ReadyRow.astro';
-import { firstMissing, readyRows } from '../../components/trip-steps/rows.ts';
-import { isOver, stepsOf, viewOf } from '../../components/trip-steps/steps.ts';
-import { daysLeftText, stepText } from '../../components/trip-steps/words.ts';
+import { firstMissing, missingRows, owes } from '../../components/trip-steps/rows.ts';
+import { isOver, stepsOf, tripOf, viewOf } from '../../components/trip-steps/steps.ts';
+import TripBring from '../../components/trip-steps/TripBring.astro';
+import TripContacts from '../../components/trip-steps/TripContacts.astro';
+import TripContribution from '../../components/trip-steps/TripContribution.astro';
+import TripDates from '../../components/trip-steps/TripDates.astro';
+import TripRules from '../../components/trip-steps/TripRules.astro';
+import TripTravel from '../../components/trip-steps/TripTravel.astro';
+import { chipsOf, daysLeftText, stepText } from '../../components/trip-steps/words.ts';
 import '../../components/trip-steps/trip-steps.css';
 import Portal from '../../layouts/Portal.astro';
+import { type OwnFrame, ownFrame } from '../../panel/season.ts';
 import { portalActor } from '../../portal/actor.ts';
-import { TRIP_PATH, tripPath } from '../../portal/nav.ts';
+import { portalSees, TRIP_PATH, tripPath } from '../../portal/nav.ts';
+import { portalPerson } from '../../portal/person.ts';
 
 export const prerender = false;
 
 const { person, locale, t } = await applicantRequest(Astro);
 const slug = Astro.params['season'] ?? '';
+const now = new Date();
 const actor = await portalActor(Astro.locals);
 
 let seasons: TripSeason[] | undefined = [];
 let parts: TripParts | undefined;
-let past: PastSeason | undefined;
+let status: OwnStatus | undefined;
+let frame: OwnFrame | undefined;
+let given = '';
+let chat = false;
 if (person !== undefined) {
   try {
     const { pool } = Astro.locals.services();
-    const now = new Date();
     seasons = await loadTripSeasons(pool, person, now);
     const own = seasons.find((each) => each.slug === slug);
-    if (own !== undefined && viewOf(own) !== 'still') {
-      parts = await loadTripParts(pool, person, actor, own, {
-        now,
-        requestId: Astro.locals.requestId,
-      });
-      if (isOver(own)) {
-        past = (await loadPastSeasons(pool, person)).seasons.find((each) => each.id === own.id);
+    if (own !== undefined) {
+      status = own.application === null ? undefined : await loadOwnStatus(Astro, own.slug);
+      if (viewOf(own) === 'going') {
+        parts = await loadTripParts(pool, person, actor, own, {
+          now,
+          requestId: Astro.locals.requestId,
+          locale,
+          nearest: tripOf(seasons)?.id === own.id,
+        });
       }
+      const who = await portalPerson(Astro.locals);
+      given = who?.name?.given ?? '';
+      frame = await ownFrame(Astro.locals, who, undefined);
+      chat =
+        chatServiceFor(Astro.locals.settings.chatOrigin) !== undefined &&
+        portalSees(who?.roles, CHAT_PATH, {});
     }
   } catch (error) {
     seasons = undefined;
@@ -86,228 +115,260 @@ if (person !== undefined) {
 const season = seasons?.find((each) => each.slug === slug);
 if (seasons !== undefined && season === undefined) Astro.response.status = 404;
 
-const view = season === undefined ? undefined : viewOf(season);
+const goes = season !== undefined && viewOf(season) === 'going';
 const over = season !== undefined && isOver(season);
 const name = season === undefined ? '' : seasonText(season.name, locale);
-const nameLang = season === undefined || locale in season.name ? undefined : 'en';
-const words =
-  season?.application === null || season === undefined || view === 'going'
-    ? undefined
-    : NEXT_STEP[season.application.next];
-const title =
-  seasons === undefined
-    ? t('error.server.title')
-    : season === undefined
-      ? t('portal.trip.missing')
-      : words === undefined
-        ? name
-        : t(words.title);
+function titleOf(): string {
+  if (seasons === undefined) return t('error.server.title');
+  if (season === undefined) return t('portal.trip.missing');
+  return goes || status === undefined
+    ? t('portal.place.trip')
+    : titleText(t, locale, toldOf(status.page.own, status.context.season));
+}
+const title = titleOf();
 const steps = season === undefined ? [] : stepsOf(season, season.today);
 const rows =
-  season === undefined || parts === undefined
+  season === undefined || parts === undefined || over
     ? []
-    : readyRows(season, parts, { t, locale, url: Astro.url });
-const main = view === 'going' && !over ? firstMissing(rows) : undefined;
-const application =
-  season === undefined || season.application === null
-    ? undefined
-    : withQuery(seasonPath(season.slug), Astro.url);
-const others = (seasons ?? []).length > 1 ? (seasons ?? []) : [];
-const events = parts?.events ?? [];
-/** The dates of the season as a file, for whoever applied; otherwise the person's own calendar link. */
-const calendar =
-  season === undefined || season.application === null
-    ? withQuery(FEED_PATH, Astro.url)
-    : calendarAddress(season.slug, Astro.url);
+    : missingRows(season, parts, { t, locale, url: Astro.url });
+const main = firstMissing(rows);
+const chips = chipsOf(seasons ?? [], locale).map((each) => ({
+  value: each.slug,
+  label: each.label,
+  href: withQuery(tripPath(each.slug), Astro.url),
+  checked: each.slug === season?.slug,
+  lang: each.lang,
+}));
+const look = season === undefined ? undefined : seasonLook(frame, season);
+const own = status?.page.own;
+const withdraws = own !== undefined && !over && isWithdrawable(own.status);
+/** What a season is still asked for on its own line stands there, and in its own part once it was given. */
+const contributes =
+  parts?.trip !== undefined &&
+  (over ? owes(parts.trip) : !rows.some((row) => row.key === 'contribution'));
+const teamPage =
+  season === undefined ? '' : withQuery(TEAM_PATH, Astro.url, { [SEASON]: season.slug });
+const brings = (parts?.list?.cards.length ?? 0) > 0;
+const materials = portalSees(actor, '/portal/resources', {});
+const done = Astro.url.searchParams.get('done');
+/** The rules are confirmed as they are now. */
+const read = parts?.rules !== undefined && parts.rules.own.acknowledgedAt !== null;
+const album = parts?.team?.albumUrl ?? null;
+const sentOn = season?.application?.sentOn ?? null;
 ---
 
 <Portal
   title={title}
   locale={locale}
   actor={actor}
-  titleLang={words === undefined ? nameLang : undefined}
-  documentTitle={season === undefined || words === undefined ? undefined : `${title}, ${name}`}
+  documentTitle={season === undefined ? undefined : `${title}, ${name}`}
   names={season === undefined ? undefined : { '/trip/[season]': name }}
-  width={view === 'going' || view === 'waiting' ? 'wide' : 'column'}
-  display={words !== undefined}
+  width={goes ? 'wide' : 'column'}
 >
   {seasons === undefined ? (
     <Empty title={t('error.server.text')} icon="alert" />
-  ) : season === undefined ? (
+  ) : season === undefined || look === undefined ? (
     <Empty title={t('error.notFound.text')} icon="sun">
       <Action href={withQuery(TRIP_PATH, Astro.url)}>{t('portal.place.trip')}</Action>
     </Empty>
+  ) : !goes ? (
+    <>
+      {chips.length > 1 && (
+        <div class="ts-chips">
+          <ChoiceChips name="season" wrap legend={t('thanks.past.list')} options={chips} />
+        </div>
+      )}
+      {status === undefined ? (
+        <Empty title={t('error.server.text')} icon="alert" />
+      ) : (
+        <StatusView {...status} headed={false} />
+      )}
+    </>
   ) : (
-    <div class={`ts ts--${view ?? 'still'}`}>
-      {others.length > 0 && (
-        <ChoiceChips
-          name="season"
-          wrap
-          legend={t('thanks.past.list')}
-          options={others.map((each) => ({
-            value: each.slug,
-            label: seasonText(each.name, locale),
-            href: withQuery(tripPath(each.slug), Astro.url),
-            checked: each.slug === season.slug,
-            lang: locale in each.name ? undefined : 'en',
-          }))}
-        />
-      )}
-      {words !== undefined && (
-        <div class="ts-lead">
-          <p class="ts-lead-season" lang={nameLang}>
-            {name}
-          </p>
-          <p>{t(words.text)}</p>
-        </div>
-      )}
+    <div data-season={look.colour}>
+      <SeasonTop look={look} sky="low">
+        <Fragment slot="words">
+          <p>{seasonLine(season, locale)}</p>
+          {chips.length > 1 && (
+            <div class="ts-chips">
+              <ChoiceChips name="season" wrap legend={t('thanks.past.list')} options={chips} />
+            </div>
+          )}
+        </Fragment>
 
-      {view === 'still' && application !== undefined && (
-        <div class="ts-act">
-          <Action
-            kind={season.application?.next === 'send' ? 'primary' : 'secondary'}
-            href={application}
-          >
-            {t(
-              season.application?.next === 'send'
-                ? 'portal.home.continue'
-                : 'applicationPage.title',
+        <Lines url={Astro.url} locale={locale} />
+        {done === 'acknowledged' && read && (
+          <Notice tone="done">
+            <p>{t('checklists.rules.done')}</p>
+          </Notice>
+        )}
+
+        <div class:list={['ts', over && 'ts--over']}>
+          <div class="ts-main">
+            {over ? (
+              parts?.after !== undefined && (
+                <AfterCamp
+                  season={season}
+                  thanks={parts.after.thanks}
+                  voice={parts.after.voice}
+                  locale={locale}
+                  url={Astro.url}
+                  given={given}
+                  applied={season.application !== null}
+                  now={now}
+                />
+              )
+            ) : (
+              <DatedLine label={t('portal.trip.steps')} t={t} direction="down">
+                {steps.map((step) => {
+                  const drawn = stepText(t, locale, step);
+                  if (step.step === 'ready' && rows.length > 0) {
+                    return (
+                      <LineStep {...drawn} note={daysLeftText(t, locale, season.daysLeft)} t={t}>
+                        <ul class="pk-list ts-rows" aria-label={drawn.name}>
+                          {rows.map((row) => (
+                            <ReadyRow row={row} main={row === main} />
+                          ))}
+                        </ul>
+                      </LineStep>
+                    );
+                  }
+                  if (step.step === 'ready') {
+                    return (
+                      <LineStep {...drawn} note={daysLeftText(t, locale, season.daysLeft)} t={t} />
+                    );
+                  }
+                  if (step.step === 'mission' && season.team !== null) {
+                    const { team } = season;
+                    return (
+                      <LineStep {...drawn} t={t}>
+                        <a class="ts-team" href={teamPage}>
+                          {team.leads ? t('portal.trip.leads', { team: team.name }) : team.name}
+                        </a>
+                        {team.place !== '' && team.place !== team.name && (
+                          <span class="ts-place">{team.place}</span>
+                        )}
+                      </LineStep>
+                    );
+                  }
+                  if (step.step === 'mission') {
+                    return (
+                      <LineStep {...drawn} t={t}>
+                        <DoorLine season={season.id} locale={locale} />
+                      </LineStep>
+                    );
+                  }
+                  return <LineStep {...drawn} t={t} />;
+                })}
+              </DatedLine>
             )}
-          </Action>
-        </div>
-      )}
-
-      {view === 'waiting' && (
-        <>
-          <DatedLine
-            label={t('portal.trip.steps')}
-            t={t}
-            steps={steps.map((step) => stepText(t, locale, step))}
-          />
-          <div class="ts-act">
-            <Action icon="calendar" href={calendar}>
-              {t('applicationPage.dates.calendar')}
-            </Action>
           </div>
-          <List>
-            <ListRow
-              label={t('applicationPage.title')}
-              description={
-                season.application?.sentOn === null || season.application?.sentOn === undefined
-                  ? undefined
-                  : t('applicationPage.sentOn', {
-                      date: shortDay(season.application.sentOn, locale),
-                    })
-              }
-              href={application}
-            />
-            {rows
-              .filter((row) => row.key !== 'bring')
-              .map((row) => (
-                <ListRow label={row.label} description={row.description} href={row.href} />
-              ))}
-          </List>
-        </>
-      )}
 
-      {view === 'going' && (
-        <div class="ts-two">
-          <div class="ts-course">
-            {past !== undefined && past.thanks !== null && (
-              <ThanksText
-                title={past.thanks.title}
-                body={past.thanks.body}
-                locale={locale}
-                id="trip-thanks"
-                level={2}
-              >
-                {parts?.writes === true && (
-                  <Action kind="primary" href={withQuery(ownTestimonialPath(season.id), Astro.url)}>
-                    {t('thanks.home.testimonial')}
-                  </Action>
+          <div class="ts-side">
+            {over ? (
+              <>
+                <DatedLine
+                  label={t('portal.trip.steps')}
+                  t={t}
+                  direction="down"
+                  steps={steps
+                    .filter((step) => step.step !== 'ready')
+                    .map((step) => stepText(t, locale, step))}
+                />
+                {(parts?.events.length ?? 0) > 0 && (
+                  <TripDates events={parts?.events ?? []} today={season.today} locale={locale} />
                 )}
-                <Action kind="quiet" href={withQuery(pastSeasonPath(season.id), Astro.url)}>
-                  {t('thanks.home.open')}
-                </Action>
-              </ThanksText>
-            )}
-            <DatedLine label={t('portal.trip.steps')} t={t} direction="down">
-              {steps.map((step) => {
-                const drawn = stepText(t, locale, step);
-                if (step.step === 'accepted') {
-                  return <LineStep {...drawn} href={application} t={t} />;
-                }
-                if (step.step === 'ready' && !over && rows.length > 0) {
-                  return (
-                    <LineStep {...drawn} note={daysLeftText(t, locale, season.daysLeft)} t={t}>
-                      <ul class="pk-list ts-rows" aria-label={drawn.name}>
-                        {rows.map((row) => (
-                          <ReadyRow row={row} main={row === main} />
-                        ))}
-                      </ul>
-                    </LineStep>
-                  );
-                }
-                if (step.step === 'mission' && season.team !== null) {
-                  const { team } = season;
-                  return (
-                    <LineStep {...drawn} t={t}>
-                      <a
-                        class="ts-team"
-                        href={`${withQuery('/portal/team', Astro.url)}#team-${team.id}`}
-                      >
-                        {team.leads ? t('portal.trip.leads', { team: team.name }) : team.name}
-                      </a>
-                      {team.place !== '' && team.place !== team.name && (
-                        <span class="ts-place">{team.place}</span>
+                {(parts?.team !== undefined || materials) && (
+                  <Part part="open" title={t('portal.trip.open')}>
+                    <List>
+                      {parts?.team !== undefined && (
+                        <ListRow
+                          label={parts.team.name}
+                          description={t('portal.tab.team')}
+                          href={teamPage}
+                        />
                       )}
-                    </LineStep>
-                  );
-                }
-                if (step.step === 'after') {
-                  return (
-                    <LineStep
-                      {...drawn}
-                      note={step.day === undefined ? undefined : t('mission.date.evaluationDay')}
-                      href={
-                        past === undefined
-                          ? undefined
-                          : withQuery(pastSeasonPath(season.id), Astro.url)
-                      }
-                      t={t}
-                    />
-                  );
-                }
-                return <LineStep {...drawn} t={t} />;
-              })}
-            </DatedLine>
+                      {parts?.team !== undefined && album !== null && (
+                        <ListRow
+                          label={t('teams.portal.photos')}
+                          description={parts.team.name}
+                          href={album}
+                        />
+                      )}
+                      {materials && (
+                        <ListRow
+                          label={t('portal.page.resources')}
+                          href={withQuery('/portal/resources', Astro.url)}
+                        />
+                      )}
+                    </List>
+                  </Part>
+                )}
+              </>
+            ) : (
+              <TripDates events={parts?.events ?? []} today={season.today} locale={locale} />
+            )}
           </div>
-          {!over && (
-            <aside class="ts-dates" aria-labelledby={events.length > 0 ? 'trip-next' : undefined}>
-              {events.length > 0 && (
-                <List label={t('portal.trip.next')} id="trip-next" level={2}>
-                  {events.map((event) => (
-                    <ListRow
-                      label={textIn(event.title, locale)}
-                      description={[
-                        instantDay(event.startsAt.toISOString(), event.timeZone, locale),
-                        event.place,
-                      ]
-                        .filter((part) => part !== null && part !== '')
-                        .join(', ')}
-                      href={`${withQuery(CALENDAR_PATH, Astro.url)}#event-${event.id}`}
-                    />
-                  ))}
-                </List>
-              )}
-              <Action icon="calendar" href={calendar}>
-                {t('applicationPage.dates.calendar')}
-              </Action>
-            </aside>
+
+          <div class="ts-rest">
+            {!over && parts?.trip !== undefined && (
+              <TripTravel trip={parts.trip} fetcher={parts.fetcher} locale={locale} />
+            )}
+            {contributes && parts?.trip !== undefined && (
+              <TripContribution trip={parts.trip} locale={locale} />
+            )}
+            {parts?.list !== undefined && person !== undefined && (
+              <TripBring list={parts.list} locale={locale} owner={person} folded={over} />
+            )}
+            {parts?.rules !== undefined && (
+              <TripRules
+                page={parts.rules}
+                locale={locale}
+                season={season.slug}
+                bring={brings}
+                main={main?.key === 'rules'}
+              />
+            )}
+            {status !== undefined && own !== undefined && (
+              <Part
+                part="application"
+                title={t('applicationPage.title')}
+                end={
+                  sentOn === null
+                    ? undefined
+                    : t('applicationPage.sentOn', { date: shortDay(sentOn, locale) })
+                }
+              >
+                <div class="pk-list ts-wrote">
+                  <WhatYouWrote context={status.context} page={status.page} folded />
+                </div>
+                {withdraws && (
+                  <OwnForm
+                    context={status.context}
+                    page={status.page}
+                    action="withdraw"
+                    address={statusAddress(season.slug, Astro.url)}
+                  >
+                    <button type="submit" class="ts-link ts-link--button">
+                      {t('applicationPage.withdraw')}
+                    </button>
+                  </OwnForm>
+                )}
+              </Part>
+            )}
+          </div>
+
+          {!over && parts?.team !== undefined && (
+            <div class="ts-side">
+              <TripContacts
+                team={parts.team}
+                locale={locale}
+                chat={chat ? withQuery(CHAT_PATH, Astro.url) : undefined}
+              />
+            </div>
           )}
         </div>
-      )}
-      <AlsoHere locale={locale} />
+      </SeasonTop>
     </div>
   )}
 </Portal>

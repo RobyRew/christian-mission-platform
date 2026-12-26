@@ -292,6 +292,32 @@ function said(
   return words === null || words === '' ? null : { text: words, lang: fallbackLang(text, locale) };
 }
 
+/** The step of an editor's in which people are told their team, by the name the platform's first page has for it. */
+const MEET_TEAM = 'meet your team';
+
+/**
+ * The step "Meet your team" while the teams of `season` are a secret until they are opened (docs/slices/P1-24.md): it
+ * says so in the site's own words, since an editor's may promise that somebody is told before the others, and stands at
+ * the day they open where the office shows it. The step of any other name, and of a season without a secret, is as the
+ * editor wrote it.
+ */
+function teamStep(
+  item: StepItem,
+  { teams }: PublicSeason,
+  { locale, t, today }: { locale: Locale; t: Translate; today: string },
+): Partial<Entry> {
+  if (teams?.secret !== true) return {};
+  if (item.label.en.trim().toLowerCase() !== MEET_TEAM) return {};
+  const { opensOn } = teams;
+  return {
+    note: t('ready.team.note'),
+    noteLang: undefined,
+    ...(opensOn === null
+      ? {}
+      : { when: daysInWords(opensOn, null, locale, { today }), from: opensOn, to: opensOn }),
+  };
+}
+
 /** The season's step an editor's step is written about, by the variables of its date, and that day of `season`. */
 function stepOf(item: StepItem, season: PublicSeason): { key: StepKey; day: string | null } | null {
   for (const name of variablesIn(item.date?.en ?? '')) {
@@ -352,7 +378,8 @@ export function seasonLine(
     }
     // A step of a day the season does not have is left out with its date, as a text with a variable without a value is.
     if ((about !== null && about.day === null) || label === null) continue;
-    const day = about?.day ?? writtenDay(item.date?.en);
+    const own = about === null ? teamStep(item, season, { locale, t, today }) : {};
+    const day = own.from ?? about?.day ?? writtenDay(item.date?.en);
     const entry: Entry = {
       key: null,
       name: label.text,
@@ -367,6 +394,7 @@ export function seasonLine(
             to: day,
           }),
       ...(text === null ? {} : { note: text.text, noteLang: text.lang }),
+      ...own,
     };
     const later =
       day === null

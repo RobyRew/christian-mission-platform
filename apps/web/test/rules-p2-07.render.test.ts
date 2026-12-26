@@ -65,6 +65,7 @@ const EVENT: PublicEvent = {
   cancelled: false,
   seasonName: null,
   regionName: null,
+  version: 1,
   updatedAt: new Date('2027-01-01T00:00:00Z'),
 };
 

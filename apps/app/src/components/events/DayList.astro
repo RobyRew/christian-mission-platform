@@ -2,8 +2,8 @@
 /**
  * Events as a list (docs/slices/P2-07.md, choice 9; 05 §7): under each month's name one row an event, its day as
  * a block, its title, and its hours and place on one line. A row opens in place (`<details>`, no script) with its
- * day in full, its description and what one does with it: find the place on a map, join the call, put the event
- * in a calendar. A cancelled event is one struck line, which says so in words, and opens as the others when
+ * day in full, its description and what one does with it: find the place on a map, join the call. The whole
+ * calendar goes into one's own by its one button (docs/slices/P1-24.md, section 6). A cancelled event is one struck line, which says so in words, and opens as the others when
  * somebody wrote why, or what replaces it.
  */
 import { type Locale, translator } from '@platform/i18n';
@@ -39,7 +39,7 @@ const opens = (row: Row): boolean => !row.event.cancelled || row.event.descripti
             <li class="pk-li ev-off ev-off--line" id={`event-${row.event.id}`}>
               <s lang={row.event.titleLang}>{row.event.title}</s>
               <span>
-                {row.short} · {t('events.cancelled')}
+                {row.short}, {t('events.cancelled')}
               </span>
             </li>
           ) : row.event.cancelled ? (
@@ -48,7 +48,7 @@ const opens = (row: Row): boolean => !row.event.cancelled || row.event.descripti
                 <summary class="ev-off--line ev-off-sum">
                   <s lang={row.event.titleLang}>{row.event.title}</s>
                   <span>
-                    {row.short} · {t('events.cancelled')}
+                    {row.short}, {t('events.cancelled')}
                   </span>
                   <Icon name="chevronDown" size={16} class="ev-chevron" />
                 </summary>
@@ -74,11 +74,11 @@ const opens = (row: Row): boolean => !row.event.cancelled || row.event.descripti
                     <span class="ev-line">
                       {row.soon !== undefined && (
                         <>
-                          <span class="ev-soon">{row.soon}</span> ·{' '}
+                          <span class="ev-soon">{row.soon}</span>,{' '}
                         </>
                       )}
                       <time datetime={row.event.when.day}>{row.time}</time>
-                      {row.place !== undefined && <span> · {row.place}</span>}
+                      {row.place !== undefined && <span>, {row.place}</span>}
                     </span>
                   </span>
                   <Icon name="chevronDown" size={16} class="ev-chevron" />
@@ -90,12 +90,8 @@ const opens = (row: Row): boolean => !row.event.cancelled || row.event.descripti
                       {row.event.description}
                     </p>
                   )}
-                  <p class="ev-line">
-                    {[row.event.kind, row.event.audience, row.season]
-                      .filter((part) => part !== undefined)
-                      .join(' · ')}
-                  </p>
-                  {(row.join !== undefined || row.map !== undefined || row.file !== undefined) && (
+                  {row.facts.length > 0 && <p class="ev-line">{row.facts.join(', ')}</p>}
+                  {(row.join !== undefined || row.map !== undefined) && (
                     <div class="ev-actions">
                       {row.join !== undefined && (
                         <Action icon="video" href={row.join}>
@@ -105,11 +101,6 @@ const opens = (row: Row): boolean => !row.event.cancelled || row.event.descripti
                       {row.map !== undefined && (
                         <Action icon="pin" href={row.map}>
                           {t('events.map')}
-                        </Action>
-                      )}
-                      {row.file !== undefined && (
-                        <Action icon="calendar" href={row.file}>
-                          {t('events.addToCalendar')}
                         </Action>
                       )}
                     </div>

@@ -1,0 +1,596 @@
+---
+/**
+ * The teams of a season (docs/slices/P1-23.md, sections 4 and 8; the drawings 04-teams-drag and 05-teams-new): whoever
+ * has no team at the left, the teams as cards in their colours, three in a row at a desk, and people moved between them
+ * by hand, by ticks or by a press on their name. It is drawn at `/teams` and again at the address of a post that was
+ * refused, with what was typed (./office.ts).
+ *
+ * Behind the title stands the night while the teams are a secret and the morning once they are open (OpeningSky.astro),
+ * and under it one line of until when and who knows, or of how many have opened theirs (docs/slices/P1-24.md, section 4).
+ * At its end, for whoever manages them: Open the teams, which is a sheet (OpenTeams.astro), later Remind, and New team.
+ * Whoever has not opened theirs stands beside the teams by name, for the same people alone (NotOpened.astro, ./after.ts).
+ * Under the cards the T-shirts to order, a sheet with its file.
+ *
+ * On a phone the teams are rows, under the person in hand or whoever waits. Nothing here needs a script: a box and a
+ * button of a team move whoever is ticked, a name leads to that person in hand, and dragging is a quicker way to press
+ * the same button (../panel/drag.ts).
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import { normalId } from '@platform/core/access/scopes';
+import { type Locale, translator } from '@platform/i18n';
+import type { Candidate } from '@platform/season/teams/board';
+import { wishesOf } from '@platform/season/teams/wish';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Panel from '../../layouts/Panel.astro';
+import { sees } from '../../panel/nav.ts';
+import { FROM_FIELD, REMIND_PATH } from '../applications/remind.ts';
+import RemindDone from '../applications/RemindDone.astro';
+import Sheet from '../applications/Sheet.astro';
+import Action from '../panel/Action.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import DragArea from '../panel/DragArea.astro';
+import Empty from '../panel/Empty.astro';
+import { teamColour } from '../panel/faces.ts';
+import Grip from '../panel/Grip.astro';
+import PickBar from '../panel/PickBar.astro';
+import { shortDay } from '../portal/words.ts';
+import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+
+import { loadAfter } from './after.ts';
+import { factsOf, fullName, nextAfter, placeable, rarestLanguage, shortName } from './cards.ts';
+import InHand from './InHand.astro';
+import Lines from './Lines.astro';
+import { loadPlacesBefore, loadShirts } from './load.ts';
+import MoveDone from './MoveDone.astro';
+import MoveTo from './MoveTo.astro';
+import { carriedForm, carriedOf, movedAt, NEW, OUT } from './moving.ts';
+import NewTeam from './NewTeam.astro';
+import NotOpened from './NotOpened.astro';
+import { SEASON_TEAMS, teamsAddress, teamsFrame, type TeamsRead } from './office.ts';
+import { OPENING, sheetValues } from './opening-plan.ts';
+import { openingLine } from './opening-words.ts';
+import OpeningSky from './OpeningSky.astro';
+import OpenTeams from './OpenTeams.astro';
+import { backOf, boardPath, movePath, teamAt, teamsPath } from './paths.ts';
+import Pick from './Pick.astro';
+import Shirts from './Shirts.astro';
+import TeamCard, { type Hand } from './TeamCard.astro';
+import { nameIn } from './words.ts';
+import './cards.css';
+
+interface Props {
+  read: TeamsRead;
+  actor: Actor;
+  locale: Locale;
+  /** The post that was refused. */
+  posted?: Values | undefined;
+  /** Whom a refused move or a refused new team named. */
+  named?: URLSearchParams | undefined;
+}
+
+const { read, actor, locale, posted, named } = Astro.props;
+const { page, season, said, missing, refusal } = read;
+const t = translator(locale);
+const { url } = Astro;
+const reader = actor.person;
+const board = page?.board;
+const teams = [...(board?.teams ?? [])].sort((one, other) => one.order - other.order);
+const waiting = board?.unassigned ?? [];
+const archived = board?.season.state === 'archived';
+const manage = page?.manage === true && !archived;
+const self = teamsAddress(url, said);
+/** Without its own `lang`, which every address carries by itself. */
+const home = backOf(self, url);
+const back = `${home.pathname}${home.search}`;
+const number = (value: number): string => new Intl.NumberFormat(locale).format(value);
+const FORM = 'tm-moving';
+const NEW_SHEET = 'team-new';
+const OPEN_SHEET = 'teams-open';
+
+/* ---- Somebody in hand -------------------------------------------------------------------------------- */
+
+const everybody: Candidate[] = [...teams.flatMap((team) => team.members), ...waiting];
+/** Whether one of `ids` is the person's: a page elsewhere may know their application alone. */
+const isOneOf = (person: Candidate, ids: ReadonlySet<string>): boolean =>
+  ids.has(person.person) || ids.has(person.application);
+const asked = normalId(url.searchParams.get('person') ?? '');
+const taken =
+  manage && asked !== undefined
+    ? everybody.find((person) => person.person !== reader && isOneOf(person, new Set([asked])))
+    : undefined;
+const hand: Hand | undefined =
+  taken === undefined || board === undefined
+    ? undefined
+    : {
+        person: taken,
+        wishes: wishesOf(board, taken),
+        language: rarestLanguage(board, taken),
+        form: 'tm-hand',
+      };
+const take = (person: Candidate): string =>
+  `${teamsAddress(url, said, { person: person.person })}#tm-hand-name`;
+const colours = new Map(teams.map((team) => [team.id, teamColour(team.order)]));
+const next = taken === undefined ? undefined : nextAfter(waiting, taken.person, reader);
+
+/** Whoever stays ticked: the ones a move left behind, or whom a refused post named. */
+const asTicked = new Set(
+  named === undefined
+    ? url.searchParams.getAll('tick')
+    : [...named.getAll('person'), ...named.getAll('item')].map((each) => each.split(':')[0] ?? ''),
+);
+const ticked = new Set(
+  everybody
+    .filter((person) => person.person !== reader && isOneOf(person, asTicked))
+    .map((person) => person.person),
+);
+const held = ticked.size;
+
+/* ---- The opening ------------------------------------------------------------------------------------- */
+
+const { opening, days } = page ?? {};
+const { pool } = Astro.locals.services();
+const { requestId, settings } = Astro.locals;
+const line =
+  opening === undefined || days === undefined || archived
+    ? undefined
+    : openingLine(t, locale, opening, days.timeZone);
+/** They are opened, or their hour is moved while nobody has opened theirs; without people there is nobody to open for. */
+const opens =
+  manage &&
+  opening !== undefined &&
+  opening.participants === 'secret' &&
+  (opening.way === null ? line?.secret === true && opening.people > 0 : opening.closable);
+const refusedOpening =
+  posted?.['action'] === 'open' && refusal?.kind === 'refused' && refusal.code === 'invalid';
+const asksOpening = opens && (url.searchParams.has(OPENING) || refusedOpening);
+const after =
+  page === undefined ? undefined : await loadAfter({ pool, settings }, actor, page, requestId);
+/**
+ * "In thirty seconds" is said with its Undo and no longer: the address stays when the page is loaded again, and then the
+ * line at the title is what is true.
+ */
+const saidOpen = url.searchParams.get('done') === 'open';
+const undoLeft =
+  opening === undefined || opening.undoUntil === null || !opening.closable
+    ? 0
+    : Math.floor((opening.undoUntil.getTime() - opening.now.getTime()) / 5000) * 5;
+/** The morning after the first day, on which every team opens by itself (0089_team_opening.sql, `team_morning`). */
+const itself =
+  typeof days?.startsOn === 'string'
+    ? new Date(Date.parse(`${days.startsOn}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+    : undefined;
+const teamNames = new Map(
+  teams.map((team) => [team.id, { name: team.name, colour: teamColour(team.order) }]),
+);
+const reminds = manage ? (after?.remind ?? []) : [];
+
+/** One main button a page: of the team the wish of somebody in hand leads to, of Remind, or of the opening. */
+const MAIN = 'pk-button--primary rw-btn--primary';
+const main =
+  hand !== undefined
+    ? 'hand'
+    : reminds.length > 0
+      ? 'remind'
+      : opens && opening.way === null
+        ? 'open'
+        : opens
+          ? 'none'
+          : 'team';
+const headButton = (is: string, name: string): string[] => [
+  'se-button pk-button',
+  name,
+  main === is ? MAIN : 'tm-soft',
+];
+
+/* ---- A new team, the T-shirts and what was done ------------------------------------------------------- */
+
+const refusedNew = posted?.['action'] === 'team.add';
+const adding = manage && (url.searchParams.get('add') === 'team' || refusedNew);
+const carried = adding
+  ? named !== undefined && refusedNew
+    ? carriedOf(carriedForm(named))
+    : carriedOf(carriedForm(url.searchParams))
+  : [];
+const leads = adding ? (posted?.['back'] ?? url.searchParams.get('back') ?? undefined) : undefined;
+const faultOfNew =
+  refusedNew && refusal?.kind === 'refused'
+    ? refusal.fields.includes('archived')
+      ? t('teams.new.archived')
+      : refusal.code === 'taken'
+        ? t('teams.fault.taken')
+        : t('teams.fault.invalid')
+    : undefined;
+const used = new Set(teams.map((team) => team.location));
+const free = (page?.locations ?? []).filter((place) => !place.archived && !used.has(place.id));
+const before =
+  manage && teams.length === 0 ? await loadPlacesBefore(pool, actor, season, requestId) : [];
+const shirts =
+  page !== undefined && url.searchParams.get('export') === 'tshirts'
+    ? await loadShirts(pool, actor, season, requestId)
+    : undefined;
+const moved = manage ? await movedAt(Astro.locals, actor, url) : undefined;
+const seasonName = board === undefined ? undefined : nameIn(board.season.name, locale);
+const opensPerson = sees(actor, '/people/[application]', {});
+const teamHref = (id: string): string => withQuery(teamAt(id), url, said);
+const lines = refusal !== undefined && !refusedNew && !refusedOpening;
+const colour =
+  (await teamsFrame(Astro, actor, SEASON_TEAMS)).seasons.find((each) => each.id === season)
+    ?.colour ?? 'orange';
+const post = withQuery(teamsPath(season), url);
+---
+
+<Panel
+  title={
+    missing
+      ? t('teams.page.missing')
+      : page === undefined
+        ? t('error.server.title')
+        : t('panel.place.teams')
+  }
+  locale={locale}
+  place={SEASON_TEAMS}
+  names={seasonName === undefined ? {} : { '/admin/seasons/[season]': seasonName }}
+>
+  {page !== undefined && manage && (
+    <Fragment slot="actions">
+      {adding ? (
+        <a class:list={headButton('team', 'tm-new-open')} href={`#${NEW_SHEET}`}>
+          <Icon name="plus" size={18} />
+          <span>{t('teams.move.new')}</span>
+        </a>
+      ) : (
+        <button
+          type="button"
+          class:list={headButton('team', 'tm-new-open')}
+          popovertarget={NEW_SHEET}
+        >
+          <Icon name="plus" size={18} />
+          <span>{t('teams.move.new')}</span>
+        </button>
+      )}
+      {opens &&
+        (asksOpening ? (
+          <a
+            class:list={headButton('open', 'tm-open-open')}
+            href={teamsAddress(url, said, { [OPENING]: 'open' })}
+          >
+            <span>{t(opening.way === null ? 'teams.open.button' : 'teams.open.change')}</span>
+          </a>
+        ) : (
+          <button
+            type="button"
+            class:list={headButton('open', 'tm-open-open')}
+            popovertarget={OPEN_SHEET}
+          >
+            <span>{t(opening.way === null ? 'teams.open.button' : 'teams.open.change')}</span>
+          </button>
+        ))}
+      {reminds.length > 0 && (
+        <button type="submit" class:list={headButton('remind', 'tm-remind')} form="tm-remind">
+          <span>{t('applications.list.remind', { count: number(reminds.length) })}</span>
+        </button>
+      )}
+    </Fragment>
+  )}
+  {missing ? (
+    <Empty title={t('teams.page.missing')} icon="calendar" />
+  ) : page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert">
+      <Action href={self}>{t('panel.today.again')}</Action>
+    </Empty>
+  ) : (
+    <div class="tm">
+      {line !== undefined && (
+        <div class="tm-head">
+          <OpeningSky at={line.sky} season={colour} />
+          <p class="tm-line">
+            {line.secret && <Icon name="lock" size={18} />}
+            <span>{line.text}</span>
+          </p>
+        </div>
+      )}
+      {reminds.length > 0 && (
+        <form id="tm-remind" method="post" action={withQuery(REMIND_PATH, url)} hidden>
+          <input type="hidden" name={FROM_FIELD} value={back} />
+          {reminds.map((application) => (
+            <input type="hidden" name="item" value={application} />
+          ))}
+        </form>
+      )}
+      <RemindDone locale={locale} />
+      {saidOpen && opening !== undefined && undoLeft > 0 ? (
+        <DoneLine
+          done={t('teams.done.open')}
+          undo={{
+            action: post,
+            fields: [
+              ['action', 'close'],
+              ['version', String(opening.version)],
+            ],
+            left: undoLeft,
+          }}
+        />
+      ) : (
+        (!saidOpen || refusal !== undefined) && (
+          <Lines url={url} locale={locale} refusal={lines ? refusal : undefined} />
+        )
+      )}
+      <MoveDone locale={locale} said={moved} back={back} home />
+      {teams.length === 0 && archived ? (
+        <Empty title={t('teams.empty.archived')} icon="flag" />
+      ) : (
+        <div class="pk-hold" data-pick={manage ? '' : undefined}>
+          {manage && (
+            <>
+              <form id={FORM} method="post" action={withQuery(movePath(season), url)}>
+                {/* Enter on a box presses the first button of its form; this one sends nothing. */}
+                <button type="submit" hidden formmethod="dialog" />
+                <input type="hidden" name="back" value={back} />
+              </form>
+              <form id="tm-take" method="get" action={home.pathname} hidden>
+                {[...home.searchParams].map(([name, value]) => (
+                  <input type="hidden" name={name} value={value} />
+                ))}
+              </form>
+            </>
+          )}
+          <DragArea
+            locale={locale}
+            class={hand === undefined ? 'tm-area' : 'tm-area tm-area--hand'}
+          >
+            <div class="tm-side">
+              {hand !== undefined && taken !== undefined && (
+                <InHand
+                  hand={hand}
+                  locale={locale}
+                  colour={colours.get(taken.member?.team ?? '')}
+                  action={withQuery(movePath(season), url)}
+                  level={withQuery(boardPath(season), url)}
+                  back={back}
+                  next={next}
+                  application={
+                    opensPerson
+                      ? withQuery(`/people/${encodeURIComponent(taken.application)}`, url)
+                      : undefined
+                  }
+                />
+              )}
+              {after !== undefined && after.unopened.length > 0 && hand === undefined && (
+                <NotOpened
+                  people={after.unopened}
+                  teams={teamNames}
+                  href={
+                    opensPerson
+                      ? (application) =>
+                          withQuery(`/people/${encodeURIComponent(application)}`, url)
+                      : undefined
+                  }
+                  itself={
+                    itself === undefined
+                      ? undefined
+                      : t('teams.after.itself', { day: shortDay(itself, locale) })
+                  }
+                  locale={locale}
+                />
+              )}
+              <section
+                class:list={[
+                  'tm-pool',
+                  after !== undefined && waiting.length === 0 && 'tm-pool--none',
+                ]}
+                aria-labelledby="tm-pool"
+                data-drop={manage ? OUT : undefined}
+                data-name={t('teams.noTeam')}
+              >
+                <header>
+                  <h2 id="tm-pool">{t('teams.noTeam')}</h2>
+                  {waiting.length > 0 && <span class="tm-count">{number(waiting.length)}</span>}
+                </header>
+                {waiting.length === 0 ? (
+                  <p class="tm-quiet">
+                    {t(everybody.length === 0 ? 'teams.empty.people' : 'teams.empty.unassigned')}
+                  </p>
+                ) : (
+                  <ul>
+                    {waiting.map((person) => {
+                      const may = manage && placeable(person, reader);
+                      const facts =
+                        board === undefined
+                          ? ''
+                          : factsOf(t, locale, person, wishesOf(board, person));
+                      return (
+                        <li
+                          class:list={[
+                            'tm-person',
+                            person.person === taken?.person && 'tm-person--in',
+                          ]}
+                          data-pick-row={manage ? '' : undefined}
+                          data-drag={may ? person.person : undefined}
+                          data-drag-anywhere={may ? '' : undefined}
+                          data-name={fullName(person)}
+                          data-short={shortName(person)}
+                          data-detail={facts}
+                          data-from={OUT}
+                        >
+                          <Pick
+                            person={person}
+                            form={manage ? FORM : undefined}
+                            ticked={ticked.has(person.person)}
+                            disabled={!may}
+                          />
+                          <span class="tm-person-words">
+                            {manage && person.person !== reader ? (
+                              <a class="tm-name" href={take(person)}>
+                                {fullName(person)}
+                              </a>
+                            ) : (
+                              <span class="tm-name">{fullName(person)}</span>
+                            )}
+                            {facts !== '' && (
+                              <span class:list={['tm-facts', person.consentMissing && 'tm-warn']}>
+                                {facts}
+                              </span>
+                            )}
+                          </span>
+                          {may && (
+                            <Grip
+                              locale={locale}
+                              person={fullName(person)}
+                              form="tm-take"
+                              name="person"
+                              value={person.person}
+                            />
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {manage && (
+                  <button type="submit" hidden form={FORM} name="team" value={OUT} data-drop-go />
+                )}
+              </section>
+            </div>
+            <div class="tm-main">
+              {teams.length === 0 ? (
+                <div class="tm-first">
+                  <h2>{t('teams.none.title')}</h2>
+                  {before.length > 0 && (
+                    <form method="post" action={post}>
+                      <input type="hidden" name="action" value="team.add" />
+                      <p class="tm-quiet" id="tm-before">
+                        {t('teams.none.before')}
+                      </p>
+                      <div class="tm-before" role="group" aria-labelledby="tm-before">
+                        {before.map((place) => (
+                          <button
+                            type="submit"
+                            class="se-button pk-button"
+                            name="location"
+                            value={place.id}
+                          >
+                            <Icon name="plus" size={18} />
+                            <span>{place.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </form>
+                  )}
+                </div>
+              ) : (
+                <div class="tm-cards">
+                  {teams.map((team) => (
+                    <TeamCard
+                      team={team}
+                      locale={locale}
+                      href={teamHref(team.id)}
+                      form={manage ? FORM : undefined}
+                      reader={reader}
+                      take={manage ? take : undefined}
+                      ticked={ticked}
+                      hand={hand}
+                      over={archived}
+                      opened={after?.opened.get(team.id)}
+                    />
+                  ))}
+                  {manage && (
+                    <button
+                      type="submit"
+                      class="tm-card-new"
+                      form={FORM}
+                      name="team"
+                      value={NEW}
+                      data-drop={NEW}
+                      data-name={t('teams.move.new')}
+                    >
+                      <Icon name="plus" size={20} />
+                      <span>
+                        <b>{t('teams.move.new')}</b>
+                        <span class="tm-quiet" data-drop-note>
+                          {t('teams.move.newNote')}
+                        </span>
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
+              <p class="tm-under">
+                <a class="ap-link tm-link" href={teamsAddress(url, said, { export: 'tshirts' })}>
+                  <Icon name="package" size={18} />
+                  <span>{t('teams.shirts')}</span>
+                </a>
+              </p>
+            </div>
+          </DragArea>
+          {manage && (
+            <PickBar locale={locale} count={held} clear={self}>
+              <button
+                type="submit"
+                class="se-button pk-button pk-button--quiet tm-out"
+                form={FORM}
+                name="team"
+                value={OUT}
+              >
+                <span>{t('teams.board.remove')}</span>
+              </button>
+              <span data-pick-key="m">
+                <button
+                  type="button"
+                  class="se-button pk-button pk-button--primary rw-btn--primary"
+                  popovertarget="tm-move"
+                >
+                  <span>{t('applications.list.move')}</span>
+                </button>
+              </span>
+            </PickBar>
+          )}
+        </div>
+      )}
+      {manage && (
+        <Sheet id="tm-move" title={t('applications.list.move')} back={self} locale={locale}>
+          <div class="tm-move">
+            <MoveTo locale={locale} season={season} form={FORM} back={back} board={board} />
+          </div>
+        </Sheet>
+      )}
+      {manage && (
+        <NewTeam
+          id={NEW_SHEET}
+          season={season}
+          places={free}
+          action={post}
+          back={adding ? self : undefined}
+          carried={carried}
+          leads={leads}
+          typed={posted?.['new-place']}
+          chosen={posted?.['location']}
+          fault={faultOfNew}
+          locale={locale}
+        />
+      )}
+      {opens && days !== undefined && board !== undefined && (
+        <OpenTeams
+          id={OPEN_SHEET}
+          opening={opening}
+          days={days}
+          board={board}
+          reader={reader}
+          values={sheetValues(opening, days, refusedOpening ? posted : undefined)}
+          action={post}
+          back={asksOpening ? self : undefined}
+          faults={refusedOpening ? refusal.fields : []}
+          take={take}
+          teamHref={teamHref}
+          locale={locale}
+        />
+      )}
+      {shirts !== undefined && (
+        <Sheet id="tm-shirts" title={t('teams.shirts')} open back={self} wide locale={locale}>
+          <Shirts page={shirts} locale={locale} />
+        </Sheet>
+      )}
+    </div>
+  )}
+</Panel>

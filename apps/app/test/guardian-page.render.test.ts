@@ -13,7 +13,9 @@ import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import {
   confirmGuardianConsent,
   type GuardianView,
+  type GuardianVillage,
   viewGuardianRequest,
+  viewGuardianVillage,
 } from '@platform/apply/guardian';
 import { guardianTokenHash, newGuardianToken } from '@platform/apply/token';
 import { withContext } from '@platform/db/context';
@@ -59,7 +61,12 @@ const standIn = vi.hoisted(() => {
 
 vi.mock('@platform/apply/guardian', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, viewGuardianRequest: vi.fn(), confirmGuardianConsent: vi.fn() };
+  return {
+    ...actual,
+    viewGuardianRequest: vi.fn(),
+    viewGuardianVillage: vi.fn(),
+    confirmGuardianConsent: vi.fn(),
+  };
 });
 
 vi.mock('@platform/db/context', async (importOriginal) => {
@@ -499,6 +506,8 @@ beforeEach(() => {
   }
   vi.mocked(viewGuardianRequest).mockReset();
   vi.mocked(viewGuardianRequest).mockResolvedValue(viewOf('en'));
+  vi.mocked(viewGuardianVillage).mockReset();
+  vi.mocked(viewGuardianVillage).mockResolvedValue(null);
   vi.mocked(confirmGuardianConsent).mockReset();
   vi.mocked(confirmGuardianConsent).mockResolvedValue('recorded');
   vi.mocked(recordAccess).mockReset();
@@ -767,6 +776,69 @@ describe('test 28: a link that cannot be used', () => {
       expectLegalLinks(drawn.body);
     }
     expect(notLive.body).toBe(unknown.body);
+  });
+
+  // docs/slices/P1-24.md, section 3: the link a parent agreed with is read again until the season's last day.
+  describe('a link used to agree', () => {
+    const trip = (more: Partial<GuardianVillage> = {}): GuardianVillage => ({
+      request: viewOf('ro').request,
+      givenName: 'Ilinca',
+      seasonName: SEASON,
+      locale: 'ro',
+      village: undefined,
+      opened: false,
+      ...more,
+    });
+
+    test('says before the hour that they may ask, and nothing of a village', async () => {
+      const { token } = newGuardianToken();
+      const ro = translator('ro');
+      vi.mocked(viewGuardianRequest).mockResolvedValue(viewOf('ro', false));
+      vi.mocked(viewGuardianVillage).mockResolvedValue(trip());
+      const drawn = await draw(token);
+      expect(drawn.status).toBe(200);
+      expect(drawn.headers.get('cache-control')).toContain('no-store');
+      expectFocusedHeading(drawn.body, ro('guardian.thanks.title'));
+      expect(textOf(drawn.body)).toContain(ro('guardian.trip.ask', { name: 'Ilinca' }));
+      expect(textOf(drawn.body)).not.toContain(ro('guardian.trip.notOpened', { name: 'Ilinca' }));
+      expect(answerInputs(drawn.body)).toEqual([]);
+      // Its read is recorded as that of a live link.
+      expect(recordAccess).toHaveBeenCalledTimes(1);
+      expectPlain(drawn, token);
+    });
+
+    test('names the village from the hour on, and says while the child has not opened it', async () => {
+      const { token } = newGuardianToken();
+      const ro = translator('ro');
+      const goes = ro('guardian.trip.goes', { name: 'Ilinca', village: 'Trei Fântâni' });
+      const waits = ro('guardian.trip.notOpened', { name: 'Ilinca' });
+      vi.mocked(viewGuardianRequest).mockResolvedValue(viewOf('ro', false));
+      vi.mocked(viewGuardianVillage).mockResolvedValue(trip({ village: 'Trei Fântâni' }));
+      const before = await draw(token);
+      expectFocusedHeading(before.body, goes);
+      expect(textOf(before.body)).toContain(waits);
+      vi.mocked(viewGuardianVillage).mockResolvedValue(
+        trip({ village: 'Trei Fântâni', opened: true }),
+      );
+      const after = await draw(token);
+      expectFocusedHeading(after.body, goes);
+      expect(textOf(after.body)).not.toContain(waits);
+      // The title of the tab, which the browser's history keeps, names nobody and no village.
+      expect(/<title>([^<]*)</.exec(after.body)?.[1]).not.toMatch(/Ilinca|Trei/);
+    });
+
+    test('a post on it changes nothing and is answered as an unusable link', async () => {
+      const { token } = newGuardianToken();
+      vi.mocked(viewGuardianRequest).mockResolvedValue(viewOf('ro', false));
+      vi.mocked(viewGuardianVillage).mockResolvedValue(trip({ village: 'Trei Fântâni' }));
+      const drawn = await draw(token, {
+        method: 'POST',
+        body: new URLSearchParams({ outcome: 'declined', confirmed: 'yes' }),
+      });
+      expect(drawn.status).toBe(410);
+      expect(textOf(drawn.body)).not.toContain('Trei');
+      expect(confirmGuardianConsent).not.toHaveBeenCalled();
+    });
   });
 
   test("the page of an unusable link is drawn in the browser's language, never the request's", async () => {

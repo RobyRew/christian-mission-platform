@@ -215,6 +215,26 @@ describe('a row of what waits', () => {
     ]);
   });
 
+  test('is one for the teams that nobody has opened, and leads to the sheet that opens them', () => {
+    const queue = (startsOn: string | null, begun = false): Queue => ({
+      opening: { count: 1, part: { startsOn, begun } },
+    });
+    expect(said(queue('2027-08-02'))).toEqual([
+      [
+        'The teams are not opened yet',
+        'The first day is 2 August',
+        undefined,
+        'Open the teams',
+        '/teams?opening=open',
+      ],
+    ]);
+    // Nothing opens them by itself, so the row stands once the season has begun, and says so.
+    expect((said(queue('2027-08-02', true)) as string[][])[0]?.[1]).toBe('The season has begun');
+    const carried = said(queue(null), { season: { id: SEASON, carried: true } }) as string[][];
+    expect(carried[0]?.[1]).toBeUndefined();
+    expect(carried[0]?.[4]).toBe(`/teams?season=${SEASON}&opening=open`);
+  });
+
   test('of the season names it in its address, and of the organisation only when it was chosen', () => {
     const queue: Queue = {
       requests: { count: 4, part: [] },

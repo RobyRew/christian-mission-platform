@@ -491,6 +491,13 @@
   border-color: var(--rw-danger);
 }
 
+.te-hint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
 .te-fault {
   flex-basis: 100%;
   margin: 0;

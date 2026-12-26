@@ -1,0 +1,51 @@
+---
+/**
+ * The face of somebody on the page of the teams, and in it the box that ticks them (docs/slices/P1-23.md, section 8; the
+ * drawing 04-teams-drag has the faces alone). The box is the browser's own and lies over the face: pressed there, or
+ * ticked by X on the row, the face turns into a tick. What it posts is the person and the team they stand in, by which
+ * the server knows that somebody else moved them since.
+ *
+ * `disabled` is for whoever cannot be moved at all, whose row says why.
+ */
+import type { Candidate } from '@platform/season/teams/board';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { initialsOf } from '../../portal/person.ts';
+import Face from '../panel/Face.astro';
+import type { TeamColour } from '../panel/faces.ts';
+
+import { fullName } from './cards.ts';
+import { NOWHERE } from './moving.ts';
+
+interface Props {
+  person: Candidate;
+  team?: TeamColour | undefined;
+  /** The form the box posts with; without it the face stands alone. */
+  form?: string | undefined;
+  ticked?: boolean;
+  disabled?: boolean;
+}
+
+const { person, team, form, ticked = false, disabled = false } = Astro.props;
+const initials = initialsOf({ given: person.givenName, family: person.familyName });
+---
+
+{form === undefined ? (
+  <Face initials={initials} team={team} small />
+) : (
+  <span class="tm-pick">
+    <Face initials={initials} team={team} small />
+    <input
+      type="checkbox"
+      form={form}
+      name="person"
+      value={`${person.person}:${person.member?.team ?? NOWHERE}`}
+      checked={ticked}
+      disabled={disabled}
+      aria-label={fullName(person)}
+    />
+    <span class="tm-pick-mark" aria-hidden="true">
+      <Icon name="check" size={14} />
+    </span>
+  </span>
+)}

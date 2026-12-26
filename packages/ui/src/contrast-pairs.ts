@@ -13,13 +13,14 @@
  * - a token that holds a colour;
  * - a token laid over another paint, at its own opacity or at the one given (a number, or the token that
  *   holds it);
- * - two tokens mixed as `color-mix(in oklab, first share, second)`. A share of `color-mix(in srgb, …)` is the same as
+ * - two tokens mixed as `color-mix(in oklab, first share, second)`, the share a number or a token that holds a
+ *   percentage. A share of `color-mix(in srgb, …)` is the same as
  *   the first token laid over the second at that opacity.
  */
 export type Paint =
   | string
   | { wash: string; alpha?: number | string; over: Paint }
-  | { mix: readonly [string, string]; share: number };
+  | { mix: readonly [string, string]; share: number | string };
 
 export interface ContrastPair {
   /** Where the combination appears. */
@@ -183,6 +184,33 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
       ['--mp-on-sky', '--ink'],
       [`--mp-sea-${season}-sky-a`, `--mp-sea-${season}-sky-b`],
       TEXT,
+    ),
+  ),
+
+  // The words over the morning a team is opened in (docs/slices/P1-24.md, section 3). They stand on the upper half of a
+  // sky; the last colour of each is that of the horizon, which none of them reaches.
+  ...each(
+    'words before the sun is up',
+    ['--mp-on-night'],
+    ['--mp-night-sky-1', '--mp-night-sky-2', '--mp-night-3'],
+    TEXT,
+  ),
+  ...each('words with the sun at the horizon', ['--mp-on-night'], ['--mp-ready-sky-1'], TEXT),
+  ...each('large words with the sun at the horizon', ['--mp-on-night'], ['--mp-ready-sky-2'], TEXT),
+  ...each('words half way up', ['--ink'], ['--mp-morning-sky-1', '--mp-morning-sky-2'], TEXT),
+  ...TEAMS.filter((team) => team !== 'none').flatMap((team) =>
+    ([1, 2] as const).flatMap((part) =>
+      each(
+        `words under the ${team} sky`,
+        ['--ink'],
+        [
+          {
+            mix: [`--mp-team-${team}`, `--mp-day-sky-${String(part)}`],
+            share: `--mp-day-share-${String(part)}`,
+          },
+        ],
+        TEXT,
+      ),
     ),
   ),
 

@@ -56,6 +56,7 @@ import {
 } from '../../../packages/email/src/outbox.ts';
 import { siteDateLocale } from '../../../packages/i18n/src/dates.ts';
 import { type MessageKey, translator } from '../../../packages/i18n/src/index.ts';
+import { FEED_PATH } from '../src/components/events/paths.ts';
 import {
   aged,
   blocksOf,
@@ -159,7 +160,8 @@ interface Applying extends Member {
  */
 const SAID = {
   submitted: 'applicationPage.state.sent',
-  in_review: 'applicationPage.state.reading',
+  // Nobody is told that somebody of the office opened it (docs/slices/P1-24.md, 2.3, rule 10).
+  in_review: 'applicationPage.state.sent',
   waitlisted: 'portal.next.waitlisted',
   accepted: 'applicationPage.second',
   declined: 'portal.next.declined',
@@ -520,7 +522,7 @@ describe('ruling 46: the status page', () => {
       const page = await open(who, who.path);
 
       for (const each of SENT_STATUSES) {
-        expect(page.blocks.includes(t(SAID[each])), each).toBe(each === status);
+        expect(page.blocks.includes(t(SAID[each])), each).toBe(SAID[each] === SAID[status]);
       }
       // What was sent. Of a sealed answer, the person's own too, only the day it was given (docs/slices/P1-23.md, B7).
       expect(page.text).toContain('Biserica Exemplu');
@@ -529,19 +531,20 @@ describe('ruling 46: the status page', () => {
       expect(today.some((day) => saysDay(page.text, day))).toBe(true);
       expectNone(page.answer, PASTOR_VALUES);
 
-      // The form over what was sent, while it is sent and nothing more (docs/slices/P1-19.md).
+      // The form over what was sent, until an answer is told (docs/slices/P1-19.md; docs/slices/P1-24.md, 2.3, rule 10).
       const edits = page.links.filter(({ href }) => href.searchParams.has('edit'));
-      expect(edits.length > 0).toBe(status === 'submitted');
+      expect(edits.length > 0).toBe(['submitted', 'in_review'].includes(status));
       const withdrawable = ['submitted', 'in_review', 'accepted', 'waitlisted'].includes(status);
       expect(formsFor(page.answer.body, 'withdraw')).toHaveLength(withdrawable ? 1 : 0);
       for (const action of ['send', 'next', 'ask'] as const) {
         expect(formsFor(page.answer.body, action), action).toEqual([]);
       }
 
-      // The season's dates as a file while they are the person's (ruling 64); its address answers in each.
+      // The way to the link that keeps the dates, for whoever has an account, while they are the person's; the address of
+      // the file answers in each (ruling 64).
       const dates = `${who.path}/dates.ics`;
       const offered = !['declined', 'withdrawn'].includes(status);
-      expect(page.links.some((link) => link.href.pathname === dates)).toBe(offered);
+      expect(page.links.some((link) => link.href.pathname === FEED_PATH)).toBe(offered);
       expect((await who.get(dates)).status).toBe(200);
       expect(headerOf(page.answer, 'cache-control')).toContain('no-store');
     },
@@ -551,7 +554,7 @@ describe('ruling 46: the status page', () => {
   test(
     'each status has a title in words of its own',
     async () => {
-      const said = new Map<string, Page>();
+      const said = new Map<(typeof SENT_STATUSES)[number], Page>();
       for (const status of SENT_STATUSES) {
         const who = await sent();
         if (status !== 'submitted') await moveTo(who.application.id, status);
@@ -559,7 +562,8 @@ describe('ruling 46: the status page', () => {
       }
       for (const [status, page] of said) {
         for (const [other, against] of said) {
-          if (other === status) continue;
+          // The two that the office tells apart and the page does not are left out.
+          if (SAID[other] === SAID[status]) continue;
           // A sentence, not a date or a name.
           expect(
             only(page, against).some((block) => block.split(' ').length >= 4),
@@ -589,8 +593,9 @@ describe('ruling 46: the status page', () => {
       };
       const adult = await sent();
       expect(await saying(adult)).toEqual(['sent', 'saved']);
+      // That somebody of the office opened it changes nothing (docs/slices/P1-24.md, 2.3, rule 10).
       await moveTo(adult.application.id, 'in_review');
-      expect(await saying(adult)).toEqual([]);
+      expect(await saying(adult)).toEqual(['sent', 'saved']);
       await moveTo(adult.application.id, 'withdrawn');
       expect(await saying(adult)).toEqual([]);
       expect(await saying(await sent({ minor: true }))).toEqual(['sent', 'saved', 'asked']);
@@ -1554,7 +1559,8 @@ describe('ruling 50: /applications', () => {
         at(middle.season.name),
         at(t('apply.status.declined')),
         at(oldest.season.name),
-        at(t('apply.status.in_review')),
+        // That somebody of the office opened it is not said here either (P1-24, 2.3, rule 10).
+        at(t('apply.status.submitted')),
       ];
       // Season by season: each with its own status beside it, in either order.
       const order = [places.slice(0, 2), places.slice(2, 4), places.slice(4, 6)];

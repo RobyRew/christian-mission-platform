@@ -1,6 +1,6 @@
 /*
- * Today (docs/slices/P1-22.md, 3.11): the days left over the season's sea, the things to do with the first drawn
- * large, the season as a line, the day at camp and the card of the camera. `pe-` names a class of a person's own pages,
+ * Today of whoever goes (docs/slices/P1-23.md, section 7; the pictures of a season's stages): what stands on the sheet of
+ * ./SeasonTop.astro, before camp, at camp, after it and between two seasons. `pe-` names a class of a person's own pages,
  * as in ./person.css. Tokens of packages/ui only (docs/plan/05-design.md §2). No rule here needs a script.
  */
 
@@ -13,15 +13,14 @@
   min-width: 0;
 }
 
-.pe-two,
-:is(.pe-main, .pe-side) {
+:is(.pe-two, .pe-main, .pe-side, .pe-more) {
   display: flex;
   flex-direction: column;
   gap: 1.75rem;
   min-width: 0;
 }
 
-:is(.pe-main, .pe-side):empty {
+:is(.pe-main, .pe-side, .pe-more):empty {
   display: none;
 }
 
@@ -32,8 +31,8 @@
   }
 }
 
-@media (min-width: 75rem) {
-  .pt--wide .pe-two {
+@container sk-page (min-width: 52rem) {
+  .pe-two {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 22rem;
     gap: 2.5rem 3rem;
@@ -42,13 +41,56 @@
 
   .pe-two:not(:has(> .pe-side > *)) {
     display: flex;
+    align-items: stretch;
+    max-width: 44rem;
   }
-}
 
-.pe-cards {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pn-gap);
+  /* Just back, the person's own words stand beside what the team wrote and the ways on. */
+  .pe-today--after .pe-two:not(:has(> .pe-side > *)) {
+    max-width: none;
+  }
+
+  .pe-today--after .pe-two:not(:has(> .pe-side > *)) .pe-main > :not(.own-after) {
+    max-width: 44rem;
+  }
+
+  .pe-today--after .pe-two:not(:has(> .pe-side > *)) .own-after:has(> * + *) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    grid-template-rows: auto 1fr;
+    gap: 2.25rem 3rem;
+    align-items: start;
+  }
+
+  .pe-today--after .own-after > .own-voice:not(:only-child) {
+    grid-row: span 2;
+  }
+
+  /* Between two seasons the years are what the page is of: they lie side by side under the one card. */
+  .pe-today--between .pe-two {
+    display: flex;
+    align-items: stretch;
+    max-width: none;
+  }
+
+  .pe-today--between .pe-main,
+  .pe-today--between .pe-side > :not(:has(.pe-years)) {
+    max-width: 44rem;
+  }
+
+  .pe-today--between .pe-years {
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+    align-items: start;
+  }
+
+  /* Who led stands under the village on each of the smaller cards, so that they are of one height. */
+  .pe-today--between .pe-year:not(.pe-year--large) .pe-year-text {
+    flex-direction: column;
+  }
+
+  .pe-today--between .pe-year--large {
+    grid-column: span 2;
+  }
 }
 
 /* ---- A part of the page: its heading, and what it holds ----------------------------------------------------- */
@@ -112,13 +154,10 @@
   color: var(--ink-2);
 }
 
-/* ---- The head before camp: the days left, large, over the sea -------------------------------------------- */
+/* ---- The head before camp: the days left, large, on the sky ----------------------------------------------- */
 
-/*
- * The number is the drawing of the title, which stays the heading a screen reader reads. It takes the title's place
- * on the line of the bell, so the page begins there.
- */
-.pt:has(.pe-days) .pt-title {
+/* The number is the drawing of the title, which stays the heading a screen reader reads, and stands on its line. */
+.sh .pn-main:has(.pe-days) .pn-title {
   position: absolute;
   width: 0.0625rem;
   height: 0.0625rem;
@@ -129,210 +168,381 @@
 
 .pe-days {
   display: flex;
-  align-items: flex-end;
-  gap: 0.625rem;
-  margin: 0;
-  padding-inline-end: calc(2 * var(--mp-target));
-  font-weight: 590;
-  line-height: 1.2;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5625rem;
+  color: var(--ink);
+  font-size: 1.625rem;
+  font-weight: var(--mp-weight-display);
+  letter-spacing: var(--mp-tracking-title);
+  line-height: 1.1;
 }
 
 .pe-days b {
-  font-size: var(--mp-text-countdown);
-  font-weight: var(--mp-weight-display);
+  font-size: 4.125rem;
   font-variant-numeric: tabular-nums;
   letter-spacing: var(--mp-tracking-countdown);
-  line-height: 0.8;
+  line-height: 0.92;
 }
 
-.pe-days span {
-  max-width: 7em;
-  line-height: 1.15;
+.sk-words .pe-days {
+  margin-block-end: 0.3125rem;
 }
 
-@media (max-width: 47.999rem) {
-  .pt.pt--first:not(.pt--one):has(.pe-days) .pn-titled {
-    min-height: 0;
-    margin-block: calc(-0.25rem - var(--mp-target)) 0;
-  }
+/* The person's picture stands on the line of the title, and the number beside it. */
+.sh .pn-main:has(.pe-days) :is(.pn-head, .pn-titled) {
+  min-height: 0;
 }
 
-@media (min-width: 48rem) {
-  .pt:has(.pe-days) .pt-head {
-    margin-block-end: calc(-1 * var(--mp-target));
-  }
-}
-
-/* Text at twice its size on a phone: the number stands under the bell and the picture, its words under it. */
-@media (max-width: 18rem) {
-  .pt.pt--first:not(.pt--one):has(.pe-days) .pn-titled {
-    margin-block: 0;
-  }
-
-  .pe-days {
-    flex-direction: column;
-    align-items: flex-start;
-    padding-inline-end: 0;
-  }
-}
-
-/* The sea lies from edge to edge behind the page's words; the page keeps its width, and nothing scrolls sideways. */
-.pt:has(.pe-sea) .pn-main {
-  isolation: isolate;
-}
-
-:is(.pt:not(.pt--one):has(.pe-sea) .pn-main, .pt--one:has(.pe-sea) .pn-shell) {
-  overflow-x: clip;
-}
-
-.pe-sea {
-  position: relative;
-  z-index: -1;
-  margin-inline: calc(-1 * var(--gutter));
-  pointer-events: none;
-}
-
-/*
- * The sun may stand over the head of its box, as high as the waves of the season carry it. Under the foot stands the
- * nearest wave alone, in the colour of the ground (./sea.ts); at the sides the waves end with the box.
- */
-.pe-sea svg {
-  display: block;
-  width: 100%;
-  overflow: visible;
-  clip-path: inset(-4rem 0 -16rem);
-}
-
-.pe-sea-tall {
-  height: 10.6875rem;
-}
-
-.pe-sea--low .pe-sea-tall {
-  height: 8.3125rem;
-}
-
-.pe-sea .pe-sea-wide {
-  display: none;
-}
-
-/*
- * The box begins where the words over it end (the gap of the page is taken back), and the sun keeps under its edge
- * (./sea.ts, `highest`): with a box drawn up over the words the sun stood behind them and behind the bell.
- */
-.pe-sea--high {
-  margin-block-start: -1.75rem;
-}
-
-.pe-sea-sun {
-  fill: var(--mp-brand);
-}
-
-/* The furthest water has the most of the sun in it, the nearest is the ground. */
-.pe-sea-wave {
-  fill: var(--ground);
-}
-
-.pe-sea-wave:nth-of-type(1) {
-  fill: color-mix(in srgb, var(--ground) 66%, var(--mp-brand));
-}
-
-.pe-sea-wave:nth-of-type(2) {
-  fill: color-mix(in srgb, var(--ground) 83%, var(--mp-brand));
-}
-
-@media (min-width: 48rem) {
-  .pe-sea {
-    margin-inline: -2rem;
+@media (max-width: 63.999rem) {
+  .sh .pn-main:has(.pe-days) .sk-words {
+    padding-inline-end: calc(var(--mp-target) + 0.75rem);
   }
 }
 
 @media (min-width: 64rem) {
-  .pe-sea {
-    margin-inline: calc(50% - (100vw - var(--pn-side)) / 2);
+  .pe-days {
+    font-size: 2rem;
   }
 
-  .pt--one .pe-sea {
-    margin-inline: calc(50% - 50vw);
-  }
-
-  .pe-sea .pe-sea-tall {
-    display: none;
-  }
-
-  .pe-sea .pe-sea-wide {
-    display: block;
-    height: 19.75rem;
-  }
-
-  .pe-sea--low .pe-sea-wide {
-    height: 15.625rem;
-  }
-
-  .pe-sea--high {
-    margin-block-start: -8.5rem;
+  .pe-days b {
+    font-size: 5.5rem;
   }
 }
 
-/* With less room beside the side bar the sun stands clear of the words and of the bell. */
-@media (min-width: 64rem) and (max-width: 74.999rem) {
-  .pt:not(.pt--one) .pe-sea-wide {
-    width: calc(100% + 5rem);
-  }
-}
+/* ---- The one card: what is asked next, with the page's one orange button ----------------------------------- */
 
-@media (forced-colors: active) {
-  .pe-sea {
-    display: none;
-  }
-}
-
-/* ---- The things to do: the first large, with the page's one button ---------------------------------------- */
-
-.pe-first {
+.pe-card {
   display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
-  padding: 1rem;
-}
-
-.pe-first-text {
-  display: flex;
-  flex: 1;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.25rem;
+  gap: 0.1875rem;
   min-width: 0;
+  padding: 1rem;
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+  box-shadow: var(--mp-shadow);
 }
 
-.pe-first-name {
-  font-size: min(1.25rem, 10vw);
+.pn .pe-card .pe-step-title {
+  margin: 0;
+  font-size: min(1.1875rem, 10vw);
   font-weight: var(--mp-weight-heading);
   letter-spacing: var(--mp-tracking-heading);
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
-.pe-first-line {
+.pe-card .pe-step-text {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.pe-card .pk-badge {
+  margin-block-start: 0.375rem;
+}
+
+.pe-card .pk-button {
+  width: 100%;
+  min-height: 3.125rem;
+  margin-block-start: 0.75rem;
+}
+
+@media (min-width: 48rem) {
+  .pe-card {
+    padding: 1.25rem;
+  }
+
+  .pe-card .pk-button {
+    width: auto;
+    min-width: 14rem;
+  }
+}
+
+/* ---- What is ready, a day at camp, the days ahead, the team ----------------------------------------------- */
+
+.pe-part-end {
   color: var(--ink-2);
   font-size: var(--mp-text-small);
 }
 
-.pe-first .pk-button {
-  width: 100%;
+:is(.pe-have, .pe-ahead, .pe-faces, .pe-years, .pe-arc ol, .pe-lines, .pe-lines .pe-fold-rows) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-@media (min-width: 48rem) {
-  .pe-first {
-    flex-direction: row;
-    align-items: center;
-    gap: 1.5rem;
-    padding: 1.25rem 1rem;
+.pe-have {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 0 0.5rem;
+}
+
+/* The longest line, the hour of the arrival, stands in the first column; with large letters each has its own. */
+@container sk-page (min-width: 20.75rem) {
+  .pe-have {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+}
+
+.pe-have li {
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  min-height: 2rem;
+  font-size: 0.9375rem;
+}
+
+.pe-have .rw-icon {
+  flex: none;
+  color: var(--rw-ok);
+}
+
+.pe-arc {
+  position: relative;
+  max-width: 34rem;
+}
+
+.pe-arc-way {
+  position: absolute;
+  inset: 0.5rem 8% auto;
+  width: 84%;
+  height: 2.625rem;
+  fill: none;
+  stroke: var(--mp-sea-1);
+  stroke-width: 0.15625rem;
+}
+
+.pe-arc ol {
+  position: relative;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+
+.pe-arc li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+/* The hours stand on the way of the sun: the first and the last at the ground, the middle of the day at its height. */
+.pe-arc li:is(:first-child, :last-child) {
+  margin-block-start: 1.5625rem;
+}
+
+.pe-arc[data-spots='5'] li:is(:nth-child(2), :nth-child(4)) {
+  margin-block-start: 0.4375rem;
+}
+
+.pe-arc[data-spots='4'] li:is(:nth-child(2), :nth-child(3)) {
+  margin-block-start: 0.125rem;
+}
+
+.pe-arc li b {
+  color: var(--ink);
+  font-size: 0.84375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pe-spot {
+  display: grid;
+  place-items: center;
+  width: 2.625rem;
+  height: 2.625rem;
+  margin-block-end: 0.3125rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mp-sea-sun) 20%, var(--panel));
+  box-shadow: 0 0 0 0.25rem var(--mp-sheet);
+  color: var(--ink);
+}
+
+/* Text at twice its size on a phone: a line each, the drawing before its hour. */
+@container sk-page (max-width: 16rem) {
+  .pe-arc-way {
+    display: none;
   }
 
-  .pe-first .pk-button {
-    flex: none;
-    width: auto;
+  .pe-arc ol {
+    grid-auto-flow: row;
+    gap: 0.625rem;
   }
+
+  .pe-arc li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.75rem;
+    align-items: center;
+    text-align: start;
+  }
+
+  .pe-arc[data-spots] li:nth-child(n) {
+    margin-block-start: 0;
+  }
+
+  .pe-spot {
+    grid-row: span 2;
+    margin-block-end: 0;
+  }
+
+  .pe-arc li b {
+    align-self: end;
+  }
+
+  .pe-spot-name {
+    align-self: start;
+  }
+}
+
+.pe-ahead {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.25rem), 1fr));
+  gap: 0.5rem;
+}
+
+.pe-ahead-card {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 3.625rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 1rem;
+  background: var(--mp-well);
+  color: var(--ink);
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.pe-ahead-day {
+  flex: none;
+  min-width: 2rem;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.pe-ahead-day b {
+  display: block;
+  color: var(--ink);
+  font-size: 1.3125rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--mp-tracking-title);
+}
+
+.pe-ahead-what {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pe-ahead-what b {
+  font-size: 0.96875rem;
+  font-weight: 640;
+  letter-spacing: var(--mp-tracking-unit);
+}
+
+.pe-ahead-what small {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+@media (hover: hover) {
+  a.pe-ahead-card:hover {
+    background: var(--mp-press);
+  }
+}
+
+.pn .pe-part .pe-part-title.pk-team {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.pe-part-title.pk-team::before {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.pe-faces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 2.625rem), 1fr));
+  gap: 0.5rem 0;
+}
+
+.pe-faces li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.pe-faces li > span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pe-faces .pk-face {
+  width: 2.375rem;
+  height: 2.375rem;
+}
+
+/* One's own face is the filled one, as the picture at the head of the page. */
+.pe-faces .pe-face-own .pk-face {
+  background: var(--ink);
+  box-shadow: none;
+  color: var(--mp-sheet);
+}
+
+.pe-part .pe-quiet {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+@media (min-width: 64rem) {
+  .pe-faces {
+    grid-template-columns: repeat(auto-fill, minmax(3.5rem, 1fr));
+  }
+}
+
+/* ---- The other things: rows with a hairline between them, as the person's pages draw them ------------------ */
+
+.pe-lines > li + li,
+.pe-fold-rows > li + li {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.pe-lines .pk-row,
+.pe-lines .pe-fold-button {
+  padding-inline: 0;
+}
+
+/* A box and a face begin where the words of the page do. */
+.pe-lines .tk-tick {
+  justify-content: flex-start;
+  width: 2.75rem;
+}
+
+.pe-waiting .pe-lines .tk-who {
+  justify-content: flex-start;
+  width: 3.125rem;
 }
 
 /* One orange thing on a page: with its own main button, the Receipt button of the bar is quiet (3.0). */
@@ -347,13 +557,8 @@
   font-weight: 590;
 }
 
-/* The task of somebody else begins its words where one's own does, beside the box. */
-.pe-waiting .tk-who {
-  margin-inline-end: 0;
-}
-
 /* Text at twice its size on a phone: the words of a row take the room of the drawing before them. */
-@media (max-width: 18rem) {
+@container sk-page (max-width: 16rem) {
   .pe-waiting .tk-who {
     display: none;
   }
@@ -370,23 +575,6 @@
   .pe-today .mp-line--hours .mp-step-when {
     order: -1;
   }
-}
-
-/* The team as a part of the page like the others (components/panel/PersonList.astro). */
-.pn .pe-today .pk-people .pk-people-title {
-  color: var(--ink);
-  font-size: min(1.25rem, 10vw);
-  font-weight: var(--mp-weight-heading);
-  letter-spacing: var(--mp-tracking-heading);
-}
-
-/* A list on a surface, as the tasks beside it. */
-.pe-today .pk-people > ul {
-  margin-block-start: 0.5rem;
-  padding-inline: 0.75rem;
-  border: 0.0625rem solid var(--hair-soft);
-  border-radius: var(--rw-r-card);
-  background: var(--panel);
 }
 
 /* ---- The news: read, not pressed, so no box round them ------------------------------------------------------- */
@@ -418,92 +606,297 @@
   padding-inline: 0;
 }
 
-/* ---- Waiting for an answer ------------------------------------------------------------------------------------ */
-
-.pe-lead {
-  max-width: 24em;
-  margin: 0;
-  color: var(--ink-2);
-  text-wrap: pretty;
-}
-
-/* The sentence belongs to the headline over it. */
-.pt:has(.pe-today--waiting) :is(.pt-head, .pn-titled) {
-  margin-block-end: 0;
-}
-
-.pe-today--waiting .pe-lead {
-  margin-block-start: 0.5rem;
-}
-
-/* The frame sets the title of every page again at this width, the headline of a `display` page among them. */
-@media (min-width: 64rem) {
-  .pt--display:has(.pe-today--waiting) .pt-title {
-    font-size: min(var(--mp-text-display), 4rem);
-    letter-spacing: var(--mp-tracking-display);
-    line-height: var(--mp-leading-display);
-  }
-}
-
-.pe-ways-on {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1.5rem;
-  margin: 0;
-}
-
-.pe-today--waiting .pe-sea--low {
-  margin-block: -1rem 0;
-}
-
-@media (min-width: 64rem) {
-  .pe-today--waiting .pe-sea--low {
-    margin-block-start: -7.5rem;
-  }
-}
-
-.pe-lead + .pe-lead-act {
-  margin: -0.5rem 0 0;
-}
-
 /* ---- The day at camp ------------------------------------------------------------------------------------------ */
 
-/* The date belongs to the weekday over it. */
-.pt:has(.pe-date) :is(.pt-head, .pn-titled) {
+/*
+ * The hours of the day (the kit's dated line, `hours`) in the place Today gives them: the hour, the rail, what it is and
+ * where, a line each, and what is on now on a ground of the sun's colour, with the sun at this minute beside it.
+ */
+.pe-today .mp-line--hours {
+  --mp-line-now: 1.5rem;
+  --mp-line-sun: 1.5rem;
+}
+
+.pe-today .mp-line--hours .mp-step {
+  grid-template-columns: var(--mp-line-now) minmax(0, 1fr);
+  column-gap: 0.9375rem;
+  margin-inline-start: 3.4375rem;
+}
+
+.pe-today .mp-line--hours .mp-step-head {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.125rem 0.75rem;
+  min-height: 1.5rem;
+}
+
+.pe-today .mp-line--hours .mp-step .mp-step-when {
+  position: absolute;
+  inset-block-start: 0.125rem;
+  inset-inline-start: -3.4375rem;
+  width: 2.75rem;
+  color: var(--ink-3);
+  font-size: 0.875rem;
+  font-weight: 560;
+}
+
+.pe-today .mp-line--hours .mp-step .mp-step-name {
+  flex: 1 1 auto;
+  font-weight: 640;
+}
+
+.pe-today .mp-line--hours .mp-step[data-state='next'] .mp-step-name {
+  color: var(--ink);
+}
+
+.pe-today .mp-line--hours .mp-step[data-state='done'] .mp-step-name {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.pe-today .mp-line--hours .mp-step .mp-step-note {
+  flex: 0 1 auto;
+  max-width: 55%;
+  text-align: end;
+}
+
+.pe-today .mp-line--hours .mp-step:not([data-state='now']) .mp-step-text {
+  padding-block-end: 0.625rem;
+}
+
+.pe-today .mp-line--hours .mp-step .mp-mark {
+  --mp-line-mark: 0.75rem;
+
+  margin-block-start: 0.375rem;
+}
+
+.pe-today .mp-line--hours .mp-mark .rw-icon {
+  display: none;
+}
+
+.pe-today .mp-line--hours .mp-step .mp-step-way {
+  margin-block-end: -0.375rem;
+}
+
+/* Between two hours the sun stands on the way from the one behind to the next. */
+.pe-today .mp-line--hours .mp-step:not([data-state='now']):has(.mp-step-sun) .mp-step-text {
+  padding-block-end: 2.5rem;
+}
+
+.pe-today .mp-line--hours .mp-step:not([data-state='now']) .mp-step-sun {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.pe-today .mp-line--hours .mp-step-sun {
+  background: var(--mp-sea-sun);
+  box-shadow:
+    0 0 0 0.25rem var(--mp-sheet),
+    0 0 0 0.4375rem color-mix(in srgb, var(--mp-sea-sun) 22%, transparent);
+}
+
+.pe-today .mp-line--hours .mp-step[data-state='now'] {
+  margin-block: 0.1875rem;
+}
+
+.pe-today .mp-line--hours .mp-step[data-state='now'] .mp-step-text {
   margin-block-end: 0;
+  padding: 0.625rem 0.875rem;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--mp-brand-soft);
 }
 
-.pe-date {
-  margin: 0;
-  color: var(--ink-2);
+/* The room under what is on now is the step's and not its ground's: the hour, the sun and the ground have one middle. */
+.pe-today .mp-line--hours .mp-step[data-state='now']:has(+ .mp-step) {
+  margin-block-end: 0.8125rem;
 }
 
-@media (min-width: 64rem) {
-  .pe-date {
-    margin-block-start: 0.375rem;
-  }
+.pe-today .mp-line--hours .mp-step[data-state='now'] .mp-step-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
 }
 
-/* What is on now is the largest thing of the day, as wide as its card lets it be. */
+.pe-today .mp-line--hours .mp-step[data-state='now'] .mp-step-when {
+  inset-block: 0;
+  display: flex;
+  align-items: center;
+  color: var(--ink);
+  font-weight: 700;
+}
+
 .pe-today .mp-line--hours .mp-step[data-state='now'] .mp-step-name {
-  font-size: clamp(1.375rem, 9.5cqi, var(--mp-text-display));
-  letter-spacing: var(--mp-tracking-display);
-  line-height: var(--mp-leading-display);
-  text-wrap: balance;
+  font-size: 1.0625rem;
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: 1.3;
 }
 
-@media (min-width: 64rem) {
-  .pe-today .mp-line--hours .mp-step[data-state='now'] .mp-step-text {
-    padding: 1.25rem 1.5rem 1.375rem;
+.pe-today .mp-line--hours .mp-step[data-state='now'] .mp-step-note {
+  max-width: none;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  text-align: start;
+}
+
+/* The sun is the mark of what is on now, in the middle of its ground. */
+.pe-today .mp-line--hours .mp-step[data-state='now']:has(.mp-step-sun) .mp-mark {
+  display: none;
+}
+
+.pe-today .mp-line--hours .mp-step[data-state='now'] .mp-step-rail::before {
+  display: none;
+}
+
+.pe-today .mp-line--hours .mp-step[data-state='now']:has(.mp-step-sun) .mp-step-way {
+  position: relative;
+  margin-block: -1.1875rem;
+}
+
+/* Nothing leads to the first hour of a day. */
+.pe-hours
+  > .mp-line--hours:first-child
+  .mp-step[data-state='now']:first-child
+  .mp-step-way::before {
+  visibility: hidden;
+}
+
+.pe-today .mp-line--hours .mp-step[data-state='now'] .mp-step-way[data-tenth]::before {
+  flex: 1 1 0;
+}
+
+.pe-today .mp-line--hours .mp-step[data-state='now'] .mp-step-way[data-tenth]::after {
+  display: block;
+  flex: 1 1 0;
+}
+
+.pe-today .mp-line--hours .mp-step[data-state='now']:last-child .mp-step-way[data-tenth]::after {
+  visibility: hidden;
+}
+
+.pe-today .mp-line--hours .mp-step-sun-word {
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Text at twice its size on a phone: the hour stands over its name. */
+@container mp-line (max-width: 18rem) {
+  .pe-today .mp-line--hours .mp-step {
+    margin-inline-start: 0;
   }
 
-  .pe-today .mp-line--hours .mp-step[data-state='now'] .mp-step-name {
-    font-size: clamp(1.375rem, 8.75cqi, var(--mp-text-split));
+  .pe-today .mp-line--hours .mp-step-head {
+    flex-direction: column;
   }
 
-  .pe-today .mp-line--hours .mp-step[data-state='now'] .mp-step-rail::before {
-    height: 1.125rem;
+  .pe-today .mp-line--hours .mp-step .mp-step-when,
+  .pe-today .mp-line--hours .mp-step[data-state='now'] .mp-step-when {
+    position: static;
+    order: -1;
+    width: auto;
   }
+
+  .pe-today .mp-line--hours .mp-step .mp-step-note {
+    max-width: none;
+    text-align: start;
+  }
+}
+
+.pe-hours {
+  min-width: 0;
+}
+
+/* What is behind, on one line that opens. */
+.pe-behind > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: var(--ink-3);
+  cursor: pointer;
+  list-style: none;
+}
+
+.pe-behind > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pe-behind-when {
+  flex: none;
+  width: 3.4375rem;
+  font-size: 0.875rem;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+}
+
+.pe-behind-mark {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-inline: 0.375rem 1.3125rem;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+/* The line runs on from what is folded to the hour under it. */
+.pe-behind:not(:last-child) .pe-behind-mark {
+  position: relative;
+}
+
+.pe-behind:not(:last-child) .pe-behind-mark::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: calc(50% - 0.0625rem);
+  width: 0.125rem;
+  height: 1.375rem;
+  background: var(--ink);
+}
+
+/* Opened, its last hour leads on to the one after the fold as the others do. */
+.pe-behind:not(:last-child) .mp-line--hours .mp-step:last-child .mp-step-way:not([data-tenth]) {
+  display: flex;
+}
+
+.pe-behind:not(:last-child)
+  .mp-line--hours
+  .mp-step:last-child
+  .mp-step-way:not([data-tenth])::before {
+  background: var(--mp-line-behind);
+}
+
+/* Where the hours stand over their names, the mark is the first of the row as it is on the line. */
+.pe-behind {
+  container: pe-behind / inline-size;
+}
+
+@container pe-behind (max-width: 18rem) {
+  .pe-behind-mark {
+    order: -1;
+  }
+
+  .pe-behind-when {
+    width: auto;
+    margin-inline-end: 0.625rem;
+  }
+}
+
+.pe-behind-text {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.pe-behind .rw-icon {
+  flex: none;
+}
+
+.pe-behind[open] > summary .rw-icon {
+  rotate: 180deg;
 }
 
 .pe-word {
@@ -511,8 +904,8 @@
   flex-direction: column;
   gap: 0.25rem;
   padding: 0.875rem 1rem;
-  border-radius: var(--rw-r-ctl);
-  background: var(--ground-2);
+  border-radius: 1.125rem;
+  background: var(--mp-well);
   overflow-wrap: anywhere;
 }
 
@@ -557,6 +950,192 @@
     background: var(--pn-press);
     color: var(--ink);
   }
+}
+
+/* The cash a leader holds, and the two ways on under the day. */
+.pe-cash {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.375rem;
+  padding: 0.25rem 0.875rem;
+  border-radius: 1.125rem;
+  background: var(--mp-well);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.pe-cash > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.pe-cash b {
+  font-size: 1.03125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pe-cash .rw-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+@container sk-page (max-width: 18.5rem) {
+  .pe-cash {
+    flex-wrap: wrap;
+    gap: 0 0.75rem;
+    padding-block: 0.5rem;
+  }
+
+  .pe-cash b {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
+/* At a desk the card of the camera says it. */
+@media (min-width: 48rem) {
+  .pe-today:has(.pe-drop) .pe-cash {
+    display: none;
+  }
+}
+
+.pe-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.5rem;
+}
+
+.pe-pair .pk-button {
+  width: 100%;
+  min-height: 3.125rem;
+}
+
+/* Two ways on, neither the main one: quiet ground, no line. */
+.pe-pair .pk-button--secondary {
+  border-color: transparent;
+  background: var(--mp-well);
+}
+
+.pe-pair .rw-icon {
+  color: currentColor;
+}
+
+/* ---- Between two seasons: the person's years, each over the sea of its own ----------------------------------- */
+
+.pe-years {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: 0.625rem;
+}
+
+.pe-year {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 1.125rem;
+  background: var(--panel);
+  box-shadow:
+    var(--mp-shadow),
+    inset 0 0 0 0.0625rem var(--hair-soft);
+}
+
+.pe-year--large {
+  grid-column: 1 / -1;
+}
+
+.pe-year .sh-sea {
+  height: 3.875rem;
+  border-radius: 0;
+}
+
+.pe-year-name {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.pe-year-name b {
+  position: absolute;
+  inset-block-start: 0.4375rem;
+  inset-inline: 0.8125rem;
+  font-size: 1.4375rem;
+  font-weight: 780;
+  letter-spacing: var(--mp-tracking-title);
+  line-height: 1.15;
+}
+
+/* The year opens the page of its season from anywhere on the card; the ways of the latest stand over it. */
+.pe-year-name::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.pe-year-name:focus-visible {
+  outline: none;
+}
+
+.pe-year:has(.pe-year-name:focus-visible) {
+  outline: var(--rw-focus-w) solid var(--rw-focus);
+  outline-offset: var(--rw-focus-o);
+}
+
+.pe-year .pe-year-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  margin: 0;
+  padding: 0.5rem 0.8125rem 0.625rem;
+  overflow-wrap: anywhere;
+}
+
+.pe-year-text b {
+  font-weight: 640;
+}
+
+.pe-year-text small {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.pe-year-ways {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding: 0 0.8125rem 0.25rem;
+}
+
+.pe-year-ways a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  font-size: 0.90625rem;
+  font-weight: 620;
+  text-decoration: none;
+}
+
+.pe-year-ways .rw-icon {
+  color: var(--ink-3);
+}
+
+@media (hover: hover) {
+  .pe-year-ways a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.25rem;
+  }
+}
+
+/* The page says all the card of the frame says between two seasons, and has the one orange button. */
+.sh .pn-main:has(.pe-today--between) .sh-season--phone,
+.sh:has(.pe-today--between) .sh-again {
+  display: none;
 }
 
 /* ---- The camera: a card at a desk; on a phone the button of the bar is there -------------------------------- */

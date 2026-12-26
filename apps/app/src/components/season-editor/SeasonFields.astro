@@ -135,7 +135,15 @@ const field = (column: string, type: 'date' | 'time' | 'text' = 'date') => ({
 <fieldset class="se-fieldset se-section">
   <legend class="se-section-legend">{t('season.section.dates')}</legend>
   <div class="mk-fields">
-    <Field prefix="season" {...field('starts_on')} />
+    {
+      // The morning after the first day stands for the press of whoever has not opened their team, once the office has
+      // opened it (docs/slices/P1-24.md, section 2). A draft has no team.
+    }
+    <Field
+      prefix="season"
+      {...field('starts_on')}
+      {...(slugFixed ? { hint: t('season.hint.starts_on') } : {})}
+    />
     <Field prefix="season" {...field('ends_on')} />
     <Field prefix="season" {...field('start_hour', 'time')} hint={t('season.hint.start_hour')} />
     <Field prefix="season" {...field('evaluation_day')} />

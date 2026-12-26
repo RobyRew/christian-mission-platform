@@ -1,0 +1,89 @@
+---
+/**
+ * The village of the morning (docs/slices/P1-24.md, section 3): houses, trees and a well, the same for every village,
+ * since what is true of one is said in words. `far` stands behind the middle hill and `near` before it. A picture: its
+ * parent is hidden from a screen reader.
+ */
+import { FAR, houseShapes, NEAR, THING_BOX } from './scene.ts';
+
+interface Props {
+  part: 'far' | 'near';
+}
+
+const { part } = Astro.props;
+const things = part === 'far' ? FAR : NEAR;
+const { width, height } = THING_BOX;
+const box = `${String(-width / 2)} ${String(-height)} ${String(width)} ${String(height)}`;
+const n = (value: number): string => String(Math.round(value * 10) / 10);
+---
+
+<div class={`rv-village rv-village--${part}`}>
+  {things.map((thing, index) => (
+    <svg class={`rv-item rv-item--${part}-${String(index + 1)}`} viewBox={box} focusable="false">
+      {thing.kind === 'house' && (
+        <>
+          <path class="rv-wall" d={houseShapes(thing).wall} />
+          <path class="rv-shade" d={houseShapes(thing).shade} />
+          <path
+            class={`rv-cloth rv-cloth--${thing.roof}`}
+            d={houseShapes(thing).roof}
+            stroke-width="3"
+            stroke-linejoin="round"
+          />
+          <path class="rv-window" d={houseShapes(thing).windows} />
+          <path class="rv-door" d={houseShapes(thing).door} />
+        </>
+      )}
+      {thing.kind === 'poplar' && (
+        <>
+          <path class="rv-trunk" d={`M0 0v${n(-thing.height * 0.3)}`} stroke-width="3.2" />
+          <ellipse
+            class:list={['rv-leaf', thing.second && 'rv-leaf--second']}
+            cx="0"
+            cy={n(-thing.height * 0.6)}
+            rx={n(thing.height * 0.17)}
+            ry={n(thing.height * 0.44)}
+          />
+          <path
+            class="rv-shade"
+            d={`M0 ${n(-thing.height * 1.04)}a${n(thing.height * 0.17)} ${n(thing.height * 0.44)} 0 0 1 0 ${n(thing.height * 0.88)}z`}
+          />
+        </>
+      )}
+      {thing.kind === 'tree' && (
+        <>
+          <path
+            class="rv-trunk"
+            d={`M0 0v${n(-thing.radius * 1.1)}`}
+            stroke-width={n(thing.radius * 0.18)}
+          />
+          <circle class="rv-leaf" cx="0" cy={n(-thing.radius * 1.75)} r={n(thing.radius)} />
+          <path
+            class="rv-shade"
+            d={`M0 ${n(-thing.radius * 2.75)}a${n(thing.radius)} ${n(thing.radius)} 0 0 1 0 ${n(thing.radius * 2)}z`}
+          />
+        </>
+      )}
+      {thing.kind === 'well' && (
+        <g transform="scale(0.92)">
+          <path class="rv-trunk" d="M-13 -18V-46M13 -18V-46" stroke-width="3.6" />
+          <path class="rv-trunk" d="M-13 -34H13" stroke-width="3" />
+          <path class="rv-rope" d="M0 -34V-24" stroke-width="1.5" />
+          <path class="rv-cloth rv-cloth--blue" d="M-4.5 -25h9l-1.2 8h-6.6z" />
+          <rect class="rv-wall" x="-17" y="-19" width="34" height="19" rx="3" />
+          <path
+            class="rv-stone"
+            d="M-17 -10H17M-6 -19v9M6 -19v9M-11 -10v10M0 -10v10M11 -10v10"
+            stroke-width="1.3"
+          />
+          <path
+            class="rv-cloth rv-cloth--red"
+            d="M-21 -44L0 -62L21 -44Z"
+            stroke-width="3"
+            stroke-linejoin="round"
+          />
+        </g>
+      )}
+    </svg>
+  ))}
+</div>

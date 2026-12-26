@@ -15,6 +15,7 @@ import {
 } from '../../../packages/db/test/support/database.ts';
 import { asOwn } from '../src/applicant.ts';
 import {
+  loadKeptTrip,
   loadTripParts,
   loadTripSeasons,
   readTripSeasons,
@@ -98,8 +99,54 @@ describe('who a person is to the frame', () => {
     expect(await placesFor(IRIS)).toEqual(['today', 'trip', 'teams', 'materials', 'messages']);
   });
 
-  test('somebody accepted whose team is not known yet has no Team', async () => {
-    expect(await placesFor(SOFIA)).toEqual(['today', 'trip', 'materials', 'messages']);
+  test('somebody accepted without a team has the same places as somebody of one (P1-24)', async () => {
+    expect(await placesFor(SOFIA)).toEqual(await placesFor(IRIS));
+    // The teams themselves stay unread: the frame knows only that the season has a door.
+    expect((await personOf(SOFIA)).team).toBe(true);
+  });
+
+  // docs/slices/P1-24.md, 2.3, rule 10: the role and the place are there with the press; the person is not told yet.
+  test('somebody accepted a moment ago reads the frame of somebody who waits, until it can no longer be taken back', async () => {
+    const before = await personOf(MIHAI);
+    const seen = await withClient(database.urls.admin, async (client) => {
+      const run = (text: string, values: unknown[] = []) => client.query(text, values);
+      const application = `(select id from application where person_id = $1 and season_id = $2)`;
+      const both = [MIHAI, SUMMER_CAMPS];
+      await run('alter table application disable trigger user');
+      await run('alter table application_event disable trigger user');
+      await run(`update application set status = 'accepted' where id = ${application}`, both);
+      await run(
+        `insert into application_event (application_id, kind, from_status, to_status, actor_system, mail_held)
+         values (${application}, 'status', 'submitted', 'accepted', 'example', true)`,
+        both,
+      );
+      await run(
+        `insert into role_assignment (person_id, role, scope_type, season_id, active)
+         values ($1, 'missionary', 'season', $2, true)`,
+        both,
+      );
+      const during = await personOf(MIHAI);
+      await run(
+        `update application_event set created_at = now() - interval '31 seconds'
+          where application_id = ${application}`,
+        both,
+      );
+      const after = await personOf(MIHAI);
+      await run(`delete from application_event where application_id = ${application}`, both);
+      await run(`update application set status = 'submitted' where id = ${application}`, both);
+      await run('alter table role_assignment disable trigger user');
+      await run(
+        `delete from role_assignment where person_id = $1 and season_id = $2 and role = 'missionary'`,
+        both,
+      );
+      await run('alter table role_assignment enable trigger user');
+      await run('alter table application enable trigger user');
+      await run('alter table application_event enable trigger user');
+      return { during, after };
+    });
+    expect(seen.during).toEqual(before);
+    expect(seen.after.team).toBe(true);
+    expect(seen.after.roles?.assignments.map((each) => each.role)).toContain('missionary');
   });
 
   test('somebody whose application waits has no menu', async () => {
@@ -170,7 +217,12 @@ describe('the seasons of a person', () => {
       const season = tripOf(await loadTripSeasons(app, person, NOW));
       if (season === undefined) throw new Error('No season');
       const { roles } = await personOf(person);
-      return loadTripParts(app, person, roles, season, { now: NOW, requestId: 'req-example' });
+      return loadTripParts(app, person, roles, season, {
+        now: NOW,
+        requestId: 'req-example',
+        locale: 'en',
+        nearest: true,
+      });
     };
     const sofia = await partsOf(SOFIA);
     expect(sofia.trip?.season).toBe(SUMMER_CAMPS);
@@ -178,8 +230,66 @@ describe('the seasons of a person', () => {
     const mihai = await partsOf(MIHAI);
     expect(mihai.trip).toBeUndefined();
     // The control: whoever waits has the rules, which an applicant reads too.
-    expect(mihai.rules?.rules).not.toBeNull();
+    expect(mihai.rules?.own.rules).not.toBeNull();
     expect(mihai.rules).toBeDefined();
+  });
+
+  test('the first step has the day the application was accepted, by the record of its changes', async () => {
+    const day = '2026-11-21';
+    await withClient(database.urls.admin, async (client) => {
+      await client.query('begin');
+      await client.query('alter table application_event disable trigger user');
+      await client.query(
+        `delete from application_event e using application a
+          where a.id = e.application_id and a.person_id = $1`,
+        [SOFIA],
+      );
+      // Accepted, taken back, and accepted again: the last time is the day of the step.
+      const { rowCount } = await client.query(
+        `insert into application_event (application_id, kind, from_status, to_status, created_at, actor_system, mail_held)
+         select a.id, 'status', e.was, e.became, e.at::timestamptz, 'example', true
+           from application a
+           cross join (values ('in_review', 'accepted', '2026-11-05T10:00:00Z'),
+                              ('accepted', 'in_review', '2026-11-06T10:00:00Z'),
+                              ('in_review', 'accepted', '2026-11-20T22:30:00Z')) as e (was, became, at)
+          where a.person_id = $1 and a.status = 'accepted'`,
+        [SOFIA],
+      );
+      await client.query('alter table application_event enable trigger user');
+      await client.query('commit');
+      expect(rowCount).toBe(3);
+    });
+    // Half past ten in the evening in UTC is the next day where the season is.
+    expect((await loadTripSeasons(app, SOFIA, NOW)).map((each) => each.acceptedOn)).toEqual([day]);
+    // Whoever waits has none, nor has somebody of a team with no application.
+    expect((await loadTripSeasons(app, MIHAI, NOW))[0]?.acceptedOn).toBeNull();
+    expect((await loadTripSeasons(app, IRIS, NOW))[0]?.acceptedOn ?? null).toBeNull();
+  });
+
+  test('a device keeps the list, the rules, the dates and the days of the season, and nothing else', async () => {
+    const { roles } = await personOf(SOFIA);
+    if (roles === undefined) throw new Error('No roles');
+    const kept = await loadKeptTrip(app, roles, SUMMER_CAMPS, { now: NOW, locale: 'en' });
+    expect(Object.keys(kept).toSorted()).toEqual(['dates', 'days', 'list', 'rules']);
+    expect(kept.list.season.id).toBe(SUMMER_CAMPS);
+    expect(kept.dates.length).toBeGreaterThan(0);
+    await expect(
+      loadKeptTrip(app, roles, '5eed0002-0000-4000-8000-0000000000ff', { now: NOW, locale: 'en' }),
+    ).rejects.toMatchObject({ code: 'not_found' });
+  });
+
+  test('the dates ahead stand in a season that says thank you, and in none that is archived', async () => {
+    const { roles } = await personOf(SOFIA);
+    const eventsIn = async (state: string) => {
+      await seasonState(state);
+      const [season] = await loadTripSeasons(app, SOFIA, NOW);
+      if (season === undefined) throw new Error('No season');
+      const a = { now: NOW, requestId: 'req-example', locale: 'en', nearest: true } as const;
+      return (await loadTripParts(app, SOFIA, roles, season, a)).events.length;
+    };
+    expect(await eventsIn('thanks')).toBeGreaterThan(0);
+    // An event of no season would stand here too, on the page of a year that was.
+    expect(await eventsIn('archived')).toBe(0);
   });
 
   test('once the season is archived the leader’s places go, and the trip is the season that was', async () => {

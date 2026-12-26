@@ -28,6 +28,7 @@ import type { Opened } from '../src/components/search/opened.ts';
 import { recent } from '../src/components/search/recent.ts';
 import { SEARCH_PATH } from '../src/components/search/paths.ts';
 import { panelFrame } from '../src/panel/season.ts';
+import { whileSecret } from './support/secret.ts';
 
 const LONG_TIMEOUT = 180_000;
 const NADIA = '5eed0203-0001-4000-8000-000000000001';
@@ -287,6 +288,36 @@ describe('each kind for whoever may open it', () => {
     // The Treasurer reads no team: what they find of it has no colour, which would be one more thing to read.
     const [money] = all(await find('Teo', 'north'));
     expect(money?.face?.team).toBeUndefined();
+  });
+
+  // docs/slices/P1-24.md, 2.3, rule 5: a found person does not stand beside a team that is a secret, nor in its colour.
+  test('while the teams are a secret a person is found as placed, and a team without who leads it', async () => {
+    const seen = await whileSecret(database.urls.admin, async () => {
+      const asking = await askingOf('Ana');
+      const nadia = await find('Ana', 'example nadi');
+      const [hit] = all(nadia);
+      const [kind = '', id = ''] = (hit?.key ?? '').split(' ');
+      return {
+        nadia,
+        team: await find('Ana', 'example village north'),
+        last: await recent(asking, [{ kind, id }] as Parameters<typeof recent>[1]),
+      };
+    });
+    const [nadia] = all(seen.nadia);
+    expect(nadia).toMatchObject({ name: 'Nadia Example', detail: '33, accepted, placed' });
+    expect(nadia?.face?.team).toBeUndefined();
+    expect(JSON.stringify(seen.nadia)).not.toContain('Village North');
+    expect(JSON.stringify(seen.last)).toContain('Nadia Example');
+    expect(JSON.stringify(seen.last)).not.toContain('Village North');
+    const [team] = seen.team.groups.find((each) => each.label === 'Teams and places')?.hits ?? [];
+    expect(team?.key).toMatch(/^team /);
+    expect(JSON.stringify(team)).not.toMatch(/Nadia|Sof/);
+    // The control: once they are out the same words find both together.
+    const [open] =
+      (await find('Ana', 'example village north')).groups.find(
+        (each) => each.label === 'Teams and places',
+      )?.hits ?? [];
+    expect(JSON.stringify(open)).toContain('Nadia');
   });
 
   test('things to do stand after what was found, for whoever may do them', async () => {

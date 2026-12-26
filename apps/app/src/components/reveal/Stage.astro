@@ -1,0 +1,200 @@
+---
+/**
+ * The morning a team is opened in (docs/slices/P1-24.md, section 3; pictures row-50 and row-51): one landscape at three
+ * hours. `night`, the sun is under the horizon and the team is a secret. `ready`, it stands at the horizon and is drawn
+ * up. `day`, the village, under a sky in the colour of the team. `hero` is the day once more, small, at the head of the
+ * team's page.
+ *
+ * Everything drawn is hidden from a screen reader: the words of the page say it. The slot holds the words over the sky,
+ * `reach` the control of the sun, `low` what stands at the foot, and `behind` the people behind the fence. The shapes
+ * are the same whoever looks (./scene.ts), so a stage of `night` and of `ready` says nothing of any team; `team` is a
+ * colour of a team that is open, and is taken for `day` alone. The sun of `ready` is moved by one number, `--rv-up`
+ * (./play.ts).
+ */
+import type { SeasonColour } from '../../shell/course.ts';
+import type { TeamColour } from '../panel/faces.ts';
+import '../panel/face.css';
+import type { OwnDoor } from './load.ts';
+import './reveal.css';
+import { DAWN_HILLS, DAY_HILLS, FENCE, FLAG_LINES, LAND, STARS } from './scene.ts';
+import Village from './Village.astro';
+
+interface Props {
+  at: 'night' | 'ready' | 'day';
+  hero?: boolean;
+  season: SeasonColour;
+  team?: TeamColour | undefined;
+  /** The day comes up before the eyes, once, and then stands. */
+  plays?: boolean;
+  /** The state of the season's door, by which ./clock.ts tells that the server says another. */
+  state?: OwnDoor['state'] | undefined;
+}
+
+const { at, hero = false, season, team, plays = false, state } = Astro.props;
+const day = at === 'day';
+const [far, middle, near] = day ? DAY_HILLS : DAWN_HILLS;
+const box = `0 0 ${String(LAND.width)} ${String(LAND.height)}`;
+const lines = hero || at === 'night' ? [] : (['tall', 'wide'] as const);
+/** The way of the sun over the water: shorter, narrower and fainter the nearer it comes. */
+const gleams = Array.from({ length: 10 }, (_, index) => {
+  const half = 50 * (1.35 - index * 0.085) * (index % 2 === 1 ? 0.7 : 1);
+  const left = 95 - half + (index % 3) * 4;
+  return {
+    d: `M${left.toFixed(1)} ${String(4 + index * 15)}h${(half * 2 - (index % 2) * 9).toFixed(1)}`,
+    opacity: (0.72 - index * 0.055).toFixed(2),
+  };
+});
+---
+
+<div
+  class:list={['rv', `rv--${at}`, hero && 'rv--hero', plays && 'rv--plays']}
+  data-rv={at}
+  data-rv-state={state}
+  data-season={season}
+  data-team={day ? team : undefined}
+>
+  <div class="rv-in">
+    <div class="rv-air" aria-hidden="true">
+      <div class="rv-sky"></div>
+      <svg class="rv-stars" width="100%" height="100%" focusable="false">
+        {STARS.map(([x, y, r]) => (
+          <circle
+            cx={`${String(x)}%`}
+            cy={`${String(y)}%`}
+            r={String(r)}
+            opacity={r > 1.5 ? '0.95' : '0.6'}
+          />
+        ))}
+      </svg>
+      {!hero && at !== 'night' && <div class="rv-sky rv-sky--morning"></div>}
+      {!hero && day && <div class="rv-sky rv-sky--ready"></div>}
+      {lines.map((name) => {
+        const line = FLAG_LINES[name];
+        return (
+          <svg
+            class={`rv-line rv-line--${name}`}
+            viewBox={`0 0 ${String(line.width)} 90`}
+            focusable="false"
+          >
+            <path class="rv-rope" d={line.rope} stroke-width="1.8" />
+            <g class="rv-rolled">
+              {line.flags.map((flag) => (
+                <>
+                  <path
+                    class={`rv-cloth rv-cloth--${flag.colour}`}
+                    d={flag.roll}
+                    stroke-width="7"
+                    stroke-linecap="round"
+                  />
+                  <path class="rv-rope" d={flag.bands} stroke-width="1.6" />
+                </>
+              ))}
+            </g>
+            {day && (
+              <g class="rv-flags">
+                {line.flags.map((flag) => (
+                  <g>
+                    <path
+                      class={`rv-cloth rv-cloth--${flag.colour}`}
+                      d={flag.cloth}
+                      stroke-width="3"
+                      stroke-linejoin="round"
+                    />
+                    <path class="rv-shade" d={flag.shade} />
+                  </g>
+                ))}
+              </g>
+            )}
+          </svg>
+        );
+      })}
+    </div>
+
+    <div class="rv-words">
+      <slot />
+    </div>
+
+    <div class="rv-low">
+      <div class="rv-ground" aria-hidden="true">
+        {at !== 'day' && <div class="rv-glow"></div>}
+        {at === 'ready' && (
+          <svg class="rv-goal" viewBox="0 0 138 138" focusable="false">
+            <circle cx="69" cy="69" r="67" />
+          </svg>
+        )}
+        <div class="rv-sun"></div>
+        {day && (
+          <svg class="rv-birds" viewBox="0 0 80 30" focusable="false">
+            <path d="M12 9q4-4 8 2q4-6 8-2M37 17q3-3 6 2q3-5 6-2M4 21q3-3 6 2q3-4 6-2M58 6q3-3 5 1q3-4 5-1" />
+          </svg>
+        )}
+        {at === 'ready' && (
+          <svg class="rv-chevrons" viewBox="0 0 36 60" focusable="false">
+            <path d="M4 55l14-12 14 12" />
+            <path d="M4 35l14-12 14 12" />
+            <path d="M4 15l14-12 14 12" />
+          </svg>
+        )}
+        <svg
+          class="rv-hill rv-hill--far"
+          viewBox={box}
+          preserveAspectRatio="none"
+          focusable="false"
+        >
+          <path d={far} />
+        </svg>
+        {day && <Village part="far" />}
+        <svg
+          class="rv-hill rv-hill--middle"
+          viewBox={box}
+          preserveAspectRatio="none"
+          focusable="false"
+        >
+          <path d={middle} />
+        </svg>
+        {day && <Village part="near" />}
+        <svg
+          class="rv-hill rv-hill--near"
+          viewBox={box}
+          preserveAspectRatio="none"
+          focusable="false"
+        >
+          <path d={near} />
+        </svg>
+        <div class="rv-deep"></div>
+        {at === 'ready' && (
+          <svg class="rv-gleam" viewBox="0 0 190 150" focusable="false">
+            {gleams.map((gleam) => (
+              <path d={gleam.d} opacity={gleam.opacity} />
+            ))}
+          </svg>
+        )}
+      </div>
+      <slot name="reach" />
+      {day && !hero && (
+        <>
+          <slot name="behind" />
+          <div class="rv-yard" aria-hidden="true">
+            <svg class="rv-fence" width="100%" height="32" focusable="false">
+              <defs>
+                <pattern
+                  id="rv-pale"
+                  width={String(FENCE.width)}
+                  height={String(FENCE.height)}
+                  patternUnits="userSpaceOnUse"
+                >
+                  <path d={FENCE.pale} />
+                  <path d={FENCE.rails} />
+                </pattern>
+              </defs>
+              <rect width="100%" height="32" fill="url(#rv-pale)"></rect>
+            </svg>
+          </div>
+        </>
+      )}
+      <div class="rv-act">
+        <slot name="low" />
+      </div>
+    </div>
+  </div>
+</div>

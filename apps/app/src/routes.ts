@@ -508,6 +508,12 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     methods: { GET: anywhere('teams.manage'), POST: anywhere('teams.manage') },
     page: true,
   },
+  // docs/slices/P1-23.md, section 4: the teams of the season in hand and one of them, whose addresses name no season.
+  // Whoever reads one team alone is led on from there to their own (components/teams/office.ts). The addresses before
+  // lead on behind their own guard and keep the posts; a move of one person or many, and its Undo, is a post alone.
+  '/teams': { methods: { GET: anywhere('teams.read') }, page: true },
+  '/teams/[team]': { methods: { GET: anywhere('teams.read') }, page: true },
+  '/admin/seasons/[season]/teams/move': { methods: { POST: TEAMS_MANAGE_OF_SEASON } },
   '/admin/seasons/[season]/teams': {
     methods: { GET: TEAMS_OF_SEASON, POST: TEAMS_MANAGE_OF_SEASON },
     page: true,
@@ -520,7 +526,8 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     methods: { GET: TEAMS_OF_SEASON, POST: TEAMS_MANAGE_OF_SEASON },
     page: true,
   },
-  '/portal/team': { methods: { GET: SESSION }, page: true },
+  // docs/slices/P1-24.md, section 3: the post is the press that opens the person's own team, which the database decides.
+  '/portal/team': { methods: { GET: SESSION, POST: SESSION }, page: true },
   // docs/slices/P3-05.md ("Routes and guards"): a person's tasks and their teams' tasks, behind the session,
   // which the database gives by the person's own context; a leader's new task and page of changes, and the
   // upload of a file, under `tasks.manage` in any place (choice 2); a season's tasks in the panel under
@@ -645,7 +652,8 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/travel/[season]': { methods: { GET: SESSION, POST: SESSION }, page: true },
   // docs/slices/P2-06.md ("Routes and guards"): rules and checklists and the rules with their acknowledgement,
   // under `checklists.use` in any place; a season's checklists under it for the season the address names; the
-  // staff view of a season under `applications.read` for that season.
+  // staff view of a season under `applications.read` for that season. Read by whoever goes with a season, `/calendar`,
+  // `/travel` and these three lead on to their part of My trip (docs/slices/P1-22.md, 3.12); the posts stay here.
   '/checklists': { methods: { GET: anywhere('checklists.use') }, page: true },
   '/checklists/rules': {
     methods: { GET: anywhere('checklists.use'), POST: anywhere('checklists.use') },

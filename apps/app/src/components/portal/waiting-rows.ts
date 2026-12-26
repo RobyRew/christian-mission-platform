@@ -5,23 +5,20 @@
  * (the amount, and the page that says it: nothing is paid here), surveys by their closing day, the rules not read, a checklist not finished, then the tasks ahead by their day. What waits is
  * read by ./waiting.ts; here it becomes the words, the address and the mark of each row, and nothing is read.
  *
- * Each row has the words of its button too: the first of the things to do is drawn large with it, and it is the one
- * orange thing of the page (docs/slices/P1-22.md, 3.0 and 3.11). A date of the calendar asks nothing of anybody, so it is
- * no row of these but one of `eventRows`. What is late is amber with its word, as everywhere in 3.0.
+ * Each row has the words of its button too: the first of the things to do is the card of the page with it, and it is the
+ * one orange thing (docs/slices/P1-22.md, 3.0; docs/slices/P1-23.md, section 7). A date of the calendar asks nothing of
+ * anybody, so it is no row of these (./before.ts). What is late is amber with its word, as everywhere in 3.0. What a
+ * season asks leads to its place in My trip (../trip-steps/paths.ts), and the travel to its form.
  *
- * What the season asks of a person follows their application: the rules from the day it is sent, the packing list
- * from the day it is accepted. Before that the list stays on its own page, which My trip leads to.
+ * What the season asks of a person follows their application: the rules and the packing list from the day they are
+ * accepted. Whoever waits for an answer is asked for nothing (docs/slices/P1-23.md, section 7).
  */
 import { seasonText } from '@platform/apply/application';
 import type { DashboardSeason } from '@platform/apply/portal/dashboard';
-import { siteDateLocale } from '@platform/content/dates';
 import { textIn } from '@platform/forms/definition';
-import type { OwnEvent } from '@platform/season/events/portal';
 import { type Locale, plural, type Translate } from '@platform/i18n';
 
 import { seasonPath } from '../application/paths.ts';
-import { CHECKLISTS_PATH, RULES_PATH } from '../checklists/paths.ts';
-import { CALENDAR_PATH } from '../events/paths.ts';
 import { teamMoneyPath } from '../finance/paths.ts';
 import { RETURN_PARAMETER, SECOND_FACTOR_PATH } from '../second-factor/words.ts';
 import { withQuery } from '../staff/paths.ts';
@@ -29,7 +26,8 @@ import { ownSurveyPath } from '../surveys/paths.ts';
 import { SYNC_PATH } from '../sync/paths.ts';
 import { reasonKey, writeName } from '../sync/words.ts';
 import { MY_TASKS_PATH, portalTaskPath } from '../tasks/paths.ts';
-import { TRAVEL_PATH, travelFormPath } from '../trip/paths.ts';
+import { tripPartPath } from '../trip-steps/paths.ts';
+import { travelFormPath } from '../trip/paths.ts';
 import { plainMoneyText } from '../trip/words.ts';
 
 import { stepOpens } from './step.ts';
@@ -42,6 +40,8 @@ export const ROWS_MOST = 4;
 /** One row of the list. */
 export interface WaitingRow {
   label: string;
+  /** What the card of the first thing to do asks, where that is a question. */
+  ask?: string | undefined;
   href: string;
   /** The words of the row's button, where the row is drawn large; none for a row that only leads to a list. */
   act?: string | undefined;
@@ -54,65 +54,20 @@ export interface WaitingRow {
   progress?: { done: number; all: number } | undefined;
 }
 
-/** The calendar day of `at` in `zone`, as `YYYY-MM-DD`. */
-function dayIn(at: Date, zone: string): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    timeZone: zone,
-  }).format(at);
-}
-
-/** An event's day, short, in the event's own zone: "Sat, 16 Jan". */
-function eventDay(at: Date, zone: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(siteDateLocale(locale), {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    timeZone: zone,
-  }).format(at);
-}
-
-/** The steps of an application the season's rules are to be read in: sent, and neither ended nor given up. */
-const RULES_IN: ReadonlySet<DashboardSeason['next']> = new Set([
-  'sent',
-  'review',
-  'waitlisted',
-  'accepted',
-]);
-
 /** Whether the season has not started: what is asked for its sake is late once it has. */
 function isAhead(season: DashboardSeason): boolean {
   return season.startsAt === null || season.daysLeft !== null;
 }
 
-/** Whether the rules are asked of the person: they sent an application to a season that has not started. */
-function rulesAsked(seasons: readonly DashboardSeason[]): boolean {
-  return seasons.some((season) => RULES_IN.has(season.next) && isAhead(season));
+/** The season whose rules are asked of the person: one that has not started, to which they are accepted. */
+function rulesAsked(seasons: readonly DashboardSeason[]): DashboardSeason | undefined {
+  return seasons.find((season) => season.next === 'accepted' && isAhead(season));
 }
 
 /** Whether the season's checklist waits for the person: accepted there, or of staff, with no application. */
 function packs(season: string, seasons: readonly DashboardSeason[]): boolean {
   const own = seasons.find((each) => each.season === season);
   return own === undefined || own.next === 'accepted';
-}
-
-/** The next dates of the calendar as rows, each with its day, or "Today" as a word of state. */
-export function eventRows(
-  events: readonly OwnEvent[],
-  a: { t: Translate; locale: Locale; url: URL; now: Date },
-): WaitingRow[] {
-  const { t, locale, url, now } = a;
-  return events.map((event) => ({
-    label: textIn(event.title, locale),
-    description: event.place ?? undefined,
-    detail:
-      dayIn(event.startsAt, event.timeZone) <= dayIn(now, event.timeZone)
-        ? t('portal.waiting.today')
-        : eventDay(event.startsAt, event.timeZone, locale),
-    href: `${withQuery(CALENDAR_PATH, url)}#event-${event.id}`,
-  }));
 }
 
 /** The rows of what waits, the most urgent first, for a person whose applications are of `seasons`. */
@@ -215,6 +170,7 @@ export function waitingRows(
     const facts = [name, until].filter((each) => each !== undefined);
     rows.push({
       label: t('portal.waiting.travel'),
+      ask: t('applicationPage.second.travel'),
       description: facts.length === 0 ? undefined : facts.join('. '),
       href: withQuery(travelFormPath(trip.seasonSlug), url),
       act: t('portal.trip.addTravel'),
@@ -233,7 +189,7 @@ export function waitingRows(
     rows.push({
       label: t('portal.waiting.contribution'),
       description: name === undefined ? sum : `${name}. ${sum}`,
-      href: `${withQuery(TRAVEL_PATH, url)}#trip-${trip.seasonSlug}-contribution`,
+      href: tripPartPath(trip.seasonSlug, 'contribution', url),
       act: t('portal.today.act.open'),
     });
   }
@@ -251,11 +207,12 @@ export function waitingRows(
       act: t('portal.trip.answerSurvey'),
     });
   }
-  if (waiting.rules !== null && rulesAsked(seasons)) {
+  const ruled = rulesAsked(seasons);
+  if (waiting.rules !== null && ruled !== undefined) {
     rows.push({
       label: t('checklists.rules.open'),
       description: waiting.rules === 'changed' ? t('checklists.rules.state.changed') : undefined,
-      href: withQuery(RULES_PATH, url),
+      href: tripPartPath(ruled.seasonSlug, 'rules', url),
       act: t('portal.today.act.open'),
     });
   }
@@ -264,11 +221,11 @@ export function waitingRows(
   );
   for (const season of lists) {
     rows.push({
-      label: t('checklists.title'),
+      label: t('getInvolved.packing'),
       // Two lists of one name are told apart by their seasons.
       description: lists.length > 1 ? seasonText(season.name, locale) : undefined,
       progress: { done: season.ticked, all: season.items },
-      href: withQuery(CHECKLISTS_PATH, url, { season: season.id }),
+      href: tripPartPath(season.slug, 'bring', url),
       act: t('portal.trip.openList'),
     });
   }
@@ -285,11 +242,4 @@ export function waitingRows(
     });
   }
   return rows;
-}
-
-/** How many things wait: the rows, with the tasks that only "All your tasks" leads to in the place of that row. */
-export function thingsToDo(rows: readonly WaitingRow[], waiting: Waiting): number {
-  return waiting.moreTasks
-    ? rows.length - 1 + waiting.tasksInAll - waiting.tasks.length
-    : rows.length;
 }

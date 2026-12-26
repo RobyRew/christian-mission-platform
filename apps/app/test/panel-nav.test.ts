@@ -43,7 +43,6 @@ import {
   ownPages,
   PORTAL_HOME,
   PORTAL_PAGES,
-  portalAlso,
   portalSees,
   tripPath,
 } from '../src/portal/nav.ts';
@@ -305,10 +304,6 @@ function reached(actor: Actor, season = { id: PLACES.seasonA, carried: false }):
       ...settingsSections(context)
         .filter(() => currentPlace(context) === 'settings')
         .map((link) => link.href),
-      // The row "Also here" of My trip (components/trip-steps).
-      ...(page === '/trip'
-        ? portalAlso(personOf(actor).roles, t, context.url).map((link) => link.href)
-        : []),
       // The menu of the season's card and the person's years lead to a season of theirs (src/shell/frame.ts).
       ...(linkTo(start, '/trip') === undefined ? [] : [tripPath('example-2027')]),
       // A survey's notice opens it (components/notifications/load.ts), for whoever has another Today than a trip's.
@@ -355,7 +350,9 @@ function hasSomething(actor: Actor, pattern: string): boolean {
   if (OF_WHOEVER_APPLIED.some(within) && linkTo(inApp(actor, PORTAL_HOME), '/trip') === undefined) {
     return false;
   }
-  if (within('/travel') || within('/portal/tasks')) return goes;
+  if (within('/travel')) return goes;
+  // A task is of a team: its page leads to its tasks (components/reveal/Open.astro), and Today to each.
+  if (within('/portal/tasks')) return goes && team;
   if (within('/portal/team')) return team;
   return within('/portal/money') ? leads.length > 0 : true;
 }
@@ -448,7 +445,7 @@ describe('every page is reached from the menu', () => {
     const context = at(ADMIN, PANEL_HOME);
     const href = (place: string) => placesOf(context).find((link) => link.place === place)?.href;
     expect(href('money')).toBe(`/admin/money?season=${PLACES.seasonA}`);
-    expect(href('teams')).toBe(`/admin/seasons/${PLACES.seasonA}/teams`);
+    expect(href('teams')).toBe('/teams');
     expect(href('messages')).toBe('/admin/inbox');
   });
 
@@ -711,7 +708,7 @@ describe('the way back', () => {
     const context = at(COORDINATOR_A, '/admin/seasons/[season]/teams/[team]');
     expect(backOf(context, {}, undefined)).toEqual({
       label: 'Teams',
-      href: `/admin/seasons/${PLACES.seasonA}/teams`,
+      href: '/teams',
     });
   });
 

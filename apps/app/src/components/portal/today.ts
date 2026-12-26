@@ -1,14 +1,14 @@
 /**
  * What Today reads and how it is arranged (docs/slices/P1-22.md, 3.11): the seasons of the person with the days
- * their home page counts from, which of its three pages the person has now (before camp, at camp, waiting for an
- * answer), and for a day at camp its hours, the late work of the team a leader leads, the team, and the cash and the
- * teams of the Receipt button.
+ * their home page counts from, which of its pages the person has now, and for a day at camp its hours, the
+ * late work of the team a leader leads, the team with whom to call, and the cash and the teams of the Receipt button.
  *
  * Read in the person's own context, and the cash under `money.view`, each through the loader its own page uses.
  * Nothing here decides access. No hour is drawn that no event says.
  */
 import type { ApplicationStatus } from '@platform/apply/application';
 import { nextStepOf } from '@platform/apply/portal/dashboard';
+import { toldStatus } from '@platform/apply/told';
 import { type Actor, authorize, isPlain } from '@platform/core/access/authorize';
 import { dayIn, remaining } from '@platform/core/season/time';
 import type { OwnEvent } from '@platform/season/events/portal';
@@ -25,28 +25,24 @@ import { asStaff } from '../../staff.ts';
 import { loadOwnCalendar } from '../events/load.ts';
 import { loadTeamTasks } from '../tasks/load.ts';
 import { loadOwnTeams } from '../teams/load.ts';
-import type { TripSeason } from '../trip-steps/load.ts';
-import { isOver, viewOf } from '../trip-steps/steps.ts';
+import type { SeasonName, TripSeason } from '../trip-steps/load.ts';
+import { ahead, isOver, viewOf } from '../trip-steps/steps.ts';
 
 import { part, type PortalTeam } from './waiting.ts';
 
 /** A season of the person's, with what Today says of it beyond My trip. */
 export interface TodaySeason extends TripSeason {
-  timeZone: string;
   /** The hour and the place of the training day, each when the season has it. */
   trainingHour: string | null;
   trainingVenue: string | null;
   /** The day by which an answer is promised, when the season promises one that has not gone by. */
   answersOn: string | null;
-  /** The days by which the travel and the contribution are asked, when the season has them and they have not gone by. */
-  travelDueOn: string | null;
-  contributionDueOn: string | null;
 }
 
 interface Row {
   id: string;
   slug: string;
-  name: Record<string, string>;
+  name: SeasonName;
   state: string;
   time_zone: string;
   training_day: string | null;
@@ -89,7 +85,7 @@ export async function readTodaySeasons(
             case when s.starts_on is null then null
                  else season_start_instant(s.starts_on, s.start_hour, s.time_zone) end as starts_at,
             season_accepts_applications(s.id) as accepts,
-            a.status, a.submitted_at,
+            case when a.id is not null then ${toldStatus('a')} end as status, a.submitted_at,
             t.team::text as team, t.team_name, t.location_name, t.function
        from season s
        left join application a on a.season_id = s.id and a.person_id = $1
@@ -117,11 +113,6 @@ export async function readTodaySeasons(
     const today = dayIn(now, row.time_zone) ?? now.toISOString().slice(0, 10);
     return seasonOf(row, today, now);
   });
-}
-
-/** A day the season names, while it is ahead: nobody is asked for something by yesterday (as in its emails). */
-function ahead(day: string | null, today: string): string | null {
-  return day !== null && day >= today ? day : null;
 }
 
 function seasonOf(row: Row, today: string, now: Date): TodaySeason {
@@ -162,23 +153,58 @@ function seasonOf(row: Row, today: string, now: Date): TodaySeason {
   };
 }
 
-/** The page Today is for a season: before camp, at camp, or waiting for an answer. */
-export type TodayView = 'before' | 'camp' | 'waiting';
+/** The page Today is for a season: before camp, at camp, just back, or the application itself. */
+export type TodayView = 'before' | 'camp' | 'after' | 'application';
 
 /**
- * The page of `season`, or nothing for one Today draws as a card: a draft, a decision that is no place, a season in
- * thanks. Camp is the season's state, or its days where nobody has moved the state yet.
+ * The page of `season`, or nothing for one that is over for somebody who did not go. Whoever does not go yet reads their
+ * application: that it is read, that it was not sent, what was decided. Camp is the season's state, or its days where
+ * nobody has moved the state yet.
  */
 export function todayView(season: TodaySeason): TodayView | undefined {
-  if (isOver(season)) return undefined;
-  switch (viewOf(season)) {
-    case 'waiting':
-      return 'waiting';
-    case 'still':
-      return undefined;
-    case 'going':
-      return season.state === 'in_mission' || dayOfCamp(season) !== undefined ? 'camp' : 'before';
-  }
+  const view = viewOf(season);
+  if (isOver(season)) return season.state === 'thanks' && view === 'going' ? 'after' : undefined;
+  if (view !== 'going') return 'application';
+  return season.state === 'in_mission' || dayOfCamp(season) !== undefined ? 'camp' : 'before';
+}
+
+/** What the last application of a person holds that their next one starts from, as far as Today says it. */
+export interface KeptAnswers {
+  year: string;
+  /** How they said they help during the mission, by the keys of the form. */
+  helps: string[];
+  /** Their T-shirt's size; what they wrote in Your settings since counts, as it does in the form. */
+  size: string | null;
+}
+
+/**
+ * What the next application of `person` starts from (packages/apply/src/prefill.ts), with the year of the one it was
+ * written in; none for somebody who sent none. Nothing of anybody else, such as whom to call, is read for this page. Read
+ * in the transaction of `readDashboard`, as `readTodaySeasons` is.
+ */
+export async function readKept(
+  client: pg.PoolClient,
+  person: string,
+): Promise<KeptAnswers | undefined> {
+  const { rows } = await client.query<{ year: string; helps: unknown; size: string | null }>(
+    `select to_char(coalesce(s.starts_on, a.submitted_at::date), 'YYYY') as year,
+            a.core -> 'helpDuring' as helps,
+            coalesce(p.tshirt_size, a.core ->> 'tshirtSize') as size
+       from application a
+       join season s on s.id = a.season_id
+       join person p on p.id = a.person_id
+      where a.person_id = $1 and a.submitted_at is not null
+      order by a.submitted_at desc, a.id limit 1`,
+    [person],
+  );
+  const [last] = rows;
+  if (last === undefined) return undefined;
+  const helps = Array.isArray(last.helps) ? last.helps : [];
+  return {
+    year: last.year,
+    helps: helps.filter((each): each is string => typeof each === 'string'),
+    size: last.size,
+  };
 }
 
 /**
@@ -253,7 +279,10 @@ export function hoursToday(events: readonly OwnEvent[], now: Date): OwnEvent[] {
 export function hourSteps(
   events: readonly OwnEvent[],
   now: Date,
-  words: { title: (event: OwnEvent) => string; until: (hour: string) => string },
+  words: {
+    title: (event: OwnEvent) => string;
+    until: (hour: string, place: string | undefined) => string;
+  },
 ): Step[] {
   const at = now.getTime();
   const current = events.findLastIndex(
@@ -271,27 +300,29 @@ export function hourSteps(
       name: words.title(event),
       when: hourIn(event.startsAt, event.timeZone),
       state,
-      note:
-        state === 'now'
-          ? [words.until(hourIn(event.endsAt, event.timeZone)), place]
-              .filter((each) => each !== undefined)
-              .join('. ')
-          : place,
+      note: state === 'now' ? words.until(hourIn(event.endsAt, event.timeZone), place) : place,
       ...(sun?.step === index ? { today: sun.share } : {}),
     };
   });
 }
 
-/** What the person has to do today, late first: their own tasks that are late, due today, or without a day. */
-export function tasksToday(mine: readonly TaskCard[]): TaskCard[] {
+/**
+ * What the person has to do today, late first: their own tasks that are late, due today, or without a day; then the ones
+ * of `today` that are done already, which stay in sight with their tick.
+ */
+export function tasksToday(mine: readonly TaskCard[], today?: string): TaskCard[] {
   const rank = (task: TaskCard): number => (task.overdue ? 0 : task.dueToday ? 1 : 2);
-  return mine
+  const todo = mine
     .filter(
       (task) => task.state !== 'done' && (task.overdue || task.dueToday || task.dueOn === null),
     )
     .sort(
       (one, other) => rank(one) - rank(other) || (one.dueOn ?? '').localeCompare(other.dueOn ?? ''),
     );
+  const done = mine.filter(
+    (task) => task.state === 'done' && today !== undefined && task.dueOn === today,
+  );
+  return [...todo, ...done];
 }
 
 /** What is late in the team and is not the reader's own, the longest late first. */
@@ -306,39 +337,38 @@ export function daysLate(task: Pick<TaskCard, 'dueOn'>, today: string): number {
   return task.dueOn === null ? 1 : Math.max(1, dayNumber(today) - dayNumber(task.dueOn));
 }
 
-/** The most lines of a day at camp drawn before "See all", and the most of them that are somebody else's late work. */
+/** The most lines of a list of a day at camp drawn before "See all". */
 export const TODO_MOST = 6;
-export const LATE_MOST = 3;
 
-/** One line of "To do today": the late work of somebody else, a task of the person's own, or another thing that waits. */
+/** One line of a day at camp: the late work of somebody else, a task of the person's own, or another thing that waits. */
 export type Todo<Other> =
   { kind: 'late' | 'mine'; task: TaskCard } | { kind: 'other'; other: Other };
 
 /**
- * The lines of "To do today" and the ones "See all" opens. A team with much late work does not push the leader's own
- * tasks off the page: of the others' the longest late are first, and the rest of them wait under "See all". One line
- * more than the most is drawn as it is, since "See all" would take its place for nothing.
+ * The first lines of a list and the ones "See all" opens. One line more than the most is drawn as it is, since "See
+ * all" would take its place for nothing.
  */
-export function dayLines<Other>(
-  late: readonly TaskCard[],
-  mine: readonly TaskCard[],
-  others: readonly Other[],
-): { first: Todo<Other>[]; more: Todo<Other>[] } {
-  const lines = (tasks: readonly TaskCard[], kind: 'late' | 'mine'): Todo<Other>[] =>
-    tasks.map((task) => ({ kind, task }));
-  const own: Todo<Other>[] = [
-    ...lines(mine, 'mine'),
-    ...others.map((other) => ({ kind: 'other' as const, other })),
-  ];
-  const all = [...lines(late, 'late'), ...own];
-  if (all.length <= TODO_MOST + 1) return { first: all, more: [] };
-  // With few of their own, the others' late work takes the lines that are left.
-  const lent = Math.max(LATE_MOST, TODO_MOST - own.length);
-  const kept = TODO_MOST - Math.min(late.length, lent);
-  return {
-    first: [...lines(late.slice(0, lent), 'late'), ...own.slice(0, kept)],
-    more: [...lines(late.slice(lent), 'late'), ...own.slice(kept)],
-  };
+export function firstLines<Line>(
+  lines: readonly Line[],
+  most: number = TODO_MOST,
+): { first: Line[]; more: Line[] } {
+  const kept = lines.length <= most + 1 ? lines.length : most;
+  return { first: lines.slice(0, kept), more: lines.slice(kept) };
+}
+
+/** From how many hours behind on they are one line that opens, so that what is on now stands in the first window. */
+export const BEHIND_FROM = 4;
+
+/**
+ * The hours of the day in two: those that are behind, once there are four of them, and the line of the day. The hour
+ * the sun stands after keeps its place on the line, so that the line always has the sun of a day that has begun.
+ */
+export function hoursBehind(steps: readonly Step[]): { behind: Step[]; ahead: Step[] } {
+  const first = steps.findIndex((step) => step.state !== 'done' || step.today !== undefined);
+  const count = first === -1 ? steps.length : first;
+  return count < BEHIND_FROM
+    ? { behind: [], ahead: [...steps] }
+    : { behind: steps.slice(0, count), ahead: steps.slice(count) };
 }
 
 /** What a day at camp draws beside what waits. */
@@ -347,7 +377,7 @@ export interface CampDay {
   hours: OwnEvent[];
   /** The late tasks of the team the person leads, given to others or to nobody. */
   late: TaskCard[];
-  /** The person's team, drawn on a day without hours. */
+  /** The person's team: its people, and the number of whoever leads it. */
   team: OwnTeam | undefined;
 }
 
@@ -378,12 +408,34 @@ export async function loadCampDay(
         )
       : [];
   const own =
-    hours.length === 0 && team !== null
+    team !== null
       ? await part('team', undefined, where, async () =>
           (await loadOwnTeams(pool, person)).find((each) => each.team === team.id),
         )
       : undefined;
   return { hours, late, team: own };
+}
+
+/** Whom of the team a member calls, by the number the team's page shows of whoever leads it. */
+export interface Caller {
+  name: string;
+  phone: string;
+}
+
+/**
+ * The one the person calls at camp: who leads their team, or else an assistant leader, whose verified number the roster
+ * of the team gives (docs/slices/P2-03.md). A season has no number of its own, so none is said of the camp.
+ */
+export function callOf(team: Pick<OwnTeam, 'roster'> | undefined): Caller | undefined {
+  const rank = { leader: 0, assistant_leader: 1 } as Readonly<Record<string, number>>;
+  const [first] = (team?.roster ?? [])
+    .flatMap(({ own, phone, givenName, function: works }) =>
+      own || phone === null || rank[works] === undefined
+        ? []
+        : [{ name: givenName, phone, order: rank[works] }],
+    )
+    .sort((one, other) => one.order - other.order);
+  return first === undefined ? undefined : { name: first.name, phone: first.phone };
 }
 
 /**

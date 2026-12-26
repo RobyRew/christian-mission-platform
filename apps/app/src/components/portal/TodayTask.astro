@@ -8,6 +8,9 @@ import { type Locale, plural, translator } from '@platform/i18n';
 import type { TaskCard } from '@platform/season/tasks/tasks';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
+import { initialsOf } from '../../portal/person.ts';
+import Face from '../panel/Face.astro';
+import type { TeamColour } from '../panel/faces.ts';
 import { withQuery } from '../staff/paths.ts';
 import { portalTaskPath } from '../tasks/paths.ts';
 import TaskTick from '../tasks/TaskTick.astro';
@@ -29,9 +32,11 @@ interface Props {
   owner: string;
   /** Where the chat is, for the way to write to somebody whose task is late. */
   chat?: string | undefined;
+  /** The colour of the team the late task is of. */
+  colour?: TeamColour | undefined;
 }
 
-const { line, locale, today, action, owner, chat } = Astro.props;
+const { line, locale, today, action, owner, chat, colour } = Astro.props;
 const t = translator(locale);
 const lateText = (task: TaskCard): string => {
   const count = daysLate(task, today);
@@ -47,9 +52,16 @@ const holder = (task: TaskCard): string =>
   <li class="pk-li tk-row">
     <span class="tk-who" aria-hidden="true">
       {line.task.assignees[0] === undefined ? (
-        <span class="tk-dot"></span>
+        <Face none />
       ) : (
-        <span class="tk-initial">{line.task.assignees[0].givenName.slice(0, 1)}</span>
+        <Face
+          initials={initialsOf({
+            given: line.task.assignees[0].givenName,
+            family: line.task.assignees[0].familyName,
+          })}
+          team={colour}
+          plain
+        />
       )}
     </span>
     <a class="tk-main" href={withQuery(portalTaskPath(line.task.id), Astro.url)}>
@@ -82,7 +94,10 @@ const holder = (task: TaskCard): string =>
     />
     <a class="tk-main" href={withQuery(portalTaskPath(line.task.id), Astro.url)}>
       <span class="tk-text">
-        <span class="tk-title" id={`today-${line.task.id}`}>
+        <span
+          class:list={['tk-title', line.task.state === 'done' && 'tk-title--done']}
+          id={`today-${line.task.id}`}
+        >
           {line.task.title}
         </span>
         {line.task.overdue && (

@@ -1,0 +1,85 @@
+---
+/**
+ * The person's years (docs/slices/P1-23.md, sections 3 and 7; the picture of who is between seasons): each a card with
+ * the sea of its own season in the colour of its year, the village they were in, and its page. The latest is the large
+ * one, with the ways to the people they were with, to the pictures and to their own words.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { tripPath } from '../../portal/nav.ts';
+import { SEASON, TEAM_PATH } from '../reveal/words.ts';
+import SeasonSea from '../shell/SeasonSea.astro';
+import { withQuery } from '../staff/paths.ts';
+import { nameIn } from '../teams/words.ts';
+
+import type { OwnYear } from './years.ts';
+import './today.css';
+
+interface Props {
+  locale: Locale;
+  years: readonly OwnYear[];
+  /** Where the pictures of a season are, when its team kept no album. */
+  pictures: (slug: string) => string;
+}
+
+const { locale, years, pictures } = Astro.props;
+const t = translator(locale);
+---
+
+<section class="pe-part" aria-labelledby="home-years">
+  <h2 class="pe-part-title" id="home-years">
+    {t('app.between.years')}
+  </h2>
+  <ul class="pe-years" role="list" aria-labelledby="home-years">
+    {years.map(({ slug, name, year, look, team }, index) => {
+      const page = withQuery(tripPath(slug), Astro.url);
+      return (
+        <li class:list={['pe-year', index === 0 && 'pe-year--large']}>
+          <SeasonSea sea={look} />
+          <a class="pe-year-name" href={page}>
+            <b lang={year === undefined && !(locale in name) ? 'en' : undefined}>
+              {year ?? nameIn(name, locale)}
+            </b>
+          </a>
+          <p class="pe-year-text">
+            {team === undefined ? (
+              <span>{nameIn(name, locale)}</span>
+            ) : (
+              <>
+                <b class="pk-team" data-team={team.colour}>
+                  {team.place}
+                </b>
+                {team.leads ? (
+                  <small>{t('portal.today.youLed')}</small>
+                ) : (
+                  team.helped !== undefined && (
+                    <small>{t('portal.today.youHelped', { name: team.helped })}</small>
+                  )
+                )}
+              </>
+            )}
+          </p>
+          {index === 0 && (
+            <nav class="pe-year-ways" aria-label={year ?? nameIn(name, locale)}>
+              {team !== undefined && (
+                <a href={withQuery(TEAM_PATH, Astro.url, { [SEASON]: slug })}>
+                  <Icon name="users" size={18} />
+                  {t('portal.tab.team')}
+                </a>
+              )}
+              <a href={team?.albumUrl ?? pictures(slug)}>
+                <Icon name="image" size={18} />
+                {t('after.pictures')}
+              </a>
+              <a href={`${page}#voice`}>
+                <Icon name="message" size={18} />
+                {t('portal.today.yourWords')}
+              </a>
+            </nav>
+          )}
+        </li>
+      );
+    })}
+  </ul>
+</section>

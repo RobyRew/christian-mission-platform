@@ -7,7 +7,9 @@
  * list. A refused post is drawn again with its status, the form holding what was typed. A public event that
  * has not begun offers to tell the newsletter's subscribers, once, as a season's state page does; once asked,
  * the card says when and to how many (docs/slices/P4-07.md, choice 9). Words that name a village still a secret are
- * asked about before they are saved (docs/slices/P1-24.md, rule 6). No script.
+ * asked about before they are saved (docs/slices/P1-24.md, rule 6). A save, a cancellation and its return tell whoever
+ * sees the event at once when "Tell them now" is ticked (docs/slices/P1-24.md, section 6); a removal tells nobody, so it
+ * is a form of its own without that tick. No script.
  */
 import { normalId } from '@platform/core/access/scopes';
 import { wordsIn, wordsLang } from '@platform/season/events/calendar';
@@ -173,21 +175,30 @@ const toldAt = told?.sentAt ?? told?.scheduledAt ?? null;
         )}
         <Fold title={t('events.state.title')} open={page.event.cancelled}>
           <p>{page.event.cancelled ? t('events.state.cancelledText') : t('events.state.text')}</p>
-          <form method="post" action={self} class="mk-actions">
-            <input type="hidden" name="expected" value={String(page.event.version)} />
-            {page.event.cancelled ? (
-              <Action name="action" value="event.restore" icon="undo">
-                {t('events.button.restore')}
+          <div class="mk-actions">
+            <form method="post" action={self} class="mk-actions">
+              <input type="hidden" name="expected" value={String(page.event.version)} />
+              <label class="se-check">
+                <input name="tell" type="checkbox" value="yes" />
+                <span>{t('events.tell')}</span>
+              </label>
+              {page.event.cancelled ? (
+                <Action name="action" value="event.restore" icon="undo">
+                  {t('events.button.restore')}
+                </Action>
+              ) : (
+                <Action name="action" value="event.cancel" icon="xCircle">
+                  {t('events.button.cancel')}
+                </Action>
+              )}
+            </form>
+            <form method="post" action={self}>
+              <input type="hidden" name="expected" value={String(page.event.version)} />
+              <Action kind="danger" name="action" value="event.remove" icon="trash">
+                {t('events.button.remove')}
               </Action>
-            ) : (
-              <Action name="action" value="event.cancel" icon="xCircle">
-                {t('events.button.cancel')}
-              </Action>
-            )}
-            <Action kind="danger" name="action" value="event.remove" icon="trash">
-              {t('events.button.remove')}
-            </Action>
-          </form>
+            </form>
+          </div>
         </Fold>
       </div>
     )}

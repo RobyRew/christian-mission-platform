@@ -32,6 +32,15 @@ vi.mock('../src/staff.ts', async (importOriginal) => {
 
 const SURVEY = '5eed0307-0000-4000-8000-000000000001';
 const TEAM_A = '5eed0307-0000-4000-8000-0000000000a1';
+const TEAM_OF_THE_READER = '5eed0307-0000-4000-8000-0000000000c1';
+
+vi.mock('../src/components/surveys/load.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return {
+    ...actual,
+    loadReadersTeams: () => Promise.resolve(['5eed0307-0000-4000-8000-0000000000c1']),
+  };
+});
 
 function contextOf(query: string): APIContext {
   const who = PERSONAS.find((each) => each.name === 'coordinator of the organisation');
@@ -74,6 +83,13 @@ describe("the export asks the sheet for the results page's team (P3-07.4)", () =
     expect(response.status).toBe(200);
     expect(askedTeam()).toBe(TEAM_A);
     expect(response.headers.get('content-disposition')).toContain(`-${TEAM_A.slice(0, 8)}.csv`);
+  });
+
+  // docs/slices/P1-24.md, 2.3, rule 10: what a team answered may be about the reader who was in it.
+  test('the teams the reader is or was in are passed, whose answers the sheet leaves out', async () => {
+    await GET(contextOf('?format=csv'));
+
+    expect(vi.mocked(resultsSheet).mock.calls[0]?.[2].ownTeams).toEqual([TEAM_OF_THE_READER]);
   });
 
   test('`none` is passed as it is', async () => {

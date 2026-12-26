@@ -1,0 +1,63 @@
+---
+/**
+ * My calendars (docs/slices/P1-24.md, section 6; the picture row-55-calendar-link): the links of the person that live,
+ * each with the day it was last read and Stop; the way to add one; how soon a new date appears; what Stop does. A link
+ * is made and stopped by "Add to my calendar" (pages/calendar/feed.astro), whose address is shown there, once.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { FEED_LINKS_MOST, type FeedLink } from '@platform/season/events/feed';
+
+import CalendarLinks from '../events/CalendarLinks.astro';
+import { moreKey } from '../events/links.ts';
+import { FEED_PATH } from '../events/paths.ts';
+import Action from '../panel/Action.astro';
+import { withQuery } from '../staff/paths.ts';
+
+import '../events/calendar-link.css';
+
+interface Props {
+  locale: Locale;
+  links: readonly FeedLink[];
+}
+
+const { locale, links } = Astro.props;
+const t = translator(locale);
+const self = withQuery(FEED_PATH, Astro.url);
+const more = moreKey(links.length, FEED_LINKS_MOST);
+const SOON = [
+  ['events.link.table.app', 'events.link.table.app.text'],
+  ['events.link.table.apple', 'events.link.table.apple.text'],
+  ['events.link.table.others', 'events.link.table.others.text'],
+] as const;
+---
+
+{links.length > 0 && (
+  <CalendarLinks locale={locale} links={links} now={new Date()} action={self} from="me" />
+)}
+<div class="cl-add">
+  {links.length >= FEED_LINKS_MOST ? (
+    <p class="cl-small">{t('events.refused.too_many')}</p>
+  ) : (
+    <>
+      {more !== undefined && <p class="cl-small">{t(more)}</p>}
+      <Action href={self} icon="plus">
+        {t('events.link.add')}
+      </Action>
+    </>
+  )}
+</div>
+<h3 class="cl-title" id="calendars-soon">
+  {t('events.link.table')}
+</h3>
+<dl class="cl-soons" aria-labelledby="calendars-soon">
+  {SOON.map(([where, when]) => (
+    <div>
+      <dt>{t(where)}</dt>
+      <dd>{t(when)}</dd>
+    </div>
+  ))}
+</dl>
+<div class="cl-stops">
+  <h3 class="cl-title">{t('events.link.whenStop')}</h3>
+  <p>{t('events.link.whenStop.text')}</p>
+</div>

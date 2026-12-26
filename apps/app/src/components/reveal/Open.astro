@@ -1,0 +1,291 @@
+---
+/**
+ * The page of an open team (docs/slices/P1-24.md, section 3; the last phone of row-50): its village over the title, whom
+ * to reach, who else goes, the next meeting with the way to keep the dates, and what is true of the village. The frame
+ * draws the village's name as the page's heading.
+ *
+ * A leader who may read the travel of their people has them as a list with when each one arrives. A leader who knows
+ * before the others reads that it is a secret for them, how many go and who leads, and one button, to the office: the
+ * names of the others, chat and tasks come when the office opens the team (P1-24, 2.3, rule 3).
+ *
+ * The morning can be played again from here: it stands in a template, which no browser draws, and asks nothing of the
+ * server; without a script the link leads to the same morning.
+ */
+import { siteDateLocale } from '@platform/content/dates';
+import type { TravelDetails } from '@platform/apply/trip/travel';
+import type { Locale, Translate } from '@platform/i18n';
+import type { OwnTeam, RosterEntry } from '@platform/season/teams/portal';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { initialsOf } from '../../portal/person.ts';
+import { FEED_PATH } from '../events/paths.ts';
+import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
+import Face from '../panel/Face.astro';
+import { teamColour } from '../panel/faces.ts';
+import List from '../panel/List.astro';
+import ListRow from '../panel/ListRow.astro';
+import Notice from '../panel/Notice.astro';
+import '../portal/person.css';
+import { startHour } from '../portal/words.ts';
+import { withQuery } from '../staff/paths.ts';
+import { callTo, letterTo } from '../staff/reach.ts';
+import { TEAM_TASKS_PATH } from '../tasks/paths.ts';
+import { SECOND_FACTOR_PATH } from '../teams/paths.ts';
+import { functionText } from '../teams/words.ts';
+import { whenText } from '../trip/words.ts';
+import type { Meeting, OwnDoor } from './load.ts';
+import Morning from './Morning.astro';
+import Stage from './Stage.astro';
+import { figuresOf, fullName, peopleOf, spanText, villageFacts } from './words.ts';
+
+interface Props {
+  door: OwnDoor;
+  team: OwnTeam;
+  locale: Locale;
+  t: Translate;
+  travel: ReadonlyMap<string, TravelDetails> | undefined;
+  meeting: Meeting | undefined;
+  /** Where the chat opens, for whoever has it. */
+  chat: string | undefined;
+  /** The team's page, and the morning at its own address. */
+  meet: string;
+  again: string;
+  /** Where the office is asked. */
+  ask: string;
+}
+
+const { door, team, locale, t, travel, meeting, chat, meet, again, ask } = Astro.props;
+const colour = teamColour(team.order ?? 0);
+const people = peopleOf(team);
+/** Whoever can be called or written to has a line; the others stand as faces. */
+const REACHED: ReadonlySet<string> = new Set(['leader', 'assistant_leader']);
+const heads = people.filter((entry) => REACHED.has(entry.function));
+const rest = people.filter((entry) => !REACHED.has(entry.function));
+const days = spanText(t, locale, door.startsOn, door.endsOn);
+const named = team.name !== team.location.name;
+const line =
+  days === undefined
+    ? named
+      ? team.name
+      : t('teams.portal.title')
+    : named
+      ? `${team.name}, ${days}`
+      : t('reveal.team.days', { days });
+const village = [team.location.place, villageFacts(t, locale, team)]
+  .filter((part) => part !== null && part !== undefined && part !== '')
+  .join(', ');
+
+const initials = (entry: RosterEntry): string =>
+  initialsOf({ given: entry.givenName, family: entry.familyName });
+
+/** "Tuesday, 19:00, online", by the clock of where it takes place. */
+function meets(at: Meeting): string {
+  const weekday = new Intl.DateTimeFormat(siteDateLocale(locale), {
+    weekday: 'long',
+    timeZone: at.timeZone,
+  }).format(at.startsAt);
+  return [
+    `${weekday.slice(0, 1).toLocaleUpperCase(locale)}${weekday.slice(1)}`,
+    at.allDay ? undefined : startHour(at.startsAt.toISOString(), at.timeZone, locale),
+    at.place,
+  ]
+    .filter((part) => part !== undefined && part !== null && part !== '')
+    .join(', ');
+}
+const part = (at: Meeting, options: Intl.DateTimeFormatOptions): string =>
+  new Intl.DateTimeFormat(siteDateLocale(locale), { ...options, timeZone: at.timeZone }).format(
+    at.startsAt,
+  );
+
+const figures = figuresOf(t, team);
+---
+
+<div class="rv-page" id={`team-${team.team}`} data-team={colour}>
+  <p class="rv-line-of">{line}</p>
+  <div class="rv-scene">
+    <Stage at="day" hero season={door.colour} team={colour} state="open" />
+  </div>
+  <div class="rv-paper">
+    <div class="rv-people">
+      {team.secret && (
+        <Notice tone="info">
+          <p>{t('reveal.early')}</p>
+          <p>{t('reveal.early.text')}</p>
+        </Notice>
+      )}
+      {team.leaderWaits && (
+        <Notice tone="info">
+          <p>{t('teams.portal.waits')}</p>
+          <p>
+            <Action href={withQuery(SECOND_FACTOR_PATH, Astro.url)} icon="shield">
+              {t('teams.portal.waitsAction')}
+            </Action>
+          </p>
+        </Notice>
+      )}
+      <h2 class="pn-hidden" id="rv-people">
+        {t('teams.portal.people', { count: String(team.numbers?.people ?? team.roster.length) })}
+      </h2>
+      <ul class="rv-heads" aria-labelledby="rv-people">
+        {(travel === undefined ? heads : people).map((entry) => {
+          const name = fullName(entry);
+          const own = travel?.get(entry.person);
+          const call = entry.own ? undefined : callTo(entry.phone);
+          const letter = entry.own ? undefined : letterTo(entry.email);
+          return (
+            <li class="rv-head">
+              <Face initials={initials(entry)} team={colour} />
+              <span class="rv-head-text">
+                <b>{entry.own ? `${name} (${t('teams.portal.you')})` : name}</b>
+                <span>
+                  {entry.function === 'leader' && !entry.own
+                    ? t('reveal.leads')
+                    : functionText(t, entry.function)}
+                </span>
+                {own !== undefined && (
+                  <span class="rv-comes">
+                    <span class="pn-hidden">{t('portal.page.travel')}: </span>
+                    {t('teams.portal.travelLine', {
+                      arrival: whenText(own.arrivalOn, own.arrivalTime, locale),
+                      departure: whenText(own.departureOn, own.departureTime, locale),
+                    })}
+                    {own.arrivalPlace !== null && `, ${own.arrivalPlace}`}
+                  </span>
+                )}
+                {travel !== undefined && own === undefined && (
+                  <span class="rv-comes">
+                    <Badge tone="warn">{t('teams.portal.travelMissing')}</Badge>
+                  </span>
+                )}
+              </span>
+              {(call !== undefined || letter !== undefined) && (
+                <span class="rv-call">
+                  {call !== undefined && (
+                    <a
+                      class="rv-round"
+                      href={call}
+                      title={entry.phone}
+                      aria-label={`${t('teams.portal.call', { name })}, ${entry.phone ?? ''}`}
+                    >
+                      <Icon name="phone" size={20} />
+                    </a>
+                  )}
+                  {letter !== undefined && (
+                    <a
+                      class="rv-round"
+                      href={letter}
+                      title={entry.email}
+                      aria-label={`${t('teams.portal.write', { name })}, ${entry.email ?? ''}`}
+                    >
+                      <Icon name="message" size={20} />
+                    </a>
+                  )}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {travel === undefined && rest.length > 0 && (
+        <ul class="rv-faces" aria-labelledby="rv-people">
+          {rest.map((entry) => (
+            <li class:list={[entry.own && 'rv-own']}>
+              <Face initials={initials(entry)} team={colour} />
+              <span aria-hidden="true">{entry.own ? t('reveal.you') : entry.givenName}</span>
+              <span class="pn-hidden">
+                {`${fullName(entry)}, ${entry.own ? t('teams.portal.you') : functionText(t, entry.function).toLowerCase()}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {travel !== undefined && <p class="pk-list-footer">{t('teams.portal.travelHint')}</p>}
+      {figures.length > 0 && (
+        <dl class="rv-figures">
+          {figures.map((figure) => (
+            <div>
+              <dt>{figure.name}</dt>
+              <dd>
+                {figure.of.map(([what, count]) => (
+                  <span>
+                    {what} <b>{String(count)}</b>
+                  </span>
+                ))}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {team.secret && <Action href={ask}>{t('reveal.ask')}</Action>}
+    </div>
+    <div class="rv-more">
+      {meeting !== undefined && (
+        <section class="rv-meeting" aria-labelledby="rv-meeting">
+          <p class="rv-day" aria-hidden="true">
+            <b>{part(meeting, { day: 'numeric' })}</b>
+            {part(meeting, { month: 'long' })}
+          </p>
+          <div>
+            <h2 id="rv-meeting">
+              {t(meeting.first ? 'reveal.meeting.first' : 'reveal.meeting.next')}
+            </h2>
+            <p>
+              <span class="pn-hidden">{part(meeting, { day: 'numeric', month: 'long' })}, </span>
+              {meets(meeting)}
+            </p>
+          </div>
+          <Action kind="primary" href={withQuery(FEED_PATH, Astro.url)}>
+            {t('events.feed.open')}
+          </Action>
+        </section>
+      )}
+      {meeting === undefined && (
+        <Action icon="calendar" href={withQuery(FEED_PATH, Astro.url)}>
+          {t('events.feed.open')}
+        </Action>
+      )}
+      <List>
+        <ListRow
+          icon="pin"
+          label={t('reveal.place')}
+          description={village === '' ? team.location.name : village}
+        />
+        {!team.secret && chat !== undefined && (
+          <ListRow icon="message" label={t('portal.tab.chat')} href={chat} />
+        )}
+        {!team.secret && (
+          <ListRow
+            icon="check"
+            label={t('teams.portal.tasks')}
+            href={withQuery(TEAM_TASKS_PATH, Astro.url, { team: team.team })}
+          />
+        )}
+        {team.albumUrl !== null && (
+          <ListRow icon="image" label={t('teams.portal.photos')} href={team.albumUrl} />
+        )}
+        <li class="pk-li">
+          <a class="pk-row" href={again} data-rv-again>
+            <span class="pk-row-icon">
+              <Icon name="refresh" size={18} />
+            </span>
+            <span class="pk-row-text">
+              <span class="pk-row-label">{t('reveal.again')}</span>
+            </span>
+          </a>
+        </li>
+      </List>
+      <slot />
+    </div>
+  </div>
+  <template data-rv-morning>
+    <Morning door={door} team={team} locale={locale} t={t} meet={meet} />
+  </template>
+</div>
+
+{/* The script of the morning is asked for here too: the one Morning.astro brings stands in the template, where none runs. */}
+<script>
+  import { startMorning } from './play.ts';
+
+  startMorning(document);
+</script>

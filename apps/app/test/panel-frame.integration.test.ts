@@ -120,6 +120,7 @@ const ONE_ROW: readonly QueueKind[] = [
   'cash',
   'travel',
   'unplaced',
+  'opening',
   'contributions',
   'jobs',
 ];

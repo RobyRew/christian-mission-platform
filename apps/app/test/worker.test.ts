@@ -15,6 +15,8 @@
  *   names another person signed in on the device. The sign-in's callback lets go of both caches.
  * - Review H5, P2-02.1: the sign-out on every device (a post of action=everywhere to the sessions page) left
  *   both caches and what waits on the device. The worker now forgets them at that post as at the sign-out's.
+ * - docs/slices/P1-24.md, section 3: what is kept was read while the team was a secret, so the press that opens it makes
+ *   both lists due again.
  *
  * Every id and name is invented.
  */
@@ -26,6 +28,7 @@ import { IDENTITY_PATHS } from '@platform/core/identity';
 
 import { SHELF } from '../src/components/finance/photo-shelf.ts';
 import { SESSIONS_PATH } from '../src/components/portal/words.ts';
+import { TEAM_PATH } from '../src/components/reveal/words.ts';
 import { SYNC_PATH } from '../src/components/sync/paths.ts';
 import { PORTAL_PAGES } from '../src/portal/nav.ts';
 import {
@@ -643,6 +646,40 @@ describe('the device forgets what the session leaves and keeps what its person w
   });
 });
 
+describe('the press that opens a team (docs/slices/P1-24.md, section 3)', () => {
+  /** A minute after both lists were read, `post` is sent and a page of the portal is opened. */
+  async function listsReadAfter(post: Request | undefined, readAt = Date.now() - 60 * 1000) {
+    const running = startWorker((path, init) => {
+      if (init?.method === 'POST') return new Response(null, { status: 303 });
+      return path === SYNC_PATH ? syncPage(FIRST) : new Response('<p>a page</p>');
+    });
+    await keptFor(running, FIRST, Date.now() - readAt);
+    const reading = await running.caches.open(READING_CACHE);
+    await reading.put(`${READING_LIST}/read-at`, new Response(String(readAt)));
+    if (post !== undefined) await running.dispatch('fetch', { request: post });
+    running.fetched.length = 0;
+    await running.dispatch('fetch', navigation('/home'));
+    return running.fetched.filter(({ path }) => LISTS.includes(path)).map(({ path }) => path);
+  }
+  const LISTS = [READING_LIST, SYNC_PATH];
+  const posted = (path: string) =>
+    new Request(new URL(path, ORIGIN), {
+      method: 'POST',
+      body: new URLSearchParams({ season: LIST }),
+    });
+
+  test('makes the device read both lists again, and another post does not', async () => {
+    expect((await listsReadAfter(posted(TEAM_PATH))).toSorted()).toEqual(LISTS.toSorted());
+    expect(await listsReadAfter(posted('/notifications'))).toEqual([]);
+    expect(await listsReadAfter(undefined)).toEqual([]);
+  });
+
+  test('brings nothing back to a device its person emptied', async () => {
+    const ahead = Date.now() + 365 * 24 * HOUR;
+    expect(await listsReadAfter(posted(TEAM_PATH), ahead)).toEqual([]);
+  });
+});
+
 describe('a tick on Today (P1-22, 3.11)', () => {
   const TASK = '44444444-4444-4444-8444-444444444444';
   const tick = (path: string, fields: Record<string, string>): { request: Request } => {
@@ -698,5 +735,79 @@ describe('a tick on Today (P1-22, 3.11)', () => {
     const order = running.fetched.map(({ path, method }) => `${method} ${path}`);
     expect(order.indexOf('POST /home')).toBeGreaterThanOrEqual(0);
     expect(order.indexOf('POST /home')).toBeLessThan(order.lastIndexOf('GET /home'));
+  });
+});
+
+describe('a tick of what to bring (docs/slices/P1-22.md, 3.12)', () => {
+  const ITEM = 'iexamplebr1';
+  const tick = (path: string, fields: Record<string, string>): { request: Request } => {
+    const request = new Request(new URL(path, ORIGIN), {
+      method: 'POST',
+      body: new URLSearchParams({ sync_owner: FIRST, sync_label: 'A water bottle', ...fields }),
+    });
+    Object.defineProperty(request, 'mode', { value: 'navigate' });
+    return { request };
+  };
+  const pressed = { action: 'item', item: ITEM, done: '1' };
+  const noNetwork = () => {
+    throw new TypeError('no network');
+  };
+  const whereTo = async (path: string, fields: Record<string, string>) => {
+    const running = startWorker(noNetwork);
+    const answer = (await running.dispatch('fetch', tick(path, fields))) as Response;
+    return { status: answer.status, to: answer.headers.get('location'), running };
+  };
+
+  test('without a connection is kept, and answered with the page itself at that item', async () => {
+    const { status, to, running } = await whereTo(`/checklists/${LIST}?lang=ro`, pressed);
+    expect(status).toBe(303);
+    expect(to).toBe(`${ORIGIN}/checklists/${LIST}?lang=ro#item-${ITEM}`);
+    expect([...running.queue.values()]).toMatchObject([
+      { owner: FIRST, path: `/checklists/${LIST}?lang=ro`, state: 'waiting' },
+    ]);
+  });
+
+  test('a field that is no item leads to the list of what waits, never to an address made of it', async () => {
+    for (const item of ['', '../../admin', `${ITEM}#x`]) {
+      const { to } = await whereTo(`/checklists/${LIST}`, { ...pressed, item });
+      expect([item, to]).toEqual([item, `${ORIGIN}${SYNC_PATH}#sync-device`]);
+    }
+  });
+
+  test('taken by the network has the copy of that season read again, where the device holds one', async () => {
+    const copy = `/checklists/${LIST}`;
+    const running = startWorker((path, init) => {
+      if (init?.method === 'POST') return landed();
+      return path === SYNC_PATH ? syncPage(FIRST) : new Response('<p>ticked</p>');
+    });
+    await keptFor(running, FIRST, 60 * 1000);
+    const read = () =>
+      running.fetched.filter(({ path, method }) => path === copy && method === 'GET');
+    await running.dispatch('fetch', tick(copy, pressed));
+    expect(read()).toEqual([]);
+
+    const cache = await running.caches.open(WRITING_CACHE);
+    await cache.put(copy, new Response('<p>not ticked</p>'));
+    await running.dispatch('fetch', tick(copy, pressed));
+    expect(read()).toHaveLength(1);
+    expect(await (await cache.match(copy))?.text()).toBe('<p>ticked</p>');
+  });
+
+  test('waits no longer once My trip is opened with a connection: it is sent before the page is read', async () => {
+    const running = startWorker((path, init) => {
+      if (init?.method === 'POST') return landed();
+      return path === SYNC_PATH ? syncPage(FIRST) : new Response('<p>My trip</p>');
+    });
+    await keptFor(running, FIRST, 60 * 1000);
+    running.queue.set('c1', waitingOf(FIRST, 'c1'));
+
+    await running.dispatch('fetch', navigation('/trip/example-summer'));
+
+    expect(running.queue.size).toBe(0);
+    const order = running.fetched.map(({ path, method }) => `${method} ${path}`);
+    expect(order.indexOf(`POST /checklists/${LIST}`)).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf(`POST /checklists/${LIST}`)).toBeLessThan(
+      order.lastIndexOf('GET /trip/example-summer'),
+    );
   });
 });

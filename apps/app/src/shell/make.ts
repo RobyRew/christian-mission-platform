@@ -56,6 +56,8 @@ export function makesOf(context: NavContext): MakeLink[] {
   const season = context.season === undefined ? {} : { season: context.season.id };
   return MADE.flatMap(({ label, page, add, guard, drawing }) => {
     if (guard !== undefined && !sees(context.actor, guard, season)) return [];
+    // A page of a season makes nothing before there is one, though its short address names none.
+    if (page.includes('[season]') && context.season === undefined) return [];
     const link = panelPageOf(page) === undefined ? undefined : linkTo(context, page);
     if (link === undefined) return [];
     const ask = add === undefined ? '' : `${link.href.includes('?') ? '&' : '?'}add=${add.name}`;

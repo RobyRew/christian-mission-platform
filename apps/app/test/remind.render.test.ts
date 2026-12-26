@@ -235,7 +235,7 @@ describe('the first press asks and sends nothing', () => {
     expect(drawn.text).toMatch(/Contribution 1 Travel details 1 Parent's agreement 1/);
     expect(drawn.text).toContain('To Tudor, in Romanian');
     expect(drawn.body).toMatch(/<p lang="ro">Bună, Tudor! Un text exemplu\.<\/p>/);
-    expect(drawn.text).toContain('Lina Harrow is left out: already reminded today at 09:12.');
+    expect(drawn.text).toContain('Lina Harrow is left out: already had an email from us today.');
     const question = questionOf(drawn);
     expect(question?.does).toBe('Send to 2 people');
     // Over the table they were ticked in.
@@ -278,7 +278,7 @@ describe('the first press asks and sends nothing', () => {
     expect(drawn.status).toBe(409);
     expect(questionOf(drawn)).toBeUndefined();
     expect(drawn.text).toContain(t('applications.remind.nobody'));
-    expect(drawn.text).toContain('Lina Harrow is left out: already reminded today at 09:12.');
+    expect(drawn.text).toContain('Lina Harrow is left out: already had an email from us today.');
     expect(drawn.body).toContain(`href="${FROM}"`);
   });
 
@@ -503,7 +503,7 @@ describe('the parts other pages place', () => {
   test('somebody who cannot be reminded is said there with the reason', async () => {
     const drawn = await draw(RemindAsk, { locale: 'en' }, `/admin?remind=${LINA}`);
     expect(drawn).not.toContain('<dialog');
-    expect(textOf(drawn)).toContain('Lina Harrow is left out: already reminded today at 09:12.');
+    expect(textOf(drawn)).toContain('Lina Harrow is left out: already had an email from us today.');
   });
 
   test('for somebody who sends no email the address asks nothing', async () => {

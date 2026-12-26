@@ -1,23 +1,21 @@
 ---
 /**
- * Where the checklists of a season are ticked (docs/slices/P2-06.md, choices 2, 5, 6 and 8; POR-04, PUB-05), behind
- * `checklists.use` for the season the address names. It is no page of its own to a person: whoever opens it is led
- * to /checklists with the season chosen, and a post (`action=item`) comes back to the item it ticked there
- * (`#item-<key>`). The same list used to be drawn at both addresses under two titles, and the way back of one led
- * to the other.
+ * Where what to bring for a season is ticked, and the copy of My trip a device keeps (docs/slices/P2-06.md, choices 2, 5,
+ * 6 and 8; docs/slices/P3-06.md; docs/slices/P1-22.md, 3.12), behind `checklists.use` for the season the address names. It
+ * is no page of its own to a person: whoever opens it is led to what to bring in My trip, or to /checklists when they go
+ * with no season, and a post (`action=item`) comes back there to the item it ticked (`#item-<key>`).
  *
- * It draws the list (components/checklists/SeasonLists.astro), under the title of /checklists, in two cases: for a
- * post that was refused, with its status and its sentence; and for the service worker, which keeps the season's
- * list on the device under this address (docs/slices/P3-06.md) and stores a page, never the way to one. The
- * worker's read is told from a person's by `Sec-Fetch-Mode`, which a browser writes and is `navigate` for a page
- * being opened; a browser that writes none is given the list.
+ * It draws in two cases. For the service worker, which keeps the season under this address and stores a page, never the
+ * way to one, it draws the copy (components/trip-steps/KeptTrip.astro) in the frame of a page read without a signal: the
+ * season, what to bring, the dates and the rules, and no name, number or sum. The worker's read is told from a person's by
+ * `Sec-Fetch-Mode`, which a browser writes and is `navigate` for a page being opened; a browser that writes none is given
+ * the copy. For a post that was refused it draws the list with its status and its sentence.
  *
- * A season that is not there, or not in reach, is 404 where the list is drawn; whoever opens the address is led to
- * /checklists, which draws a season it does not find as the first of the person's. A form the page does not read keeps its status (400,
- * 413, 415); any other failure is logged by its name and code and answered 500. No script.
+ * A season that is not there, or not in reach, is 404 where the list is drawn. A form the page does not read keeps its
+ * status (400, 413, 415); any other failure is logged by its name and code and answered 500. No script.
  *
- * A tick a device sent with a key runs once for that key (docs/slices/P3-06.md): a key already remembered
- * leads to /portal/sync, and the device's line of the write is given to each item's form.
+ * A tick a device sent with a key runs once for that key (docs/slices/P3-06.md): a key already remembered leads to
+ * /portal/sync, and the device's line of the write is given to each item's form.
  */
 import { seasonText } from '@platform/apply/application';
 import { normalId } from '@platform/core/access/scopes';
@@ -26,14 +24,8 @@ import type { OwnChecklist } from '@platform/season/checklists/own';
 
 import { tick } from '../../components/checklists/actions.ts';
 import { checklistsRequest, loadSeasonChecklist } from '../../components/checklists/load.ts';
-import {
-  CHECKLISTS_PATH,
-  itemAnchor,
-  seasonChecklistPath,
-} from '../../components/checklists/paths.ts';
-import SeasonLists from '../../components/checklists/SeasonLists.astro';
+import { CHECKLISTS_PATH, itemAnchor } from '../../components/checklists/paths.ts';
 import { REFUSAL_STATUS, REFUSAL_WORDS } from '../../components/checklists/words.ts';
-import { DOOR_PATH } from '../../components/door/paths.ts';
 import Action from '../../components/panel/Action.astro';
 import Empty from '../../components/panel/Empty.astro';
 import Notice from '../../components/panel/Notice.astro';
@@ -41,9 +33,18 @@ import { withQuery } from '../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
 import { SYNC_PATH } from '../../components/sync/paths.ts';
 import { syncFieldsOf, settle } from '../../components/sync/post.ts';
+import KeptTrip from '../../components/trip-steps/KeptTrip.astro';
+import {
+  type KeptTripParts,
+  loadKeptTrip,
+  loadTripSeasons,
+} from '../../components/trip-steps/load.ts';
+import { goesWith } from '../../components/trip-steps/steps.ts';
+import TripBring from '../../components/trip-steps/TripBring.astro';
 import Portal from '../../layouts/Portal.astro';
+import { TRIP_PATH, tripPath } from '../../portal/nav.ts';
 import { readForm } from '../../staff.ts';
-import '../../components/portal/person.css';
+import '../../components/trip-steps/trip-steps.css';
 
 export const prerender = false;
 
@@ -53,85 +54,89 @@ const season = normalId(Astro.params['season'] ?? '');
 if (season === undefined)
   throw new Error('A page of the checklists was reached without a season id');
 const where = { requestId: Astro.locals.requestId, page: 'checklists.season' };
-/** The one page of the lists, with this season chosen. */
-const list = withQuery(CHECKLISTS_PATH, Astro.url, { season });
+const { method, headers } = Astro.request;
+
+/** Where the list of the season is read and ticked. */
+async function listOf(id: string): Promise<string> {
+  const seasons = await loadTripSeasons(Astro.locals.services().pool, actor.person, new Date());
+  const trip = goesWith(seasons, id);
+  return trip === undefined
+    ? withQuery(CHECKLISTS_PATH, Astro.url, { season: id })
+    : withQuery(tripPath(trip.slug), Astro.url);
+}
 
 let refused: 400 | 404 | 409 | 413 | 415 | 422 | 500 | undefined;
 let code: ChecklistErrorCode | undefined;
-if (Astro.request.method === 'POST') {
-  try {
-    const form = await readForm(Astro.request);
-    const fields = syncFieldsOf(form, Astro.request, actor.person);
-    const ticked = settle(
-      await tick(Astro.locals.services().pool, actor, season, form, fields),
-      Astro.response,
-    );
-    Astro.locals.seeOther = ticked === undefined ? SYNC_PATH : `${list}#${itemAnchor(ticked.item)}`;
-  } catch (error) {
-    if (isChecklistError(error)) {
-      code = error.code;
-      refused = REFUSAL_STATUS[error.code];
-    } else {
-      refused = formRefusalOf(error)?.status ?? failure(error, 'checklist failed', where).status;
-    }
-  }
-} else if (Astro.request.headers.get('sec-fetch-mode') === 'navigate') {
-  Astro.locals.seeOther = list;
-}
-
 let page: OwnChecklist | undefined;
+let copy: KeptTripParts | undefined;
 let missing = false;
-if (Astro.locals.seeOther === undefined && refused !== 500) {
-  try {
-    page = await loadSeasonChecklist(Astro.locals.services().pool, actor, season, locale);
-  } catch (error) {
-    if (isChecklistError(error, 'not_found') || isChecklistError(error, 'invalid')) missing = true;
-    else refused = failure(error, 'checklist failed', where).status;
+try {
+  const { pool } = Astro.locals.services();
+  if (method === 'POST') {
+    try {
+      const form = await readForm(Astro.request);
+      const fields = syncFieldsOf(form, Astro.request, actor.person);
+      const ticked = settle(await tick(pool, actor, season, form, fields), Astro.response);
+      Astro.locals.seeOther =
+        ticked === undefined ? SYNC_PATH : `${await listOf(season)}#${itemAnchor(ticked.item)}`;
+    } catch (error) {
+      if (isChecklistError(error)) {
+        code = error.code;
+        refused = REFUSAL_STATUS[error.code];
+      } else {
+        refused = formRefusalOf(error)?.status ?? failure(error, 'checklist failed', where).status;
+      }
+    }
+  } else if (headers.get('sec-fetch-mode') === 'navigate') {
+    Astro.locals.seeOther = `${await listOf(season)}#bring`;
+  } else {
+    copy = await loadKeptTrip(pool, actor, season, { now: new Date(), locale });
   }
+  if (refused !== undefined && refused !== 500) {
+    page = await loadSeasonChecklist(pool, actor, season, locale);
+  }
+} catch (error) {
+  if (isChecklistError(error, 'not_found') || isChecklistError(error, 'invalid')) missing = true;
+  else refused = failure(error, 'checklist failed', where).status;
 }
 if (missing) Astro.response.status = 404;
 else if (refused !== undefined) Astro.response.status = refused;
 
-const name = page === undefined ? undefined : seasonText(page.season.name, locale);
-const nameLang = page === undefined || locale in page.season.name ? undefined : 'en';
+const drawn = copy?.list ?? page;
+const name = drawn === undefined ? undefined : seasonText(drawn.season.name, locale);
+function titleOf(): string {
+  if (missing) return t('checklists.season.missing');
+  if (drawn === undefined) return t('error.server.title');
+  return t(copy === undefined ? 'getInvolved.packing' : 'portal.place.trip');
+}
 ---
 
 {Astro.locals.seeOther === undefined && (
   <Portal
-    title={
-      missing
-        ? t('checklists.season.missing')
-        : name === undefined
-          ? t('error.server.title')
-          : t('checklists.title')
-    }
+    title={titleOf()}
+    documentTitle={name === undefined ? undefined : `${titleOf()}, ${name}`}
     locale={locale}
     actor={actor}
-    back={{ label: t('portal.page.home'), href: withQuery(DOOR_PATH, Astro.url) }}
+    offline={copy !== undefined}
   >
     {missing ? (
-      <Empty title={t('checklists.season.missing')} icon="checklist">
-        <Action href={withQuery(CHECKLISTS_PATH, Astro.url)}>{t('checklists.title')}</Action>
+      <Empty title={t('error.notFound.text')} icon="checklist">
+        <Action href={withQuery(TRIP_PATH, Astro.url)}>{t('portal.place.trip')}</Action>
       </Empty>
+    ) : copy !== undefined ? (
+      <KeptTrip {...copy} locale={locale} owner={actor.person} />
     ) : page === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
-      <>
-        <p class="pe-text" lang={nameLang}>
+      <div class="ts">
+        <p class="ts-season" lang={locale in page.season.name ? undefined : 'en'}>
           {name}
         </p>
-        {refused !== undefined && (
-          <Notice tone="refused" role="alert">
-            <p>{t(code === undefined ? 'checklists.error.invalid' : REFUSAL_WORDS[code])}</p>
-          </Notice>
-        )}
-        <SeasonLists
-          page={page}
-          locale={locale}
-          action={withQuery(seasonChecklistPath(season), Astro.url)}
-          owner={actor.person}
-        />
-      </>
+        <Notice tone="refused" role="alert">
+          <p>{t(code === undefined ? 'checklists.error.invalid' : REFUSAL_WORDS[code])}</p>
+        </Notice>
+        <TripBring list={page} locale={locale} owner={actor.person} />
+      </div>
     )}
   </Portal>
 )}

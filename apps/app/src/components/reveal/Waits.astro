@@ -1,0 +1,86 @@
+---
+/**
+ * The team before the hour, and after it for whoever has none (docs/slices/P1-24.md, section 3; the first phone of
+ * row-50): the sea before sunrise, the time that is left where the office shows it, and one sentence. It is drawn from
+ * the state of the season's door alone, so that it is the same for everybody who stands at the same one.
+ */
+import type { Locale, Translate } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import { nameIn } from '../teams/words.ts';
+import { leftOf } from './countdown.ts';
+import type { OwnDoor } from './load.ts';
+import Stage from './Stage.astro';
+import { opensText, unitText, unitWords } from './words.ts';
+
+interface Props {
+  door: OwnDoor;
+  locale: Locale;
+  t: Translate;
+  /** A press that came too early led here. */
+  early: boolean;
+  /** Where the office is asked. */
+  ask: string;
+  /** The person's other seasons, and the address of one of them. */
+  others: readonly OwnDoor[];
+  lead: (season: string) => string;
+}
+
+const { door, locale, t, early, ask, others, lead } = Astro.props;
+const none = door.state === 'none';
+const left =
+  none || door.opensAt === null ? undefined : leftOf(door.opensAt.getTime() - door.now.getTime());
+---
+
+<Stage at="night" season={door.colour} state={door.state}>
+  {early && !none && (
+    <p class="rv-text rv-text--early" role="status">
+      {t('reveal.notYet')}
+    </p>
+  )}
+  {left !== undefined && door.opensAt !== null ? (
+    <>
+      <p
+        class="rv-left"
+        data-rv-clock
+        data-opens={String(door.opensAt.getTime())}
+        data-now={String(door.now.getTime())}
+        data-words={JSON.stringify(unitWords(locale))}
+      >
+        <b>{String(left.count)}</b>
+        <span>{unitText(locale, left.unit, left.count)}</span>
+      </p>
+      <p class="rv-text">
+        <span aria-hidden="true">
+          {t('reveal.secret')}.<br />
+        </span>
+        {opensText(t, locale, door)}
+      </p>
+    </>
+  ) : (
+    <>
+      <p class="rv-title" aria-hidden="true">
+        {t(none ? 'reveal.choosing' : 'reveal.secret')}
+      </p>
+      <p class="rv-text">{none ? t('reveal.choosing.text') : opensText(t, locale, door)}</p>
+    </>
+  )}
+  {none && (
+    <Fragment slot="low">
+      <Action href={ask}>{t('reveal.ask')}</Action>
+    </Fragment>
+  )}
+  {others.length > 0 && (
+    <nav class="rv-seasons" slot="low" aria-label={t('thanks.past.list')}>
+      {others.map((each) => (
+        <a href={lead(each.slug)}>{nameIn(each.name, locale)}</a>
+      ))}
+    </nav>
+  )}
+</Stage>
+
+<script>
+  import { startClock } from './clock.ts';
+
+  startClock(document);
+</script>

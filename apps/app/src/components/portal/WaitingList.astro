@@ -1,14 +1,11 @@
 ---
 /**
- * The things to do on Today (./waiting-rows.ts; docs/slices/P1-22.md, 3.11): the first drawn large with its button,
- * which is the page's main action, the others as rows, and what is more than four under "See all", a `details` element
- * and so no script. A row says what is late or due in a Badge at its end.
+ * The other things to do on Today, under the card of the first (./NextStep.astro; ./waiting-rows.ts; docs/slices/P1-22.md,
+ * 3.11): a row each, and what is more than four under "See all", a `details` element and so no script. A row says what is
+ * late or due in a Badge at its end.
  */
 import { type Locale, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
-
-import Action from '../panel/Action.astro';
-import Badge from '../panel/Badge.astro';
 
 import './person.css';
 import './today.css';
@@ -17,63 +14,33 @@ import WaitingRow from './WaitingRow.astro';
 
 interface Props {
   rows: readonly Row[];
-  /** What the list is called: "3 things to do". */
+  /** What the list is called. */
   title: string;
   locale: Locale;
-  /** The rank of the first thing's button; the page has one orange thing (3.0). */
-  first?: 'primary' | 'secondary';
 }
 
-const { rows, title, locale, first = 'primary' } = Astro.props;
+const { rows, title, locale } = Astro.props;
 const t = translator(locale);
 // One row more than the first ones is drawn as it is: "See all" would take its place for nothing.
 const most = rows.length === ROWS_MOST + 1 ? rows.length : ROWS_MOST;
-const [large] = rows;
-const button = large?.act;
-const from = button === undefined ? 0 : 1;
 ---
 
 <section class="pe-part pe-waiting" aria-labelledby="home-waiting">
   <h2 class="pe-part-title" id="home-waiting">
     {title}
   </h2>
-  <ul class="pk-list" aria-labelledby="home-waiting">
-    {large !== undefined && button !== undefined && (
-      <li class="pk-li pe-first">
-        <div class="pe-first-text">
-          <span class="pe-first-name" id="home-first">
-            {large.label}
-          </span>
-          {(large.description !== undefined || large.progress !== undefined) && (
-            <span class="pe-first-line">
-              {large.description ??
-                t('portal.waiting.progress', {
-                  done: String(large.progress?.done ?? 0),
-                  all: String(large.progress?.all ?? 0),
-                })}
-            </span>
-          )}
-          {large.badge !== undefined && <Badge tone={large.badge.tone}>{large.badge.text}</Badge>}
-          {large.badge === undefined && large.detail !== undefined && (
-            <span class="pe-first-line">{large.detail}</span>
-          )}
-        </div>
-        <Action kind={first} href={large.href} describedby="home-first">
-          {button}
-        </Action>
-      </li>
-    )}
-    {rows.slice(from, most).map((row) => (
+  <ul class="pe-lines" role="list" aria-labelledby="home-waiting">
+    {rows.slice(0, most).map((row) => (
       <WaitingRow row={row} locale={locale} />
     ))}
     {rows.length > most && (
-      <li class="pk-li">
+      <li>
         <details class="pe-fold">
           <summary class="pk-row pe-fold-button">
             <span>{t('portal.waiting.seeAll', { count: String(rows.length) })}</span>
             <Icon name="chevronDown" size={16} class="pe-fold-chevron" />
           </summary>
-          <ul class="pe-fold-rows">
+          <ul class="pe-fold-rows" role="list">
             {rows.slice(most).map((row) => (
               <WaitingRow row={row} locale={locale} />
             ))}

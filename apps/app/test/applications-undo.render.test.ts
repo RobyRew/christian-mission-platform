@@ -471,9 +471,14 @@ describe('the sentences of the line', () => {
     expect(secondsLeft(change({ until }), NOW)).toBe(15);
   });
 
-  test('say that no email leaves when none was asked for', () => {
-    expect(emailText(t, 'en', change({ mailed: false }), NOW)).toBe(
-      t('applications.changed.noEmail'),
-    );
+  // docs/slices/P1-24.md, 2.3, rule 10: an answer without an email is told all the same, by the page.
+  test('say that no email leaves when none was asked for, and that the person reads the answer on their page', () => {
+    const said = (to: Undoable['to']): string =>
+      emailText(t, 'en', change({ mailed: false, to }), NOW);
+    for (const to of ['accepted', 'waitlisted', 'declined', 'withdrawn'] as const) {
+      expect(said(to)).toBe('No email leaves. Elena reads it on their page.');
+    }
+    // That it is being read is told to nobody.
+    expect(said('in_review')).toBe('No email leaves.');
   });
 });

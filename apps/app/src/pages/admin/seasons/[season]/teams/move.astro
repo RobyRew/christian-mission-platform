@@ -1,0 +1,81 @@
+---
+/**
+ * The post that moves people between the teams of a season, one or several, and its Undo (docs/slices/P1-23.md,
+ * section 8), behind `teams.manage` for the season the address names. It is sent from the list of people and from the
+ * teams, and leads back to the page that sent it (components/teams/moving.ts); a team that is not made yet leads to the
+ * sheet that makes it first, with whom it takes.
+ *
+ * Who goes is decided by the database, each person for themselves; what stops the whole post (nobody named, a team that
+ * is not there, a season that is archived) draws the teams again here, with whoever was named still ticked.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import { postedValues } from '../../../../../components/staff/form.ts';
+import {
+  askedOf,
+  movedAddress,
+  NEW,
+  newTeamAddress,
+  performMove,
+  performUndo,
+  undoneAddress,
+} from '../../../../../components/teams/moving.ts';
+import {
+  readTeams,
+  SEASON_TEAMS,
+  teamsFrame,
+  type TeamsRead,
+  teamsSaid,
+} from '../../../../../components/teams/office.ts';
+import { refusalOf } from '../../../../../components/teams/refusal.ts';
+import TeamsScreen from '../../../../../components/teams/TeamsScreen.astro';
+import { asStaff, readForm, staffRequest } from '../../../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const season = normalId(Astro.params['season'] ?? '');
+// The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
+if (season === undefined) throw new Error('A move was reached without a season id');
+const said = teamsSaid(await teamsFrame(Astro, actor, SEASON_TEAMS), season);
+const { pool } = Astro.locals.services();
+
+let form: URLSearchParams | undefined;
+let read: TeamsRead | undefined;
+try {
+  const body = await readForm(Astro.request);
+  form = body;
+  if (body.get('action') === 'undo') {
+    const outcome = await asStaff(pool, actor, 'teams.manage', (client) =>
+      performUndo(client, body),
+    );
+    Astro.locals.seeOther = undoneAddress(body, Astro.url, outcome);
+  } else {
+    const { team, ...rest } = askedOf(body);
+    Astro.locals.seeOther =
+      team === NEW
+        ? newTeamAddress(body, Astro.url, said)
+        : movedAddress(
+            body,
+            Astro.url,
+            await asStaff(pool, actor, 'teams.manage', (client) =>
+              performMove(client, { season, asked: { ...rest, team }, form: body }),
+            ),
+          );
+  }
+} catch (error) {
+  const refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'teams.move' });
+  read = await readTeams(Astro, actor, { season, said }, refusal);
+  Astro.response.status = read.status;
+}
+---
+
+{read !== undefined && (
+  <TeamsScreen
+    read={read}
+    actor={actor}
+    locale={locale}
+    posted={form === undefined ? undefined : postedValues(form)}
+    named={form}
+  />
+)}

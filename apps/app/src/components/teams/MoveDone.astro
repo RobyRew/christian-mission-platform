@@ -1,0 +1,160 @@
+---
+/**
+ * What became of a move, once and for everybody of it (docs/slices/P1-23.md, section 8), with one Undo for the whole of
+ * it: who is in which team now, what is a word and no refusal (more than the team has places, a third one who leads it,
+ * whoever holds the cash of the team they left), who is told once the seconds are over, and of each who stayed the
+ * reason. After an Undo, what became of that. It draws nothing on an address that names no move of the reader's own.
+ *
+ * The page of the teams draws it, and the list of people, which names no team beside a person while the teams are a
+ * secret (docs/slices/P1-24.md, rule 5): it says how many are placed.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import type { MovedPerson, MoveOutcome } from '@platform/season/teams/move';
+import type { MessageKey } from '@platform/i18n';
+
+import DoneLine from '../panel/DoneLine.astro';
+import Notice from '../panel/Notice.astro';
+import { whoText } from '../panel/question.ts';
+import { withQuery } from '../staff/paths.ts';
+
+import { fullName } from './cards.ts';
+import { type MoveSaid, undoneAt } from './moving.ts';
+import { movePath } from './paths.ts';
+
+interface Props {
+  locale: Locale;
+  /** The move, as `movedAt` read it. */
+  said: MoveSaid | undefined;
+  /** The page an Undo leads back to. */
+  back: string;
+  /** This is the page of the teams, which has every name. */
+  home?: boolean;
+  /** The names a list has for its own rows, by the application: the teams do not know somebody who is not accepted. */
+  names?: ReadonlyMap<string, string> | undefined;
+}
+
+const { locale, said, back, home = false, names } = Astro.props;
+const t = translator(locale);
+const number = (count: number): string => new Intl.NumberFormat(locale).format(count);
+const undone = undoneAt(Astro.url);
+const move = said?.move.undone === true ? undefined : said?.move;
+const nameOf = (person: MovedPerson): string => {
+  const own = fullName(person);
+  return own !== '' ? own : (names?.get(person.application ?? '') ?? '');
+};
+const people = move?.people ?? [];
+const moved = people.filter((each) => each.outcome === 'moved');
+const stayed = people.filter((each) => each.outcome !== 'moved');
+const [first] = moved;
+const team = said?.team;
+/** The team may stand beside a name here. */
+const named = home || said?.out === true;
+
+const done =
+  first === undefined
+    ? undefined
+    : team !== undefined && !named
+      ? t(plural(locale, 'teams.ask.placed', moved.length), { count: number(moved.length) })
+      : moved.length === 1
+        ? team === undefined
+          ? t('teams.moved.out', { name: nameOf(first) })
+          : t('teams.moved.in', { name: nameOf(first), team: team.name })
+        : team === undefined
+          ? t(plural(locale, 'teams.moved.outMany', moved.length), { count: number(moved.length) })
+          : t(plural(locale, 'teams.moved.many', moved.length), {
+              count: number(moved.length),
+              team: team.name,
+            });
+const told = moved.filter((each) => each.told);
+/** They knew the team they left, and the platform tells them nothing: they were taken out of the teams. */
+const know = moved.filter((each) => each.knew && !each.told);
+const leads = moved.some(
+  (each) => each.function === 'leader' || each.function === 'assistant_leader',
+);
+/** What holds for as long as the line stands; who is told goes with the seconds of the Undo. */
+const lasting = [
+  ...(team !== undefined && team.of !== null && team.has > team.of
+    ? [t('teams.moved.full', { count: number(team.has), of: number(team.of) })]
+    : []),
+  ...(team !== undefined && leads && team.leaders > 2
+    ? [t(plural(locale, 'teams.moved.leaders', team.leaders), { count: number(team.leaders) })]
+    : []),
+  ...(named
+    ? moved
+        .filter((each) => each.cash && each.from !== null)
+        .map((each) => t('teams.moved.cash', { name: nameOf(each), team: each.from?.name ?? '' }))
+    : []),
+  ...(know.length === 0
+    ? []
+    : [t('teams.moved.knew', { names: whoText(locale, know.map(nameOf)) })]),
+];
+const then =
+  told.length === 0
+    ? undefined
+    : t('teams.moved.told', { names: whoText(locale, told.map(nameOf)) });
+const WHY: Readonly<Record<Exclude<MoveOutcome, 'moved'>, MessageKey>> = {
+  same: 'teams.stay.same',
+  self: 'teams.stay.self',
+  candidate: 'teams.stay.candidate',
+  consent: 'teams.stay.consent',
+  changed: 'teams.stay.changed',
+};
+/** How long the Undo stands, in the steps the line is drawn by; none once it is over. */
+const left = move === undefined ? 0 : Math.floor(move.left / 5) * 5;
+---
+
+{undone !== undefined && undone === 'undone' ? (
+  <DoneLine done={t('teams.undo.undone')} />
+) : (
+  undone !== undefined && (
+    <Notice tone="refused" role="alert">
+      <p>{t(undone === 'changed' ? 'teams.undo.changed' : 'teams.undo.late')}</p>
+    </Notice>
+  )
+)}
+{move !== undefined && done !== undefined && (
+  <DoneLine
+    done={[done, ...lasting].join(' ')}
+    then={then}
+    undo={
+      left === 0
+        ? undefined
+        : {
+            action: withQuery(movePath(move.season), Astro.url),
+            fields: [
+              ['action', 'undo'],
+              ['act', move.act],
+              ['back', back],
+            ],
+            left,
+          }
+    }
+  />
+)}
+{move !== undefined && stayed.length > 0 && (
+  <Notice tone="refused" role="alert">
+    <p>{t(plural(locale, 'teams.stay.title', stayed.length), { count: number(stayed.length) })}</p>
+    <ul class="tm-stayed">
+      {stayed.map((each) => (
+        <li>
+          {nameOf(each) !== '' && (
+            <>
+              <strong>{nameOf(each)}</strong>:{' '}
+            </>
+          )}
+          {each.outcome === 'moved' ? '' : t(WHY[each.outcome])}
+        </li>
+      ))}
+    </ul>
+  </Notice>
+)}
+
+<style>
+  .tm-stayed {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0.375rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+</style>

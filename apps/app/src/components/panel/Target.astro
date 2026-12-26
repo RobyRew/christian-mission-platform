@@ -11,6 +11,7 @@
  * - `left`: how many places are left in place of how many are taken, as the sheet of a phone says it.
  * - `refuses`: why it takes nobody. The button is off, and says it.
  * - `fresh`: the last row, a team that is made for whoever is ticked.
+ * - `formaction`: where this press goes, when the form's own address is another act (components/teams/MoveTo.astro).
  */
 import type { Locale } from '@platform/i18n';
 import { plural, translator } from '@platform/i18n';
@@ -34,9 +35,11 @@ interface Props {
   note?: string | undefined;
   refuses?: string | undefined;
   fresh?: boolean;
+  formaction?: string | undefined;
 }
 
-const { locale, name, form, field, value, team, has, of, left, note, refuses, fresh } = Astro.props;
+const { locale, name, form, field, value, team, has, of, left, note, refuses, fresh, formaction } =
+  Astro.props;
 const t = translator(locale);
 const number = (count: number): string => new Intl.NumberFormat(locale).format(count);
 const full = has !== undefined && of !== undefined && has >= of;
@@ -54,6 +57,7 @@ const places =
   type="submit"
   class:list={['pk-target', full && 'pk-target--full', fresh === true && 'pk-target--fresh']}
   form={form}
+  formaction={formaction}
   name={field}
   value={value}
   disabled={refuses !== undefined}

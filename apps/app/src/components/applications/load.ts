@@ -48,7 +48,7 @@ import type { Target } from '@platform/core/access/scopes';
 import { createLogger } from '@platform/core/log';
 import type { JsonValue } from '@platform/db/c3/core';
 import type { Locale } from '@platform/i18n';
-import { teamsInOrder } from '@platform/season/teams/order';
+import { teamsInOrder, type ToldWhen, toldWhen } from '@platform/season/teams/order';
 import { type PersonTeam, teamOfPerson } from '@platform/season/teams/teams';
 import type pg from 'pg';
 
@@ -435,28 +435,43 @@ export async function readExportPage(
 /** A part of the trip: `none` when the person's roles do not open it, `failed` when its read failed. */
 export type TripPart<T> = { state: 'none' } | { state: 'failed' } | { state: 'open'; value: T };
 
+/** Somebody's team with its place among the teams of the season, which gives it its colour. */
+export type OpenTeam = PersonTeam & { order?: number | undefined };
+
+/** The team of a record: while it is a secret, only that the person is placed and when everybody finds out. */
+export type TeamOfRecord = OpenTeam | { secret: ToldWhen };
+
+export function isSecret(team: TeamOfRecord): team is { secret: ToldWhen } {
+  return 'secret' in team;
+}
+
 /**
  * The team, the travel and the contribution of an application: `accepted` false for one that is not
  * accepted, which has none of them yet (and then the three parts are `none`).
  */
 export interface TripParts {
   accepted: boolean;
-  /** With its place among the teams of the season, which gives it its colour. */
-  team: TripPart<(PersonTeam & { order?: number | undefined }) | null>;
+  team: TripPart<TeamOfRecord | null>;
   travel: TripPart<TravelDetails | null>;
   contribution: TripPart<ContributionRow | null>;
 }
 
-/** The team of a person for a season with its place among the teams, in a context made for `teams.read`. */
+/**
+ * The team of a person for a season with its place among the teams, in a context made for `teams.read`. A team that is
+ * not out is no part of a record, whoever reads it (docs/slices/P1-24.md, 2.3, rule 5): it stands on the pages of the
+ * teams.
+ */
 export async function colouredTeam(
   client: Client,
   season: string,
   person: string,
-): Promise<(PersonTeam & { order?: number | undefined }) | null> {
+): Promise<TeamOfRecord | null> {
   const team = await teamOfPerson(client, season, person);
   if (team === null) return null;
-  const all = await teamsInOrder(client, [season]);
-  return { ...team, order: all.find((each) => each.id === team.id)?.order };
+  const found = (await teamsInOrder(client, [season])).find((each) => each.id === team.id);
+  return found?.out === true
+    ? { ...team, order: found.order }
+    : { secret: await toldWhen(client, season) };
 }
 
 const NO_PART = { state: 'none' } as const;

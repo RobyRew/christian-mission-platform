@@ -48,7 +48,7 @@ export const OWN_SEASON: ReadonlySet<string> = new Set([
  * short address of docs/slices/P1-23.md, section 4, whose guards are the office's.
  */
 export const inOffice = (path: string): boolean =>
-  path === '/' || /^\/(?:admin|people|everyone|calendar\/tasks)(\/|$)/.test(path);
+  path === '/' || /^\/(?:admin|people|everyone|teams|calendar\/tasks)(\/|$)/.test(path);
 
 /**
  * The season the page at `url` carries for the frame: what the frame wrote into the address of a page that is of no

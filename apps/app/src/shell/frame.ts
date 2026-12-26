@@ -221,7 +221,8 @@ function standsAt({ url, params, routePattern }: Asked, place: string | undefine
 }
 
 /**
- * What the person is here, in a few words: the team they lead or are of, their role, or how often they came. A role made
+ * What the person is here, in a few words: the team they lead or are of once it is open to them, their role, or how
+ * often they came. While a team is a secret the line is that of everybody who goes (docs/slices/P1-24.md, section 3). A role made
  * in the role editor goes before one the platform gives by itself, such as that of whoever came in a year.
  */
 function personLine(
@@ -234,8 +235,8 @@ function personLine(
   const made = role === undefined || ROLES[role].automatic ? who?.madeRole : undefined;
   const named = made ?? (role === undefined ? undefined : t(`roles.role.${role}`));
   if (office) return named;
-  const teams = who?.teams ?? [];
-  const team = teams.find((each) => each.season === season) ?? teams.find((each) => !each.over);
+  // Of the season in hand alone: a team of another one would say, by standing here, that this one's is not open yet.
+  const team = who?.teams?.find((each) => each.season === season);
   if (team !== undefined && !team.over) {
     return team.leads ? t('app.me.leads', { team: team.name }) : team.name;
   }

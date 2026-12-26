@@ -40,6 +40,15 @@ function opacity(tokens: Tokens, alpha: number | string): number {
   return value;
 }
 
+/** The share of a mix: a number, or a token that holds a percentage. */
+function shareOf(tokens: Tokens, share: number | string): number {
+  if (typeof share === 'number') return share;
+  const written = /^([\d.]+)%$/.exec(resolve(tokens, share).trim())?.[1];
+  const value = Number(written) / 100;
+  if (!(value >= 0 && value <= 1)) throw new Error(`not a share: ${share}`);
+  return value;
+}
+
 /** The opaque colour a paint comes to. A translucent token with nothing under it is an error. */
 export function paint(tokens: Tokens, what: Paint): Colour {
   if (typeof what === 'string') {
@@ -48,7 +57,11 @@ export function paint(tokens: Tokens, what: Paint): Colour {
     return colour;
   }
   if ('mix' in what) {
-    return mixOklab(paint(tokens, what.mix[0]), paint(tokens, what.mix[1]), what.share);
+    return mixOklab(
+      paint(tokens, what.mix[0]),
+      paint(tokens, what.mix[1]),
+      shareOf(tokens, what.share),
+    );
   }
   const wash = colourOf(tokens, what.wash);
   const top = what.alpha === undefined ? wash : withAlpha(wash, opacity(tokens, what.alpha));

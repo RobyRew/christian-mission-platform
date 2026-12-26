@@ -40,7 +40,7 @@ export function openPath(id: string): string {
 /**
  * The page a notification leads to (choice 5) when what it is about is not there any more; else its own place on
  * it (`placeOf`): Today, at the door, for an announcement (it shows them), the person's
- * applications for a decision, their team once it is ready, the calendar for a reminder, their tasks
+ * applications for a decision, their team once it is ready, the calendar for an event, their tasks
  * across teams for a task given or due (docs/slices/P3-05.md), Today, which names the surveys to answer, for one opened or
  * reminded (docs/slices/P4-07.md). Chat leads to Today until its slice gives it a page.
  */
@@ -52,6 +52,7 @@ export const TARGETS: Readonly<Record<NotifyKind, string>> = {
   task_assigned: '/portal/tasks',
   task_due: '/portal/tasks',
   event_reminder: '/calendar',
+  event_changed: '/calendar',
   survey_open: DOOR_PATH,
   survey_reminder: DOOR_PATH,
 };
@@ -73,6 +74,7 @@ export function placeOf(kind: NotifyKind, subject: string, about?: Subject): str
     case 'task_due':
       return portalTaskPath(subject);
     case 'event_reminder':
+    case 'event_changed':
       return `/calendar#event-${subject}`;
     case 'survey_open':
     case 'survey_reminder':

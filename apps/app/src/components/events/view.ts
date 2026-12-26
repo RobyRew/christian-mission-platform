@@ -1,19 +1,22 @@
 /**
- * The portal's calendar as its list draws it (docs/slices/P2-07.md, choice 9; docs/plan/05-design.md §7): the
- * events as rows under the name of their month, each with its day as a block, its hours and place on one line (the
- * days it spans and the hour it begins, for one of several days), and what opening it offers (a map, the call to join, its calendar file). A cancelled event follows the next
- * one that stands. Pure: the page passes the clock.
+ * The portal's calendar as its list draws it (docs/slices/P2-07.md, choice 9; docs/plan/05-design.md §7): the events
+ * and the days of the seasons as rows under the name of their month, each with its day as a block, its hours and place on
+ * one line (the days it spans and the hour it begins, for one of several days), and what opening it offers (a map, the
+ * call to join). A cancelled event follows the next one that stands. Pure: the page passes the clock.
  */
 import { siteDateLocale } from '@platform/content/dates';
 import { type Locale, type Translate, translator } from '@platform/i18n';
 import { monthOfDay, monthText, monthTitle } from '@platform/season/events/calendar';
+import { isSeasonDate, type SeasonDate } from '@platform/season/events/dates';
 import type { OwnEvent } from '@platform/season/events/portal';
 import { viewEvent, type ViewEvent } from '@platform/season/events/view';
 
 import { DEFAULT_TIME_ZONE } from '../season-editor/values.ts';
-import { publicEventFilePath } from './paths.ts';
 
-/** One event of the list. */
+/** An entry of the calendar: an event the person may see, or a day of their season. */
+export type OwnEntry = OwnEvent | SeasonDate;
+
+/** One entry of the list. */
 export interface EventRow {
   event: ViewEvent;
   /** The day it starts on: "Sat" over "16". */
@@ -24,8 +27,9 @@ export interface EventRow {
   /** Its day, or its days, in full, with the hours of the first and the last when it has hours. */
   date: string;
   /**
-   * "10:00–13:00", or the words for a whole day; "26–28 Feb · 18:00" for one of several days, whose first hour and
-   * last hour are of two days and are not joined. The zone's offset when it is not the organisation's.
+   * "10:00–13:00", or the words for a whole day; "26–28 Feb, 18:00" for one of several days, whose first hour and
+   * last hour are of two days and are not joined, and "2–13 Aug" for whole ones. The zone's offset when it is not the
+   * organisation's.
    */
   time: string;
   place: string | undefined;
@@ -33,12 +37,13 @@ export interface EventRow {
   map: string | undefined;
   /** The call of an event on line: the first address its place or its description gives. */
   join: string | undefined;
-  /** Its calendar file, for a public event. */
-  file: string | undefined;
   /** "Today" or "Tomorrow". */
   soon: string | undefined;
-  /** Its season's name, on a calendar of more than one season. */
-  season: string | undefined;
+  /**
+   * What closes an open row: the kind of an event, who it is for, and its season on a calendar of more than one; the
+   * season of one of its own days, which says all of that by its name.
+   */
+  facts: string[];
 }
 
 /** The events of a month, under its name. */
@@ -71,7 +76,7 @@ export function joinOf(...texts: readonly (string | null)[]): string | undefined
 }
 
 /** The hour an event begins and the one it ends, in its own zone, on a clock of 24 hours. */
-function hoursOf(event: OwnEvent, locale: Locale): { start: string; end: string } {
+function hoursOf(event: OwnEntry, locale: Locale): { start: string; end: string } {
   const clock = new Intl.DateTimeFormat(siteDateLocale(locale), {
     hour: '2-digit',
     minute: '2-digit',
@@ -106,8 +111,16 @@ function dayAfter(day: string): string {
   return new Date(Date.parse(`${day}T00:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
 }
 
+function factsOf(event: OwnEntry, view: ViewEvent, seasons: number): string[] {
+  const facts = isSeasonDate(event)
+    ? // The season itself has its name for a title.
+      [event.date === 'mission' ? undefined : view.season]
+    : [view.kind, view.audience, seasons > 1 ? view.season : undefined];
+  return facts.filter((fact) => fact !== undefined && fact !== null);
+}
+
 function rowOf(
-  event: OwnEvent,
+  event: OwnEntry,
   options: { locale: Locale; t: Translate; today: string; seasons: number },
 ): EventRow {
   const { locale, t, today, seasons } = options;
@@ -140,7 +153,12 @@ function rowOf(
         : event.allDay
           ? view.when.date
           : `${dayPart(day, locale, LONG_DAY)}, ${start} – ${dayPart(last, locale, LONG_DATE)}, ${end}`,
-    time: last === undefined ? zoned : `${rangeOf(day, last, locale)} · ${zoned}`,
+    time:
+      last === undefined
+        ? zoned
+        : event.allDay
+          ? rangeOf(day, last, locale)
+          : `${rangeOf(day, last, locale)}, ${zoned}`,
     place:
       view.place === null
         ? undefined
@@ -149,14 +167,13 @@ function rowOf(
           : t('events.online'),
     map: mapOf(view.place),
     join: online ? link : undefined,
-    file: event.visibility === 'public' ? publicEventFilePath(event.id, locale) : undefined,
     soon:
       day === today
         ? t('events.today')
         : day === dayAfter(today)
           ? t('events.tomorrow')
           : undefined,
-    season: seasons > 1 && view.season !== null ? view.season : undefined,
+    facts: factsOf(event, view, seasons),
   };
 }
 
@@ -165,7 +182,7 @@ function rowOf(
  * so that it is never the first thing a person reads; with none after it, it closes the list.
  */
 export function monthsOf(
-  events: readonly OwnEvent[],
+  events: readonly OwnEntry[],
   options: { locale: Locale; today: string },
 ): MonthOfEvents[] {
   const { locale, today } = options;

@@ -760,7 +760,7 @@ describe('28: the guardian page of app over a migrated database', () => {
   );
 
   test(
-    "28: a POST with the four answers stores four consent rows given by the guardian in the request's language and marks the request used; a second POST gets the unusable-link page",
+    "28: a POST with the four answers stores four consent rows given by the guardian in the request's language and marks the request used; a second POST gets the unusable-link page, and a GET what the link still says",
     async () => {
       const minor = await minorApplication('ro');
       const token = await issue(minor, 'es');
@@ -808,12 +808,19 @@ describe('28: the guardian page of app over a migrated database', () => {
         ),
       ).toBe(1);
 
-      // The same link again: the post and the page both answer the page of a link that cannot be used,
-      // the same page an unknown token gets, and nothing more is written.
+      // The same link again: the post answers the page of a link that cannot be used, the same an unknown token
+      // gets. The page says to whoever agreed that they may ask at any time (docs/slices/P1-24.md, section 3), with
+      // no form. Nothing more is written.
       const reference = await referencePage();
       const second = await post(running(main), token, body);
       expect(unusable(second, token)).toBe(reference);
-      expect(unusable(await view(running(main), token), token)).toBe(reference);
+      const after = await view(running(main), token);
+      expect(after.status).toBe(200);
+      expect(headerOf(after, 'cache-control')).toContain('no-store');
+      expect(after.body).toContain(
+        translator('es')('guardian.trip.ask', { name: minor.givenName }),
+      );
+      expect(after.body).not.toMatch(/<form\b[^>]*method="post"/i);
       expect(reference).not.toContain(minor.givenName);
       expect(reference).not.toContain(SEASON_NAME.es);
       expect(await consentsOf(minor.application)).toHaveLength(4);

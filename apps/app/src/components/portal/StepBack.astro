@@ -1,0 +1,43 @@
+---
+/**
+ * The one line on Today of whoever holds a role of staff that this session holds back (docs/slices/P1-23.md, section 2):
+ * the second sign-in step is missing, or the provider that says so did not answer. The door asks once a sign-in, and
+ * this is the way back to it.
+ */
+import { translator, type Locale } from '@platform/i18n';
+
+import { DOOR_PATH } from '../door/paths.ts';
+import List from '../panel/List.astro';
+import ListRow from '../panel/ListRow.astro';
+import { RETURN_PARAMETER, SECOND_FACTOR_PATH } from '../second-factor/words.ts';
+import { withQuery } from '../staff/paths.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = translator(locale);
+const { stepBack } = Astro.locals;
+---
+
+{stepBack === 'missing' && (
+  <List>
+    <ListRow
+      label={t('portal.waiting.step')}
+      description={t('portal.waiting.step.panel')}
+      href={withQuery(SECOND_FACTOR_PATH, Astro.url, { [RETURN_PARAMETER]: DOOR_PATH })}
+      icon="lock"
+    />
+  </List>
+)}
+{stepBack === 'unknown' && (
+  <List>
+    <ListRow
+      label={t('door.step.unknown')}
+      description={t('door.step.again')}
+      href={withQuery(DOOR_PATH, Astro.url)}
+      icon="lock"
+    />
+  </List>
+)}

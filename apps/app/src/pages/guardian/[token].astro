@@ -9,9 +9,14 @@
  * The page shows of the application only the given name and the season's name (ruling 19), and beside them what the
  * public site says of that season. It is drawn in the request's language until the guardian chooses another in the
  * menu; what is recorded stays in the request's, and is then shown beside the translation. The page after an answer
- * has no menu: the link is used up, so its address in another language is the page of a link that cannot be used.
- * That page (410) is the same whatever the reason: its heading, and the sentence of who has nothing left to do and
- * who asks the person who applied for a new link (ruling 33); the
+ * has no menu: it is drawn from a post, which its address in another language would not repeat.
+ *
+ * Opened again, the link of a parent who agreed says that they may ask at any time where their child will be, and from
+ * the hour the office opens the teams the village, with a word while the child has not opened theirs
+ * (docs/slices/P1-24.md, section 3): never the team, its people or who leads it, and never in an email.
+ *
+ * The page of a link that cannot be used (410) is the same whatever the reason: its heading, and the sentence of who
+ * has nothing left to do and who asks the person who applied for a new link (ruling 33); the
  * page without its database or its keys answers 503 with a sentence; too many posts from one address, 429
  * with `Retry-After`. Every answer is `Cache-Control: no-store` and asks not to be indexed. The page loads
  * no script and nothing of another origin.
@@ -55,6 +60,7 @@ const TITLES = {
   form: 'guardian.title',
   asking: 'guardian.title',
   thanks: 'guardian.thanks.title',
+  trip: 'guardian.thanks.title',
   gone: 'guardian.gone.title',
   limit: 'guardian.limit.title',
   unavailable: 'guardian.unavailable.title',
@@ -76,9 +82,37 @@ function thanksOf(thanks: Extract<GuardianState, { view: 'thanks' }>): string[] 
     t('guardian.thanks.given', { name }),
     `${t('guardian.photo.title')}: ${said(answers.photo)}. ${t('guardian.chat.title')}: ${said(answers.chat)}.`,
     t('guardian.thanks.givenNext', { name }),
+    t('guardian.trip.ask', { name }),
     t('guardian.change'),
     t('guardian.thanks.close'),
   ];
+}
+
+/** What the link says once the parent agreed: the village as its heading, from the hour the office opened it. */
+function tripOf(trip: Extract<GuardianState, { view: 'trip' }>): {
+  title: string;
+  lines: string[];
+} {
+  const { givenName: name, season, village } = trip;
+  if (village === undefined) {
+    return {
+      title: t('guardian.thanks.title'),
+      lines: [
+        season,
+        t('guardian.thanks.given', { name }),
+        t('guardian.trip.ask', { name }),
+        t('guardian.change'),
+      ],
+    };
+  }
+  return {
+    title: t('guardian.trip.goes', { name, village }),
+    lines: [
+      season,
+      ...(trip.opened ? [] : [t('guardian.trip.notOpened', { name })]),
+      t('guardian.change'),
+    ],
+  };
 }
 ---
 
@@ -102,6 +136,13 @@ function thanksOf(thanks: Extract<GuardianState, { view: 'thanks' }>): string[] 
   {state.view === 'thanks' && (
     <div class="one one-status">
       <GuardianMessage title={title} lines={thanksOf(state)}>
+        <Questions locale={state.locale} />
+      </GuardianMessage>
+    </div>
+  )}
+  {state.view === 'trip' && (
+    <div class="one one-status">
+      <GuardianMessage {...tripOf(state)}>
         <Questions locale={state.locale} />
       </GuardianMessage>
     </div>

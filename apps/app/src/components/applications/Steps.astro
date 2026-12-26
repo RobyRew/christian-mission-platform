@@ -3,7 +3,8 @@
  * The line of steps of somebody accepted (docs/slices/P1-22.md, 3.4, "Record"; the drawing people/accepted): it stands,
  * and each step holds what belongs to it, with its one small action at the end. The application is one line that opens
  * to what they wrote; for a minor the parent's consent comes after it; then who accepted them, the rules, the
- * contribution with "Mark paid", the travel, and the team with "Change".
+ * contribution with "Mark paid", the travel, and the team with "Change". While the team is a secret the step says that they
+ * are placed and when everybody finds out, which is what may be said on the telephone, and leads to them in Teams.
  *
  * A step whose permission the reader does not hold is not drawn. One that could not be read says so, and is neither done
  * nor missing. What they still miss is a ring, with the day it is asked for by on the terms of the table of people
@@ -18,7 +19,8 @@ import type { StepState } from '@platform/ui/dated-line';
 import Action from '../panel/Action.astro';
 import { teamColour } from '../panel/faces.ts';
 import { withQuery } from '../staff/paths.ts';
-import { boardPath, teamPath } from '../teams/paths.ts';
+import { atText } from '../teams/opening-words.ts';
+import { teamAt, TEAMS_PATH } from '../teams/paths.ts';
 import { functionText } from '../teams/words.ts';
 import { CONTRIBUTIONS_PATH } from '../trip/paths.ts';
 import { meetingText, plainDay, plainMoneyText, stateText, transportText } from '../trip/words.ts';
@@ -27,7 +29,7 @@ import { saidOf } from './answers.ts';
 import type { Around } from './around.ts';
 import Consents from './Consents.astro';
 import { agoText, lastChange, longDayText, mayBePictured, parentOf } from './course.ts';
-import type { TripParts } from './load.ts';
+import { isSecret, type TripParts } from './load.ts';
 import { stateFields } from './paid.ts';
 import { owes } from './people.ts';
 import { answerDayText, nameIn } from './words.ts';
@@ -82,6 +84,9 @@ const way = travel.state === 'open' ? travel.value : null;
 const placeText = (day: string, hour: string | null, place: string | null): string =>
   [plainDay(day, locale), hour, place].filter((part) => part !== null).join(', ');
 const held = team.state === 'open' ? team.value : null;
+const open = held === null || isSecret(held) ? undefined : held;
+const secret = held !== null && isSecret(held) ? held.secret : undefined;
+const inTeams = withQuery(TEAMS_PATH, url, { season: detail.season.id, person: detail.id });
 ---
 
 <DatedLine label={t('record.course')} t={t} direction="down" class="pr-steps">
@@ -208,27 +213,36 @@ const held = team.state === 'open' ? team.value : null;
       ) : (
         <>
           <p>
-            {held === null ? (
+            {secret !== undefined ? (
+              <a href={inTeams}>{t('applications.list.placed')}</a>
+            ) : open === undefined ? (
               t('applications.trip.noTeam')
             ) : (
               <>
                 <a
                   class="pk-team"
-                  data-team={held.order === undefined ? undefined : teamColour(held.order)}
-                  href={withQuery(teamPath(detail.season.id, held.id), url)}
+                  data-team={open.order === undefined ? undefined : teamColour(open.order)}
+                  href={withQuery(teamAt(open.id), url, { season: detail.season.id })}
                 >
-                  {held.name}
+                  {open.name}
                 </a>
-                {held.function !== 'other' &&
-                  `, ${functionText(t, held.function).toLocaleLowerCase(locale)}`}
+                {open.function !== 'other' &&
+                  `, ${functionText(t, open.function).toLocaleLowerCase(locale)}`}
               </>
             )}
           </p>
-          {held !== null && (
+          {open !== undefined && (
             <p class="pr-quiet">
-              {held.location.place === null
-                ? held.location.name
-                : `${held.location.name}, ${held.location.place}`}
+              {open.location.place === null
+                ? open.location.name
+                : `${open.location.name}, ${open.location.place}`}
+            </p>
+          )}
+          {secret !== undefined && (
+            <p class="pr-quiet">
+              {secret.at === null
+                ? t('record.team.together')
+                : t('record.team.on', { at: atText(t, locale, secret.at, secret) })}
             </p>
           )}
           {wish !== null && <p class="pr-quiet">{t('record.wish', { name: wish })}</p>}
@@ -236,7 +250,7 @@ const held = team.state === 'open' ? team.value : null;
       )}
       <Fragment slot="end">
         {places && (
-          <Action kind="quiet" href={withQuery(boardPath(detail.season.id), url)}>
+          <Action kind="quiet" href={inTeams}>
             {t('trip.col.change')}
           </Action>
         )}

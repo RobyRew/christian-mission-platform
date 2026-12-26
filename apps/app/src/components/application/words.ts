@@ -19,6 +19,7 @@ const REFUSED: Readonly<Record<OwnRefusal['code'], MessageKey>> = {
   limit: 'applicationPage.refused.limit',
   stale: 'applicationPage.refused.stale',
   'not-editable': 'applicationPage.refused.notEditable',
+  'ask-us': 'applicationPage.refused.askUs',
   failed: 'applicationPage.refused.failed',
 };
 
@@ -35,11 +36,11 @@ export function refusedText(drawn: DrawnAgain | undefined): MessageKey | undefin
   return drawn.cause === undefined ? REFUSED[drawn.refusal.code] : REFUSED_FOR[drawn.cause];
 }
 
-/** The status in words (`apply.status.*`, part 1). */
+/** The status in words (`apply.status.*`, part 1); "in review" is a word of the office and is said to nobody else. */
 export const STATUS: Readonly<Record<ApplicationStatus, MessageKey>> = {
   draft: 'apply.status.draft',
   submitted: 'apply.status.submitted',
-  in_review: 'apply.status.in_review',
+  in_review: 'apply.status.submitted',
   accepted: 'apply.status.accepted',
   waitlisted: 'apply.status.waitlisted',
   declined: 'apply.status.declined',

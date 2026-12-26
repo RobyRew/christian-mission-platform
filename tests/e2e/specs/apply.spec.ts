@@ -870,16 +870,18 @@ for (const size of SIZES) {
         }
         await tie.click();
         // The person is known now, so the browser is at their own Today, whose title is the state of the application
-        // (docs/slices/P1-23.md, sections 2 and 7); what they wrote opens from there.
+        // (docs/slices/P1-23.md, sections 2 and 7), drawn as its own page draws it.
         await expect(page).toHaveURL(
           (url) =>
             url.origin === APP_ORIGIN && url.pathname === '/' && !url.searchParams.has('error'),
         );
-        await expect(page.getByRole('heading', { level: 1 })).toHaveText(en['portal.next.sent']);
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+          en['applicationPage.state.sent'],
+        );
+        await expect(page.locator('[data-status="submitted"]')).toBeVisible();
         await expect(tie).toHaveCount(0);
         expect((await applicationOf(who)).account).toBe(KIT.id);
-        await page.getByRole('link', { name: en['portal.home.open'], exact: true }).click();
-        await expect(page).toHaveURL((url) => url.pathname === APPLY_PATH);
+        await page.goto(`${APP_ORIGIN}${APPLY_PATH}`);
         await expect(page.locator('[data-status="submitted"]')).toBeVisible();
         await expect(tie).toHaveCount(0);
         // The pass ended with the tie: signed out, the browser is asked for an address again.

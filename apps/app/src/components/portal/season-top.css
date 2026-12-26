@@ -1,0 +1,247 @@
+/*
+ * The head of a person's own page over the sea of its season (./SeasonTop.astro; docs/slices/P1-23.md, sections 3, 7 and
+ * 10). `sk-` names its parts. The title is the frame's and stands on the sky; the sheet has the frame's whole width, and
+ * what stands on it keeps the width of the page. Tokens of packages/ui only; no rule needs a script.
+ */
+
+/* The sky lies behind the title and the words (-1), and is cut at the edges of the page beside the menu. */
+.sh:not(.pt--one) .pn-main:has(.sk) {
+  isolation: isolate;
+  overflow: clip;
+}
+
+.pn-main:has(.sk) :is(.pn-head, .pn-page) {
+  margin-block-end: 0;
+}
+
+.sh .pn-main:has(.sk) .pn-page {
+  max-width: none;
+}
+
+.pn-main:has(.sk) .pn-title {
+  font-size: min(1.9375rem, 9vw);
+  letter-spacing: var(--mp-tracking-title);
+  line-height: 1.1;
+}
+
+.sk {
+  --sk-start: max(var(--gutter), env(safe-area-inset-left));
+  --sk-end: max(var(--gutter), env(safe-area-inset-right));
+
+  min-width: 0;
+}
+
+.sk-words {
+  max-width: 30rem;
+  color: var(--ink);
+  font-size: 0.96875rem;
+  font-weight: 540;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.sk-words p {
+  margin: 0;
+}
+
+.sk-sheet {
+  position: relative;
+  margin-block-start: 6.75rem;
+  margin-inline: calc(-1 * var(--sk-start)) calc(-1 * var(--sk-end));
+  padding-block-start: 1.25rem;
+  padding-inline: var(--sk-start) var(--sk-end);
+  border-radius: 1.625rem 1.625rem 0 0;
+  background: var(--mp-sheet);
+}
+
+.sk--mid .sk-sheet {
+  margin-block-start: 5rem;
+}
+
+/* With nothing under the title the sun stands clear of the title itself, however many lines it takes. */
+.sk--mid:not(:has(.sk-words > *)) .sk-sheet {
+  margin-block-start: 6.5rem;
+}
+
+.sk--low .sk-sheet {
+  margin-block-start: 1.75rem;
+}
+
+/* The sky of the page of an application spans the window; this one spans the sheet it stands behind. */
+.sk .own-sky {
+  inset-block-end: calc(100% - 1.625rem);
+  inset-inline: 0;
+}
+
+.sk--high .own-sea {
+  height: 9.75rem;
+}
+
+.sk--mid .own-sea {
+  height: 8.5rem;
+}
+
+.sk--low .own-sea {
+  height: 6.625rem;
+}
+
+.sk--low .own-sun {
+  display: none;
+}
+
+/*
+ * What stands on the sheet asks this for its room, and not the window: the menu takes some of that, and text at twice its
+ * size half of the rest.
+ */
+.sk-page {
+  container: sk-page / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 1.375rem;
+  max-width: var(--pt-column);
+  min-width: 0;
+}
+
+@media (min-width: 64rem) {
+  .sh:not(.pt--one) .pn-main:has(.sk) {
+    max-width: none;
+  }
+
+  .sh:not(.pt--one) .sk {
+    --sk-start: var(--sh-pad);
+    --sk-end: calc(var(--sh-edge) + var(--sh-pad));
+  }
+
+  .pn-main:has(.sk) .pn-title {
+    font-size: min(2.25rem, 10vw);
+  }
+
+  .sk-words {
+    font-size: 1.0625rem;
+  }
+
+  .sk-sheet {
+    padding-block-start: 1.75rem;
+    border-radius: var(--mp-radius-sheet) var(--mp-radius-sheet) 0 0;
+  }
+
+  .sk--high .sk-sheet {
+    margin-block-start: 7.5rem;
+  }
+
+  .sk--high .own-sea {
+    height: 11.25rem;
+  }
+
+  .sk--mid .sk-sheet {
+    margin-block-start: 6rem;
+  }
+
+  .sk--mid .own-sea {
+    height: 10rem;
+  }
+
+  .sk:not(.sk--low) .own-sun {
+    r: 1.875rem;
+  }
+
+  .sk--low .sk-sheet {
+    margin-block-start: 2.5rem;
+  }
+
+  .sk--low .own-sea {
+    height: 7.5rem;
+  }
+
+  .sk-page {
+    gap: 1.75rem;
+  }
+}
+
+/*
+ * Whoever never went and wrote nothing has no menu beside the page: the sky spans the window, behind the line with the
+ * organisation too, and at a desk the sheet is a card on it, as on the page of an application (../application/own.css).
+ */
+.sh.pt--one:has(.sk) {
+  isolation: isolate;
+  overflow-x: clip;
+  background: var(--mp-sheet);
+}
+
+.sh.pt--one .sk .own-sky {
+  inset-inline: calc(50% - 50vw);
+}
+
+@media (min-width: 48rem) {
+  .sh.pt--one:has(.sk) {
+    background: var(--mp-frame);
+  }
+
+  .sh.pt--one .pn-main:has(.sk) {
+    max-width: calc(44rem + 2 * var(--gutter));
+  }
+
+  .sh.pt--one .sk .sk-sheet {
+    margin-inline: -1.5rem;
+    padding: 1.75rem 1.5rem;
+    border-radius: var(--mp-radius-sheet);
+    box-shadow: var(--mp-shadow);
+  }
+
+  /* The sheet is the card here: what is asked on it needs no second one. */
+  .sh.pt--one .sk .pe-card {
+    padding: 0;
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+  }
+}
+
+@media (min-width: 64rem) {
+  .sk--mid:not(:has(.sk-words > *)) .sk-sheet {
+    margin-block-start: 8rem;
+  }
+}
+
+/*
+ * An application that waits, beside the menu: whoever came before has the places of the frame, and Today and My trip draw
+ * ../application/StatusView.astro among them. Its sky spans the window and its sheet is a card on it, as its own page
+ * wants them; here the sky ends with the frame's sheet, and the sheet is as wide as that.
+ */
+@media (min-width: 48rem) {
+  .sh:not(.pt--one) .pn-main:has(.own-sheet) {
+    --sk-start: max(var(--gutter), env(safe-area-inset-left));
+    --sk-end: max(var(--gutter), env(safe-area-inset-right));
+
+    isolation: isolate;
+    overflow: clip;
+  }
+
+  .sh:not(.pt--one) .pn-main:has(.own-sheet) .pn-page {
+    max-width: none;
+  }
+
+  .sh:not(.pt--one) .pn-main .own-sheet:has(> .own-sky) {
+    margin-inline: calc(-1 * var(--sk-start)) calc(-1 * var(--sk-end));
+    padding-inline: var(--sk-start) var(--sk-end);
+    border-radius: var(--mp-radius-sheet) var(--mp-radius-sheet) 0 0;
+    box-shadow: none;
+  }
+
+  .sh:not(.pt--one) .own-sheet > :not(.own-sky) {
+    max-width: 44rem;
+  }
+
+  .sh:not(.pt--one) .own-sky {
+    inset-inline: 0;
+  }
+}
+
+@media (min-width: 64rem) {
+  .sh:not(.pt--one) .pn-main:has(.own-sheet) {
+    --sk-start: var(--sh-pad);
+    --sk-end: calc(var(--sh-edge) + var(--sh-pad));
+
+    max-width: none;
+  }
+}

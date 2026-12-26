@@ -1,0 +1,57 @@
+---
+/**
+ * The sky behind the title of Teams (docs/slices/P1-24.md, section 4; the drawings 52-open-the-teams and 53-opened): the
+ * night before the sun is up while the teams are a secret, and the morning of the season once they are not. The hills
+ * and the stars are those of the page a person opens their team on (../reveal/scene.ts), so that the office sees the
+ * hour its people see. It is drawn and not read: the line under the title says it.
+ */
+import type { SeasonColour } from '../../shell/course.ts';
+import { DAWN_HILLS, LAND, STARS } from '../reveal/scene.ts';
+import './opening.css';
+
+interface Props {
+  at: 'night' | 'morning';
+  season: SeasonColour;
+}
+
+const { at, season } = Astro.props;
+/**
+ * The stars of that night over a strip of less height: none beside the title or its line, where one reads as a mark of
+ * the words, and none behind the buttons at the end.
+ */
+const stars = STARS.map(([x, y, r]) => [x, y * 1.6, r] as const).filter(
+  ([x, y]) => x < 78 && x > (y < 40 ? 30 : 62),
+);
+---
+
+<div class={`tm-sky tm-sky--${at}`} data-season={season} data-sky={at} aria-hidden="true">
+  {at === 'night' ? (
+    <svg class="tm-sky-stars" width="100%" height="100%" focusable="false">
+      {stars.map(([x, y, r]) => (
+        <circle
+          cx={`${String(x)}%`}
+          cy={`${y.toFixed(1)}%`}
+          r={String(r)}
+          opacity={r > 1.5 ? '0.95' : '0.6'}
+        />
+      ))}
+    </svg>
+  ) : (
+    <Fragment>
+      <span class="tm-sky-sun"></span>
+      <svg class="tm-sky-birds" viewBox="0 0 80 30" focusable="false">
+        <path d="M12 9q4-4 8 2q4-6 8-2M37 17q3-3 6 2q3-5 6-2M4 21q3-3 6 2q3-4 6-2M58 6q3-3 5 1q3-4 5-1" />
+      </svg>
+    </Fragment>
+  )}
+  {DAWN_HILLS.map((hill, index) => (
+    <svg
+      class={`tm-sky-hill tm-sky-hill--${String(index + 1)}`}
+      viewBox={`0 0 ${String(LAND.width)} ${String(LAND.height)}`}
+      preserveAspectRatio="none"
+      focusable="false"
+    >
+      <path d={hill} />
+    </svg>
+  ))}
+</div>

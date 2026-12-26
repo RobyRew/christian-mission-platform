@@ -86,7 +86,9 @@ const notes = Object.entries(page?.response?.days ?? {}).sort(([a], [b]) => a.lo
           />
         )}
       </List>
-      {page.response === null || page.definition === null ? (
+      {page.own ? (
+        <Empty title={t('survey.response.own')} icon="lock" />
+      ) : page.response === null || page.definition === null ? (
         <Empty title={t('survey.response.notSent')} icon="clock" />
       ) : (
         <>

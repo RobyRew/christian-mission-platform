@@ -44,6 +44,8 @@ const TEO = account('user-teo');
 /** Nadia's application for the featured season (packages/db/src/seed/teams.ts). */
 const APPLICATION = '5eed0203-0009-4000-8000-000000000001';
 const FORM = `/travel/${HOME_SEASON.slug}`;
+/** Where the person reads what they gave (docs/slices/P1-22.md, 3.12). */
+const TRIP = `/trip/${HOME_SEASON.slug}`;
 const TSHIRTS = `/admin/seasons/${HOME_SEASON.id}/tshirts`;
 
 const CLIENT = { travel: 244, closed: 245, contribution: 246, shirts: 247 } as const;
@@ -156,7 +158,7 @@ test.describe('travel, contributions and the T-shirt order', { tag: HOME_TAG }, 
 
     await leavesOn(page, '2027-08-16');
     await submit(page, save);
-    await expect(page).toHaveURL((url) => url.pathname === '/travel');
+    await expect(page).toHaveURL((url) => url.pathname === TRIP && url.hash === '#travel');
     await expect(page.getByRole('status')).toContainText(en['trip.done.travel']);
     await expect(page.getByRole('main')).toContainText(place);
 
@@ -193,11 +195,15 @@ test.describe('travel, contributions and the T-shirt order', { tag: HOME_TAG }, 
     expect(await stored('travel_details')).toEqual(before.get('travel_details'));
 
     // What was sent in time is still there to read, with no way to change it.
+    // The address the travel had before My trip was one page leads to its part there.
     await page.goto(`${APP_ORIGIN}/travel?lang=en`);
+    await expect(page).toHaveURL(`${APP_ORIGIN}${TRIP}?lang=en#travel`);
     const main = page.getByRole('main');
     await expect(main).toContainText('Example Village North');
     await expect(main).toContainText(en['trip.own.closedHint']);
-    await expect(main.getByRole('link', { name: en['trip.own.edit'], exact: true })).toHaveCount(0);
+    await expect(
+      main.getByRole('link', { name: en['portal.trip.changeTravel'], exact: true }),
+    ).toHaveCount(0);
   });
 
   test('a contribution marked paid and taken back is what the person reads, its amount kept', async ({
@@ -216,9 +222,12 @@ test.describe('travel, contributions and the T-shirt order', { tag: HOME_TAG }, 
       extraHTTPHeaders: clientHeaders(CLIENT.contribution),
     });
     const hers = await home.newPage();
-    await signIn(hers, NADIA, '/travel?lang=en');
-    const own = hers.locator(`#trip-${HOME_SEASON.slug}-contribution`).locator('..');
-    await expect(own).toContainText(en['trip.state.pending']);
+    await signIn(hers, NADIA, `${TRIP}?lang=en`);
+    // One that is asked for stands under "Getting ready", with how it is given; one that was given is a part of its own.
+    const own = hers.locator('#contribution');
+    await expect(own).toContainText('420');
+    await expect(own).toContainText(en['trip.own.contributionHint']);
+    await expect(own).not.toContainText(en['trip.state.paid']);
 
     await page.context().setExtraHTTPHeaders(clientHeaders(CLIENT.contribution));
     await asStaff(page, request, TEO, '/admin/contributions?state=all&lang=en');
@@ -229,8 +238,14 @@ test.describe('travel, contributions and the T-shirt order', { tag: HOME_TAG }, 
     );
     await expect(row.getByRole('status')).toContainText(en['trip.contribution.saved']);
     await hers.reload();
-    await expect(own).toContainText(en['trip.state.paid']);
-    await expect(own).toContainText('420');
+    // The closed row has the words everybody has who owes nothing; that it was paid, and how much, opens with a press
+    // (docs/slices/P1-24.md, 2.3, rule 10).
+    const given = own.locator('summary');
+    await expect(given).toHaveText(en['portal.today.have.given']);
+    await expect(own.getByText(en['trip.state.paid'])).toBeHidden();
+    await given.click();
+    await expect(own.getByText(en['trip.state.paid'])).toBeVisible();
+    await expect(own.getByText(en['trip.state.paid'])).toContainText('420');
 
     // Pressed on the wrong person: the same row takes it back.
     await submit(
@@ -238,7 +253,8 @@ test.describe('travel, contributions and the T-shirt order', { tag: HOME_TAG }, 
       row.getByRole('button', { name: en['trip.contribution.undo'], exact: true }),
     );
     await hers.reload();
-    await expect(own).toContainText(en['trip.state.pending']);
+    await expect(own).toContainText(en['trip.own.contributionHint']);
+    await expect(own).not.toContainText(en['trip.state.paid']);
     await expect(own).toContainText('420');
 
     // The amount agreed anew.
@@ -282,13 +298,21 @@ test.describe('travel, contributions and the T-shirt order', { tag: HOME_TAG }, 
     expect(accepted).toBeGreaterThan(0);
 
     await page.context().setExtraHTTPHeaders(clientHeaders(CLIENT.shirts));
-    await asStaff(page, request, ANA, `${TSHIRTS}?lang=en`);
-    const stat = (label: string): Locator =>
-      page
-        .locator('.pk-stat')
-        .filter({ has: page.getByText(label, { exact: true }) })
-        .locator('.pk-stat-value');
-    await expect(stat(en['trip.tshirts.adults'])).toHaveText(String(accepted));
+    await asStaff(page, request, ANA, '/teams?lang=en');
+    await page.goto(`${APP_ORIGIN}${TSHIRTS}?lang=en`);
+    // The address leads on to the teams, over which the order stands as a sheet (docs/slices/P1-23.md, section 4).
+    await expect(page).toHaveURL(
+      (url) => url.pathname === '/teams' && url.searchParams.get('export') === 'tshirts',
+    );
+    const sheet = page.locator('#tm-shirts');
+    const adults = sheet
+      .locator('table')
+      .first()
+      .getByRole('row')
+      .filter({
+        has: page.getByRole('rowheader', { name: en['trip.tshirts.total'], exact: true }),
+      });
+    await expect(adults.getByRole('cell').last()).toHaveText(String(accepted));
 
     const link = page.locator(`a[href*="${TSHIRTS}/file"][href*="format=csv"]`);
     const href = await link.getAttribute('href');
@@ -301,9 +325,11 @@ test.describe('travel, contributions and the T-shirt order', { tag: HOME_TAG }, 
       .map((line) => line.split(','));
     const total = rows.find((cells) => cells[0] === en['trip.tshirts.total']);
     expect(total?.at(-1)).toBe(String(accepted));
+    // The text as it is drawn: a search by text joins the words of neighbours, and "order" beside "Adults" held a name.
+    const drawn = await sheet.innerText();
     for (const name of [...names, 'Example']) {
       expect(text).not.toContain(name);
-      await expect(page.locator('.pk-stats, #adults, #children').getByText(name)).toHaveCount(0);
+      expect(drawn).not.toContain(name);
     }
   });
 });

@@ -5,17 +5,17 @@
  * readers of the menu are those of src/panel/nav.ts: one menu for everybody.
  *
  * - Someone who has applied and waits has no menu: their season is one page.
- * - Everyone else has Today and Messages, and in the season's card My trip, Team once theirs is open to them, Money for
- *   a leader, and Materials.
+ * - Everyone else has Today and Messages, and in the season's card My trip, Team from the day they are accepted, the
+ *   same whether they have a team or have opened it (docs/slices/P1-24.md, section 3), Money for a leader, and
+ *   Materials.
  *
- * Every other page is reached from one of these: the account and what belongs to it from the person's picture, the
- * calendar, the travel, the checklists and the rest of a season from My trip. What a person may open is asked of the
+ * Every other page is reached from one of these: the account and what belongs to it from the person's picture, and the
+ * dates, the travel, what to bring, the rules and the application of a season are parts of My trip, to which the addresses
+ * they had lead on (components/trip-steps/paths.ts). What a person may open is asked of the
  * route's guard (`portalSees`), as src/panel/nav.ts asks it for the pages of the office.
  */
 import { type Actor, authorize, isPlain } from '@platform/core/access/authorize';
-import type { Translate } from '@platform/i18n';
 
-import { APPLICATIONS_PATH, ownApplicationsAddress } from '../components/application/paths.ts';
 import { withQuery } from '../components/staff/paths.ts';
 import { type AppPage, type OwnPages, pathOf, sees } from '../panel/nav.ts';
 import { type Params, routeOf } from '../routes.ts';
@@ -49,19 +49,20 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
   '/surveys': { label: 'survey.own.title', parent: '/home', leadsOn: true },
   '/surveys/[survey]': { label: 'survey.own.page', parent: '/home' },
 
-  // docs/slices/P1-22.md, 3.12: the person's season, and under it the pages of today that belong to it.
+  // docs/slices/P1-22.md, 3.12: the person's season, one page.
   '/trip': { label: 'portal.place.trip', parent: '/home' },
   '/trip/[season]': { label: 'portal.place.trip', parent: '/home' },
-  // docs/slices/P2-07.md: the person's calendar and their feed link.
+  // docs/slices/P2-07.md: the calendar of whoever goes with no season, and the link of one's own calendar.
   '/calendar': { label: 'events.portal.title', parent: '/trip' },
   '/calendar/feed': { label: 'events.feed.title', parent: '/calendar' },
-  // docs/slices/P2-06.md: rules and checklists, what an applicant may use beside their application.
-  '/checklists': { label: 'checklists.title', parent: '/trip' },
-  '/checklists/rules': { label: 'checklists.rules.title', parent: '/checklists' },
-  '/checklists/[season]': { label: 'checklists.season.title', parent: '/checklists' },
-  // docs/slices/P2-04.md: a person's own trips, and the travel form of one season.
-  '/travel': { label: 'portal.page.travel', parent: '/trip' },
-  '/travel/[season]': { label: 'trip.form.title', parent: '/travel' },
+  // docs/slices/P2-06.md: what to bring and the rules, for whoever may use them and goes with no season.
+  '/checklists': { label: 'getInvolved.packing', parent: '/trip' },
+  // Both of its other addresses take a post and lead on to where that part is drawn.
+  '/checklists/rules': { label: 'checklists.rules.title', parent: '/checklists', leadsOn: true },
+  '/checklists/[season]': { label: 'getInvolved.packing', parent: '/checklists', leadsOn: true },
+  // docs/slices/P2-04.md: the travel form of one season; the address without one leads on to the travel in My trip.
+  '/travel': { label: 'portal.page.travel', parent: '/trip', leadsOn: true },
+  '/travel/[season]': { label: 'trip.form.title', parent: '/trip' },
   '/applications': { label: 'applicationPage.own', parent: '/trip' },
   // docs/slices/P2-09.md: the person's words of one season. The address without a season leads on to the newest they may
   // write of, for a menu that names none.
@@ -71,7 +72,7 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
   '/portal/seasons': { label: 'thanks.past.title', parent: '/trip', leadsOn: true },
   '/portal/seasons/[season]': { label: 'thanks.past.page', parent: '/trip', leadsOn: true },
 
-  // docs/slices/P2-03.md: the person's own team.
+  // docs/slices/P2-03.md; docs/slices/P1-24.md, section 3: the person's own team, a secret until they open it.
   '/portal/team': { label: 'portal.tab.team', parent: '/home' },
   // docs/slices/P3-05.md: the tasks of the person's teams beside their team, one task, a leader's new task and
   // page of changes; "My tasks", the person's tasks across teams.
@@ -175,48 +176,8 @@ export function portalSees(actor: Actor | undefined, pattern: string, params: Pa
   return actor !== undefined && sees(actor, pattern, params);
 }
 
-/**
- * The pages of today that are reached from My trip while their content is not in it (docs/slices/P1-22.md, section 6,
- * "Also here"), in the order of the season. The surveys that wait stand on Today, and the seasons behind the person in
- * My trip itself. "My tasks" stands under Team, whose page leads to the team's; here it is until the two are one page.
- */
-export const ALSO_IN_TRIP = [
-  '/calendar',
-  '/travel',
-  '/checklists',
-  '/portal/tasks',
-  '/applications',
-  '/portal/testimonials',
-] as const;
-
-/** Those that hold nothing for somebody who waits: travel is asked of whoever goes, and tasks are a team's. */
+/** What holds nothing for somebody who waits: travel is asked of whoever goes, and tasks are a team's. */
 const FOR_WHOEVER_GOES: ReadonlySet<string> = new Set(['/travel', '/portal/tasks']);
-
-/**
- * The links of "Also here" for a person whose actor is `actor`: each page its guard opens to them. Their applications
- * are asked for by name, since the bare address leads to Today (src/door.ts, `startInstead`).
- */
-export function portalAlso(
-  actor: Actor | undefined,
-  t: Translate,
-  url: URL,
-): { href: string; label: string }[] {
-  const goes = portalSees(actor, MATERIALS, {});
-  return ALSO_IN_TRIP.flatMap((pattern) => {
-    const page = portalPageOf(pattern);
-    return page === undefined ||
-      !portalSees(actor, pattern, {}) ||
-      (FOR_WHOEVER_GOES.has(pattern) && !goes)
-      ? []
-      : [
-          {
-            href:
-              pattern === APPLICATIONS_PATH ? ownApplicationsAddress(url) : withQuery(pattern, url),
-            label: t(page.label),
-          },
-        ];
-  });
-}
 
 /** The staff role whose work is among a person's own pages: their team, its tasks and its money. */
 const PORTAL_STAFF = 'team_leader';

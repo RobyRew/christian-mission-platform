@@ -1,18 +1,17 @@
-// The things to do on Today (apps/app/src/components/portal/waiting-rows.ts; docs/slices/P1-22.md, 3.11): the second
-// step and what is late first, then what is due, then what is ahead by its day; what of it follows the state of the
-// person's application; where each row leads and the words of its button; how many things they are; and the next dates
-// of the calendar, which are none of them. Every name is invented.
+// The things to do on Today (apps/app/src/components/portal/waiting-rows.ts; docs/slices/P1-22.md, 3.11; P1-23, section
+// 7): the second step and what is late first, then what is due, then what is ahead by its day; what of it follows the
+// state of the person's application; where each row leads and the words of its button; and that the dates of the calendar
+// are none of them. Every name is invented.
 import { describe, expect, test } from 'vitest';
 
 import type { DashboardSeason } from '@platform/apply/portal/dashboard';
 import { translator } from '@platform/i18n';
 import type { OwnEvent } from '@platform/season/events/portal';
 
-import { eventRows, thingsToDo, waitingRows } from '../src/components/portal/waiting-rows.ts';
+import { waitingRows } from '../src/components/portal/waiting-rows.ts';
 import { contributionsToGive, type Waiting } from '../src/components/portal/waiting.ts';
 import { cardDates } from '../src/components/portal/words.ts';
 
-const NOW = new Date('2027-02-10T12:00:00Z');
 const t = translator('en');
 
 const NOTHING: Waiting = {
@@ -116,7 +115,12 @@ const travel = (id: string, name: string) => ({
 const survey = (id: string, closesOn: string | null) => ({
   survey: { id, title: { en: `Survey ${id}` }, closesOn },
 });
-const checklist = (id: string, ticked: number, items: number) => ({ id, ticked, items });
+const checklist = (id: string, ticked: number, items: number) => ({
+  id,
+  slug: `slug-${id}`,
+  ticked,
+  items,
+});
 const money = (confirm: number, answer: number) => ({
   team: { id: 'team-a', name: 'Example Village' },
   asks: { confirm, answer },
@@ -142,7 +146,7 @@ describe('waitingRows', () => {
       t('portal.waiting.travel'),
       'Survey closing',
       'Survey open',
-      t('checklists.title'),
+      t('getInvolved.packing'),
       'Task ahead',
     ]);
     // What is late is amber with its word, as what is due today (docs/slices/P1-22.md, 3.0); red is a refused write's.
@@ -195,7 +199,7 @@ describe('waitingRows', () => {
       {
         label: 'Give your contribution',
         description: '1,000 RON, by 30 June',
-        href: '/travel?lang=ro#trip-slug-season-a-contribution',
+        href: '/trip/slug-season-a?lang=ro#contribution',
         act: 'Open',
       },
     ]);
@@ -279,21 +283,21 @@ describe('waitingRows', () => {
     const waiting = { checklists: [checklist('season-a', 0, 6)] };
     const labels = (seasons: DashboardSeason[]) =>
       rows(waiting, undefined, seasons).map((row) => row.label);
-    for (const next of ['send', 'closed', 'sent', 'review', 'waitlisted', 'declined'] as const) {
+    for (const next of ['send', 'closed', 'sent', 'waitlisted', 'declined'] as const) {
       expect(labels([applied('season-a', next)]), next).toEqual([]);
     }
-    expect(labels([applied('season-a', 'accepted')])).toEqual([t('checklists.title')]);
+    expect(labels([applied('season-a', 'accepted')])).toEqual([t('getInvolved.packing')]);
     // An application to another season says nothing of this one.
-    expect(labels([applied('season-b', 'sent')])).toEqual([t('checklists.title')]);
-    expect(labels([])).toEqual([t('checklists.title')]);
+    expect(labels([applied('season-b', 'sent')])).toEqual([t('getInvolved.packing')]);
+    expect(labels([])).toEqual([t('getInvolved.packing')]);
   });
 
-  test('the packing list leads to the one page of the lists, with its season chosen', () => {
+  test('the packing list leads to its place in My trip of its season', () => {
     const [row] = rows(
       { checklists: [checklist('season-a', 0, 6)] },
       'https://app.example.org/home?lang=ro',
     );
-    expect(row?.href).toBe('/checklists?season=season-a&lang=ro');
+    expect(row?.href).toBe('/trip/slug-season-a?lang=ro#bring');
   });
 
   test('two packing lists are told apart by their seasons, and one alone needs no name', () => {
@@ -306,15 +310,14 @@ describe('waitingRows', () => {
     expect(described([summer, { ...winter, ticked: 6 }])).toEqual([undefined]);
   });
 
-  test('the rules wait from the day the application is sent until the season starts, while they are not read', () => {
+  test('the rules wait from the day of the acceptance until the season starts, while they are not read', () => {
     const labels = (rules: Waiting['rules'], seasons: DashboardSeason[]) =>
       rows({ rules }, undefined, seasons).map((row) => row.label);
     const open = t('checklists.rules.open');
-    for (const next of ['sent', 'review', 'waitlisted', 'accepted'] as const) {
-      expect(labels('unread', [applied('season-a', next)]), next).toEqual([open]);
-      expect(labels(null, [applied('season-a', next)]), next).toEqual([]);
-    }
-    for (const next of ['send', 'closed', 'declined', 'withdrawn'] as const) {
+    expect(labels('unread', [applied('season-a', 'accepted')])).toEqual([open]);
+    expect(labels(null, [applied('season-a', 'accepted')])).toEqual([]);
+    // Whoever waits for an answer is asked for nothing.
+    for (const next of ['sent', 'waitlisted', 'send', 'closed', 'declined', 'withdrawn'] as const) {
       expect(labels('unread', [applied('season-a', next)]), next).toEqual([]);
     }
     expect(labels('unread', [])).toEqual([]);
@@ -323,7 +326,7 @@ describe('waitingRows', () => {
     const [changed] = rows({ rules: 'changed' }, undefined, [applied('season-a', 'accepted')]);
     expect(changed).toMatchObject({
       description: t('checklists.rules.state.changed'),
-      href: '/checklists/rules',
+      href: '/trip/slug-season-a#rules',
     });
   });
 
@@ -366,51 +369,6 @@ describe('contributionsToGive', () => {
       trip('under way', 'pending', sum, false),
     ] as unknown as Waiting['contributions'];
     expect(contributionsToGive(trips).map(({ season }) => season)).toEqual(['asked']);
-  });
-});
-
-describe('thingsToDo', () => {
-  test('counts what the rows stand for: the tasks behind "All my tasks" too, and not that row', () => {
-    const waiting = {
-      ...NOTHING,
-      tasks: [task('one', '2027-02-15'), task('two', '2027-02-16')],
-      moreTasks: true,
-      tasksInAll: 7,
-      travel: [travel('season-a', 'Summer')],
-    } as unknown as Waiting;
-    const found = rows(waiting);
-    expect(found).toHaveLength(4);
-    expect(thingsToDo(found, waiting)).toBe(8);
-    expect(thingsToDo(rows({}), NOTHING)).toBe(0);
-  });
-});
-
-describe('eventRows', () => {
-  const of = (events: OwnEvent[], url = 'https://app.example.org/home') =>
-    eventRows(events, { t, locale: 'en', url: new URL(url), now: NOW });
-
-  test('an event leads to its own place in the calendar, the language before it', () => {
-    const [row] = of(
-      [event('meeting', '2027-02-20T10:00:00Z', 'Hall')],
-      'https://app.example.org/home?lang=ro',
-    );
-    expect(row).toMatchObject({
-      label: 'Event meeting',
-      description: 'Hall',
-      href: '/calendar?lang=ro#event-meeting',
-    });
-    expect(row?.detail).toContain('20 Feb');
-  });
-
-  test('an event of today says so in a word, by the day of its own zone, and is not marked as late work', () => {
-    // 23:30 in London is the day after in Bucharest, where the event is.
-    const [today, tomorrow] = of([
-      event('evening', '2027-02-10T17:00:00Z'),
-      event('night', '2027-02-10T22:30:00Z'),
-    ]);
-    expect(today).toMatchObject({ detail: t('portal.waiting.today') });
-    expect(today).not.toHaveProperty('badge');
-    expect(tomorrow?.detail).toContain('11 Feb');
   });
 });
 

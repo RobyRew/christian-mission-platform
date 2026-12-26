@@ -273,6 +273,23 @@ export async function unplacedRow(client: Queryable, season: string): Promise<Na
   );
 }
 
+/** The first day of a season whose teams nobody has opened, and whether it has gone by where the season takes place. */
+export interface OpeningRow {
+  startsOn: string | null;
+  begun: boolean;
+}
+
+export async function openingRow(client: Queryable, season: string): Promise<OpeningRow> {
+  const [row] = await rowsOf<OpeningRow>(
+    client,
+    `select starts_on::text as "startsOn",
+            coalesce(starts_on < (now() at time zone time_zone)::date, false) as begun
+       from season where id = $1`,
+    [season],
+  );
+  return row ?? { startsOn: null, begun: false };
+}
+
 /** The people who owe a contribution, by name; the page of the contributions has the amounts. */
 export async function contributionRow(client: Queryable, season: string): Promise<PeopleRow> {
   const people = await rowsOf<Named & { id: string }>(

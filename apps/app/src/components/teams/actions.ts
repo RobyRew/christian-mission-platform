@@ -5,9 +5,8 @@
  * `UnknownAction` (400).
  */
 import type { Queryable } from '@platform/db/context';
-import { place, setLevel, unplace } from '@platform/season/teams/board';
+import { setLevel } from '@platform/season/teams/board';
 import {
-  readFunction,
   readId,
   readLevel,
   readLocation,
@@ -16,10 +15,15 @@ import {
 } from '@platform/season/teams/input';
 import { TeamError } from '@platform/season/teams/errors';
 import { addLocation, listLocations, saveLocation } from '@platform/season/teams/locations';
-import { closeOpening, planOpening } from '@platform/season/teams/opening';
-import { addTeam, removeTeam, saveTeam } from '@platform/season/teams/teams';
+import { planOpening } from '@platform/season/teams/opening';
+import { makeTeam } from '@platform/season/teams/make';
+import type { TeamMove } from '@platform/season/teams/move';
+import { removeTeam, saveTeam } from '@platform/season/teams/teams';
 
 import { UnknownAction } from '../staff/form.ts';
+
+import { askedOf, carriedForm, performMove } from './moving.ts';
+import { planOf, takeBack } from './opening-plan.ts';
 
 /** The fields of a location's form. */
 function locationFields(form: URLSearchParams): { name: unknown; place: unknown; note: unknown } {
@@ -58,35 +62,63 @@ async function teamValues(client: Queryable, form: URLSearchParams) {
       expectedChildren: form.get('expectedChildren'),
       ageGroups: form.get('ageGroups'),
       albumUrl: form.get('albumUrl'),
+      places: form.get('places'),
     },
     (id) => locations.find((location) => location.id === id)?.name,
   );
 }
 
+/** What a post of the teams did: the word of its line, the team it is about, and who was moved on the way. */
+export interface TeamsDone {
+  done: 'team.add' | 'team.there' | 'open' | 'plan' | 'close';
+  team?: string;
+  move?: TeamMove;
+}
+
 /**
- * A post of a season's teams page: add a team, open the teams once the question was answered, or take their
- * opening back while nobody has opened theirs (docs/slices/P1-24.md, section 4). An opening names the version of
- * the plan its page was drawn from. Nobody is written to here: the worker does it after the opening.
+ * A new team for a place of the catalogue (`location`) or for one that is typed (`new-place`), and into it whoever the
+ * sheet carried (`item` and `with`, docs/slices/P1-23.md, section 8). A place that has a team gives that one.
+ */
+async function addTeamFor(
+  client: Queryable,
+  season: string,
+  form: URLSearchParams,
+): Promise<TeamsDone> {
+  const typed = (form.get('new-place') ?? '').trim();
+  const { team, made } = await makeTeam(
+    client,
+    season,
+    typed === '' ? { location: form.get('location') ?? '' } : { name: typed },
+  );
+  const done = made ? 'team.add' : 'team.there';
+  const carried = carriedForm(form);
+  if (carried.size === 0) return { done, team };
+  carried.set('team', team);
+  const move = await performMove(client, { season, asked: { ...askedOf(carried), team } });
+  return { done, team, move };
+}
+
+/**
+ * A post of a season's teams page: make a team, open the teams at an hour or now, or take their opening back while
+ * nobody has opened theirs (docs/slices/P1-24.md, section 4). Both name the version of the plan their page was drawn
+ * from. Nobody is written to here: the worker does it after the opening.
  */
 export async function performTeamsAction(
   client: Queryable,
   options: { season: string; form: URLSearchParams },
-): Promise<string> {
+): Promise<TeamsDone> {
   const { season, form } = options;
   switch (form.get('action')) {
     case 'team.add':
-      await addTeam(client, season, await teamValues(client, form));
-      return 'team.add';
-    case 'open':
-      await planOpening(client, {
-        season,
-        way: 'now',
-        version: readVersion(form.get('version')),
-      });
-      return 'open';
+      return addTeamFor(client, season, form);
+    case 'open': {
+      const plan = await planOf(client, season, form);
+      await planOpening(client, plan);
+      return { done: plan.way === 'now' ? 'open' : 'plan' };
+    }
     case 'close':
-      await closeOpening(client, { season });
-      return 'close';
+      await takeBack(client, season, readVersion(form.get('version')));
+      return { done: 'close' };
     default:
       throw new UnknownAction();
   }
@@ -106,62 +138,21 @@ async function writeLevel(
 }
 
 /**
- * Refuses, on the team, a `save` of the board that names no team for someone who is in none and changes no
- * level. It would change nothing, and the board told it as saved.
- */
-export function refuseEmptyPlacing(form: URLSearchParams): void {
-  if (form.get('action') !== 'save') return;
-  if ((form.get('team') ?? '') !== '' || (form.get('member') ?? '') !== '') return;
-  if (
-    form.has('level') &&
-    String(readLevel(form.get('level')) ?? '') !== (form.get('levelWas') ?? '')
-  )
-    return;
-  throw new TeamError('invalid', ['team']);
-}
-
-/**
- * A post of the board, or of a team's roster: `save` one person's team, function and level (a team left
- * empty takes a member out), the `level` alone of someone not placed yet, or `remove` a member. A level is
- * written only when it differs from the one the form was drawn with (`levelWas`).
+ * A post for one person among the teams: the `level` of their experience, written only when it differs from the one the
+ * form was drawn with (`levelWas`). Who is in which team is changed by the move alone (`performMove`), which asks for
+ * a parent's agreement and is taken back by one Undo.
  */
 export async function performBoardAction(
   client: Queryable,
-  options: { season: string; form: URLSearchParams },
+  form: URLSearchParams,
 ): Promise<string> {
-  const { season, form } = options;
-  switch (form.get('action')) {
-    case 'level': {
-      const person = readId(form.get('person'), 'person');
-      if (!(await writeLevel(client, person, form))) throw new TeamError('invalid', ['level']);
-      return 'save';
-    }
-    case 'save': {
-      const person = readId(form.get('person'), 'person');
-      await writeLevel(client, person, form);
-      const team = form.get('team') ?? '';
-      const member = form.get('member') ?? '';
-      if (team === '') {
-        if (member !== '') await unplace(client, { season, member: readId(member, 'person') });
-        return 'save';
-      }
-      await place(client, {
-        season,
-        person,
-        team: readId(team, 'team'),
-        function: readFunction(form.get('function')),
-      });
-      return 'save';
-    }
-    case 'remove':
-      await unplace(client, { season, member: readId(form.get('member'), 'person') });
-      return 'remove';
-    default:
-      throw new UnknownAction();
-  }
+  if (form.get('action') !== 'level') throw new UnknownAction();
+  const person = readId(form.get('person'), 'person');
+  if (!(await writeLevel(client, person, form))) throw new TeamError('invalid', ['level']);
+  return 'save';
 }
 
-/** A post of a team's page: save its details, remove it, or one of the board's posts for its people. */
+/** A post of a team's page: save its details, remove it, or the experience of one of its people. */
 export async function performTeamAction(
   client: Queryable,
   options: { season: string; team: string; form: URLSearchParams },
@@ -180,6 +171,6 @@ export async function performTeamAction(
       await removeTeam(client, season, team);
       return 'team.remove';
     default:
-      return performBoardAction(client, { season, form });
+      return performBoardAction(client, form);
   }
 }

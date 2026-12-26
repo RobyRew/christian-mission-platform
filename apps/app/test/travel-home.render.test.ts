@@ -1,15 +1,14 @@
-// A person's own travel as it is drawn (src/pages/travel/index.astro): whoever fetches them stands under the way they
-// come to the meeting point, by a name alone (docs/slices/P1-22.md, section 6, item 4), and nothing is said while
-// nobody does. What the database gives them is tested in packages/db; here it is given. Every name is invented.
+// The address travel had before My trip was one page (src/pages/travel/index.astro; docs/slices/P1-23.md, section 4):
+// whoever goes is led to the travel of the season they go to next, with the line of what was just done; whoever goes with
+// none reads that there is nothing to prepare. What is said of the travel, and of who fetches them, is drawn in My trip
+// and tested there (trip-page.render.test.ts). Every name is invented.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-import type { OwnTrip } from '@platform/apply/trip/travel';
-import { actorOf, PERSONAS } from '@platform/core/access/harness';
 import { type Locale, translator } from '@platform/i18n';
 
 import { applicantRequest } from '../src/applicant.ts';
-import { loadTravelHome } from '../src/components/trip/load.ts';
+import { loadTripSeasons, type TripSeason } from '../src/components/trip-steps/load.ts';
 import type { Session } from '../src/guard.ts';
 import type { AppServices } from '../src/middleware.ts';
 import TravelPage from '../src/pages/travel/index.astro';
@@ -19,25 +18,14 @@ vi.mock('../src/applicant.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
   return { ...actual, applicantRequest: vi.fn() };
 });
-vi.mock('../src/components/trip/load.ts', async (importOriginal) => {
+vi.mock('../src/components/trip-steps/load.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, loadTravelHome: vi.fn() };
+  return { ...actual, loadTripSeasons: vi.fn() };
 });
-const found = PERSONAS.find((each) => each.name === 'missionary of season A');
-const MISSIONARY = found === undefined ? undefined : actorOf(found);
-vi.mock('../src/portal/actor.ts', () => ({ portalActor: () => Promise.resolve(MISSIONARY) }));
+vi.mock('../src/portal/actor.ts', () => ({ portalActor: () => Promise.resolve(undefined) }));
 vi.mock('../src/portal/person.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return {
-    ...actual,
-    portalPerson: () =>
-      Promise.resolve({
-        name: { given: 'Iris', family: 'Example' },
-        roles: MISSIONARY,
-        team: false,
-        leads: [],
-      }),
-  };
+  return { ...actual, portalPerson: () => Promise.resolve(undefined) };
 });
 
 const SESSION: Session = {
@@ -49,34 +37,28 @@ const SESSION: Session = {
   acr: undefined,
   amr: [],
 };
+const t = translator('en');
 
-const TRIP: OwnTrip = {
-  application: '5ca1e000-0000-4000-8000-00000000000a',
-  season: '5ca1e000-0000-4000-8000-00000000000b',
-  seasonSlug: 'example-summer',
-  seasonName: { en: 'Example Summer' },
+const season = (slug: string, startsOn: string, more: Partial<TripSeason> = {}): TripSeason => ({
+  id: `id-${slug}`,
+  slug,
+  name: { en: slug },
+  timeZone: 'Europe/Chisinau',
   state: 'preparation',
-  startsOn: '2027-08-02',
-  endsOn: '2027-08-13',
-  open: true,
-  travel: {
-    arrivalOn: '2027-07-30',
-    arrivalTime: '16:40',
-    arrivalPlace: 'Example Airport',
-    departureOn: '2027-08-14',
-    departureTime: null,
-    departurePlace: null,
-    transport: 'plane',
-    meeting: 'pickup',
-    details: 'EX 210',
-    special: null,
-    version: 1,
-    updatedAt: new Date('2027-05-01T09:00:00Z'),
-  },
-  contribution: { state: 'pending', expected: null, note: null },
-};
+  trainingDay: null,
+  startsOn,
+  endsOn: startsOn,
+  evaluationDay: null,
+  travelDueOn: null,
+  contributionDueOn: null,
+  application: { next: 'accepted', sentOn: null },
+  today: '2027-06-17',
+  daysLeft: 46,
+  team: null,
+  ...more,
+});
 
-async function drawn(fetchers: ReadonlyMap<string, string | null>, locale: Locale = 'en') {
+async function open(path: string, locale: Locale = 'en') {
   vi.mocked(applicantRequest).mockResolvedValue({
     session: SESSION,
     person: 'person-example',
@@ -84,56 +66,51 @@ async function drawn(fetchers: ReadonlyMap<string, string | null>, locale: Local
     locale,
     t: translator(locale),
   });
-  vi.mocked(loadTravelHome).mockResolvedValue({ trips: [TRIP], fetchers, shirt: undefined });
+  const locals = {
+    settings: { webOrigin: 'https://example.org', organisation: 'Example Mission' } as AppSettings,
+    requestId: 'example-request-id',
+    access: { session: SESSION, person: 'person-example', actor: undefined, decision: undefined },
+    services: () => ({ pool: {} }) as unknown as AppServices,
+  } as App.Locals;
   const container = await AstroContainer.create();
-  return container.renderToString(TravelPage, {
-    request: new Request('https://app.example.org/travel'),
-    locals: {
-      settings: {
-        webOrigin: 'https://example.org',
-        organisation: 'Example Mission',
-      } as AppSettings,
-      requestId: 'example-request-id',
-      access: { session: SESSION, person: 'person-example', actor: undefined, decision: undefined },
-      services: () => ({ pool: {} }) as unknown as AppServices,
-    },
+  const response = await container.renderToResponse(TravelPage, {
+    request: new Request(new URL(path, 'https://app.example.org')),
+    locals,
     partial: false,
   });
+  return { status: response.status, html: await response.text(), to: locals.seeOther };
 }
 
-const travelOf = (html: string): string =>
-  (
-    /<ul class="pk-list" aria-labelledby="trip-example-summer-travel">[\s\S]*?<\/ul>/.exec(
-      html,
-    )?.[0] ?? ''
-  )
-    .replace(/<svg[\s\S]*?<\/svg>/g, '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ');
-
 beforeEach(() => {
-  vi.mocked(loadTravelHome).mockReset();
+  vi.mocked(loadTripSeasons).mockReset();
 });
 
-describe('whoever fetches a person on their own page of travel', () => {
-  test('stands under the way they come to the meeting point, by a name', async () => {
-    const html = await drawn(new Map([[TRIP.application, 'Pavel Corn']]));
-    expect(travelOf(html)).toContain('Pickup needed To the meeting point Pavel Corn Fetches you');
-  });
-
-  test('has no name while they are of a team and the teams are a secret', async () => {
-    const html = await drawn(new Map([[TRIP.application, null]]));
-    expect(travelOf(html)).toContain(
-      'Somebody from the teams Fetches you. You will see who once the teams are open.',
+describe('/travel', () => {
+  test('leads to the travel of the season they go to next, in the language of the address', async () => {
+    const later = season('winter-2027', '2027-12-27');
+    vi.mocked(loadTripSeasons).mockResolvedValue([later, season('summer-2027', '2027-08-02')]);
+    expect((await open('/travel?lang=ro')).to).toBe('/trip/summer-2027?lang=ro#travel');
+    // The line that says what was done goes with it.
+    expect((await open('/travel?done=travel.saved&lang=ro')).to).toBe(
+      '/trip/summer-2027?done=travel.saved&lang=ro#travel',
     );
   });
 
-  test('is not spoken of while nobody does, nor on the trip of another season', async () => {
-    for (const fetchers of [new Map<string, string>(), new Map([['another', 'Pavel Corn']])]) {
-      const text = travelOf(await drawn(fetchers));
-      expect(text).toContain('Pickup needed');
-      expect(text).not.toContain('Fetches you');
-      expect(text).not.toContain('Pavel');
-    }
+  test('says that there is nothing to prepare to somebody who waits, with the way to what they wrote', async () => {
+    const waits = season('summer-2027', '2027-08-02', {
+      application: { next: 'sent', sentOn: null },
+    });
+    vi.mocked(loadTripSeasons).mockResolvedValue([waits]);
+    const page = await open('/travel?lang=en');
+    expect([page.status, page.to]).toEqual([200, undefined]);
+    expect(page.html).toContain(t('trip.own.empty'));
+    expect(page.html).toContain('href="/applications?list=all&amp;lang=en"');
+  });
+
+  test('a reading that failed is a 500 and leads nowhere', async () => {
+    vi.mocked(loadTripSeasons).mockRejectedValue(new Error('example'));
+    const page = await open('/travel');
+    expect([page.status, page.to]).toEqual([500, undefined]);
+    expect(page.html).toContain(t('error.server.text'));
   });
 });

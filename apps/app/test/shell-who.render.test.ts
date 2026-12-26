@@ -6,6 +6,7 @@ import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import type { Actor } from '@platform/core/access/authorize';
+import { PLACES } from '@platform/core/access/harness';
 import { translator } from '@platform/i18n';
 
 import { lastOpened } from '../src/components/search/opened.ts';
@@ -92,6 +93,18 @@ describe('the line under the name', () => {
     expect(lineOf(await draw(LEADER))).toBe('Leads Example Village');
     expect(lineOf(await draw(GOER))).toBe('Example Village');
     expect(lineOf(await draw(CAME_BEFORE, { seasons: [LAST_YEAR] }))).toBe('Came 1 time');
+  });
+
+  // docs/slices/P1-24.md, section 3: the line of somebody whose team is a secret is that of everybody who goes.
+  test('names no team of another season, which would say that the one of this season is not open yet', async () => {
+    const role = lineOf(await draw({ persona: GOER.persona, given: 'Ana', family: 'Exemplu' }));
+    const elsewhere: Someone = {
+      ...GOER,
+      team: { name: 'Example Hill', leads: false, season: PLACES.seasonB, over: false },
+    };
+    const body = await draw(elsewhere);
+    expect(lineOf(body)).toBe(role);
+    expect(body).not.toContain('Example Hill');
   });
 
   test('is the role held in the office, also for whoever goes, and none that was only lent', async () => {

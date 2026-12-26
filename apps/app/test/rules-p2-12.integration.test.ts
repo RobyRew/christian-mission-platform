@@ -49,9 +49,11 @@ beforeEach(async () => {
   await admin('delete from notification_pref');
 });
 
+/** A notice of an answer, from an hour ago: one that can still be taken back is told to nobody (P1-24, 2.3, rule 10). */
 async function addNotification(person: string): Promise<string> {
   const result = await admin(
-    `insert into notification (person_id, kind) values ($1, 'application_status') returning id::text as id`,
+    `insert into notification (person_id, kind, created_at)
+     values ($1, 'application_status', now() - interval '1 hour') returning id::text as id`,
     [person],
   );
   return (result.rows as { id: string }[])[0]?.id ?? '';

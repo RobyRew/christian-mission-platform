@@ -1,6 +1,6 @@
 /*
  * What only the events' pages draw (docs/slices/P2-07.md; docs/plan/05-design.md §7, "Calendar: month grid and
- * list"): a month's grid, the days of a list with their events, an event's lines, and the feed link's field.
+ * list"): a month's grid, the days of a list with their events, and an event's lines.
  * `ev-` names a class of these pages. Tokens of packages/ui only; no rule here needs a script.
  */
 
@@ -181,18 +181,16 @@
   margin-block-end: 0;
 }
 
-.ev-actions [hidden] {
-  display: none;
+/* "Add to my calendar" at the title's end: quiet beside whatever the page is for. */
+.pn-actions > .ev-own {
+  border-color: transparent;
+  background: var(--mp-press);
 }
 
-/* The way to one's own calendar, done once in a season: words under the list, as far in as its rows. */
-.ev-mine {
-  margin: 0;
-}
-
-.ev-mine .pk-button.pk-button--quiet {
+/* Large text on a phone: a button's words take two lines before they leave it. */
+.pn-actions > .ev-own,
+.ev-actions .pk-button {
   white-space: normal;
-  text-align: start;
 }
 
 /* The list: a month's name over one surface of its events, a row for each. */
@@ -200,6 +198,7 @@
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
+  container: ev-list / inline-size;
 }
 
 /* The row an address or a day of the month led to stands clear of the top bar, on a ground of its own. */
@@ -297,8 +296,7 @@
   transition: transform var(--rw-dur-1) var(--rw-ease);
 }
 
-.ev-row details[open] .ev-chevron,
-.ev-stop[open] summary .rw-icon {
+.ev-row details[open] .ev-chevron {
   transform: rotate(180deg);
 }
 
@@ -381,7 +379,7 @@
 }
 
 /* Text at twice its size on a phone: the day over the event's words, which then have the whole row. */
-@media (width < 18rem) {
+@container ev-list (width < 14rem) {
   .ev-sum {
     flex-wrap: wrap;
     gap: 0.25rem 0.5rem;
@@ -406,25 +404,13 @@
   .ev-line time {
     white-space: normal;
   }
+}
 
+@media (width < 18rem) {
   .ev-grid th {
     overflow: hidden;
     font-size: 0.625rem;
   }
-}
-
-/* The feed link: a field that holds the whole address, to select and copy. */
-.ev-link {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: var(--mp-target);
-  padding: 0.5rem 0.75rem;
-  border: 0.0625rem solid var(--mp-control-line);
-  border-radius: var(--rw-r-ctl);
-  background: var(--ground);
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--mp-text-small);
 }
 
 .ev-actions {
@@ -432,81 +418,4 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-block-start: 0.25rem;
-}
-
-/* The one or two ways on of "Add to my calendar": the width of a phone, their own from there. */
-.ev-actions--wide {
-  margin: 0;
-}
-
-@media (width < 48rem) {
-  .ev-actions--wide > * {
-    flex: 1 1 100%;
-  }
-}
-
-.ev-address,
-.ev-connected {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
-  margin: 0;
-}
-
-.ev-address {
-  align-items: stretch;
-}
-
-/* Since when the calendar is connected, and who may see it: a line each, with its mark. */
-.ev-since,
-.ev-private {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.625rem;
-  margin: 0;
-}
-
-.ev-since {
-  font-weight: 590;
-}
-
-.ev-since .rw-icon {
-  flex: none;
-  color: var(--rw-ok);
-}
-
-.ev-private {
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
-}
-
-.ev-private .rw-icon {
-  flex: none;
-}
-
-/* The way to end the link, folded: nobody meets it on the way to anything else. */
-.ev-stop > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-height: var(--mp-target);
-  padding-inline: 1rem;
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
-  font-weight: 590;
-  list-style: none;
-  cursor: pointer;
-}
-
-.ev-stop > summary::-webkit-details-marker {
-  display: none;
-}
-
-.ev-stop > form {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.75rem;
-  padding: 0.25rem 1rem 0;
 }

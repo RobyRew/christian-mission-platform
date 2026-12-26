@@ -71,11 +71,12 @@ describe('the pages by their names', () => {
   });
 
   test('what parts the words of a name is typed or left out', () => {
+    // The order of the T-shirts is a sheet over the teams, a thing to do (docs/slices/P1-23.md, section 4).
     for (const typed of ['t-shirts', 't-shi', 't shirts']) {
       expect(
-        pages('system admin', typed).map((line) => line.name),
+        findCommands(at(persona('system admin')), searchWords(typed)).map((line) => line.href),
         typed,
-      ).toContain('T-shirts');
+      ).toEqual(['/teams?export=tshirts']);
     }
     // Signs alone name nothing: they are not the start of every word.
     expect(pages('system admin', '- &')).toEqual([]);
@@ -147,7 +148,6 @@ describe('the things to do', () => {
     findCommands(context, searchWords(typed));
   const names = (who: string, typed: string): string[] =>
     commands(who, typed).map((line) => line.name);
-  const TEAMS = `/admin/seasons/${PLACES.seasonA}/teams`;
 
   test('are found by what they do, and lead to the page that does it', () => {
     expect(commands('system admin', 'dark')).toEqual([
@@ -155,7 +155,7 @@ describe('the things to do', () => {
     ]);
     expect(commands('system admin', 'dark')[0]?.href).toMatch(/#appearance$/);
     expect(commands('system admin', 'new team').map((line) => line.href)).toEqual([
-      `${TEAMS}?add=team#team-new`,
+      '/teams?add=team#team-new',
     ]);
     expect(names('system admin', 'mark')).toEqual(['Mark a contribution as paid']);
     expect(commands('system admin', 'write team')[0]?.href).toMatch(
@@ -192,7 +192,7 @@ describe('the things to do', () => {
 
   test('keep the season of the frame when its address names it', () => {
     const [team] = findCommands(inAnother(persona('system admin')), searchWords('new team'));
-    expect(team?.href).toContain(`/admin/seasons/${PLACES.seasonB}/teams`);
+    expect(team?.href).toMatch(new RegExp(`^/teams\\?season=${PLACES.seasonB}&`));
   });
 
   test('that change the season in the frame are not offered once it is archived', () => {

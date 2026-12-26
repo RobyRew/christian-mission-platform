@@ -5,6 +5,9 @@
  * posts the state it sets (`done=1` to tick, `done=0` to clear), so a second press of the same button
  * changes nothing, and says its state with `aria-pressed`. In an archived season (`readOnly`) the rows are
  * read, with the state said in words to a screen reader. What is not done stands above what is. No script.
+ *
+ * In the copy a phone keeps (`kept`, the season's id) each item says which it is, and holds the words "Waiting to be
+ * sent", which are drawn once the service worker has written on it what waits (src/portal/worker.ts).
  */
 import type { Locale } from '@platform/i18n';
 import { translator } from '@platform/i18n';
@@ -27,9 +30,11 @@ interface Props {
   readOnly: boolean;
   /** The person, whose ticks a device may keep (docs/slices/P3-06.md). */
   owner?: string | undefined;
+  /** The season of the copy a phone keeps, by its id; none on the page. */
+  kept?: string | undefined;
 }
 
-const { card, locale, ticked, action, readOnly, owner } = Astro.props;
+const { card, locale, ticked, action, readOnly, owner, kept } = Astro.props;
 const items = [
   ...card.items.filter((item) => !ticked.has(item.key)),
   ...card.items.filter((item) => ticked.has(item.key)),
@@ -39,16 +44,16 @@ const titleId = `${card.id}-title`;
 ---
 
 <div class="pk-list-group" id={card.id}>
-  <h2 class="pk-list-label" id={titleId}>
+  <h3 class="pk-list-label" id={titleId}>
     <span class="pn-hidden">{`${t(TONE_WORDS[card.tone])}: `}</span>
     <span lang={card.titleLang}>{card.title}</span>
-  </h2>
+  </h3>
   <ul class="pk-list" aria-labelledby={titleId}>
     {items.map((item) => {
       const done = ticked.has(item.key);
       const box = (
         <span class="ck-box" data-done={done ? 'true' : 'false'} aria-hidden="true">
-          {done && <Icon name="check" size={14} />}
+          <Icon name="check" size={14} />
         </span>
       );
       const label = (
@@ -56,10 +61,18 @@ const titleId = `${card.id}-title`;
           <span class="pk-row-label" lang={item.lang}>
             {item.text}
           </span>
+          {kept !== undefined && !readOnly && (
+            <span class="pk-row-description ck-waits">{t('tasks.board.waits')}</span>
+          )}
         </span>
       );
+      const mark = kept === undefined ? undefined : `${kept}:${item.key}`;
       return (
-        <li class:list={['pk-li', done && 'ck-done']} id={itemAnchor(item.key)}>
+        <li
+          class:list={['pk-li', done && 'ck-done']}
+          id={itemAnchor(item.key)}
+          data-tick={readOnly ? undefined : mark}
+        >
           {readOnly ? (
             <div class="pk-row pk-row--static">
               {box}
@@ -72,12 +85,13 @@ const titleId = `${card.id}-title`;
             <form method="post" action={action} class="pk-row-form">
               <input type="hidden" name="action" value="item" />
               <input type="hidden" name="item" value={item.key} />
-              <input type="hidden" name="done" value={done ? '0' : '1'} />
+              <input type="hidden" name="done" value={done ? '0' : '1'} data-tick-next={mark} />
               <SyncFields owner={owner} label={checklistLabel(t, item.text)} />
               <button
                 type="submit"
                 class="pk-row pk-row--button"
                 aria-pressed={done ? 'true' : 'false'}
+                data-tick-press={mark}
               >
                 {box}
                 {label}

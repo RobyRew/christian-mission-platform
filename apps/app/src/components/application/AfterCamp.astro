@@ -15,6 +15,8 @@ import { paragraphsOf } from '@platform/email/campaigns/texts';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import type { ApplySeason } from '../apply/season.ts';
+import { FEED_PATH } from '../events/paths.ts';
+import { withQuery } from '../staff/paths.ts';
 import { textIn } from '../staff/words.ts';
 
 import { type After, sitePictures } from './after.ts';
@@ -29,12 +31,24 @@ interface Props extends After {
   url: URL;
   /** The person's first name. */
   given?: string | undefined;
-  /** Whether the person applied to the season, whose dates are then a file of the application. */
+  /** Whether the person applied to the season, whose dates are then in their calendar. */
   applied?: boolean;
+  /** Without an account the dates are a file to download; with one, the link that keeps itself. */
+  signedIn?: boolean;
   now?: Date;
 }
 
-const { season, thanks, voice, locale, url, given, applied = true, now = new Date() } = Astro.props;
+const {
+  season,
+  thanks,
+  voice,
+  locale,
+  url,
+  given,
+  applied = true,
+  signedIn = true,
+  now = new Date(),
+} = Astro.props;
 const t = translator(locale);
 
 const day = lookBackOn(season, now);
@@ -77,8 +91,11 @@ const lang = written === locale ? undefined : written;
           <small>{part({ weekday: 'long' })}</small>
         </span>
         {applied && (
-          <a class="own-btn own-btn--soft" href={calendarAddress(season.slug, url)}>
-            {t('applicationPage.dates.calendar')}
+          <a
+            class="own-btn own-btn--soft"
+            href={signedIn ? withQuery(FEED_PATH, url) : calendarAddress(season.slug, url)}
+          >
+            {t(signedIn ? 'events.feed.open' : 'applicationPage.dates.calendar')}
           </a>
         )}
       </div>

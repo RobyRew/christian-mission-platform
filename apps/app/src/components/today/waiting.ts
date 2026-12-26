@@ -33,7 +33,8 @@ import { RESOURCES_PATH, resourcePath } from '../resource-editor/paths.ts';
 import { TESTIMONIALS_PATH, testimonialPath } from '../showcase/paths.ts';
 import { withQuery } from '../staff/paths.ts';
 import { taskPath, TASKS_PATH } from '../tasks/paths.ts';
-import { boardPath } from '../teams/paths.ts';
+import { OPENING } from '../teams/opening-plan.ts';
+import { TEAMS_PATH } from '../teams/paths.ts';
 import { ARRIVALS_PATH, CONTRIBUTIONS_PATH } from '../trip/paths.ts';
 import { FROM, FROM_TODAY } from './from.ts';
 import { dayText, daysBetween, nameOf, namesText, sinceText } from './words.ts';
@@ -86,6 +87,7 @@ const KIND_LABELS: Readonly<Record<QueueKind, MessageKey>> = {
   cash: 'panel.today.kind.cash',
   travel: 'panel.today.kind.travel',
   unplaced: 'panel.today.kind.unplaced',
+  opening: 'panel.today.kind.opening',
   contributions: 'panel.today.kind.contributions',
   tasks: 'panel.today.kind.tasks',
   testimonials: 'panel.today.kind.testimonials',
@@ -281,6 +283,28 @@ const ROWS: { [Kind in QueueKind]: Rows<Kind> } = {
       },
     ];
   },
+  opening: ({ startsOn, begun }, _count, context) => {
+    const { t, locale, url } = context;
+    return [
+      {
+        id: 'today-opening',
+        name: t('panel.today.opening'),
+        detail: begun
+          ? t('panel.today.openingBegun')
+          : startsOn === null
+            ? undefined
+            : t('panel.today.openingDay', { day: dayText(locale, startsOn) }),
+        icon: 'lock',
+        does: {
+          label: t('teams.open.button'),
+          href: withQuery(TEAMS_PATH, url, {
+            ...(context.season?.carried === true ? of(context) : {}),
+            [OPENING]: 'open',
+          }),
+        },
+      },
+    ];
+  },
   contributions: ({ people }, count, context) => {
     const { t, locale } = context;
     return [
@@ -398,7 +422,8 @@ function allOf(kind: QueueKind, context: WaitingContext): string {
     case 'travel':
       return seasonal(ARRIVALS_PATH, context);
     case 'unplaced':
-      return whole(boardPath(season?.id ?? ''), context);
+    case 'opening':
+      return whole(TEAMS_PATH, context);
     case 'contributions':
       return seasonal(CONTRIBUTIONS_PATH, context);
     case 'tasks':

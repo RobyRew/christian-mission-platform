@@ -1,0 +1,79 @@
+---
+/**
+ * The person's team on Today (docs/slices/P1-23.md, section 7; the picture of who came before): the village, who leads,
+ * and each person by their first name. It leads to the team's own page. Whoever knows it before the others reads that
+ * the others do not (docs/slices/P1-24.md, section 2).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { OwnTeam } from '@platform/season/teams/portal';
+
+import { initialsOf } from '../../portal/person.ts';
+import Face from '../panel/Face.astro';
+import type { TeamColour } from '../panel/faces.ts';
+import { SEASON, TEAM_PATH } from '../reveal/words.ts';
+import { withQuery } from '../staff/paths.ts';
+import './today.css';
+
+interface Props {
+  locale: Locale;
+  team: OwnTeam;
+  colour?: TeamColour | undefined;
+}
+
+/** The most faces drawn: two rows of a phone. */
+const FACES_MOST = 16;
+
+const { locale, team, colour } = Astro.props;
+const t = translator(locale);
+const names = (own: boolean) =>
+  team.roster
+    .filter((each) => each.function === 'leader' && each.own === own)
+    .map((each) => each.givenName);
+const leads = team.function === 'leader';
+const others = names(false);
+const line = leads
+  ? t('portal.today.youLead')
+  : others.length > 0
+    ? t('portal.today.leads', {
+        name: new Intl.ListFormat(locale, { type: 'conjunction' }).format(others),
+      })
+    : undefined;
+const place = team.location.name === '' ? team.name : team.location.name;
+const href = withQuery(TEAM_PATH, Astro.url, { [SEASON]: team.season.slug });
+/** Of a larger team the last place says how many more there are, and the person's own face is always among the drawn. */
+const first = team.roster.slice(0, team.roster.length > FACES_MOST ? FACES_MOST - 1 : FACES_MOST);
+const own = team.roster.find((each) => each.own);
+const drawn = own === undefined || first.includes(own) ? first : [...first.slice(0, -1), own];
+const more = team.roster.length - drawn.length;
+---
+
+<section class="pe-part" aria-labelledby="home-team">
+  <div class="pe-part-head">
+    <h2 class="pe-part-title pk-team" id="home-team" data-team={colour ?? 'own'}>
+      <a class="pe-title-link" href={href}>
+        {place}
+      </a>
+    </h2>
+    {line !== undefined && <span class="pe-part-end">{line}</span>}
+  </div>
+  {drawn.length > 0 && (
+    <ul class="pe-faces" role="list" aria-labelledby="home-team">
+      {drawn.map((each) => (
+        <li class:list={[each.own && 'pe-face-own']}>
+          <Face
+            initials={initialsOf({ given: each.givenName, family: each.familyName })}
+            team={colour}
+            plain
+          />
+          <span>{each.own ? t('portal.today.you') : each.givenName}</span>
+        </li>
+      ))}
+      {more > 0 && (
+        <li>
+          <span class="pk-face pk-face--plain">{`+${String(more)}`}</span>
+        </li>
+      )}
+    </ul>
+  )}
+  {team.secret && <p class="pe-quiet">{t('portal.today.teamSecret')}</p>}
+</section>

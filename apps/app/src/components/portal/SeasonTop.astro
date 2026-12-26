@@ -1,0 +1,39 @@
+---
+/**
+ * The head of a person's own page over the sea of its season (docs/slices/P1-23.md, sections 3, 7 and 10; the pictures of
+ * the stages of a season): the sky runs up behind the title, which the frame draws, the words of the page stand on it,
+ * and the page is a sheet that rises over the water. Today has it in each of its stages, and My trip.
+ *
+ * The slot `words` is what stands under the title, on the sky; the default slot is the sheet. The sky, the sun and the
+ * three waves are those of the page of an application (../application/SeasonSky.astro), kept here to the frame's own
+ * ground, beside its menu.
+ */
+import type { SeasonLook } from '../application/look.ts';
+import SeasonSky from '../application/SeasonSky.astro';
+
+import './season-top.css';
+
+interface Props {
+  look: SeasonLook;
+  /**
+   * `high`: the sun over the water, for the days that are counted; `mid`: the same, lower, for a season that is over
+   * or to come. `low`: a strip of water without the sun, where the page itself says where the sun stands or has more to
+   * say than the sky.
+   */
+  sky?: 'high' | 'mid' | 'low';
+}
+
+const { look, sky = 'high' } = Astro.props;
+---
+
+<div class={`sk sk--${sky}`}>
+  <div class="sk-words">
+    <slot name="words" />
+  </div>
+  <div class="sk-sheet">
+    <SeasonSky look={look} />
+    <div class="sk-page">
+      <slot />
+    </div>
+  </div>
+</div>

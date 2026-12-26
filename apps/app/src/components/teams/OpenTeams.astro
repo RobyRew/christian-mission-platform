@@ -1,0 +1,464 @@
+---
+/**
+ * How the office opens the teams (docs/slices/P1-24.md, section 4; the drawing 52-open-the-teams): at a day and an hour of
+ * the season's own clock, or now, which is in thirty seconds; whether people see the countdown; whether the leaders know
+ * first, and from when; then what is not ready, how many are told and when, and the button. The same sheet moves an hour
+ * that is set, and removes it. The sheet is the question itself, so nothing is asked after it.
+ *
+ * It stands at the end of the page, under the sky, and from the foot of a phone. The browser opens it (`popover`); the
+ * server draws it open for `?opening=` and with what was refused, and then its cross leads back. Without a script the
+ * fields of the other way go by the sheet's own rules, and the foot says "at that hour" where ./open-teams.ts writes the
+ * day that is chosen.
+ *
+ * Enter in a field opens nothing: the first button of the form sends nothing, as in a question (../panel/Question.astro).
+ * Where no script runs it shuts a sheet that the server drew open, and the button of the title leads to it again.
+ *
+ * What is not ready stops nobody: the number is a word, and each line leads to where it is put right. Whoever leads is
+ * left out of the number of those who are told at the hour while they know first, or know already.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import type { Board, Candidate } from '@platform/season/teams/board';
+import type { TeamOpening } from '@platform/season/teams/opening';
+import type { OpeningDays } from '@platform/season/teams/when';
+import Icon from '@robyrew/ui/components/Icon.astro';
+import type { IconName } from '@robyrew/ui/icons';
+
+import Action from '../panel/Action.astro';
+import { NAMES, whoText } from '../panel/question.ts';
+import { shortDay } from '../portal/words.ts';
+import { fullName, placeable } from './cards.ts';
+import { leadersKnow, type SheetValues } from './opening-plan.ts';
+import { atText } from './opening-words.ts';
+import './opening.css';
+
+interface Props {
+  id: string;
+  opening: TeamOpening;
+  days: OpeningDays;
+  board: Board;
+  /** The person who reads, whom somebody else places. */
+  reader: string;
+  values: SheetValues;
+  /** Where it posts. */
+  action: string;
+  /** Drawn open: the page without it. */
+  back?: string | undefined;
+  /** What was refused of it. */
+  faults?: readonly string[];
+  /** The page with somebody in hand, and the page of a team. */
+  take: (person: Candidate) => string;
+  teamHref: (team: string) => string;
+  locale: Locale;
+}
+
+const {
+  id,
+  opening,
+  days,
+  board,
+  reader,
+  values,
+  action,
+  back,
+  faults = [],
+  take,
+  teamHref,
+  locale,
+} = Astro.props;
+const t = translator(locale);
+const number = (value: number): string => new Intl.NumberFormat(locale).format(value);
+const open = back !== undefined;
+/** An hour stands already, ahead or come: the sheet changes it. */
+const set = opening.way !== null;
+const { people } = opening;
+const known = leadersKnow(opening);
+
+/* ---- What is not ready ------------------------------------------------------------------------------- */
+
+interface Unready {
+  icon: IconName;
+  title: string;
+  note?: string | undefined;
+  does?: { label: string; href: string; about: string };
+}
+
+/** The names of a line that has room for them; the number stands in its title anyway. */
+const named = (names: readonly string[]): string | undefined =>
+  names.length > NAMES ? undefined : whoText(locale, names);
+const members = board.teams.flatMap((team) => team.members);
+const leading = members.filter(
+  ({ member }) => member?.function === 'leader' || member?.function === 'assistant_leader',
+).length;
+/** Whom the hour of everybody tells: those of the leaders who are told before it are not told again. */
+const after = people - leading;
+const told = [
+  { of: known ? after : people, when: 'tm-leaders-off' },
+  ...(known || leading === 0 ? [] : [{ of: after, when: 'tm-leaders-on' }]),
+];
+/** A team nobody is in opens for nobody, so nothing is missing in it. */
+const leaderless = board.teams.filter(
+  (team) => opening.leaderless.includes(team.id) && team.members.length > 0,
+);
+const unreachable = new Set(opening.unreachable);
+const unreached = members.filter(({ member }) => member !== null && unreachable.has(member.id));
+const unagreed = members.filter((person) => person.consentMissing);
+const without = named(unreached.map(fullName));
+const first = board.unassigned.find((person) => placeable(person, reader));
+/** More teams than this without a leader are one line. */
+const EACH = 2;
+const unready: Unready[] = [
+  ...(board.unassigned.length === 0
+    ? []
+    : [
+        {
+          icon: 'users' as const,
+          title: t(plural(locale, 'teams.open.waiting', board.unassigned.length), {
+            count: number(board.unassigned.length),
+          }),
+          note: t('teams.open.waitingNote'),
+          ...(first === undefined
+            ? {}
+            : { does: { label: t('panel.today.place'), href: take(first), about: 'waiting' } }),
+        },
+      ]),
+  ...(leaderless.length > EACH
+    ? [
+        {
+          icon: 'flag' as const,
+          title: t(plural(locale, 'teams.open.leaderlessMany', leaderless.length), {
+            count: number(leaderless.length),
+          }),
+          note: named(leaderless.map((team) => team.name)),
+        },
+      ]
+    : leaderless.map((team) => ({
+        icon: 'flag' as const,
+        title: t('teams.open.leaderless', { team: team.name }),
+        note: t(plural(locale, 'teams.open.leaderlessNote', team.members.length), {
+          count: number(team.members.length),
+        }),
+        does: { label: t('teams.open.choose'), href: teamHref(team.id), about: team.id },
+      }))),
+  ...(unagreed.length === 0
+    ? []
+    : [
+        {
+          icon: 'shield' as const,
+          title: t(plural(locale, 'teams.open.consent', unagreed.length), {
+            count: number(unagreed.length),
+          }),
+          note: named(unagreed.map(fullName)),
+        },
+      ]),
+  ...(unreached.length === 0
+    ? []
+    : [
+        {
+          icon: 'message' as const,
+          title: t(plural(locale, 'teams.open.unreached', unreached.length), {
+            count: number(unreached.length),
+          }),
+          note:
+            without === undefined ? undefined : t('teams.open.unreachedNote', { names: without }),
+        },
+      ]),
+];
+
+const training =
+  days.trainingDay === null
+    ? undefined
+    : days.trainingHour === null
+      ? t('teams.open.training', { day: shortDay(days.trainingDay, locale) })
+      : t('teams.open.trainingAt', {
+          day: shortDay(days.trainingDay, locale),
+          time: days.trainingHour,
+        });
+const wrongHour = faults.includes('opensAt');
+const wrongLeaders = faults.includes('leadersAt');
+const describe = (...ids: (string | false | undefined)[]): string | undefined => {
+  const said = ids.filter((each) => typeof each === 'string');
+  return said.length === 0 ? undefined : said.join(' ');
+};
+const REMOVE = `${id}-remove`;
+const ways = [
+  { value: 'hour', icon: 'clock' },
+  { value: 'now', icon: 'zap' },
+] as const;
+---
+
+<dialog
+  class="tm-open"
+  id={id}
+  open={open}
+  popover={open ? undefined : 'auto'}
+  aria-labelledby={`${id}-title`}
+>
+  {
+    // The server says what is not right. A browser that asked would do it of a day half typed under the other way too,
+    // which is not drawn, and the button would do nothing.
+  }
+  <form
+    method="post"
+    action={action}
+    class="tm-open-form"
+    novalidate
+    data-open-teams
+    data-year={days.today.slice(0, 4)}
+  >
+    <button type="submit" hidden formmethod="dialog" formnovalidate></button>
+    <input type="hidden" name="action" value="open" />
+    <input type="hidden" name="version" value={String(opening.version)} />
+    <div class="tm-open-head">
+      <h2 id={`${id}-title`} tabindex="-1" autofocus>
+        {t(set ? 'teams.open.change' : 'teams.open.button')}
+      </h2>
+      {open ? (
+        <a class="tm-open-close" href={back} aria-label={t('panel.close')}>
+          <Icon name="x" size={20} />
+        </a>
+      ) : (
+        <button
+          type="button"
+          class="tm-open-close"
+          popovertarget={id}
+          popovertargetaction="hide"
+          aria-label={t('panel.close')}
+        >
+          <Icon name="x" size={20} />
+        </button>
+      )}
+    </div>
+    <div class="tm-open-body">
+      <fieldset class="tm-ways">
+        <legend class="pn-hidden">{t('teams.open.way')}</legend>
+        {ways.map(({ value, icon }) => (
+          <label class="tm-way">
+            <Icon name={icon} size={20} />
+            <input type="radio" name="way" value={value} checked={values.way === value} />
+            <b>{t(`teams.open.way.${value}`)}</b>
+            <span class="tm-quiet">{t(`teams.open.way.${value}Note`)}</span>
+          </label>
+        ))}
+      </fieldset>
+
+      <div class="tm-when tm-hour">
+        <div class="tm-when-field tm-when-field--day">
+          <label for={`${id}-day`}>{t('teams.open.day')}</label>
+          <span class="tm-when-input">
+            <Icon name="calendar" size={18} />
+            <input
+              id={`${id}-day`}
+              name="day"
+              type="date"
+              value={values.day}
+              aria-describedby={describe(
+                wrongHour && `${id}-hour-fault`,
+                training !== undefined && `${id}-training`,
+              )}
+              aria-invalid={wrongHour ? 'true' : undefined}
+            />
+          </span>
+        </div>
+        <div class="tm-when-field">
+          <label for={`${id}-hour-field`}>{t('teams.open.hour')}</label>
+          <span class="tm-when-input">
+            <Icon name="clock" size={18} />
+            <input
+              id={`${id}-hour-field`}
+              name="hour"
+              type="time"
+              value={values.hour}
+              aria-describedby={describe(wrongHour && `${id}-hour-fault`)}
+              aria-invalid={wrongHour ? 'true' : undefined}
+            />
+          </span>
+        </div>
+        {training !== undefined && (
+          <p class="tm-quiet" id={`${id}-training`}>
+            {training}
+          </p>
+        )}
+        {wrongHour && (
+          <p class="tm-open-fault" id={`${id}-hour-fault`} role="alert">
+            {t('teams.open.fault.hour')}
+          </p>
+        )}
+      </div>
+
+      <div class="tm-choices tm-hour">
+        <label class="tm-choice">
+          <span>
+            <b id={`${id}-countdown`}>{t('teams.open.countdown')}</b>
+            <span class="tm-quiet" id={`${id}-countdown-note`}>
+              {t('teams.open.countdownNote')}
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            class="tm-switch"
+            name="countdown"
+            value="yes"
+            checked={values.countdown}
+            aria-labelledby={`${id}-countdown`}
+            aria-describedby={`${id}-countdown-note`}
+          />
+        </label>
+        {known ? (
+          <div class="tm-choice">
+            <span>
+              <b>{t('teams.open.leaders')}</b>
+              <span class="tm-quiet">
+                {opening.leaders === 'placed' || opening.leadersAt === null
+                  ? t('teams.open.leadersPlaced')
+                  : t('teams.open.leadersKnow', {
+                      at: atText(t, locale, opening.leadersAt, {
+                        now: opening.now,
+                        timeZone: days.timeZone,
+                      }),
+                    })}
+              </span>
+            </span>
+          </div>
+        ) : (
+          <>
+            <label class="tm-choice">
+              <span>
+                <b id={`${id}-leaders`}>{t('teams.open.leaders')}</b>
+                <span class="tm-quiet" id={`${id}-leaders-note`}>
+                  {leading > 0 && (
+                    <span class="tm-leaders-off">
+                      {t(plural(locale, 'teams.open.leadersOff', leading), {
+                        count: number(leading),
+                      })}
+                    </span>
+                  )}
+                  <span class="tm-leaders-on">{t('teams.open.leadersOn')}</span>
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                class="tm-switch"
+                name="leaders"
+                value="yes"
+                checked={values.leaders}
+                aria-labelledby={`${id}-leaders`}
+                aria-describedby={`${id}-leaders-note`}
+              />
+            </label>
+            <div class="tm-when tm-when--leaders">
+              <div class="tm-when-field tm-when-field--day">
+                <label for={`${id}-leaders-day`}>{t('teams.open.leadersDay')}</label>
+                <span class="tm-when-input">
+                  <Icon name="calendar" size={18} />
+                  <input
+                    id={`${id}-leaders-day`}
+                    name="leadersDay"
+                    type="date"
+                    value={values.leadersDay}
+                    aria-describedby={describe(wrongLeaders && `${id}-leaders-fault`)}
+                    aria-invalid={wrongLeaders ? 'true' : undefined}
+                  />
+                </span>
+              </div>
+              <div class="tm-when-field">
+                <label for={`${id}-leaders-hour`}>{t('teams.open.leadersHour')}</label>
+                <span class="tm-when-input">
+                  <Icon name="clock" size={18} />
+                  <input
+                    id={`${id}-leaders-hour`}
+                    name="leadersHour"
+                    type="time"
+                    value={values.leadersHour}
+                    aria-describedby={describe(wrongLeaders && `${id}-leaders-fault`)}
+                    aria-invalid={wrongLeaders ? 'true' : undefined}
+                  />
+                </span>
+              </div>
+              {wrongLeaders && (
+                <p class="tm-open-fault" id={`${id}-leaders-fault`} role="alert">
+                  {t('teams.open.fault.leaders')}
+                </p>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
+      <section class="tm-before-open" aria-labelledby={`${id}-before`}>
+        <h3 id={`${id}-before`}>{t('teams.open.before')}</h3>
+        {unready.length > 0 && (
+          <ul>
+            {unready.map(({ icon, title, note, does }, index) => (
+              <li class="tm-unready">
+                <span class="tm-unready-icon">
+                  <Icon name={icon} size={18} />
+                </span>
+                <span class="tm-unready-words">
+                  <b id={`${id}-unready-${String(index)}`}>{title}</b>
+                  {note !== undefined && <span class="tm-quiet">{note}</span>}
+                </span>
+                {does !== undefined && (
+                  <a
+                    class="se-button pk-button tm-unready-go"
+                    href={does.href}
+                    aria-describedby={`${id}-unready-${String(index)}`}
+                    data-unready={does.about}
+                  >
+                    <span>{does.label}</span>
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p class="tm-open-first">{t('teams.open.first')}</p>
+      </section>
+    </div>
+    <div class="tm-open-foot">
+      <p>
+        <span class="tm-hour">
+          {told.map(({ of, when }) => (
+            <span
+              class={when}
+              data-open-told
+              data-text={t(plural(locale, 'teams.open.toldAt', of), {
+                count: number(of),
+                at: t('teams.at', { day: '[day]', time: '[time]' }),
+              })}
+            >
+              {t(plural(locale, 'teams.open.told', of), { count: number(of) })}
+            </span>
+          ))}
+        </span>
+        <span class="tm-now">
+          {t(plural(locale, 'teams.open.toldNow', known ? after : people), {
+            count: number(known ? after : people),
+          })}
+        </span>
+      </p>
+      {set && opening.closable && (
+        <Action kind="quiet" form={REMOVE}>
+          {t('teams.open.remove')}
+        </Action>
+      )}
+      <Action kind="primary">
+        <span class="tm-hour">{t('teams.open.set')}</span>
+        <span class="tm-now">{t('teams.open.now')}</span>
+      </Action>
+    </div>
+  </form>
+  {set && opening.closable && (
+    <form method="post" action={action} id={REMOVE} hidden>
+      <input type="hidden" name="action" value="close" />
+      <input type="hidden" name="version" value={String(opening.version)} />
+    </form>
+  )}
+</dialog>
+
+<script>
+  import { startOpening } from './open-teams.ts';
+
+  startOpening(document);
+</script>

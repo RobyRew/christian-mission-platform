@@ -1,0 +1,18 @@
+---
+/** The mark of a kind of calendar: its sign, or the first letter of its name, for the eye alone. */
+import type { CalendarMaker } from '@platform/season/events/feed';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import './calendar-link.css';
+import { CALENDAR_MARKS } from './links.ts';
+
+interface Props {
+  maker: CalendarMaker;
+}
+
+const mark = CALENDAR_MARKS[Astro.props.maker];
+---
+
+<span class="cl-mark" aria-hidden="true">
+  {'icon' in mark ? <Icon name={mark.icon} size={21} /> : <b>{mark.letter}</b>}
+</span>

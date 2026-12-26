@@ -1,0 +1,1585 @@
+/*
+ * The morning a team is opened in, and the page of an open team (docs/slices/P1-24.md, section 3; pictures row-50 and
+ * row-51). The landscape is drawn in units of its own, `--u`: one of them is one point on a phone of 390, and they grow
+ * and shrink with the window, so that the sun, the goal and the houses keep their places to each other. `--rv-up`, from
+ * 0 to 1, is how far the sun was drawn up; ./play.ts writes it, and every rule stands without it.
+ */
+
+/* ---- The stage ------------------------------------------------------------------------------------------------- */
+
+.rv {
+  --rv-up: 0;
+  container: rv / size;
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  color: var(--mp-on-night);
+}
+
+.rv--day {
+  color: var(--ink);
+}
+
+/* The sun at the horizon and what follows have the whole of a phone, over the bar at its foot. */
+.rv--ready,
+.rv--day {
+  z-index: 40;
+}
+
+.rv-in {
+  --u: min(calc(100cqw / 390), calc(100cqh / 760));
+  --rv-x: 50%;
+  --rv-day-x: 74.4%;
+  --rv-dx: -24.4cqw;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+@container rv (width >= 40rem) {
+  .rv-in {
+    --u: min(calc(100cqw / 700), calc(100cqh / 700));
+    --rv-day-x: 74%;
+    --rv-dx: -24cqw;
+  }
+
+  .rv--night .rv-in {
+    --rv-x: 64%;
+  }
+}
+
+.rv-air,
+.rv-sky,
+.rv-stars {
+  position: absolute;
+  inset: 0;
+}
+
+.rv-air {
+  overflow: hidden;
+}
+
+.rv-sky {
+  background: linear-gradient(
+    var(--rv-sky-1),
+    var(--rv-sky-2) 37%,
+    var(--rv-sky-3) 67%,
+    var(--rv-sky-3)
+  );
+}
+
+.rv--night .rv-sky {
+  --rv-sky-1: var(--mp-night-sky-1);
+  --rv-sky-2: var(--mp-night-sky-2);
+  --rv-sky-3: var(--mp-night-sky-3);
+}
+
+.rv--ready .rv-sky,
+.rv .rv-sky--ready {
+  --rv-sky-1: var(--mp-ready-sky-1);
+  --rv-sky-2: var(--mp-ready-sky-2);
+  --rv-sky-3: var(--mp-ready-sky-3);
+}
+
+.rv .rv-sky--morning {
+  --rv-sky-1: var(--mp-morning-sky-1);
+  --rv-sky-2: var(--mp-morning-sky-2);
+  --rv-sky-3: var(--mp-morning-sky-3);
+  opacity: min(1, calc(var(--rv-up) * 1.7));
+}
+
+.rv--day .rv-sky {
+  --rv-sky-1: color-mix(in oklab, var(--pk-team) var(--mp-day-share-1), var(--mp-day-sky-1));
+  --rv-sky-2: color-mix(in oklab, var(--pk-team) var(--mp-day-share-2), var(--mp-day-sky-2));
+  --rv-sky-3: color-mix(in oklab, var(--pk-team) var(--mp-day-share-3), var(--mp-day-sky-3));
+}
+
+/* The hours a day has left behind are drawn while it plays, and not after. */
+.rv--day :is(.rv-sky--morning, .rv-sky--ready) {
+  opacity: 0;
+}
+
+.rv-stars {
+  fill: var(--mp-on-night);
+  opacity: 0.9;
+}
+
+.rv--ready .rv-stars {
+  opacity: max(0, calc(0.5 - var(--rv-up)));
+}
+
+/* A star is seen in the day of the dark set alone, whose sky is an evening's. */
+.rv--day .rv-stars {
+  opacity: 0;
+}
+
+/* ---- The flags -------------------------------------------------------------------------------------------------- */
+
+.rv-line {
+  position: absolute;
+  inset-block-start: calc(3cqh + env(safe-area-inset-top));
+  inset-inline: 0;
+  width: 100%;
+  overflow: visible;
+}
+
+.rv--ready .rv-line {
+  opacity: min(1, max(0, calc(var(--rv-up) * 4 - 1)));
+}
+
+.rv-line--wide,
+.rv--day .rv-rolled {
+  display: none;
+}
+
+@container rv (width >= 40rem) {
+  .rv-line--tall {
+    display: none;
+  }
+
+  .rv-line--wide {
+    display: block;
+  }
+}
+
+.rv-rope {
+  fill: none;
+  stroke: var(--mp-village-rope);
+}
+
+.rv-cloth {
+  --rv-cloth: var(--mp-team-red);
+  fill: var(--rv-cloth);
+  stroke: var(--rv-cloth);
+}
+
+.rv-cloth--pale {
+  --rv-cloth: color-mix(in srgb, var(--mp-brand) 52%, var(--mp-village-wall));
+}
+
+.rv-cloth--sun {
+  --rv-cloth: var(--mp-brand);
+}
+
+.rv-cloth--blue {
+  --rv-cloth: var(--mp-team-blue);
+}
+
+.rv-cloth--green {
+  --rv-cloth: var(--mp-team-green);
+}
+
+.rv-cloth--pink {
+  --rv-cloth: var(--mp-team-pink);
+}
+
+.rv-cloth--aqua {
+  --rv-cloth: var(--mp-team-aqua);
+}
+
+.rv-cloth--violet {
+  --rv-cloth: var(--mp-team-violet);
+}
+
+.rv-shade {
+  fill: var(--mp-village-shade);
+  opacity: 0.1;
+}
+
+/* ---- The words ------------------------------------------------------------------------------------------------- */
+
+.rv-words {
+  position: relative;
+  z-index: 2;
+  flex: 1 0 auto;
+  padding-block: calc(13.2cqh + env(safe-area-inset-top)) 1.5rem;
+  padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right));
+}
+
+.rv--night .rv-words {
+  padding-block-start: calc(env(safe-area-inset-top) + 0.625rem);
+}
+
+.rv-title {
+  margin: 0;
+  font-size: min(2.75rem, 11.4cqw);
+  font-weight: 760;
+  letter-spacing: -0.032em;
+  line-height: 1.02;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.rv-text {
+  margin: 0.625rem 0 0;
+  max-width: 24em;
+  font-size: 1.1875rem;
+  font-weight: 560;
+  letter-spacing: -0.012em;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.rv-text--early {
+  font-weight: 700;
+}
+
+/* The two lines of the way up take each other's place, so that nothing under them moves. */
+.rv-said {
+  display: grid;
+}
+
+.rv-said > * {
+  grid-area: 1 / 1;
+}
+
+.rv-said > .rv-higher {
+  color: var(--ink);
+  opacity: 0;
+}
+
+.rv--higher .rv-said > .rv-higher {
+  opacity: 1;
+}
+
+.rv--higher .rv-said > :not(.rv-higher),
+.rv--higher .rv-text,
+.rv--higher .rv-later:not(:focus-visible) {
+  opacity: 0;
+}
+
+/* The time that is left: the number as large as the days on Today, its word beside it. */
+.rv-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5625rem;
+  margin: 0;
+  padding-inline-end: 3.5rem;
+  font-size: 1.625rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.rv-left b {
+  margin-inline-start: -0.05em;
+  font-size: min(4.125rem, 24cqw);
+  font-weight: 780;
+  letter-spacing: -0.055em;
+  line-height: 0.92;
+  font-variant-numeric: tabular-nums;
+}
+
+.rv--night .rv-title {
+  font-size: min(2.125rem, 9cqw);
+  padding-inline-end: 3.5rem;
+  line-height: 1.08;
+}
+
+.rv--night .rv-text {
+  margin-block-start: 0.5rem;
+  font-size: 1.0625rem;
+}
+
+.rv-name {
+  margin: 0 0 0 -0.02em;
+  font-size: min(5.5rem, 22cqw, 13cqh);
+  font-weight: 790;
+  letter-spacing: -0.036em;
+  line-height: 0.92;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  hyphens: manual;
+}
+
+/* A longer word is set smaller, so that it stands on one line. */
+.rv-name--m {
+  font-size: min(4.25rem, 16cqw, 11cqh);
+}
+
+.rv-name--l {
+  font-size: min(3.25rem, 11.5cqw, 9cqh);
+}
+
+.rv--day .rv-text {
+  margin-block-start: 1rem;
+  font-size: 1.125rem;
+}
+
+@container rv (width < 22.5rem) {
+  .rv-name:not(.rv-name--m, .rv-name--l) {
+    font-size: 18cqw;
+  }
+
+  .rv--day .rv-text {
+    font-size: 1rem;
+  }
+}
+
+.rv-later {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: calc(env(safe-area-inset-top) + 0.375rem);
+  inset-inline-end: max(0.625rem, env(safe-area-inset-right));
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  padding-inline: 0.875rem;
+  color: inherit;
+  font-weight: 620;
+  text-decoration: none;
+}
+
+.rv-later:hover {
+  text-decoration: underline;
+}
+
+/* ---- The land -------------------------------------------------------------------------------------------------- */
+
+.rv-low {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 33cqh;
+}
+
+.rv--night .rv-low {
+  min-height: 38cqh;
+}
+
+.rv--day .rv-low {
+  min-height: 20.4cqh;
+}
+
+/* The horizon is its upper edge. */
+.rv-ground {
+  position: absolute;
+  inset: 0;
+}
+
+.rv--day .rv-ground {
+  inset-block-start: calc(-106 * var(--u));
+}
+
+.rv-hill {
+  position: absolute;
+  inset-block-start: calc(-40 * var(--u));
+  inset-inline: 0;
+  width: 100%;
+  height: calc(120 * var(--u));
+}
+
+.rv-hill--far {
+  fill: var(--rv-1);
+}
+
+.rv-hill--middle {
+  fill: var(--rv-2);
+}
+
+.rv-hill--near {
+  fill: var(--rv-3);
+}
+
+.rv-deep {
+  position: absolute;
+  inset: calc(79 * var(--u)) 0 0;
+  background: var(--rv-3);
+}
+
+.rv--night {
+  --rv-1: var(--mp-night-1);
+  --rv-2: var(--mp-night-2);
+  --rv-3: var(--mp-night-3);
+}
+
+/* As the sun comes up the water turns to the season's own. */
+.rv--ready {
+  --rv-turned: calc(min(1, var(--rv-up) * 1.7) * 100%);
+  --rv-1: color-mix(in oklab, var(--mp-sea-1) var(--rv-turned), var(--mp-ready-1));
+  --rv-2: color-mix(in oklab, var(--mp-sea-2) var(--rv-turned), var(--mp-ready-2));
+  --rv-3: color-mix(in oklab, var(--mp-sea-3) var(--rv-turned), var(--mp-ready-3));
+}
+
+.rv--day {
+  --rv-1: var(--mp-sea-1);
+  --rv-2: var(--mp-sea-2);
+  --rv-3: var(--mp-sea-3);
+}
+
+.rv-glow {
+  position: absolute;
+  inset-block-start: calc(-190 * var(--u));
+  inset-inline-start: var(--rv-x);
+  width: calc(560 * var(--u));
+  height: calc(330 * var(--u));
+  translate: -50% 0;
+  background: radial-gradient(
+    closest-side at 50% 62%,
+    var(--rv-glow),
+    color-mix(in srgb, var(--rv-glow) 42%, transparent) 34%,
+    transparent
+  );
+}
+
+.rv--night .rv-glow {
+  --rv-glow: var(--mp-night-glow);
+}
+
+.rv--ready .rv-glow {
+  --rv-glow: var(--mp-ready-glow);
+  opacity: calc(1 - var(--rv-up));
+}
+
+.rv-sun {
+  --rv-size: calc(124 * var(--u));
+  position: absolute;
+  inset-block-start: calc((-8 - 214 * var(--rv-up)) * var(--u));
+  inset-inline-start: var(--rv-x);
+  width: var(--rv-size);
+  height: var(--rv-size);
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: var(--mp-brand);
+}
+
+.rv--night .rv-sun {
+  --rv-size: calc(80 * var(--u));
+  inset-block-start: calc(50 * var(--u));
+}
+
+.rv--day .rv-sun {
+  --rv-size: calc(100 * var(--u));
+  inset-block-start: calc(-130 * var(--u));
+  inset-inline-start: var(--rv-day-x);
+}
+
+.rv-sun::before,
+.rv-sun::after {
+  content: '';
+  position: absolute;
+  inset: -55%;
+  border-radius: 50%;
+  background: var(--mp-brand);
+  opacity: 0.1;
+}
+
+.rv-sun::after {
+  inset: -25%;
+  opacity: 0.17;
+}
+
+/* The two rings of the day lie behind its sun, whose light they are. */
+.rv--day .rv-sun {
+  background: none;
+}
+
+.rv--day .rv-sun::before {
+  background: radial-gradient(
+    closest-side,
+    var(--mp-brand) 47.6%,
+    color-mix(in srgb, var(--mp-day-halo) calc(var(--mp-day-halo-in) * 100%), transparent) 48.2% 71%,
+    color-mix(in srgb, var(--mp-day-halo) calc(var(--mp-day-halo-out) * 100%), transparent) 71.6%
+      99%,
+    transparent
+  );
+  opacity: 1;
+}
+
+.rv--day .rv-sun::after {
+  content: none;
+}
+
+.rv-goal {
+  position: absolute;
+  inset-block-start: calc(-222 * var(--u));
+  inset-inline-start: var(--rv-x);
+  width: calc(138 * var(--u));
+  height: calc(138 * var(--u));
+  translate: -50% -50%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-dasharray: 3 9.4;
+  stroke-linecap: round;
+}
+
+.rv--higher .rv-goal {
+  stroke: var(--ink);
+}
+
+.rv-chevrons {
+  position: absolute;
+  inset-block-start: calc(-146 * var(--u));
+  inset-inline-start: var(--rv-x);
+  width: calc(36 * var(--u));
+  height: calc(60 * var(--u));
+  translate: -50% 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: max(0, calc(1 - var(--rv-up) * 5));
+}
+
+.rv-chevrons path:nth-child(1) {
+  opacity: 0.95;
+}
+
+.rv-chevrons path:nth-child(2) {
+  opacity: 0.6;
+}
+
+.rv-chevrons path:nth-child(3) {
+  opacity: 0.32;
+}
+
+.rv-gleam {
+  position: absolute;
+  inset-block-start: calc(72 * var(--u));
+  inset-inline-start: var(--rv-x);
+  width: calc(190 * var(--u));
+  height: calc(150 * var(--u));
+  translate: -50% 0;
+  fill: none;
+  stroke: color-mix(in oklab, var(--mp-morning-gleam) calc(var(--rv-up) * 100%), var(--mp-brand));
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.rv-birds {
+  position: absolute;
+  inset-block-start: calc(-118 * var(--u));
+  inset-inline-start: 12%;
+  width: calc(80 * var(--u));
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  opacity: 0.6;
+}
+
+/* ---- The village ----------------------------------------------------------------------------------------------- */
+
+.rv-village {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 50%;
+  width: min(100%, calc(720 * var(--u)));
+  height: 0;
+  translate: -50% 0;
+}
+
+/* Each thing stands on the middle of its foot: where, as a share of the width, and how far under the horizon. */
+.rv-item {
+  position: absolute;
+  inset-block-end: calc(var(--rv-foot, 0) * -1 * var(--u));
+  inset-inline-start: var(--rv-at);
+  width: calc(80 * var(--u));
+  height: calc(70 * var(--u));
+  translate: -50% 0;
+  overflow: visible;
+}
+
+.rv-item--far-1 {
+  --rv-at: 5.1%;
+}
+
+.rv-item--far-2 {
+  --rv-at: 15.1%;
+}
+
+.rv-item--far-3 {
+  --rv-at: 25.1%;
+  --rv-foot: -4;
+}
+
+.rv-item--far-4 {
+  --rv-at: 83.6%;
+  --rv-foot: -6;
+}
+
+.rv-item--far-5 {
+  --rv-at: 91.8%;
+  --rv-foot: -4;
+}
+
+.rv-item--far-6 {
+  --rv-at: 96.4%;
+}
+
+.rv-item--near-1 {
+  --rv-at: 38.5%;
+  --rv-foot: 20;
+}
+
+.rv-item--near-2 {
+  --rv-at: 53.3%;
+  --rv-foot: 21;
+}
+
+.rv-item--near-3 {
+  --rv-at: 61%;
+  --rv-foot: 24;
+}
+
+.rv-item--near-4 {
+  --rv-at: 71.8%;
+  --rv-foot: 27;
+}
+
+.rv-wall {
+  fill: color-mix(in oklab, var(--rv-1) var(--mp-village-wall-share), var(--mp-village-wall));
+}
+
+.rv-window {
+  fill: var(--mp-village-window);
+}
+
+.rv-door {
+  fill: var(--rv-3);
+}
+
+.rv-leaf {
+  fill: color-mix(in oklab, var(--mp-team-green) var(--mp-village-leaf-share), var(--rv-2));
+}
+
+.rv-leaf--second {
+  fill: color-mix(in oklab, var(--mp-team-aqua) var(--mp-village-leaf-share), var(--rv-2));
+}
+
+.rv-trunk {
+  fill: none;
+  stroke: color-mix(in oklab, var(--rv-3) 55%, var(--ink));
+}
+
+.rv-stone {
+  fill: none;
+  stroke: var(--mp-village-shade);
+  opacity: 0.22;
+}
+
+.rv-yard {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: linear-gradient(
+    color-mix(in oklab, var(--rv-1) var(--mp-village-yard-share), var(--mp-sheet)),
+    color-mix(in oklab, var(--rv-1) var(--mp-village-yard-end), var(--mp-sheet))
+  );
+}
+
+.rv-fence {
+  position: absolute;
+  inset-block-end: calc(100% - 0.25rem);
+  inset-inline: 0;
+  border-block-end: 0.125rem solid color-mix(in srgb, var(--mp-village-shade) 14%, transparent);
+}
+
+.rv-fence path {
+  fill: color-mix(in oklab, var(--rv-1) var(--mp-village-wall-share), var(--mp-village-wall));
+}
+
+/* The people behind it, whoever leads first and a little larger. */
+.rv-behind {
+  position: absolute;
+  inset-block-end: calc(100% + 0.75rem);
+  inset-inline: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  margin: 0;
+  padding: 0 1rem;
+  list-style: none;
+}
+
+.rv-behind li {
+  display: flex;
+  flex: 0 1 2.9375rem;
+  justify-content: center;
+  min-width: 0;
+}
+
+.rv-behind li:first-child {
+  flex-basis: 3.75rem;
+}
+
+.rv-disc {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.875rem;
+  height: 2.875rem;
+  border: 0.1875rem solid var(--panel);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--pk-team) 17%, var(--panel));
+  color: color-mix(in oklab, var(--pk-team) 62%, var(--ink));
+  font-size: 1rem;
+  font-weight: 720;
+  line-height: 1;
+}
+
+li:first-child > .rv-disc {
+  width: 3.875rem;
+  height: 3.875rem;
+  font-size: 1.3125rem;
+}
+
+.rv-disc--own {
+  background: var(--ink);
+  color: var(--mp-sheet);
+}
+
+/* ---- What stands at the foot ----------------------------------------------------------------------------------- */
+
+.rv-act {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.875rem;
+  padding: 1.5rem max(1rem, env(safe-area-inset-right))
+    calc(max(1.25rem, 4.7cqh) + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+
+.rv-act p {
+  margin: 0;
+  font-size: 0.96875rem;
+  font-weight: 560;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.rv-act form {
+  display: grid;
+}
+
+.rv-act .pk-button {
+  min-height: 3.25rem;
+  font-size: 1.03125rem;
+}
+
+/* Over the dock of a phone. */
+.rv--night .rv-act {
+  align-items: flex-start;
+  padding-block-end: calc(var(--pn-tabbar, 4rem) + env(safe-area-inset-bottom) + 2.25rem);
+}
+
+.rv--night .rv-act .pk-button:not(.rw-btn--primary) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--mp-on-night) 18%, transparent);
+  color: inherit;
+}
+
+.rv-seasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+
+.rv-seasons a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: inherit;
+  font-weight: 600;
+}
+
+@container rv (width >= 40rem) {
+  .rv-words,
+  .rv--night .rv-words {
+    padding-inline: 3rem;
+    padding-block-start: 11cqh;
+  }
+
+  .rv--night .rv-words {
+    padding-block-start: 3rem;
+  }
+
+  .rv--day .rv-words {
+    padding-block-start: 15.5cqh;
+  }
+
+  .rv-act {
+    align-items: center;
+    padding-inline: 3rem;
+  }
+
+  .rv-act :is(form, .pk-button) {
+    width: min(24rem, 100%);
+  }
+
+  .rv--night .rv-act .pk-button {
+    width: auto;
+  }
+
+  .rv-title {
+    font-size: 3.75rem;
+  }
+
+  .rv--night .rv-title {
+    font-size: 3rem;
+  }
+
+  .rv-text {
+    font-size: 1.375rem;
+  }
+
+  /* The village stands from 60 % of the height: the name and its words end above it. */
+  .rv-name {
+    font-size: min(8.5rem, 20cqh, 13cqw);
+  }
+
+  .rv-name--m {
+    font-size: min(7rem, 14cqh, 10cqw);
+  }
+
+  .rv-name--l {
+    font-size: min(5.5rem, 10cqh, 7cqw);
+  }
+
+  .rv-left {
+    font-size: 2.25rem;
+  }
+
+  .rv-left b {
+    font-size: 6.5rem;
+  }
+
+  .rv-later {
+    inset-inline-end: 1.75rem;
+    inset-block-start: 1.25rem;
+  }
+
+  .rv-behind li {
+    flex-basis: 4rem;
+  }
+}
+
+/* Text drawn at twice its size on a phone takes the sky and the village with it: the words come first, and what is drawn
+   behind them goes. Who is in the team is said at the foot. */
+@container rv (width < 15rem) {
+  .rv--ready .rv-words {
+    padding-block-start: calc(9.5cqh + env(safe-area-inset-top));
+  }
+
+  .rv--day:not(.rv--hero) :is(.rv-behind, .rv-item, .rv-birds) {
+    display: none;
+  }
+}
+
+/* ---- The control the sun is drawn up by -------------------------------------------------------------------------- */
+
+/* It lies over the sun's way, and only where a script moves the sun. */
+.rv-reach {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: calc(-300 * var(--u));
+  inset-inline-start: var(--rv-x);
+  width: calc(220 * var(--u));
+  height: calc(370 * var(--u));
+  translate: -50% 0;
+  touch-action: none;
+  cursor: grab;
+}
+
+.rv-reach[hidden] {
+  display: none;
+}
+
+.rv-reach:active {
+  cursor: grabbing;
+}
+
+.rv-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The focus of the control is shown on the ring the sun is drawn into. */
+.rv-reach:has(:focus-visible)::before {
+  content: '';
+  position: absolute;
+  inset-block-start: calc(3 * var(--u));
+  inset-inline-start: 50%;
+  width: calc(150 * var(--u));
+  height: calc(150 * var(--u));
+  translate: -50% 0;
+  outline: 0.1875rem solid currentColor;
+  outline-offset: 0.125rem;
+  border-radius: 50%;
+}
+
+.rv--held :is(.rv-sun, .rv-hill, .rv-deep) {
+  transition: none;
+}
+
+/* ---- The frame round a stage --------------------------------------------------------------------------------------- */
+
+/* The page's heading is drawn in the stage; a screen reader reads it where the frame has it. */
+.pn-main:has(.rv:not(.rv--hero)) .pn-title {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pn-main:has(.rv:not(.rv--hero)) .pn-head {
+  z-index: 2;
+}
+
+/* The pale fade under the dock belongs to a pale page. */
+.pn-main:has(.rv--night)::after {
+  display: none;
+}
+
+.pn-main:has(.rv--night) .sh-face {
+  background: var(--mp-on-night);
+  color: var(--mp-night-sky-1);
+}
+
+@media (max-width: 63.999rem) {
+  .sh:has(:is(.rv--ready, .rv--day):not(.rv--hero)) :is(.sh-dock, .pn-head > a) {
+    display: none;
+  }
+}
+
+/* On a desk the stage is the whole of the sheet, beside the menu. */
+@media (min-width: 64rem) {
+  .sh:not(.pt--one) .rv:not(.rv--hero) {
+    z-index: 3;
+    inset: var(--sh-edge) var(--sh-edge) var(--sh-edge) var(--pn-side);
+    border-radius: var(--sh-round);
+  }
+
+  .rv--night .rv-act {
+    padding-block-end: 2.5rem;
+  }
+}
+
+/* ---- The page of an open team ------------------------------------------------------------------------------------- */
+
+/*
+ * The village stands behind the page's heading, which is its name, and the page lies over its foot. It hangs from the
+ * page under it and not from the top, so that a name of several lines pushes the houses down with the page: a scene
+ * fixed at the top stood behind the letters of a long name and left an empty band under its hills.
+ */
+.sh .pn-main:has(.rv-page) {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+}
+
+.pn-main:has(.rv-page) .pn-head {
+  z-index: 2;
+  margin-block-end: 0;
+}
+
+.sh .pn-main:has(.rv-page) .pn-page {
+  max-width: none;
+  margin-block-end: 0;
+}
+
+.pn-main:has(.rv-page) .pn-title {
+  font-size: min(1.9375rem, 11vw);
+  letter-spacing: var(--mp-tracking-title);
+  line-height: 1.1;
+}
+
+.rv-page {
+  --rv-start: max(var(--gutter), env(safe-area-inset-left));
+  --rv-end: max(var(--gutter), env(safe-area-inset-right));
+}
+
+.rv-scene {
+  --rv-over: 1.625rem;
+  --rv-tall: calc(17.25rem + env(safe-area-inset-top));
+  position: relative;
+  z-index: 0;
+  height: 10.75rem;
+  margin-inline: calc(-1 * var(--rv-start)) calc(-1 * var(--rv-end));
+}
+
+/* Over the scene the sky goes on in the colour it begins with, as high as the name is long; `.pn-main` cuts it. */
+.rv-scene::before {
+  position: absolute;
+  z-index: -1;
+  inset: -100rem 0 calc(var(--rv-tall) - var(--rv-over) - 0.125rem);
+  background: color-mix(in oklab, var(--pk-team) var(--mp-day-share-1), var(--mp-day-sky-1));
+  content: '';
+}
+
+.rv--hero {
+  position: absolute;
+  z-index: 0;
+  inset: auto 0 calc(-1 * var(--rv-over));
+  height: var(--rv-tall);
+  overflow: hidden;
+}
+
+.rv--hero .rv-in {
+  --u: calc(100cqh / 445);
+  height: 100%;
+  min-height: 0;
+}
+
+.rv--hero .rv-low {
+  min-height: 0;
+}
+
+.rv--hero :is(.rv-act, .rv-birds) {
+  display: none;
+}
+
+.rv--hero .rv-village {
+  width: min(100%, calc(1100 * var(--u)));
+}
+
+.rv-line-of {
+  position: relative;
+  z-index: 1;
+  margin: 0.25rem 0 0;
+  padding-inline-end: 3.5rem;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 560;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.rv-paper {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 1.25rem;
+  margin-inline: calc(-1 * var(--rv-start)) calc(-1 * var(--rv-end));
+  padding-block-start: 1.125rem;
+  padding-inline: var(--rv-start) var(--rv-end);
+  border-radius: 1.625rem 1.625rem 0 0;
+  background: var(--mp-sheet);
+}
+
+.rv-people,
+.rv-more {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.rv-people > .pk-button {
+  align-self: flex-start;
+}
+
+.rv-heads,
+.rv-faces {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rv-heads {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.rv-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  min-height: 3.5rem;
+}
+
+.rv-head .pk-face {
+  width: 3rem;
+  height: 3rem;
+  font-size: 1rem;
+}
+
+.rv-head-text {
+  display: grid;
+  flex: 1 1 6.25rem;
+  min-width: 0;
+  font-size: 1.03125rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.rv-head-text > span {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+/* The ways to whoever leads, each one icon whose name is read from its label. */
+.rv-call {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+.rv-round {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  border-radius: 9999rem;
+  background: var(--ground-2);
+  color: var(--ink);
+}
+
+@media (hover: hover) {
+  .rv-round:hover {
+    background: var(--hair);
+  }
+}
+
+.rv-faces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 3rem), 1fr));
+  gap: 0.75rem 0;
+  margin-inline: -0.25rem;
+}
+
+.rv-faces li {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.3125rem;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 0.84375rem;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+
+.rv-faces li > span:not(.pk-face, .pn-hidden) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rv-faces .pk-face {
+  width: 2.625rem;
+  height: 2.625rem;
+  font-size: 0.875rem;
+}
+
+.rv-own .pk-face {
+  background: var(--ink);
+  color: var(--mp-sheet);
+}
+
+.rv-figures {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.rv-figures dt {
+  font-weight: 640;
+}
+
+.rv-figures dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.125rem 0 0;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.rv-figures b {
+  color: var(--ink);
+}
+
+.rv-meeting {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.875rem;
+  padding: 1rem;
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: 1.375rem;
+  background: var(--panel);
+  box-shadow: var(--mp-shadow);
+}
+
+.rv-meeting h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.018em;
+  line-height: 1.25;
+}
+
+.rv-meeting p {
+  margin: 0.125rem 0 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.rv-meeting .rv-day {
+  min-width: 2.5rem;
+  margin: 0;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.rv-day b {
+  display: block;
+  color: var(--ink);
+  font-size: 1.625rem;
+  letter-spacing: -0.03em;
+}
+
+.rv-meeting > .pk-button {
+  grid-column: 1 / -1;
+  min-height: 3rem;
+}
+
+/* The morning seen again lies over the whole of the page, and Escape leaves it. */
+.rv-sheet {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.rv-sheet::backdrop {
+  background: transparent;
+}
+
+@media (min-width: 64rem) {
+  .sh:not(.pt--one) .pn-main:has(.rv-page) {
+    max-width: none;
+  }
+
+  .sh:not(.pt--one) .rv-page {
+    --rv-start: var(--sh-pad);
+    --rv-end: calc(var(--sh-edge) + var(--sh-pad));
+  }
+
+  .pn-main:has(.rv-page) .pn-title {
+    font-size: min(2.25rem, 11vw);
+  }
+
+  .rv-scene {
+    --rv-over: 3.4375rem;
+    --rv-tall: 20rem;
+    height: 10.5rem;
+  }
+
+  .rv-line-of {
+    font-size: 1.125rem;
+  }
+
+  .rv-paper {
+    grid-template-columns: minmax(0, 40rem) minmax(0, 26rem);
+    align-items: start;
+    justify-content: space-between;
+    gap: 2.5rem;
+    padding-block-start: 1.75rem;
+  }
+
+  /* The first face stands under those of the leaders: half of what its column is wider than a face. */
+  .rv-faces {
+    grid-template-columns: repeat(auto-fill, 4.5rem);
+    margin-inline: -0.9375rem;
+  }
+}
+
+/* ---- The morning played ------------------------------------------------------------------------------------------- */
+
+/*
+ * Once, as the page comes: the sun rises, the sky takes the colour of the team, the flags open, then the village, its
+ * name, and the people one after another; under eight seconds in all. A sheet of its own plays it, so that a page
+ * without a script plays it too; a key or a tap takes `rv--plays` away, and what is left is the picture it ends with.
+ * Whoever asked for less motion has that picture from the start.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .rv--plays {
+    --rv-t: 0s;
+  }
+
+  /* Drawn up by hand, the sun is in its ring already, and the first part is behind it. */
+  .rv--up {
+    --rv-t: -1.1s;
+  }
+
+  .rv--plays .rv-sky--ready {
+    animation: rv-pass 1.1s linear var(--rv-t) both;
+  }
+
+  .rv--plays .rv-sky--morning {
+    animation: rv-pass 1.5s ease-in-out calc(var(--rv-t) + 1.2s) both;
+  }
+
+  .rv--plays .rv-sun {
+    animation: rv-rise 2.8s cubic-bezier(0.4, 0, 0.2, 1) var(--rv-t) both;
+  }
+
+  .rv--plays .rv-hill--far {
+    animation: rv-hill-1 1.5s linear var(--rv-t) both;
+  }
+
+  .rv--plays .rv-hill--middle {
+    animation: rv-hill-2 1.5s linear var(--rv-t) both;
+  }
+
+  .rv--plays .rv-hill--near {
+    animation: rv-hill-3 1.5s linear var(--rv-t) both;
+  }
+
+  .rv--plays .rv-flags > g {
+    transform-box: fill-box;
+    transform-origin: 50% 0;
+    animation: rv-hang 0.7s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--rv-t) + 1.5s) both;
+  }
+
+  .rv--plays .rv-flags > g:nth-child(3n + 2) {
+    animation-delay: calc(var(--rv-t) + 1.65s);
+  }
+
+  .rv--plays .rv-flags > g:nth-child(3n) {
+    animation-delay: calc(var(--rv-t) + 1.8s);
+  }
+
+  .rv--plays .rv-rolled {
+    display: block;
+    opacity: 0;
+    animation: rv-rolled 1.7s linear var(--rv-t) both;
+  }
+
+  .rv--plays .rv-line > .rv-rope {
+    animation: rv-come 0.5s linear calc(var(--rv-t) + 0.2s) both;
+  }
+
+  .rv--plays .rv-name {
+    animation: rv-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--rv-t) + 2.1s) both;
+  }
+
+  .rv--plays .rv-text {
+    animation: rv-up 0.7s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--rv-t) + 2.9s) both;
+  }
+
+  .rv--plays .rv-item {
+    transform-origin: 50% 100%;
+    animation: rv-grow 0.7s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--rv-t) + 1.7s) both;
+  }
+
+  .rv--plays .rv-village--near > .rv-item {
+    animation-delay: calc(var(--rv-t) + 2s);
+  }
+
+  .rv--plays .rv-birds {
+    animation: rv-birds 0.8s linear calc(var(--rv-t) + 2.4s) both;
+  }
+
+  .rv--plays .rv-yard {
+    animation: rv-yard 0.9s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--rv-t) + 2s) both;
+  }
+
+  .rv--plays .rv-behind > li {
+    --rv-at: 6.3s;
+    animation: rv-behind 0.6s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--rv-t) + var(--rv-at)) both;
+  }
+
+  .rv--plays .rv-behind > li:nth-child(1) {
+    --rv-at: 3.6s;
+  }
+
+  .rv--plays .rv-behind > li:nth-child(2) {
+    --rv-at: 4.2s;
+  }
+
+  .rv--plays .rv-behind > li:nth-child(3) {
+    --rv-at: 4.5s;
+  }
+
+  .rv--plays .rv-behind > li:nth-child(4) {
+    --rv-at: 4.8s;
+  }
+
+  .rv--plays .rv-behind > li:nth-child(5) {
+    --rv-at: 5.1s;
+  }
+
+  .rv--plays .rv-behind > li:nth-child(6) {
+    --rv-at: 5.4s;
+  }
+
+  .rv--plays .rv-behind > li:nth-child(7) {
+    --rv-at: 5.7s;
+  }
+
+  .rv--plays .rv-behind > li:nth-child(8) {
+    --rv-at: 6s;
+  }
+
+  .rv--plays .rv-act {
+    animation: rv-come 0.6s linear calc(var(--rv-t) + 6.6s) both;
+  }
+
+  /* The way on is there for whoever does not wait. */
+  .rv--plays .rv-act:focus-within {
+    animation: none;
+  }
+}
+
+@keyframes rv-pass {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes rv-come {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rv-rise {
+  0% {
+    transform: translate(var(--rv-dx), calc(122 * var(--u))) scale(1.24);
+  }
+
+  42%,
+  52% {
+    transform: translate(var(--rv-dx), calc(-92 * var(--u))) scale(1.24);
+  }
+
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes rv-hill-1 {
+  from {
+    fill: var(--mp-ready-1);
+  }
+}
+
+@keyframes rv-hill-2 {
+  from {
+    fill: var(--mp-ready-2);
+  }
+}
+
+@keyframes rv-hill-3 {
+  from {
+    fill: var(--mp-ready-3);
+  }
+}
+
+@keyframes rv-hang {
+  from {
+    opacity: 0;
+    transform: scaleY(0.08);
+  }
+
+  20% {
+    opacity: 1;
+  }
+}
+
+@keyframes rv-rolled {
+  0%,
+  20% {
+    opacity: 0;
+  }
+
+  45%,
+  90% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes rv-up {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem);
+  }
+}
+
+@keyframes rv-grow {
+  from {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+
+  30% {
+    opacity: 1;
+  }
+}
+
+@keyframes rv-birds {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rv-yard {
+  from {
+    transform: translateY(110%);
+  }
+}
+
+/* Not seen before their time: the fence they stand behind comes up from the edge as well. */
+@keyframes rv-behind {
+  from {
+    opacity: 0;
+    transform: translateY(150%);
+  }
+
+  1% {
+    opacity: 1;
+  }
+}
+
+/* More contrast asked for, or colours of one's own: the words stand on a plain ground. */
+@media (forced-colors: active) {
+  .rv-air,
+  .rv-ground,
+  .rv-yard {
+    display: none;
+  }
+
+  .rv {
+    background: Canvas;
+    color: CanvasText;
+  }
+}

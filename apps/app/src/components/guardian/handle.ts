@@ -17,7 +17,11 @@
  * key retired meanwhile is the one case that still loads the ring inside the transaction: the holder's
  * `withRing` (packages/apply) reloads it once, on a second connection, while the first is held.
  *
- * An unknown, expired, used or superseded token gets one and the same answer: 410 and the unusable-link
+ * The link a parent agreed with is read again until the season's last day (docs/slices/P1-24.md, section 3): a `GET` of
+ * it answers with the page `trip`, which says that they may ask at any time and, from the office's hour, the village.
+ * Its read is recorded as that of a live link. A post on it changes nothing and is answered as an unusable link.
+ *
+ * An unknown, expired, superseded or otherwise used token gets one and the same answer: 410 and the unusable-link
  * page in the visitor's browser language, so the answer tells nothing of which it was. A request that can
  * be used is drawn in its own language, or in the one the visitor chose in the page's menu (`?lang=`). What is
  * recorded is named in the request's language whatever the page is drawn in (ruling 19): the form then shows
@@ -34,7 +38,9 @@
 import {
   confirmGuardianConsent,
   type GuardianView,
+  type GuardianVillage,
   viewGuardianRequest,
+  viewGuardianVillage,
 } from '@platform/apply/guardian';
 import { type KeyRingHolder, writeSealed } from '@platform/apply/keys';
 import { guardianTokenHash } from '@platform/apply/token';
@@ -148,6 +154,17 @@ export type GuardianState =
       outcome: GuardianOutcome;
       /** The two choices as they were recorded; a refusal records none. */
       answers: { photo: boolean; chat: boolean } | undefined;
+    }
+  | {
+      view: 'trip';
+      status: 200;
+      locale: Locale;
+      givenName: string;
+      season: string;
+      /** The village, once the office has opened it. */
+      village: string | undefined;
+      /** Whether the child has opened their team themselves. */
+      opened: boolean;
     }
   | { view: 'gone'; status: 410; locale: Locale }
   | { view: 'limit'; status: 429; locale: Locale; retryAfter: number }
@@ -338,6 +355,23 @@ async function viewRecorded(
   return view;
 }
 
+/** What the link of a parent who agreed still shows, its read recorded in the same transaction as above. */
+async function villageRecorded(
+  client: Parameters<typeof viewGuardianVillage>[0],
+  hash: Uint8Array,
+): Promise<GuardianVillage | null> {
+  const view = await viewGuardianVillage(client, hash);
+  if (view !== null) {
+    await recordAccess(client, {
+      kind: 'read',
+      subject: 'guardian_consent_request',
+      filter: { request: view.request },
+      rowCount: 1,
+    });
+  }
+  return view;
+}
+
 /**
  * Runs the guards of the guardian's page on a request and gives what the page draws. `method` is the
  * request's method; the middleware passes only `GET`, `HEAD` and `POST` to the page. Each answer writes one
@@ -413,10 +447,26 @@ async function answer(
     // The ring before the read: a form is drawn only when a post could record its answer (ruling 31).
     if (!(await ringReady(keys, log))) return unavailable;
     try {
-      const view = await withContext(pool, { system: 'guardian-consent' }, (client) =>
-        viewRecorded(client, hash),
-      );
-      if (view?.live !== true) return gone;
+      const read = await withContext(pool, { system: 'guardian-consent' }, async (client) => {
+        const view = await viewRecorded(client, hash);
+        if (view?.live === true) return { view };
+        return { trip: view === null ? null : await villageRecorded(client, hash) };
+      });
+      if (read.view === undefined) {
+        const { trip } = read;
+        if (trip === null) return gone;
+        const locale = chosenLocale(request) ?? trip.locale;
+        return {
+          view: 'trip',
+          status: 200,
+          locale,
+          givenName: trip.givenName,
+          season: seasonName(trip.seasonName, locale),
+          village: trip.village,
+          opened: trip.opened,
+        };
+      }
+      const { view } = read;
       return {
         ...formOf(view, request),
         status: 200,

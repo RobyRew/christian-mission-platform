@@ -111,6 +111,7 @@ const MEETING: PublicEvent = {
   cancelled: false,
   seasonName: null,
   regionName: null,
+  version: 1,
   updatedAt: new Date('2027-01-01T00:00:00Z'),
 };
 const GONE: PublicEvent = {
@@ -534,11 +535,14 @@ describe('how it goes', () => {
     expect(hrefs(part)).toContain(`/rules?month=2027-04#event-${MEETING.id}`);
   });
 
-  test('the address of the subscription is the feed’s, in the page’s language, while an event is to come', async () => {
+  test('the address of the subscription is the feed’s, in the page’s language, while a date is to come', async () => {
     const offered = partOf((await draw({ locale: 'ro' })).markup, 'dates');
     expect(hrefs(offered)).toContain('webcal://app.example.org/events.ics?lang=ro');
     expect(hrefs(offered)).toContain('https://app.example.org/events.ics?lang=ro');
+    // The file holds the days of the seasons too: with no event to come it is still worth keeping.
     vi.mocked(publicEvents).mockResolvedValue([GONE]);
+    expect((await draw()).markup).toContain('/events.ics');
+    vi.mocked(publicSeasons).mockResolvedValue([]);
     expect((await draw()).markup).not.toContain('/events.ics');
   });
 });

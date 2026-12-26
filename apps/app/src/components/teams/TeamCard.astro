@@ -1,0 +1,275 @@
+---
+/**
+ * A team as a card (docs/slices/P1-23.md, section 4; the drawing 04-teams-drag): its colour and its name, "7 of 8", its
+ * languages, the places of its leader and of its assistant, then its people. On a phone the card is a row with who leads
+ * it, and its people stand on its own page.
+ *
+ * - `form`: who holds `teams.manage` ticks people here and lets them go over the card (../panel/drag.ts). "Place here"
+ *   stands on it as soon as somebody is ticked, and the place of a missing leader takes them too.
+ * - `hand`: somebody is in hand, by a press on their name: the card says what matters for them there and has the button
+ *   that places them, the main one of the page where their wish leads (InHand.astro holds the form).
+ * - `opened`: the teams are open: "7 of 8 have opened it" stands where the languages and the places taken stood
+ *   (docs/slices/P1-24.md, section 4; the drawing 53-opened).
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import type { BoardTeam, Candidate } from '@platform/season/teams/board';
+import type { TeamFunction } from '@platform/season/teams/input';
+import type { Wishes } from '@platform/season/teams/wish';
+
+import Face from '../panel/Face.astro';
+import { teamColour } from '../panel/faces.ts';
+
+import { countOf, fullName, mattersIn, shortName, teamLanguages } from './cards.ts';
+import Pick from './Pick.astro';
+
+/** Somebody in hand, with the form that places them. */
+export interface Hand {
+  person: Candidate;
+  wishes: Wishes;
+  /** The one of their languages a team is chosen by. */
+  language: string | undefined;
+  form: string;
+}
+
+interface Props {
+  team: BoardTeam;
+  locale: Locale;
+  /** The page of the team, for whoever may open it. */
+  href: string;
+  /** The form of whoever is ticked. */
+  form?: string | undefined;
+  /** The person who reads, who does not move themselves. */
+  reader: string;
+  /** Where a name leads: that person in hand. */
+  take?: ((person: Candidate) => string) | undefined;
+  ticked?: ReadonlySet<string>;
+  hand?: Hand | undefined;
+  /** The season is over: nobody is missing any more. */
+  over?: boolean;
+  /** How many of it have opened it, once they can and for whoever may know. */
+  opened?: number | undefined;
+}
+
+const {
+  team,
+  locale,
+  href,
+  form,
+  reader,
+  take,
+  ticked = new Set<string>(),
+  hand,
+  over = false,
+  opened,
+} = Astro.props;
+const t = translator(locale);
+const colour = teamColour(team.order);
+const members = team.members;
+const of = (value: TeamFunction): Candidate[] =>
+  members.filter((person) => person.member?.function === value);
+const leads = [
+  { value: 'leader' as const, word: t('teams.card.leader'), none: t('panel.today.noLeader') },
+  {
+    value: 'assistant_leader' as const,
+    word: t('teams.card.assistant'),
+    none: t('teams.card.noAssistant'),
+  },
+].map((each) => ({ ...each, people: of(each.value) }));
+const others = members.filter(
+  (person) =>
+    person.member?.function !== 'leader' && person.member?.function !== 'assistant_leader',
+);
+const languages = teamLanguages(t, locale, team);
+const number = (value: number): string => new Intl.NumberFormat(locale).format(value);
+/** Somebody in hand is placed by what a team has, whatever was opened; a team nobody is in has nothing to open. */
+const openedBy =
+  opened === undefined || hand !== undefined || members.length === 0
+    ? undefined
+    : t(plural(locale, 'teams.after.card', opened), {
+        count: number(opened),
+        of: number(members.length),
+      });
+const matters = hand === undefined ? [] : mattersIn(t, locale, team, hand);
+const wished = hand !== undefined && hand.wishes.team === team.id;
+const inIt = hand?.person.member?.team === team.id;
+const leaders = leads[0]?.people ?? [];
+const line =
+  leaders.length === 0
+    ? over
+      ? undefined
+      : t('panel.today.noLeader')
+    : t('teams.card.leads', {
+        name: new Intl.ListFormat(locale, { type: 'conjunction' }).format(leaders.map(fullName)),
+      });
+/** What the hand knows of an item: its name, the name in it, and the team it is in now. */
+const held = (person: Candidate) =>
+  form === undefined || person.person === reader
+    ? {}
+    : {
+        'data-drag': person.person,
+        'data-name': fullName(person),
+        'data-short': shortName(person),
+        'data-detail': team.name,
+        'data-from': team.id,
+      };
+/** Whoever is of this age or below has it beside the name. */
+const YOUNG = 18;
+const title = `team-${team.id}`;
+---
+
+<section
+  class:list={['tm-card', inIt && 'tm-card--in', wished && 'tm-card--wished']}
+  id={`at-${team.id}`}
+  aria-labelledby={title}
+  data-team={colour}
+  data-drop={form === undefined ? undefined : team.id}
+  data-name={team.name}
+  data-has={team.stats.members}
+  data-of={team.places ?? undefined}
+>
+  {/* The first note of the card is the card's own (../panel/drag.ts); it stands after the people. */}
+  {form !== undefined && <p class="pk-slot tm-drop" data-drop-note hidden></p>}
+  <header class="tm-card-head">
+    <h2 id={title}>
+      <a class="pk-team tm-card-name" href={href}>
+        {team.name}
+      </a>
+    </h2>
+    {openedBy === undefined && <span class="tm-card-count">{countOf(t, locale, team)}</span>}
+  </header>
+  {openedBy !== undefined && <p class="tm-card-line">{openedBy}</p>}
+  {hand === undefined
+    ? openedBy === undefined &&
+      languages !== '' && <p class="tm-card-line tm-card-langs">{languages}</p>
+    : matters.length > 0 && (
+        <ul class="tm-card-line tm-matters">
+          {matters.map((each) => (
+            <li>{each}</li>
+          ))}
+        </ul>
+      )}
+  {line !== undefined && (
+    <p class:list={['tm-card-line', 'tm-card-leads', leaders.length === 0 && 'tm-warn']}>{line}</p>
+  )}
+  <div class="tm-slots">
+    {leads.map(({ value, word, none, people }) =>
+      people.length > 0 ? (
+        people.map((person) => (
+          <div
+            class="tm-slot"
+            data-pick-row={form === undefined ? undefined : ''}
+            {...held(person)}
+          >
+            <Pick
+              person={person}
+              team={colour}
+              form={form}
+              ticked={ticked.has(person.person)}
+              disabled={person.person === reader}
+            />
+            {take === undefined ? (
+              <span class="tm-name">{fullName(person)}</span>
+            ) : (
+              <a class="tm-name" href={take(person)}>
+                {fullName(person)}
+              </a>
+            )}
+            <span class="tm-word">{word}</span>
+          </div>
+        ))
+      ) : over ? null : (
+        <div
+          class:list={['tm-slot', 'tm-slot--none', value === 'leader' && 'tm-slot--warn']}
+          data-drop={form === undefined ? undefined : `${team.id}:${value}`}
+          data-name={`${team.name}, ${word}`}
+        >
+          <Face icon="plus" none small />
+          <span class="tm-name" data-drop-note>
+            {none}
+          </span>
+          {form !== undefined && (
+            <button
+              type="submit"
+              class="tm-slot-go tm-slot-go--ticked"
+              form={form}
+              name="team"
+              value={`${team.id}:${value}`}
+              data-drop-go
+              aria-label={`${t('teams.card.here')}: ${team.name}, ${word}`}
+            />
+          )}
+          {hand !== undefined && (
+            <button
+              type="submit"
+              class="tm-slot-go"
+              form={hand.form}
+              name="team"
+              value={`${team.id}:${value}`}
+              aria-label={`${t('drag.here', { name: shortName(hand.person) })}: ${team.name}, ${word}`}
+            />
+          )}
+        </div>
+      ),
+    )}
+  </div>
+  {others.length > 0 && (
+    <ul class="tm-people">
+      {others.map((person) => (
+        <li class="tm-one" data-pick-row={form === undefined ? undefined : ''} {...held(person)}>
+          <Pick
+            person={person}
+            team={colour}
+            form={form}
+            ticked={ticked.has(person.person)}
+            disabled={person.person === reader}
+          />
+          <span class="tm-one-words">
+            {take === undefined ? (
+              <span class="tm-name">{fullName(person)}</span>
+            ) : (
+              <a class="tm-name" href={take(person)}>
+                {fullName(person)}
+              </a>
+            )}
+            {person.age !== null && person.age <= YOUNG && (
+              <span class="tm-age">, {String(person.age)}</span>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )}
+  {form !== undefined && (
+    <div class="tm-card-go tm-card-go--ticked">
+      <button
+        type="submit"
+        class="se-button pk-button"
+        form={form}
+        name="team"
+        value={team.id}
+        data-drop-go
+        aria-describedby={title}
+      >
+        <span>{t('teams.card.here')}</span>
+      </button>
+    </div>
+  )}
+  {hand !== undefined && !inIt && (
+    <div class="tm-card-go tm-card-go--hand">
+      <button
+        type="submit"
+        class:list={['se-button', 'pk-button', wished && 'pk-button--primary rw-btn--primary']}
+        form={hand.form}
+        name="team"
+        value={team.id}
+        aria-label={`${t('drag.here', { name: shortName(hand.person) })}: ${team.name}`}
+      >
+        <span>
+          {wished && hand.wishes.with !== null && hand.wishes.with.person !== null
+            ? t('teams.wish.button', { name: shortName(hand.wishes.with.person) })
+            : t('teams.card.place')}
+        </span>
+      </button>
+    </div>
+  )}
+</section>

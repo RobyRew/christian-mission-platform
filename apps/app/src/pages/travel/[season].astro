@@ -4,9 +4,9 @@
  * season is named by its slug, and the page finds the person's own accepted application of it by the
  * session alone; none is 404. While the season is not yet in mission the form is drawn with what the person
  * gave, and its post (`travel.save`) saves it in their own context against the version read
- * (components/trip/actions.ts), then leads back to `/travel` with `?done=`. A refused post draws the form
+ * (components/trip/actions.ts), then leads back to the travel in My trip with `?done=`. A refused post draws the form
  * again with its status, the fields at fault and what was typed. Once the season is in mission the page
- * says the details no longer change; `/travel` keeps showing them. No script.
+ * says the details no longer change; My trip keeps showing them. No script.
  */
 import { seasonText } from '@platform/apply/application';
 import { TripError } from '@platform/apply/trip/errors';
@@ -21,10 +21,11 @@ import { withQuery } from '../../components/staff/paths.ts';
 import { saveOwnTravel, savedValues, travelValuesOf } from '../../components/trip/actions.ts';
 import Lines from '../../components/trip/Lines.astro';
 import { loadOwnTrip } from '../../components/trip/load.ts';
-import { TRAVEL_PATH } from '../../components/trip/paths.ts';
 import { type Refusal, refusalOf } from '../../components/trip/refusal.ts';
 import TravelForm from '../../components/trip/TravelForm.astro';
+import { tripPartPath } from '../../components/trip-steps/paths.ts';
 import Portal from '../../layouts/Portal.astro';
+import { TRIP_PATH, tripPath } from '../../portal/nav.ts';
 import { readForm } from '../../staff.ts';
 import '../../components/trip/trip.css';
 
@@ -44,7 +45,7 @@ if (Astro.request.method === 'POST') {
     if (person === undefined) throw new TripError('not_found');
     const { pool } = Astro.locals.services();
     const done = await asOwn(pool, person, (client) => saveOwnTravel(client, person, slug, body));
-    Astro.locals.seeOther = `${withQuery(TRAVEL_PATH, Astro.url, { done })}#trip-${encodeURIComponent(slug)}`;
+    Astro.locals.seeOther = `${withQuery(tripPath(slug), Astro.url, { done })}#travel`;
   } catch (error) {
     refusal = refusalOf(error, where);
     if (form !== undefined) posted = travelValuesOf(form);
@@ -74,6 +75,7 @@ const seasonName = trip === undefined ? undefined : seasonText(trip.seasonName, 
   <Portal
     title={t('trip.form.title')}
     locale={locale}
+    back={{ label: t('portal.place.trip'), href: tripPartPath(slug, 'travel', Astro.url) }}
     help={
       seasonName === undefined || trip?.open !== true
         ? undefined
@@ -85,7 +87,7 @@ const seasonName = trip === undefined ? undefined : seasonText(trip.seasonName, 
   >
     {missing ? (
       <Empty title={t('trip.form.missing')} text={t('trip.form.missingText')} icon="globe">
-        <Action href={withQuery(TRAVEL_PATH, Astro.url)}>{t('portal.page.travel')}</Action>
+        <Action href={withQuery(TRIP_PATH, Astro.url)}>{t('portal.place.trip')}</Action>
       </Empty>
     ) : trip === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />

@@ -1,0 +1,42 @@
+---
+/**
+ * Where the person's team stands, in one line that leads to its page (docs/slices/P1-24.md, section 3): on Today and in
+ * My trip, for as long as the team is not open. It says the state of the season's door and nothing more: the same for
+ * whoever has a team and whoever has none. An open team is named by the page itself, and nothing is drawn here.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import List from '../panel/List.astro';
+import ListRow from '../panel/ListRow.astro';
+import { withQuery } from '../staff/paths.ts';
+import { ownDoor } from './own-doors.ts';
+import { opensText, SEASON, TEAM_PATH } from './words.ts';
+
+interface Props {
+  /** The season, by its id. */
+  season: string;
+  locale: Locale;
+}
+
+const { season, locale } = Astro.props;
+const t = translator(locale);
+const door = await ownDoor(Astro.locals, season);
+const WORDS = {
+  closed: 'reveal.secret',
+  ready: 'reveal.ready',
+  none: 'reveal.choosing',
+} as const;
+---
+
+{door !== undefined && door.state !== 'open' && (
+  <List>
+    <ListRow
+      icon="flag"
+      label={t(WORDS[door.state])}
+      description={
+        door.state === 'closed' && door.opensAt !== null ? opensText(t, locale, door) : undefined
+      }
+      href={withQuery(TEAM_PATH, Astro.url, { [SEASON]: door.slug })}
+    />
+  </List>
+)}

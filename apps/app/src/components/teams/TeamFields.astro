@@ -1,7 +1,8 @@
 ---
 /**
- * The fields of a team (docs/slices/P2-03.md, TEA-02): its location, its name, the children expected, their
- * age groups and the album. The page of the teams adds one with them, a team's own page changes it.
+ * The fields of a team (docs/slices/P2-03.md, TEA-02), in the sheet its page changes it with: its location, its name, how
+ * many places it has (docs/slices/P1-23.md, section 8; empty while nobody gave a number), the children expected, their
+ * age groups and the album.
  */
 import { type Locale, translator } from '@platform/i18n';
 import type { Location } from '@platform/season/teams/locations';
@@ -59,6 +60,22 @@ const invalid = (field: string): 'true' | undefined => (faults.has(field) ? 'tru
     value={value('name')}
     aria-describedby="team-name-hint team-name-fault"
     aria-invalid={invalid('name')}
+  />
+</FormRow>
+<FormRow
+  label={t('teams.field.places')}
+  for="team-places"
+  fault={faults.get('places')}
+  faultId="team-places-fault"
+>
+  <input
+    id="team-places"
+    name="places"
+    inputmode="numeric"
+    maxlength="3"
+    value={value('places')}
+    aria-describedby="team-places-fault"
+    aria-invalid={invalid('places')}
   />
 </FormRow>
 <FormRow

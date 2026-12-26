@@ -134,6 +134,8 @@ export function definitionRefusalOf(
         return { kind: 'sentence', status: 403, key: 'roles.refused.secondFactor' };
       case 'unknown-permission':
         return { kind: 'sentence', status: 422, key: 'roleDefs.refused.unknownPermission' };
+      case 'counts-alone':
+        return { kind: 'sentence', status: 422, key: 'roleDefs.refused.countsAlone' };
       case 'beyond-granter':
         return {
           kind: 'sentence',

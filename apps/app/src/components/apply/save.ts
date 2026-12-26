@@ -295,7 +295,7 @@ async function run(
   if (editing && own.row.status !== 'submitted') {
     return { state: 'refused', reason: 'not-editable', status: 409 };
   }
-  if (editing && (posted.expected === undefined || posted.expected !== own.row.version)) {
+  if (editing && (posted.expected === undefined || posted.expected !== own.row.toldVersion)) {
     return { state: 'refused', reason: 'stale', status: 409 };
   }
   if (!editing && !season.accepts) return { state: 'closed' };

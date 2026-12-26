@@ -454,8 +454,8 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       page: false,
     },
     { path: '/account/data/[export]', methods: { GET: 'session' }, page: false },
-    // docs/slices/P2-03.md ("Routes and guards"): the locations, a season's teams, its board, one team, and a
-    // member's own team page.
+    // docs/slices/P2-03.md ("Routes and guards"): the locations, a season's teams, its board, one team, whose addresses
+    // lead on, and a member's own team page.
     { path: '/admin/locations', methods: { GET: 'permission', POST: 'permission' }, page: true },
     {
       path: '/admin/seasons/[season]/teams',
@@ -472,7 +472,16 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       methods: { GET: 'permission', POST: 'permission' },
       page: true,
     },
-    { path: '/portal/team', methods: { GET: 'session' }, page: true },
+    // docs/slices/P1-23.md, sections 4 and 8: the teams at their short addresses, whose posts stay with the season's, and
+    // the post that moves people between them.
+    { path: '/teams', methods: { GET: 'permission' }, page: true },
+    { path: '/teams/[team]', methods: { GET: 'permission' }, page: true },
+    {
+      path: '/admin/seasons/[season]/teams/move',
+      methods: { POST: 'permission' },
+      page: false,
+    },
+    { path: '/portal/team', methods: { GET: 'session', POST: 'session' }, page: true },
     // docs/slices/P3-05.md ("Routes and guards"): "My tasks", a team's tasks, a new task, one task, its page
     // of changes and its file; a season's tasks in the panel, one task and its file.
     { path: '/portal/tasks', methods: { GET: 'session', POST: 'session' }, page: true },

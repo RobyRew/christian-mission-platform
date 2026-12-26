@@ -42,7 +42,7 @@
   background: currentColor;
 }
 
-/* The box of an item: an empty ring until it is ticked, then filled with the accent and a check. */
+/* The box of an item: an empty ring until it is ticked, then filled with a check. */
 .ck-box {
   display: inline-flex;
   flex: none;
@@ -60,6 +60,40 @@
 .ck-box[data-done='true'] {
   border-color: var(--accent);
   background: var(--accent);
+}
+
+/* On the list of what to bring what the service worker writes on an item (`data-waits`) counts before what the page was
+   drawn with, so the check is in every box and drawn in those that are ticked. */
+.ck-cards .ck-box .rw-icon {
+  visibility: hidden;
+}
+
+.ck-cards :is(.ck-box[data-done='true'], [data-waits='1'] .ck-box) {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.ck-cards :is(.ck-box[data-done='true'], [data-waits='1'] .ck-box) .rw-icon {
+  visibility: visible;
+}
+
+.ck-cards [data-waits='0'] .ck-box {
+  border-color: var(--ink-3);
+  background: none;
+}
+
+.ck-cards [data-waits='0'] .ck-box .rw-icon {
+  visibility: hidden;
+}
+
+.pk-row-text > .ck-waits {
+  display: none;
+  color: var(--ink);
+  font-weight: 590;
+}
+
+[data-waits] .ck-waits {
+  display: block;
 }
 
 /* The item a tick comes back to stands in the middle of the window, with the ones still to do in sight over it. */
@@ -100,23 +134,4 @@
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 0.125rem;
-}
-
-/* The line under the title of the rules: the version, and the day the person read it. */
-.ck-version {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem 0.75rem;
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
-}
-
-/* The rules to confirm: one form, whose bar stays in sight while they are read. */
-.ck-read {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  margin: 0;
 }

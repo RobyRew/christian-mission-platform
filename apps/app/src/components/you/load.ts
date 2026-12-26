@@ -1,7 +1,7 @@
 /**
  * What a person's own settings read (docs/slices/P1-23.md, section 5.1; docs/portal.md, §3), as the pages they were read
- * it: who the person is and their language, what they are told, their requests about their data and the files made for
- * them, all in one transaction in the person's own context; and who stands in for them, in the read of its own page
+ * it: who the person is and their language, what they are told, their calendar links, their requests about their data
+ * and the files made for them, all in one transaction in the person's own context; and who stands in for them, in the read of its own page
  * (components/delegations/delegations.ts), which only whoever may open that page is given.
  */
 import type { OwnRequest } from '@platform/apply/portal/requests';
@@ -11,6 +11,7 @@ import { type RoleKey, ROLES } from '@platform/core/access/catalogue';
 import type { DelegationView } from '@platform/db/delegations';
 import type { ExportRow } from '@platform/db/lifecycle/export';
 import type { MessageKey } from '@platform/i18n';
+import { type FeedLink, readFeedLinks } from '@platform/season/events/feed';
 import type pg from 'pg';
 
 import { asOwn } from '../../applicant.ts';
@@ -30,6 +31,8 @@ export interface You {
   profile: Profile | null;
   settings: SettingsPage;
   notices: NoticesPage;
+  /** Their calendar links that live (docs/slices/P1-24.md, section 6). */
+  calendars: FeedLink[];
   requests: OwnRequest[];
   exports: ExportRow[];
 }
@@ -38,6 +41,7 @@ export const NOBODY: You = {
   profile: null,
   settings: { kinds: [], devices: [] },
   notices: { kinds: [], seasons: [] },
+  calendars: [],
   requests: [],
   exports: [],
 };
@@ -47,6 +51,7 @@ export function loadYou(pool: pg.Pool, person: string): Promise<You> {
     profile: await loadAccount(client, person),
     settings: await loadSettings(client, person),
     notices: await loadNotices(client, person),
+    calendars: await readFeedLinks(client),
     requests: await loadOwnRequests(client, person),
     exports: await loadOwnExports(client, person),
   }));

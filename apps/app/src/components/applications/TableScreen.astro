@@ -25,6 +25,8 @@ import Empty from '../panel/Empty.astro';
 import Notice from '../panel/Notice.astro';
 import type { ViewsPosted } from '../saved-views/actions.ts';
 import SavedLists from '../saved-views/SavedLists.astro';
+import MoveDone from '../teams/MoveDone.astro';
+import { movedAt } from '../teams/moving.ts';
 import ExportForm from './ExportForm.astro';
 import Groups from './Groups.astro';
 import type { ExportPage, TableRights } from './load.ts';
@@ -41,7 +43,7 @@ import RemindDone from './RemindDone.astro';
 import SelectionBar from './SelectionBar.astro';
 import Sheet from './Sheet.astro';
 import Table from './Table.astro';
-import { countText, itemRefusalText, nameIn } from './words.ts';
+import { countText, fullName, itemRefusalText, nameIn } from './words.ts';
 import './applications.css';
 import './people.css';
 
@@ -199,6 +201,12 @@ const takes = view === undefined ? [] : [...new URL(tableAddress(url, view), url
         </form>
       )}
       <RemindDone locale={locale} />
+      <MoveDone
+        locale={locale}
+        said={rights.move ? await movedAt(Astro.locals, Astro.locals.access.actor, url) : undefined}
+        back={tableAddress(url, view)}
+        names={new Map(page.rows.map((row) => [row.id, fullName(row)]))}
+      />
       {done === 'status' && (
         <Notice tone="done">
           <p>
@@ -232,6 +240,16 @@ const takes = view === undefined ? [] : [...new URL(tableAddress(url, view), url
         </Notice>
       )}
       <div class="pk-hold" data-pick>
+        {/* Enter on a box presses the first button of its form in the page, and the teams beside the list are buttons of it.
+            This one stands before them: it asks for a status, or sends nothing for whoever decides nothing. */}
+        {selectable && page.rows.length > 0 && (
+          <button
+            type="submit"
+            hidden
+            form="ap-selection"
+            formmethod={rights.decide ? undefined : 'dialog'}
+          />
+        )}
         <DragArea locale={locale} class={moves ? 'ap-hold ap-hold--moves' : 'ap-hold'}>
           <div class="ap-hold-list">
             {page.groups !== null && (

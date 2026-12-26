@@ -5,7 +5,8 @@
  * only the choice that audience needs is drawn under it; the hours leave when the event lasts all day; the
  * time zone, which comes from the season, folds. A style sheet does it with `:has()`, so there is no script,
  * and a browser without it draws every field. What is not drawn is posted as it was, and the store keeps of
- * it only what the audience names. A field a refusal names carries its sentence.
+ * it only what the audience names. A field a refusal names carries its sentence. "Tell them now" at its foot
+ * is of this save alone and never kept (docs/slices/P1-24.md, section 6).
  */
 import { ROLE_KEYS } from '@platform/core/access/catalogue';
 import { wordsIn } from '@platform/season/events/calendar';
@@ -81,7 +82,7 @@ const places = [
     none: t('events.choice.noTeam'),
     options: choices.teams.map((team) => ({
       value: team.id,
-      label: `${team.name} · ${seasonName(team.season)}`,
+      label: `${team.name}, ${seasonName(team.season)}`,
     })),
   },
   {
@@ -256,6 +257,22 @@ const places = [
         </div>
       ))}
     </div>
+    <div class="evf-tell">
+      <label class="se-check">
+        <input
+          id={`${id}-tell`}
+          name="tell"
+          type="checkbox"
+          value="yes"
+          checked={value('tell') === 'yes'}
+          aria-describedby={`${id}-tell-hint`}
+        />
+        <span>{t('events.tell')}</span>
+      </label>
+      <p id={`${id}-tell-hint`} class="se-hint">
+        {t('events.tell.hint')}
+      </p>
+    </div>
   </Card>
 </div>
 
@@ -291,6 +308,11 @@ const places = [
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
     gap: 0.875rem 1rem;
+  }
+
+  .evf-tell {
+    display: grid;
+    gap: 0.125rem;
   }
 
   /* An all-day event has no hours: its two days share the line. */

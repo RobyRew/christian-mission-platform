@@ -1,198 +1,67 @@
 ---
 /**
- * The assignment board of a season (docs/slices/P2-03.md; TEA-02, TEA-03), behind `teams.manage` for the
- * season the address names: on one side the people accepted for the season who are in no team, on the other
- * its teams, each with its figures (function, ages, languages, levels) and its people. Every person is a line
- * that opens the form that saves their team, function and level, and takes a member out; from 1024 pixels the
- * people not placed stay in sight while the teams scroll. Each form posts here (components/teams/actions.ts,
- * `performBoardAction`); one that would place nobody is refused on the team. After a post the browser comes
- * back with `?done=` and to the person it changed; a refused one draws the board again with its status. No
- * script: a later script may make dragging possible on top of the forms.
+ * The post for one person among the teams (docs/slices/P2-03.md; TEA-02), behind `teams.manage` for the season
+ * the address names, and the address the board had: a read leads on to `/teams`, whose cards are the board now
+ * (docs/slices/P1-23.md, section 4), with whoever was named in hand.
+ *
+ * It writes a person's experience (`level`) and leads back to the teams with that person in hand. Their team and function
+ * are changed by ./move.astro alone. A refused one draws the teams again here.
  */
 import { normalId } from '@platform/core/access/scopes';
-import type { Board } from '@platform/season/teams/board';
 
-import Action from '../../../../../components/panel/Action.astro';
-import Badge from '../../../../../components/panel/Badge.astro';
-import Card from '../../../../../components/panel/Card.astro';
-import Empty from '../../../../../components/panel/Empty.astro';
-import { withQuery } from '../../../../../components/staff/paths.ts';
-import { performBoardAction, refuseEmptyPlacing } from '../../../../../components/teams/actions.ts';
-import Figures from '../../../../../components/teams/Figures.astro';
-import Lines from '../../../../../components/teams/Lines.astro';
-import { loadBoard } from '../../../../../components/teams/load.ts';
-import { teamPath, teamsPath } from '../../../../../components/teams/paths.ts';
-import Person from '../../../../../components/teams/Person.astro';
-import { type Refusal, refusalOf } from '../../../../../components/teams/refusal.ts';
-import { doneText, nameIn } from '../../../../../components/teams/words.ts';
-import Panel from '../../../../../layouts/Panel.astro';
-import { listBack } from '../../../../../components/form-builder/empty-back.ts';
+import { postedValues } from '../../../../../components/staff/form.ts';
+import { performBoardAction } from '../../../../../components/teams/actions.ts';
+import {
+  leadOn,
+  readTeams,
+  SEASON_TEAMS,
+  teamsAddress,
+  teamsFrame,
+  type TeamsRead,
+  teamsSaid,
+} from '../../../../../components/teams/office.ts';
+import { TEAMS_PATH } from '../../../../../components/teams/paths.ts';
+import { refusalOf } from '../../../../../components/teams/refusal.ts';
+import TeamsScreen from '../../../../../components/teams/TeamsScreen.astro';
 import { asStaff, readForm, staffRequest } from '../../../../../staff.ts';
-import '../../../../../components/teams/teams.css';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
-// The empty state links the list of seasons only for someone its guard lets in (hardening review H6).
-const back = listBack(actor);
+const { actor, locale } = staffRequest(Astro);
 const season = normalId(Astro.params['season'] ?? '');
 // The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
 if (season === undefined) throw new Error('A board was reached without a season id');
-const where = { requestId: Astro.locals.requestId, page: 'teams.board' };
-const self = `${teamsPath(season)}/board`;
+const said = teamsSaid(await teamsFrame(Astro, actor, SEASON_TEAMS), season);
 
-let refusal: Refusal | undefined;
-/** The person whose form was refused: their line is drawn open again. */
-let refused: string | undefined;
+let form: URLSearchParams | undefined;
+let read: TeamsRead | undefined;
 if (Astro.request.method === 'POST') {
   try {
-    const form = await readForm(Astro.request);
-    refused = normalId(form.get('person') ?? '');
-    refuseEmptyPlacing(form);
-    const { pool } = Astro.locals.services();
-    const done = await asStaff(pool, actor, 'teams.manage', (client) =>
-      performBoardAction(client, { season, form }),
+    const body = await readForm(Astro.request);
+    form = body;
+    const done = await asStaff(Astro.locals.services().pool, actor, 'teams.manage', (client) =>
+      performBoardAction(client, body),
     );
-    const person = normalId(form.get('person') ?? '');
-    Astro.locals.seeOther =
-      person === undefined
-        ? withQuery(self, Astro.url, { done })
-        : `${withQuery(self, Astro.url, { done, person })}#person-${person}`;
+    const person = normalId(body.get('person') ?? '');
+    Astro.locals.seeOther = teamsAddress(Astro.url, said, {
+      done,
+      ...(person === undefined ? {} : { person }),
+    });
   } catch (error) {
-    refusal = refusalOf(error, where);
+    const refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'teams.board' });
+    read = await readTeams(Astro, actor, { season, said }, refusal);
+    Astro.response.status = read.status;
   }
+} else {
+  Astro.locals.seeOther = leadOn(Astro.url, TEAMS_PATH, said);
 }
-
-let board: Board | undefined;
-let missing = false;
-if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
-  try {
-    board = await loadBoard(Astro.locals.services().pool, actor, season);
-  } catch (error) {
-    const read = refusalOf(error, where);
-    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
-    else refusal = read;
-  }
-}
-if (missing) Astro.response.status = 404;
-else if (refusal !== undefined) Astro.response.status = refusal.status;
-
-const seasonName = board === undefined ? undefined : nameIn(board.season.name, locale);
-const action = withQuery(self, Astro.url);
-const teams = (board?.teams ?? []).map((team) => ({ id: team.id, name: team.name }));
-const regions = new Map((board?.regions ?? []).map((region) => [region.id, region.name]));
-/** The person the last post changed, when the board still draws them: what it did is said on their line. */
-const named = normalId(Astro.url.searchParams.get('person') ?? '');
-const changed = [
-  ...(board?.unassigned ?? []),
-  ...(board?.teams ?? []).flatMap((team) => team.members),
-].find((person) => person.person === named)?.person;
-const done = refusal === undefined ? doneText(t, Astro.url.searchParams.get('done')) : undefined;
-const manage = board !== undefined && board.season.state !== 'archived';
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Panel
-    title={
-      missing
-        ? t('teams.page.missing')
-        : board === undefined
-          ? t('error.server.title')
-          : t('teams.board.title')
-    }
-    help={board === undefined ? undefined : t('teams.board.intro')}
+{read !== undefined && (
+  <TeamsScreen
+    read={read}
+    actor={actor}
     locale={locale}
-    names={seasonName === undefined ? {} : { '/admin/seasons/[season]': seasonName }}
-  >
-    {missing ? (
-      <Empty title={t('teams.page.missing')} icon="calendar">
-        {back !== undefined && (
-          <Action href={withQuery(back.path, Astro.url)}>{t(back.words)}</Action>
-        )}
-      </Empty>
-    ) : board === undefined ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <>
-        {(refusal !== undefined || changed === undefined) && (
-          <Lines url={Astro.url} locale={locale} refusal={refusal} />
-        )}
-        {board.season.state === 'archived' && <p class="tm-note">{t('teams.publish.archived')}</p>}
-        {board.teams.length === 0 ? (
-          <Empty title={t('teams.board.noTeams')} icon="flag">
-            <Action href={withQuery(teamsPath(season), Astro.url)}>{t('teams.add.title')}</Action>
-          </Empty>
-        ) : (
-          <div class="tm-board">
-            <section class="tm-side" aria-labelledby="unplaced">
-              <h2 class="tm-heading" id="unplaced">
-                {t('teams.board.unplaced')}
-                <span>{String(board.unassigned.length)}</span>
-              </h2>
-              {board.unassigned.length === 0 ? (
-                <p class="tm-note">{t('teams.empty.unassigned')}</p>
-              ) : (
-                <ul class="tm-people">
-                  {board.unassigned.map((person) => (
-                    <Person
-                      person={person}
-                      teams={teams}
-                      regions={regions}
-                      action={action}
-                      locale={locale}
-                      manage={manage}
-                      open={refused === person.person}
-                      done={changed === person.person ? done : undefined}
-                    />
-                  ))}
-                </ul>
-              )}
-            </section>
-            <section class="tm-teams" aria-labelledby="teams">
-              <h2 class="tm-heading" id="teams">
-                {t('teams.view.teams')}
-                <span>{String(board.teams.length)}</span>
-              </h2>
-              {board.teams.map((team) => (
-                <Card>
-                  <header class="tm-team">
-                    <h3 class="pk-card-title" id={`team-${team.id}`}>
-                      <a href={withQuery(teamPath(season, team.id), Astro.url)}>{team.name}</a>
-                    </h3>
-                    {team.counts.leader === 0 && (
-                      <Badge tone="danger">{t('teams.board.noLeader')}</Badge>
-                    )}
-                    <p class="tm-note">
-                      {team.locationPlace === null
-                        ? team.locationName
-                        : `${team.locationName}, ${team.locationPlace}`}
-                    </p>
-                  </header>
-                  <Figures team={team} locale={locale} />
-                  {team.members.length === 0 ? (
-                    <p class="tm-note">{t('teams.board.emptyTeam')}</p>
-                  ) : (
-                    <ul class="tm-people">
-                      {team.members.map((person) => (
-                        <Person
-                          person={person}
-                          teams={teams}
-                          regions={regions}
-                          action={action}
-                          locale={locale}
-                          manage={manage}
-                          open={refused === person.person}
-                          done={changed === person.person ? done : undefined}
-                        />
-                      ))}
-                    </ul>
-                  )}
-                </Card>
-              ))}
-            </section>
-          </div>
-        )}
-      </>
-    )}
-  </Panel>
+    posted={form === undefined ? undefined : postedValues(form)}
+  />
 )}

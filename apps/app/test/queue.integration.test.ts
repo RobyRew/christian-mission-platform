@@ -34,6 +34,7 @@ import { applicationRows, SHOWN } from '../src/panel/queue/rows.ts';
 import { readBeside, readToday } from '../src/panel/queue/today.ts';
 import { type FrameSeason, panelFrame } from '../src/panel/season.ts';
 import { asStaff, asStaffHolding } from '../src/staff.ts';
+import { whileSecret } from './support/secret.ts';
 
 const LONG_TIMEOUT = 180_000;
 
@@ -187,6 +188,87 @@ describe('each number is the number of rows of the list its row opens', () => {
     expect(reached.total).toBeGreaterThan(0);
     for (const kind of ['applications', 'expenses', 'cash', 'requests', 'jobs'] as const) {
       expect(region[kind], kind).toBeUndefined();
+    }
+  });
+});
+
+describe('the teams that nobody has opened', () => {
+  /** Moves the season and every date of it so that it starts on `day`, without its triggers, which ask for a context. */
+  const startOn = (day: string): Promise<void> =>
+    withClient(database.urls.admin, async (client) => {
+      await client.query('alter table season disable trigger user');
+      try {
+        await client.query(
+          `update season s
+              set registration_opens_on = s.registration_opens_on + by.days,
+                  registration_closes_on = s.registration_closes_on + by.days,
+                  answers_on = s.answers_on + by.days,
+                  travel_due_on = s.travel_due_on + by.days,
+                  contribution_due_on = s.contribution_due_on + by.days,
+                  starts_on = s.starts_on + by.days,
+                  ends_on = s.ends_on + by.days
+             from (select id, $2::date - starts_on as days from season) by
+            where s.id = $1 and by.id = s.id`,
+          [SEASON, day],
+        );
+      } finally {
+        await client.query('alter table season enable trigger user');
+      }
+    });
+  const admin = async <Row extends object>(text: string, values: unknown[] = []): Promise<Row[]> =>
+    withClient(
+      database.urls.admin,
+      async (client) => (await client.query<Row>(text, [SEASON, ...values])).rows,
+    );
+  /** What the office has planned: an hour, or nothing. */
+  const plan = (hour: string | null) =>
+    admin(
+      `insert into team_opening (season_id, way, opens_at)
+       values ($1, case when $2::text is null then null else 'hour' end, $2::timestamptz)
+       on conflict (season_id) do update set way = excluded.way, opens_at = excluded.opens_at`,
+      [hour],
+    );
+  /** What Ana is told of the teams when the first day is `days` ahead by the clock of the season. */
+  const told = async (days: number): Promise<unknown> => {
+    const [first] = await admin<{ day: string }>(
+      `select ((now() at time zone time_zone)::date + $2::integer)::text as day from season where id = $1`,
+      [days],
+    );
+    await startOn(first?.day ?? '');
+    return (await queueOf('Ana')).opening;
+  };
+
+  test('are said from a week before the first day until the last, unless an hour in time is set', async () => {
+    const [before] = await admin<{ day: string; hour: string | null }>(
+      `select s.starts_on::text as day, o.opens_at::text as hour
+         from season s left join team_opening o on o.season_id = s.id where s.id = $1`,
+    );
+    try {
+      await plan(null);
+      expect(await told(8)).toBeUndefined();
+      expect(await told(7)).toMatchObject({
+        part: { startsOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) as unknown, begun: false },
+      });
+      expect(await told(0)).toMatchObject({ count: 1, part: { begun: false } });
+      // The morning after the first day opens nothing that the office has not opened: it is told of until the last day.
+      expect(await told(-2)).toMatchObject({ count: 1, part: { begun: true } });
+      expect(await told(-60)).toBeUndefined();
+      expect(await told(3)).toMatchObject({ count: 1 });
+      await plan(new Date(Date.now() + 3_600_000).toISOString());
+      expect((await queueOf('Ana')).opening).toBeUndefined();
+      // An hour after the first day opens nothing in time: a year typed wrong is told of.
+      const ahead = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+      await plan(ahead(365));
+      expect(await told(3)).toMatchObject({ count: 1 });
+      expect(await told(-1)).toMatchObject({ count: 1, part: { begun: true } });
+      await plan(ahead(3));
+      expect(await told(4)).toBeUndefined();
+      // Of a season that has begun, tomorrow is an answer.
+      await plan(ahead(1));
+      expect(await told(-1)).toBeUndefined();
+    } finally {
+      await plan(before?.hour ?? null);
+      await startOn(before?.day ?? '');
     }
   });
 });
@@ -380,6 +462,33 @@ describe('what stands beside what waits', () => {
     // A Coordinator of one region sees no money.
     const mara = await readCourse(app, actorNamed('Mara'), season, 'example-request');
     expect(mara.money).toBeUndefined();
+  });
+
+  // docs/slices/P1-24.md, 2.3, rule 5.
+  test('while the teams are a secret names no team and no leader, on a mission day either, and counts who still need one', async () => {
+    const season = await frame();
+    const open = await readCourse(app, actorNamed('Ana'), season, 'example-request');
+    if (typeof open.coming !== 'object') throw new Error('The teams were not read');
+    const without = open.coming.teams.filter(({ leader }) => leader === null).length;
+    expect(open.coming.leaderless).toBe(0);
+    const today = season.today;
+    const camp = await frame({
+      state: 'in_mission',
+      days: { ...season.days, starts_on: today, ends_on: today },
+    });
+    const secret = await whileSecret(database.urls.admin, async () => [
+      await readCourse(app, actorNamed('Ana'), season, 'example-request'),
+      await readCourse(app, actorNamed('Ana'), camp, 'example-request'),
+    ]);
+    for (const { coming, camp: day } of secret) {
+      expect(coming).toEqual({
+        coming: open.coming.coming,
+        placed: open.coming.placed,
+        teams: [],
+        leaderless: without,
+      });
+      expect(typeof day === 'object' ? day.phones.size : 0).toBe(0);
+    }
   });
 
   test('on a mission day has each team with its leader’s telephone, late tasks and cash', async () => {

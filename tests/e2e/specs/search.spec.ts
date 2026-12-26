@@ -206,9 +206,7 @@ test.describe('the search of the control panel', { tag: HOME_TAG }, () => {
     await expect(lines(page).first()).toContainText(en['search.do.newTeam']);
     await Promise.all([page.waitForEvent('load'), page.keyboard.press('Enter')]);
     await expect(page).toHaveURL(
-      (url) =>
-        /^\/admin\/seasons\/[0-9a-f-]+\/teams$/.test(url.pathname) &&
-        url.searchParams.get('add') === 'team',
+      (url) => url.pathname === '/teams' && url.searchParams.get('add') === 'team',
     );
   });
 

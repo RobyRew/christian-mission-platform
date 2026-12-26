@@ -19,9 +19,22 @@ interface Props {
   large?: boolean;
   /** Nobody and nothing is there yet. */
   none?: boolean;
+  /**
+   * Nothing is said of a team, neither one nor that there is none: what a person's own pages draw of whoever is in no
+   * team that is open to them (docs/slices/P1-24.md, section 3). `team` goes before it.
+   */
+  plain?: boolean;
 }
 
-const { initials, icon, team, small = false, large = false, none = false } = Astro.props;
+const {
+  initials,
+  icon,
+  team,
+  small = false,
+  large = false,
+  none = false,
+  plain = false,
+} = Astro.props;
 const size = small ? 13 : large ? 26 : 17;
 ---
 
@@ -31,6 +44,7 @@ const size = small ? 13 : large ? 26 : 17;
     small && 'pk-face--small',
     large && 'pk-face--large',
     none && 'pk-face--none',
+    plain && team === undefined && !none && 'pk-face--plain',
     icon !== undefined && team === undefined && !none && 'pk-face--thing',
   ]}
   data-team={team}

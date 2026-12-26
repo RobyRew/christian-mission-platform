@@ -1,7 +1,8 @@
 // The question before an act that reaches people or cannot be taken back (docs/panel.md, "Asking before it is
 // done"): the component, and the pages that ask with it: the change of an application's status (docs/slices/
-// P1-13.md, decision 28), a season's next state (docs/slices/P1-01.md, part 2, ruling 48), an announcement
-// (docs/slices/P2-08.md, choice 6) and the teams' opening (docs/slices/P2-03.md, choice 3).
+// P1-13.md, decision 28), a season's next state (docs/slices/P1-01.md, part 2, ruling 48) and an announcement
+// (docs/slices/P2-08.md, choice 6). The teams open from a sheet that says all of it before the one press
+// (teams-opening.render.test.ts).
 //
 // The first press draws the question and does nothing, "yes" does what was asked with every field of the
 // first press, and "no" draws the form as it was typed. The stores are stand-ins; every name is invented.
@@ -28,14 +29,6 @@ import { translator } from '@platform/i18n';
 import { type ChangeResult, changeState } from '@platform/season/change';
 import type { ReadinessItem } from '@platform/season/errors';
 import { getSeason, listSeasons, type Season } from '@platform/season/store';
-import { type Candidate, statsOf } from '@platform/season/teams/board';
-import { TeamError } from '@platform/season/teams/errors';
-import {
-  closeOpening,
-  planOpening,
-  readOpening,
-  type TeamOpening,
-} from '@platform/season/teams/opening';
 
 import { type DetailScreen, readDetailScreen } from '../src/components/applications/load.ts';
 import { peopleView, readPeople } from '../src/components/applications/people.ts';
@@ -45,13 +38,11 @@ import Question from '../src/components/panel/Question.astro';
 import QuestionFold from '../src/components/panel/QuestionFold.astro';
 import { loadStatePage } from '../src/components/season-editor/load.ts';
 import { dayText } from '../src/components/season-editor/words.ts';
-import { loadTeamsPage } from '../src/components/teams/load.ts';
 import type { AppServices } from '../src/middleware.ts';
 import SelectionStatus from '../src/pages/admin/applications/status.astro';
 import DetailStatus from '../src/pages/admin/applications/[application]/status.astro';
 import Announcements from '../src/pages/admin/seasons/[season]/announcements.astro';
 import StatePage from '../src/pages/admin/seasons/[season]/state.astro';
-import Teams from '../src/pages/admin/seasons/[season]/teams/index.astro';
 import { loadSettings } from '../src/settings.ts';
 
 vi.mock('@platform/db/context', async (importOriginal) => {
@@ -100,15 +91,6 @@ vi.mock('@platform/season/store', async (importOriginal) => {
 vi.mock('../src/components/season-editor/load.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
   return { ...actual, loadStatePage: vi.fn() };
-});
-vi.mock('@platform/season/teams/opening', () => ({
-  closeOpening: vi.fn(),
-  planOpening: vi.fn(),
-  readOpening: vi.fn(),
-}));
-vi.mock('../src/components/teams/load.ts', async (importOriginal) => {
-  const actual: object = await importOriginal();
-  return { ...actual, loadTeamsPage: vi.fn() };
 });
 
 const APP_ORIGIN = 'https://app.example.org';
@@ -1186,172 +1168,5 @@ describe('an announcement', () => {
       id: NEWEST,
     });
     expect(done.seeOther).toBe(`${PATH}?done=announcement.remove`);
-  });
-});
-
-// ---------------------------------------------------------------------------------------------------------
-// The teams
-// ---------------------------------------------------------------------------------------------------------
-
-describe('the opening of the teams', () => {
-  const PATH = `/admin/seasons/${SEASON}/teams`;
-  const RIVER = '5eed0118-0000-4000-8000-0000000000c1';
-
-  function member(id: string, givenName: string, leads: boolean, told: boolean): Candidate {
-    return {
-      person: `person-${id}`,
-      givenName,
-      familyName: 'Example',
-      age: 30,
-      minor: false,
-      languages: [],
-      otherLanguage: null,
-      region: null,
-      level: null,
-      serveWith: null,
-      preferredLocation: null,
-      returning: false,
-      member: { id, team: RIVER, function: leads ? 'leader' : 'helper', told },
-    };
-  }
-
-  /** A season's opening as the database gives it while nothing is planned, with what `set` changes. */
-  function openingOf(set: Partial<TeamOpening> = {}): TeamOpening {
-    return {
-      participants: 'secret',
-      leaders: 'with_all',
-      way: null,
-      opensAt: null,
-      countdown: false,
-      leadersAt: null,
-      endedAt: null,
-      evening: false,
-      version: 4,
-      now: new Date('2027-05-01T10:00:00Z'),
-      undoUntil: null,
-      closable: true,
-      waiting: 0,
-      people: 3,
-      opened: 0,
-      told: 0,
-      teams: 1,
-      teamsOut: 0,
-      leaderless: [],
-      unreachable: [],
-      ...set,
-    };
-  }
-
-  function drawn(opening: TeamOpening): void {
-    const members = [
-      member('m1', 'Ana', true, false),
-      member('m2', 'Bogdan', false, false),
-      member('m3', 'Clara', false, false),
-    ];
-    vi.mocked(loadTeamsPage).mockResolvedValue({
-      opening,
-      board: {
-        season: {
-          id: SEASON,
-          slug: 'example-summer',
-          name: { en: 'Example Summer' },
-          state: 'preparation',
-          startsOn: '2027-07-01',
-        },
-        teams: [
-          {
-            id: RIVER,
-            name: 'Riverside',
-            location: 'l1',
-            locationName: 'Riverside',
-            locationPlace: null,
-            expectedChildren: null,
-            ageGroups: null,
-            albumUrl: null,
-            version: 1,
-            counts: { leader: 1, assistant: 0, helper: 2, observer: 0 },
-            members,
-            stats: statsOf(members),
-          },
-        ],
-        unassigned: [],
-        untold: members.length,
-        regions: [],
-      },
-      locations: [],
-      manage: true,
-    } as unknown as Awaited<ReturnType<typeof loadTeamsPage>>);
-    vi.mocked(readOpening).mockResolvedValue(opening);
-  }
-
-  test('is asked about with how many are placed and what is not ready, and is made by the answer', async () => {
-    drawn(openingOf({ waiting: 2, leaderless: [RIVER], unreachable: ['m2'] }));
-    vi.mocked(planOpening).mockResolvedValue(5);
-    const form = new URLSearchParams({ action: 'open' });
-    const first = await post(Teams, PATH, { season: SEASON }, form);
-    expect(planOpening).not.toHaveBeenCalled();
-    const question = asked(first);
-    expect(question.title).toBe(t('teams.ask.open', { season: 'Example Summer' }));
-    expect(question.text).toContain(t('teams.ask.placed.other', { count: '3' }));
-    expect(question.text).toContain(t('teams.ask.waiting', { count: '2' }));
-    expect(question.text).toContain(t('teams.ask.leaderless', { teams: 'Riverside' }));
-    expect(question.text).toContain(t('panel.question.unreached', { who: 'Bogdan Example' }));
-    expect(question.text).toContain(t('teams.opening.hint'));
-    // One main button: the one of the question.
-    expect(first.body.match(/\bclass="[^"]*\brw-btn--primary\b/g)).toHaveLength(1);
-
-    const done = await post(Teams, PATH, { season: SEASON }, question.answer('yes'));
-    expect(vi.mocked(planOpening).mock.calls[0]?.[1]).toEqual({
-      season: SEASON,
-      way: 'now',
-      version: 4,
-    });
-    expect(done.seeOther).toBe(`${PATH}?done=open`);
-  });
-
-  test('says nothing of what is ready, and a plan changed since the question opens nothing', async () => {
-    drawn(openingOf());
-    vi.mocked(planOpening).mockRejectedValue(new TeamError('stale'));
-    const form = new URLSearchParams({ action: 'open' });
-    const question = asked(await post(Teams, PATH, { season: SEASON }, form));
-    expect(question.text).not.toContain(t('teams.ask.waiting', { count: '0' }));
-    expect(question.text).not.toContain('Riverside');
-    expect(question.text).not.toContain('Example,');
-    const stale = await post(Teams, PATH, { season: SEASON }, question.answer('yes'));
-    expect(stale.status).toBe(409);
-    expect(plainText(stale.body)).toContain(t('teams.refused.stale'));
-  });
-
-  test('is taken back by one press while nobody has opened theirs, and has no button after', async () => {
-    const soon = { way: 'now', opensAt: new Date('2027-05-01T10:00:30Z') } as const;
-    drawn(openingOf(soon));
-    vi.mocked(closeOpening).mockResolvedValue([]);
-    const form = new URLSearchParams({ action: 'close' });
-    const done = await post(Teams, PATH, { season: SEASON }, form);
-    expect(closeOpening).toHaveBeenCalledWith(expect.anything(), { season: SEASON });
-    expect(done.seeOther).toBe(`${PATH}?done=close`);
-
-    // Refused, the page is drawn again: that is where its buttons are looked at.
-    vi.mocked(closeOpening).mockRejectedValue(new TeamError('known'));
-    const pending = await post(Teams, PATH, { season: SEASON }, form);
-    expect(pending.status).toBe(409);
-    expect(plainText(pending.body)).toContain(t('teams.refused.known'));
-    expect(pending.body).toContain('value="close"');
-    expect(pending.body).not.toContain('value="open"');
-    expect(plainText(pending.body)).toContain(t('teams.opening.secret'));
-
-    drawn(
-      openingOf({
-        way: 'now',
-        opensAt: new Date('2027-04-30T10:00:00Z'),
-        opened: 1,
-        teamsOut: 1,
-        closable: false,
-      }),
-    );
-    const open = await post(Teams, PATH, { season: SEASON }, form);
-    expect(open.body).not.toContain('value="close"');
-    expect(open.body).not.toContain('value="open"');
-    expect(plainText(open.body)).toContain(t('teams.opening.count', { opened: '1', people: '3' }));
   });
 });

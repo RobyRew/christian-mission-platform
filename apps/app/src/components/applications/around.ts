@@ -30,7 +30,7 @@ import type pg from 'pg';
 
 import { failureFields } from '../../database.ts';
 import { asStaff, asStaffSensitive } from '../../staff.ts';
-import { colouredTeam, mayUse, type TripParts } from './load.ts';
+import { colouredTeam, isSecret, mayUse, type TripParts } from './load.ts';
 
 const log = createLogger({ service: 'app' });
 
@@ -50,7 +50,7 @@ export interface Around {
   line: PersonLine | undefined;
   /** The last email that reminded them, or their parent. */
   reminded: LastReminder | undefined;
-  /** The team of the last season they came, for whoever reads the teams of that season. */
+  /** The team of the last season they came, once it is out, for whoever reads the teams of that season. */
   former: { name: string; order: number | undefined } | undefined;
   emergency: AskedPart<EmergencyContact | null>;
   /** Who opened the record and its private parts; undefined for whoever does not read the history of the platform. */
@@ -106,7 +106,7 @@ export async function readAround(
       const team = await asStaff(pool, actor, 'teams.read', (client) =>
         colouredTeam(client, last.season, person),
       );
-      former = team === null ? undefined : { name: team.name, order: team.order };
+      former = team === null || isSecret(team) ? undefined : { name: team.name, order: team.order };
     } catch (error) {
       failed('former', error);
     }

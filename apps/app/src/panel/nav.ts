@@ -249,7 +249,8 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
   },
 
   // ---- Teams ----
-  // docs/slices/P2-03.md: a season's teams, one team, the board; docs/slices/P3-05.md: its tasks and one task.
+  // docs/slices/P2-03.md: a season's teams and one team; docs/slices/P3-05.md: its tasks and one task. The addresses the
+  // board and the T-shirt order had lead on to the teams (docs/slices/P1-23.md, section 4).
   '/admin/seasons/[season]/teams': {
     label: 'panel.page.teams',
     parent: '/admin',
@@ -271,14 +272,13 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
   },
   '/admin/seasons/[season]/teams/board': {
     label: 'panel.page.board',
-    parent: '/admin',
-    icon: 'layers',
+    parent: '/admin/seasons/[season]/teams',
+    leadsOn: true,
   },
-  // docs/slices/P2-04.md: a season's T-shirt order.
   '/admin/seasons/[season]/tshirts': {
     label: 'panel.page.tshirts',
-    parent: '/admin',
-    icon: 'package',
+    parent: '/admin/seasons/[season]/teams',
+    leadsOn: true,
   },
 
   // ---- Money ----

@@ -62,9 +62,23 @@ const waiting = (more: Record<string, unknown> = {}): Partial<OwnView> =>
   });
 
 describe('the title is the state', () => {
-  test('"We have what you wrote" until somebody opens it, and "We are reading" from then on', () => {
+  // P1-24, 2.3, rule 10: two friends who compare their pages do not read in which order the office works.
+  test('that somebody of the office opened it changes no word of the page', () => {
     expect(title()).toBe('We have what you wrote');
-    expect(title({ status: 'in_review' })).toBe('We are reading what you wrote');
+    for (const own of [{}, waiting()] as const) {
+      expect(title({ ...own, status: 'in_review' })).toBe(title(own));
+      expect(lead({ ...own, status: 'in_review' })).toBe(lead(own));
+      expect(steps({ ...own, status: 'in_review' })).toEqual(steps(own));
+    }
+  });
+
+  test('an application the office closed is closed, and one the person withdrew is withdrawn', () => {
+    expect(title({ status: 'withdrawn', closedByUs: true })).toBe('This application is closed');
+    expect(lead({ status: 'withdrawn', closedByUs: true })).toBe(
+      'Ask us if you want to know more.',
+    );
+    expect(title({ status: 'withdrawn' })).toBe('You withdrew your application');
+    expect(lead({ status: 'withdrawn' })).toBe('If you change your mind, write to us.');
   });
 
   test('a parent who has not agreed comes before both, and no more once they agreed', () => {
@@ -79,7 +93,7 @@ describe('the title is the state', () => {
         ...agreed,
         guardian: { ...agreed.guardian, consentGiven: true } as OwnView['guardian'],
       }),
-    ).toEqual(['sent', 'reading']);
+    ).toEqual(['sent', 'sent']);
   });
 
   test('an email that did not reach the parent has another title than one that did', () => {
@@ -143,9 +157,11 @@ describe('the title is the state', () => {
   test('every state has a title of its own, in every language', () => {
     for (const locale of LOCALES) {
       const titles = [
-        ...(
-          ['submitted', 'in_review', 'waitlisted', 'declined', 'withdrawn', 'draft'] as const
-        ).map((status) => title({ status }, {}, locale)),
+        // "In review" is a word of the office, and has the title of what was sent (told.ts of @platform/apply).
+        ...(['submitted', 'waitlisted', 'declined', 'withdrawn', 'draft'] as const).map((status) =>
+          title({ status }, {}, locale),
+        ),
+        title({ status: 'withdrawn', closedByUs: true }, {}, locale),
         title(waiting(), {}, locale),
         title(waiting({ mail: 'undelivered' }), {}, locale),
         title({ status: 'accepted' }, { state: 'preparation' }, locale),
@@ -186,18 +202,12 @@ describe('the dated line', () => {
   const drawn = (list: ReturnType<typeof steps>) =>
     list.map(({ name, state, when }) => [name, state, when ?? '']);
 
-  test('of somebody who waits runs from sending to the mission, with the sun at what is going on', () => {
+  // P1-24, 2.3, rule 10: nobody is told when the reading begins, so no step stands ahead of them that says it has not.
+  test('of somebody who waits runs from sending to the answer, with the sun at what is going on', () => {
     expect(drawn(steps())).toEqual([
       ['Sent', 'now', '16 May'],
-      ['Being read', 'next', ''],
       ['Answer', 'next', 'By 1 June'],
       ['Mission', 'next', '2 August'],
-    ]);
-    expect(drawn(steps({ status: 'in_review' })).map(([, state]) => state)).toEqual([
-      'done',
-      'now',
-      'next',
-      'next',
     ]);
   });
 
@@ -207,18 +217,27 @@ describe('the dated line', () => {
     expect(list[1]).toEqual(['Their yes', 'next', 'By 30 May']);
   });
 
-  test('names a day for the answer only when it does not come before the yes it waits for', () => {
+  // P1-24, 2.3, rule 10: another day would tell a friend who is under 18, and one that moves when the parent answered.
+  test('names the same day of the answer to an adult and to somebody under 18', () => {
     const answer = (own: Partial<OwnView>, season: Partial<ApplySeason> = {}) =>
       drawn(steps(own, season)).find(([name]) => name === 'Answer');
+    const ended = waiting({ expiresAt: '2027-05-19T09:00:00.000Z' });
+    for (const answersOn of ['2027-06-01', '2027-05-30', '2027-05-25', null]) {
+      for (const own of [waiting(), ended]) {
+        expect(answer(own, { answersOn }), String(answersOn)).toEqual(answer({}, { answersOn }));
+      }
+    }
     expect(answer(waiting())).toEqual(['Answer', 'next', 'By 1 June']);
-    expect(answer(waiting(), { answersOn: '2027-05-30' })).toEqual(['Answer', 'next', 'By 30 May']);
-    expect(answer(waiting(), { answersOn: '2027-05-29' })).toEqual(['Answer', 'next', '']);
-    // Without a link that can still be used no day is known for the yes, and none for what comes after it.
-    expect(answer(waiting({ expiresAt: '2027-05-19T09:00:00.000Z' }))).toEqual([
-      'Answer',
-      'next',
-      '',
-    ]);
+  });
+
+  test('asks for the yes of a parent no later than the day of the answer', () => {
+    const yes = (answersOn: string) => ({
+      line: drawn(steps(waiting(), { answersOn })).find(([name]) => name === 'Their yes')?.[2],
+      said: lead(waiting(), { answersOn }),
+    });
+    expect(yes('2027-06-01').line).toBe('By 30 May');
+    expect(yes('2027-05-25').line).toBe('By 25 May');
+    expect(yes('2027-05-25').said).toContain('25 May');
   });
 
   test('leaves out a mission that has begun, for whoever is not in it', () => {

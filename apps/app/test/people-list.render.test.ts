@@ -192,6 +192,22 @@ describe('a row', () => {
     expect(partOf(rowOf(markup, NADIA), 'ap-person-team')).not.toContain('No team');
   });
 
+  // docs/slices/P1-24.md, 2.3, rule 5.
+  test('says of who has a team that is a secret that they are placed, and neither the team nor that they lead it', async () => {
+    const page = peoplePage();
+    const teams = new Map(
+      [...(page.teams ?? [])].map(([person, placed]) => [person, { ...placed, in: undefined }]),
+    );
+    const markup = await draw({ page: { ...page, teams } });
+    for (const who of [LINA, RADU, TOMAS]) {
+      const row = rowOf(markup, who);
+      expect(partOf(row, 'ap-person-team')).toBe('Placed');
+      expect(words(row)).not.toContain('Leader');
+      expect(row).not.toMatch(/Example Hill|data-team/);
+    }
+    expect(partOf(rowOf(markup, CARMEN), 'ap-person-team')).toBe('No team');
+  });
+
   test('says what somebody accepted still misses, the contribution by its amount', async () => {
     const markup = await draw();
     expect(partOf(rowOf(markup, VICTOR), 'ap-person-ring')).toMatch(
@@ -263,6 +279,19 @@ describe('the ticked people', () => {
     const buttons = panel.match(/<button\b[^>]*\sname="team"[^>]*>/g) ?? [];
     expect(buttons.length).toBeGreaterThan(0);
     for (const button of buttons) expect(button).toContain('form="ap-selection"');
+  });
+
+  test('Enter on a box presses the first button of the form: it names no team, and sends nothing for whoever decides nothing', async () => {
+    const first = (markup: string): string =>
+      (markup.match(/<button\b[^>]*>/g) ?? []).find(
+        (tag) => tag.includes('form="ap-selection"') && tag.includes('type="submit"'),
+      ) ?? '';
+    const decides = first(await draw({}, { search: THREE }));
+    expect(decides).toMatch(/\shidden\b/);
+    expect(decides).not.toMatch(/\s(?:name|formaction|formmethod)=/);
+    const moves = first(await draw({}, { rights: { ...EVERYTHING, decide: false } }));
+    expect(moves).toMatch(/\shidden\b/);
+    expect(moves).toContain('formmethod="dialog"');
   });
 
   test('are taken by the handle one at a time, only those accepted, and its press opens the same list', async () => {

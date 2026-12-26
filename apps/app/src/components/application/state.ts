@@ -3,9 +3,9 @@
  * page is the state itself, the sentence under it says by when something happens, and the dated line says what has been
  * and what comes. Pure: the page reads the application and the season, and `StatusView.astro` draws what is said here.
  *
- * "We have what you wrote" is the title while nobody has opened the application, which may still be changed then, and "We
- * are reading what you wrote" from then on. A parent or guardian who has to agree comes before both: without their yes
- * nothing else happens.
+ * "We have what you wrote" is the title until an answer is told. That somebody of the office opened the application is no
+ * state of this page: beside a friend's page it would say in which order the office works (docs/slices/P1-24.md, 2.3,
+ * rule 10). A parent or guardian who has to agree comes before it: without their yes nothing else happens.
  *
  * An application nobody answered before its season was over promises nothing any more: its page says that the mission is
  * over, without a day, a step or a way to change what was written.
@@ -26,7 +26,6 @@ import { guardianState, type GuardianState } from './words.ts';
 export type Standing =
   | 'draft'
   | 'sent'
-  | 'reading'
   /** A parent or guardian has not agreed yet, was not reached, or said no. */
   | 'parent'
   | 'coming'
@@ -55,7 +54,7 @@ export function standingOf(
     case 'in_review':
       if (isOver(season)) return 'unanswered';
       if (guardian !== undefined && guardian !== 'given') return 'parent';
-      return own.status === 'submitted' ? 'sent' : 'reading';
+      return 'sent';
     case 'accepted':
       return isOver(season) ? 'over' : 'coming';
     case 'waitlisted':
@@ -103,9 +102,15 @@ export function daysLeft(
 
 /** What a page of an application is told from. */
 export interface Told {
-  own: Pick<OwnView, 'status' | 'submittedAt'> & { core: { givenName?: string | undefined } };
+  own: Pick<OwnView, 'status' | 'submittedAt'> & {
+    /** It was withdrawn by the office: the page does not say that the person did it. */
+    closedByUs?: boolean | undefined;
+  } & { core: { givenName?: string | undefined } };
   guardian: GuardianState | undefined;
-  /** The last day the link a parent was sent can be used, `YYYY-MM-DD`, or null when none can. */
+  /**
+   * By when a parent has to answer, `YYYY-MM-DD`: the last day of the link they were sent, or the day of our answer when
+   * that comes first; null when no link is open.
+   */
   answerBy: string | null;
   season: ApplySeason;
   now: Date;
@@ -127,7 +132,10 @@ function answerByOf(
 export function toldOf(own: OwnView, season: ApplySeason, now: Date = new Date()): Told {
   const ended = own.status === 'withdrawn' || own.status === 'declined' || own.status === 'draft';
   const guardian = ended ? undefined : guardianState(own, now.getTime());
-  return { own, guardian, answerBy: answerByOf(own, guardian, season.timeZone), season, now };
+  const link = answerByOf(own, guardian, season.timeZone);
+  const { answersOn } = daysAhead(season, now);
+  const answerBy = link !== null && answersOn !== null && answersOn < link ? answersOn : link;
+  return { own, guardian, answerBy, season, now };
 }
 
 /** The title of the page: the state, as the person would say it to somebody who asks. */
@@ -138,8 +146,6 @@ export function titleText(t: Translate, locale: Locale, told: Told): string {
       return t('portal.next.send');
     case 'sent':
       return t('applicationPage.state.sent');
-    case 'reading':
-      return t('applicationPage.state.reading');
     case 'parent':
       return t(parentText(guardian));
     case 'coming': {
@@ -157,7 +163,11 @@ export function titleText(t: Translate, locale: Locale, told: Told): string {
     case 'declined':
       return t('portal.next.declined');
     case 'withdrawn':
-      return t('applicationPage.state.withdrawn');
+      return t(
+        own.closedByUs === true
+          ? 'applicationPage.state.closed'
+          : 'applicationPage.state.withdrawn',
+      );
   }
 }
 
@@ -190,8 +200,7 @@ export function leadText(t: Translate, locale: Locale, told: Told): Sentence | u
   switch (standingOf(own, guardian, season)) {
     case 'draft':
       return plain(t('applicationPage.next.draft'));
-    case 'sent':
-    case 'reading': {
+    case 'sent': {
       const { answersOn } = daysAhead(season, now);
       return answersOn === null
         ? plain(t('portal.today.answer'))
@@ -210,7 +219,9 @@ export function leadText(t: Translate, locale: Locale, told: Told): Sentence | u
     case 'declined':
       return plain(t('applicationPage.next.declined'));
     case 'withdrawn':
-      return plain(t('applicationPage.changedMind'));
+      return plain(
+        t(own.closedByUs === true ? 'applicationPage.askUs' : 'applicationPage.changedMind'),
+      );
   }
 }
 
@@ -233,7 +244,8 @@ const TODAY = 0.5;
 
 /**
  * The steps of the dated line, four at most, so that they lie side by side on a phone. It ends where the course of the
- * application does; one that was not sent, was declined or was withdrawn has none.
+ * application does; one that was not sent, was declined or was withdrawn has none. That the office reads what was sent is
+ * no step: as nobody is told when it begins, it stood ahead of whoever was being read for as long as they waited.
  */
 export function stepsText(t: Translate, locale: Locale, told: Told): Step[] {
   const { own, guardian, answerBy, season, now } = told;
@@ -260,32 +272,19 @@ export function stepsText(t: Translate, locale: Locale, told: Told): Step[] {
   const days = daysLeft(season, now) === null ? [] : [mission('next')];
   switch (standing) {
     case 'sent':
-      return [
-        { ...sent, state: 'now', today: TODAY },
-        { name: t('portal.trip.read'), state: 'next' },
-        answer(answersOn),
-        ...days,
-      ];
-    case 'reading':
-      return [
-        { ...sent, state: 'done' },
-        { name: t('portal.trip.read'), state: 'now', today: TODAY },
-        answer(answersOn),
-        ...days,
-      ];
+      return [{ ...sent, state: 'now', today: TODAY }, answer(answersOn), ...days];
     case 'parent':
       return [
         { ...sent, state: 'now', today: TODAY },
         { name: t('applicationPage.step.yes'), state: 'next', ...by(answerBy) },
-        // The answer comes after the yes (docs/slices/P1-23.md, section 10): a day before it, or one that nothing can be
-        // held against because no link is open, is not promised.
-        answer(answersOn !== null && answerBy !== null && answersOn >= answerBy ? answersOn : null),
+        // The season's one day, as for everybody: another day here would tell a friend who is under 18, and one that
+        // moves would tell when the parent answered (docs/slices/P1-24.md, 2.3, rule 10).
+        answer(answersOn),
         ...days,
       ];
     case 'waitlisted':
       return [
         { ...sent, state: 'done' },
-        { name: t('portal.trip.read'), state: 'done' },
         { name: t('applicationPage.step.waits'), state: 'now', today: TODAY },
         ...days,
       ];

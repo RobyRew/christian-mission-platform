@@ -1,20 +1,22 @@
 ---
 /**
- * The day at camp (docs/slices/P1-22.md, 3.11): which day it is, the announcement of today, and the day as a line of
- * hours with the sun on now. Without an event that has an hour today the line is not drawn, and nothing stands in its
- * place. The announcement keeps the address its notification leads to.
+ * The day at camp (docs/slices/P1-23.md, section 7; docs/slices/P1-22.md, 3.11): the announcement of today, and the day as
+ * a line of hours with the sun at this minute. What is behind stands on the line too, and from the fourth hour on it is
+ * one line that opens. Without an event that has an hour today the line is not drawn, and nothing stands in its place.
+ * The announcement keeps the address its notification leads to.
  */
 import type { Announcement } from '@platform/email/campaigns/announcements';
 import { paragraphsOf } from '@platform/email/campaigns/texts';
 import { textIn as eventTextIn } from '@platform/forms/definition';
-import { type Locale, translator } from '@platform/i18n';
+import { type Locale, plural, translator } from '@platform/i18n';
 import type { OwnEvent } from '@platform/season/events/portal';
 import DatedLine from '@platform/ui/components/DatedLine.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
 import When from '../staff/When.astro';
 import { textIn } from '../staff/words.ts';
 
-import { hourSteps } from './today.ts';
+import { hoursBehind, hourSteps } from './today.ts';
 import './person.css';
 import './today.css';
 
@@ -29,8 +31,13 @@ const { locale, now, hours, announcement } = Astro.props;
 const t = translator(locale);
 const steps = hourSteps(hours, now, {
   title: (event) => eventTextIn(event.title, locale),
-  until: (time) => t('portal.today.until', { time }),
+  until: (time, place) =>
+    place === undefined
+      ? t('portal.today.until', { time })
+      : t('portal.today.placeUntil', { place, time }),
 });
+const { behind, ahead } = hoursBehind(steps);
+const count = behind.length;
 ---
 
 {announcement !== undefined && (
@@ -46,4 +53,21 @@ const steps = hourSteps(hours, now, {
     </p>
   </article>
 )}
-{steps.length > 0 && <DatedLine label={t('portal.today.hours')} t={t} steps={steps} hours />}
+{steps.length > 0 && (
+  <div class="pe-hours">
+    {count > 0 && (
+      <details class="pe-behind">
+        <summary>
+          <span class="pe-behind-when">{behind[0]?.when}</span>
+          <span class="pe-behind-mark" aria-hidden="true"></span>
+          <span class="pe-behind-text">
+            {t(plural(locale, 'portal.today.behind', count), { count: String(count) })}
+          </span>
+          <Icon name="chevronDown" size={16} />
+        </summary>
+        <DatedLine label={t('portal.today.behindLine')} t={t} steps={behind} hours />
+      </details>
+    )}
+    {ahead.length > 0 && <DatedLine label={t('portal.today.hours')} t={t} steps={ahead} hours />}
+  </div>
+)}

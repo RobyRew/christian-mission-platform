@@ -210,6 +210,29 @@ describe('the sections', () => {
     expect(listOf(before)).toEqual(own);
   });
 
+  // docs/slices/P1-24.md, section 6.
+  test('My calendars: each link with the day it was read and a Stop that comes back here, and the way to add one', async () => {
+    const page = await settings({ who: GOER });
+    const part = page.slice(
+      page.indexOf('data-you="calendars"'),
+      page.indexOf('data-you="sign-in"'),
+    );
+    expect(words(part)).toContain('iPhone, iPad or Mac Last read on 3 July');
+    expect(part).toContain('<form method="post" action="/calendar/feed">');
+    expect(part).toContain('name="action" value="feed.stop"');
+    expect(part).toContain(`name="link" value="${GOING.calendars[0]?.id ?? ''}"`);
+    expect(part).toContain('name="from" value="me"');
+    expect(words(part)).toContain('Four more can be added.');
+    expect(part).toMatch(/<a class="[^"]*pk-button[^"]*" href="\/calendar\/feed">/);
+
+    const link = GOING.calendars[0];
+    if (link === undefined) throw new Error('No link to draw');
+    const five = [1, 2, 3, 4, 5].map((each) => ({ ...link, id: `${link.id}${String(each)}` }));
+    const full = await settings({ who: GOER, you: { ...GOING, calendars: five } });
+    expect(full).toContain(t('events.refused.too_many'));
+    expect(full).not.toMatch(/<a class="[^"]*pk-button[^"]*" href="\/calendar\/feed">/);
+  });
+
   test('Sign out is a post to the sign-out, under the list and at the foot of the page', async () => {
     for (const who of [DIRECTOR, GOER, APPLICANT]) {
       const page = await settings({ who });
@@ -335,6 +358,7 @@ describe('Notifications', () => {
         ['kind', 'task_assigned'],
         ['kind', 'task_due'],
         ['kind', 'event_reminder'],
+        ['kind', 'event_changed'],
         ['muted', 'true'],
       ],
     });

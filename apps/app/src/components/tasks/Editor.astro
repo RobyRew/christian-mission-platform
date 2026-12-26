@@ -144,9 +144,15 @@ const listed = task.items.length > 0;
               maxlength={String(DESCRIPTION_MOST)}
               aria-invalid={faults.description === undefined ? undefined : 'true'}
               aria-describedby={
-                faults.description === undefined ? undefined : 'task-description-fault'
+                faults.description === undefined
+                  ? 'task-description-hint'
+                  : 'task-description-hint task-description-fault'
               }
             >{value('description')}</textarea>
+            {/* The whole team reads it (docs/slices/P1-24.md, 2.3, rule 10). */}
+            <p class="te-hint" id="task-description-hint">
+              {t('tasks.new.noHealth')}
+            </p>
             {faults.description !== undefined && (
               <p class="te-fault" id="task-description-fault">
                 {faults.description}
@@ -308,6 +314,7 @@ const listed = task.items.length > 0;
                     <Face
                       initials={initialsOf({ given: person.givenName, family: person.familyName })}
                       team={colour}
+                      plain
                     />
                     <span class="te-person-text">
                       <span class="te-person-name" id={`person-${person.person}`}>

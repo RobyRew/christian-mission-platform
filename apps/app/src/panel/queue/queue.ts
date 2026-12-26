@@ -1,5 +1,5 @@
 /**
- * What waits for a person (docs/slices/P1-22.md, 3.3): fourteen kinds of things in the order of the document, each asked
+ * What waits for a person (docs/slices/P1-22.md, 3.3): fifteen kinds of things in the order of the document, each asked
  * for only when the person may open the page that answers it, and read in a transaction of its own under the permission
  * that page asks, so that one that fails says so and the others stand.
  *
@@ -7,8 +7,8 @@
  *   numbers of every season (../waiting.ts, `countQueue`). Both ask this one list, so the number beside Today is the
  *   number of things that stand there, and on Today itself nothing is counted twice (./remembered.ts).
  * - An application, an expense, a message, a request, a task, a testimonial, a page and a material are one each. What
- *   stands in one row for all of its kind (parents, cash, travel, people without a team, contributions, failed work) is
- *   one thing to do.
+ *   stands in one row for all of its kind (parents, cash, travel, people without a team, the teams that nobody has
+ *   opened, contributions, failed work) is one thing to do.
  * - Applications to answer wait for whoever may decide them, and for nobody else.
  * - An archived season asks for nothing; what waits in the organisation does all the same.
  */
@@ -34,6 +34,7 @@ export interface QueueParts {
   cash: rows.CashRow;
   travel: rows.PeopleRow;
   unplaced: rows.Named[];
+  opening: rows.OpeningRow;
   contributions: rows.PeopleRow;
   tasks: rows.TaskRow[];
   testimonials: rows.TestimonialRow[];
@@ -55,6 +56,7 @@ export type Queue = { [Kind in QueueKind]?: QueuePart<QueueParts[Kind]> | 'faile
 
 /** The pages of a season that two of the kinds are answered on. */
 const SEASON_BOARD = '/admin/seasons/[season]/teams/board';
+const SEASON_TEAMS = '/admin/seasons/[season]/teams';
 const SEASON_TASKS = '/admin/seasons/[season]/tasks';
 
 interface Entry<Part> {
@@ -82,6 +84,14 @@ const opensIn =
   (pattern: string) =>
   (actor: Actor, season: string): boolean =>
     sees(actor, pattern, { season });
+/**
+ * Whoever changes the teams and opens their page as well, which asks for `teams.read`: with `teams.manage` alone, by a
+ * delegation, the row would lead to a page that refuses them.
+ */
+const managesTeams = (actor: Actor, season?: string): boolean =>
+  [SEASON_BOARD, SEASON_TEAMS].every((pattern) =>
+    sees(actor, pattern, season === undefined ? {} : { season }),
+  );
 const nobody = (): number => 0;
 const each = (part: readonly unknown[]): number => part.length;
 
@@ -142,13 +152,22 @@ const ENTRIES: { [Kind in QueueKind]: Entry<QueueParts[Kind]> } = {
     named: ({ people }) => people.length,
   },
   unplaced: {
-    asked: (actor) => sees(actor, SEASON_BOARD, {}),
+    asked: (actor) => managesTeams(actor),
     permission: 'teams.manage',
     count: counts.peopleToPlace,
-    within: opensIn(SEASON_BOARD),
+    within: managesTeams,
     asOne: true,
     read: rows.unplacedRow,
     named: each,
+  },
+  opening: {
+    asked: (actor) => managesTeams(actor),
+    permission: 'teams.manage',
+    count: counts.teamsToOpen,
+    within: managesTeams,
+    asOne: true,
+    read: rows.openingRow,
+    named: nobody,
   },
   contributions: {
     // The page is read by whoever may know what is owed; what is to come waits for whoever may set it.

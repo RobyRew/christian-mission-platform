@@ -5,6 +5,10 @@
  * holds a season back (`seasons.manage`). On mission days the teams come with what a day at camp asks: the leader's
  * telephone, the tasks past their day, the cash in hand, and what is on now.
  *
+ * The page opens by itself after every sign-in, on a desk that others stand at. So it names a team beside its leader only
+ * once the team is out for everybody, on a mission day as on any other (docs/slices/P1-24.md, 2.3, rule 5); until then it
+ * says how many have a team, and how many teams have nobody who leads them. No date alone changes that.
+ *
  * The names of the leaders are counted for the record of the page's reading (./today.ts).
  */
 import { type Actor, authorize, isPlain } from '@platform/core/access/authorize';
@@ -41,7 +45,10 @@ export interface Coming {
   coming: number;
   /** Of them, those in a team; not said to whoever does not read the teams. */
   placed: number | undefined;
+  /** The teams that are out for everybody. */
   teams: CourseTeam[];
+  /** How many of the teams that are a secret have no leader. */
+  leaderless: number;
 }
 
 export interface MoneyLeft {
@@ -88,7 +95,7 @@ export interface Course {
   named: number;
 }
 
-/** What the table of a mission day is drawn from; nothing on any other day, or when the teams were not read. */
+/** What the table of a mission day is drawn from; nothing on any other day, or while no team is out or was read. */
 export function dayTeams({
   coming,
   camp,
@@ -124,7 +131,8 @@ async function readTeams(client: pg.PoolClient, season: string): Promise<Coming>
     [season],
   );
   const byTeam = new Map(members.map((row) => [row.team, row]));
-  const teams = await teamsInOrder(client, [season]);
+  const all = await teamsInOrder(client, [season]);
+  const teams = all.filter((team) => team.out);
   return {
     coming: people?.coming ?? 0,
     placed: people?.placed ?? 0,
@@ -138,6 +146,8 @@ async function readTeams(client: pg.PoolClient, season: string): Promise<Coming>
           : null;
       return { id, name, order, people: size, leader };
     }),
+    leaderless: all.filter(({ id, out }) => !out && typeof byTeam.get(id)?.person !== 'string')
+      .length,
   };
 }
 
@@ -301,6 +311,7 @@ export async function readCourse(
           coming: await acceptedOf(client, id),
           placed: undefined,
           teams: [],
+          leaderless: 0,
         })),
     part(plain('money.view'), 'money', 'money.view', (client) => readMoney(client, id)),
     part(!over && opens('/admin/events'), 'events', 'events.manage', (client) =>

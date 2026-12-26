@@ -112,6 +112,13 @@ describe('before anything is pressed', () => {
     expect(under).toEqual(['applications.read']);
   });
 
+  test('a team they had before that is a secret has no name', async () => {
+    vi.mocked(colouredTeam).mockResolvedValue({
+      secret: { at: null, now: new Date(), timeZone: 'Europe/Bucharest' },
+    });
+    expect((await around(DIRECTOR)).former).toBeUndefined();
+  });
+
   test('whether the contribution is owed goes to the line only where the trip says it', async () => {
     await around(DIRECTOR, [], ana());
     expect(vi.mocked(personLines).mock.calls[0]?.[2]).toEqual({

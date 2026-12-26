@@ -18,6 +18,7 @@ import {
   migratedDatabase,
 } from '../../../packages/db/test/support/database.ts';
 import { announceActive, waitingRoles } from '../src/activation.ts';
+import { UnknownAction } from '../src/components/staff/form.ts';
 import { performBoardAction } from '../src/components/teams/actions.ts';
 import { refusalOf } from '../src/components/teams/refusal.ts';
 import { type Guard, routeOf } from '../src/routes.ts';
@@ -115,6 +116,7 @@ describe('the route guards of the teams (routes.ts)', () => {
     ['/admin/seasons/[season]/teams/board', 'POST', 'teams.manage'],
     ['/admin/seasons/[season]/teams/[team]', 'GET', 'teams.read'],
     ['/admin/seasons/[season]/teams/[team]', 'POST', 'teams.manage'],
+    ['/admin/seasons/[season]/teams/move', 'POST', 'teams.manage'],
   ])('%s %s asks %s for the season the address names', (pattern, method, permission) => {
     const guard = guardOf(pattern, method);
     if (guard?.kind !== 'permission') throw new Error(`${pattern} ${method} holds no permission`);
@@ -135,78 +137,90 @@ describe('the route guards of the teams (routes.ts)', () => {
     }
   });
 
-  test("a member's own team page is behind the session alone", () => {
-    expect(guardOf('/portal/team', 'GET')?.kind).toBe('session');
-    expect(guardOf('/portal/team', 'POST')).toBeUndefined();
+  test('the short addresses ask teams.read in any place, and take no post', () => {
+    for (const pattern of ['/teams', '/teams/[team]']) {
+      const guard = guardOf(pattern, 'GET');
+      if (guard?.kind !== 'permission') throw new Error(`${pattern} holds no permission`);
+      expect(guard.permission).toBe('teams.read');
+      expect(guard.anywhere).toBe(true);
+      expect(guardOf(pattern, 'POST')).toBeUndefined();
+    }
+    expect(guardOf('/admin/seasons/[season]/teams/move', 'GET')).toBeUndefined();
+  });
+
+  test("a member's own team page, and the press on its envelope, are behind the session alone", () => {
+    for (const method of ['GET', 'POST']) {
+      expect(guardOf('/portal/team', method)?.kind, method).toBe('session');
+    }
   });
 });
 
-describe("the board's save (performBoardAction)", () => {
-  const manage = {
-    actor: {
-      person: '',
-      purpose: 'teams.manage',
-      permissions: [] as string[],
-      regions: [] as string[],
-      seasons: [SEASON],
-      teams: [] as string[],
-    },
-  };
-  const save = (form: Record<string, string>): Promise<string> =>
-    withContext(app, { actor: { ...manage.actor, person: actor } }, (client) =>
-      performBoardAction(client, { season: SEASON, form: new URLSearchParams(form) }),
+describe("the board's post (performBoardAction)", () => {
+  const send = (form: Record<string, string>): Promise<string> =>
+    withContext(
+      app,
+      {
+        actor: {
+          person: actor,
+          purpose: 'teams.manage',
+          permissions: [],
+          regions: [],
+          seasons: [SEASON],
+          teams: [],
+        },
+      },
+      (client) => performBoardAction(client, new URLSearchParams(form)),
     );
   const levelOf = (person: string): Promise<number | null> =>
     adminValue<number | null>(
       'select experience_level::integer as value from person where id = $1',
       [person],
     );
-
-  test('a level is written only when it differs from the one the form was drawn with', async () => {
-    const same = unplacedPerson(0);
-    await save({
-      action: 'save',
-      person: same,
-      team: hill,
-      function: 'helper',
-      level: '2',
-      levelWas: '2',
-    });
-    expect(await levelOf(same)).toBeNull();
-    const other = unplacedPerson(1);
-    await save({
-      action: 'save',
-      person: other,
-      team: hill,
-      function: 'helper',
-      level: '2',
-      levelWas: '',
-    });
-    expect(await levelOf(other)).toBe(2);
-    // Both were placed: the function and the team were saved either way.
-    const placed = await adminValue<number>(
-      'select count(*)::integer as value from team_member where team_id = $1 and person_id = any ($2::uuid[])',
-      [hill, [same, other]],
-    );
-    expect(placed).toBe(2);
-  });
-
-  test('a save with no team takes the member out', async () => {
-    const person = unplacedPerson(2);
-    await save({ action: 'save', person, team: hill, function: 'helper' });
-    const member = await adminValue<string>(
-      'select id::text as value from team_member where person_id = $1 and season_id = $2',
-      [person, SEASON],
-    );
-    expect(await save({ action: 'save', person: unplacedPerson(3), team: '', member: '' })).toBe(
-      'save',
-    );
-    expect(await save({ action: 'save', person, team: '', member })).toBe('save');
-    const left = await adminValue<number>(
+  const placesOf = (person: string): Promise<number> =>
+    adminValue<number>(
       'select count(*)::integer as value from team_member where person_id = $1 and season_id = $2',
       [person, SEASON],
     );
-    expect(left).toBe(0);
+
+  test('a level is written only when it differs from the one the form was drawn with', async () => {
+    const same = unplacedPerson(0);
+    await expect(
+      send({ action: 'level', person: same, level: '2', levelWas: '2' }),
+    ).rejects.toMatchObject({ code: 'invalid', fields: ['level'] });
+    expect(await levelOf(same)).toBeNull();
+    const other = unplacedPerson(1);
+    expect(await send({ action: 'level', person: other, level: '2', levelWas: '' })).toBe('save');
+    expect(await levelOf(other)).toBe(2);
+  });
+
+  // `save` and `remove` placed and took out one person without asking for a parent's agreement; the move asks for it
+  // (0093_team_places.sql) and is the one post that does either.
+  test('it places nobody and takes nobody out', async () => {
+    const person = unplacedPerson(2);
+    const level = await levelOf(person);
+    const placing = {
+      person,
+      team: hill,
+      function: 'helper',
+      level: level === 3 ? '1' : '3',
+      levelWas: String(level ?? ''),
+    };
+    await expect(send({ action: 'save', ...placing })).rejects.toThrow(UnknownAction);
+    expect([await placesOf(person), await levelOf(person)]).toEqual([0, level]);
+    const [member] = await withClient(
+      database.urls.admin,
+      async (client) =>
+        (
+          await client.query<{ id: string; person: string }>(
+            `select id::text as id, person_id::text as person from team_member where season_id = $1
+              order by id limit 1`,
+            [SEASON],
+          )
+        ).rows,
+    );
+    if (member === undefined) throw new Error('The seed places nobody');
+    await expect(send({ action: 'remove', member: member.id })).rejects.toThrow(UnknownAction);
+    expect(await placesOf(member.person)).toBe(1);
   });
 });
 

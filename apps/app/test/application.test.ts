@@ -51,7 +51,7 @@ describe('what the sentences say, in each language', () => {
   }
 
   test('ruling 78: the decision is told by email too, and nothing is said of when', () => {
-    const keys = ['applicationPage.next.submitted', 'applicationPage.next.in_review'] as const;
+    const keys = ['applicationPage.next.submitted'] as const;
     expectWords(keys, { en: /email/, ro: /email/, es: /correo/ });
     // The public site may say a term, which this service does not hold: "no set date" stood against it.
     expectWords(keys, {

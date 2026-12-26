@@ -110,10 +110,28 @@ describe('who is told what', () => {
   test('whoever is in the office of the season reads its people, their teams and what they owe', async () => {
     const screen = await open('director', `?season=${season.slug}`);
     expect(namesOf(screen)).toEqual(['Ines Exemplu', 'Mara Exemplu', 'Oana Exemplu']);
-    expect(screen.page?.teams?.get(ines.person)?.name).toBe('Example Hill');
+    // Nobody chose when the teams are told, so they are a secret: the list knows that she is placed and nothing more.
+    expect(screen.page?.teams?.get(ines.person)).toEqual({ person: ines.person, in: undefined });
     expect(screen.page?.contributions).not.toBeNull();
     expect(screen.page?.groups).toMatchObject({ everyone: 3, decide: 1, teamless: 1 });
     expect(screen.rights.move).toBe(true);
+  });
+
+  test('the team of a person stands in the list once the teams are out', async () => {
+    const opening = (participants: string): Promise<unknown> =>
+      adminRows(
+        world,
+        `insert into team_opening (season_id, participants) values ($1, $2)
+         on conflict (season_id) do update set participants = excluded.participants`,
+        [season.id, participants],
+      );
+    await opening('placed');
+    try {
+      const screen = await open('director', `?season=${season.slug}`);
+      expect(screen.page?.teams?.get(ines.person)?.in?.name).toBe('Example Hill');
+    } finally {
+      await opening('secret');
+    }
   });
 
   test('a Regional Coordinator reads those of the region, and neither a team nor a contribution', async () => {

@@ -8,6 +8,8 @@
  *   page leads back to itself without the word in its address.
  * - Language, the notifications, the sessions and the data are posted to the addresses they had, whose pages lead back
  *   here with `?done=`. Only the keys are this page's own post (`action=keys`).
+ * - My calendars are the links of "Add to my calendar" (docs/slices/P1-24.md, section 6): Stop is posted to that page,
+ *   which leads back here.
  * - Someone stands in for me is drawn for whoever may open its page, and the keys for whoever has them: the office.
  * - The second step and the erasure have pages of their own, since each asks for something before it is done.
  *
@@ -29,6 +31,7 @@ import { personLine, personName } from '../../components/roles/words.ts';
 import { UnknownAction } from '../../components/staff/form.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import Calendars from '../../components/you/Calendars.astro';
 import Data from '../../components/you/Data.astro';
 import Device from '../../components/you/Device.astro';
 import Keys from '../../components/you/Keys.astro';
@@ -135,6 +138,7 @@ const SAID: Readonly<Record<YouDone, MessageKey>> = {
   saved: 'you.saved',
   device: 'notifications.push.saved',
   removed: 'notifications.push.removed',
+  stopped: 'events.link.stopped',
   keys: 'you.saved',
   asked: 'portal.data.done.asked',
   withdrawn: 'portal.data.done.withdrawn',
@@ -148,6 +152,7 @@ const names: Readonly<Record<YouSection, string>> = {
   appearance: t('shell.appearance'),
   language: t('shell.language'),
   notifications: t('notifications.title'),
+  calendars: t('events.link.list'),
   'sign-in': t('you.signIn'),
   'stand-in': t('you.standIn'),
   keys: t('you.keys'),
@@ -155,7 +160,10 @@ const names: Readonly<Record<YouSection, string>> = {
   data: t('you.data'),
 };
 const sections = (Object.keys(names) as YouSection[]).filter(
-  (section) => (section !== 'stand-in' || people !== undefined) && (section !== 'keys' || office),
+  (section) =>
+    (section !== 'calendars' || person !== undefined) &&
+    (section !== 'stand-in' || people !== undefined) &&
+    (section !== 'keys' || office),
 );
 const current = done === undefined ? 'appearance' : sectionOf(done);
 ---
@@ -255,6 +263,17 @@ const current = done === undefined ? 'appearance' : sectionOf(done);
                 />
               )}
             </Part>
+            {person !== undefined && (
+              <Part
+                id="calendars"
+                title={names.calendars}
+                icon="calendar"
+                now={you.calendars.length === 0 ? undefined : String(you.calendars.length)}
+                {...after('calendars')}
+              >
+                <Calendars locale={locale} links={you.calendars} />
+              </Part>
+            )}
             <Part
               id="sign-in"
               title={names['sign-in']}

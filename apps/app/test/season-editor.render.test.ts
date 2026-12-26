@@ -1149,6 +1149,19 @@ describe('what a season promises, and its ages', () => {
     expect(textOf(form.markup)).toContain(t('season.hint.promises'));
   });
 
+  // docs/slices/P1-24.md, section 2: the morning after the first day stands for the press of a person, never for the office.
+  test('beside the first day stands that an earlier one can open the teams, once the season is no draft', async () => {
+    const drawn = async (state: 'draft' | 'preparation'): Promise<Form> => {
+      vi.mocked(getSeason).mockResolvedValue(exampleSeason({ state }));
+      return onlyForm((await drawAt(SeasonPage, { path: SEASON_PATH })).body, 'save');
+    };
+    const later = await drawn('preparation');
+    expect(describedBy(later.markup, later.inputs.get('starts_on'))).toContain(
+      t('season.hint.starts_on'),
+    );
+    expect(textOf((await drawn('draft')).markup)).not.toContain(t('season.hint.starts_on'));
+  });
+
   test('the closed row says the stated age; the lowest stands in the value of its field and nowhere else', async () => {
     vi.mocked(getSeason).mockResolvedValue(exampleSeason({ statedAge: STATED }));
     vi.mocked(readLowestAge).mockResolvedValue(LOWEST);

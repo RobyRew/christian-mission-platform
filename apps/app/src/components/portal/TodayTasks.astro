@@ -1,18 +1,20 @@
 ---
 /**
- * "To do today", at camp (docs/slices/P1-22.md, 3.11): for a leader what is late in the team first, with whose it is and
- * how many days late in amber, and the way to write to them; then the person's own tasks, each with the box that marks
- * it done; then whatever else waits for them (cash to confirm, a write that was not saved). Six lines are drawn and the
- * others stand under "See all", a `details` element and so no script (./today.ts, `dayLines`).
+ * The tasks of a day at camp (docs/slices/P1-23.md, section 7; docs/slices/P1-22.md, 3.11): the person's own, each with the
+ * box that marks it done, those of today that are done among them; for a leader what is late in the team, with whose it
+ * is and how many days in amber, and the way to write to them; then whatever else waits (cash to confirm, a write that
+ * was not saved). Of a long list six lines are drawn and the others stand under "See all", a `details` element and so
+ * no script (./today.ts, `firstLines`).
  */
 import { type Locale, translator } from '@platform/i18n';
 import type { TaskCard } from '@platform/season/tasks/tasks';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
+import type { TeamColour } from '../panel/faces.ts';
 import { withQuery } from '../staff/paths.ts';
 import { NEW_TASK_PATH } from '../tasks/paths.ts';
 
-import { dayLines } from './today.ts';
+import { firstLines, type Todo } from './today.ts';
 import TodayTask from './TodayTask.astro';
 import type { WaitingRow as Row } from './waiting-rows.ts';
 import './person.css';
@@ -22,7 +24,7 @@ interface Props {
   locale: Locale;
   /** The late tasks of others in the team the person leads. */
   late: readonly TaskCard[];
-  /** The person's own tasks of today. */
+  /** The person's own tasks of today, those still to do first. */
   mine: readonly TaskCard[];
   /** The other things that wait. */
   rows: readonly Row[];
@@ -35,49 +37,81 @@ interface Props {
   owner: string;
   /** Where the chat is, for the way to write to somebody whose task is late. */
   chat?: string | undefined;
+  /** The colour of the team the person leads. */
+  colour?: TeamColour | undefined;
 }
 
-const { locale, late, mine, rows, today, makes, action, owner, chat } = Astro.props;
+const { locale, late, mine, rows, today, makes, action, owner, chat, colour } = Astro.props;
 const t = translator(locale);
-const { first, more } = dayLines(late, mine, rows);
-const line = { locale, today, action, owner, chat };
+const line = { locale, today, action, owner, chat, colour };
+const done = mine.filter((task) => task.state === 'done').length;
+const lists: { id: string; title: string; lines: Todo<Row>[] }[] = [
+  {
+    id: 'home-todo',
+    title: t('portal.today.tasks'),
+    lines: mine.map((task) => ({ kind: 'mine', task })),
+  },
+  {
+    id: 'home-late',
+    title: t('portal.today.lateTeam'),
+    lines: late.map((task) => ({ kind: 'late', task })),
+  },
+  {
+    id: 'home-others',
+    title: t('portal.waiting.title'),
+    lines: rows.map((other) => ({ kind: 'other', other })),
+  },
+];
 ---
 
-<section class="pe-part pe-waiting" aria-labelledby="home-todo">
-  <div class="pe-part-head">
-    <h2 class="pe-part-title" id="home-todo">
-      {t('portal.today.todo')}
-    </h2>
-    {makes && (
-      <a class="pe-link" href={withQuery(NEW_TASK_PATH, Astro.url)}>
-        {t('tasks.new.title')}
-      </a>
-    )}
-  </div>
-  {first.length === 0 ? (
-    <p class="pe-nothing">{t('portal.today.nothing')}</p>
-  ) : (
-    <ul class="pk-list" aria-labelledby="home-todo">
-      {first.map((each) => (
-        <TodayTask line={each} {...line} />
-      ))}
-      {more.length > 0 && (
-        <li class="pk-li">
-          <details class="pe-fold">
-            <summary class="pk-row pe-fold-button">
-              <span>
-                {t('portal.waiting.seeAll', { count: String(first.length + more.length) })}
-              </span>
-              <Icon name="chevronDown" size={16} class="pe-fold-chevron" />
-            </summary>
-            <ul class="pe-fold-rows">
-              {more.map((each) => (
-                <TodayTask line={each} {...line} />
-              ))}
-            </ul>
-          </details>
-        </li>
+{lists.map(({ id, title, lines }) => {
+  const own = id === 'home-todo';
+  // Without a task the part is there for whoever gives them, and as the word that nothing waits.
+  if (lines.length === 0 && !(own && (makes || late.length + rows.length === 0))) return null;
+  const { first, more } = firstLines(lines);
+  return (
+    <section class="pe-part pe-waiting" aria-labelledby={id}>
+      <div class="pe-part-head">
+        <h2 class="pe-part-title" id={id}>
+          {title}
+        </h2>
+        {own && makes ? (
+          <a class="pe-link" href={withQuery(NEW_TASK_PATH, Astro.url)}>
+            {t('tasks.new.title')}
+          </a>
+        ) : (
+          own &&
+          done > 0 && (
+            <span class="pe-part-end">
+              {t('portal.today.tasksDone', { done: String(done), all: String(mine.length) })}
+            </span>
+          )
+        )}
+      </div>
+      {first.length === 0 ? (
+        <p class="pe-nothing">{t('portal.today.nothing')}</p>
+      ) : (
+        <ul class="pe-lines" role="list" aria-labelledby={id}>
+          {first.map((each) => (
+            <TodayTask line={each} {...line} />
+          ))}
+          {more.length > 0 && (
+            <li>
+              <details class="pe-fold">
+                <summary class="pk-row pe-fold-button">
+                  <span>{t('portal.waiting.seeAll', { count: String(lines.length) })}</span>
+                  <Icon name="chevronDown" size={16} class="pe-fold-chevron" />
+                </summary>
+                <ul class="pe-fold-rows" role="list">
+                  {more.map((each) => (
+                    <TodayTask line={each} {...line} />
+                  ))}
+                </ul>
+              </details>
+            </li>
+          )}
+        </ul>
       )}
-    </ul>
-  )}
-</section>
+    </section>
+  );
+})}

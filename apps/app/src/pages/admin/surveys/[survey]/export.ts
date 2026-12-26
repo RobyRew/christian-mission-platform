@@ -21,6 +21,7 @@ import { writeCsv } from '@platform/sheet/csv';
 import { writeXlsx } from '@platform/sheet/xlsx';
 
 import { asStaff, staffLocale } from '../../../../staff.ts';
+import { loadReadersTeams } from '../../../../components/surveys/load.ts';
 import { refusalOf } from '../../../../components/surveys/refusal.ts';
 import { respondentText } from '../../../../components/surveys/words.ts';
 
@@ -45,14 +46,17 @@ export const GET = (async (context) => {
   const askedTeam = context.url.searchParams.get('team');
   const team = askedTeam === 'none' ? 'none' : (normalId(askedTeam ?? '') ?? null);
   try {
+    const { pool } = context.locals.services();
+    const ownTeams = await loadReadersTeams(pool, actor);
     const {
       survey,
       sheet,
       team: held,
-    } = await asStaff(context.locals.services().pool, actor, 'surveys.manage', (client) =>
+    } = await asStaff(pool, actor, 'surveys.manage', (client) =>
       resultsSheet(client, id, {
         locale,
         team,
+        ownTeams,
         words: {
           sheet: t('survey.export.sheet'),
           familyName: t('survey.export.familyName'),

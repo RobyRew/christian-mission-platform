@@ -1,0 +1,57 @@
+---
+/**
+ * The days ahead on Today (docs/slices/P1-23.md, section 7; the pictures of who goes): each with its day as large as a
+ * calendar writes it, what it is, its hour and its place where they are known. A day opens where My trip says more of it,
+ * and the day the teams are told opens the page that counts down to it (docs/slices/P1-24.md, section 3).
+ */
+import { textIn } from '@platform/forms/definition';
+import { siteDateLocale } from '@platform/i18n/dates';
+import { type Locale, translator } from '@platform/i18n';
+
+import type { DayAhead } from './before.ts';
+import './today.css';
+
+interface Props {
+  locale: Locale;
+  days: readonly DayAhead[];
+  /** The page of the season the days belong to. */
+  trip: string;
+  /** The page of the team in that season. */
+  team: string;
+}
+
+const { locale, days, trip, team } = Astro.props;
+const t = translator(locale);
+const part = (day: string, options: Intl.DateTimeFormatOptions): string =>
+  new Intl.DateTimeFormat(siteDateLocale(locale), { ...options, timeZone: 'UTC' }).format(
+    new Date(`${day}T00:00:00Z`),
+  );
+const nameOf = ({ kind, event }: DayAhead): string =>
+  event !== undefined
+    ? textIn(event.title, locale)
+    : t(kind === 'team' ? 'portal.today.teamTold' : 'mission.date.trainingDay');
+---
+
+<ul class="pe-ahead" role="list" aria-label={t('portal.today.days')}>
+  {days.map((each) => {
+    const line = [each.hour, each.place].filter((fact) => fact !== undefined).join(', ');
+    const href =
+      each.kind === 'team'
+        ? team
+        : `${trip}#${each.event === undefined ? 'dates' : `event-${each.event.id}`}`;
+    return (
+      <li>
+        <a class="pe-ahead-card" href={href}>
+          <time class="pe-ahead-day" datetime={each.day}>
+            <b>{part(each.day, { day: 'numeric' })}</b>
+            <span>{part(each.day, { month: 'short' })}</span>
+          </time>
+          <span class="pe-ahead-what">
+            <b>{nameOf(each)}</b>
+            {line !== '' && <small>{line}</small>}
+          </span>
+        </a>
+      </li>
+    );
+  })}
+</ul>

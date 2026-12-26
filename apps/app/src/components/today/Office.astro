@@ -156,9 +156,7 @@ const title = camp ? weekdayText(locale, season.today) : t('panel.page.overview'
         />
       )}
       <div class="of-columns">
-        {season !== undefined && teams !== undefined && (
-          <CampTeams season={season} {...teams} locale={locale} />
-        )}
+        {season !== undefined && teams !== undefined && <CampTeams {...teams} locale={locale} />}
         <section class="of-waiting" aria-labelledby="today-waiting">
           {rests && (
             <svg class="of-sun" viewBox="0 0 120 74" aria-hidden="true" focusable="false">

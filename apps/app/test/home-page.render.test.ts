@@ -1,8 +1,8 @@
-// Today, the portal's first page (apps/app/src/pages/home.astro; docs/slices/P1-22.md, 3.11): what it is before camp,
-// at camp and for somebody who waits; that it draws one orange thing; that a day without events has no hours; the tick
-// of a task; and what of the season's asks follows the person's own application (docs/slices/P2-02.md, choice 11;
-// docs/slices/P2-15.md). The page is drawn with the container API; the reads of the person, of the seasons, of what
-// waits and of the day are stand-ins. Every name is invented.
+// Today of a person (apps/app/src/pages/home.astro; docs/slices/P1-23.md, section 7; docs/slices/P1-22.md, 3.11): what it is
+// at each stage of a season, from the application over the days before camp, camp and just back to between two seasons;
+// that it draws one orange thing; that a day without events has no hours; the tick of a task; and that nothing is said
+// without its row. The page is drawn with the container API; the reads of the person, of the seasons, of what waits and
+// of the day are stand-ins. Every name is invented.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -16,9 +16,14 @@ import type { TaskCard } from '@platform/season/tasks/tasks';
 import type { OwnTeam, RosterEntry } from '@platform/season/teams/portal';
 
 import { applicantRequest, asOwn } from '../src/applicant.ts';
+import { type After, loadAfter } from '../src/components/application/after.ts';
+import { loadOwnStatus } from '../src/components/application/load.ts';
+import { type BeforeCamp, loadBefore } from '../src/components/portal/before.ts';
 import type { HomePage } from '../src/components/portal/load.ts';
+import { ownDoor } from '../src/components/reveal/own-doors.ts';
 import {
   type CampDay,
+  type KeptAnswers,
   loadCampDay,
   loadHeld,
   NO_CAMP,
@@ -26,12 +31,16 @@ import {
 } from '../src/components/portal/today.ts';
 import { loadWaiting, type Waiting } from '../src/components/portal/waiting.ts';
 import { ownTaskWrite } from '../src/components/sync/actions.ts';
+import { loadOwnTeams } from '../src/components/teams/load.ts';
 import type { StepBack } from '../src/door.ts';
 import type { Session } from '../src/guard.ts';
 import type { AppServices } from '../src/middleware.ts';
 import HomePageFile from '../src/pages/home.astro';
+import { type FrameSeason, ownFrame } from '../src/panel/season.ts';
 import { portalPerson } from '../src/portal/person.ts';
 import { loadSettings } from '../src/settings.ts';
+
+import { aContext, anOwn, anOwnPage, aPool, aSeason } from './support/own-status.ts';
 
 vi.mock('../src/applicant.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -44,6 +53,27 @@ vi.mock('../src/components/portal/waiting.ts', async (importOriginal) => {
 vi.mock('../src/components/portal/today.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
   return { ...actual, loadCampDay: vi.fn(), loadHeld: vi.fn() };
+});
+vi.mock('../src/components/portal/before.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, loadBefore: vi.fn() };
+});
+vi.mock('../src/components/application/after.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, loadAfter: vi.fn() };
+});
+vi.mock('../src/components/application/load.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, loadOwnStatus: vi.fn() };
+});
+vi.mock('../src/components/teams/load.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, loadOwnTeams: vi.fn() };
+});
+vi.mock('../src/components/reveal/own-doors.ts', () => ({ ownDoor: vi.fn() }));
+vi.mock('../src/panel/season.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, ownFrame: vi.fn() };
 });
 vi.mock('../src/components/sync/actions.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -103,7 +133,7 @@ const SENT: DashboardSeason = { ...APPLIED, status: 'submitted', next: 'sent' };
 const todayOf = (applied: DashboardSeason, over: Partial<TodaySeason> = {}): TodaySeason => ({
   id: applied.season,
   slug: applied.seasonSlug,
-  name: applied.seasonName,
+  name: { ...applied.seasonName, en: applied.seasonName['en'] ?? applied.seasonSlug },
   state: 'preparation',
   timeZone: applied.timeZone,
   trainingDay: '2027-07-10',
@@ -159,6 +189,7 @@ const WAITING: Waiting = {
 
 const event = (id: string, hours: number, place: string): OwnEvent => ({
   id,
+  season: 'season-a',
   kind: 'meeting',
   visibility: 'season',
   title: { en: `Event ${id}` },
@@ -221,11 +252,68 @@ function persona(name: string): Actor {
 }
 const LEADER = persona('team leader of team A');
 
+const OWN_TEAM: OwnTeam = {
+  team: PLACES.teamA,
+  season: {
+    id: 'season-a',
+    slug: 'example-season',
+    name: { en: 'Example Season' },
+    state: 'in_mission',
+  },
+  name: 'Example Village',
+  location: { name: 'Example Village', place: null },
+  albumUrl: null,
+  expectedChildren: null,
+  ageGroups: [],
+  function: 'leader',
+  leaderWaits: false,
+  secret: false,
+  numbers: null,
+  roster: [roster('Iris', 'assistant_leader', false), roster('Nadia', 'leader', true)],
+};
+const NO_BEFORE: BeforeCamp = {
+  came: false,
+  last: undefined,
+  team: undefined,
+  toldAt: undefined,
+  events: [],
+  hours: [],
+  shirt: undefined,
+};
+/** A season as the frame knows it. */
+const framed = (id: string, year: number, over: Partial<FrameSeason> = {}): FrameSeason =>
+  ({
+    id,
+    slug: `summer-${String(year)}`,
+    name: { en: `Summer ${String(year)}` },
+    state: 'archived',
+    featured: false,
+    time_zone: 'Europe/Bucharest',
+    colour: 'green',
+    today: '2027-11-10',
+    days: {
+      registration_opens_on: `${String(year)}-02-01`,
+      registration_closes_on: `${String(year)}-05-31`,
+      training_day: null,
+      starts_on: `${String(year)}-08-02`,
+      ends_on: `${String(year)}-08-13`,
+      evaluation_day: null,
+    },
+    ...over,
+  }) as unknown as FrameSeason;
+
 interface Shown {
   applied?: DashboardSeason | undefined;
   season?: Partial<TodaySeason>;
   waiting?: Partial<Waiting>;
   camp?: Partial<CampDay>;
+  before?: Partial<BeforeCamp>;
+  after?: After;
+  /** The years of the person, the season that comes, and what their last answers hold. */
+  years?: FrameSeason[];
+  next?: FrameSeason;
+  kept?: KeptAnswers;
+  teams?: OwnTeam[];
   announcements?: HomePage['dashboard']['announcements'];
   /** The person leads team A and may enter its expenses. */
   leads?: boolean;
@@ -239,6 +327,15 @@ interface Shown {
   /** A post of this form in place of a read. */
   form?: Record<string, string>;
 }
+
+/** Travel that was not given. */
+const TRAVEL = {
+  season: 'season-a',
+  seasonName: { en: 'Example Season' },
+  seasonSlug: 'example-season',
+  travel: null,
+  contribution: { state: 'pending', expected: null, note: null },
+} as unknown as Waiting['travel'][number];
 
 /** A form as the browser posts it, with its length, which the page asks for. */
 function postOf(form: Record<string, string>): RequestInit {
@@ -263,16 +360,27 @@ interface Drawn {
 async function open(shown: Shown): Promise<Drawn> {
   const { applied, season, camp, announcements = [], leads = false, form } = shown;
   const actor = shown.as ?? (leads ? LEADER : undefined);
-  const home: HomePage & { today: TodaySeason[] } = {
+  const home: HomePage & { today: TodaySeason[]; kept: KeptAnswers | undefined } = {
     dashboard: { seasons: applied === undefined ? [] : [applied], earlier: 0, announcements },
     past: [],
     actor,
     panel: false,
     today: applied === undefined ? [] : [todayOf(applied, season)],
+    kept: shown.kept,
   };
   vi.mocked(asOwn).mockResolvedValue(home);
   vi.mocked(loadWaiting).mockResolvedValue({ ...NOTHING, ...shown.waiting });
   vi.mocked(loadCampDay).mockResolvedValue({ ...NO_CAMP, ...camp });
+  vi.mocked(loadBefore).mockResolvedValue({ ...NO_BEFORE, ...shown.before });
+  vi.mocked(loadAfter).mockResolvedValue(shown.after ?? { thanks: null, voice: undefined });
+  vi.mocked(loadOwnTeams).mockResolvedValue(shown.teams ?? []);
+  vi.mocked(ownFrame).mockResolvedValue({
+    standing: undefined,
+    season: undefined,
+    seasons: [],
+    years: shown.years ?? [],
+    next: shown.next,
+  });
   vi.mocked(portalPerson).mockResolvedValue({
     name: { given: 'Nadia', family: 'Example' },
     roles: actor,
@@ -308,6 +416,8 @@ function orangeOf(html: string): number {
 }
 
 beforeEach(() => {
+  vi.mocked(loadBefore).mockReset();
+  vi.mocked(loadCampDay).mockReset();
   vi.stubEnv('CHAT_SERVICE_SECRET', 'example-chat-service-secret-of-this-test-0001');
   vi.mocked(applicantRequest).mockResolvedValue({
     session: SESSION,
@@ -316,44 +426,223 @@ beforeEach(() => {
     locale: 'en',
     t,
   });
+  vi.mocked(loadHeld).mockReset();
   vi.mocked(loadHeld).mockResolvedValue([]);
+  vi.mocked(loadOwnStatus).mockReset();
+  vi.mocked(loadOwnStatus).mockResolvedValue(undefined);
+  vi.mocked(ownDoor).mockReset();
+  vi.mocked(ownDoor).mockResolvedValue(undefined);
 });
 
 describe('before camp', () => {
-  test('the title is the days left, and the season is drawn as a line beside what there is to do', async () => {
-    const page = await open({ applied: APPLIED, waiting: WAITING });
+  test('is the days to go over the sea of the season, and the first thing asked as its one card', async () => {
+    const page = await open({
+      applied: APPLIED,
+      waiting: { ...WAITING, travel: [TRAVEL] },
+      season: { travelDueOn: '2027-07-01' },
+    });
     expect(page.status).toBe(200);
     expect(titleOf(page.html)).toBe(t('home.countdown.sentence.other', { count: '82' }));
-    expect(page.html).toContain(t('portal.today.things.other', { count: '2' }));
-    expect(page.html).toContain('pe-sea--high');
-    expect(page.html).toContain('10:00, Example Hall');
-    expect(page.html).toContain('href="/trip/example-season?lang=en"');
-    // The season is the line, and no card says it again.
+    expect(page.html).toContain('Example Season, 2');
+    expect(page.html).toContain(t('applicationPage.second.travel'));
+    expect(page.html).toContain('By 1 July');
+    expect(page.html).toContain('href="/travel/example-season?lang=en"');
+    // The others are rows under it, each to its place in My trip.
+    expect(page.html.indexOf('home-waiting')).toBeGreaterThan(page.html.indexOf('home-first'));
+    expect(page.html).toMatch(/href="\/trip\/example-season\?lang=en#rules"/);
+    expect(page.html).toMatch(/href="\/trip\/example-season\?lang=en#bring"/);
+    expect(orangeOf(page.html)).toBe(1);
+    // The season is the page, and no card says it again.
     expect(page.html).not.toContain('pe-season-link');
   });
 
-  test('a date of the calendar is next in the calendar and none of the things to do', async () => {
+  test('the days ahead lead to their place in My trip, and none of them is a thing to do', async () => {
     const page = await open({
       applied: APPLIED,
-      waiting: { ...WAITING, events: [event('ahead', 100, 'Example Hall')] },
+      before: { events: [event('ahead', 100, 'Example Hall')] },
+      season: { today: new Date().toISOString().slice(0, 10), startsOn: null, trainingDay: null },
     });
-    expect(page.html).toContain(t('portal.today.things.other', { count: '2' }));
-    expect(page.html.indexOf('Event ahead')).toBeGreaterThan(
-      page.html.indexOf(`>${t('portal.trip.next')}`.trim()),
+    expect(page.html).toMatch(/href="\/trip\/example-season\?lang=en#event-ahead"/);
+    expect(page.html).not.toContain('home-first');
+    expect(page.html).not.toContain('home-waiting');
+  });
+
+  test('the eve of the mission is one day still, with its number', async () => {
+    const page = await open({ applied: APPLIED, season: { today: '2027-08-01', daysLeft: 0 } });
+    expect(titleOf(page.html)).toBe(t('home.countdown.sentence.one', { count: '1' }));
+  });
+
+  test('a day at camp by the hour is for a first camp, and only from a programme', async () => {
+    const hours = [event('one', 1, 'Yard'), event('two', 2, 'Yard'), event('three', 3, 'Yard')];
+    const first = await open({ applied: APPLIED, before: { hours } });
+    expect(first.html).toContain(t('portal.today.firstCamp'));
+    expect(first.html).toContain('Event two');
+    // Somebody who came before knows it: the page says where they were instead.
+    const again = await open({
+      applied: APPLIED,
+      before: { hours, came: true, last: { place: 'Livada Veche', year: '2026' } },
+    });
+    expect(again.html).not.toContain(t('portal.today.firstCamp'));
+    expect(again.html).toContain(
+      t('portal.today.cameBefore', { place: 'Livada Veche', year: '2026' }),
+    );
+    expect((await open({ applied: APPLIED })).html).not.toContain(t('portal.today.firstCamp'));
+  });
+
+  test('that they were there "too" is said of the village of an open team alone, never while it is a secret', async () => {
+    const last = { place: 'Example Village', year: '2026' };
+    const too = t('portal.today.cameToo', last);
+    const before = t('portal.today.cameBefore', last);
+    const line = async (more: Parameters<typeof open>[0]) => {
+      const { html } = await open({ applied: APPLIED, ...more });
+      return [too, before].filter((each) => html.includes(each));
+    };
+    expect(await line({ before: { came: true, last } })).toEqual([before]);
+    expect(await line({ before: { came: true, last, team: OWN_TEAM } })).toEqual([too]);
+    const elsewhere = { ...OWN_TEAM, location: { ...OWN_TEAM.location, name: 'Other Village' } };
+    expect(await line({ before: { came: true, last, team: elsewhere } })).toEqual([before]);
+  });
+
+  test('what is given already is a few ticks, and with nothing left to do they are the page', async () => {
+    const trip = {
+      ...TRAVEL,
+      contribution: { state: 'paid', expected: null, note: null },
+      travel: { arrivalOn: '2027-07-30', arrivalTime: '22:10' },
+    } as unknown as Waiting['travel'][number];
+    const given = { trips: [trip], rules: undefined, lists: [] };
+    const some = await open({ applied: APPLIED, waiting: { ...WAITING, given } });
+    expect(some.html).toContain(t('portal.today.have.given'));
+    expect(some.html).toContain(t('portal.today.have.arrive', { when: '30 July, 22:10' }));
+    expect(some.html).toContain(t('portal.today.restReady'));
+    const all = await open({ applied: APPLIED, waiting: { given } });
+    expect(all.html).toContain(t('portal.today.allReady'));
+    expect(all.html).not.toContain(t('portal.today.restReady'));
+  });
+
+  test('the team is drawn once it is open to them, and its door while it is a secret', async () => {
+    const secret = { id: 'season-a', state: 'closed', opensAt: null, slug: 'example-season' };
+    vi.mocked(ownDoor).mockResolvedValue({
+      ...secret,
+      now: new Date(),
+      timeZone: 'Europe/Bucharest',
+    } as unknown as Awaited<ReturnType<typeof ownDoor>>);
+    const closed = await open({ applied: APPLIED });
+    expect(closed.html).toContain(t('reveal.secret'));
+    expect(closed.html).not.toContain('Example Village');
+    const opened = await open({
+      applied: APPLIED,
+      season: { team: { ...TEAM, leads: false } },
+      before: { team: OWN_TEAM },
+    });
+    expect(opened.html).toContain('Example Village');
+    expect(opened.html).not.toContain(t('reveal.secret'));
+    expect(opened.html).toMatch(
+      /href="\/portal\/team\?season=example-season&(?:amp;|#38;)?lang=en"/,
     );
   });
 
-  test('the eve of the mission is one day still, with its number and its sea', async () => {
-    const page = await open({ applied: APPLIED, season: { today: '2027-08-01', daysLeft: 0 } });
-    expect(titleOf(page.html)).toBe(t('home.countdown.sentence.one', { count: '1' }));
-    expect(page.html).toContain('pe-sea--high');
+  test('of a larger team two rows of faces are drawn, the person among them, and how many more there are', async () => {
+    const mates = Array.from({ length: 20 }, (_, i) =>
+      roster(`Mate ${String(i)}`, 'helper', false),
+    );
+    const large = { ...OWN_TEAM, roster: [...mates, roster('Nadia', 'helper', true)] };
+    const text = (await open({ applied: APPLIED, before: { team: large } })).html;
+    const faces = text.slice(text.indexOf('class="pe-faces"')).split('</ul>')[0] ?? '';
+    expect(faces.match(/<li/gu)).toHaveLength(16);
+    expect(faces).toContain('Mate 13');
+    expect(faces).not.toContain('Mate 14');
+    expect(faces).toContain(`>${t('portal.today.you')}<`);
+    expect(faces).toContain('>+6<');
+    // A team of two rows is drawn whole.
+    const whole = (
+      await open({
+        applied: APPLIED,
+        before: { team: { ...OWN_TEAM, roster: mates.slice(0, 16) } },
+      })
+    ).html;
+    expect(whole).toContain('Mate 15');
+    expect(whole).not.toContain('>+');
   });
 
-  test('with nothing to do it says so, with the next day that counts', async () => {
-    const page = await open({ applied: APPLIED });
-    expect(page.html).toContain(t('portal.today.nothing.training', { date: '10 July' }));
-    const later = await open({ applied: APPLIED, season: { today: '2027-07-11' } });
-    expect(later.html).toContain(t('portal.today.nothing.mission', { date: '2 August' }));
+  test('once the hour has come the team is the first line of the page, over what is asked', async () => {
+    const doorOf = (state: string): Awaited<ReturnType<typeof ownDoor>> =>
+      ({
+        id: 'season-a',
+        state,
+        opensAt: null,
+        slug: 'example-season',
+        now: new Date(),
+        timeZone: 'Europe/Bucharest',
+      }) as unknown as Awaited<ReturnType<typeof ownDoor>>;
+    const asked = { applied: APPLIED, waiting: WAITING };
+    vi.mocked(ownDoor).mockResolvedValue(doorOf('ready'));
+    const { html } = await open(asked);
+    expect(html.split(t('reveal.ready'))).toHaveLength(2);
+    expect(html.indexOf(t('reveal.ready'))).toBeLessThan(html.indexOf('id="home-first"'));
+    // The control: while it is a secret it stands beside, under what is asked.
+    vi.mocked(ownDoor).mockResolvedValue(doorOf('closed'));
+    const closed = (await open(asked)).html;
+    expect(closed.indexOf(t('reveal.secret'))).toBeGreaterThan(closed.indexOf('id="home-first"'));
+    // On the first day of the camp whoever has not opened theirs reads it too.
+    vi.mocked(ownDoor).mockResolvedValue(doorOf('ready'));
+    expect((await open({ applied: APPLIED, season: CAMP })).html).toContain(t('reveal.ready'));
+  });
+
+  test('the day the teams are told stands among the days ahead, or as a line where they have no room for it', async () => {
+    const toldAt = new Date('2027-07-20T17:00:00Z');
+    vi.mocked(ownDoor).mockResolvedValue({
+      id: 'season-a',
+      state: 'closed',
+      opensAt: toldAt,
+      slug: 'example-season',
+      now: new Date('2027-07-01T17:00:00Z'),
+      timeZone: 'Europe/Bucharest',
+    } as unknown as Awaited<ReturnType<typeof ownDoor>>);
+    const day = await open({ applied: APPLIED, before: { toldAt } });
+    expect(day.html).toContain(t('portal.today.teamTold'));
+    expect(day.html).not.toContain(t('reveal.secret'));
+    const events = [2, 3, 4, 5].map((date) => ({
+      id: `event-${String(date)}`,
+      kind: 'meeting',
+      title: { en: `Example meeting ${String(date)}` },
+      startsAt: new Date(`2027-07-0${String(date)}T17:00:00Z`),
+      endsAt: new Date(`2027-07-0${String(date)}T18:00:00Z`),
+      timeZone: 'Europe/Bucharest',
+      allDay: false,
+      place: null,
+    })) as unknown as BeforeCamp['events'];
+    const full = await open({ applied: APPLIED, before: { toldAt, events } });
+    expect(full.html).not.toContain(t('portal.today.teamTold'));
+    expect(full.html).toContain(t('reveal.secret'));
+  });
+
+  test('somebody made a leader reads that first, with the step that gives them their pages', async () => {
+    const role = {
+      id: 'role-a',
+      role: 'team_leader',
+      scope: { type: 'team', name: { en: 'Example Village' } },
+    } as unknown as Waiting['roles'][number];
+    const page = await open({ applied: APPLIED, waiting: { ...WAITING, roles: [role] } });
+    expect(page.html).toContain(t('portal.today.leader'));
+    expect(page.html).toContain(t('door.step.act'));
+    expect(page.html).toContain('href="/account/second-factor?');
+    expect(orangeOf(page.html)).toBe(1);
+    // The door may have asked for the same step: it is said once.
+    const asked = await open({
+      applied: APPLIED,
+      waiting: { ...WAITING, roles: [role] },
+      step: 'missing',
+    });
+    expect(asked.html.match(/href="\/account\/second-factor\?/g)).toHaveLength(1);
+    // The control: a role of the office is the step alone, and names nobody a leader.
+    const office = {
+      ...role,
+      role: 'coordinator',
+      scope: { type: 'org' },
+    } as unknown as typeof role;
+    expect((await open({ applied: APPLIED, waiting: { roles: [office] } })).html).not.toContain(
+      t('portal.today.leader'),
+    );
   });
 });
 
@@ -383,74 +672,77 @@ describe('one orange thing', () => {
     expect(orangeOf(camp.html)).toBe(1);
   });
 
-  test('a guardian asked for has it, over the rules to read', async () => {
-    const page = await open({
-      applied: { ...SENT, guardian: 'again' },
-      waiting: WAITING,
-    });
-    expect(titleOf(page.html)).toBe(t('portal.today.guardian'));
-    expect(page.html).toContain('#guardian');
-    // The title says it, so no row of the things to do says it again.
-    expect(page.html).not.toContain(t('portal.waiting.guardian'));
-    expect(page.html).toContain(t('checklists.rules.open'));
-    expect(orangeOf(page.html)).toBe(1);
-  });
-
-  test('an account with nothing at all has the way to the seasons', async () => {
+  test('an account with nothing at all has the way to the seasons, and no season is made up', async () => {
     const page = await open({});
     expect(page.html).toContain(t('applicationPage.own.empty'));
-    expect(orangeOf(page.html)).toBe(1);
+    expect(page.html).toContain('href="/apply?lang=en"');
+    expect(titleOf(page.html)).toBe(t('app.between.title'));
   });
 });
 
 describe('at camp', () => {
-  test('the title is the weekday, with the day of how many under it', async () => {
+  test('the title is the weekday, with the day of how many under it, and nothing on the sky but them', async () => {
     const page = await open({ applied: APPLIED, season: CAMP });
     expect(titleOf(page.html)).toMatch(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$/);
     expect(page.html).toContain(t('portal.today.day', { date: '4 August', day: '3', days: '12' }));
-    expect(page.html).not.toContain('pe-sea');
   });
 
-  test('without an event of today no hours are drawn, and the team is there in their place', async () => {
-    const team: OwnTeam = {
-      team: PLACES.teamA,
-      season: {
-        id: 'season-a',
-        slug: 'example-season',
-        name: { en: 'Example Season' },
-        state: 'in_mission',
-      },
-      name: 'Example Village',
-      location: { name: 'Example Village', place: null },
-      albumUrl: null,
-      expectedChildren: null,
-      ageGroups: [],
-      function: 'leader',
-      leaderWaits: false,
-      secret: false,
-      numbers: null,
-      roster: [roster('Iris', 'assistant_leader', false), roster('Nadia', 'leader', true)],
-    };
-    const page = await open({ applied: APPLIED, season: CAMP, camp: { team } });
+  test('without an event of today no hours are drawn', async () => {
+    const page = await open({ applied: APPLIED, season: CAMP, camp: { team: OWN_TEAM } });
     expect(page.html).not.toContain(t('portal.today.hours'));
-    const list = /<ul[^>]*aria-labelledby="home-team"[\s\S]*?<\/ul>/.exec(page.html)?.[0] ?? '';
-    expect(list).toContain('Iris Example');
-    // The reader is not in the list of their own team.
-    expect(list).not.toContain('Nadia');
+    expect(page.html).toContain(t('portal.today.tasks'));
   });
 
-  test('the events of today are its hours, and are not said again as next in the calendar', async () => {
-    const now = event('games', -0.5, 'School yard');
+  test('the events of today are its hours, the place and the end with the one that is on', async () => {
     const page = await open({
       applied: APPLIED,
       season: CAMP,
-      camp: { hours: [now] },
-      waiting: { events: [now, event('ahead', 100, 'Example Hall')] },
+      camp: { hours: [event('games', -0.5, 'School yard'), event('songs', 3, 'The yard')] },
     });
     expect(page.html).toContain(t('portal.today.hours'));
     expect(page.html.match(/Event games/g)).toHaveLength(1);
-    expect(page.html).toContain('School yard');
-    expect(page.html).toContain('Event ahead');
+    expect(page.html).toMatch(/School yard, until \d\d:\d\d/);
+    expect(page.html).toContain('The yard');
+  });
+
+  test('from the fourth hour on what is behind is one line that opens', async () => {
+    const hours = [-9, -7, -5, -3, -0.5].map((at, index) =>
+      event(`hour-${String(index)}`, at, 'The yard'),
+    );
+    const page = await open({ applied: APPLIED, season: CAMP, camp: { hours } });
+    const folded = /<details class="pe-behind"[\s\S]*?<\/details>/.exec(page.html)?.[0] ?? '';
+    expect(folded).toContain(t('portal.today.behind.other', { count: '4' }));
+    expect(folded).toContain('Event hour-0');
+    expect(folded).not.toContain('Event hour-4');
+    expect(page.html).toContain('Event hour-4');
+  });
+
+  test('whom to call is whoever leads their team, by the number the team was given; a leader calls nobody orange', async () => {
+    const leader = { ...roster('Radu', 'leader', false), phone: '+40700000001' };
+    const team = {
+      ...OWN_TEAM,
+      function: 'helper' as const,
+      roster: [leader, roster('Nadia', 'helper', true)],
+    };
+    const page = await open({ applied: APPLIED, season: CAMP, camp: { team } });
+    expect(page.html).toContain('href="tel:+40700000001"');
+    expect(page.html).toContain(t('teams.portal.call', { name: 'Radu' }));
+    expect(orangeOf(page.html)).toBe(1);
+    const silent = { ...team, roster: [{ ...leader, phone: null }] };
+    expect(
+      (await open({ applied: APPLIED, season: CAMP, camp: { team: silent } })).html,
+    ).not.toContain('href="tel:');
+  });
+
+  test('a leader reads the cash they hold, with the way to the money of their team', async () => {
+    vi.mocked(loadHeld).mockResolvedValue([
+      { currency: 'MDL', handedMinor: 200_000, leftMinor: 164_000, spentMinor: 36_000 },
+    ] as unknown as Awaited<ReturnType<typeof loadHeld>>);
+    const page = await open({ applied: APPLIED, season: { ...CAMP, team: TEAM }, leads: true });
+    expect(page.html).toContain(t('portal.today.cash'));
+    expect(page.html).toMatch(/1,640/);
+    const member = await open({ applied: APPLIED, season: CAMP });
+    expect(member.html).not.toContain(t('portal.today.cash'));
   });
 
   test("the leader's late work names who has it, with the way to write to them where there is a chat", async () => {
@@ -474,6 +766,7 @@ describe('at camp', () => {
       camp: { late: [late] },
       leads: true,
     });
+    expect(page.html).toContain(t('portal.today.lateTeam'));
     expect(page.html).toContain(t('portal.today.late.other', { count: '3' }));
     expect(page.html).toContain('Iris');
     expect(page.html).toContain(t('tasks.new.title'));
@@ -590,38 +883,134 @@ describe('at camp', () => {
   });
 });
 
-describe('waiting for an answer', () => {
-  test('says where the application is and by when the answer comes, with the steps and no place of the bar', async () => {
+describe('while they do not go', () => {
+  const asStatus = (status: 'submitted' | 'declined') => {
+    const season = aSeason({ slug: 'example-season', name: { en: 'Example Season' } });
+    vi.mocked(loadOwnStatus).mockResolvedValue({
+      context: aContext({ season, pool: aPool(season, undefined) }),
+      page: anOwnPage(anOwn({ status })),
+      account: { state: 'none' },
+    } as unknown as Awaited<ReturnType<typeof loadOwnStatus>>);
+  };
+
+  test('Today is their application itself, and asks for nothing of the trip', async () => {
+    asStatus('submitted');
     const page = await open({ applied: SENT, waiting: WAITING });
-    expect(titleOf(page.html)).toBe(t('portal.next.sent'));
-    expect(page.html).toContain(t('portal.today.answerBy', { date: '10 June' }));
-    expect(page.html).toContain('pe-sea--low');
-    expect(page.html).toContain('href="/apply/example-season?lang=en"');
-    // A season that promises no day says no day.
-    const open_ = await open({ applied: SENT, season: { answersOn: null } });
-    expect(open_.html).toContain(t('portal.today.answer'));
+    expect(titleOf(page.html)).toBe(t('applicationPage.state.sent'));
+    expect(page.html).not.toContain(t('checklists.rules.open'));
+    expect(page.html).not.toContain('#bring');
+    expect(loadBefore).not.toHaveBeenCalled();
+    // From the acceptance on both are asked for, in My trip.
+    const accepted = await open({ applied: APPLIED, waiting: WAITING });
+    expect(accepted.html).toContain('#rules');
+    expect(accepted.html).toContain('#bring');
   });
 
-  test('before the acceptance the rules are asked for, and no packing list', async () => {
-    const page = await open({ applied: SENT, waiting: WAITING });
-    expect(page.html).toContain(t('checklists.rules.open'));
-    expect(page.html).not.toContain('/checklists?season=season-a');
-    // From the acceptance on the list is there, on its one page with its season chosen.
-    const accepted = await open({ applied: APPLIED, waiting: WAITING });
-    expect(accepted.html).toContain('/checklists?season=season-a');
-    expect(accepted.html).toContain(t('checklists.rules.open'));
+  test('what waits otherwise stands under it, the parent’s consent not among it: the page has its card', async () => {
+    asStatus('submitted');
+    const survey = {
+      survey: { id: 'survey-a', title: { en: 'Example questions' }, closesOn: null },
+    } as unknown as Waiting['surveys'][number];
+    const page = await open({
+      applied: { ...SENT, guardian: 'again' },
+      waiting: { surveys: [survey] },
+    });
+    expect(page.html).toContain('Example questions');
+    expect(page.html).not.toContain(t('portal.waiting.guardian'));
+  });
+
+  test('an application that could not be read is a card that leads to it', async () => {
+    const page = await open({ applied: { ...APPLIED, status: 'draft', next: 'send' } });
+    expect(titleOf(page.html)).toBe(t('portal.page.home'));
+    expect(page.html).toContain('pe-season-link');
+    expect(page.html).toContain(t('portal.home.continue'));
   });
 });
 
-describe('a person without a season of today', () => {
-  test('a draft and a decision that is no place are cards', async () => {
-    const draft = await open({ applied: { ...APPLIED, status: 'draft', next: 'send' } });
-    expect(titleOf(draft.html)).toBe(t('portal.page.home'));
-    expect(draft.html).toContain('pe-season-link');
-    expect(draft.html).toContain(t('portal.home.continue'));
-    expect(orangeOf(draft.html)).toBe(1);
+describe('just back', () => {
+  test('is the thank-you, their own words and the day everybody looks back', async () => {
+    const after = {
+      thanks: { title: { en: 'Two weeks to keep' }, body: { en: 'Many songs.' } },
+      voice: { season: { id: 'season-a' }, testimonial: null, guardianConsent: false },
+    } as unknown as After;
+    const page = await open({
+      applied: APPLIED,
+      season: { state: 'thanks', today: '2027-08-15', daysLeft: null },
+      after,
+      waiting: WAITING,
+    });
+    expect(titleOf(page.html)).toContain('Nadia');
+    expect(page.html).toContain('Two weeks to keep');
+    expect(page.html).toContain('<textarea');
+    expect(loadCampDay).not.toHaveBeenCalled();
+  });
+});
+
+describe('between two seasons', () => {
+  const years = [
+    framed('season-27', 2027, { colour: 'orange' }),
+    framed('season-26', 2026, { colour: 'green' }),
+  ];
+  const teams = [
+    {
+      ...OWN_TEAM,
+      function: 'helper' as const,
+      season: { ...OWN_TEAM.season, id: 'season-27', slug: 'summer-2027' },
+    },
+  ];
+  const kept: KeptAnswers = { year: '2027', helps: ['songs', 'crafts'], size: 'm' };
+
+  test('says that there is none, the day the next opens, and the years in their own colours', async () => {
+    const next = framed('season-28', 2028, { state: 'announced', colour: 'blue' });
+    const page = await open({ years, teams, next, kept });
+    expect(titleOf(page.html)).toBe(t('app.between.title'));
+    expect(page.html).toContain(
+      t('portal.today.opens', { season: 'Summer 2028', day: '1 February' }),
+    );
+    expect(page.html).toContain(t('portal.today.kept', { year: '2027' }));
+    expect(page.html).toContain('Crafts, music, T-shirt M');
+    expect(page.html).not.toContain(t('portal.today.keptFrom', { day: '1 February' }));
+    for (const colour of ['orange', 'green']) {
+      expect(page.html).toContain(`data-season="${colour}"`);
+    }
+    expect(page.html).toContain('Example Village');
+    expect(page.html).toMatch(/href="\/portal\/team\?season=summer-2027&(?:amp;|#38;)?lang=en"/);
+    // Nobody can apply yet, so nothing asks for it.
+    expect(page.html).not.toContain('href="/apply');
+    expect(orangeOf(page.html)).toBe(0);
+    // Answers that say neither how they help nor a T-shirt are kept all the same, and may be sent on a day.
+    const bare = await open({ years, teams, next, kept: { year: '2027', helps: [], size: null } });
+    expect(bare.html).toContain(t('portal.today.keptFrom', { day: '1 February' }));
   });
 
+  test('a year says that the person led the team, or whom they helped to lead it', async () => {
+    const as = (works: OwnTeam['function']) => [{ ...teams[0], function: works } as OwnTeam];
+    const helped = t('portal.today.youHelped', { name: 'Nadia' });
+    const assistant = (await open({ years, teams: as('assistant_leader') })).html;
+    expect(assistant).toContain(helped);
+    expect(assistant).not.toContain(t('portal.today.youLed'));
+    expect((await open({ years, teams: as('leader') })).html).toContain(t('portal.today.youLed'));
+    // The control: whoever was of the team and led nothing.
+    const helper = (await open({ years, teams })).html;
+    expect(helper).not.toContain(helped);
+    expect(helper).not.toContain(t('portal.today.youLed'));
+  });
+
+  test('once the next one takes applications, Come again leads to its application', async () => {
+    const next = framed('season-28', 2028, { state: 'registration_open' });
+    const again = await open({ years, teams, next, kept });
+    expect(titleOf(again.html)).toBe('Summer 2028');
+    expect(again.html).toContain('href="/apply/summer-2028?lang=en"');
+    expect(again.html).toContain(t('portal.today.again', { year: '2028' }));
+    expect(orangeOf(again.html)).toBe(1);
+    // Somebody who sent nothing before has no answers kept, and is asked to apply.
+    const first = await open({ next });
+    expect(first.html).toContain(t('applicationPage.own.apply'));
+    expect(first.html).not.toContain(t('portal.today.kept', { year: '2027' }));
+  });
+});
+
+describe('a role that is held back', () => {
   // Whoever has a part in the office is drawn the office's Today at the same address (src/door.ts), so this page leads
   // to none of it. It says in one line what holds a role back after the question of the door was put off.
   test('a role the second step holds back is one line that leads to the step, and nothing leads to the office', async () => {

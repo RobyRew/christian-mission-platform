@@ -6,11 +6,12 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
 
+import type { SeasonDate } from '@platform/season/events/dates';
 import type { OwnEvent } from '@platform/season/events/portal';
 import type { KeptTask } from '@platform/season/sync/kept';
 import type { SyncWrite } from '@platform/season/sync/writes';
 
-import { mapOf, joinOf, monthsOf } from '../src/components/events/view.ts';
+import { joinOf, mapOf, monthsOf, type OwnEntry } from '../src/components/events/view.ts';
 import { found, kindOf, searchOf } from '../src/components/portal-resources/filter.ts';
 import { partWrites } from '../src/components/sync/refused.ts';
 import { doneParameters, movedOf } from '../src/components/tasks/moved.ts';
@@ -124,7 +125,7 @@ describe('the rows of the calendar', () => {
     regionName: null,
     ...more,
   });
-  const months = (events: OwnEvent[], today = '2027-06-04') =>
+  const months = (events: OwnEntry[], today = '2027-06-04') =>
     monthsOf(events, { locale: 'en', today });
 
   test('a cancelled event stands after the next that is not, never first', () => {
@@ -162,23 +163,47 @@ describe('the rows of the calendar', () => {
       }),
     ]);
     expect(month?.rows[0]).toMatchObject({
-      time: '25–27 Jun · 18:00',
+      time: '25–27 Jun, 18:00',
       date: 'Friday 25 June, 18:00 – Sunday, 27 June 2027, 14:00',
     });
-    expect(month?.rows[1]?.time).toBe('7–11 Jun · All day');
+    expect(month?.rows[1]?.time).toBe('7–11 Jun');
   });
 
   test('the season is named only on a calendar of two', () => {
     const one = months([event('a', '2027-06-05T07:00:00Z')]);
-    expect(one[0]?.rows[0]?.season).toBeUndefined();
+    expect(one[0]?.rows[0]?.facts).not.toContain('Example season');
     const two = months([
       event('a', '2027-06-05T07:00:00Z'),
       event('b', '2027-06-06T07:00:00Z', { seasonName: { en: 'Another season' } }),
     ]);
-    expect(two[0]?.rows.map((row) => row.season)).toEqual(['Example season', 'Another season']);
+    expect(two[0]?.rows.map((row) => row.facts.at(-1))).toEqual([
+      'Example season',
+      'Another season',
+    ]);
   });
 
-  test('a place is found on a map, a call is joined, and a calendar file is a public event’s alone', () => {
+  test('a day of a season says which season, but for the season itself, whose name is its title', () => {
+    const day = (date: SeasonDate['date'], title: string, startsAt: string): SeasonDate => ({
+      ...event(date, startsAt),
+      id: `season-a-${date}`,
+      date,
+      title: { en: title },
+      allDay: true,
+      seasonName: { en: 'Example season' },
+      version: 1,
+      updatedAt: new Date('2027-01-01T00:00:00Z'),
+    });
+    const rows = months([
+      day('travel', 'Last day to say how you arrive', '2027-06-04T21:00:00Z'),
+      day('mission', 'Example season', '2027-06-09T21:00:00Z'),
+    ]).flatMap((month) => month.rows);
+    expect(rows.map(({ event: { title }, facts }) => [title, facts])).toEqual([
+      ['Last day to say how you arrive', ['Example season']],
+      ['Example season', []],
+    ]);
+  });
+
+  test('a place is found on a map, and a call is joined', () => {
     expect(mapOf('Example Church Hall')).toContain('query=Example+Church+Hall');
     for (const place of [null, 'Online', 'En línea', 'https://meet.example.org/a']) {
       expect(mapOf(place)).toBeUndefined();
@@ -194,9 +219,7 @@ describe('the rows of the calendar', () => {
     expect(month?.rows[0]).toMatchObject({
       join: 'https://meet.example.org/a',
       place: 'Online',
-      file: undefined,
     });
-    expect(month?.rows[1]?.file).toBe('/events.ics?event=all&lang=en');
   });
 });
 

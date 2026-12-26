@@ -156,6 +156,19 @@ export interface OwnShirt {
   fit: TshirtFit | null;
 }
 
+/** The person's own T-shirt, in their own context. */
+async function readOwnShirt(client: Queryable, person: string): Promise<OwnShirt | undefined> {
+  const { rows } = (await client.query(
+    'select tshirt_size as size, tshirt_fit as fit from person where id = $1',
+    [person],
+  )) as { rows: OwnShirt[] };
+  return rows[0];
+}
+
+export function loadOwnShirt(pool: pg.Pool, person: string): Promise<OwnShirt | undefined> {
+  return asOwn(pool, person, (client) => readOwnShirt(client, person));
+}
+
 /** The person's own trips, the name of whoever fetches them by application, and their T-shirt, in their own context. */
 export async function loadTravelHome(
   pool: pg.Pool,
@@ -167,11 +180,8 @@ export async function loadTravelHome(
 }> {
   return asOwn(pool, person, async (client) => {
     const trips = await listOwnTrips(client, person);
-    const { rows } = (await client.query(
-      'select tshirt_size as size, tshirt_fit as fit from person where id = $1',
-      [person],
-    )) as { rows: OwnShirt[] };
-    return { trips, fetchers: await readOwnFetchers(client), shirt: rows[0] };
+    const shirt = await readOwnShirt(client, person);
+    return { trips, fetchers: await readOwnFetchers(client), shirt };
   });
 }
 

@@ -1,41 +1,51 @@
 ---
 /**
- * "Add to my calendar" (docs/slices/P2-07.md, choice 7; POR-05), in the portal, behind the session guard: one
- * button that makes the person's feed link and answers with the ways to use it (open it in the calendar, copy
- * it); with a live link, since when it is connected, the post that makes a new one (revoking the one before) and,
- * folded, the post that revokes it. A new link is drawn once, on the answer to its post, never sent through a redirect
- * and never stored: only its digest is kept. Each post acts in the person's own context
- * (components/events/actions.ts). A refusal is drawn again with its status; a form the page does not read
- * keeps its status (400, 413, 415); any other failure is logged by its name and code and answered 500.
- * The one script copies the link; without it the address stands in a field to copy from.
+ * "Add to my calendar" (docs/slices/P1-24.md, section 6; docs/slices/P2-07.md, choice 7; POR-05), behind the session
+ * guard: where one keeps one's dates, four choices of which each makes a link of its own; the links there are, each with
+ * the day it was last read and Stop; what a link brings, and how soon a new date appears.
+ *
+ * A new link is drawn once, on the answer to its post (components/events/LinkMade.astro), never sent through a redirect
+ * and never stored: only its digest is kept. On a phone Google's choice leads to `?for=google` first, which says that it
+ * takes a computer, once. With five links there is no choice left until one is stopped. A Stop pressed in Your settings
+ * goes back there.
+ *
+ * Each post acts in the person's own context (components/events/actions.ts). A refusal is drawn again with its status; a
+ * form the page does not read keeps its status (400, 413, 415); any other failure is logged by its name and code and
+ * answered 500.
  */
 import { EventError } from '@platform/season/events/errors';
+import { type CalendarMaker, FEED_LINKS_MOST, type FeedLink } from '@platform/season/events/feed';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
 import { applicantRequest, asOwn } from '../../applicant.ts';
 import { actOnFeed } from '../../components/events/actions.ts';
-import { loadFeedLink } from '../../components/events/load.ts';
+import CalendarLinks from '../../components/events/CalendarLinks.astro';
+import CalendarMark from '../../components/events/CalendarMark.astro';
+import LinkMade from '../../components/events/LinkMade.astro';
+import { choicesOf, deviceOf, isPhone, typedAddress } from '../../components/events/links.ts';
+import { loadFeedLinks } from '../../components/events/load.ts';
 import { FEED_PATH, feedFilePath } from '../../components/events/paths.ts';
 import { type Refusal, refusalCode, refusalOf } from '../../components/events/refusal.ts';
 import { refusalText } from '../../components/events/words.ts';
 import Action from '../../components/panel/Action.astro';
-import Card from '../../components/panel/Card.astro';
 import Empty from '../../components/panel/Empty.astro';
 import Notice from '../../components/panel/Notice.astro';
-import { dayText } from '../../components/portal/words.ts';
 import { withQuery } from '../../components/staff/paths.ts';
+import { youAddress } from '../../components/you/paths.ts';
 import Portal from '../../layouts/Portal.astro';
 import { readForm } from '../../staff.ts';
-import Icon from '@robyrew/ui/components/Icon.astro';
-import '../../components/events/events.css';
+import '../../components/events/calendar-link.css';
 
 export const prerender = false;
 
 const { person, locale, t } = await applicantRequest(Astro);
+const { settings } = Astro.locals;
 const where = { requestId: Astro.locals.requestId, page: 'calendar.feed' };
+const device = deviceOf(Astro.request.headers.get('user-agent'));
 
 let refusal: Refusal | undefined;
 /** The address of a link made by this post: drawn once, here. */
-let made: string | undefined;
+let made: { link: string; maker: CalendarMaker } | undefined;
 if (Astro.request.method === 'POST') {
   try {
     const form = await readForm(Astro.request);
@@ -44,45 +54,79 @@ if (Astro.request.method === 'POST') {
       actOnFeed(client, form),
     );
     if (result.done === 'issued') {
-      made = new URL(feedFilePath(result.token), Astro.locals.settings.origin).href;
+      const { token, madeFor } = result;
+      made = { link: new URL(feedFilePath(token), settings.origin).href, maker: madeFor };
     } else {
-      Astro.locals.seeOther = withQuery(FEED_PATH, Astro.url, { done: 'revoked' });
+      Astro.locals.seeOther =
+        form.get('from') === 'me'
+          ? youAddress(Astro.url, 'calendars', 'stopped')
+          : withQuery(FEED_PATH, Astro.url, { done: 'stopped' });
     }
   } catch (error) {
     refusal = refusalOf(error, where);
   }
 }
 
-let link: { createdAt: Date } | null | undefined = null;
-if (Astro.locals.seeOther === undefined && person !== undefined && refusal?.kind !== 'failed') {
+const draws = Astro.locals.seeOther === undefined;
+let links: FeedLink[] = [];
+if (draws && made === undefined && person !== undefined && refusal?.kind !== 'failed') {
   try {
-    link = await loadFeedLink(Astro.locals.services().pool, person);
+    links = await loadFeedLinks(Astro.locals.services().pool, person);
   } catch (error) {
     refusal = refusalOf(error, where);
-    link = undefined;
   }
 }
 if (refusal !== undefined) Astro.response.status = refusal.status;
 
 const self = withQuery(FEED_PATH, Astro.url);
-const done =
-  refusal === undefined && made === undefined ? Astro.url.searchParams.get('done') : null;
-/** A calendar subscribes to an `https:` address under the scheme `webcal:`. */
-const subscribe =
-  made === undefined ? undefined : made.startsWith('https:') ? `webcal:${made.slice(6)}` : made;
+const choices = choicesOf(device);
+const byComputer = withQuery(FEED_PATH, Astro.url, { for: 'google' });
+/** Google on a phone: the sentence that it takes a computer comes before the link. */
+const elsewhere =
+  Astro.request.method === 'GET' &&
+  Astro.url.searchParams.get('for') === 'google' &&
+  links.length < FEED_LINKS_MOST;
+const stopped = refusal === undefined && Astro.url.searchParams.get('done') === 'stopped';
+const back = { label: t('events.feed.title'), href: self };
+const [title, onward] =
+  made !== undefined
+    ? [t('events.link.ready'), back]
+    : elsewhere
+      ? [t('events.link.google'), back]
+      : [t('events.feed.title'), undefined];
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Portal title={t('events.feed.title')} locale={locale}>
-    {link === undefined || refusal?.kind === 'failed' ? (
+{draws && (
+  <Portal title={title} locale={locale} back={onward}>
+    {refusal?.kind === 'failed' ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : person === undefined ? (
       <Empty title={t('events.portal.noPerson')} icon="calendar" />
+    ) : made !== undefined ? (
+      <LinkMade
+        locale={locale}
+        maker={made.maker}
+        link={made.link}
+        name={settings.organisation}
+        device={device}
+      />
+    ) : elsewhere ? (
+      <div class="cl">
+        <p class="cl-lead">{t('events.link.google.only')}</p>
+        <p class="cl-text">{t('events.link.google.there')}</p>
+        <p class="cl-typed">{typedAddress(settings.origin)}</p>
+        <form method="post" action={self} class="cl-open">
+          <input type="hidden" name="for" value="google" />
+          <Action name="action" value="feed.issue">
+            {t('events.link.here')}
+          </Action>
+        </form>
+      </div>
     ) : (
-      <>
-        {done === 'revoked' && (
+      <div class="cl">
+        {stopped && (
           <Notice tone="done">
-            <p>{t('events.feed.revoked')}</p>
+            <p>{t('events.link.stopped')}</p>
           </Notice>
         )}
         {refusal !== undefined && (
@@ -90,120 +134,77 @@ const subscribe =
             <p>{refusalText(t, refusalCode(refusal))}</p>
           </Notice>
         )}
-        <Card>
-          {made !== undefined && subscribe !== undefined ? (
-            <>
-              <div class="ev-actions ev-actions--wide">
-                <Action kind="primary" icon="calendar" href={subscribe}>
-                  {t('events.feed.subscribe')}
-                </Action>
-                <button
-                  type="button"
-                  class="se-button pk-button pk-button--secondary"
-                  data-copy="feed-link"
-                  data-copied={t('events.feed.copied')}
-                  hidden
-                >
-                  <Icon name="copy" size={18} />
-                  <span aria-live="polite">{t('events.feed.copy')}</span>
-                </button>
-              </div>
-              <div class="ev-address">
-                <label class="pk-frow-label" for="feed-link">
-                  {t('events.feed.address')}
-                </label>
-                <input
-                  id="feed-link"
-                  class="ev-link"
-                  type="url"
-                  readonly
-                  value={made}
-                  aria-describedby="feed-once"
-                />
-                <p class="pk-frow-hint" id="feed-once">
-                  {t('events.feed.made')}
-                </p>
-              </div>
-            </>
-          ) : link === null ? (
-            <form method="post" action={self} class="ev-actions ev-actions--wide">
-              <Action kind="primary" name="action" value="feed.issue" icon="calendar">
-                {t('events.feed.issue')}
-              </Action>
-            </form>
-          ) : (
-            <form method="post" action={self} class="ev-connected">
-              <p class="ev-since">
-                <Icon name="checkCircle" size={20} />
-                <span>
-                  {t('events.feed.since', {
-                    date: dayText(link.createdAt.toISOString().slice(0, 10), locale),
-                  })}
-                </span>
-              </p>
-              <Action
-                kind="secondary"
-                name="action"
-                value="feed.issue"
-                icon="refresh"
-                describedby="feed-renew"
-              >
-                {t('events.feed.renew')}
-              </Action>
-              <p class="pk-frow-hint" id="feed-renew">
-                {t('events.feed.renewHint')}
-              </p>
-            </form>
-          )}
-          <p class="ev-private">
-            <Icon name="lock" size={18} />
-            <span>{t('events.feed.private')}</span>
-          </p>
-        </Card>
-        {link !== null && (
-          <details class="ev-stop">
-            <summary>
-              <span>{t('events.feed.stop')}</span>
-              <Icon name="chevronDown" size={16} />
-            </summary>
+        {links.length < FEED_LINKS_MOST ? (
+          <section aria-labelledby="calendars-where">
+            <h2 class="cl-lead" id="calendars-where">
+              {t('events.link.where')}
+            </h2>
             <form method="post" action={self}>
-              <p class="pk-frow-hint" id="feed-stop">
-                {t('events.feed.revokeHint')}
-              </p>
-              <Action
-                kind="danger"
-                name="action"
-                value="feed.revoke"
-                icon="xCircle"
-                describedby="feed-stop"
-              >
-                {t('events.feed.revoke')}
-              </Action>
+              <input type="hidden" name="action" value="feed.issue" />
+              <ul class="cl-picks" role="list">
+                {choices.map(({ maker, name, text }) => {
+                  const inside = maker === 'google' && isPhone(device);
+                  const Tag = inside ? 'a' : 'button';
+                  return (
+                    <li>
+                      <Tag
+                        class="cl-pick"
+                        {...(inside
+                          ? { href: byComputer }
+                          : { type: 'submit', name: 'for', value: maker })}
+                      >
+                        <CalendarMark maker={maker} />
+                        <span class="cl-words">
+                          <b>{t(name)}</b>
+                          <span class="cl-small">{t(text)}</span>
+                        </span>
+                        <Icon name="chevronRight" size={18} />
+                      </Tag>
+                    </li>
+                  );
+                })}
+              </ul>
             </form>
-          </details>
+          </section>
+        ) : (
+          refusal === undefined && <p class="cl-lead">{t('events.refused.too_many')}</p>
         )}
-      </>
+        {links.length > 0 && (
+          <section class="cl-part" aria-labelledby="calendars-mine">
+            <h2 class="cl-title" id="calendars-mine">
+              {t('events.link.list')}
+            </h2>
+            <CalendarLinks locale={locale} links={links} now={new Date()} action={self} />
+          </section>
+        )}
+        <section class="cl-part" aria-labelledby="calendars-brings">
+          <h2 class="cl-title" id="calendars-brings">
+            {t('events.link.brings')}
+          </h2>
+          <ul class="cl-brings" role="list">
+            <li>
+              <Icon name="check" size={18} />
+              <span>{t('events.link.brings.dates')}</span>
+            </li>
+            <li>
+              <Icon name="check" size={18} />
+              <span>{t('events.link.brings.team')}</span>
+            </li>
+            <li>
+              <Icon name="lock" size={18} />
+              <span>{t('events.link.brings.never')}</span>
+            </li>
+          </ul>
+        </section>
+        <section class="cl-part" aria-labelledby="calendars-soon">
+          <h2 class="cl-title" id="calendars-soon">
+            {t('events.link.soon')}
+          </h2>
+          <p class="cl-text">
+            {t('events.link.soon.text')} <b>{t('events.link.soon.app')}</b>
+          </p>
+        </section>
+      </div>
     )}
   </Portal>
 )}
-
-<script>
-  // Copies the link of the field the button names, and says so in the button's own words. Without the clipboard,
-  // or without this script, the button is not drawn and the field holds the address.
-  for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-copy]')) {
-    const field = document.querySelector<HTMLInputElement>(`#${button.dataset['copy'] ?? ''}`);
-    const words = button.querySelector('span');
-    if (field === null || words === null || !('clipboard' in navigator)) continue;
-    button.hidden = false;
-    button.addEventListener('click', () => {
-      navigator.clipboard.writeText(field.value).then(
-        () => {
-          words.textContent = button.dataset['copied'] ?? words.textContent;
-        },
-        () => {
-          field.select();
-        },
-      );
-    });
-  }
-</script>

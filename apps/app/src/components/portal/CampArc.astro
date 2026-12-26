@@ -1,0 +1,79 @@
+---
+/**
+ * What a day at camp is like, by the hour, for somebody whose first camp it is (docs/slices/P1-23.md, section 7; the
+ * picture of who comes for the first time): the hours of the season's own programme on the way of the sun over the day.
+ * The drawing says the time of day alone, since nothing in the programme says what an hour is like.
+ */
+import { textIn } from '@platform/forms/definition';
+import { type Locale, translator } from '@platform/i18n';
+import type { OwnEvent } from '@platform/season/events/portal';
+
+import { hourIn } from './today.ts';
+import './today.css';
+
+interface Props {
+  locale: Locale;
+  /** Three to five hours of one day (./before.ts, `dayAhead`). */
+  hours: readonly OwnEvent[];
+}
+
+const { locale, hours } = Astro.props;
+const t = translator(locale);
+const spots = hours.map((event) => {
+  const hour = hourIn(event.startsAt, event.timeZone);
+  const drawing = hour < '10:00' ? 'rise' : hour < '18:00' ? 'day' : 'night';
+  return { name: textIn(event.title, locale), hour, drawing };
+});
+---
+
+<section class="pe-part" aria-labelledby="home-camp">
+  <div class="pe-part-head">
+    <h2 class="pe-part-title" id="home-camp">
+      {t('portal.today.firstCamp')}
+    </h2>
+    <span class="pe-part-end">{t('portal.today.byTheHour')}</span>
+  </div>
+  <div class="pe-arc" data-spots={String(spots.length)}>
+    <svg
+      class="pe-arc-way"
+      viewBox="0 0 100 40"
+      preserveAspectRatio="none"
+      focusable="false"
+      aria-hidden="true"
+    >
+      <path d="M2 38Q50 -30 98 38" vector-effect="non-scaling-stroke"></path>
+    </svg>
+    <ol role="list" aria-labelledby="home-camp">
+      {spots.map((spot) => (
+        <li>
+          <span class="pe-spot" aria-hidden="true">
+            <svg
+              class="rw-icon"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              focusable="false"
+            >
+              {spot.drawing === 'rise' && (
+                <path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 6v3M4.9 10.5l1.8 1.6M19.1 10.5l-1.8 1.6"></path>
+              )}
+              {spot.drawing === 'day' && (
+                <path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"></path>
+              )}
+              {spot.drawing === 'night' && (
+                <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path>
+              )}
+            </svg>
+          </span>
+          <b>{spot.hour}</b>
+          <span class="pe-spot-name">{spot.name}</span>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>

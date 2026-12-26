@@ -1,0 +1,82 @@
+---
+/**
+ * The travel somebody gave (docs/slices/P1-22.md, 3.12): when they arrive and when they leave, where, how, and whoever
+ * fetches them, by a name alone, or "Somebody" while the name would be a clue (packages/apply/src/trip/fetch.ts).
+ * "Change" stands at the heading while the season takes it.
+ */
+import type { OwnTrip } from '@platform/apply/trip/travel';
+import { type Locale, translator } from '@platform/i18n';
+import { siteDateLocale } from '@platform/i18n/dates';
+
+import List from '../panel/List.astro';
+import ListRow from '../panel/ListRow.astro';
+import { withQuery } from '../staff/paths.ts';
+import { travelFormPath } from '../trip/paths.ts';
+import { meetingText, transportText } from '../trip/words.ts';
+
+import Part from './Part.astro';
+import './trip-steps.css';
+
+interface Props {
+  trip: OwnTrip;
+  fetcher: string | null | undefined;
+  locale: Locale;
+}
+
+const { trip, fetcher, locale } = Astro.props;
+const t = translator(locale);
+const { travel, open } = trip;
+/** "Sunday 1 August, 14:20". */
+const when = (day: string, hour: string | null): string => {
+  const written = new Intl.DateTimeFormat(siteDateLocale(locale), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+  return hour === null ? written : `${written}, ${hour}`;
+};
+const facts = (...each: readonly (string | null | undefined)[]): string | undefined => {
+  const said = each.filter((fact) => fact !== null && fact !== undefined && fact !== '');
+  return said.length === 0 ? undefined : said.join(', ');
+};
+---
+
+{travel !== null && (
+  <Part part="travel" title={t('trip.own.travel')}>
+    {open && (
+      <a
+        slot="end"
+        class="ts-link"
+        href={withQuery(travelFormPath(trip.seasonSlug), Astro.url)}
+        aria-label={t('portal.trip.changeTravel')}
+      >
+        {t('applicationPage.change')}
+      </a>
+    )}
+    <List footer={t(open ? 'trip.own.changeHint' : 'trip.own.closedHint')}>
+      <ListRow
+        label={t('portal.trip.arrives', { when: when(travel.arrivalOn, travel.arrivalTime) })}
+        description={facts(
+          travel.arrivalPlace,
+          transportText(t, travel.transport),
+          travel.details,
+          fetcher === undefined ? meetingText(t, travel.meeting) : undefined,
+        )}
+      />
+      {fetcher !== undefined && (
+        <ListRow
+          label={fetcher ?? t('arrivals.yours.team')}
+          description={t(fetcher === null ? 'arrivals.yours.later' : 'arrivals.yours')}
+        />
+      )}
+      <ListRow
+        label={t('portal.trip.leaves', { when: when(travel.departureOn, travel.departureTime) })}
+        description={facts(travel.departurePlace)}
+      />
+      {travel.special !== null && (
+        <ListRow label={t('trip.field.special')} description={travel.special} />
+      )}
+    </List>
+  </Part>
+)}

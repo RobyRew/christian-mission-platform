@@ -1,0 +1,72 @@
+---
+/**
+ * The dates of a season (docs/slices/P1-22.md, 3.12), a row each (./TripDate.astro), the soonest first. A programme with
+ * the hours of every day at camp is a hundred rows, under which the travel and what to bring were not found: the first six
+ * are drawn, and the others stand under "See all", a `details` element, which a browser opens for a fragment inside it
+ * (../portal/today.ts, `firstLines`). The one button under them keeps them all in the person's own calendar
+ * (docs/slices/P1-24.md, section 6).
+ *
+ * The copy a phone keeps (`kept`) has the days, the hours and the places alone: what is written of a date may name
+ * somebody.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { FEED_PATH } from '../events/paths.ts';
+import { monthsOf, type OwnEntry } from '../events/view.ts';
+import { firstLines } from '../portal/today.ts';
+import { withQuery } from '../staff/paths.ts';
+
+import Part from './Part.astro';
+import TripDate from './TripDate.astro';
+import './trip-steps.css';
+
+interface Props {
+  events: readonly OwnEntry[];
+  /** Today in the season's zone, `YYYY-MM-DD`. */
+  today: string;
+  locale: Locale;
+  kept?: boolean;
+}
+
+const { events, today, locale, kept = false } = Astro.props;
+const t = translator(locale);
+/** By their day: without the months' names between them, a cancelled one after the next that stands was out of its place. */
+const rows = monthsOf(events, { locale, today })
+  .flatMap((month) => month.rows)
+  .sort((one, other) => one.event.when.day.localeCompare(other.event.when.day));
+const { first, more } = firstLines(rows);
+---
+
+<Part part="dates" title={t('season.list.dates')}>
+  {rows.length > 0 && (
+    <ul class="pk-list ts-dates" aria-labelledby="dates-title">
+      {first.map((row) => (
+        <TripDate row={row} locale={locale} kept={kept} />
+      ))}
+      {more.length > 0 && (
+        <li class="pk-li">
+          <details class="ts-later">
+            <summary class="pk-row">
+              <span class="pk-row-text">
+                {t('portal.waiting.seeAll', { count: String(rows.length) })}
+              </span>
+              <Icon name="chevronDown" size={16} class="ts-chevron" />
+            </summary>
+            <ul class="ts-dates" role="list" aria-labelledby="dates-title">
+              {more.map((row) => (
+                <TripDate row={row} locale={locale} kept={kept} />
+              ))}
+            </ul>
+          </details>
+        </li>
+      )}
+    </ul>
+  )}
+  {!kept && (
+    <a class="ts-link" href={withQuery(FEED_PATH, Astro.url)}>
+      <Icon name="calendar" size={18} />
+      <span>{t('events.feed.open')}</span>
+    </a>
+  )}
+</Part>

@@ -215,6 +215,7 @@ export function readmeText(locale: string, organisation: string): string {
     // The same line for everybody: it does not say whether something was left out (docs/slices/P1-24.md, section 2).
     translate(language, 'lifecycle.readme.team'),
     translate(language, 'lifecycle.readme.sealed'),
+    translate(language, 'lifecycle.readme.notes'),
     '',
   ].join('\n\n');
 }

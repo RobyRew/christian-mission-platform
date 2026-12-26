@@ -26,7 +26,11 @@ function ownViewOf(detail: Detail): OwnView {
     id: detail.id,
     season: detail.season.id,
     status: detail.status,
+    editable: false,
+    closedByUs: false,
     version: detail.version,
+    // No form of the applicant's is drawn from it.
+    toldVersion: detail.version,
     step: null,
     minor: detail.minor,
     formDefinitionId: '',

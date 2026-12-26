@@ -450,7 +450,7 @@ Both are views of People (`docs/slices/P1-23.md`, section 4); `/admin/travel`, `
   fetches a person (`0091_arrivals_figures.sql`, `packages/apply/src/trip/fetch.ts`) is an account of the season's staff
   or teams, or a name in words. One who withdrew, was suspended or left since is nobody, and the person stands among
   those without a driver again. The person's own change of their travel makes an open sheet stale and is told on the
-  row until a driver is named again, the same or another. They read the name, and nothing else, on `/travel`;
+  row until a driver is named again, the same or another. They read the name, and nothing else, in My trip;
   somebody of a team has no name there while the teams are a secret, as a leader mostly fetches their own.
   `?fetch=<application>` opens the sheet that asks, `?remind=travel` the reminder for whoever has said nothing, which
   asks before it sends and is for whoever holds `campaigns.send` for the organisation, the season or a region.
@@ -458,6 +458,46 @@ Both are views of People (`docs/slices/P1-23.md`, section 4); `/admin/travel`, `
   cannot be read is told in its place and the others are drawn. The weeks count from the day registration opened, and
   last season is compared as it stood on the same day after its own. The choice of the weekly email is posted to
   `/admin/statistics`.
+
+### The teams
+
+`/teams` and `/teams/[team]` draw the teams of the season in hand (`components/teams/office.ts`); the addresses under
+`/admin/seasons/[season]/teams`, and `/tshirts` beside them, lead on there after their own guard and keep the posts.
+Whoever reads one team alone is led on to their own.
+
+- A move is one post, `/admin/seasons/[season]/teams/move`, for one person or many, from the teams and from the list of
+  people (`components/teams/moving.ts`). `team_act_move` (`0093_team_places.sql`) decides of each person for themselves
+  and keeps what it did, so that `?moved=<act>` says it (`MoveDone.astro`) and one Undo takes the whole of it back within
+  30 seconds. Who stayed is named with the reason and stays ticked. The same press sent twice is one move, and there is no
+  other post that places or takes out anybody: `/admin/seasons/[season]/teams/board` takes a person's experience alone.
+- The teams are read under `teams.manage` where the reader holds it for the season, else under `teams.read`, which is not
+  told whether a parent has agreed (`readingAs` in `components/teams/load.ts`).
+- `?person=` has somebody in hand, by their id or their application's: the cards say what matters for them, and the team
+  their wish leads to has the main button (`packages/season/src/teams/wish.ts` reads what was typed and guesses nothing).
+- `MoveTo.astro` draws the teams for another page. It names no leader, and `MoveDone.astro` no team beside a person,
+  before the teams are out (`docs/slices/P1-24.md`, rule 5).
+- Outside Teams a page that puts a person beside their team reads `out` of `teamsInOrder`, or `in` of what is made from
+  it (`placedIn`, `teamsOfPeople`): the list of people, the record, the search, a field that completes and Today say
+  "Placed" until the team is out, for whoever may read the teams too.
+- Behind the title stands the night while the teams are a secret and the morning once they are open (`OpeningSky.astro`),
+  and under it one line of until when and who knows (`openingLine` in `opening-words.ts`), which is also the first line on
+  the paper of either page (`docs/slices/P1-24.md`, section 4).
+- "Open the teams" is a sheet (`OpenTeams.astro`), which `?opening=open` draws open, and the sheet is the question: its one
+  post is `action=open` with `way`, `day`, `hour`, `countdown`, `leaders`, `leadersDay`, `leadersHour` and `version`
+  (`planOf` in `opening-plan.ts`). A day and an hour are of the season's own clock, which the database reads (`momentIn`
+  of `packages/season/src/teams/when.ts`). "Undo" and "Remove the hour" post `action=close` with the version they were
+  drawn from (`takeBack`): a plan that a colleague changed since is refused. An hour of another year is written with its
+  year, and whoever leads is left out of the number who are told at the hour while they know first.
+- Nothing opens the teams in the office's place: the morning after the first day stands for the press of a person, once
+  the office has opened. So Today has its row (`teamsToOpen` of `panel/queue/counts.ts`) from a week before the first day
+  until the last, while no hour is set or only one after the first day, for whoever holds `teams.manage` and opens the
+  page of the teams.
+- Once they are out, `loadAfter` (`after.ts`) reads for whoever holds `teams.manage` who has not opened theirs, their
+  number under `applications.read`, and whom the reminder would reach. "Remind" posts to `/admin/applications/remind`,
+  and is drawn for whoever was told a day ago or more.
+- `?add=team` opens the sheet of a new team, with whoever it is made for in `with` and `item`. A place that has a team in
+  the season leads to that one.
+- A team's tasks and its cash are read each under its own permission (`loadTeamWork`), and left out where it is not held.
 
 Rules the kit keeps, which a page keeps too:
 

@@ -23,6 +23,7 @@ import { takeSearch } from '../src/components/search/limit.ts';
 import { POST as people } from '../src/pages/admin/complete/people.ts';
 import { POST as places } from '../src/pages/admin/complete/places.ts';
 import { asStaff } from '../src/staff.ts';
+import { whileSecret } from './support/secret.ts';
 
 const LONG_TIMEOUT = 180_000;
 /** The season of before, which the coordinator of the seed does not reach. */
@@ -119,6 +120,18 @@ describe('the people of the season in the frame', () => {
     expect(JSON.stringify(sofia)).not.toMatch(/7700900|@|tel:|mailto:/);
   });
 
+  // docs/slices/P1-24.md, 2.3, rule 5.
+  test('are placed and nothing more while the teams are a secret', async () => {
+    const [open] = await answersOf(people, 'Ana', 'nadia');
+    expect(open?.detail).toContain('Example Village North');
+    const [secret] = await whileSecret(database.urls.admin, () =>
+      answersOf(people, 'Ana', 'nadia'),
+    );
+    expect(secret?.name).toBe(open?.name);
+    expect(secret?.detail).toMatch(/placed$/);
+    expect(JSON.stringify(secret)).not.toContain('Village North');
+  });
+
   test('carry the id the field of the page posts: the person’s, or the application’s', async () => {
     const [person] = await answersOf(people, 'Ana', 'sofia');
     const [application] = await answersOf(people, 'Ana', 'sofia', '?of=application');
@@ -209,7 +222,7 @@ describe('the places a team can be made for', () => {
     const [north] = await answersOf(places, 'Ana', 'village north');
     expect(north?.name).toBe('Example Village North');
     expect(north?.detail).toMatch(/has a team already$/i);
-    expect(north?.href).toMatch(/^\/admin\/seasons\/[0-9a-f-]{36}\/teams\/[0-9a-f-]{36}/);
+    expect(north?.href).toMatch(/^\/teams\/[0-9a-f-]{36}\?season=[0-9a-f-]{36}$/);
   });
 
   test('that are free come before those that are not, and say when a team was there', async () => {

@@ -5,7 +5,7 @@
  *
  * Under the title stand, in this order: what was just done, by when something happens, the dated line, the parent or
  * guardian whose yes is missing for somebody under 18, the short second part of somebody accepted, what was written
- * with "Change" while nobody has opened it, and at the foot a question to us and the withdrawal. Right after sending it
+ * with "Change" until an answer is told, and at the foot a question to us and the withdrawal. Right after sending it
  * is this page too, with the line that says so.
  *
  * What was just done (`done`, else read from the address) is said only while the application bears it out, so an
@@ -30,6 +30,7 @@ import type { AccountPart } from '../apply/one.ts';
 import Account from '../apply/one/Account.astro';
 import LeaveDevice from '../apply/one/LeaveDevice.astro';
 import { DOOR_PATH } from '../door/paths.ts';
+import { FEED_PATH } from '../events/paths.ts';
 import { shortDay } from '../portal/words.ts';
 import { withQuery } from '../staff/paths.ts';
 
@@ -130,16 +131,23 @@ const named = isDone(Astro.props.done) ? Astro.props.done : doneOf(url);
 // After a post that was refused or that asks, only its own sentence stands above.
 const done = drawn === undefined && named !== undefined && stands(named) ? named : undefined;
 
-const waits = standing === 'sent' || standing === 'reading' || standing === 'waitlisted';
+const waits = standing === 'sent' || standing === 'waitlisted';
+/** Whoever has an account adds the link that keeps itself; without one the dates are a file to download. */
+const signedIn = context.request.session !== undefined;
 // The file holds every date of the season; it is offered for one that is still to come.
 const today = dayIn(season.timeZone, told.now);
 const calendar =
   steps.length > 0 && seasonDates(season).some(({ to }) => to >= today)
-    ? calendarAddress(season.slug, url)
+    ? signedIn
+      ? withQuery(FEED_PATH, url)
+      : calendarAddress(season.slug, url)
     : undefined;
 // The line of somebody accepted has the training as a step.
 const training = standing === 'coming' ? null : season.trainingDay;
-/** While nobody has opened it the answers are changed in the form; from then on the page gives no way to it. */
+/**
+ * Until an answer is told the way to the form stands here. Once somebody of the office has opened the application it leads
+ * back to this page, which says then, and only then, that the answers are changed by us (../apply/handle.ts).
+ */
 const change =
   status === 'submitted' && standing !== 'unanswered' ? editAddress(season.slug, url) : undefined;
 /** The page asks for something else first: the parent, or what is still missing. */
@@ -154,7 +162,7 @@ const token = placeToken(context.services);
 /** On a borrowed device the pass outlives the visit: the way out is on this page too, answers and all. */
 const leaves = context.request.pass !== undefined;
 /** The start of the app of who is signed in, from the page outside its frame; the list of several leads there too. */
-const home = headed && !page.several && context.request.session !== undefined;
+const home = headed && !page.several && signedIn;
 ---
 
 {!draft && <span hidden data-one-sent={season.slug} />}
@@ -240,7 +248,7 @@ const home = headed && !page.several && context.request.session !== undefined;
             {calendar !== undefined && (
               <a class="own-btn own-btn--plain" href={calendar}>
                 <Icon name="calendar" size={17} />
-                {t('applicationPage.dates.calendar')}
+                {t(signedIn ? 'events.feed.open' : 'applicationPage.dates.calendar')}
               </a>
             )}
           </div>
@@ -270,6 +278,7 @@ const home = headed && !page.several && context.request.session !== undefined;
         locale={locale}
         url={url}
         given={own.core.givenName}
+        signedIn={signedIn}
         now={told.now}
       />
     )}

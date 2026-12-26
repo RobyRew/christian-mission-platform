@@ -1,0 +1,28 @@
+---
+/**
+ * A part of My trip: its heading, what is said at the heading's end, and what it holds. Its id is the fragment a link
+ * reaches it at (./paths.ts).
+ */
+import type { TripPart } from './paths.ts';
+import './trip-steps.css';
+
+interface Props {
+  part: TripPart | 'contacts' | 'open';
+  title: string;
+  /** What is said at the end of the heading's line. */
+  end?: string | undefined;
+}
+
+const { part, title, end } = Astro.props;
+---
+
+<section class="ts-part" id={part} aria-labelledby={`${part}-title`}>
+  <div class="ts-part-head">
+    <h2 class="ts-part-title" id={`${part}-title`}>
+      {title}
+    </h2>
+    {end !== undefined && <span class="ts-part-end">{end}</span>}
+    <slot name="end" />
+  </div>
+  <slot />
+</section>

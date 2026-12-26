@@ -1,7 +1,6 @@
 // The mark the service worker writes under a page's title (src/portal/worker.ts; docs/slices/P1-22.md, 3.1): offline,
 // that there is no signal and how much waits; online, that a write was held; nothing otherwise, and never into what is
-// kept. And the kept tasks drawn with what
-// waits. The script runs in a context of its own with stand-ins of what a browser gives a worker.
+// kept. And the kept tasks and the kept copy of My trip drawn with what waits. The script runs in a context of its own with stand-ins of what a browser gives a worker.
 import { runInNewContext } from 'node:vm';
 
 import { type Appearance, APPEARANCES } from '@platform/ui/appearance';
@@ -232,6 +231,59 @@ test('a kept task is drawn with what waits, and takes no second move', async () 
   );
 });
 
+describe('the kept copy of My trip', () => {
+  const LIST = '88888888-8888-4888-8888-888888888888';
+  const ITEM = 'iexamplebr1';
+  const OTHER_ITEM = 'iexamplebr2';
+  const row = (item: string, done: boolean): string =>
+    `<li data-tick="${LIST}:${item}"><form><input name="done" value="${done ? '0' : '1'}"` +
+    ` data-tick-next="${LIST}:${item}"><button aria-pressed="${String(done)}"` +
+    ` data-tick-press="${LIST}:${item}"></button></form></li>`;
+  const kept = {
+    '/portal/sync': page(`<span data-keep="/checklists/${LIST}"></span>`),
+    [`/checklists/${LIST}`]: page(
+      `<div data-kept-trip="summer-2027">${row(ITEM, false)}${row(OTHER_ITEM, true)}</div>`,
+    ),
+  };
+  const ticked = (id: string, item: string, done: string, at = 1) =>
+    write(id, {
+      at,
+      path: `/checklists/${LIST}?lang=en`,
+      fields: [
+        ['action', 'item'],
+        ['item', item],
+        ['done', done],
+      ],
+    });
+  const trip = async (writes: Write[]) =>
+    (await open('/trip/summer-2027', { kept, writes })).text.match(/<li data-tick[\s\S]*?<\/li>/g);
+
+  test('shows an item as the tick that waits left it, and its next press as the opposite', async () => {
+    const [first, second] = (await trip([ticked('a', ITEM, '1')])) ?? [];
+    expect(first).toContain(`data-tick="${LIST}:${ITEM}" data-waits="1"`);
+    expect(first).toContain('value="0" data-tick-next');
+    expect(first).toContain('aria-pressed="true"');
+    expect(second).toBe(row(OTHER_ITEM, true));
+  });
+
+  test('of two presses the last counts, and nothing changes with nothing waiting', async () => {
+    const [first] = (await trip([ticked('a', ITEM, '1'), ticked('b', ITEM, '0', 2)])) ?? [];
+    expect(first).toContain('data-waits="0"');
+    expect(first).toContain('value="1" data-tick-next');
+    expect(first).toContain('aria-pressed="false"');
+    expect((await trip([]))?.join('')).toBe(row(ITEM, false) + row(OTHER_ITEM, true));
+  });
+
+  test('a write whose values are none of the page’s own is not written into it', async () => {
+    const rows = await trip([
+      ticked('a', ITEM, '"><script>'),
+      ticked('b', '"><script>', '1'),
+      write('c', { ...ticked('c', ITEM, '1'), path: '/portal/money' }),
+    ]);
+    expect(rows?.join('')).toBe(row(ITEM, false) + row(OTHER_ITEM, true));
+  });
+});
+
 describe('without a connection the pages the device holds are found', () => {
   const LIST = '77777777-7777-4777-8777-777777777777';
   const row = (path: string, name: string): string =>
@@ -253,8 +305,31 @@ describe('without a connection the pages the device holds are found', () => {
     '/offline': '<html lang="en">You are offline</html>',
   };
 
-  test('/checklists is answered with the kept checklist', async () => {
-    expect((await open('/checklists', { kept })).text).toContain('<p>puncte</p>');
+  test('My trip and the addresses its parts had are answered with the copy of the season kept first', async () => {
+    for (const path of ['/trip', '/calendar', '/travel', '/checklists', '/checklists/rules']) {
+      expect((await open(path, { kept })).text, path).toContain('<p>puncte</p>');
+    }
+  });
+
+  test('the address of a season is answered with its own copy, and with none of another season', async () => {
+    const other = LIST.replaceAll('7', '8');
+    const trip = (slug: string) => page(`<div data-kept-trip="${slug}">${slug}</div>`, 'ro');
+    const two = {
+      ...kept,
+      '/portal/sync': sync.replace(
+        '<span data-keep',
+        `<span data-keep="/checklists/${other}"></span><span data-keep`,
+      ),
+      [`/checklists/${other}`]: trip('summer-2026'),
+      [`/checklists/${LIST}`]: trip('summer-2027'),
+    };
+    for (const slug of ['summer-2026', 'summer-2027']) {
+      expect((await open(`/trip/${slug}`, { kept: two })).text).toContain(`>${slug}</div>`);
+    }
+    const none = (await open('/trip/summer-2025', { kept: two })).text;
+    expect(none).not.toContain('data-kept-trip');
+    // A name that is no address is asked for like any other, and breaks nothing.
+    expect((await open('/trip/%E0%A4%A', { kept: two })).text).not.toContain('data-kept-trip');
   });
 
   test('any other page with the offline page of the person’s language and the rows of what is kept', async () => {

@@ -1,7 +1,7 @@
 /**
  * The posts of the events' pages (docs/slices/P2-07.md), each a form with `action`, run inside the page's
  * transaction through `@platform/season/events/*`, which refuses with an `EventError`: in the panel under
- * `events.manage`, for the feed link in the person's own context. Each gives the word of the line `?done=`
+ * `events.manage`, for the calendar links in the person's own context. Each gives the word of the line `?done=`
  * shows after it. A post that names no action of its page is `UnknownAction` (400).
  */
 import { ROLES } from '@platform/core/access/catalogue';
@@ -13,8 +13,14 @@ import {
   removeEvent,
   saveEvent,
   setCancelled,
+  tellEventChange,
 } from '@platform/season/events/events';
-import { issueFeedLink, revokeFeedLink } from '@platform/season/events/feed';
+import {
+  type CalendarMaker,
+  isCalendarMaker,
+  issueFeedLink,
+  stopFeedLink,
+} from '@platform/season/events/feed';
 import { askEventNotice } from '@platform/season/events/newsletter';
 import {
   type EventValues,
@@ -88,6 +94,20 @@ async function secretWordsOf(
   return names.length === 0 ? undefined : { names, readers };
 }
 
+/**
+ * What a change says it did: with "Tell them now" ticked, whoever sees the event is told of it in the same transaction,
+ * and the word is `event.told`, or `event.untold` where there was nobody to tell (docs/slices/P1-24.md, section 6).
+ */
+async function toldOr(
+  client: Queryable,
+  id: string,
+  form: URLSearchParams,
+  done: string,
+): Promise<string> {
+  if (form.get('tell') !== 'yes') return done;
+  return (await tellEventChange(client, id)) ? 'event.told' : 'event.untold';
+}
+
 /** The post of the new event's page: adds it and gives its id, or asks first about a secret name in its words. */
 export async function performNewEvent(
   client: Queryable,
@@ -97,7 +117,8 @@ export async function performNewEvent(
   const values = await eventValues(client, form);
   const asks = answerOf(form) === 'yes' ? undefined : await secretWordsOf(client, values);
   if (asks !== undefined) return { asks };
-  return { done: 'event.add', id: await addEvent(client, values) };
+  const id = await addEvent(client, values);
+  return { done: await toldOr(client, id, form, 'event.add'), id };
 }
 
 /**
@@ -119,7 +140,7 @@ export async function performEventAction(
         if (asks !== undefined) return { asks };
       }
       await saveEvent(client, { id, expected: readVersion(form.get('expected')), values });
-      return action;
+      return toldOr(client, id, form, action);
     }
     case 'event.cancel':
     case 'event.restore':
@@ -128,7 +149,7 @@ export async function performEventAction(
         expected: readVersion(form.get('expected')),
         cancelled: action === 'event.cancel',
       });
-      return action;
+      return toldOr(client, id, form, action);
     case 'event.remove':
       await removeEvent(client, { id, expected: readVersion(form.get('expected')) });
       return action;
@@ -140,19 +161,22 @@ export async function performEventAction(
 }
 
 /**
- * A post of the feed link's page: make a new link, which revokes the one before and is given back once, or
- * revoke the live one.
+ * A post of "Add to my calendar" (docs/slices/P1-24.md, section 6): make a link for a kind of calendar, given back once,
+ * beside those the person has; or stop one of them.
  */
 export async function actOnFeed(
   client: Queryable,
   form: URLSearchParams,
-): Promise<{ done: 'issued'; token: string } | { done: 'revoked' }> {
+): Promise<{ done: 'issued'; token: string; madeFor: CalendarMaker } | { done: 'stopped' }> {
   switch (form.get('action')) {
-    case 'feed.issue':
-      return { done: 'issued', token: await issueFeedLink(client) };
-    case 'feed.revoke':
-      await revokeFeedLink(client);
-      return { done: 'revoked' };
+    case 'feed.issue': {
+      const madeFor = form.get('for');
+      if (!isCalendarMaker(madeFor)) throw new UnknownAction();
+      return { done: 'issued', token: await issueFeedLink(client, madeFor), madeFor };
+    }
+    case 'feed.stop':
+      await stopFeedLink(client, form.get('link') ?? '');
+      return { done: 'stopped' };
     default:
       throw new UnknownAction();
   }

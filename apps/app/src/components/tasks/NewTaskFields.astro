@@ -202,5 +202,10 @@ const note = posted?.get('description') ?? '';
     rows="3"
     maxlength={String(DESCRIPTION_MOST)}
     aria-label={t('tasks.new.note')}
+    aria-describedby="new-note-hint"
   >{note}</textarea>
+  {/* The whole team reads it (docs/slices/P1-24.md, 2.3, rule 10). */}
+  <p class="tn-hint" id="new-note-hint">
+    {t('tasks.new.noHealth')}
+  </p>
 </details>

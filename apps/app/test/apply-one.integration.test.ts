@@ -790,10 +790,16 @@ describe('the pass: editing what was sent, and nothing else', () => {
       status: 409,
       json: { state: 'refused', reason: 'not-editable' },
     });
-    // The form is not drawn any more.
-    expect(formsOf((await visitor.get(path)).body).some((form) => valueOf(form, 'texts'))).toBe(
-      false,
-    );
+    // The form is not drawn any more. Whoever asks to change something reads what to do then, and nobody before: the page
+    // does not say that somebody of the office opened the application (docs/slices/P1-24.md, 2.3, rule 10).
+    const asked = (await visitor.get(path)).body;
+    expect(formsOf(asked).some((form) => valueOf(form, 'texts'))).toBe(false);
+    const askUs = words('applicationPage.refused.askUs');
+    expect(textOf(mainOf(asked))).toContain(askUs);
+    const plain = (await visitor.get(`/apply/${season.slug}`)).body;
+    expect(textOf(mainOf(plain))).toContain(words('applicationPage.state.sent'));
+    expect(textOf(mainOf(plain))).not.toContain(askUs);
+    expect(plain).toContain('?edit=');
   });
 
   test("a form of one person's application is not another's, in the same browser", async () => {

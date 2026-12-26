@@ -15,6 +15,7 @@ import {
 } from '@platform/season/surveys/own';
 import {
   type Respondent,
+  readersTeams,
   readRespondents,
   respondentAnswers,
   type RespondentAnswers,
@@ -148,6 +149,11 @@ export async function loadSurvey(pool: pg.Pool, actor: Actor, id: string): Promi
   });
 }
 
+/** The teams of the reader, whose answers they are not given: read in their own context, as no context of staff says it. */
+export async function loadReadersTeams(pool: pg.Pool, actor: Actor): Promise<string[]> {
+  return asOwn(pool, actor.person, readersTeams);
+}
+
 /** The results of a survey, narrowed to a team when the address names one of its own. */
 export async function loadResults(
   pool: pg.Pool,
@@ -155,7 +161,10 @@ export async function loadResults(
   id: string,
   options: { team: string | null; locale: Locale },
 ): Promise<SurveyResults> {
-  return asStaff(pool, actor, 'surveys.manage', (client) => surveyResults(client, id, options));
+  const ownTeams = await loadReadersTeams(pool, actor);
+  return asStaff(pool, actor, 'surveys.manage', (client) =>
+    surveyResults(client, id, { ...options, ownTeams }),
+  );
 }
 
 export interface RespondentsPage {
@@ -181,8 +190,9 @@ export async function loadRespondent(
   id: string,
   assignment: string,
 ): Promise<RespondentAnswers> {
+  const ownTeams = await loadReadersTeams(pool, actor);
   return asStaff(pool, actor, 'surveys.manage', (client) =>
-    respondentAnswers(client, id, assignment),
+    respondentAnswers(client, id, assignment, ownTeams),
   );
 }
 

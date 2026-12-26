@@ -1,0 +1,81 @@
+---
+/**
+ * One date of a season (./TripDates.astro): its day as a calendar writes it, its title, its hours and its place. The row
+ * opens in place when there is more to say of it. Its id is the fragment a notice names (./paths.ts, `eventAnchor`).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { siteDateLocale } from '@platform/i18n/dates';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { EventRow } from '../events/view.ts';
+import Action from '../panel/Action.astro';
+
+import { eventAnchor } from './paths.ts';
+import './trip-steps.css';
+
+interface Props {
+  row: EventRow;
+  locale: Locale;
+  kept: boolean;
+}
+
+const { row, locale, kept } = Astro.props;
+const t = translator(locale);
+const { event } = row;
+const month = new Intl.DateTimeFormat(siteDateLocale(locale), {
+  month: 'short',
+  timeZone: 'UTC',
+}).format(new Date(`${event.when.day}T00:00:00Z`));
+/** The weekday, the hours and the place, on one line. */
+const line = [row.soon ?? row.weekday, row.time.replace(' · ', ', '), row.place]
+  .filter((fact) => fact !== undefined)
+  .join(', ');
+const more =
+  !kept &&
+  (event.description !== null ||
+    (!event.cancelled && (row.join !== undefined || row.map !== undefined)));
+const Row = more ? 'summary' : 'div';
+const Fold = more ? 'details' : 'div';
+---
+
+<li class:list={['pk-li', event.cancelled && 'ts-off']} id={eventAnchor(event.id)}>
+  <Fold>
+    <Row class="pk-row pk-row--static ts-date">
+      <time class="ts-day" datetime={event.when.day}>
+        <span>{month}</span>
+        <b>{row.number}</b>
+      </time>
+      <span class="pk-row-text">
+        <span class="pk-row-label" lang={event.titleLang}>
+          {event.cancelled ? <s>{event.title}</s> : event.title}
+        </span>
+        <span class="pk-row-description">{event.cancelled ? t('events.cancelled') : line}</span>
+      </span>
+      {more && <Icon name="chevronDown" size={16} class="ts-chevron" />}
+    </Row>
+    {more && (
+      <div class="ts-more">
+        {!event.cancelled && <p>{row.date}</p>}
+        {event.description !== null && (
+          <p class="ts-said" lang={event.descriptionLang}>
+            {event.description}
+          </p>
+        )}
+        {!event.cancelled && (
+          <div class="ts-acts">
+            {row.join !== undefined && (
+              <Action icon="video" href={row.join}>
+                {t('events.join')}
+              </Action>
+            )}
+            {row.map !== undefined && (
+              <Action icon="pin" href={row.map}>
+                {t('events.map')}
+              </Action>
+            )}
+          </div>
+        )}
+      </div>
+    )}
+  </Fold>
+</li>

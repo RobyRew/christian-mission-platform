@@ -1,6 +1,6 @@
 // The page of an application after it was sent (docs/slices/P1-23.md, sections 7 and 10, step B, parcel B7), drawn with
-// the container API from invented data: its title, its one button of each state, "What you wrote" with "Change" until
-// somebody opens it, the parent of somebody under 18, the short second part of somebody accepted, and what a season
+// the container API from invented data: its title, its one button of each state, "What you wrote" with "Change" until an
+// answer is told, the parent of somebody under 18, the short second part of somebody accepted, and what a season
 // leaves behind. No name, address or answer here is anybody's.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -142,7 +142,7 @@ describe('one page, whose title is the state', () => {
     // An address kept from that day does not say it again once the application is another.
     const later = await status({
       address: '/apply/summer-camps-2027?sent=1',
-      own: { status: 'in_review' },
+      own: { status: 'waitlisted' },
     });
     expect(all(later, (each) => get(each, 'role') === 'status')).toEqual([]);
   });
@@ -178,13 +178,25 @@ describe('one page, whose title is the state', () => {
 });
 
 describe('what was written', () => {
-  test('stands in four groups with "Change" until somebody opens it, and without it from then on', async () => {
+  test('stands in four groups with "Change" until an answer is told, and without it from then on', async () => {
     const waiting = await status();
     const groups = tag(waiting, 'details').map((each) => words(tag(each, 'strong')[0]));
     expect(groups).toEqual(['About you', 'Your church', 'How you help', 'What you agreed to']);
     expect(edits(waiting)).toHaveLength(1);
-    for (const state of ['in_review', 'waitlisted', 'accepted', 'declined', 'withdrawn'] as const) {
+    for (const state of ['waitlisted', 'accepted', 'declined', 'withdrawn'] as const) {
       expect(edits(await status({ own: { status: state } })), state).toEqual([]);
+    }
+  });
+
+  // P1-24, 2.3, rule 10: a "Change" that goes away would tell the day on which somebody of the office opened it.
+  test('is the same page once the answers can no longer be changed here', async () => {
+    // Without the tokens of its forms, which are new with every page.
+    const read = async (own: Partial<OwnView>) => {
+      const page = await status({ own });
+      return [words(page), hrefs(page), posts(page), tag(page, 'button').map(words)];
+    };
+    for (const own of [{}, asked(4)] as Partial<OwnView>[]) {
+      expect(await read({ ...own, editable: false })).toEqual(await read(own));
     }
   });
 
@@ -226,6 +238,18 @@ describe('the foot', () => {
     }
   });
 
+  // P1-24, 2.3, rule 10: the number of the row rises when somebody of the office opens the application.
+  test('no form carries the version of the row, only the one the person was told of', async () => {
+    const own = { ...asked(9), version: 41, toldVersion: 3 };
+    const forms = formsOf(await status({ own })).filter(
+      (form) => valueIn(form, 'expected') !== undefined,
+    );
+    expect(forms.map((form) => [valueIn(form, 'action'), valueIn(form, 'expected')])).toEqual([
+      ['ask', '3'],
+      ['withdraw', '3'],
+    ]);
+  });
+
   test('a withdrawal asks first, and its question takes the place of the button', async () => {
     const page = await status({
       outcome: { view: 'status', status: 200, refusal: undefined, asking: 'withdraw' },
@@ -265,9 +289,12 @@ describe('somebody under 18 who waits for a parent', () => {
     expect(mails.filter((each) => !each.startsWith('nadia@'))).toEqual([]);
   });
 
-  test('from the day somebody opens the application the address is no longer changed here', async () => {
-    const page = await status({ own: { ...asked(4), status: 'in_review' } });
-    expect(edits(page)).toEqual([]);
+  test('the way to change the address stays, also once somebody of the office opened the application', async () => {
+    const own = asked(4);
+    expect(edits(await status({ own: { ...own, editable: false } }))).toEqual(
+      edits(await status({ own })),
+    );
+    expect(edits(await status({ own }))).not.toEqual([]);
   });
 });
 

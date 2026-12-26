@@ -235,11 +235,15 @@ gone. Its rules as they hold now:
 - Unique folded names: location_name, team_name per season, team_location_once map to 'taken' with the field - packages/season/src/teams/errors.ts teamRefusalOf
 - saveLocation/saveTeam refuse a stale version - packages/season/src/teams/locations.ts, teams.ts
 - removeTeam refuses a team with members (in_use) - packages/season/src/teams/teams.ts
-- place() is a no-op for the same team and function, a move otherwise, an insert for a new member - packages/season/src/teams/board.ts
+- People are placed, moved and taken out by team_act_move alone, which decides of each: the same team and function is no change, and oneself, whoever is not accepted and whoever is under 18 without a parent's agreement stay - 0093_team_places.sql and packages/season/src/teams/move.ts
+- A move holds the applications of its people first, so that whoever leaves the season in the same moment is in no team, and two moves of one person wait for each other; the same press sent twice is one act with one Undo - 0093_team_places.sql team_act_move
+- What is kept of a move for its Undo goes with the application, so an erasure and the deletion of a season's data leave nothing of it - 0093_team_places.sql team_act_person
+- An id of nobody who applied for the season is answered as no id at all, whether a person has it or not - 0093_team_places.sql team_act_move
+- Whether a parent's agreement is missing is told under teams.manage and is null under teams.read - 0093_team_places.sql team_people
 - statsOf counts functions, ages, minors, languages, levels, wishes - packages/season/src/teams/board.ts
 - planOpening, closeOpening, endEvening and chooseWhoKnows refuse an archived season and a version that moved on, and each records one audit event - packages/season/src/teams/opening.ts
 - readBoard and readOwnTeams each write one data_access_event - packages/season/src/teams/board.ts, portal.ts
-- Board save writes a level only when it differs from levelWas; empty team takes a member out - apps/app/src/components/teams/actions.ts
+- The board's post writes a level only when it differs from levelWas, and places and takes out nobody - apps/app/src/components/teams/actions.ts
 - Refusal codes map to 404/409/422 - apps/app/src/components/teams/refusal.ts
 - Route guards: teams.read GET / teams.manage POST for the season, board teams.manage, locations teams.manage anywhere, /portal/team session - apps/app/src/routes.ts
 - Actor reads a team-scoped assignment with its season (team_season) - packages/db/src/actor.ts
@@ -344,28 +348,33 @@ Not built in this part, as its builder listed it:
 - event_visible_to: public is visible to all unless its season is a draft. Other audiences need portal.read reaching the event's season; region means person.region_id or a region-scoped assignment; team means a member to whom the team is open (0089_team_opening.sql); role means a live assignment of that role in the season (0038_events.sql)
 - An inactive (waiting) staff role grants no role-audience event in the portal or the feed (event_role_holder / event_assignment_live, 0038_events.sql)
 - own_events returns nothing without a person context, or with a purpose set (0038_events.sql)
-- calendar_feed_events and calendar_feed_locale return nothing for a revoked or unknown hash, and events from 90 days back otherwise (0038_events.sql)
-- calendar_feed_token: one live token per person; revoked once; no other column changes; no delete or truncate; the person acts only in their own context (0038_events.sql)
+- calendar_feed_events, calendar_feed_dates and calendar_feed_locale return nothing for a revoked or unknown hash, for a suspended person and outside the system context calendar-feed; events from 90 days back otherwise (0038_events.sql, 0072_feed_suspension.sql, 0094_calendar_links.sql)
+- calendar_feed_events gives an event of a team without its title, description and place, before the teams are out and after; the file says its kind and its hours (0094_calendar_links.sql, apps/app/src/components/events/ics.ts)
+- season_dates_for: the days of a season follow the state of the application, and the hour of the teams stands for every accepted person while the countdown is shown, whether they have a team, have none or lead one; not once participants know their team when they are placed. It is granted to no service role; own_season_dates and calendar_feed_dates read through it (0094_calendar_links.sql)
+- While the teams are a secret the file of the link is the same bytes for whoever is placed, placed elsewhere and in no team (apps/app/test/calendar-link.integration.test.ts)
+- calendar_feed_token: five live tokens per person at most, two posts at once included (calendar_feed_token_count); revoked once; besides that only last_read_on moves, once a day, under calendar-feed; no other column changes; no delete or truncate; the person acts only in their own context (0094_calendar_links.sql)
+- event_change_tell: once a version, to whoever event_visible_to admits but the one who tells; nobody for an event that ended, a season that is a draft or archived, a team that is not out, an evening on the big screen that lasts; refused out of the reach of events.manage (0094_calendar_links.sql)
+- season_dates_public lists the seasons in announced..thanks and has no hour of the teams (0094_calendar_links.sql)
 - event_audience check: season events need a season, region events a region, team events exactly a team in the team's own season, role events exactly a role (0038_events.sql)
 - event_public lists only public events of no season or of a season in announced..thanks (0038_events.sql)
 - readEvent rules: a translation without English is refused; a region/team/role is kept only for its audience; a team event takes the team's season; endsOn earlier than startsOn is refused; a timed event needs startTime; a timed event with no end hour ends at its start hour (packages/season/src/events/input.ts)
 - Instants are made in SQL from day + time in the zone; all-day runs midnight to the midnight after its last day (STARTS/ENDS in packages/season/src/events/events.ts)
 - saveEvent, setCancelled and removeEvent refuse with stale when the version read differs, and with not_found out of reach (packages/season/src/events/events.ts)
-- issueFeedLink revokes the previous live link before inserting; revokeFeedLink without a live link is not_found (packages/season/src/events/feed.ts)
+- issueFeedLink makes a link beside the live ones and refuses the sixth with too_many; stopFeedLink ends one of the person's own and leaves the others, and is not_found for anything else (packages/season/src/events/feed.ts)
 - feedTokenHash accepts only 43 canonical base64url letters that decode to 32 bytes (packages/season/src/events/feed.ts)
 - eventDays: an all-day event does not fall on its exclusive end day; at most 62 days (packages/season/src/events/calendar.ts)
 - monthGrid: weeks start on Monday, every week has 7 days, the days of the months around fill the first and last week (packages/season/src/events/calendar.ts)
-- A cancelled event is written STATUS:CANCELLED; the UID is stable per event and host (apps/app/src/components/events/ics.ts)
-- /feeds/[token].ics answers 404 with no body for a token that is malformed, unknown or revoked, and sends Cache-Control no-store (apps/app/src/pages/feeds/[token].ics.ts)
+- A cancelled event is written STATUS:CANCELLED; the UID is stable per event and host, and per day of a season (apps/app/src/components/events/ics.ts)
+- An event without an end has no DTEND, and a calendar without an event has one time zone as its component; no alarm is written (asAsked in apps/app/src/components/events/ics.ts)
+- /feeds/[token].ics answers 404 with no body for a token that is malformed. An unknown, a revoked and a suspended person's token answer 200 with one empty calendar, the same bytes and headers. A failure answers 500 or 503 and never a calendar. Cache-Control no-store, no ETag (apps/app/src/pages/feeds/[token].ics.ts)
 - A new feed link appears only in the body of the POST answer, never in a redirect (apps/app/src/pages/calendar/feed.astro)
 - calendarViewOf: ?month=YYYY-MM or ?view=month gives the month view, anything else the list; the public page counts events as content (apps/web/src/calendar.ts)
-- Get ready offers Subscribe/Download only while it lists at least one public event (apps/web/src/components/CalendarViews.astro, pages/rules.astro)
+- Get ready offers Subscribe/Download while it lists a date to come, of an event or of a season (apps/web/src/components/CalendarViews.astro, pages/rules.astro)
 
 Not built in this part, as its builder listed it:
 
 - Upcoming events on the portal dashboard /home (POR-01): P2-02 decision 5 waits for this slice; not drawn yet
 - Event reminders (worker 'reminders' job), an Event in the public page's structured data (PUB-14), recurrence
-- No rate limit on /feeds/[token].ics: LIMITED lives in apps/app/src/middleware.ts, a file this job does not name. The token is 256-bit
 
 ### P2-08 — campaigns, announcements, the newsletter notice
 
@@ -502,7 +511,7 @@ Not built in this part, as its builder listed it:
 
 - A muted kind writes no notification: notification_add in packages/db/migrations/0043_notifications_push.sql
 - An announcement notifies everyone in the season except its author, and only when the writer's context is made for announcements.write: announcement_notify, 0043
-- An application status change notifies its person only for in_review/accepted/waitlisted/declined and never for their own change: application_status_notify, 0043
+- An application status change notifies its person only for in_review/accepted/waitlisted/declined and never for their own change: application_status_notify, 0043. The list and the counts leave out in_review, and an answer that can still be taken back: packages/email/src/notify/store.ts
 - A team member is notified once, as they are told, and the notice holds no team: team_openings_tell, 0089
 - app_rw cannot insert a notification and can change only read_at, never back to null: grants and policy notification_self_read, 0043
 - A person reads and opens only their own notifications; another's id gives not_found (404): openNotification in packages/email/src/notify/store.ts, apps/app/src/pages/notifications/[notification].ts
@@ -683,7 +692,7 @@ Not built in this part, as its builder listed it:
 - saveOwnResponse: draft validated as draft and send as submit; stale version, closed survey and sent response refused — packages/season/src/surveys/own.ts
 - readNotes: one note per mission day, at most 2000 characters, empty is none — packages/season/src/surveys/own.ts
 - questionResult: rating average and one tally per scale value; choice and yes/no counts; text answers with their assignment — packages/season/src/surveys/results.ts
-- surveyResults narrows only to a team present among the respondents ('none' for no team) — packages/season/src/surveys/results.ts
+- surveyResults narrows only to a team present among the respondents ('none' for no team), and never to one of the reader's own — packages/season/src/surveys/results.ts
 - every read of respondents/answers is a data_access_event; the sheet is recorded as an export — packages/season/src/surveys/results.ts
 - the export route asks a recent sign-in and surveys.manage held anywhere — apps/app/src/routes.ts
 - performPost with a kind: a draft of another kind or season is not-found — apps/app/src/components/form-builder/actions.ts
@@ -1052,6 +1061,37 @@ made before 0074 cannot be sent again.
 - The region beside a person of a public page is refused when it names a village of the list, open or secret, of any season: 0090 names_a_village, apps/app/src/components/page-editor/village.ts
 - An event asks before it is saved unless its team alone or a role of the office reads it, a material whenever it is saved; words that said the same to the same readers before ask nothing: apps/app/src/components/events/actions.ts, components/resource-editor/actions.ts
 - An announcement, a campaign and a survey say it in the question that stands before they are sent, whose way back is then "Change it": apps/app/src/pages/admin/seasons/[season]/announcements.astro, components/campaigns/SendStep.astro, components/surveys/Ask.astro
+
+### P1-24 — what may be seen about somebody else
+
+Outside the office (rule 10 of 2.3):
+
+- A page of the applicant reads the status they were told: for as long as an answer can be taken back it is the one from before it, "in review" is "submitted", and what the person did themselves since counts at once - packages/apply/src/told.ts toldStatus, used by application.ts, portal/dashboard.ts, trip/travel.ts, apps/app/src/components/trip-steps/load.ts
+- An application the office closed says so, and not that the person withdrew it - packages/apply/src/told.ts closedByUs
+- The forms of the applicant carry the version of their application without the acts of the office they are not told of: the number of the row stood in the source of the page and rose when somebody opened the application, and by two when an answer was taken back - packages/apply/src/told.ts toldVersion, used by components/application/OwnForm.astro, components/apply/load.ts, save.ts and withdrawApplication
+- That somebody opened the application goes into no email, whatever the sender chose, and stands in no list and no count of notices; a decision that is reopened is told - packages/apply/src/staff/decide.ts changeStatus, packages/email/src/notify/store.ts TOLD
+- The line of whoever waits goes from sending to the answer: a step "Being read" stood ahead of them for as long as they waited, whether somebody was reading or not - apps/app/src/components/application/state.ts stepsText, components/trip-steps/steps.ts waiting
+- Whoever asks for the form of an application that no longer changes is sent to the office; the page has no word of it before - apps/app/src/components/apply/handle.ts, code `ask-us`
+- "Mark all read" leaves unread what the person has not been told - packages/email/src/notify/store.ts markAllRead
+- The menu, the roles and the teams of a person leave out a place that was given and not told yet - apps/app/src/portal/person.ts toldRoles
+- A contribution with nothing left to give has the same words on Today and the same closed row in My trip, whether it was paid, given, let go or never asked for - apps/app/src/components/portal/ready.ts, components/trip-steps/TripContribution.astro
+- A reminder says that the contribution is missing and not how much - packages/i18n/src/messages `reminder.do.contribution`
+- A member who is suspended or no longer accepted leaves the page of their team as they leave its tasks; the person reads themselves - packages/season/src/teams/portal.ts readOwnTeams
+- A question of a survey that fewer than three people of a group answered has neither an average nor counts, on the page and in the line of a team - packages/season/src/surveys/results.ts summed, FEWEST_ANSWERS
+- Whoever is or was in a team is given nothing this team answered, on the results, on the page of one person and in the sheet, and is told that it is left out - packages/season/src/surveys/results.ts readersTeams, keptFrom
+- Whoever answers a survey reads before the first question that their name stands beside it - apps/app/src/pages/surveys/[survey].astro
+- The copy of a person's own data says "the office" where somebody else wrote, set or placed something and where a message was for somebody, so that the same id in two rows says nothing - packages/db/src/lifecycle/export.ts withoutOthers
+
+Inside the office (rule 5 of 2.3):
+
+- teamsInOrder says of each team whether it is out in the words of team_is_out, which no service role may ask - packages/season/src/teams/order.ts
+- While a team is a secret nobody stands beside it outside Teams, for whoever reads the teams either: not in the list of people and beside its ticked rows, on the record and in the years before, in the search and what was opened last, in a field that completes, on Today and in the table of a mission day - packages/season/src/teams/placed.ts, find.ts, apps/app/src/components/applications/load.ts, components/search/hits.ts, src/panel/queue/course.ts
+- A team is found by its name and says neither who leads it nor whom it has - packages/season/src/teams/find.ts
+- An answer given without an email says to the office that the person reads it on their page; that an application is being read says only that no email leaves - apps/app/src/components/applications/answered.ts emailText
+- The role editor gives no role the statistics of applications without the applications themselves, for a count over two people says of each what the list says - packages/core/src/access/definitions.ts checkPermissionsEdit, `counts-alone`
+- Whether a person was reminded today is said without the hour, which would be that of an email about a contribution that not everybody there may know of - apps/app/src/components/applications/remind.ts whyText
+
+Not built in this part: the role that an acceptance gives, the page of a team that is open already, and the calendar with its link read the press itself, so within its 30 seconds they can say that something was decided; each needs a function of the database. `application_status_notify` (0076_suspended_people.sql) still writes a notice when somebody opens an application, and the job of the pushes reads its kind and not its detail: a phone that takes pushes says "There is news about your application" half a minute later. It needs a migration that writes no such notice. Two sums of one survey, of everybody and of one team, can still be taken from each other: whoever reads them reads each answer by its name as well.
 
 ### Across the parts
 

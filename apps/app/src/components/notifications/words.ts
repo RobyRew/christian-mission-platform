@@ -23,6 +23,7 @@ export const KIND_ICONS: Readonly<Record<NotifyKind, IconName>> = {
   task_assigned: 'check',
   task_due: 'clock',
   event_reminder: 'calendar',
+  event_changed: 'calendar',
   survey_open: 'poll',
   survey_reminder: 'poll',
 };
@@ -103,7 +104,9 @@ export function rowWords(
   }
   if (subject === undefined || row.kind === 'team_ready')
     return { label: t(`notifications.kind.${row.kind}`), description: ago };
-  const kind = t(`notifications.about.${row.kind}`);
+  // An event somebody was told of at once is often one that does not take place.
+  const kind =
+    subject.cancelled === true ? t('events.cancelled') : t(`notifications.about.${row.kind}`);
   // An event says when it is, not how long ago the reader was told: two hours on one line read as one.
   const when =
     subject.startsAt === undefined

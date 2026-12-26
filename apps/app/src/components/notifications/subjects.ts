@@ -18,6 +18,8 @@ export interface Subject {
   /** When an event starts, and the zone its hour is read in. */
   startsAt?: Date;
   timeZone?: string;
+  /** Said of an event that is cancelled. */
+  cancelled?: true;
   /** The season an application is of, by the name its address has. */
   season?: string;
 }
@@ -34,8 +36,14 @@ const STATEMENTS: Readonly<Partial<Record<NotifyKind, string>>> = {
   survey_reminder: `select id::text as id, title as text from survey where id = any($1::uuid[])`,
 };
 
-/** How long after its notice an event may start, in days: it is told of the day before (0058_more_gaps.sql). */
-const EVENT_WITHIN_DAYS = 7;
+/**
+ * How long after its notice an event may start, in days: a reminder is of the day before (0058_more_gaps.sql); an event
+ * that changed may be as far ahead as the calendar goes, and further.
+ */
+const EVENT_WITHIN_DAYS: Readonly<Partial<Record<NotifyKind, number>>> = {
+  event_reminder: 7,
+  event_changed: 730,
+};
 
 function textOf(value: unknown): SubjectText | undefined {
   if (typeof value === 'string') return value;
@@ -65,19 +73,24 @@ export async function subjectsOf(
       found.set(row.id, row.season === undefined ? { text } : { text, season: row.season });
     }
   }
-  const told = rows
-    .filter((row) => row.kind === 'event_reminder')
-    .map((row) => row.createdAt.getTime());
+  const told = rows.flatMap(({ kind, createdAt, subjectId }) => {
+    const days = EVENT_WITHIN_DAYS[kind];
+    const at = createdAt.getTime();
+    return days === undefined ? [] : [{ id: subjectId, from: at, to: at + days * 86_400_000 }];
+  });
   if (told.length > 0) {
+    const named = new Set(told.map(({ id }) => id));
     const events = await readOwnEvents(client, {
-      from: new Date(Math.min(...told)),
-      to: new Date(Math.max(...told) + EVENT_WITHIN_DAYS * 86_400_000),
+      from: new Date(Math.min(...told.map(({ from }) => from))),
+      to: new Date(Math.max(...told.map(({ to }) => to))),
     });
     for (const event of events) {
+      if (!named.has(event.id)) continue;
       found.set(event.id, {
         text: event.title,
         startsAt: event.startsAt,
         timeZone: event.timeZone,
+        ...(event.cancelled ? { cancelled: true as const } : {}),
       });
     }
   }

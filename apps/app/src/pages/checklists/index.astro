@@ -1,12 +1,14 @@
 ---
 /**
- * Rules and checklists (docs/slices/P2-06.md; POR-04, PUB-05), in the portal, behind `checklists.use` in any
- * place: the checklists of the person's season, drawn here so that no page stands between a person and the items
- * (components/checklists/SeasonLists.astro), the rules as their first row. With several seasons a row of chips
- * chooses (`?season=`), the archived ones last. An item posts to its season's address (./[season].astro), which
- * comes back here, as whoever opens that address does: a person has one page of their checklists. Read
- * under a context made for `checklists.use` (components/checklists/load.ts); a failure is logged by its name and
- * code and answered 500 with the sentence of a failed read. No script.
+ * What to bring and the rules under the address they had before My trip was one page (docs/slices/P2-06.md; POR-04,
+ * PUB-05; docs/slices/P1-23.md, section 4), behind `checklists.use` in any place. Whoever goes with the season asked for
+ * (`?season=`, its id) is led to those parts of My trip in one step, past seasons of theirs included; with none named,
+ * whoever goes with one that is not archived.
+ *
+ * Somebody who holds the permission and goes with none now, such as a coordinator, has the same two parts here, of the
+ * first season they may use, the others as chips, the archived ones last. Read under a context made for `checklists.use`
+ * (components/checklists/load.ts); a failure is logged by its name and code and answered 500 with the sentence of a
+ * failed read. No script.
  */
 import { seasonText } from '@platform/apply/application';
 import type { OwnChecklist } from '@platform/season/checklists/own';
@@ -16,72 +18,101 @@ import {
   type ChecklistsPage,
   checklistsRequest,
   loadChecklists,
+  loadRules,
   loadSeasonChecklist,
+  type RulesPage,
 } from '../../components/checklists/load.ts';
-import { CHECKLISTS_PATH, seasonChecklistPath } from '../../components/checklists/paths.ts';
-import RulesRow from '../../components/checklists/RulesRow.astro';
-import SeasonLists from '../../components/checklists/SeasonLists.astro';
+import { CHECKLISTS_PATH } from '../../components/checklists/paths.ts';
 import Empty from '../../components/panel/Empty.astro';
-import '../../components/portal/person.css';
+import Notice from '../../components/panel/Notice.astro';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure } from '../../components/staff/refusal.ts';
+import { loadTripSeasons } from '../../components/trip-steps/load.ts';
+import { tripPartPath } from '../../components/trip-steps/paths.ts';
+import { goesNow, goesWith } from '../../components/trip-steps/steps.ts';
+import TripBring from '../../components/trip-steps/TripBring.astro';
+import TripRules from '../../components/trip-steps/TripRules.astro';
+import '../../components/trip-steps/trip-steps.css';
 import Portal from '../../layouts/Portal.astro';
 
 export const prerender = false;
 
 const { actor, locale, t } = await checklistsRequest(Astro);
 
-let page: ChecklistsPage | undefined;
 let drawn: OwnChecklist | undefined;
+let rules: RulesPage | undefined;
 let seasons: ChecklistsPage['seasons'] = [];
+let failed = false;
 try {
   const { pool } = Astro.locals.services();
-  page = await loadChecklists(pool, actor);
-  seasons = [
-    ...page.seasons.filter((season) => season.state !== 'archived'),
-    ...page.seasons.filter((season) => season.state === 'archived'),
-  ];
   const asked = Astro.url.searchParams.get('season');
-  const chosen = seasons.find((season) => season.id === asked) ?? seasons[0];
-  if (chosen !== undefined) drawn = await loadSeasonChecklist(pool, actor, chosen.id, locale);
+  const own = await loadTripSeasons(pool, actor.person, new Date());
+  const trip = asked === null ? goesNow(own) : goesWith(own, asked);
+  if (trip === undefined) {
+    const page = await loadChecklists(pool, actor);
+    seasons = [
+      ...page.seasons.filter((season) => season.state !== 'archived'),
+      ...page.seasons.filter((season) => season.state === 'archived'),
+    ];
+    const chosen = seasons.find((season) => season.id === asked) ?? seasons[0];
+    if (chosen !== undefined) drawn = await loadSeasonChecklist(pool, actor, chosen.id, locale);
+    rules = await loadRules(pool, actor, locale);
+  } else {
+    Astro.locals.seeOther = tripPartPath(trip.slug, 'bring', Astro.url);
+  }
 } catch (error) {
   failure(error, 'checklists failed', { requestId: Astro.locals.requestId, page: 'checklists' });
   Astro.response.status = 500;
-  page = undefined;
+  failed = true;
 }
+const acknowledged =
+  Astro.url.searchParams.get('done') === 'acknowledged' &&
+  rules !== undefined &&
+  rules.own.acknowledgedAt !== null;
+const items = drawn?.cards.length ?? 0;
 ---
 
-<Portal title={t('checklists.title')} locale={locale} actor={actor}>
-  {page === undefined ? (
-    <Empty title={t('error.server.text')} icon="alert" />
-  ) : drawn === undefined ? (
-    <>
-      <RulesRow own={page.own} locale={locale} />
-      <Empty title={t('checklists.seasons.empty')} icon="checklist" />
-    </>
-  ) : (
-    <>
-      {seasons.length > 1 ? (
-        <ChoiceChips
-          name="season"
-          legend={t('checklists.seasons')}
-          options={seasons.map((season) => ({
-            value: season.id,
-            label: seasonText(season.name, locale),
-            href: withQuery(CHECKLISTS_PATH, Astro.url, { season: season.id }),
-            icon: season.state === 'archived' ? ('archive' as const) : undefined,
-            checked: season.id === drawn.season.id,
-          }))}
-        />
-      ) : (
-        <p class="pe-text">{seasonText(drawn.season.name, locale)}</p>
-      )}
-      <SeasonLists
-        page={drawn}
-        locale={locale}
-        action={withQuery(seasonChecklistPath(drawn.season.id), Astro.url)}
-        owner={actor.person}
-      />
-    </>
-  )}
-</Portal>
+{Astro.locals.seeOther === undefined && (
+  <Portal title={t('getInvolved.packing')} locale={locale} actor={actor}>
+    {failed || rules === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <div class="ts">
+        {seasons.length > 1 ? (
+          <ChoiceChips
+            name="season"
+            wrap
+            legend={t('checklists.seasons')}
+            options={seasons.map((season) => ({
+              value: season.id,
+              label: seasonText(season.name, locale),
+              href: withQuery(CHECKLISTS_PATH, Astro.url, { season: season.id }),
+              checked: season.id === drawn?.season.id,
+              lang: locale in season.name ? undefined : 'en',
+            }))}
+          />
+        ) : (
+          drawn !== undefined && (
+            <p class="ts-season" lang={locale in drawn.season.name ? undefined : 'en'}>
+              {seasonText(drawn.season.name, locale)}
+            </p>
+          )
+        )}
+        {acknowledged && (
+          <Notice tone="done">
+            <p>{t('checklists.rules.done')}</p>
+          </Notice>
+        )}
+        {drawn === undefined || items === 0 ? (
+          <Empty
+            title={t(drawn === undefined ? 'checklists.seasons.empty' : 'checklists.season.empty')}
+            icon="checklist"
+          />
+        ) : (
+          <TripBring list={drawn} locale={locale} owner={actor.person} />
+        )}
+        <TripRules page={rules} locale={locale} bring={items > 0} main />
+      </div>
+    )}
+  </Portal>
+)}

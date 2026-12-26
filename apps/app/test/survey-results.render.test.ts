@@ -68,8 +68,8 @@ function resultsOf(team: string | null): SurveyResults {
     sent: team === null ? 3 : 1,
     questions: [],
     teams: [
-      { team: TEAM_A, name: 'Team Lantern', people: 2, sent: 1, averages: [] },
-      { team: TEAM_B, name: 'Team Harbour', people: 2, sent: 2, averages: [] },
+      { team: TEAM_A, name: 'Team Lantern', people: 2, sent: 1, averages: [], own: false },
+      { team: TEAM_B, name: 'Team Harbour', people: 2, sent: 2, averages: [], own: false },
     ],
   } as unknown as SurveyResults;
 }
@@ -159,12 +159,38 @@ describe('the results while teams are a secret (docs/slices/P1-24.md, rule 5)', 
       ...results,
       teams: [
         ...results.teams.slice(0, 1),
-        { team: null, name: null, secret: true, people: 2, sent: 2, averages: [] },
+        { team: null, name: null, secret: true, people: 2, sent: 2, averages: [], own: false },
       ],
     });
     const markup = await draw('');
     expect(markup).toContain('Team Lantern');
     expect(markup).toContain(t('survey.page.others'));
     expect(markup).not.toContain(t('survey.page.noTeam'));
+  });
+});
+
+describe('answers that would say who gave them (docs/slices/P1-24.md, 2.3, rule 10)', () => {
+  test('the team of the reader is named with a sentence, and there is no way to narrow to it', async () => {
+    const results = resultsOf(null);
+    vi.mocked(loadResults).mockResolvedValue({
+      ...results,
+      teams: results.teams.map((each) => ({ ...each, own: each.team === TEAM_B })),
+    });
+    const markup = await draw('');
+    expect(markup).toContain(t('survey.results.own', { team: 'Team Harbour' }));
+    expect(markup).not.toContain(`team=${TEAM_B}`);
+    expect(markup).not.toContain(t('survey.results.own', { team: 'Team Lantern' }));
+  });
+
+  test('a question that too few answered is said so, without a figure of what they answered', async () => {
+    const question = { key: 'work', type: 'rating', scale: 5, label: { en: 'The work' } };
+    vi.mocked(loadResults).mockResolvedValue({
+      ...resultsOf(TEAM_A),
+      questions: [{ kind: 'few', question, answered: 1 }],
+    } as unknown as SurveyResults);
+    const markup = await draw(`?team=${TEAM_A}`);
+    expect(markup).toContain(t('survey.results.few'));
+    expect(markup).not.toContain('Average');
+    expect(markup).not.toContain('rp-chart');
   });
 });

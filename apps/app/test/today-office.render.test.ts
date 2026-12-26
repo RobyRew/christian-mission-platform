@@ -184,7 +184,7 @@ describe('the season', () => {
     );
     expect(body).not.toContain('aria-labelledby="today-next"');
     expect(body).not.toContain(t('panel.today.noLeader'));
-    const nobody = { ...COURSE, coming: { coming: 0, placed: 0, teams: [] } };
+    const nobody = { ...COURSE, coming: { coming: 0, placed: 0, teams: [], leaderless: 0 } };
     const empty = await draw({
       path: `/?season=${LAST_YEAR.id}`,
       today: todayOf({ course: nobody }),
@@ -227,6 +227,23 @@ describe('beside what waits', () => {
     );
     expect(wordsOf(elementOf(body, 'section', 'aria-labelledby="today-next"'))).toBe(
       'Next 15 May Registration closes 10 July Training day 10:00, Example Hall',
+    );
+  });
+
+  // docs/slices/P1-24.md, 2.3, rule 5: a team beside its leader is a page of the teams, and Today is none.
+  test('while the teams are a secret says how many have no leader, and names neither a team nor one of them', async () => {
+    const coming = { coming: 9, placed: 6, teams: [], leaderless: 2 };
+    const body = await draw({ today: todayOf({ course: { ...COURSE, coming } }) });
+    const part = elementOf(body, 'section', 'aria-labelledby="today-coming"');
+    expect(wordsOf(part)).toBe('9 are coming, 6 have a team 2 teams have no leader yet');
+    expect(part).not.toContain('Example Hill');
+    expect(part).not.toContain('Nadia');
+    expect(part).not.toContain('pk-team');
+    const one = await draw({
+      today: todayOf({ course: { ...COURSE, coming: { ...coming, leaderless: 1 } } }),
+    });
+    expect(wordsOf(elementOf(one, 'section', 'aria-labelledby="today-coming"'))).toMatch(
+      /One team has no leader yet$/,
     );
   });
 

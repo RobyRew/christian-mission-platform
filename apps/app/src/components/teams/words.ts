@@ -32,6 +32,12 @@ export function languageText(t: Translate, key: string): string {
   return isMessageKey(word) ? t(word) : key;
 }
 
+/** A language inside a line: only English writes one with a capital there. */
+export function languageWithin(t: Translate, locale: Locale, key: string): string {
+  const word = languageText(t, key);
+  return locale === 'en' ? word : word.toLocaleLowerCase(locale);
+}
+
 /** Age groups as a line: `4–6, 7–10`. */
 export function ageGroupsLine(groups: readonly AgeGroup[]): string {
   return groups
@@ -74,6 +80,7 @@ const FIELDS: Readonly<Record<string, MessageKey>> = {
   expectedChildren: 'teams.field.expectedChildren',
   ageGroups: 'teams.field.ageGroups',
   albumUrl: 'teams.field.albumUrl',
+  places: 'teams.field.places',
   team: 'teams.field.team',
   function: 'teams.field.function',
   level: 'teams.field.level',
@@ -98,9 +105,9 @@ const DONE: Readonly<Record<string, MessageKey>> = {
   'team.save': 'teams.done.teamSave',
   'team.remove': 'teams.done.teamRemove',
   open: 'teams.done.open',
+  plan: 'teams.done.plan',
   close: 'teams.done.close',
   save: 'teams.done.save',
-  remove: 'teams.done.remove',
 };
 
 /** The line of `?done=`, or nothing for a value that names no action. */

@@ -1,0 +1,73 @@
+/* The teams people are moved to (MoveTo.astro), over the targets of ../panel/drag.css. */
+
+.tm-find {
+  position: relative;
+  display: block;
+  margin-block-end: 0.75rem;
+}
+
+.tm-find[hidden] {
+  display: none;
+}
+
+.tm-find > .rw-icon {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0.875rem;
+  margin-block: auto;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+.pn .tm-find input[type='search'] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mp-target);
+  padding-inline-start: 2.5rem;
+  border-style: solid;
+  border-radius: 9999rem;
+  background: var(--panel);
+}
+
+.tm-find-none {
+  margin: 0.75rem 0 0;
+  color: var(--ink-2);
+}
+
+/*
+ * In a sheet the teams are rows with a round plus, as the drawing row-44 has them; beside a list they are cards. The list
+ * of people opens the sheet (`ap-move`) where it has no room for them, and so do the teams (`tm-move`).
+ */
+@media (max-width: 79.999rem) {
+  :is(.ap-move:popover-open, .tm-move) .pk-targets {
+    gap: 0;
+  }
+
+  :is(.ap-move:popover-open, .tm-move) .pk-target:not(.pk-target--fresh) {
+    align-items: center;
+    min-height: 4rem;
+    padding: 0.5rem 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: 0 0.0625rem 0 var(--hair-soft);
+  }
+
+  :is(.ap-move:popover-open, .tm-move) .pk-target:not(.pk-target--fresh) .pk-target-note {
+    padding-inline-start: 1.0625rem;
+  }
+
+  :is(.ap-move:popover-open, .tm-move) .pk-target--fresh {
+    margin-block-start: 0.75rem;
+  }
+
+  :is(.ap-move:popover-open, .tm-move) .pk-target-plus {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--mp-target);
+    height: var(--mp-target);
+    border-radius: 9999rem;
+    background: color-mix(in srgb, var(--pk-team, var(--mp-team-none)) 17%, var(--panel));
+    color: color-mix(in oklab, var(--pk-team, var(--mp-team-none)) 62%, var(--ink));
+  }
+}

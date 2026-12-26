@@ -376,8 +376,8 @@ describe('readTripParts', () => {
     vi.mocked(readApplicationTravel).mockResolvedValue({ person: 'person-example', travel: null });
     vi.mocked(teamOfPerson).mockResolvedValue(TEAM);
     vi.mocked(teamsInOrder).mockResolvedValue([
-      { id: 'team-of-another' },
-      { id: 'team-example', order: 1 },
+      { id: 'team-of-another', out: true },
+      { id: 'team-example', order: 1, out: true },
     ] as unknown as Awaited<ReturnType<typeof teamsInOrder>>);
     vi.mocked(readApplicationContribution).mockResolvedValue(CONTRIBUTION);
   });

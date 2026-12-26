@@ -5,6 +5,8 @@
  * they wish to be with, the team, and the contribution with whatever else somebody accepted still misses.
  *
  * - Whoever is not accepted has their status where the team would stand; for someone who decides it opens to its moves.
+ * - While the teams are a secret a row says "Placed" and nothing more, also to whoever may read the teams: neither the
+ *   team, nor its colour or its id, nor who leads one (docs/slices/P1-24.md, 2.3, rule 5).
  * - What the reader may not know is not drawn: without the teams of the season no team and no word of one, without the
  *   contributions neither an amount nor the word.
  * - A row is `data-pick-row`; its box posts the application with its version in the form of the ticked rows
@@ -69,10 +71,11 @@ const statusOf = (row: Row) => ({
 function wordsOf(row: Row) {
   const line = page.lines.get(row.id);
   const accepted = row.status === 'accepted';
-  const placed = line === undefined ? undefined : teams?.get(line.person);
+  const place = line === undefined ? undefined : teams?.get(line.person);
+  const team = place?.in;
   const role =
-    placed?.function === 'leader' || placed?.function === 'assistant_leader'
-      ? t(`teams.function.${placed.function}`)
+    team?.function === 'leader' || team?.function === 'assistant_leader'
+      ? t(`teams.function.${team.function}`)
       : undefined;
   const owed = accepted ? contributions?.get(row.id) : undefined;
   const missing = line?.missing ?? [];
@@ -97,7 +100,9 @@ function wordsOf(row: Row) {
             : t('applications.list.first');
   return {
     accepted,
-    placed,
+    team,
+    /** They are in a team that is still a secret. */
+    placed: place !== undefined && team === undefined,
     role,
     amount,
     others,
@@ -121,7 +126,7 @@ function wordsOf(row: Row) {
     const said = wordsOf(row);
     const head = `ap-row-${row.id}`;
     const movable = rights.move && said.accepted && !row.own;
-    const colour = said.placed === undefined ? undefined : teamColour(said.placed.order);
+    const colour = said.team === undefined ? undefined : teamColour(said.team.order);
     const reason = why?.get(row.id);
     const missing = [...(said.amount === undefined ? [] : [said.amount]), ...said.others];
     return (
@@ -132,7 +137,7 @@ function wordsOf(row: Row) {
         data-name={name}
         data-short={row.givenName}
         data-detail={said.wish}
-        data-from={said.placed?.team}
+        data-from={said.team?.team}
       >
         {selectable && (
           <Tick
@@ -156,10 +161,10 @@ function wordsOf(row: Row) {
           </p>
           <p class="ap-person-quiet ap-person-wide">{said.languages}</p>
           <p class="ap-person-line">
-            {said.placed !== undefined ? (
+            {said.team !== undefined ? (
               <>
                 <span class="pk-team" data-team={colour}>
-                  {said.role === undefined ? said.placed.name : `${said.placed.name},`}
+                  {said.role === undefined ? said.team.name : `${said.team.name},`}
                 </span>
                 {said.role !== undefined && (
                   <span class="ap-person-role">{` ${said.role.toLocaleLowerCase(locale)}`}</span>
@@ -167,7 +172,9 @@ function wordsOf(row: Row) {
               </>
             ) : (
               <span class="ap-person-first">
-                {said.wish ?? (said.agreed ? t('applications.list.agreed') : said.came)}
+                {said.placed
+                  ? t('applications.list.placed')
+                  : (said.wish ?? (said.agreed ? t('applications.list.agreed') : said.came))}
               </span>
             )}
           </p>
@@ -184,10 +191,12 @@ function wordsOf(row: Row) {
         <div class="ap-person-team">
           {!said.accepted ? (
             <StatusForm {...statusOf(row)} place="row" />
-          ) : said.placed !== undefined ? (
+          ) : said.team !== undefined ? (
             <span class="pk-team ap-person-wide" data-team={colour}>
-              {said.placed.name}
+              {said.team.name}
             </span>
+          ) : said.placed ? (
+            <span class="ap-person-wide">{t('applications.list.placed')}</span>
           ) : (
             teams !== null && <span class="ap-person-none">{t('applications.list.noTeam')}</span>
           )}

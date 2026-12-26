@@ -46,7 +46,7 @@ test(
 
     await context.setOffline(true);
     // A page the device keeps no copy of lists the ones it has, from the phone's own list and not from a menu.
-    await page.goto(`${APP_ORIGIN}/trip`);
+    await page.goto(`${APP_ORIGIN}/notifications`);
     await page.locator('.pk-list a[href^="/portal/tasks"]').click();
     await expect(page).toHaveURL((url) => url.pathname === '/portal/tasks');
     const kept = page.locator('.tk-kept', { hasText: TASK });
@@ -96,11 +96,13 @@ test.describe('Today at camp', { tag: HOME_TAG }, () => {
     const row = page.locator('.tk-row', { hasText: TODAY });
     await row.getByRole('button', { name: DONE }).click();
     await expect(page).toHaveURL((url) => url.pathname === '/');
-    await expect(row).toHaveCount(0);
+    // Done, it keeps its place among the tasks of the day (docs/slices/P1-23.md, section 7), and one line takes it back.
+    await expect(row.locator('.tk-title--done')).toBeVisible();
+    await expect(row.getByRole('button', { name: DONE, pressed: true })).toBeVisible();
     const line = page.locator('.pk-done', { hasText: TODAY });
     await expect(line).toBeVisible();
     await line.getByRole('button').click();
-    await expect(row).toBeVisible();
+    await expect(row.getByRole('button', { name: DONE, pressed: false })).toBeVisible();
 
     await page.goto(`${APP_ORIGIN}/portal/tasks`);
     await keptTasks(page);

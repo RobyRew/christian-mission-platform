@@ -1,0 +1,103 @@
+---
+/**
+ * The rules (docs/slices/P1-22.md, 3.12; docs/slices/P2-06.md, choices 1 to 3), folded, with one confirmation. Read, the
+ * line says which version and on which day; to be read, or changed since, the fold is open and holds the button. The post
+ * names the revision drawn here, so that nobody confirms one they have not seen (`RULES_PATH`).
+ *
+ * What to prepare and to pack is ticked in its own part: with `bring` its cards are left out here. The copy a phone keeps
+ * (`kept`) is read and confirms nothing.
+ */
+import RichText from '@platform/content/components/RichText.astro';
+import { fallbackLang } from '@platform/content/values';
+import { dayIn } from '@platform/core/season/time';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { RulesPage } from '../checklists/load.ts';
+import { RULES_PATH } from '../checklists/paths.ts';
+import RuleList from '../checklists/RuleList.astro';
+import Action from '../panel/Action.astro';
+import { shortDay } from '../portal/words.ts';
+import { DEFAULT_TIME_ZONE } from '../season-editor/values.ts';
+import { withQuery } from '../staff/paths.ts';
+
+import Part from './Part.astro';
+import '../checklists/checklists.css';
+
+interface Props {
+  page: RulesPage;
+  locale: Locale;
+  /** The season the confirmation comes back to, by its slug. */
+  season?: string | undefined;
+  /** What to bring stands in a part of its own. */
+  bring?: boolean;
+  /** The confirmation is the page's main action. */
+  main?: boolean;
+  kept?: boolean;
+}
+
+const { page, locale, season, bring = false, main = false, kept = false } = Astro.props;
+const t = translator(locale);
+const { own, values } = page;
+const { rules } = own;
+const toRead = !kept && rules !== null && own.acknowledgedAt === null;
+/** The day of the organisation's zone, where a confirmation after midnight is of the new day. */
+const day = (at: Date): string =>
+  shortDay(dayIn(at, DEFAULT_TIME_ZONE) ?? at.toISOString().slice(0, 10), locale);
+const parts = page.parts.filter(
+  (part) =>
+    !bring || part.type === 'text' || (part.card.tone !== 'bring' && part.card.tone !== 'note'),
+);
+const version = rules === null ? '' : String(rules.number);
+const line =
+  rules === null
+    ? undefined
+    : own.acknowledgedAt !== null
+      ? t('portal.trip.rulesRead', { number: version, date: day(own.acknowledgedAt) })
+      : own.earlierAt !== null
+        ? t('checklists.rules.state.changed')
+        : t('checklists.rules.state.todo');
+---
+
+{rules !== null && (
+  <Part part="rules" title={t('checklists.rules.title')}>
+    <details class="pk-list ts-fold" open={toRead}>
+      <summary class="pk-row">
+        <span class="pk-row-text">
+          <span class="pk-row-label">
+            {own.acknowledgedAt !== null
+              ? t('portal.trip.rulesAgain')
+              : t('checklists.rules.version', { number: version, date: day(rules.publishedAt) })}
+          </span>
+          {!kept && <span class="pk-row-description">{line}</span>}
+        </span>
+        <Icon name="chevronDown" size={16} class="ts-chevron" />
+      </summary>
+      <div class="ts-rules">
+        {parts.map((part) =>
+          part.type === 'text' ? (
+            <div class="ck-text" id={part.block.key} lang={fallbackLang(part.block.body, locale)}>
+              <RichText block={part.block} locale={locale} values={values} />
+            </div>
+          ) : (
+            <RuleList card={part.card} locale={locale} />
+          ),
+        )}
+        {toRead && (
+          <form
+            class="ts-confirm"
+            method="post"
+            action={withQuery(RULES_PATH, Astro.url, season === undefined ? {} : { season })}
+          >
+            <input type="hidden" name="action" value="acknowledge" />
+            <input type="hidden" name="revision" value={rules.id} />
+            <p>{t('checklists.rules.ack.text')}</p>
+            <Action kind={main ? 'primary' : 'secondary'}>
+              {t('checklists.rules.ack.button')}
+            </Action>
+          </form>
+        )}
+      </div>
+    </details>
+  </Part>
+)}

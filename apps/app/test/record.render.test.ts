@@ -18,7 +18,7 @@ import Detail from '../src/components/applications/Detail.astro';
 import { type DetailScreen, readDetailScreen } from '../src/components/applications/load.ts';
 import AccessRows from '../src/components/people/AccessRows.astro';
 import type * as PeopleBesideOf from '../src/components/people/beside.ts';
-import { readPeopleBeside } from '../src/components/people/beside.ts';
+import { type PeopleBesideList, readPeopleBeside } from '../src/components/people/beside.ts';
 import { loadPerson } from '../src/components/people/load.ts';
 import { performContributionAction } from '../src/components/trip/actions.ts';
 import OldRecord from '../src/pages/admin/applications/[application]/index.astro';
@@ -32,6 +32,7 @@ import {
   ANA,
   besideList,
   daysAgo,
+  folds,
   idOf,
   ioana,
   IOANA,
@@ -253,6 +254,40 @@ describe('the record is one page', () => {
       persona: 'regional coordinator of region A',
     });
     expect(reads).not.toContain(`${ANA}/contribution"`);
+  });
+
+  // docs/slices/P1-24.md, 2.3, rule 5: only Teams puts the person beside the team while it is a secret.
+  test('of somebody whose team is a secret says that they are placed and when everybody finds out', async () => {
+    const at = new Date('2027-07-08T16:00:00Z');
+    const now = new Date('2027-07-01T09:00:00Z');
+    const secret = (hour: Date | null) =>
+      ana({
+        trip: {
+          team: {
+            state: 'open',
+            value: { secret: { at: hour, now, timeZone: 'Europe/Bucharest' } },
+          },
+        },
+      });
+    // The people beside the record are read apart from it, and know as little.
+    const placed: PeopleBesideList = {
+      folds: folds(),
+      teams: new Map([[personIdOf(ANA), { person: personIdOf(ANA), in: undefined }]]),
+    };
+    vi.mocked(readPeopleBeside).mockResolvedValue(placed);
+    const dated = await record(secret(at));
+    expect(wordsOf(line(dated))).toContain('Placed');
+    expect(wordsOf(line(dated))).toMatch(/8 July/);
+    const together = await record(secret(null));
+    expect(wordsOf(line(together))).toContain('Everybody finds out together.');
+    for (const page of [dated, together]) {
+      expect(page).toContain('pk-beside-list');
+      expect(page).not.toContain('Example Hill');
+      expect(page).not.toContain('Example Village');
+      expect(page).not.toContain('teacher');
+      expect(page).not.toContain('data-team');
+      expect(line(page)).toMatch(/href="\/teams\?[^"]*person=/);
+    }
   });
 
   test('a part of the trip that could not be read is neither done nor missing, and what is owed is no tick', async () => {

@@ -246,13 +246,6 @@ describe('the bar of a selection', () => {
     expect(/<input\b[^>]*\sname="email"[^>]*>/.exec(sheetOf(open))?.[0]).not.toMatch(/\schecked\b/);
   });
 
-  test('Enter on a ticked row presses a button that names no status, and the page then asks for one', async () => {
-    const markup = await barWith({ decide: true, export: true, remind: true, move: true });
-    const first = /<button type="submit"[^>]*>/.exec(markup)?.[0] ?? '';
-    expect(first).toContain('hidden');
-    expect(first).not.toMatch(/name=|value=|formaction=|formnovalidate/);
-  });
-
   test('draws only what the person may do', async () => {
     const reads = await barWith({ export: true });
     expect(reads).not.toContain('name="to"');

@@ -1,0 +1,34 @@
+---
+/**
+ * What is given already (docs/slices/P1-23.md, section 7; the picture of who came before): a line each with a tick, in the
+ * words of what it is and not of a task. It is drawn once something is, and says nothing of what is missing.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import './today.css';
+
+interface Props {
+  locale: Locale;
+  ready: readonly string[];
+  /** Nothing else waits, so what is ready is all there is. */
+  all: boolean;
+}
+
+const { locale, ready, all } = Astro.props;
+const t = translator(locale);
+---
+
+<section class="pe-part" aria-labelledby="home-ready">
+  <h2 class="pe-part-title" id="home-ready">
+    {t(all ? 'portal.today.allReady' : 'portal.today.restReady')}
+  </h2>
+  <ul class="pe-have" role="list" aria-labelledby="home-ready">
+    {ready.map((each) => (
+      <li>
+        <Icon name="check" size={17} />
+        <span>{each}</span>
+      </li>
+    ))}
+  </ul>
+</section>

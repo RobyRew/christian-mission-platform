@@ -16,13 +16,11 @@ import {
   placesOf,
 } from '../src/panel/nav.ts';
 import {
-  ALSO_IN_TRIP,
   hasMenu,
   opensPanel,
   ownPages,
   PORTAL_HOME,
   PORTAL_PAGES,
-  portalAlso,
   portalPageOf,
   portalReceipt,
 } from '../src/portal/nav.ts';
@@ -270,27 +268,23 @@ describe('the way to every page', () => {
     }
   });
 
-  test('a page of the first level under My trip is in its "Also here"', () => {
-    // An address of before leads on, and the words of one season are opened from that season.
-    const under = Object.entries(PORTAL_PAGES).flatMap(([pattern, page]) =>
-      page.parent === '/trip' && page.leadsOn !== true && !pattern.includes('[') ? [pattern] : [],
-    );
-    expect(under.length).toBeGreaterThan(0);
-    expect([...ALSO_IN_TRIP]).toEqual(expect.arrayContaining(under));
-  });
-
-  test('"Also here" holds what the guards open to the person', () => {
-    const links = (actor: Actor | undefined) =>
-      portalAlso(actor, t, URL_HERE).map((link) => {
-        // The applications are asked for by name: the bare address leads to Today (src/door.ts).
-        if (link.href.startsWith('/applications')) {
-          expect(link.href).toBe('/applications?list=all&lang=ro');
-        }
-        return link.href.replace(/\?.*/, '');
-      });
-    expect(links(MISSIONARY)).toEqual([...ALSO_IN_TRIP]);
-    // Somebody who waits has no travel to give, no tasks and no season behind them.
-    expect(links(APPLICANT)).toEqual(['/calendar', '/checklists', '/applications']);
+  test('My trip is one page: the addresses its parts had lead on to it', () => {
+    const parts = [
+      '/travel',
+      '/checklists/rules',
+      '/checklists/[season]',
+      '/portal/seasons',
+    ] as const;
+    for (const pattern of parts) {
+      expect([pattern, PORTAL_PAGES[pattern]?.leadsOn]).toEqual([pattern, true]);
+    }
+    // Two of them are a page still, for whoever goes with no season.
+    for (const pattern of ['/calendar', '/checklists'] as const) {
+      expect([pattern, PORTAL_PAGES[pattern]]).toEqual([
+        pattern,
+        { label: PORTAL_PAGES[pattern]?.label, parent: '/trip' },
+      ]);
+    }
   });
 });
 

@@ -1,0 +1,71 @@
+---
+/**
+ * `/teams/[team]` (docs/slices/P1-23.md, section 4): one team of the season in hand. The page is
+ * components/teams/TeamScreen.astro; its posts go to the team's address in its season
+ * (../admin/seasons/[season]/teams/[team].astro), which leads back here.
+ *
+ * The guard asks for `teams.read` in any place. A team that is not of the season drawn is 404, and whoever reads one team
+ * alone is led on to their own (components/teams/office.ts).
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import Empty from '../../components/panel/Empty.astro';
+import { withQuery } from '../../components/staff/paths.ts';
+import { loadTeamWork, type TeamWork } from '../../components/teams/load.ts';
+import {
+  readOneTeam,
+  SEASON_TEAM,
+  seasonOfTeams,
+  type TeamRead,
+  teamsFrame,
+  teamsSaid,
+} from '../../components/teams/office.ts';
+import { PORTAL_TEAM_PATH } from '../../components/teams/paths.ts';
+import TeamScreen from '../../components/teams/TeamScreen.astro';
+import Panel from '../../layouts/Panel.astro';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const team = normalId(Astro.params['team'] ?? '');
+const frame = await teamsFrame(Astro, actor, SEASON_TEAM);
+const season = seasonOfTeams(frame, actor);
+let read: TeamRead | undefined;
+let work: TeamWork = { tasks: undefined, cash: undefined };
+if (season !== undefined) {
+  read = await readOneTeam(Astro, actor, { season, team, said: teamsSaid(frame, season) });
+  if (read.page !== undefined) {
+    work = await loadTeamWork(
+      Astro.locals.services().pool,
+      actor,
+      { season, team: read.page.team.id },
+      Astro.locals.requestId,
+    );
+  }
+  Astro.response.status = read.status;
+} else if (frame.name === undefined) {
+  // Neither the seasons nor the person's name were read: src/panel/season.ts wrote why.
+  Astro.response.status = 500;
+} else if (frame.seasons.length > 0) {
+  Astro.locals.seeOther = withQuery(PORTAL_TEAM_PATH, Astro.url);
+} else {
+  Astro.response.status = 404;
+}
+---
+
+{Astro.locals.seeOther === undefined &&
+  (read === undefined ? (
+    <Panel
+      title={frame.name === undefined ? t('error.server.title') : t('teams.team.missing')}
+      locale={locale}
+      place={SEASON_TEAM}
+    >
+      <Empty
+        title={frame.name === undefined ? t('error.server.text') : t('teams.team.missing')}
+        icon={frame.name === undefined ? 'alert' : 'flag'}
+      />
+    </Panel>
+  ) : (
+    <TeamScreen read={read} work={work} actor={actor} locale={locale} />
+  ))}

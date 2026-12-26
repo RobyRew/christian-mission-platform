@@ -1,0 +1,74 @@
+---
+/**
+ * Whom to reach (docs/slices/P1-22.md, 3.12): whoever leads the person's team and their assistants, each with the ways
+ * the platform has: a call where a number was confirmed, a message where there is a chat, else an email. A team that is
+ * not open to the person names nobody (`own_teams`, docs/slices/P1-24.md).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { OwnTeam } from '@platform/season/teams/portal';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { callTo, letterTo } from '../staff/reach.ts';
+import { functionText } from '../teams/words.ts';
+
+import Part from './Part.astro';
+import './trip-steps.css';
+
+interface Props {
+  team: OwnTeam;
+  locale: Locale;
+  /** The chat, for a person who has it. */
+  chat?: string | undefined;
+}
+
+const { team, locale, chat } = Astro.props;
+const t = translator(locale);
+const people = team.roster.filter(
+  ({ function: does, own }) => !own && (does === 'leader' || does === 'assistant_leader'),
+);
+---
+
+{people.length > 0 && (
+  <Part part="contacts" title={t('season.section.contacts')}>
+    <ul class="pk-list" aria-labelledby="contacts-title">
+      {people.map((each) => {
+        const call = callTo(each.phone);
+        const write = chat ?? letterTo(each.email);
+        return (
+          <li class="pk-li">
+            <div class="pk-row pk-row--static ts-person">
+              <span class="pk-row-text">
+                <span class="pk-row-label">{`${each.givenName} ${each.familyName}`}</span>
+                <span class="pk-row-description">
+                  {each.function === 'leader'
+                    ? t('app.me.leads', { team: team.name })
+                    : functionText(t, each.function)}
+                </span>
+              </span>
+              {call !== undefined && (
+                <a
+                  class="ts-reach"
+                  href={call}
+                  aria-label={t('teams.portal.call', { name: each.givenName })}
+                >
+                  <Icon name="phone" size={20} />
+                </a>
+              )}
+              {write !== undefined && (
+                <a
+                  class="ts-reach"
+                  href={write}
+                  aria-label={t(chat === undefined ? 'teams.portal.write' : 'portal.today.write', {
+                    name: each.givenName,
+                  })}
+                >
+                  <Icon name="message" size={20} />
+                </a>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  </Part>
+)}

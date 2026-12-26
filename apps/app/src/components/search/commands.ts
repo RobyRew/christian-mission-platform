@@ -56,6 +56,15 @@ export const COMMANDS = [
     ofSeason: true,
   },
   {
+    // The order is a sheet over the teams, no page of its own.
+    label: 'teams.shirts',
+    words: 'panel.page.tshirts',
+    icon: 'package',
+    page: TEAMS,
+    query: { export: 'tshirts' },
+    asks: '/admin/seasons/[season]/tshirts',
+  },
+  {
     label: 'search.do.paid',
     words: 'search.do.paid.words',
     icon: 'money',

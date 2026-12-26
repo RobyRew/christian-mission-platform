@@ -80,14 +80,15 @@
 }
 
 /* Somebody without a team: a ring, and no colour. */
-.pk-face:not([data-team], .pk-face--thing, .pk-face--none) {
+.pk-face:not([data-team], .pk-face--thing, .pk-face--none, .pk-face--plain) {
   background: none;
   box-shadow: inset 0 0 0 0.09375rem var(--hair);
   color: var(--ink-2);
 }
 
-/* A thing and no person: quiet ink. */
-.pk-face--thing {
+/* A thing and no person, or a person of whose team nothing is said: quiet ink. */
+.pk-face--thing,
+.pk-face--plain {
   --pk-team: var(--ink-2);
 }
 

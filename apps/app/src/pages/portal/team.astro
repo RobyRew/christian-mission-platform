@@ -1,244 +1,167 @@
 ---
 /**
- * `/portal/team` (docs/slices/P2-03.md; TEA-05), behind the session guard: the person's own teams that are
- * open to them (docs/slices/P1-24.md), the newest season first, each with where it goes, the person's function,
- * the album's link, and its roster with functions and the leaders' address and phone. A leader whose Team
- * Leader role waits for a second sign-in step is told so, with the way to the second-factor page. Read in the
- * person's own context; the reading is recorded (`readOwnTeams`). An account without a person, or a person in
- * no team that is open to them, gets the empty state. No script.
+ * `/portal/team` (docs/slices/P1-24.md, section 3; docs/slices/P2-03.md, TEA-05), behind the session guard: the team of
+ * the person's season, drawn from the state `own_team_doors` gives and from nothing else of theirs.
  *
- * A member who leads a team reads, on each member's row, their arrival and departure, or that they have not
- * given them (docs/slices/P2-15.md, choices 3 and 4), read in a context made for `applications.read`.
+ * - `closed`: the sea before sunrise and how long it is until the office opens the teams, where the office shows it. The
+ *   same for whoever has a team and whoever has none.
+ * - `ready`: the sun at the horizon. The press is a post with the season alone; `openOwnTeam` asks and opens in one
+ *   statement, and its answer leads back here: to the morning when it is open, and otherwise to "Not yet", whatever the
+ *   cause was.
+ * - `open`: the team's page, or with `?see=sunrise` the morning its village rises in. Only here a team is read.
+ * - `none`: the hour has come for everybody and they have no team.
  *
- * Drawn in the portal's layout as the root of the tab Team (docs/slices/P2-05.md; docs/portal.md): the
- * person's actor, read in their own context as the dashboard reads it, lets the layout draw the tabs the
- * person's roles open.
+ * With several seasons the one that waits to be opened comes first, then the season at hand; the others are links. An
+ * account without a person and somebody who goes with no season read the empty page. A leader whose role waits for the
+ * second sign-in step is told so, and a leader's list has the travel of their people (docs/slices/P2-15.md, choices 3
+ * and 4). Read in the person's own context; the reading of an open team is recorded (`readOwnTeams`).
  */
-import type { Actor } from '@platform/core/access/authorize';
-import type { TravelDetails } from '@platform/apply/trip/travel';
-import type { OwnTeam, RosterEntry } from '@platform/season/teams/portal';
-import { plural, translate } from '@platform/i18n';
-import Icon from '@robyrew/ui/components/Icon.astro';
+import { openOwnTeam } from '@platform/season/teams/opening';
 
 import { applicantRequest, asOwn } from '../../applicant.ts';
 import { failureStatus } from '../../components/application/failure.ts';
-import Action from '../../components/panel/Action.astro';
-import Empty from '../../components/panel/Empty.astro';
-import Notice from '../../components/panel/Notice.astro';
-import Badge from '../../components/panel/Badge.astro';
 import { CHAT_PATH } from '../../components/chat/load.ts';
-import '../../components/portal/person.css';
-import { loadMore } from '../../components/portal/load.ts';
+import Empty from '../../components/panel/Empty.astro';
+import List from '../../components/panel/List.astro';
+import ListRow from '../../components/panel/ListRow.astro';
+import { loadTeamDoor, type OwnDoor, type TeamPage } from '../../components/reveal/load.ts';
+import Morning from '../../components/reveal/Morning.astro';
+import Open from '../../components/reveal/Open.astro';
+import Ready from '../../components/reveal/Ready.astro';
+import Waits from '../../components/reveal/Waits.astro';
+import { EARLY, SEASON, SEE, SUNRISE, TEAM_PATH } from '../../components/reveal/words.ts';
 import { withQuery } from '../../components/staff/paths.ts';
-import { loadOwnTeams, loadTeamTravel } from '../../components/teams/load.ts';
-import { whenText } from '../../components/trip/words.ts';
-import { TEAM_TASKS_PATH } from '../../components/tasks/paths.ts';
-import { SECOND_FACTOR_PATH } from '../../components/teams/paths.ts';
-import { ageGroupsLine, functionText, nameIn } from '../../components/teams/words.ts';
 import { failure } from '../../components/staff/refusal.ts';
+import { nameIn } from '../../components/teams/words.ts';
+import { webAddress } from '../../layouts/frame.ts';
 import Portal from '../../layouts/Portal.astro';
-import { portalSees } from '../../portal/nav.ts';
-import { letterTo } from '../../components/staff/reach.ts';
+import { PORTAL_HOME, portalSees } from '../../portal/nav.ts';
+import { portalPerson } from '../../portal/person.ts';
+import { FormRefusal, readForm } from '../../staff.ts';
 
 export const prerender = false;
 
 const { person, locale, t } = await applicantRequest(Astro);
+const { searchParams } = Astro.url;
+const named = searchParams.get(SEASON);
+const where = { requestId: Astro.locals.requestId, page: 'portal.team' };
 
-type Found =
-  | { kind: 'unavailable'; status: 500 | 503 }
-  | {
-      kind: 'list';
-      teams: OwnTeam[];
-      actor: Actor | undefined;
-      travel: Map<string, Map<string, TravelDetails>>;
-    };
+/** The address of this page, at the season its address names. */
+const at = (more: Readonly<Record<string, string>> = {}, season: string | null = named): string =>
+  withQuery(TEAM_PATH, Astro.url, { ...(season === null ? {} : { [SEASON]: season }), ...more });
 
-async function find(): Promise<Found> {
-  if (person === undefined) {
-    return { kind: 'list', teams: [], actor: undefined, travel: new Map() };
-  }
+let refused: number | undefined;
+if (Astro.request.method === 'POST') {
   try {
+    const form = await readForm(Astro.request);
     const { pool } = Astro.locals.services();
-    const teams = await loadOwnTeams(pool, person);
-    const { actor } = await asOwn(pool, person, (client) => loadMore(client, person));
-    const travel = await loadTeamTravel(pool, actor, teams);
-    return { kind: 'list', teams, actor, travel };
+    const season = form.get('season') ?? '';
+    const open =
+      person !== undefined && (await asOwn(pool, person, (client) => openOwnTeam(client, season)));
+    Astro.locals.seeOther = at(open ? { [SEE]: SUNRISE } : { [EARLY]: '1' });
   } catch (error) {
-    failure(error, 'team page failed', {
-      requestId: Astro.locals.requestId,
-      page: 'portal.team',
-    });
-    return { kind: 'unavailable', status: failureStatus(error) };
+    failure(error, 'team not opened', where);
+    refused = error instanceof FormRefusal ? error.status : failureStatus(error);
   }
 }
 
-const found = await find();
-if (found.kind === 'unavailable') Astro.response.status = found.status;
-const title =
-  found.kind === 'unavailable' ? t('guardian.unavailable.title') : t('teams.portal.title');
-const opensChat = found.kind === 'list' && portalSees(found.actor, CHAT_PATH, {});
+const sunrise = searchParams.get(SEE) === SUNRISE;
+let page: TeamPage | undefined;
+if (Astro.locals.seeOther === undefined && refused === undefined) {
+  try {
+    page =
+      person === undefined
+        ? {
+            doors: [],
+            door: undefined,
+            teams: [],
+            actor: undefined,
+            travel: new Map(),
+            meeting: undefined,
+          }
+        : await loadTeamDoor(Astro.locals.services().pool, person, named, { more: !sunrise });
+  } catch (error) {
+    failure(error, 'team page failed', where);
+    refused = failureStatus(error);
+  }
+}
+if (refused !== undefined) Astro.response.status = refused;
 
-/** The place of a function in the list of people: whoever leads first. */
-const RANKS = ['leader', 'assistant_leader', 'teacher', 'helper', 'other'];
-function peopleOf(team: OwnTeam): RosterEntry[] {
-  return [...team.roster].sort(
-    (one, other) => RANKS.indexOf(one.function) - RANKS.indexOf(other.function),
-  );
+const door = page?.door;
+const [team] = page?.teams ?? [];
+const given = door?.state === 'ready' ? (await portalPerson(Astro.locals))?.name?.given : undefined;
+
+function titleOf(): string {
+  if (refused !== undefined) return t('guardian.unavailable.title');
+  if (team !== undefined) return team.location.name;
+  if (door === undefined) return t('teams.portal.title');
+  if (door.state === 'ready') {
+    return given === undefined ? t('reveal.time.plain') : t('reveal.time', { name: given });
+  }
+  return t(door.state === 'none' ? 'reveal.choosing' : 'reveal.secret');
 }
-/** Between two facts of a line: bound to the one before it, so that no line starts with the dot. */
-const DOT = '\u00a0· ';
-/** "60 children · 4–6, 7–10 · You: leader", of what is known. */
-function factsOf(team: OwnTeam): string {
-  return [
-    team.expectedChildren === null
-      ? undefined
-      : translate(locale, plural(locale, 'teams.portal.children', team.expectedChildren), {
-          count: String(team.expectedChildren),
-        }),
-    team.ageGroups.length === 0 ? undefined : ageGroupsLine(team.ageGroups),
-    t('teams.portal.yourFunction', { function: functionText(t, team.function).toLowerCase() }),
-  ]
-    .filter((part) => part !== undefined)
-    .join(DOT);
-}
-/** The team's place and season, without the village when the team is named after it: the heading says it. */
-function placeOf(team: OwnTeam): string {
-  return [team.location.name === team.name ? null : team.location.name, team.location.place]
-    .filter((part) => part !== null)
-    .join(', ');
-}
+const title = titleOf();
+const ask = webAddress(Astro.locals.settings.webOrigin, '/about#write', locale);
+const others: OwnDoor[] = (page?.doors ?? []).filter((each) => each !== door);
 ---
 
-<Portal title={title} locale={locale} actor={found.kind === 'list' ? found.actor : undefined}>
-  {found.kind === 'unavailable' && <Empty title={t('guardian.unavailable.text')} icon="alert" />}
-  {found.kind === 'list' && found.teams.length === 0 && (
-    <Empty title={t('teams.portal.empty')} text={t('teams.portal.emptyText')} icon="users" />
-  )}
-  {found.kind === 'list' &&
-    found.teams.map((team) => {
-      const id = `team-${team.team}`;
-      const travel = found.travel.get(team.team);
-      return (
-        <section class="pe-team" aria-labelledby={id}>
-          <header class="pe-team-head">
-            <h2 class="pe-team-name" id={id}>
-              {team.name}
-            </h2>
-            <p class="pe-text">
-              {[placeOf(team), nameIn(team.season.name, locale)]
-                .filter((part) => part !== '')
-                .join(DOT)}
-            </p>
-            <p>{factsOf(team)}</p>
-          </header>
-          {team.leaderWaits && (
-            <Notice tone="info">
-              <p>{t('teams.portal.waits')}</p>
-              <p>
-                <Action href={withQuery(SECOND_FACTOR_PATH, Astro.url)} icon="shield">
-                  {t('teams.portal.waitsAction')}
-                </Action>
-              </p>
-            </Notice>
-          )}
-          <ul class="pe-ways">
-            {opensChat && (
-              <li>
-                <a class="pe-way" href={withQuery(CHAT_PATH, Astro.url)}>
-                  <Icon name="message" size={22} />
-                  <span>{t('portal.tab.chat')}</span>
-                </a>
-              </li>
-            )}
-            <li>
-              <a class="pe-way" href={withQuery(TEAM_TASKS_PATH, Astro.url, { team: team.team })}>
-                <Icon name="check" size={22} />
-                <span>{t('teams.portal.tasks')}</span>
-              </a>
-            </li>
-            {team.albumUrl !== null && (
-              <li>
-                <a class="pe-way" href={team.albumUrl}>
-                  <Icon name="image" size={22} />
-                  <span>{t('teams.portal.photos')}</span>
-                </a>
-              </li>
-            )}
-          </ul>
-          <div class="pk-list-group">
-            <h3 class="pk-list-label" id={`${id}-people`}>
-              {t('teams.portal.people', { count: String(team.roster.length) })}
-            </h3>
-            <ul class="pk-list" aria-labelledby={`${id}-people`}>
-              {peopleOf(team).map((entry) => {
-                const name = `${entry.givenName} ${entry.familyName}`;
-                const own = travel?.get(entry.person);
-                return (
-                  <li class="pk-li">
-                    <div class="pk-row pe-person">
-                      <span class="pe-initials" aria-hidden="true">
-                        {`${entry.givenName.slice(0, 1)}${entry.familyName.slice(0, 1)}`}
-                      </span>
-                      <span class="pk-row-text">
-                        <span class="pk-row-label">
-                          {entry.own ? `${name} (${t('teams.portal.you')})` : name}
-                        </span>
-                        <span class="pk-row-description">{functionText(t, entry.function)}</span>
-                        {own !== undefined && (
-                          <span class="pk-row-description pe-travel">
-                            <Icon name="calendar" size={14} />
-                            <span>
-                              <span class="pn-hidden">{t('portal.page.travel')}: </span>
-                              {t('teams.portal.travelLine', {
-                                arrival: whenText(own.arrivalOn, own.arrivalTime, locale),
-                                departure: whenText(own.departureOn, own.departureTime, locale),
-                              })}
-                              {own.arrivalPlace !== null && ` · ${own.arrivalPlace}`}
-                            </span>
-                          </span>
-                        )}
-                        {travel !== undefined && own === undefined && (
-                          <span class="pe-travel">
-                            <Badge tone="warn">{t('teams.portal.travelMissing')}</Badge>
-                          </span>
-                        )}
-                      </span>
-                      {!entry.own && (entry.phone !== null || entry.email !== null) && (
-                        <span class="pe-contact">
-                          {entry.phone !== null && <span>{entry.phone}</span>}
-                          {entry.email !== null && <span>{entry.email}</span>}
-                        </span>
-                      )}
-                      {!entry.own && (entry.phone !== null || entry.email !== null) && (
-                        <span class="pe-reach">
-                          {entry.phone !== null && (
-                            <a
-                              class="pe-round"
-                              href={`tel:${entry.phone}`}
-                              aria-label={`${t('teams.portal.call', { name })}, ${entry.phone}`}
-                            >
-                              <Icon name="phone" size={20} />
-                            </a>
-                          )}
-                          {entry.email !== null && (
-                            <a
-                              class="pe-round"
-                              href={letterTo(entry.email)}
-                              aria-label={`${t('teams.portal.write', { name })}, ${entry.email}`}
-                            >
-                              <Icon name="send" size={20} />
-                            </a>
-                          )}
-                        </span>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-            {travel !== undefined && <p class="pk-list-footer">{t('teams.portal.travelHint')}</p>}
-          </div>
-        </section>
-      );
-    })}
-</Portal>
+{Astro.locals.seeOther === undefined && (
+  <Portal
+    title={title}
+    documentTitle={t('portal.tab.team')}
+    locale={locale}
+    actor={page?.actor}
+    width="wide"
+  >
+    {refused !== undefined && <Empty title={t('guardian.unavailable.text')} icon="alert" />}
+    {page !== undefined && door === undefined && (
+      <Empty title={t('teams.portal.empty')} text={t('teams.portal.emptyText')} icon="users" />
+    )}
+    {door !== undefined && door.state === 'ready' && (
+      <Ready
+        door={door}
+        locale={locale}
+        t={t}
+        title={title}
+        action={at()}
+        later={withQuery(PORTAL_HOME, Astro.url)}
+      />
+    )}
+    {door !== undefined && (door.state === 'closed' || door.state === 'none') && (
+      <Waits
+        door={door}
+        locale={locale}
+        t={t}
+        early={searchParams.has(EARLY)}
+        ask={ask}
+        others={others}
+        lead={(season) => at({}, season)}
+      />
+    )}
+    {door !== undefined && team !== undefined && sunrise && (
+      <Morning door={door} team={team} locale={locale} t={t} meet={at()} />
+    )}
+    {page !== undefined && door !== undefined && team !== undefined && !sunrise && (
+      <Open
+        door={door}
+        team={team}
+        locale={locale}
+        t={t}
+        travel={page.travel.get(team.team)}
+        meeting={page.meeting}
+        chat={portalSees(page.actor, CHAT_PATH, {}) ? withQuery(CHAT_PATH, Astro.url) : undefined}
+        meet={at()}
+        again={at({ [SEE]: SUNRISE })}
+        ask={ask}
+      >
+        {others.length > 0 && (
+          <List label={t('thanks.past.list')} id="rv-seasons" level={2}>
+            {others.map((each) => (
+              <ListRow label={nameIn(each.name, locale)} href={at({}, each.slug)} />
+            ))}
+          </List>
+        )}
+      </Open>
+    )}
+  </Portal>
+)}

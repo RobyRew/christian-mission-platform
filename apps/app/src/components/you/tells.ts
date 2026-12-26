@@ -57,7 +57,7 @@ const LABEL: Readonly<Record<TellName, MessageKey>> = {
 export const APP_KINDS: Readonly<Partial<Record<TellName, readonly NotifyKind[]>>> = {
   own: ['application_status', 'team_ready'],
   announcements: ['announcement'],
-  tasks: ['task_assigned', 'task_due', 'event_reminder'],
+  tasks: ['task_assigned', 'task_due', 'event_reminder', 'event_changed'],
   surveys: ['survey_open', 'survey_reminder'],
 };
 

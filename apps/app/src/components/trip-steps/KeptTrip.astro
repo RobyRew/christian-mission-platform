@@ -1,0 +1,44 @@
+---
+/**
+ * My trip as a device keeps it (docs/slices/P1-22.md, 3.12), read without a signal: the season, what to bring with its
+ * boxes, the dates and the rules, and the one sentence that says what is not here. Nothing on it is a person's name, a
+ * number or a sum, and it says no count, which would be of the day it was kept.
+ *
+ * `data-kept-trip` names the season by its slug: the service worker finds the copy of `/trip/<slug>` by it
+ * (src/portal/worker.ts), and writes on an item what waits to be sent.
+ */
+import { seasonText } from '@platform/apply/application';
+import { type Locale, translator } from '@platform/i18n';
+import { dayIn } from '@platform/core/season/time';
+
+import { seasonLine } from '../application/state.ts';
+import { DEFAULT_TIME_ZONE } from '../season-editor/values.ts';
+
+import type { KeptTripParts } from './load.ts';
+import TripBring from './TripBring.astro';
+import TripDates from './TripDates.astro';
+import TripRules from './TripRules.astro';
+import './trip-steps.css';
+
+interface Props extends KeptTripParts {
+  locale: Locale;
+  owner: string;
+}
+
+const { list, rules, dates, days, locale, owner } = Astro.props;
+const t = translator(locale);
+const { season } = list;
+const today = dayIn(new Date(), DEFAULT_TIME_ZONE) ?? '';
+---
+
+<div class="ts ts--kept" data-kept-trip={season.slug}>
+  <p class="ts-season" lang={locale in season.name ? undefined : 'en'}>
+    {days === undefined
+      ? seasonText(season.name, locale)
+      : seasonLine({ ...days, name: season.name }, locale)}
+  </p>
+  <TripBring list={list} locale={locale} owner={owner} kept />
+  {dates.length > 0 && <TripDates events={dates} today={today} locale={locale} kept />}
+  <TripRules page={rules} locale={locale} bring={list.cards.length > 0} kept />
+  <p class="ts-note">{t('portal.trip.signal')}</p>
+</div>

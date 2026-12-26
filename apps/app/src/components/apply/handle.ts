@@ -197,7 +197,15 @@ async function drawRead(astro: ApplyAstro, context: ApplyContext): Promise<OneDr
     const asks = season.accepts && (await loadQuestions(context)) !== undefined;
     return asks ? drawForm(astro, context, own) : closedView(context, 200);
   }
-  if (edits && own.own.status === 'submitted') return drawForm(astro, context, own);
+  if (edits && own.own.status === 'submitted') {
+    return own.own.editable
+      ? drawForm(astro, context, own)
+      : drawStatus(astro, context, own, {
+          view: 'status',
+          status: 200,
+          refusal: { code: 'ask-us' },
+        });
+  }
   return drawStatus(astro, context, own, undefined);
 }
 
@@ -336,7 +344,7 @@ async function drawOutcome(
         return drawStatus(astro, context, own, {
           view: 'status',
           status: 409,
-          refusal: { code: 'not-editable' },
+          refusal: { code: 'ask-us' },
         });
       }
       // A form of another browser or account is refused with nothing of what it held, and one another device

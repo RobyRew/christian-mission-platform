@@ -1,0 +1,53 @@
+---
+/**
+ * A person's calendar links (docs/slices/P1-24.md, section 6): each with the kind it was made for, the day it was last
+ * read, and Stop, which ends it alone. Drawn on the page that makes them and in Your settings. The address of a link is
+ * not here: it is shown once, where it is made.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { FeedLink } from '@platform/season/events/feed';
+
+import CalendarMark from './CalendarMark.astro';
+import { CALENDAR_NAMES, readText } from './links.ts';
+
+interface Props {
+  locale: Locale;
+  links: readonly FeedLink[];
+  now: Date;
+  /** Where Stop is posted. */
+  action: string;
+  /** Said by Your settings, where Stop comes back to. */
+  from?: 'me';
+}
+
+const { locale, links, now, action, from } = Astro.props;
+const t = translator(locale);
+---
+
+<ul class="cl-list" role="list">
+  {links.map((link) => {
+    const name = t(CALENDAR_NAMES[link.madeFor]);
+    const read = readText(t, locale, link, now);
+    return (
+      <li>
+        <CalendarMark maker={link.madeFor} />
+        <span class="cl-words">
+          <b>{name}</b>
+          <span class:list={['cl-small', read.waits && 'cl-waits']}>{read.text}</span>
+        </span>
+        <form method="post" action={action}>
+          <input type="hidden" name="action" value="feed.stop" />
+          <input type="hidden" name="link" value={link.id} />
+          {from !== undefined && <input type="hidden" name="from" value={from} />}
+          <button
+            type="submit"
+            class="cl-soft"
+            aria-label={t('events.link.stopNamed', { calendar: name })}
+          >
+            {t('events.link.stop')}
+          </button>
+        </form>
+      </li>
+    );
+  })}
+</ul>

@@ -1,0 +1,127 @@
+---
+/**
+ * The teams people can be moved to (docs/slices/P1-23.md, section 8; the drawings 03-people-move and row-44): one button
+ * a team, which posts whoever is ticked, and at the end a team that is made for them. The list of people draws it beside
+ * its rows and in the sheet of a phone (../applications/MovePanel.astro), the teams in a sheet of their own.
+ *
+ * - The form is the page's own and holds whom to move; each button says where that goes (`movePath`), with the page to
+ *   come back to.
+ * - Who leads a team is named only on the page of the teams, and everywhere once the teams are out
+ *   (docs/slices/P1-24.md, rule 5); before that another page says how many places are left, and that a leader is missing.
+ * - The field on top finds a team by its name or its place. It needs a script and is drawn by it (find-team.ts).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { Board } from '@platform/season/teams/board';
+import { FUNCTIONS } from '@platform/season/teams/input';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { teamColour } from '../panel/faces.ts';
+import Target from '../panel/Target.astro';
+import { failure } from '../staff/refusal.ts';
+import { withQuery } from '../staff/paths.ts';
+
+import { leadersOf, loadMoveTargets, type MoveTargets } from './load.ts';
+import { NEW } from './moving.ts';
+import { movePath } from './paths.ts';
+import './move-to.css';
+
+interface Props {
+  locale: Locale;
+  /** The season whose teams are drawn. */
+  season: string;
+  /** The id of the form that holds the ticked people. */
+  form: string;
+  /** How many the page was drawn with ticked. */
+  count?: number;
+  /** The page a move leads back to. */
+  back: string;
+  /** The teams as their own page has read them. */
+  board?: Pick<Board, 'teams' | 'season'> | undefined;
+}
+
+const { locale, season, form, back, board } = Astro.props;
+const t = translator(locale);
+const { actor } = Astro.locals.access;
+let targets: MoveTargets | undefined;
+if (board !== undefined) {
+  targets = {
+    teams: board.teams,
+    leaders: leadersOf(board.teams),
+    out: true,
+    archived: board.season.state === 'archived',
+  };
+} else if (actor !== undefined) {
+  try {
+    targets = await loadMoveTargets(Astro.locals.services().pool, actor, season);
+  } catch (error) {
+    failure(error, 'teams to move to not read', {
+      requestId: Astro.locals.requestId,
+      page: 'teams.move',
+    });
+  }
+}
+const teams = [...(targets?.teams ?? [])].sort((one, other) => one.order - other.order);
+/** The page to come back to goes with the press, since the form is the page's own and has other buttons. */
+const action = withQuery(movePath(season), Astro.url, { back });
+const names = new Intl.ListFormat(locale, { type: 'conjunction' });
+const noteOf = (team: (typeof teams)[number]): string | undefined => {
+  if (team.counts.leader === 0) return t('panel.today.noLeader');
+  const leaders = targets?.leaders.get(team.id) ?? [];
+  return leaders.length === 0 ? undefined : t('teams.card.leads', { name: names.format(leaders) });
+};
+---
+
+{targets === undefined ? (
+  <p class="tm-find-none">{t('error.server.text')}</p>
+) : (
+  <div data-find-team>
+    {teams.length > 0 && (
+      <label class="tm-find" hidden data-find-field>
+        <Icon name="search" size={18} />
+        <input type="search" placeholder={t('teams.move.find')} aria-label={t('teams.move.find')} />
+      </label>
+    )}
+    <ul class="pk-targets">
+      {teams.map((team) => {
+        const has = FUNCTIONS.reduce((sum, each) => sum + team.counts[each], 0);
+        return (
+          <li data-find={[team.name, team.locationName, team.locationPlace ?? ''].join(' ')}>
+            <Target
+              locale={locale}
+              name={team.name}
+              form={form}
+              formaction={action}
+              field="team"
+              value={team.id}
+              team={teamColour(team.order)}
+              has={has}
+              of={team.places ?? undefined}
+              note={noteOf(team)}
+            />
+          </li>
+        );
+      })}
+      <li data-find-new>
+        <Target
+          locale={locale}
+          name={t('teams.move.new')}
+          form={form}
+          formaction={action}
+          field="team"
+          value={NEW}
+          note={t('teams.move.newNote')}
+          fresh
+        />
+      </li>
+    </ul>
+    <p class="tm-find-none" hidden data-find-none role="status">
+      {t('teams.move.none')}
+    </p>
+  </div>
+)}
+
+<script>
+  import { startFindTeam } from './find-team.ts';
+
+  startFindTeam(document);
+</script>

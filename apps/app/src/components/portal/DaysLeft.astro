@@ -1,10 +1,10 @@
 ---
 /**
- * The days until the mission, set as large as the countdown of the site at the head of Today (docs/slices/P1-22.md,
- * 3.11). It is the drawing of the page's title, which says the same in one sentence ("49 days until the mission") and
- * is the heading a screen reader reads: this one it does not. The sheet (./today.css) gives the title's place to it.
+ * The days until the mission, set large on the sky at the head of Today (docs/slices/P1-23.md, section 7). It is
+ * the drawing of the page's title, which says the same in one sentence ("49 days until the mission") and is the heading
+ * a screen reader reads: this one it does not. The sheet (./today.css) gives the title's place to it.
  */
-import { type Locale, plural, translate } from '@platform/i18n';
+import { type Locale, plural, translator } from '@platform/i18n';
 
 import './today.css';
 
@@ -14,9 +14,15 @@ interface Props {
 }
 
 const { days, locale } = Astro.props;
+const [before = '', after = ''] = translator(locale)(plural(locale, 'portal.today.toGo', days), {
+  count: '{count}',
+}).split('{count}');
+/** What stands before the number and after it: Spanish says "Faltan 46 días". */
+const parts = [before.trim(), after.trim()];
 ---
 
 <p class="pe-days" aria-hidden="true">
+  {parts[0] !== '' && <span>{parts[0]}</span>}
   <b>{String(days)}</b>
-  <span>{translate(locale, plural(locale, 'home.countdown.until', days))}</span>
+  <span>{parts[1]}</span>
 </p>

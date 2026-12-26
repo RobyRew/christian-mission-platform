@@ -1,0 +1,39 @@
+---
+/**
+ * The one card of Today with the page's one orange button (docs/slices/P1-23.md, section 7 and the pictures of who goes):
+ * what is asked next, in one sentence, with the day it is asked by. The same card says to somebody made a leader that
+ * they are one, with the one thing that gives them their pages.
+ */
+import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
+
+import './today.css';
+
+interface Props {
+  id: string;
+  title: string;
+  text?: string | undefined;
+  /** What is late, due or refused, as a word of state. */
+  badge?: { text: string; tone: 'danger' | 'warn' } | undefined;
+  /** Where the button leads, and its words; a card without them says what will be asked, and when. */
+  href?: string | undefined;
+  act?: string | undefined;
+  /** The page has another orange button. */
+  quiet?: boolean;
+}
+
+const { id, title, text, badge, href, act, quiet = false } = Astro.props;
+---
+
+<section class="pe-card pe-step" aria-labelledby={id}>
+  <h2 class="pe-step-title" id={id}>
+    {title}
+  </h2>
+  {text !== undefined && <p class="pe-step-text">{text}</p>}
+  {badge !== undefined && <Badge tone={badge.tone}>{badge.text}</Badge>}
+  {href !== undefined && act !== undefined && (
+    <Action kind={quiet ? 'secondary' : 'primary'} href={href} describedby={id}>
+      {act}
+    </Action>
+  )}
+</section>

@@ -9,7 +9,7 @@ import { placesForTeam } from '@platform/season/teams/complete';
 import { answered, MOST_ANSWERS } from '../../../components/panel/complete-answers.ts';
 import { detailOf } from '../../../components/search/hits.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
-import { teamPath } from '../../../components/teams/paths.ts';
+import { teamAt } from '../../../components/teams/paths.ts';
 import { sees } from '../../../panel/nav.ts';
 import { asStaff } from '../../../staff.ts';
 
@@ -27,7 +27,7 @@ export const POST = (async (context) =>
       const open =
         season === undefined || each.team === null || !sees(actor, TEAM, { season: season.id })
           ? undefined
-          : withQuery(teamPath(season.id, each.team), context.url);
+          : withQuery(teamAt(each.team), context.url, { season: season.id });
       return {
         value: each.id,
         name: each.name,

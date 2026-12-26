@@ -1,0 +1,1244 @@
+/*
+ * The page of the teams (TeamsScreen.astro; docs/slices/P1-23.md, sections 4 and 8; the drawings 04-teams-drag and
+ * 05-teams-new): whoever has no team on a quiet ground at the left, the teams as cards in their colours beside them, and
+ * the sheet of a new team. `tm-` names a class of it. Tokens of packages/ui only.
+ *
+ * The page is measured by its own width and in the size of the text, so that with the text at twice its size a wide
+ * window lays it out as a narrow one.
+ */
+
+.tm {
+  container: tm / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.tm :is(h2, p, ul) {
+  margin: 0;
+}
+
+:where(.tm) ul {
+  padding: 0;
+  list-style: none;
+}
+
+.tm-quiet {
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+.tm-warn {
+  color: var(--rw-warn);
+  font-weight: 600;
+}
+
+.tm-name {
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+  a.tm-name:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+/* ---- The end of the title ------------------------------------------------------------------------------- */
+
+.tm-told {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+
+.tm-tell {
+  display: contents;
+}
+
+.pn .tm-soft {
+  border-color: transparent;
+  background: var(--mp-press);
+}
+
+@media (max-width: 63.999rem) {
+  .tm-told {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
+/* Large text on a small phone leaves the title less room than its longest button asks for: the words go on under each
+   other inside the button. */
+@media (max-width: 20rem) {
+  .pn .pn-head .pk-button {
+    height: auto;
+    white-space: normal;
+  }
+}
+
+/* ---- Two columns ---------------------------------------------------------------------------------------- */
+
+.tm-area {
+  display: grid;
+  gap: 1.125rem;
+  align-items: start;
+  min-width: 0;
+}
+
+.tm-side,
+.tm-main {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+@container tm (min-width: 40rem) {
+  .tm-area {
+    grid-template-columns: 13.875rem minmax(0, 1fr);
+  }
+
+  .tm-area--hand {
+    grid-template-columns: 15rem minmax(0, 1fr);
+  }
+
+  /* Whoever waits stays in sight while the teams go by. */
+  .tm-side {
+    position: sticky;
+    inset-block-start: 1rem;
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+
+@container tm (min-width: 52rem) {
+  .tm-area--hand {
+    grid-template-columns: 17.5rem minmax(0, 1fr);
+  }
+}
+
+/* ---- Whoever has no team -------------------------------------------------------------------------------- */
+
+.tm-pool {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0.875rem 0.625rem;
+  border-radius: 1.25rem;
+  background: var(--mp-well);
+}
+
+.tm-pool > header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.375rem 0.625rem;
+}
+
+.pn .tm-pool h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 640;
+  letter-spacing: normal;
+  line-height: 1.3;
+}
+
+.tm-pool > p {
+  padding-inline: 0.375rem;
+}
+
+.tm-count {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 1.375rem;
+  min-height: 1.375rem;
+  padding-inline: 0.4375rem;
+  border-radius: 9999rem;
+  background: var(--mp-press);
+  color: var(--ink-2);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tm-pool > ul {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.tm-person {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  box-sizing: border-box;
+  min-height: 3.25rem;
+  padding: 0.375rem 0 0.375rem 0.625rem;
+  border-radius: 0.875rem;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 0.0625rem var(--hair-soft);
+  line-height: 1.3;
+}
+
+.tm-person:last-child:nth-child(n) > :last-child:not(.pk-grip) {
+  padding-inline-end: 0.625rem;
+}
+
+.tm-person--in {
+  box-shadow: inset 0 0 0 0.125rem var(--ink);
+}
+
+.tm-person-words {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.tm-person .tm-name {
+  font-size: 0.875rem;
+  font-weight: 640;
+}
+
+.tm-facts {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.tm-facts.tm-warn {
+  color: var(--rw-warn);
+}
+
+.tm-person .pk-grip {
+  width: 1.875rem;
+  margin-block: -0.375rem;
+}
+
+/* ---- The face that ticks -------------------------------------------------------------------------------- */
+
+.tm-pick {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+.tm-pick > .pk-face,
+.tm-pick > .tm-pick-mark {
+  grid-area: 1 / 1;
+}
+
+/* The box is a finger's square over the face, and draws nothing of its own. */
+.pn .tm-pick > input[type='checkbox'] {
+  position: absolute;
+  z-index: 1;
+  inset: 50% auto auto 50%;
+  width: 2.375rem;
+  height: 2.375rem;
+  margin: 0;
+  border: 0;
+  background: none;
+  opacity: 0;
+  cursor: pointer;
+  translate: -50% -50%;
+}
+
+.pn .tm-pick > input[type='checkbox']:disabled {
+  cursor: default;
+}
+
+.tm-pick-mark {
+  display: grid;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--panel);
+  opacity: 0;
+}
+
+.tm-pick-mark .rw-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.tm-pick > input:checked + .tm-pick-mark {
+  opacity: 1;
+}
+
+.tm-pick > input:focus-visible + .tm-pick-mark {
+  outline: 0.125rem solid var(--ink);
+  outline-offset: 0.125rem;
+}
+
+/* Pointed at, the face says that it ticks. */
+@media (hover: hover) {
+  .tm-pick:hover > input:not(:checked, :disabled) + .tm-pick-mark {
+    background: var(--panel);
+    box-shadow: inset 0 0 0 0.09375rem var(--mp-control-line);
+    color: var(--ink-3);
+    opacity: 1;
+  }
+}
+
+/* ---- The teams ------------------------------------------------------------------------------------------ */
+
+.tm-cards {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.tm-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0.875rem 0.75rem 0.75rem;
+  border-radius: 1.25rem;
+  background: color-mix(in oklab, var(--pk-team, var(--mp-team-none)) 9%, var(--panel));
+  scroll-margin-block-start: 1rem;
+}
+
+.tm-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.25rem;
+}
+
+.pn .tm-card h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 640;
+  letter-spacing: normal;
+  line-height: 1.3;
+}
+
+.tm-card-name {
+  color: inherit;
+  text-decoration: none;
+}
+
+.tm-card-count {
+  flex: none;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.tm-card-line {
+  padding: 0.125rem 0.25rem 0;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.tm-card-line.tm-warn {
+  color: var(--rw-warn);
+}
+
+.tm-matters {
+  display: grid;
+  gap: 0.0625rem;
+}
+
+.tm-card--wished .tm-matters > :first-child {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Who leads and who helps to: two places, white on the colour of the team. */
+.tm-slots {
+  display: grid;
+  gap: 0.3125rem;
+  margin-block: 0.625rem 0.375rem;
+}
+
+.tm-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5625rem;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 2.375rem;
+  padding: 0.25rem 0.625rem 0.25rem 0.375rem;
+  border-radius: 0.875rem;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 0.0625rem var(--hair-soft);
+  font-size: 0.84375rem;
+  line-height: 1.3;
+}
+
+.tm-slot > .tm-name {
+  flex: 1;
+  font-weight: 640;
+}
+
+.tm-word {
+  flex: none;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.tm-slot--none {
+  background: none;
+  box-shadow: none;
+  color: var(--ink-2);
+  outline: 0.09375rem dashed var(--mp-control-line);
+  outline-offset: -0.09375rem;
+}
+
+.tm-slot--none > .tm-name {
+  font-weight: 560;
+}
+
+.tm-slot--warn {
+  color: var(--rw-warn);
+  outline-color: var(--rw-warn);
+}
+
+.tm-slot--warn > .tm-name {
+  font-weight: 640;
+}
+
+/* A missing leader is a place one presses: its button lies over it, and stands once there is somebody for it. */
+.tm-slot-go {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.tm-people {
+  display: grid;
+}
+
+.tm-one {
+  display: flex;
+  align-items: center;
+  gap: 0.5625rem;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 560;
+  line-height: 1.3;
+}
+
+.tm-one-words {
+  min-width: 0;
+}
+
+.tm-age {
+  color: var(--ink-2);
+}
+
+/* Where the hand lets go: after the people, in the colour of the team. */
+.tm-drop {
+  order: 1;
+  margin-block-start: 0.25rem;
+  color: color-mix(in oklab, var(--pk-team, var(--mp-team-none)) 62%, var(--ink));
+}
+
+.pn [data-over='takes'] > .tm-drop {
+  color: color-mix(in oklab, var(--pk-team, var(--mp-team-none)) 62%, var(--ink));
+}
+
+.tm-card-go {
+  order: 2;
+  margin-block-start: auto;
+  padding-block-start: 0.5rem;
+}
+
+/* Whom they want to be with may have a long name: the words of the button go on under each other inside it. */
+.tm-card-go > .pk-button {
+  width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pn .tm-card-go .rw-btn--primary {
+  border-color: transparent;
+}
+
+/* Nobody is ticked: the cards show no button for them. Somebody is: the button of the one in hand gives way. */
+@supports selector(:has(:checked)) {
+  .pk-hold:not(:has([data-pick-row] input[type='checkbox']:checked))
+    :is(.tm-card-go--ticked, .tm-slot-go--ticked) {
+    display: none;
+  }
+
+  .pk-hold:has([data-pick-row] input[type='checkbox']:checked) .tm-card-go--hand {
+    display: none;
+  }
+
+  .pk-hold:not(:has([data-pick-row] input[type='checkbox']:checked)) .tm-card-new,
+  .pk-hold:not(:has(.tm-card [data-pick-row] input[type='checkbox']:checked)) .tm-out {
+    display: none;
+  }
+}
+
+/* While somebody is dragged the cards say where they go, and no button moves them down. */
+[data-dragging] .tm-card-go--ticked {
+  display: none;
+}
+
+/* Whoever is dragged has left their place, and the bar gives way to the card of a new team under it. */
+.tm [data-drag][data-in-hand] {
+  opacity: 0.45;
+}
+
+.pk-dragging .pk-hold-bar {
+  visibility: hidden;
+}
+
+.tm-card-new {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  min-height: 3.75rem;
+  margin: 0;
+  padding: 0.6875rem 0.875rem;
+  border: 0;
+  border-radius: 1.25rem;
+  background: none;
+  box-shadow: inset 0 0 0 0.09375rem var(--hair);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.tm-card-new > span {
+  display: grid;
+  line-height: 1.3;
+}
+
+@container tm (min-width: 40rem) {
+  .tm-card-head {
+    position: relative;
+  }
+
+  .tm-card-name::after {
+    content: '';
+    position: absolute;
+    inset: -0.75rem 0 -0.125rem;
+  }
+
+  .tm-cards {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  }
+
+  .tm-card {
+    min-height: 21.75rem;
+  }
+
+  .tm-card-leads {
+    display: none;
+  }
+}
+
+/* ---- On a phone the teams are rows ----------------------------------------------------------------------- */
+
+@container tm (max-width: 39.999rem) {
+  .tm-cards {
+    gap: 0.5rem;
+  }
+
+  .tm-card {
+    display: grid;
+    /* The words of a button with a name in it go on under each other before those of the team are pressed together. */
+    grid-template-columns: minmax(0, 1fr) fit-content(55%);
+    align-content: center;
+    align-items: center;
+    min-height: 3.875rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: 1rem;
+  }
+
+  .tm-card-head {
+    padding: 0;
+  }
+
+  .tm-card :is(.tm-card-head, .tm-card-line, .tm-drop) {
+    grid-column: 1;
+  }
+
+  /* With somebody in hand the teams stand right under them. */
+  .tm-area--hand .tm-pool {
+    display: none;
+  }
+
+  .tm-card-line {
+    padding-inline: 1.0625rem 0;
+  }
+
+  .tm-card :is(.tm-slots, .tm-people, .tm-card-langs) {
+    display: none;
+  }
+
+  /* The whole row opens the team. */
+  .tm-card-name::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+
+  .tm-card-go {
+    position: relative;
+    grid-row: 1 / span 4;
+    grid-column: 2;
+    align-self: center;
+    margin: 0;
+    padding: 0 0 0 0.75rem;
+  }
+
+  .tm-card-go > .pk-button {
+    width: auto;
+  }
+}
+
+/* With large words on a small phone the button stands under the name of its team. */
+@container tm (max-width: 15rem) {
+  .tm-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tm-card-head {
+    flex-wrap: wrap;
+  }
+
+  .pn .tm-card h2 {
+    flex-basis: 100%;
+  }
+
+  .tm-card-count {
+    margin-inline-start: 1.0625rem;
+  }
+
+  /* A press on a name takes them in hand; there is no room to drag. */
+  .tm-person .pk-grip {
+    display: none;
+  }
+
+  .tm-pool {
+    padding-inline: 0.375rem;
+  }
+
+  .tm-card-go {
+    grid-row: auto;
+    grid-column: 1;
+    padding: 0.5rem 0 0;
+  }
+
+  .tm-card-go > .pk-button {
+    width: 100%;
+  }
+}
+
+/* ---- For a finger ---------------------------------------------------------------------------------------- */
+
+/* Everything one presses is a finger wide: the box over a face, the grip, and the name with the words around it. */
+@media (pointer: coarse), (max-width: 47.999rem) {
+  .pn .tm-pick > input[type='checkbox'] {
+    width: var(--mp-target);
+    height: var(--mp-target);
+  }
+
+  .tm-person .pk-grip {
+    width: var(--mp-target);
+  }
+
+  .tm-one,
+  .tm-slot {
+    min-height: var(--mp-target);
+  }
+
+  .tm-person-words {
+    position: relative;
+    align-content: center;
+    align-self: stretch;
+  }
+
+  .tm-person-words > a.tm-name::after {
+    content: '';
+    position: absolute;
+    inset: -0.375rem 0;
+  }
+
+  /* In a card the row takes its person in hand; the box over the face lies above it. */
+  .tm-one {
+    position: relative;
+  }
+
+  :is(.tm-one, .tm-slot) a.tm-name::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  /* The whole row of a team's page leads to the person, but for its face and what stands at its end. */
+  .tm-row {
+    position: relative;
+  }
+
+  .tm-row > a.tm-name::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  .tm-row > :is(.tm-pick, .tm-row-change) {
+    z-index: 1;
+  }
+
+  .tm-row > .tm-row-change {
+    position: relative;
+  }
+}
+
+/* ---- Under the teams ------------------------------------------------------------------------------------- */
+
+.tm-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--mp-target);
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  text-decoration: none;
+}
+
+.tm-first {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+  border-radius: 1.25rem;
+  background: var(--mp-well);
+}
+
+.pn .tm-first h2 {
+  font-size: 1.125rem;
+}
+
+.tm-first form {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+}
+
+.tm-before {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* ---- Somebody in hand ------------------------------------------------------------------------------------ */
+
+.tm-hand {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0.875rem;
+  border-radius: 1.25rem;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 0.0625rem var(--hair);
+}
+
+.tm-hand-top {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.tm-hand-words {
+  min-width: 0;
+}
+
+.pn .tm-hand h2 {
+  font-size: 1.125rem;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  scroll-margin-block-start: 5rem;
+}
+
+.tm-hand-wish {
+  display: grid;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+.tm-hand > .tm-warn {
+  font-size: 0.875rem;
+}
+
+.tm-hand-form {
+  min-width: 0;
+  margin: 0;
+}
+
+.tm-levels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  margin: 0;
+}
+
+.tm-levels-word {
+  flex: 1;
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+}
+
+.tm-levels-row {
+  display: flex;
+  max-width: 100%;
+  border-radius: 9999rem;
+  background: var(--mp-press);
+}
+
+.tm-levels-row > button {
+  width: var(--mp-target);
+  min-height: var(--mp-target);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9999rem;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-weight: 590;
+  cursor: pointer;
+}
+
+.tm-levels-row > button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--panel);
+}
+
+.tm-hand-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* ---- One team -------------------------------------------------------------------------------------------- */
+
+.tm-team {
+  gap: 2rem;
+}
+
+.tm-about {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.tm-about > p {
+  color: var(--ink-2);
+}
+
+.tm-about > dl {
+  display: grid;
+  gap: 0.25rem 2rem;
+  margin: 0;
+}
+
+.tm-about > dl > div {
+  display: flex;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.tm-about dt {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.tm-about dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.tm-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.pn .tm-part > h2 {
+  font-size: 1.25rem;
+  letter-spacing: var(--mp-tracking-heading);
+}
+
+/* The groups of its tasks stand under the heading of the tasks. */
+.tm-part .tl-heading {
+  font-size: 1rem;
+}
+
+.tm-part .tl {
+  gap: 1rem;
+}
+
+.tm-part-count {
+  margin-inline-start: 0.5rem;
+  color: var(--ink-3);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.tm-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tm-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.75rem;
+  box-sizing: border-box;
+  min-height: 3.25rem;
+  padding: 0.375rem 0.5rem;
+}
+
+.tm-row + .tm-row {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.tm-row > .tm-pick {
+  grid-row: 1 / span 3;
+}
+
+.tm-row > .tm-name {
+  font-weight: 640;
+}
+
+.tm-row-role,
+.tm-row-warn {
+  grid-column: 2;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.tm-row-warn {
+  color: var(--rw-warn);
+}
+
+.tm-row-change {
+  display: inline-flex;
+  grid-row: 1 / span 3;
+  grid-column: 3;
+  align-items: center;
+  min-height: var(--mp-target);
+  padding-inline: 0.75rem;
+  border-radius: 9999rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  text-decoration: none;
+}
+
+@container tm (max-width: 15rem) {
+  .tm-hand-top {
+    flex-wrap: wrap;
+  }
+
+  .tm-hand-words {
+    flex-basis: 100%;
+  }
+
+  .tm-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .tm-row-change {
+    grid-row: auto;
+    grid-column: 2;
+    justify-self: start;
+    padding-inline: 0;
+  }
+}
+
+@media (hover: hover) {
+  .tm-row-change:hover {
+    background: var(--mp-press);
+    color: var(--ink);
+  }
+}
+
+@container tm (min-width: 40rem) {
+  .tm-about > dl {
+    grid-template-columns: repeat(auto-fit, minmax(0, max-content));
+  }
+
+  .tm-row {
+    grid-template-columns: auto minmax(0, 14rem) minmax(0, 12rem) minmax(0, 1fr) auto;
+  }
+
+  .tm-row > :is(.tm-pick, .tm-name, .tm-row-role, .tm-row-warn, .tm-row-change) {
+    grid-row: 1;
+    grid-column: auto;
+  }
+
+  .tm-row > .tm-row-change {
+    grid-column: 5;
+  }
+}
+
+.tm-cash {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  box-sizing: border-box;
+  min-height: 3.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: 1.25rem;
+  background: var(--mp-well);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.tm-cash > :is(svg, .rw-icon) {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.tm-cash-lines {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- The sheet of a new team ----------------------------------------------------------------------------- */
+
+.tm-new-open {
+  anchor-name: --tm-new;
+}
+
+.tm-new {
+  position: fixed;
+  z-index: 50;
+  inset: 5.25rem 1.75rem auto auto;
+  box-sizing: border-box;
+  width: min(24.75rem, 100% - 2rem);
+  max-width: none;
+  max-height: calc(100dvh - 7rem);
+  margin: 0;
+  padding: 1.125rem;
+  border: 0;
+  border-radius: 1.25rem;
+  background: var(--panel);
+  box-shadow:
+    var(--mp-lift),
+    inset 0 0 0 0.0625rem var(--hair-soft);
+  color: var(--ink);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tm-new:not([open], :popover-open) {
+  display: none;
+}
+
+/* Without a script the sheet is a part of the page, which stands over the bar of a phone while it holds it open. */
+.pn-main:has(.tm-new[open]) {
+  position: relative;
+  z-index: 50;
+}
+
+@supports (position-anchor: --tm-new) {
+  .tm-new {
+    position-anchor: --tm-new;
+    inset: calc(anchor(bottom) + 0.875rem) anchor(right) auto auto;
+  }
+}
+
+.tm-new-form {
+  display: grid;
+  gap: 0.875rem;
+  margin: 0;
+}
+
+.tm-new-form :is(h2, p) {
+  margin: 0;
+}
+
+.tm-new-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.pn .tm-new h2 {
+  flex: 1;
+  font-size: 1.25rem;
+  letter-spacing: var(--mp-tracking-heading);
+}
+
+/* A press beside it closes it; the cross is for whoever has neither that nor Escape, and where the server opened it. */
+.tm-new:popover-open .tm-new-close:not(:focus-visible) {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.tm-new-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  margin: -0.5rem -0.5rem -0.5rem 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9999rem;
+  background: var(--mp-press);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.tm-new-field {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.tm-new-field > label {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+}
+
+.tm-new-field > input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mp-target);
+}
+
+.tm-new-fault {
+  color: var(--rw-danger);
+  font-size: var(--mp-text-small);
+}
+
+.tm-new-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem 1rem;
+  padding-block-start: 0.875rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.tm-new-foot > p {
+  flex: 1 1 10rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+@media (max-width: 47.999rem) {
+  .tm-new {
+    inset: auto 0 0;
+    width: 100%;
+    max-height: calc(100dvh - env(safe-area-inset-top) - 3.5rem);
+    padding: 1.25rem max(1.25rem, env(safe-area-inset-right))
+      calc(env(safe-area-inset-bottom) + 1.25rem) max(1.25rem, env(safe-area-inset-left));
+    border-radius: var(--mp-radius-sheet) var(--mp-radius-sheet) 0 0;
+  }
+
+  .tm-new::backdrop {
+    background: var(--mp-veil);
+  }
+
+  .tm-new-foot > .pk-button {
+    flex: 1 1 100%;
+  }
+}
+
+/* ---- The T-shirts to order ------------------------------------------------------------------------------- */
+
+.tm-shirts {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.tm-shirts :is(th, td) {
+  padding: 0.5rem 0.5rem 0.5rem 0;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.tm-shirts :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+
+.tm-shirts :is(th:first-child) {
+  text-align: start;
+}
+
+.tm-shirts thead th {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+}
+
+.tm-shirts tbody th {
+  font-weight: 590;
+}
+
+.tm-shirts tfoot :is(th, td) {
+  border: 0;
+  font-weight: 700;
+}
+
+.tm-shirts-go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+@media (forced-colors: active) {
+  .tm-card,
+  .tm-person,
+  .tm-pool,
+  .tm-new,
+  .tm-hand {
+    border: 0.0625rem solid CanvasText;
+  }
+
+  .tm-pick > input:checked + .tm-pick-mark {
+    outline: 0.125rem solid Highlight;
+  }
+}

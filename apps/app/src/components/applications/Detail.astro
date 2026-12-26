@@ -57,6 +57,7 @@ import {
   type DetailPage,
   type DetailRights,
   type GroupStates,
+  isSecret,
   mayUse,
   type Neighbours,
   type TripParts,
@@ -373,7 +374,10 @@ rights === undefined ? (
     face={{
       initials: initialsOf({ given: givenName, family: familyName }),
       team:
-        trip?.team.state === 'open' && trip.team.value?.order !== undefined
+        trip?.team.state === 'open' &&
+        trip.team.value !== null &&
+        !isSecret(trip.team.value) &&
+        trip.team.value.order !== undefined
           ? teamColour(trip.team.value.order)
           : undefined,
     }}

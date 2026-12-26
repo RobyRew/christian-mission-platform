@@ -1,0 +1,163 @@
+---
+/**
+ * A new team, for a place (docs/slices/P1-23.md, sections 8 and 9; the drawing 05-teams-new): one field that completes
+ * the places of the catalogue as one types and takes a new one, and the button. The team is called like its place, and
+ * takes whoever it is made for (`carried`), who were ticked or in hand when "New team" was pressed.
+ *
+ * It opens under its button at the end of the title, and from the foot of a phone. The browser opens it (`popover`); the
+ * server draws it open for `?add=team` and with what was refused, and then its cross leads back and stays in sight.
+ *
+ * Without a script the field is a list of the places that have no team this season, and a field for a new one.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import type { Location } from '@platform/season/teams/locations';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Action from '../panel/Action.astro';
+import Complete from '../panel/Complete.astro';
+import { withQuery } from '../staff/paths.ts';
+
+interface Props {
+  id: string;
+  season: string;
+  /** The places in use without a team this season. */
+  places: readonly Location[];
+  /** Where it posts. */
+  action: string;
+  /** Drawn open: the page without it. */
+  back?: string | undefined;
+  /** Whom the team is made for, by the fields a move names them with. */
+  carried?: readonly (readonly [string, string])[];
+  /** The page a move leads back to. */
+  leads?: string | undefined;
+  /** What was typed, and what is wrong with it. */
+  typed?: string | undefined;
+  chosen?: string | undefined;
+  fault?: string | undefined;
+  locale: Locale;
+}
+
+const {
+  id,
+  season,
+  places,
+  action,
+  back,
+  carried = [],
+  leads,
+  typed,
+  chosen,
+  fault,
+  locale,
+} = Astro.props;
+const t = translator(locale);
+const open = back !== undefined;
+const said = fault === undefined ? undefined : 'team-place-fault';
+---
+
+<dialog
+  class="tm-new"
+  id={id}
+  open={open}
+  popover={open ? undefined : 'auto'}
+  aria-labelledby={`${id}-title`}
+>
+  <form method="post" action={action} class="tm-new-form">
+    <input type="hidden" name="action" value="team.add" />
+    {carried.map(([name, value]) => (
+      <input type="hidden" name={name} value={value} />
+    ))}
+    {leads !== undefined && <input type="hidden" name="back" value={leads} />}
+    <div class="tm-new-head">
+      <h2 id={`${id}-title`}>{t('teams.move.new')}</h2>
+      {open ? (
+        <a class="tm-new-close" href={back} aria-label={t('panel.close')}>
+          <Icon name="x" size={20} />
+        </a>
+      ) : (
+        <button
+          type="button"
+          class="tm-new-close"
+          popovertarget={id}
+          popovertargetaction="hide"
+          aria-label={t('panel.close')}
+        >
+          <Icon name="x" size={20} />
+        </button>
+      )}
+    </div>
+    {carried.length > 0 && (
+      <p class="tm-quiet">
+        {t(plural(locale, 'teams.new.takes', carried.length), {
+          count: new Intl.NumberFormat(locale).format(carried.length),
+        })}
+      </p>
+    )}
+    <div class="tm-new-field">
+      <label for="team-place">{t('teams.new.which')}</label>
+      <Complete
+        locale={locale}
+        source={withQuery('/admin/complete/places', Astro.url, { season })}
+        icon="pin"
+        add={{ name: 'new-place', text: t('complete.place.add') }}
+        inline
+      >
+        <select
+          id="team-place"
+          name="location"
+          aria-describedby={said}
+          aria-invalid={fault === undefined ? undefined : 'true'}
+        >
+          <option value="">{t('teams.new.choose')}</option>
+          {places.map((place) => (
+            <option
+              value={place.id}
+              data-detail={place.place ?? undefined}
+              selected={place.id === chosen}
+            >
+              {place.place === null ? place.name : `${place.name}, ${place.place}`}
+            </option>
+          ))}
+        </select>
+      </Complete>
+      {fault !== undefined && (
+        <p class="tm-new-fault" id={said}>
+          {fault}
+        </p>
+      )}
+    </div>
+    <noscript>
+      <div class="tm-new-field">
+        <label for="team-place-new">{t('teams.new.other')}</label>
+        <input id="team-place-new" name="new-place" maxlength="120" value={typed} />
+      </div>
+    </noscript>
+    <div class="tm-new-foot">
+      <p class="tm-quiet">{t('teams.new.called')}</p>
+      <Action kind="primary">{t('teams.new.button')}</Action>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  // The sheet the server drew open is opened again as its button opens it: over everything, and shut by a press beside
+  // it.
+  const drawn = document.querySelector<HTMLDialogElement>('dialog.tm-new[open]');
+  if (drawn !== null) {
+    drawn.removeAttribute('open');
+    drawn.popover = 'auto';
+    drawn.showPopover();
+  }
+
+  // Opened by its button, the sheet puts the reader in its one field.
+  document.addEventListener(
+    'toggle',
+    (event) => {
+      const sheet = event.target;
+      if (!(sheet instanceof HTMLElement) || !sheet.classList.contains('tm-new')) return;
+      if ((event as ToggleEvent).newState !== 'open') return;
+      sheet.querySelector<HTMLElement>('#team-place')?.focus();
+    },
+    true,
+  );
+</script>

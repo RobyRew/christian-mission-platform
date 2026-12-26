@@ -1,0 +1,55 @@
+---
+/**
+ * The contribution of somebody who was accepted. Nothing is paid here. One that is asked for and not given stands under
+ * "Getting ready" (./rows.ts) for as long as that line does. One with nothing left to give is said in the same words
+ * for everybody, whether it was paid, given as a scholarship, waived or voluntary: friends hold their phones side by
+ * side. Which of them it was, the amount and the team's note open with one press, on this page of the person's own
+ * (docs/slices/P1-24.md, 2.3, rule 10).
+ */
+import { seasonText } from '@platform/apply/application';
+import type { OwnTrip } from '@platform/apply/trip/travel';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import List from '../panel/List.astro';
+import ListRow from '../panel/ListRow.astro';
+import { plainMoneyText, stateText } from '../trip/words.ts';
+
+import Part from './Part.astro';
+import { owes } from './rows.ts';
+
+interface Props {
+  trip: OwnTrip;
+  locale: Locale;
+}
+
+const { trip, locale } = Astro.props;
+const t = translator(locale);
+const { expected, state, note } = trip.contribution;
+const noted = note === null ? undefined : seasonText(note, locale);
+const amount = expected === null ? undefined : plainMoneyText(locale, expected);
+/** A voluntary contribution nobody gave is not "not paid". */
+const kind =
+  expected === null && state === 'pending' ? t('trip.contribution.voluntary') : stateText(t, state);
+---
+
+<Part part="contribution" title={t('trip.own.contribution')}>
+  {owes(trip) ? (
+    <List footer={t('trip.own.contributionHint')}>
+      <ListRow label={amount ?? ''} description={noted} />
+    </List>
+  ) : (
+    <details class="pk-list ts-fold">
+      <summary class="pk-row">
+        <span class="pk-row-text">
+          <span class="pk-row-label">{t('portal.today.have.given')}</span>
+        </span>
+        <Icon name="chevronDown" size={16} class="ts-chevron" />
+      </summary>
+      <div class="ts-rules">
+        <p>{amount === undefined ? kind : `${kind}, ${amount}`}</p>
+        {noted !== undefined && <p>{noted}</p>}
+      </div>
+    </details>
+  )}
+</Part>

@@ -334,15 +334,18 @@ function whyText(t: Translate, locale: Locale, left: NamedLeft): string {
       return t('applications.remind.left.noEmail');
     case 'failed':
       return t('applications.remind.left.failed');
+    // Without the hour, for whoever reads it: an hour that is in no list of theirs would be that of an email about the
+    // contribution, which not everybody here may know of (docs/slices/P1-24.md, 2.3, rule 10).
     case 'today':
-      return t(
-        left.parent ? 'applications.remind.left.parentToday' : 'applications.remind.left.today',
-        { time: hourText(locale, left.remindedAt ?? new Date()) },
-      );
+      return left.parent
+        ? t('applications.remind.left.parentToday', {
+            time: hourText(locale, left.remindedAt ?? new Date()),
+          })
+        : t('applications.remind.left.today');
   }
 }
 
-/** One sentence for somebody left out: "Lina Harrow is left out: already reminded today at 09:12." */
+/** One sentence for somebody left out: "Lina Harrow is left out: already had an email from us today." */
 export function leftText(t: Translate, locale: Locale, left: NamedLeft): string {
   if (left.name === '') return `${t('applications.item.unseen')}.`;
   return t('applications.remind.leftOne', { name: left.name, why: whyText(t, locale, left) });
@@ -353,6 +356,7 @@ const THINGS = {
   travel: 'applications.remind.thing.travel',
   rules: 'applications.remind.thing.rules',
   guardian: 'applications.remind.thing.guardian',
+  team: 'applications.remind.thing.team',
 } as const;
 
 export function thingName(t: Translate, thing: ReminderThing): string {

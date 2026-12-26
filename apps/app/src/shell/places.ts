@@ -121,9 +121,9 @@ export const PLACE: Readonly<Record<PlaceName, PlaceEntry>> = {
     drawing: 'teams',
     group: 'season',
     pages: [
-      { page: '/admin/seasons/[season]/teams', view: 'panel.page.teams' },
-      { page: '/admin/seasons/[season]/teams/board' },
-      { page: '/admin/seasons/[season]/tshirts' },
+      // The teams are one page without views: the board is its cards, the T-shirts a sheet over it. Its guard asks for
+      // the season's teams; the short address says the season as `?season=` (pages/teams).
+      { page: '/admin/seasons/[season]/teams', at: '/teams' },
       { page: '/portal/team', also: 'app.also.ownTeam', place: 'portal.tab.team' },
     ],
   },

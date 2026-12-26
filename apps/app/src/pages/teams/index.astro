@@ -1,0 +1,56 @@
+---
+/**
+ * `/teams` (docs/slices/P1-23.md, section 4): the teams of the season in hand, the place Teams of the menu. The page is
+ * components/teams/TeamsScreen.astro; its posts go to the season's own addresses (../admin/seasons/[season]/teams), which
+ * lead back here.
+ *
+ * The guard asks for `teams.read` in any place. Whoever holds it for a season is shown that one; whoever reads one team
+ * alone is led on to their own (components/teams/office.ts).
+ */
+import Empty from '../../components/panel/Empty.astro';
+import { withQuery } from '../../components/staff/paths.ts';
+import {
+  readTeams,
+  SEASON_TEAMS,
+  seasonOfTeams,
+  teamsFrame,
+  type TeamsRead,
+  teamsSaid,
+} from '../../components/teams/office.ts';
+import { PORTAL_TEAM_PATH } from '../../components/teams/paths.ts';
+import TeamsScreen from '../../components/teams/TeamsScreen.astro';
+import Panel from '../../layouts/Panel.astro';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const frame = await teamsFrame(Astro, actor, SEASON_TEAMS);
+const season = seasonOfTeams(frame, actor);
+let read: TeamsRead | undefined;
+if (season !== undefined) {
+  read = await readTeams(Astro, actor, { season, said: teamsSaid(frame, season) });
+  Astro.response.status = read.status;
+} else if (frame.name === undefined) {
+  // Neither the seasons nor the person's name were read: src/panel/season.ts wrote why.
+  Astro.response.status = 500;
+} else if (frame.seasons.length > 0) {
+  Astro.locals.seeOther = withQuery(PORTAL_TEAM_PATH, Astro.url);
+}
+---
+
+{Astro.locals.seeOther === undefined &&
+  (read === undefined ? (
+    <Panel
+      title={frame.name === undefined ? t('error.server.title') : t('panel.place.teams')}
+      locale={locale}
+      place={SEASON_TEAMS}
+    >
+      <Empty
+        title={frame.name === undefined ? t('error.server.text') : t('resources.setlist.noSeason')}
+        icon={frame.name === undefined ? 'alert' : 'flag'}
+      />
+    </Panel>
+  ) : (
+    <TeamsScreen read={read} actor={actor} locale={locale} />
+  ))}

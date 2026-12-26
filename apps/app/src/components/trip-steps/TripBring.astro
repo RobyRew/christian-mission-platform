@@ -1,0 +1,70 @@
+---
+/**
+ * What to bring for a season (docs/slices/P1-22.md, 3.12; docs/slices/P2-06.md, choices 5, 6 and 8): the preparation and
+ * packing cards of the rules, each item a row that is ticked by a press, how much is ready at the heading's end, and who
+ * sees that under them. A tick posts to the address of the season's list and comes back to its item. After the mission
+ * the whole is one row that opens (`folded`), and in an archived season the ticks are read.
+ *
+ * The copy a phone keeps (`kept`) says no count, which would be of the day it was kept.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { OwnChecklist } from '@platform/season/checklists/own';
+
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import CheckList from '../checklists/CheckList.astro';
+import { seasonChecklistPath } from '../checklists/paths.ts';
+import { checklistsProgress } from '../checklists/words.ts';
+import { withQuery } from '../staff/paths.ts';
+
+import Part from './Part.astro';
+import '../checklists/checklists.css';
+
+interface Props {
+  list: OwnChecklist;
+  locale: Locale;
+  /** The person, whose ticks a device may keep (docs/slices/P3-06.md). */
+  owner: string;
+  kept?: boolean;
+  folded?: boolean;
+}
+
+const { list, locale, owner, kept = false, folded = false } = Astro.props;
+const t = translator(locale);
+const ticked = new Set(list.ticked);
+const all = list.cards.reduce((sum, card) => sum + card.items.length, 0);
+const archived = list.season.state === 'archived';
+const progress = checklistsProgress(t, ticked.size, all);
+const Fold = folded ? 'details' : 'div';
+---
+
+{all > 0 && (
+  <Part part="bring" title={t('getInvolved.packing')} end={kept || folded ? undefined : progress}>
+    <Fold {...(folded ? { class: 'pk-list ts-fold' } : {})}>
+      {folded && (
+        <summary class="pk-row">
+          <span class="pk-row-text">{progress}</span>
+          <Icon name="chevronDown" size={16} class="ts-chevron" />
+        </summary>
+      )}
+      <div class="ck-cards">
+        {list.cards.map((card) => (
+          <CheckList
+            card={card}
+            locale={locale}
+            ticked={ticked}
+            action={withQuery(seasonChecklistPath(list.season.id), Astro.url)}
+            readOnly={archived}
+            owner={owner}
+            kept={kept ? list.season.id : undefined}
+          />
+        ))}
+      </div>
+    </Fold>
+    {(archived || !folded) && (
+      <p class="pk-list-footer">
+        {t(archived ? 'checklists.season.archived' : 'checklists.season.intro')}
+      </p>
+    )}
+  </Part>
+)}

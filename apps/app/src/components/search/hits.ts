@@ -26,7 +26,7 @@ import { personPath } from '../people/paths.ts';
 import type { NavContext } from '../../panel/nav.ts';
 import type { FaceIcon, TeamColour } from '../panel/faces.ts';
 import { withQuery } from '../staff/paths.ts';
-import { LOCATIONS_PATH, teamPath } from '../teams/paths.ts';
+import { LOCATIONS_PATH, teamAt } from '../teams/paths.ts';
 import { CONTRIBUTIONS_PATH } from '../trip/paths.ts';
 import { stateText as contributionState } from '../trip/words.ts';
 import type { FoundCommand } from './commands.ts';
@@ -77,7 +77,7 @@ export function beginningOf(text: string, cut: boolean): string {
   return cut ? `${text.replace(/[\s,.;:]+\S*$/, '')}\u2026` : text.replace(/[.\s]+$/, '');
 }
 
-/** The team of a person, with the colour it has. */
+/** The team of a person, with the colour it has; neither of them while it is a secret. */
 export type PlacedPerson = TeamOfPerson & { colour?: TeamColour | undefined };
 
 /** The writers of the lines, each for what one reader gives. */
@@ -96,7 +96,10 @@ export function lines(writing: Writing) {
     id === season?.id ? undefined : nameIn(name, locale);
 
   return {
-    /** "23, in Orchard", "28, waiting list", "31, leads Riverside". */
+    /**
+     * "23, in Orchard", "28, waiting list", "31, leads Riverside"; while the team is a secret "23, accepted, placed",
+     * beside "24, accepted" for whoever has none.
+     */
     applicant(found: FoundPerson, teams: readonly PlacedPerson[]): Hit {
       const team = teams.find(
         (each) => each.person === found.person && each.season === found.season,
@@ -107,9 +110,16 @@ export function lines(writing: Writing) {
         face: { initials: lettersOf(found.givenName, found.familyName), team: team?.colour },
         detail: detailOf(locale, [
           found.age === null ? undefined : countText(locale, found.age),
-          team === undefined
-            ? small(locale, statusName(t, found.status))
-            : t(team.function === 'leader' ? 'search.leads' : 'search.in', { team: team.team }),
+          ...(team?.in === undefined
+            ? [
+                small(locale, statusName(t, found.status)),
+                team === undefined ? undefined : t('search.placed'),
+              ]
+            : [
+                t(team.in.function === 'leader' ? 'search.leads' : 'search.in', {
+                  team: team.in.team,
+                }),
+              ]),
           seasonOf(found.season, found.seasonName),
         ]),
         href: at(applicationPath(found.application)),
@@ -138,7 +148,7 @@ export function lines(writing: Writing) {
         href: `${row}#row-${encodeURIComponent(found.application)}`,
       };
     },
-    /** "6 people, led by Iris Example", "4 people, no leader yet". */
+    /** "6 people, led by Iris Example", "4 people, no leader yet"; "6 people" while who is in it is a secret. */
     team(found: FoundTeam, colour?: TeamColour): Hit {
       return {
         key: `team ${found.id}`,
@@ -148,14 +158,16 @@ export function lines(writing: Writing) {
           t(plural(locale, 'search.people', found.people), {
             count: countText(locale, found.people),
           }),
-          found.leaders.length === 0
-            ? t('search.noLeader')
-            : t('search.ledBy', {
-                name: new Intl.ListFormat(locale, { type: 'conjunction' }).format(found.leaders),
-              }),
+          found.leaders === undefined
+            ? undefined
+            : found.leaders.length === 0
+              ? t('search.noLeader')
+              : t('search.ledBy', {
+                  name: new Intl.ListFormat(locale, { type: 'conjunction' }).format(found.leaders),
+                }),
           seasonOf(found.season, found.seasonName),
         ]),
-        href: at(teamPath(found.season, found.id)),
+        href: at(teamAt(found.id), { season: found.season }),
       };
     },
     teamMoney(found: FoundMoneyTeam): Hit {

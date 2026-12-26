@@ -1,8 +1,9 @@
 ---
 /**
  * What stands beside what waits (docs/slices/P1-22.md, 3.3), each part for whoever may see it: how many are coming and
- * have a team, with a bar for each team of one piece a person; the money left, which leads to Money; and Next, the two
- * dates that follow. On mission days the teams are the table of the day (CampTeams.astro), which stands by itself.
+ * have a team, with a bar for each team of one piece a person once the teams are out, and until then how many teams have
+ * no leader (docs/slices/P1-24.md, 2.3, rule 5); the money left, which leads to Money; and Next, the two dates that
+ * follow. On mission days the teams are the table of the day (CampTeams.astro), which stands by itself.
  */
 import { type Locale, plural, translator } from '@platform/i18n';
 
@@ -21,7 +22,7 @@ import { teamColour } from '../panel/faces.ts';
 import { hourIn } from '../portal/today.ts';
 import { fieldName } from '../season-editor/words.ts';
 import { withQuery } from '../staff/paths.ts';
-import { teamPath, teamsPath } from '../teams/paths.ts';
+import { teamAt, TEAMS_PATH } from '../teams/paths.ts';
 import { daysAhead } from './line.ts';
 import { largeDay, nameOf } from './words.ts';
 import '../panel/face.css';
@@ -57,7 +58,7 @@ const comingText = comingOf();
 const opensTeams =
   actor !== undefined && sees(actor, '/admin/seasons/[season]/teams', { season: season.id });
 const comingHref = opensTeams
-  ? withQuery(teamsPath(season.id), Astro.url)
+  ? withQuery(TEAMS_PATH, Astro.url)
   : withQuery(PEOPLE_PATH, Astro.url, { season: season.id, status: 'accepted' });
 
 /** The pieces of a bar: one a person, as many as fit beside the name. */
@@ -102,11 +103,18 @@ const failed = [coming, money, events].includes('failed');
       <h2 class="of-title" id="today-coming">
         <a href={comingHref}>{comingText}</a>
       </h2>
+      {people !== undefined && people.leaderless > 0 && !over && (
+        <p class="of-late">
+          {t(plural(locale, 'panel.today.leaderless', people.leaderless), {
+            count: countText(locale, people.leaderless),
+          })}
+        </p>
+      )}
       {people !== undefined && people.teams.length > 0 && (
         <ul class="of-teams" role="list">
           {people.teams.map((team) => (
             <li data-team={teamColour(team.order)}>
-              <a class="of-team" href={withQuery(teamPath(season.id, team.id), Astro.url)}>
+              <a class="of-team" href={withQuery(teamAt(team.id), Astro.url)}>
                 <span class="pk-team">{team.name}</span>
                 <span class="of-pieces" aria-hidden="true">
                   {Array.from({ length: Math.min(team.people, PIECES) }, () => (

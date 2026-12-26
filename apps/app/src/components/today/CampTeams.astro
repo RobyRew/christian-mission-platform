@@ -8,24 +8,22 @@ import { type Locale, plural, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import type { CampDay, CourseTeam } from '../../panel/queue/course.ts';
-import type { FrameSeason } from '../../panel/season.ts';
 import { countText, nameIn } from '../applications/words.ts';
 import { moneyText } from '../finance/words.ts';
 import { teamColour } from '../panel/faces.ts';
 import { hourIn } from '../portal/today.ts';
 import { withQuery } from '../staff/paths.ts';
-import { teamPath } from '../teams/paths.ts';
+import { teamAt } from '../teams/paths.ts';
 import { daysCount, nameOf } from './words.ts';
 import '../panel/face.css';
 
 interface Props {
-  season: FrameSeason;
   teams: readonly CourseTeam[];
   day: CampDay;
   locale: Locale;
 }
 
-const { season, teams, day, locale } = Astro.props;
+const { teams, day, locale } = Astro.props;
 const t = translator(locale);
 const read = <T,>(
   part: ReadonlyMap<string, T> | 'failed' | undefined,
@@ -67,7 +65,7 @@ const failed = [day.now, day.late, day.cash].includes('failed');
     {rows.map(({ team, now, late, cash, phone }) => (
       <li data-team={teamColour(team.order)}>
         <div class="of-camp-text">
-          <a class="pk-team" href={withQuery(teamPath(season.id, team.id), Astro.url)}>
+          <a class="pk-team" href={withQuery(teamAt(team.id), Astro.url)}>
             {team.name}
           </a>
           {now !== undefined && <span class="of-camp-now">{now}</span>}

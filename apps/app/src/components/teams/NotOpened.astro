@@ -1,0 +1,87 @@
+---
+/**
+ * Who has not opened their team yet (docs/slices/P1-24.md, section 4; the drawing 53-opened), beside the teams and for
+ * whoever manages them alone: each with their team in its colour and the button that calls them, the first ones in sight
+ * and the others behind one line, and the day their team opens by itself.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { TeamColour } from '../panel/faces.ts';
+import { fullName, listed } from './cards.ts';
+import type { Unopened } from './after.ts';
+import Pick from './Pick.astro';
+
+interface Props {
+  people: readonly Unopened[];
+  teams: ReadonlyMap<string, { name: string; colour: TeamColour }>;
+  /** The page of a person, for whoever may open it. */
+  href: ((application: string) => string) | undefined;
+  /** The day the teams open by themselves, in words. */
+  itself: string | undefined;
+  locale: Locale;
+}
+
+const { people, teams, href, itself, locale } = Astro.props;
+const t = translator(locale);
+const number = (value: number): string => new Intl.NumberFormat(locale).format(value);
+/** As many as stand beside two rows of teams. */
+const FIRST = 7;
+/** Whoever is of this age or below has it beside the name of the team. */
+const YOUNG = 18;
+const parts = [people.slice(0, FIRST), people.slice(FIRST)] as const;
+---
+
+<section class="tm-pool tm-unopened" aria-labelledby="tm-unopened">
+  <header>
+    <h2 id="tm-unopened">{t('teams.after.title')}</h2>
+    <span class="tm-count">{number(people.length)}</span>
+  </header>
+  {parts.map((part, index) => {
+    const list = (
+      <ul>
+        {part.map(({ person, team, call }) => {
+          const of = teams.get(team);
+          return (
+            <li class="tm-person" data-unopened={person.person}>
+              <Pick person={person} team={of?.colour} />
+              <span class="tm-person-words">
+                {href === undefined ? (
+                  <span class="tm-name">{fullName(person)}</span>
+                ) : (
+                  <a class="tm-name" href={href(person.application)}>
+                    {fullName(person)}
+                  </a>
+                )}
+                <span class="tm-facts">
+                  {listed([
+                    of?.name ?? '',
+                    ...(person.age !== null && person.age <= YOUNG ? [number(person.age)] : []),
+                  ])}
+                </span>
+              </span>
+              {call !== undefined && (
+                <a
+                  class="tm-call"
+                  href={call}
+                  aria-label={t('teams.portal.call', { name: fullName(person) })}
+                >
+                  <Icon name="phone" size={16} />
+                </a>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    );
+    return part.length === 0 ? null : index === 0 ? (
+      list
+    ) : (
+      <details class="tm-more">
+        <summary>{t('teams.after.more', { count: number(part.length) })}</summary>
+        {list}
+      </details>
+    );
+  })}
+  {itself !== undefined && <p class="tm-quiet">{itself}</p>}
+</section>

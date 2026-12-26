@@ -1,0 +1,113 @@
+---
+/**
+ * A link that was just made (docs/slices/P1-24.md, section 6): the steps for the kind of calendar it is for, the one
+ * button that hands it over, the address to copy, and that it is the person's alone. Drawn once, on the answer to the
+ * post that made it: a service in the browser therefore opens beside this page, and is not told the address of it. The
+ * script copies the address; without it the address stands in a field to copy from.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { CalendarMaker } from '@platform/season/events/feed';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { youAddress } from '../you/paths.ts';
+
+import './calendar-link.css';
+import { type Device, wayOf } from './links.ts';
+
+interface Props {
+  locale: Locale;
+  maker: CalendarMaker;
+  /** The whole address of the link. */
+  link: string;
+  /** What a calendar that asks for a name is given. */
+  name: string;
+  device: Device;
+}
+
+const { locale, maker, link, name, device } = Astro.props;
+const t = translator(locale);
+const way = wayOf(maker, { link, name, device });
+const away = maker === 'apple' ? {} : { target: '_blank', rel: 'noopener noreferrer' };
+const place = t('app.me');
+const [before = '', after = ''] = t('events.link.yours.stop', { place: '\n' }).split('\n');
+---
+
+<div class="cl cl-made">
+  <p class="cl-lead">{t(`events.link.for.${maker}`)}</p>
+  <ol class="cl-steps" role="list">
+    {way.steps.map((step, index) => (
+      <li>
+        <span class="cl-number">{index + 1}</span>
+        <span class="cl-words">
+          <b>{t(step.title)}</b>
+          {step.text !== undefined && <span class="cl-small">{t(step.text)}</span>}
+        </span>
+      </li>
+    ))}
+  </ol>
+  {way.open !== undefined && (
+    <div class="cl-open">
+      <a
+        class="se-button pk-button pk-button--primary rw-btn--primary"
+        href={way.open.href}
+        {...away}
+      >
+        <span>{t(way.open.label)}</span>
+      </a>
+      {way.also !== undefined && (
+        <>
+          <a class="se-button pk-button pk-button--secondary" href={way.also.href} {...away}>
+            <span>{t(way.also.label)}</span>
+          </a>
+          <p class="cl-small">{t(way.also.hint)}</p>
+        </>
+      )}
+    </div>
+  )}
+  <div class="cl-part">
+    <label class="cl-title" for="feed-link">
+      {t(way.open === undefined ? 'events.link.copy.only' : 'events.link.copy.or')}
+    </label>
+    <div class="cl-field">
+      <input id="feed-link" type="url" readonly value={link} />
+      <button
+        type="button"
+        class:list={['cl-soft', way.open === undefined && 'cl-soft--main']}
+        data-copy="feed-link"
+        data-copied={t('events.feed.copied')}
+        hidden
+      >
+        <span aria-live="polite">{t('events.link.copy')}</span>
+      </button>
+    </div>
+  </div>
+  <div class="cl-only">
+    <Icon name="lock" size={20} />
+    <p>
+      <b>{t('events.link.yours')}</b> {t('events.link.yours.text')} {before}
+      <a href={youAddress(Astro.url, 'calendars')}>{place}</a>
+      {after}
+    </p>
+  </div>
+</div>
+
+<script>
+  // Copies the link of the field the button names, and says so in the button's own words. Without the clipboard,
+  // or without this script, the button is not drawn and the field holds the address.
+  for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-copy]')) {
+    const field = document.querySelector<HTMLInputElement>(`#${button.dataset['copy'] ?? ''}`);
+    const words = button.querySelector('span');
+    if (field === null || words === null || !('clipboard' in navigator)) continue;
+    button.hidden = false;
+    button.addEventListener('click', () => {
+      navigator.clipboard.writeText(field.value).then(
+        () => {
+          words.textContent = button.dataset['copied'] ?? words.textContent;
+        },
+        () => {
+          field.select();
+        },
+      );
+    });
+  }
+</script>

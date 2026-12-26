@@ -77,6 +77,9 @@ const number = (value: number | null, digits = 1): string =>
   value === null
     ? '–'
     : new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value);
+/** The reader's own teams, whose answers are not among the results, and the others, which the tabs narrow to. */
+const ownTeams = (results?.teams ?? []).filter((each) => each.own);
+const others = (results?.teams ?? []).filter((each) => !each.own);
 const teamTabs =
   results === undefined
     ? []
@@ -86,7 +89,7 @@ const teamTabs =
           label: t('survey.results.allTeams'),
           current: results.team === null,
         },
-        ...results.teams.map((each) => ({
+        ...others.map((each) => ({
           href: withQuery(resultsPath(id), Astro.url, { team: each.team ?? 'none' }),
           label: teamLineText(t, each),
           current: results?.team === (each.team ?? 'none'),
@@ -182,7 +185,10 @@ function bars(result: QuestionResult) {
         />
       </div>
 
-      {results.teams.length > 1 && <Tabs label={t('survey.results.teams')} tabs={teamTabs} />}
+      {ownTeams.map((each) => (
+        <p class="pk-section-text">{t('survey.results.own', { team: each.name ?? '' })}</p>
+      ))}
+      {others.length > 1 && <Tabs label={t('survey.results.teams')} tabs={teamTabs} />}
       <p class="pk-section-text">
         {t('survey.results.counted', { count: number(results.sent, 0) })}
       </p>
@@ -231,6 +237,7 @@ function bars(result: QuestionResult) {
               })}
             </p>
           )}
+          {result.kind === 'few' && <p>{t('survey.results.few')}</p>}
           {result.kind === 'text' &&
             (result.texts.length === 0 ? (
               <p>{t('survey.results.noText')}</p>

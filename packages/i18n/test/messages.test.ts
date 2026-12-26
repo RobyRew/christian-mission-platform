@@ -6,6 +6,7 @@ import {
   LOCALE_NAMES,
   LOCALES,
   MESSAGES,
+  plural,
   translate,
   translator,
   type Locale,
@@ -254,6 +255,11 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'newsletter.notice.announced.heading': "The heading is the season's name, a variable.",
     'events.online': 'Romanian writes a meeting held on line "Online".',
     'events.time': 'The text holds only its holes, an hour and its zone.',
+    'events.link.app': 'The Romanian name of the program is "Calendar", as in English.',
+    'events.link.google': 'A calendar is named by its own name (P1-24, section 6).',
+    'events.link.outlook': 'A calendar is named by its own name (P1-24, section 6).',
+    'events.link.table.apple': 'The devices are named by their own names (P1-24, section 6).',
+    'events.link.table.others': 'The calendars are named by their own names (P1-24, section 6).',
     'content.block.heading': 'The text holds only its holes, a place and a type of block.',
     'questions.card.heading': 'The text holds only its holes, a place and a type of question.',
     'season.tab.title': 'The text holds only its holes, a season and one of its pages.',
@@ -270,6 +276,7 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'email.survey.invitation.heading': "The heading is the survey's own title, a hole (P3-07).",
     'email.survey.reminder.heading': "The heading is the survey's own title, a hole (P3-07).",
     'survey.results.question': 'The text holds only its holes, a number and a question (P3-07).',
+    'teams.team.speak': 'The text holds only its holes, a language and a number (P1-23).',
     'share.format.link': 'Romanian names a link "Link", as resources.public.link does (P1-21).',
     'share.format.story': 'Romanian names a story "Story", as the networks do (P1-21).',
   },
@@ -303,6 +310,10 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'email.season.announcement.heading': "The heading is the announcement's own title, a hole.",
     'newsletter.notice.announced.heading': "The heading is the season's name, a variable.",
     'events.time': 'The text holds only its holes, an hour and its zone.',
+    'events.link.google': 'A calendar is named by its own name (P1-24, section 6).',
+    'events.link.outlook': 'A calendar is named by its own name (P1-24, section 6).',
+    'events.link.table.apple': 'The devices are named by their own names (P1-24, section 6).',
+    'events.link.table.others': 'The calendars are named by their own names (P1-24, section 6).',
     'content.block.heading': 'The text holds only its holes, a place and a type of block.',
     'questions.card.heading': 'The text holds only its holes, a place and a type of question.',
     'season.tab.title': 'The text holds only its holes, a season and one of its pages.',
@@ -318,6 +329,7 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'email.survey.invitation.heading': "The heading is the survey's own title, a hole (P3-07).",
     'email.survey.reminder.heading': "The heading is the survey's own title, a hole (P3-07).",
     'survey.results.question': 'The text holds only its holes, a number and a question (P3-07).',
+    'teams.team.speak': 'The text holds only its holes, a language and a number (P1-23).',
     'survey.results.no': 'The Spanish answer "No" is written as the English one (P3-07).',
   },
 };
@@ -442,8 +454,12 @@ describe('translate', () => {
     expect(translate('ro', 'shell.menu')).toBe('Meniu');
   });
 
-  test('the people without a team are counted after the words, which one person fits as well', () => {
-    expect(translate('ro', 'teams.ask.waiting', { count: '1' })).toBe('Acceptați, fără echipă: 1.');
+  test('the people without a team are counted by the forms of the language, one person among them', () => {
+    const waiting = (count: number) =>
+      translate('ro', plural('ro', 'teams.open.waiting', count), { count: String(count) });
+    expect(waiting(1)).toBe('1 persoană nu are echipă');
+    expect(waiting(5)).toBe('5 persoane nu au echipă');
+    expect(waiting(38)).toBe('38 de persoane nu au echipă');
   });
 
   test('is bound to one language by translator', () => {

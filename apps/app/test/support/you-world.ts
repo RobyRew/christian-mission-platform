@@ -34,6 +34,14 @@ export const GOING: You = {
     ],
   },
   notices: { kinds: [], seasons: [], campaigns: true, reminders: true },
+  calendars: [
+    {
+      id: 'c0000001-0000-4000-8000-000000000001',
+      madeFor: 'apple',
+      createdAt: new Date('2027-03-02T09:00:00Z'),
+      lastReadOn: '2027-07-03',
+    },
+  ],
   requests: [],
   exports: [],
 };

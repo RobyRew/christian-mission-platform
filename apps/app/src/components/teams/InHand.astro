@@ -1,0 +1,148 @@
+---
+/**
+ * Somebody in hand (docs/slices/P1-22.md, 3.5; docs/slices/P1-23.md, section 8): a press on their name, or on the handle
+ * of their card, brings them to the top of the column with what a placing is decided by: age and languages, whom they
+ * wish to be with and where, what they will do in the team and their experience. Beside them every team says what matters
+ * for them there and has the button that places them (TeamCard.astro); its form stands here. After it the next one is in
+ * hand. "Later" lets them go.
+ *
+ * No script: the person is in the address (`?person=`).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { Candidate } from '@platform/season/teams/board';
+import { FUNCTIONS, LEVELS } from '@platform/season/teams/input';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import { initialsOf } from '../../portal/person.ts';
+import Action from '../panel/Action.astro';
+import Face from '../panel/Face.astro';
+import { type TeamColour } from '../panel/faces.ts';
+
+import { fullName, languagesOf, listed, shortName, wishLines } from './cards.ts';
+import { OUT } from './moving.ts';
+import type { Hand } from './TeamCard.astro';
+import { functionText } from './words.ts';
+
+interface Props {
+  hand: Hand;
+  locale: Locale;
+  colour?: TeamColour | undefined;
+  /** Where the move posts, where the experience does, and the page that is drawn again. */
+  action: string;
+  level: string;
+  back: string;
+  /** Who comes next among those who wait. */
+  next?: Candidate | undefined;
+  /** The person's application, for whoever may open it. */
+  application?: string | undefined;
+}
+
+const { hand, locale, colour, action, level, back, next, application } = Astro.props;
+const t = translator(locale);
+const { person, wishes, form } = hand;
+const name = fullName(person);
+const facts = listed([
+  ...(person.age === null ? [] : [new Intl.NumberFormat(locale).format(person.age)]),
+  ...languagesOf(t, locale, person),
+]);
+const lines = wishLines(t, wishes);
+const { member } = person;
+const wanted = member?.function ?? 'helper';
+/** Under 18 without a parent's agreement: nobody can place them, and they can be taken out. */
+const stays = person.consentMissing;
+---
+
+<section class="tm-hand" aria-labelledby="tm-hand-name" data-person={person.person}>
+  <div class="tm-hand-top">
+    <Face
+      initials={initialsOf({ given: person.givenName, family: person.familyName })}
+      team={colour}
+    />
+    <div class="tm-hand-words">
+      <h2 id="tm-hand-name">{name}</h2>
+      {facts !== '' && <p class="tm-quiet">{facts}</p>}
+    </div>
+  </div>
+  {lines.map((line) => (
+    <p class="tm-hand-wish">
+      {line.text}
+      {line.why !== undefined && <span class="tm-quiet">{line.why}</span>}
+    </p>
+  ))}
+  {stays && <p class="tm-warn">{t('teams.hand.stays')}</p>}
+  <form id={form} method="post" action={action} class="tm-hand-form">
+    <input type="hidden" name="person" value={`${person.person}:${member?.team ?? '-'}`} />
+    <input type="hidden" name="back" value={back} />
+    {member === null && <input type="hidden" name="next" value={next?.person ?? ''} />}
+    {/* Enter on a choice presses the first button of a form; this one sends nothing. */}
+    <button type="submit" class="pn-hidden" formmethod="dialog" tabindex="-1" aria-hidden="true" />
+    {!stays && (
+      <ChoiceChips
+        type="radio"
+        name="function"
+        legend={t('teams.field.function')}
+        steady
+        options={FUNCTIONS.map((value) => ({
+          value,
+          label: value === 'assistant_leader' ? t('teams.card.assistant') : functionText(t, value),
+          checked: value === wanted,
+        }))}
+      />
+    )}
+  </form>
+  <form method="post" action={level} class="tm-levels">
+    <input type="hidden" name="action" value="level" />
+    <input type="hidden" name="person" value={person.person} />
+    <input
+      type="hidden"
+      name="levelWas"
+      value={person.level === null ? '' : String(person.level)}
+    />
+    <span class="tm-levels-word" id="tm-levels">
+      {t('teams.field.level')}
+    </span>
+    <span class="tm-levels-row" role="group" aria-labelledby="tm-levels">
+      {LEVELS.map((each) => (
+        <button
+          type="submit"
+          name="level"
+          value={person.level === each ? 'none' : String(each)}
+          aria-pressed={person.level === each ? 'true' : 'false'}
+        >
+          {String(each)}
+        </button>
+      ))}
+    </span>
+  </form>
+  <div class="tm-hand-foot">
+    {member !== null && !stays && (
+      <button type="submit" class="se-button pk-button" form={form} name="team" value={member.team}>
+        <span>{t('teams.board.save')}</span>
+      </button>
+    )}
+    {member !== null && (
+      <button
+        type="submit"
+        class="se-button pk-button pk-button--quiet"
+        form={form}
+        name="team"
+        value={OUT}
+      >
+        <span>{t('teams.board.remove')}</span>
+      </button>
+    )}
+    {application !== undefined && (
+      <Action kind="quiet" href={application}>
+        {t('panel.page.application')}
+      </Action>
+    )}
+    <Action kind="quiet" href={back}>
+      {t('teams.hand.later')}
+    </Action>
+  </div>
+  {member === null && (
+    <p class="tm-quiet tm-hand-next">
+      {next === undefined ? t('teams.hand.last') : t('teams.hand.then', { name: shortName(next) })}
+    </p>
+  )}
+</section>

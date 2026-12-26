@@ -1,9 +1,13 @@
 ---
 /**
- * The portal's calendar (docs/slices/P2-07.md, choices 2, 3, 6 and 9; POR-05), behind the session guard: the
- * events the person may see, as a list of what is to come (`?view=list`, the default) or as a month's grid
- * with the month's events listed under it (`?view=month&month=YYYY-MM`), and the way to put them in the calendar
- * of one's own phone. Read in the person's own context through `own_events`, which asks the one rule of who sees an event.
+ * The portal's calendar (docs/slices/P2-07.md, choices 2, 3, 6 and 9; POR-05), behind the session guard. Whoever goes with
+ * a season has its dates in My trip and is led there in one step (docs/slices/P1-23.md, section 4), until the season is
+ * archived; an address that names an event (`#event-<id>`) keeps its fragment on the way, which names the same event
+ * there. For anybody else, whoever is between two seasons among them, it is the events the person may see and the days
+ * of their season, as a list of what is to come (`?view=list`, the default) or as a month's grid with the month's entries
+ * listed under it (`?view=month&month=YYYY-MM`), and at the end of the title the way to put them in the calendar of one's
+ * own phone, whose link holds the same (docs/slices/P1-24.md, section 6). Read in the person's own context through
+ * `own_events`, which asks the one rule of who sees an event, and `own_season_dates`.
  * Every hour is written in the event's own zone, which is named when it is not the organisation's. An account without a person reads that
  * its calendar appears with its first application. A failure is logged by its name and code and answered 500.
  * No script.
@@ -15,23 +19,25 @@ import {
   readMonth,
   shiftMonth,
 } from '@platform/season/events/calendar';
-import type { OwnEvent } from '@platform/season/events/portal';
 import { gridOf, viewEvent } from '@platform/season/events/view';
 import { dayIn } from '@platform/core/season/time';
 
 import { applicantRequest } from '../../applicant.ts';
 import DayList from '../../components/events/DayList.astro';
-import { loadOwnCalendar } from '../../components/events/load.ts';
+import { loadCalendarPage } from '../../components/events/load.ts';
 import MonthGrid from '../../components/events/MonthGrid.astro';
 import { CALENDAR_PATH, FEED_PATH } from '../../components/events/paths.ts';
-import { monthsOf } from '../../components/events/view.ts';
-import Action from '../../components/panel/Action.astro';
+import { monthsOf, type OwnEntry } from '../../components/events/view.ts';
 import Empty from '../../components/panel/Empty.astro';
 import Tabs from '../../components/panel/Tabs.astro';
 import { DEFAULT_TIME_ZONE } from '../../components/season-editor/values.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure } from '../../components/staff/refusal.ts';
+import { loadTripSeasons } from '../../components/trip-steps/load.ts';
+import { goesNow } from '../../components/trip-steps/steps.ts';
 import Portal from '../../layouts/Portal.astro';
+import { tripPath } from '../../portal/nav.ts';
+import Icon from '@robyrew/ui/components/Icon.astro';
 import '../../components/events/events.css';
 
 export const prerender = false;
@@ -49,10 +55,13 @@ const AHEAD_MS = 366 * 86_400_000;
 const span =
   view === 'month' ? monthSpan(shown) : { from: now, to: new Date(now.getTime() + AHEAD_MS) };
 
-let events: OwnEvent[] | undefined = [];
+let events: OwnEntry[] | undefined = [];
 if (person !== undefined) {
   try {
-    events = await loadOwnCalendar(Astro.locals.services().pool, person, span);
+    const { pool } = Astro.locals.services();
+    const trip = goesNow(await loadTripSeasons(pool, person, now));
+    if (trip === undefined) events = await loadCalendarPage(pool, person, span);
+    else Astro.locals.seeOther = withQuery(tripPath(trip.slug), Astro.url);
   } catch (error) {
     failure(error, 'calendar failed', { requestId: Astro.locals.requestId, page: 'calendar' });
     events = undefined;
@@ -85,39 +94,51 @@ const tabs = [
 ];
 ---
 
-<Portal title={t('events.portal.title')} locale={locale}>
-  {events === undefined ? (
-    <Empty title={t('error.server.text')} icon="alert" />
-  ) : person === undefined ? (
-    <Empty title={t('events.portal.noPerson')} icon="calendar" />
-  ) : (
-    <>
-      <Tabs label={t('events.view.label')} tabs={tabs} />
-      {view === 'month' ? (
-        <>
-          <MonthGrid
-            month={shown}
-            weeks={gridOf(shown, viewed, now, DEFAULT_TIME_ZONE)}
-            locale={locale}
-            previous={monthPath(shiftMonth(shown, -1))}
-            next={monthPath(shiftMonth(shown, 1))}
+{Astro.locals.seeOther === undefined && (
+  <Portal title={t('events.portal.title')} locale={locale}>
+    {person !== undefined && events !== undefined && (
+      <Fragment slot="actions">
+        <a
+          class="se-button pk-button pk-button--labelled ev-own"
+          href={withQuery(FEED_PATH, Astro.url)}
+        >
+          <Icon name="calendar" size={18} />
+          <span>{t('events.feed.open')}</span>
+        </a>
+      </Fragment>
+    )}
+    {events === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : person === undefined ? (
+      <Empty title={t('events.portal.noPerson')} icon="calendar" />
+    ) : (
+      <>
+        <Tabs label={t('events.view.label')} tabs={tabs} />
+        {view === 'month' ? (
+          <>
+            <MonthGrid
+              month={shown}
+              weeks={gridOf(shown, viewed, now, DEFAULT_TIME_ZONE)}
+              locale={locale}
+              previous={monthPath(shiftMonth(shown, -1))}
+              next={monthPath(shiftMonth(shown, 1))}
+            />
+            {months.length === 0 ? (
+              <Empty title={t('events.month.none')} icon="calendar" />
+            ) : (
+              <DayList months={months} locale={locale} unnamed />
+            )}
+          </>
+        ) : months.length === 0 ? (
+          <Empty
+            title={t('events.portal.none')}
+            text={t('events.portal.noneText')}
+            icon="calendar"
           />
-          {months.length === 0 ? (
-            <Empty title={t('events.month.none')} icon="calendar" />
-          ) : (
-            <DayList months={months} locale={locale} unnamed />
-          )}
-        </>
-      ) : months.length === 0 ? (
-        <Empty title={t('events.portal.none')} text={t('events.portal.noneText')} icon="calendar" />
-      ) : (
-        <DayList months={months} locale={locale} />
-      )}
-      <p class="ev-mine">
-        <Action kind="quiet" icon="calendar" href={withQuery(FEED_PATH, Astro.url)}>
-          {t('events.feed.open')}
-        </Action>
-      </p>
-    </>
-  )}
-</Portal>
+        ) : (
+          <DayList months={months} locale={locale} />
+        )}
+      </>
+    )}
+  </Portal>
+)}

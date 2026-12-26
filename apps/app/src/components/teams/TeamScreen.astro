@@ -1,0 +1,439 @@
+---
+/**
+ * One team of a season (docs/slices/P1-22.md, 3.5 "A team"; docs/slices/P1-23.md, section 4): its people, its tasks and
+ * its money in one line, each by its own guard (./load.ts, `loadTeamWork`). It is drawn at `/teams/[team]` and again at
+ * the address of a post that was refused, with what was typed (./office.ts).
+ *
+ * Its ages, languages and experience are counted over the people. Whoever holds `teams.manage` ticks people here and
+ * moves them as on the page of the teams, and changes what the team is called and has in a sheet behind Edit; a team with
+ * nobody in it is removed there.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import { type Locale, plural, translator } from '@platform/i18n';
+import type { Candidate } from '@platform/season/teams/board';
+import { ageGroupsText } from '@platform/season/teams/input';
+import type { ListedTask } from '@platform/season/tasks/tasks';
+import PlaceIcon from '@platform/ui/components/PlaceIcon.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Panel from '../../layouts/Panel.astro';
+import { sees } from '../../panel/nav.ts';
+import Sheet from '../applications/Sheet.astro';
+import { teamReconciliationPath } from '../finance/closing/paths.ts';
+import { moneyText } from '../finance/words.ts';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import { teamColour } from '../panel/faces.ts';
+import FormGroup from '../panel/FormGroup.astro';
+import PickBar from '../panel/PickBar.astro';
+import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import Board from '../tasks/Board.astro';
+import { NEW_PARAMETER } from '../tasks/office.ts';
+import { seasonTasksPath, taskPath, TASKS_PATH } from '../tasks/paths.ts';
+
+import { fullName, listed } from './cards.ts';
+import Lines from './Lines.astro';
+import type { TeamWork } from './load.ts';
+import MoveDone from './MoveDone.astro';
+import MoveTo from './MoveTo.astro';
+import { movedAt, OUT } from './moving.ts';
+import { SEASON_TEAM, teamsAddress, type TeamRead } from './office.ts';
+import { openingLine } from './opening-words.ts';
+import { backOf, movePath, teamAt, teamPath } from './paths.ts';
+import Pick from './Pick.astro';
+import TeamFields from './TeamFields.astro';
+import { ageGroupsLine, functionText, languageWithin, nameIn } from './words.ts';
+import './cards.css';
+import './opening.css';
+
+interface Props {
+  read: TeamRead;
+  work: TeamWork;
+  actor: Actor;
+  locale: Locale;
+  /** The post that was refused, when it was of the team's own fields. */
+  posted?: Values | undefined;
+}
+
+const { read, work, actor, locale, posted } = Astro.props;
+const { page, season, said, missing, refusal } = read;
+const t = translator(locale);
+const { url } = Astro;
+const team = page?.team;
+const archived = page?.board.season.state === 'archived';
+const manage = page?.manage === true && !archived;
+const reader = actor.person;
+const self = withQuery(teamAt(read.team ?? ''), url, said);
+/** Without its own `lang`, which every address carries by itself. */
+const home = backOf(self, url);
+const back = `${home.pathname}${home.search}`;
+const number = (value: number): string => new Intl.NumberFormat(locale).format(value);
+const FORM = 'tm-moving';
+const colour = team === undefined ? undefined : teamColour(team.order);
+const ticked = new Set(url.searchParams.getAll('tick'));
+const members = team?.members ?? [];
+const held = members.filter((person) => ticked.has(person.person)).length;
+const opensPerson = sees(actor, '/people/[application]', {});
+
+/** Where the team serves, for how many children and of what ages. */
+const about =
+  team === undefined
+    ? ''
+    : listed([
+        // The team is mostly called like its place, which the title says.
+        ...(team.locationName === team.name ? [] : [team.locationName]),
+        ...(team.locationPlace === null || team.locationPlace === team.locationName
+          ? []
+          : [team.locationPlace]),
+        ...(team.expectedChildren === null
+          ? []
+          : [t('teams.team.children', { count: number(team.expectedChildren) })]),
+        ...(team.ageGroups.length === 0 ? [] : [ageGroupsLine(team.ageGroups)]),
+      ]);
+/** The whole team counted: its ages, what it speaks and what it has done before. */
+const stats = team?.stats;
+const counted: [string, string][] =
+  stats === undefined || stats.members === 0
+    ? []
+    : [
+        [
+          t('teams.col.age'),
+          stats.youngest === null || stats.oldest === null
+            ? t('teams.board.agesNone')
+            : stats.youngest === stats.oldest
+              ? number(stats.youngest)
+              : t('teams.board.ages', {
+                  from: number(stats.youngest),
+                  to: number(stats.oldest),
+                }),
+        ],
+        ...(stats.languages.length === 0
+          ? []
+          : [
+              [
+                t('teams.col.languages'),
+                listed(
+                  stats.languages.map((each) =>
+                    t('teams.team.speak', {
+                      language: languageWithin(t, locale, each.language),
+                      count: number(each.count),
+                    }),
+                  ),
+                ),
+              ] as [string, string],
+            ]),
+        ...(['1', '2', '3'] as const)
+          .filter((level) => stats.levels[level] > 0)
+          .map((level): [string, string] => [
+            t('teams.level.value', { level }),
+            number(stats.levels[level]),
+          ]),
+      ];
+const roleOf = (person: Candidate): string =>
+  listed([
+    ...(person.member === null ? [] : [functionText(t, person.member.function)]),
+    ...(person.age === null ? [] : [number(person.age)]),
+  ]);
+
+/* ---- Its details, in a sheet ------------------------------------------------------------------------- */
+
+const saving = posted?.['action'] === 'team.save';
+const values: Values =
+  saving && posted !== undefined
+    ? posted
+    : team === undefined
+      ? {}
+      : {
+          location: team.location,
+          name: team.name,
+          places: team.places === null ? '' : String(team.places),
+          expectedChildren: team.expectedChildren === null ? '' : String(team.expectedChildren),
+          ageGroups: ageGroupsText(team.ageGroups),
+          albumUrl: team.albumUrl ?? '',
+        };
+const faults = new Map(
+  saving && refusal?.kind === 'refused'
+    ? refusal.fields.map((field) => [
+        field,
+        t(refusal.code === 'taken' ? 'teams.fault.taken' : 'teams.fault.invalid'),
+      ])
+    : [],
+);
+const locations = (page?.locations ?? []).filter(
+  (location) => !location.archived || location.id === team?.location,
+);
+/** The posts of the team itself: its details, its removal and one person's place in it. */
+const action = withQuery(teamPath(season, read.team ?? ''), url);
+
+/* ---- Its work ------------------------------------------------------------------------------------------ */
+
+const { tasks, cash } = work;
+const open = (tasks ?? []).filter((task) => task.group !== 'done').length;
+const taskHref = (task: ListedTask): string => withQuery(taskPath(task.id), url, said);
+const holders = members
+  .filter((person) => cash?.holders.includes(person.person) === true)
+  .map(fullName);
+const cashLines = (cash?.lines ?? []).map((line) => {
+  const amounts = {
+    left: moneyText(locale, { amountMinor: line.leftMinor, currency: line.currency }),
+    all: moneyText(locale, { amountMinor: line.handedMinor, currency: line.currency }),
+  };
+  return holders.length === 0
+    ? t('teams.team.cashLeft', amounts)
+    : t('teams.team.cash', {
+        ...amounts,
+        name: new Intl.ListFormat(locale, { type: 'conjunction' }).format(holders),
+      });
+});
+/** While the teams are a secret the paper of the page says so before anything else, and until when. */
+const secret =
+  page === undefined || archived
+    ? undefined
+    : openingLine(t, locale, page.opening, page.days.timeZone);
+const seasonName = page === undefined ? undefined : nameIn(page.board.season.name, locale);
+---
+
+<Panel
+  title={
+    missing ? t('teams.team.missing') : team === undefined ? t('error.server.title') : team.name
+  }
+  documentTitle={team === undefined ? undefined : t('panel.page.team')}
+  locale={locale}
+  place={SEASON_TEAM}
+  names={
+    team === undefined || seasonName === undefined
+      ? {}
+      : { '/admin/seasons/[season]': seasonName, [SEASON_TEAM]: team.name }
+  }
+>
+  {team !== undefined && (manage || tasks !== undefined) && (
+    <Fragment slot="actions">
+      {manage && (
+        <button
+          type="button"
+          class="se-button pk-button pk-button--quiet"
+          popovertarget={saving ? undefined : 'team-edit'}
+        >
+          <Icon name="pencil" size={18} />
+          <span>{t('teams.team.edit')}</span>
+        </button>
+      )}
+      {tasks !== undefined && !archived && (
+        <Action
+          kind="primary"
+          icon="plus"
+          href={withQuery(TASKS_PATH, url, {
+            ...said,
+            team: team.id,
+            [NEW_PARAMETER]: 'yes',
+          })}
+        >
+          {t('tasks.new.title')}
+        </Action>
+      )}
+    </Fragment>
+  )}
+  {missing ? (
+    <Empty title={t('teams.team.missing')} icon="flag">
+      <Action href={teamsAddress(url, said)}>{t('teams.team.back')}</Action>
+    </Empty>
+  ) : team === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert">
+      <Action href={self}>{t('panel.today.again')}</Action>
+    </Empty>
+  ) : (
+    <div class="tm tm-team" data-team={colour}>
+      {secret?.secret === true && <p class="tm-paper">{secret.text}</p>}
+      <Lines url={url} locale={locale} refusal={saving && faults.size > 0 ? undefined : refusal} />
+      <MoveDone
+        locale={locale}
+        said={manage ? await movedAt(Astro.locals, actor, url) : undefined}
+        back={back}
+        home
+      />
+      {(about !== '' || counted.length > 0) && (
+        <div class="tm-about">
+          {about !== '' && <p>{about}</p>}
+          {counted.length > 0 && (
+            <dl>
+              {counted.map(([name, value]) => (
+                <div>
+                  <dt>{name}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      )}
+      <section
+        class="tm-part pk-hold"
+        aria-labelledby="team-people"
+        data-pick={manage ? '' : undefined}
+      >
+        <h2 id="team-people">
+          {t('teams.team.roster')}
+          <span class="tm-part-count">
+            {team.places === null
+              ? number(members.length)
+              : t('drag.places', { count: number(members.length), of: number(team.places) })}
+          </span>
+        </h2>
+        {team.counts.leader === 0 && !archived && (
+          <p class="tm-warn">{t('panel.today.noLeader')}</p>
+        )}
+        {manage && (
+          <form id={FORM} method="post" action={withQuery(movePath(season), url)} hidden>
+            {/* Enter on a box presses the first button of its form; this one sends nothing. */}
+            <button type="submit" hidden formmethod="dialog" />
+            <input type="hidden" name="back" value={back} />
+          </form>
+        )}
+        {members.length === 0 ? (
+          <p class="tm-quiet">{t('teams.board.emptyTeam')}</p>
+        ) : (
+          <ul class="tm-rows">
+            {members.map((person) => (
+              <li class="tm-row" data-pick-row={manage ? '' : undefined}>
+                <Pick
+                  person={person}
+                  team={colour}
+                  form={manage ? FORM : undefined}
+                  ticked={ticked.has(person.person)}
+                  disabled={person.person === reader}
+                />
+                {opensPerson ? (
+                  <a
+                    class="tm-name"
+                    href={withQuery(`/people/${encodeURIComponent(person.application)}`, url)}
+                  >
+                    {fullName(person)}
+                  </a>
+                ) : (
+                  <span class="tm-name">{fullName(person)}</span>
+                )}
+                <span class="tm-row-role">{roleOf(person)}</span>
+                {person.consentMissing && (
+                  <span class="tm-warn tm-row-warn">{t('teams.fact.notAgreed')}</span>
+                )}
+                {manage && person.person !== reader && (
+                  <a
+                    class="tm-row-change"
+                    href={`${teamsAddress(url, said, { person: person.person })}#tm-hand-name`}
+                    aria-label={`${t('teams.board.change')}: ${fullName(person)}`}
+                  >
+                    {t('teams.board.change')}
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {manage && (
+          <PickBar locale={locale} count={held} clear={self}>
+            <button
+              type="submit"
+              class="se-button pk-button pk-button--quiet"
+              form={FORM}
+              name="team"
+              value={OUT}
+            >
+              <span>{t('teams.board.remove')}</span>
+            </button>
+            <span data-pick-key="m">
+              <button
+                type="button"
+                class="se-button pk-button pk-button--primary rw-btn--primary"
+                popovertarget="tm-move"
+              >
+                <span>{t('applications.list.move')}</span>
+              </button>
+            </span>
+          </PickBar>
+        )}
+      </section>
+      {tasks !== undefined && (
+        <section class="tm-part" aria-labelledby="team-tasks">
+          <h2 id="team-tasks">
+            {t('panel.page.tasks')}
+            {open > 0 && (
+              <span class="tm-part-count">
+                {t(plural(locale, 'teams.team.tasks', open), { count: number(open) })}
+              </span>
+            )}
+          </h2>
+          {tasks.length === 0 ? (
+            <p class="tm-quiet">{t('teams.team.noTasks')}</p>
+          ) : (
+            <Board
+              id="team-task"
+              tasks={tasks}
+              locale={locale}
+              href={taskHref}
+              move={
+                archived
+                  ? undefined
+                  : {
+                      action: withQuery(seasonTasksPath(season), url, { team: team.id }),
+                      owner: reader,
+                    }
+              }
+              colours={colour === undefined ? undefined : new Map([[team.id, colour]])}
+              reader={reader}
+              names="who"
+            />
+          )}
+        </section>
+      )}
+      {cash !== undefined && (
+        <a class="tm-cash" href={withQuery(teamReconciliationPath(team.id), url, said)}>
+          <PlaceIcon place="money" size={22} />
+          <span class="tm-cash-lines">
+            {cashLines.length === 0 ? (
+              <span>{t('teams.team.noCash')}</span>
+            ) : (
+              cashLines.map((line) => <span>{line}</span>)
+            )}
+          </span>
+          <Icon name="chevronRight" size={18} />
+        </a>
+      )}
+      {manage && (
+        <>
+          <Sheet id="tm-move" title={t('applications.list.move')} back={self} locale={locale}>
+            <div class="tm-move">
+              <MoveTo locale={locale} season={season} form={FORM} back={back} board={page?.board} />
+            </div>
+          </Sheet>
+          <Sheet
+            id="team-edit"
+            title={t('teams.team.edit')}
+            open={saving}
+            back={self}
+            locale={locale}
+          >
+            <form method="post" action={action}>
+              <input type="hidden" name="expected" value={String(team.version)} />
+              <FormGroup>
+                <TeamFields locations={locations} values={values} faults={faults} locale={locale} />
+                <Fragment slot="actions">
+                  <Action kind="primary" name="action" value="team.save">
+                    {t('teams.button.save')}
+                  </Action>
+                </Fragment>
+              </FormGroup>
+            </form>
+            {members.length === 0 && (
+              <form method="post" action={action}>
+                <Action kind="danger" name="action" value="team.remove" icon="trash">
+                  {t('teams.team.remove')}
+                </Action>
+              </form>
+            )}
+          </Sheet>
+        </>
+      )}
+    </div>
+  )}
+</Panel>

@@ -1,16 +1,16 @@
 ---
 /**
  * What the dates offer beside their rows (docs/slices/P2-07.md, choices 8 and 9; docs/slices/P1-22.md, 3.14), as
- * plain links on one line: the other view, by month or as a list; the public events subscribed in the visitor's own
- * calendar; and the same events as a file, for a calendar that takes no subscription. Links, so no script.
+ * plain links on one line: the other view, by month or as a list; the public dates subscribed in the visitor's own
+ * calendar; and the same dates as a file, for a calendar that takes no subscription. Links, so no script.
  */
 import { translator } from '@platform/i18n';
 
 interface Props {
   view: 'list' | 'month';
-  /** The feed's address; nothing while no public event is to come. */
+  /** The feed's address; nothing while no date is to come. */
   subscribe: string | undefined;
-  /** The address of the file of the public events, where the page does not offer it elsewhere. */
+  /** The address of the file of the public dates, where the page does not offer it elsewhere. */
   download?: string | undefined;
   /** The addresses of the two views. */
   list: string;

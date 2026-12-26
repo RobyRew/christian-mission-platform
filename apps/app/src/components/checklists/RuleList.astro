@@ -23,10 +23,10 @@ const titleId = `${card.id}-title`;
 ---
 
 <div class="pk-list-group" id={card.id}>
-  <h2 class="pk-list-label" id={titleId}>
+  <h3 class="pk-list-label" id={titleId}>
     <span class="pn-hidden">{`${t(TONE_WORDS[card.tone])}: `}</span>
     <span lang={card.titleLang}>{card.title}</span>
-  </h2>
+  </h3>
   <ul class="pk-list" aria-labelledby={titleId}>
     {card.items.map((item) => (
       <li class="pk-li">

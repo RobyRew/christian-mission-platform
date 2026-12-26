@@ -29,8 +29,7 @@ look is docs/slices/P1-23.md, section 5: tokens of `packages/ui` only, and a pag
      marked in the bars is the nearest one above the page; under the person's own settings none is, since they stand
      behind the person's picture.
    - A new page is no new place. The places are the app's (`src/shell/places.ts`), five at most in the phone's bar
-     (the table below). A page of a season that is not part of My trip yet is named in `ALSO_IN_TRIP`, the quiet row
-     "Also here" at the foot of My trip.
+     (the table below). What belongs to a person's season is a part of My trip, not a page beside it.
    - A page the portal answers without a connection is under one of `OFFLINE_PATHS` of `src/portal/worker.ts`, the
      worker's own list; `test/worker.test.ts` holds every page of the manifest to it.
 3. **The page.** It reads through a loader of its own under `components/<area>/load.ts`, in the person's own
@@ -45,13 +44,17 @@ look is docs/slices/P1-23.md, section 5: tokens of `packages/ui` only, and a pag
 
 The places of a person who has no part in the office (docs/slices/P1-23.md, section 3):
 
-| Who                          | The phone's bar                                           | The side bar              |
-| ---------------------------- | --------------------------------------------------------- | ------------------------- |
-| Has applied and waits        | None: one page, with the picture                          | None                      |
-| Goes                         | Today, My trip, Team once it is open, Materials, Messages | The same                  |
-| Leads a team                 | Today, Team, Money, Materials, Messages, and Receipt      | The same, and My trip     |
-| Is between two seasons       | Today, Messages; the season's card stands on Today        | The same, and their years |
-| Roles that could not be read | Today, My trip, Team, Messages                            | The same                  |
+| Who                          | The phone's bar                                      | The side bar              |
+| ---------------------------- | ---------------------------------------------------- | ------------------------- |
+| Has applied and waits        | None: one page, with the picture                     | None                      |
+| Goes                         | Today, My trip, Team, Materials, Messages            | The same                  |
+| Leads a team                 | Today, Team, Money, Materials, Messages, and Receipt | The same, and My trip     |
+| Is between two seasons       | Today, Messages; the season's card stands on Today   | The same, and their years |
+| Roles that could not be read | Today, My trip, Team, Messages                       | The same                  |
+
+Team stands there from the day somebody is accepted, the same for whoever has a team, has none or has not opened theirs
+(docs/slices/P1-24.md, section 3): the menu asks `own_team_doors` for a row and never for its state, and a person's own
+line in the frame names a team of the season in hand once it is open, never that one waits.
 
 They follow the roles the person has once the second sign-in step is made (`src/portal/person.ts`), read by the frame
 once per request, so that the menu is the same on every page and before and after that step. They open nothing: every
@@ -78,7 +81,7 @@ menu is the office's on a person's own pages too. A page never hides or shows a 
 | `back`          | `{ label, href }`   | Where the way back leads, and its name, when the page draws a step opened from itself (`?step=…`): the page the step was opened from.                              |
 | `width`         | `column`, `wide`    | `wide` gives the page 72rem, for two columns; otherwise it is one column of 52rem. Both begin where the title does.                                                |
 | `frame`         | `page`, `app`       | `app` gives the page's last child the whole of the height the title and the bars leave, on a phone without margins, and no footer: the chat.                       |
-| `display`       | `boolean`           | The title is what the page says ("Your application is being read"): it is set in the size of a headline.                                                           |
+| `display`       | `boolean`           | The title is what the page says ("We have what you wrote"): it is set in the size of a headline.                                                                   |
 | `offline`       | `boolean`           | The frame of a page a device keeps: the same places, those that need a connection dimmed, without the name, the picture, the season, the numbers or the footer.    |
 | `documentTitle` | `string` (optional) | The document's title when it is not the heading.                                                                                                                   |
 | `titleLang`     | `string` (optional) | The language of the heading when it is a record's own name in another language (a season's name).                                                                  |
@@ -119,9 +122,11 @@ first.
     each resource the person may read, its PDFs and recordings, their style sheets), read again at most every
     15 minutes while the portal is used online.
   - `portal-writing-1` (P3-06, OFF-03): the pages written in without a connection, from the list
-    `/portal/sync` names: the checklists of each season the person uses, the expense form of each team they
-    enter for (`/portal/money/[team]/offline`) and their own tasks (`/portal/tasks/offline`). These copies
-    hold what is the person's own and nothing of another person.
+    `/portal/sync` names: My trip of each season the person uses, under `/checklists/[season]`, the expense form of
+    each team they enter for (`/portal/money/[team]/offline`) and their own tasks (`/portal/tasks/offline`). These copies
+    hold what is the person's own and nothing of another person. The copy of My trip (`trip-steps/KeptTrip.astro`) holds
+    the season, what to bring, the dates and the rules, and no name, number or sum; it answers `/trip/[season]` by the
+    slug in its `data-kept-trip`, and the addresses the parts had. A copy a part of which cannot be read is not kept.
   - The queue, in the device's IndexedDB (`portal-sync`, store `writes`): each post the network did not
     answer, its fields and its photograph, with the person the form was drawn for and the key the worker gave
     it. It is sent again with the same key at the next page opened online, at a Background Sync where the
@@ -129,6 +134,8 @@ first.
     the rules refused is listed on `/portal/sync` and, for seven days while it is to be put right, on `/home`.
   - A sign-out forgets the reading and writing caches and the queue; nothing else behind the session is
     stored.
+  - The page of a person's team is in none of them. A post to `/portal/team` makes both lists due again, so that pages
+    kept while the team was a secret are read anew at the next page opened online.
   - "Empty this phone" of the person's own settings (`components/you/device.ts`) lets go of both caches but for the mark
     of whose device it is, and writes the moment of each as one far ahead, so that the worker does not fill them again
     until "Keep them again" takes the moment away. The queue stays: what waits there is written nowhere else.
@@ -144,6 +151,9 @@ first.
   `item:<id>` of a checklist's item). While that write waits, the worker adds `data-waits` with the value written, which
   `tasks.css` draws as the new state, and shows the form beside it that takes the write back (`data-back`, the fields of
   `components/sync/BackFields.astro`). A form without the mark waits all the same and looks untouched.
+- A tick of what to bring made without a connection is answered with the kept copy of My trip, at that item. The worker
+  draws on it what waits (`data-tick`, `data-tick-next`, `data-tick-press` of `checklists/CheckList.astro`): the box as it
+  will be, the words "Waiting to be sent", and the opposite as what the next press sends.
 - A photograph taken with the Receipt button on Today changes page once: `components/finance/photo-shelf.ts` puts it in
   a cache of its own (`portal-photo-1`), for one address and for ten minutes, and the tile of the page that is opened
   next (`PhotoPick.astro`) takes it and empties the shelf. The worker does not read it, and lets it go at a sign-out
@@ -155,29 +165,70 @@ first.
   `components/door/Door.astro`, which the refusals, a failed sign-in and an account that is not admitted are drawn in
   too. Without a connection the worker answers `/`, `/home` and `/admin` with `/offline`, in the language, the
   light or dark and with the rows of the person whose pages the device holds.
-- Today (`pages/home.astro`) is one of three pages, by the season nearest to the person (`components/portal/today.ts`, `todayView`):
-  the days left with the things to do and the season as a line; the day at camp; or where the application is, for
-  somebody who waits. Hours are drawn from the calendar's events alone, and with none the tasks and the team stand in
-  their place. What waits is a row of `waiting-rows.ts` with the words of its button, since the first is drawn large; a
-  date of the calendar is no such row. A tick of one's own task is posted to `/home`; without a connection the worker
+- Today (`pages/home.astro`) is another page at each stage of the season nearest to the person (`components/portal/today.ts`,
+  `todayView`), over the season's own sea (`SeasonTop.astro`): the application itself for whoever does not go yet; before
+  camp the days left, the one thing asked next, what is ready and the days ahead; at camp the hours and the tasks; just
+  back the thank-you and their own words; between seasons their years and the way to come again. Hours are drawn from the
+  calendar's events alone, and with none the tasks and the team stand in their place. "Come again" opens the application
+  of the open season, which starts from the last answers (`packages/apply/src/prefill.ts`); the page says that they are
+  kept, with how the person helps and their T-shirt (`readKept`), and names nobody of them. What waits is a row of
+  `waiting-rows.ts` with the words of its button, since the first is drawn large; a date of the calendar is no such row. A tick of one's own task is posted to `/home`; without a connection the worker
   keeps that post as those of "My tasks", and leads there, since no device keeps Today.
+- The team (`/portal/team`; docs/slices/P1-24.md, section 3) is drawn from the state its season's door has for the
+  person, which `own_team_doors` alone says; `components/reveal/` holds the parts, and `loadTeamDoor` reads a team only
+  when that state is `open`.
+  - `closed`: the sea before sunrise and "Your team is still a secret", with the time that is left where the office shows
+    the hour. The number is the server's text; `clock.ts` keeps it moving from the server's `now`, and once the hour has
+    come asks the server again, spread over twenty seconds, at most ten times.
+  - `ready`: the sun at the horizon and a form with the season alone. The answer to the post leads to
+    `?see=sunrise`, or to `?early=1`, which says "Not yet" whatever the cause was. `play.ts` lets the sun be drawn up by
+    pointer or arrow keys, sends the same form and puts the morning of the answer in the page's place. An answer that the
+    session is over has the page asked for again, which leads to the sign-in and back.
+  - `open`: the page of the team, with the morning a second time in a `<template>` for "See the sunrise again".
+  - `none`: that we are still choosing, and the way to the office.
+  - The motion is of `reveal.css` alone, under eight seconds, ended by a key or a tap, and absent for whoever asked for
+    less motion. The colours are the tokens `--mp-night-*`, `--mp-ready-*`, `--mp-morning-*`, `--mp-day-*` and
+    `--mp-village-*`.
+  - Today, before the camp and at it, and My trip say the state in one line (`DoorLine.astro`) that leads there, until
+    the team is open. On Today it is the first line once the hour has come. While the day of the opening stands among the
+    days ahead, that card says it in place of the line; whoever may open theirs before the others has no such card.
+- On a page of a person's own `Face` takes a colour only from a team `own_teams` or `team_roster` gave, and `plain`
+  draws everybody else in quiet ink: the ring of "no team" is for the office's lists.
 - One orange thing a page. On Today it is the first thing to do, and at camp or with nothing to do the camera
   (`ReceiptCamera.astro`): the Receipt button of the phone's bar, and at a desk, where there is no bar, the card.
-- My trip (`/trip`) leads on to the person's season, `/trip/[season]` by its slug: the steps of
-  `components/trip-steps/steps.ts` on the kit's dated line, what is to prepare as rows that lead to the pages of today
-  (`rows.ts`), the first of them that is missing as the one main action, and after the mission the season's thank-you
-  first. A season that is not the person's is a 404 in the words of one that does not exist.
+- My trip (`/trip`) leads on to the person's season, `/trip/[season]` by its slug, one page: the steps of
+  `components/trip-steps/steps.ts` on the kit's dated line with what is missing under "Getting ready" (`rows.ts`), the
+  first of it as the one main action; the dates of that season alone, by their day, six of them and the others under
+  "See all"; then the travel, the contribution, what to bring,
+  the rules with one confirmation, and what they wrote. After the mission the thank-you, their words and the pictures come
+  first. Each part has a fragment (`trip-steps/paths.ts`), and `/calendar`, `/travel`, `/checklists` and
+  `/checklists/rules` lead whoever goes to it in one step. `/calendar` and `/checklists` stay a page for whoever goes with
+  no season now (`goesNow`): a year that is archived is led to when it is named, and otherwise not. A
+  tick is posted to `/checklists/[season]`, the confirmation to `/checklists/rules`, the travel to `/travel/[season]`, and
+  each comes back to its part. The day of "Accepted" is that of the application's own event. A season that is not the
+  person's is a 404 in the words of one that does not exist.
 - What was sent is one page in every state (`components/application/StatusView.astro`), at `/apply/[season]` for a session
   and for the code of an email alike. Its title is the state, its sentences are functions of `state.ts` (`titleText`,
   `leadText`, `stepsText`), and what it reads is `load.ts`. It reads nothing sealed: `readOwnApplication` gets no ring; of
   health, the parent and the pastor it says the day they were given, and of a sensitive question of the season that it was
-  answered. "What you wrote" is `WhatYouWrote.astro`, in four groups, with "Change" while the application is `submitted`.
+  answered. "What you wrote" is `WhatYouWrote.astro`, in four groups, with "Change" while the status they were told is
+  `submitted`.
+- A page of the applicant takes the status from `toldStatus` (`@platform/apply/told`), never from the column: an answer
+  the office can still take back is not there yet, "in review" is a word of the office alone, and an application the office
+  closed is not one the person withdrew (docs/slices/P1-24.md, 2.3, rule 10). Whoever presses "Change" once somebody has
+  opened what they sent reads that the office changes it now. The frame leaves out the roles, the place Team and the teams
+  of an answer that was not told (`toldRoles` of `portal/person.ts`).
+- A contribution with nothing left to give is one row in the same words, whether it was paid, given or let go
+  (`TripContribution.astro`); which of them it was opens with a press.
 - The card of a parent (`GuardianPart.astro`) stands there for as long as their yes is missing, on the waiting list too.
   The dated line names a day for the answer only when it does not come before the day of that yes. An application that
   nobody answered before its season was over says that the mission is over, with no day and no "Change". The calendar is
   offered while one of the season's dates is still to come.
 - A post on what was sent (`OWN_ACTIONS`) made after the session or the pass has ended leads to
   `/applications?season=<season>`, which asks for the way in, whether there is an application or not.
+- The link a parent agreed with (`/guardian/[token]`, `viewGuardianVillage`) opens until the season's last day: it says
+  that they may ask at any time where their child will be and, from the hour the office opens the teams, the village,
+  with a word while the child has not opened theirs. The team and its people are not on it, and no email names the village.
 - The short second part of somebody accepted (`SecondPart.astro`, rules in `@platform/apply/second`) is four cards. The
   travel is the one that takes an answer, by the post `travel` of `/apply/[season]`, which writes for the person of the
   request and the season of the address alone; it is the one post of a trip that the code of an email reaches.

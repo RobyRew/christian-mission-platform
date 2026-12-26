@@ -297,6 +297,49 @@
   --mp-on-sky: var(--ink-2);
 
   /*
+   * The morning a team is opened in (docs/slices/P1-24.md, section 3): the sky from its upper edge down and the hills
+   * from the far one to the near one, before the sun is up (night) and with the sun at the horizon (ready); half way up
+   * the sky alone (morning), over the season's own water; and what the team's colour is mixed into, with its share,
+   * once the sun is up (day). The village takes its walls, its leaves and its yard from the water it stands on.
+   */
+  --mp-night-sky-1: #28274a;
+  --mp-night-sky-2: #5a4470;
+  --mp-night-sky-3: #9a5f7c;
+  --mp-night-1: #5b4672;
+  --mp-night-2: #45375f;
+  --mp-night-3: #312a4b;
+  --mp-night-glow: #f59a5a;
+  --mp-ready-sky-1: #3a3563;
+  --mp-ready-sky-2: #8c5b81;
+  --mp-ready-sky-3: #f0a071;
+  --mp-ready-1: #8d5677;
+  --mp-ready-2: #6a466f;
+  --mp-ready-3: #453459;
+  --mp-ready-glow: #ffb05c;
+  --mp-on-night: #fffdfa;
+  --mp-morning-sky-1: #f3b48f;
+  --mp-morning-sky-2: #fccf9c;
+  --mp-morning-sky-3: #fff0d2;
+  --mp-morning-gleam: #fff3dc;
+  --mp-day-sky-1: #ffffff;
+  --mp-day-sky-2: #ffffff;
+  --mp-day-sky-3: #fffaf0;
+  --mp-day-share-1: 44%;
+  --mp-day-share-2: 24%;
+  --mp-day-share-3: 6%;
+  --mp-day-halo: #ffe7b3;
+  --mp-day-halo-out: 0.4;
+  --mp-day-halo-in: 0.6;
+  --mp-village-wall: #fffdfa;
+  --mp-village-wall-share: 12%;
+  --mp-village-window: #a2c6ee;
+  --mp-village-leaf-share: 74%;
+  --mp-village-yard-share: 62%;
+  --mp-village-yard-end: 24%;
+  --mp-village-rope: #48403a;
+  --mp-village-shade: #1d1d1f;
+
+  /*
    * What the design system lays over a surface, its avatars and its glass: its own values for a light page, written out
    * so that paper keeps them when the screen is dark. test/tokens.test.ts compares each with the installed design
    * system.
@@ -430,6 +473,43 @@
     --mp-sea-grey-3: #292622;
     --mp-on-sky: var(--ink);
 
+    --mp-night-sky-1: #100e19;
+    --mp-night-sky-2: #251c35;
+    --mp-night-sky-3: #4d2f4b;
+    --mp-night-1: #30243f;
+    --mp-night-2: #241c31;
+    --mp-night-3: #1a1524;
+    --mp-night-glow: #b9583f;
+    --mp-ready-sky-1: #1b1630;
+    --mp-ready-sky-2: #4e3152;
+    --mp-ready-sky-3: #b05f4a;
+    --mp-ready-1: #4c304c;
+    --mp-ready-2: #38273f;
+    --mp-ready-3: #261c30;
+    --mp-ready-glow: #ec8347;
+    --mp-on-night: #f6f1e9;
+    --mp-morning-sky-1: #4a2f4d;
+    --mp-morning-sky-2: #94503f;
+    --mp-morning-sky-3: #dc8a4e;
+    --mp-morning-gleam: var(--mp-brand);
+    --mp-day-sky-1: #0f0a1c;
+    --mp-day-sky-2: #241a33;
+    --mp-day-sky-3: #b0624a;
+    --mp-day-share-1: 40%;
+    --mp-day-share-2: 50%;
+    --mp-day-share-3: 30%;
+    --mp-day-halo: var(--mp-brand);
+    --mp-day-halo-out: 0.12;
+    --mp-day-halo-in: 0.18;
+    --mp-village-wall: #f6f1e9;
+    --mp-village-wall-share: 58%;
+    --mp-village-window: var(--mp-brand);
+    --mp-village-leaf-share: 42%;
+    --mp-village-yard-share: 70%;
+    --mp-village-yard-end: 60%;
+    --mp-village-rope: #d0c8bc;
+    --mp-village-shade: #13110f;
+
     --accent-soft: rgb(246 241 233 / 0.08);
     --rw-fill: rgb(246 241 233 / 0.055);
     --rw-fill-2: rgb(246 241 233 / 0.085);
@@ -554,6 +634,43 @@
     --mp-sea-grey-2: #322e2a;
     --mp-sea-grey-3: #292622;
     --mp-on-sky: var(--ink);
+
+    --mp-night-sky-1: #100e19;
+    --mp-night-sky-2: #251c35;
+    --mp-night-sky-3: #4d2f4b;
+    --mp-night-1: #30243f;
+    --mp-night-2: #241c31;
+    --mp-night-3: #1a1524;
+    --mp-night-glow: #b9583f;
+    --mp-ready-sky-1: #1b1630;
+    --mp-ready-sky-2: #4e3152;
+    --mp-ready-sky-3: #b05f4a;
+    --mp-ready-1: #4c304c;
+    --mp-ready-2: #38273f;
+    --mp-ready-3: #261c30;
+    --mp-ready-glow: #ec8347;
+    --mp-on-night: #f6f1e9;
+    --mp-morning-sky-1: #4a2f4d;
+    --mp-morning-sky-2: #94503f;
+    --mp-morning-sky-3: #dc8a4e;
+    --mp-morning-gleam: var(--mp-brand);
+    --mp-day-sky-1: #0f0a1c;
+    --mp-day-sky-2: #241a33;
+    --mp-day-sky-3: #b0624a;
+    --mp-day-share-1: 40%;
+    --mp-day-share-2: 50%;
+    --mp-day-share-3: 30%;
+    --mp-day-halo: var(--mp-brand);
+    --mp-day-halo-out: 0.12;
+    --mp-day-halo-in: 0.18;
+    --mp-village-wall: #f6f1e9;
+    --mp-village-wall-share: 58%;
+    --mp-village-window: var(--mp-brand);
+    --mp-village-leaf-share: 42%;
+    --mp-village-yard-share: 70%;
+    --mp-village-yard-end: 60%;
+    --mp-village-rope: #d0c8bc;
+    --mp-village-shade: #13110f;
 
     --accent-soft: rgb(246 241 233 / 0.08);
     --rw-fill: rgb(246 241 233 / 0.055);

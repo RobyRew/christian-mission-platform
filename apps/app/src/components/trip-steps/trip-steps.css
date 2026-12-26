@@ -1,50 +1,125 @@
 /*
- * My trip (docs/slices/P1-22.md, 3.10 to 3.12): what its pages add to the portal's sheet, the kit and the dated line,
- * which are used as they are. Tokens of packages/ui only.
+ * My trip (docs/slices/P1-22.md, 3.10 to 3.12; docs/slices/P1-23.md, sections 3 and 7): one page a season, on the sheet of
+ * ../portal/SeasonTop.astro. What its parts add to the kit and to the dated line, which are used as they are. `ts-` names
+ * a class of these pages. Tokens of packages/ui only; no rule here needs a script.
  */
 
+/* ---- The page: one column in the order a person needs it, and beside it the dates and whom to reach ---- */
+
 .ts {
-  display: flex;
-  flex-direction: column;
-  gap: 1.75rem;
-  min-width: 0;
-}
-
-/* ---- Somebody who goes: the steps, and beside them the dates ---- */
-
-.ts-two {
+  container: ts / inline-size;
   display: grid;
-  gap: 2rem;
-}
-
-.ts-course {
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.25rem;
   min-width: 0;
 }
 
-.ts-dates {
+:is(.ts-main, .ts-side, .ts-rest) {
   display: flex;
   flex-direction: column;
-  align-items: start;
-  gap: 0.875rem;
+  gap: 2.25rem;
   min-width: 0;
 }
 
-.ts-dates .pk-list-group {
-  align-self: stretch;
+:is(.ts-main, .ts-side, .ts-rest):empty {
+  display: none;
 }
 
-@media (min-width: 75rem) {
-  .ts-two {
-    grid-template-columns: minmax(0, 1fr) 20rem;
-    gap: 3rem;
+@container sk-page (min-width: 52rem) {
+  .ts {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    gap: 2.75rem 3rem;
+    align-items: start;
+  }
+
+  .ts > :is(.ts-main, .ts-rest) {
+    grid-column: 1;
+  }
+
+  .ts > .ts-side {
+    grid-column: 2;
+  }
+
+  /* After the mission the second column holds all that is beside it. */
+  .ts--over > .ts-side {
+    grid-row: 1 / span 2;
   }
 }
 
-/* What a step holds stands a little under its name; beside it the card begins on the name's line. */
+.ts-chips {
+  margin-block-start: 0.75rem;
+}
+
+/* ---- A part, its heading, and what stands at the heading's end ---- */
+
+.ts-part {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.625rem;
+  min-width: 0;
+  scroll-margin-block-start: 1.5rem;
+}
+
+.ts-part-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.pn .ts-part .ts-part-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: min(1.25rem, 10vw);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: 1.25;
+}
+
+.ts-part-end {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+/* A way on, as a line of type; what a finger hits is as high as any other target. */
+.ts-link {
+  position: relative;
+  display: inline-flex;
+  align-self: start;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  line-height: 1.35;
+  text-decoration-line: underline;
+  text-decoration-color: var(--mp-control-line);
+  text-decoration-thickness: 0.0625rem;
+  text-underline-offset: 0.25rem;
+}
+
+.ts-link::after {
+  content: '';
+  position: absolute;
+  inset: -0.75rem -0.5rem;
+}
+
+.ts-part > .ts-link {
+  margin-block-start: 0.5rem;
+}
+
+@media (hover: hover) {
+  .ts-link:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* ---- The steps, and what a step holds ---- */
+
 .ts .ts-rows {
+  container: ts-rows / inline-size;
   margin: 0.625rem 0 0;
 }
 
@@ -75,8 +150,13 @@
   font-size: var(--mp-text-small);
 }
 
+.ts .mp-step-holds > .pk-list-group {
+  margin-block-start: 0.625rem;
+}
+
 @container mp-line (min-width: 34rem) {
-  .ts .ts-rows {
+  .ts .ts-rows,
+  .ts .mp-step-holds > .pk-list-group {
     margin-block-start: -0.5rem;
   }
 
@@ -85,7 +165,7 @@
   }
 }
 
-/* ---- One thing to prepare ---- */
+/* ---- One thing that is missing ---- */
 
 .ts .ts-row {
   gap: 0.875rem;
@@ -99,115 +179,332 @@
   flex: none;
 }
 
-.ts .ts-main .ts-row {
+.ts .ts-first .ts-row {
   padding-block: 0.875rem;
 }
 
 /* On a phone the main button takes the width of the card, under what it is for. */
-.ts .ts-rows {
-  container: ts-rows / inline-size;
-}
-
 @container ts-rows (max-width: 25rem) {
-  .ts .ts-main .ts-row {
+  .ts .ts-first .ts-row {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
   }
 
-  .ts-main .ts-row > .pk-button {
+  .ts-first .ts-row > .pk-button {
     grid-column: 1 / -1;
   }
 }
 
-/* Text at twice its size: the words take the room of the chevron, and the button parts no word that fits its line. */
+/* Text at twice its size: the words take the room of the mark and of the chevron, and those of the button wrap. */
 @container ts-rows (max-width: 14rem) {
   .ts .ts-rows .ts-row {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.625rem;
     padding-inline: 0.75rem;
   }
 
-  .ts .ts-row > .pk-row-chevron {
+  .ts .ts-row > :is(.mp-mark, .pk-row-chevron) {
     display: none;
   }
 
-  .ts .ts-main .ts-row > .pk-button {
+  .ts .ts-first .ts-row > .pk-button {
     padding-inline: 0.5rem;
+    white-space: normal;
     overflow-wrap: break-word;
   }
 }
 
-/* The thank-you opens the page after a mission: its title is a heading, and no small line stands over it. */
-.ts .th-thanks .th-thanks-label {
-  display: none;
+/* ---- The dates: the day as a calendar writes it, and what opens under it ---- */
+
+.ts-date {
+  gap: 0.875rem;
 }
 
-.ts .th-thanks .th-thanks-title {
-  font-size: var(--mp-text-heading);
-  line-height: var(--mp-leading-heading);
-}
-
-/* ---- Somebody who waits, or whose application stands still ---- */
-
-.ts-lead {
-  max-width: 34rem;
-  margin-block-start: -0.75rem;
-  color: var(--ink-2);
-}
-
-.ts-lead p {
-  margin: 0;
-}
-
-.ts-lead .ts-lead-season {
-  color: var(--ink);
-  font-weight: 590;
-}
-
-.ts-act {
+.ts-day {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
-.ts--waiting .pk-list-group {
-  max-width: 34rem;
-}
-
-/* ---- The pages of today under My trip ---- */
-
-.ts-also {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 1.25rem;
-  padding-block-start: 1rem;
-  border-block-start: 0.0625rem solid var(--hair);
-}
-
-.ts-also-title {
-  margin: 0;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  min-width: 2.75rem;
   color: var(--ink-2);
   font-size: var(--mp-text-small);
+  line-height: 1.15;
+}
+
+.ts-day b {
+  color: var(--ink);
+  font-size: 1.375rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--mp-weight-heading);
+}
+
+.ts-dates .pk-row-label {
   font-weight: 590;
 }
 
-.ts-also ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1.25rem;
-  margin: 0;
-  padding: 0;
+.ts-off :is(.ts-day b, .pk-row-label) {
+  color: var(--ink-2);
+  font-weight: normal;
+}
+
+:is(.ts-dates, .ts-fold) summary {
+  cursor: pointer;
   list-style: none;
 }
 
-.ts-also ul a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--mp-target);
+:is(.ts-dates, .ts-fold) summary::-webkit-details-marker {
+  display: none;
+}
+
+:is(.ts-dates, .ts-fold) summary:focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: -0.125rem;
+  border-radius: var(--rw-r-ctl);
+}
+
+.ts-chevron {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--ink-3);
+}
+
+details[open] > summary > .ts-chevron {
+  transform: rotate(180deg);
+}
+
+.ts-more {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0 1rem 1rem 4.625rem;
+  color: var(--ink-2);
+}
+
+.ts-more p {
+  margin: 0;
+}
+
+.ts-said {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.ts-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ts-acts:empty {
+  display: none;
+}
+
+/* The date a notice leads to is marked where the page comes to rest. */
+.ts-dates > .pk-li {
+  scroll-margin-block: 6rem;
+}
+
+.ts-dates > .pk-li:target {
+  background: var(--mp-brand-soft);
+}
+
+/* The later ones, under the first six: the line that opens them, and their rows in the same frame. */
+.ts-later > summary {
+  min-height: 3.5rem;
+}
+
+.ts-later > .ts-dates {
+  margin: 0;
+  padding: 0;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+  list-style: none;
+}
+
+/* ---- What to bring, and the rules, folded ---- */
+
+.ts-part .ck-cards {
+  margin-block-start: 0.25rem;
+}
+
+.ts-fold > .ck-cards {
+  padding: 0.25rem 1rem 1rem;
+}
+
+.ts-fold > summary {
+  min-height: 3.5rem;
+}
+
+.ts-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 0.25rem 1rem 1.125rem;
+}
+
+.ts-confirm {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.ts-confirm p {
+  margin: 0;
   color: var(--ink-2);
   font-size: var(--mp-text-small);
+}
+
+/* In the fold the cards of the rules are its text, not lists on a list. */
+.ts-rules .pk-list {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.ts-rules .pk-row {
+  min-height: 0;
+  padding: 0.3125rem 0;
+}
+
+.ts-rules .pk-list-label {
+  color: var(--ink);
+  font-size: var(--mp-text-body);
+  font-weight: var(--mp-weight-heading);
+}
+
+/* ---- Whom to reach ---- */
+
+.ts-person {
+  gap: 0.25rem;
+}
+
+.ts-reach {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  border-radius: 9999rem;
+  color: var(--ink);
+}
+
+.ts-reach:focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: -0.125rem;
+}
+
+@media (hover: hover) {
+  .ts-reach:hover {
+    background: var(--mp-press);
+  }
+}
+
+/* Text at twice its size on a phone: the words of a row take the room of its drawings, and the ways to reach somebody a
+   line of their own. */
+@container ts (max-width: 16rem) {
+  .ts-date {
+    gap: 0.625rem;
+    padding-inline: 0.75rem;
+  }
+
+  .ts-day {
+    min-width: 0;
+  }
+
+  .ts-date > .ts-chevron,
+  .ts .mp-step-holds .pk-list-group :is(.pk-row-icon, .pk-row-chevron) {
+    display: none;
+  }
+
+  .ts-more {
+    padding-inline-start: 0.75rem;
+  }
+
+  .ts-person {
+    flex-wrap: wrap;
+  }
+
+  .ts-person > .pk-row-text {
+    flex-basis: 100%;
+  }
+}
+
+/* ---- The application: the fold of ../application/own.css, on a card of its own ---- */
+
+.ts-wrote {
+  padding-inline: 1rem;
+}
+
+.ts-wrote > .own-fold {
+  border: 0;
+}
+
+.ts-wrote summary > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.ts-wrote summary strong {
   font-weight: normal;
-  text-underline-offset: 0.25rem;
+  overflow-wrap: break-word;
+}
+
+.ts-wrote summary small {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.ts-wrote summary > .rw-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.ts-wrote summary::-webkit-details-marker {
+  display: none;
+}
+
+.ts-wrote details[open] > summary > .rw-icon {
+  transform: rotate(180deg);
+}
+
+.ts-link--button {
+  min-height: var(--mp-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.ts-link--button:focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+/* ---- The copy a device keeps, read without a signal ---- */
+
+.ts-season {
+  margin: 0;
+  font-weight: var(--mp-weight-heading);
+}
+
+.ts--kept {
+  max-width: 44rem;
+}
+
+.ts-note {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ts-chevron {
+    transition: transform var(--rw-dur-1) var(--rw-ease);
+  }
 }

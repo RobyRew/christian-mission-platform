@@ -4,6 +4,7 @@
  * not sent her application, Ana is the president and takes part in nothing.
  */
 import { createPool, withClient } from '@platform/db/client';
+import { openOwnTeam, readOwnDoors } from '@platform/season/teams/opening';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
@@ -13,10 +14,12 @@ import {
   migratedDatabase,
 } from '../../../packages/db/test/support/database.ts';
 import { asOwn } from '../src/applicant.ts';
+import { loadBefore } from '../src/components/portal/before.ts';
 import { loadHome, withSessionFactor } from '../src/components/portal/load.ts';
 import {
   loadCampDay,
   loadHeld,
+  readKept,
   readTodaySeasons,
   type TodaySeason,
   todayView,
@@ -93,8 +96,9 @@ describe('the seasons of Today', () => {
     const viewsOf = async (person: string) => (await seasonsOf(person)).map(todayView);
     expect(await viewsOf(SOFIA)).toEqual(['before']);
     expect(await viewsOf(IRIS)).toEqual(['before']);
-    expect(await viewsOf(MIHAI)).toEqual(['waiting']);
-    expect(await viewsOf(LUCIA)).toEqual([undefined]);
+    // Whoever does not go yet reads their application, sent or not.
+    expect(await viewsOf(MIHAI)).toEqual(['application']);
+    expect(await viewsOf(LUCIA)).toEqual(['application']);
     // The control: whoever takes part in none has none, though her role reads them all.
     expect(await viewsOf(ANA)).toEqual([]);
   });
@@ -194,7 +198,7 @@ describe('the contribution of a season', () => {
 });
 
 describe('a day at camp', () => {
-  test('without an event of today there is no hour, and the team is read in its place', async () => {
+  test('without an event of today there is no hour, and the team is read for whom to call', async () => {
     const camp = await loadCampDay(app, IRIS, await nearOf(IRIS), MEMBER);
     expect(camp.hours).toEqual([]);
     expect(camp.team?.roster.some((each) => each.own)).toBe(true);
@@ -219,7 +223,7 @@ describe('a day at camp', () => {
     expect(managed.late.length).toBeGreaterThan(0);
   });
 
-  test('the events of today are its hours, for whoever sees the event, and the team is not read', async () => {
+  test('the events of today are its hours, for whoever sees the event, and the team is read beside them', async () => {
     await set(
       'event',
       eventAt('Bible hour', '2026-12-24T08:00:00Z', '2026-12-24T09:30:00Z'),
@@ -228,6 +232,97 @@ describe('a day at camp', () => {
     );
     const camp = await loadCampDay(app, IRIS, await nearOf(IRIS), MEMBER);
     expect(camp.hours.map((event) => event.title.en)).toEqual(['Prayer', 'Bible hour']);
-    expect(camp.team).toBeUndefined();
+    expect(camp.team?.roster.some((each) => each.own)).toBe(true);
+  });
+});
+
+describe('before camp', () => {
+  const before = async (person: string) => {
+    const home = await homeOf(person);
+    return loadBefore(app, person, await nearOf(person), { ...REQUEST, past: home.past });
+  };
+
+  test('says who came before, and nothing of a team or a day of the teams that is not open', async () => {
+    const sofia = await before(SOFIA);
+    expect(sofia).toMatchObject({ came: false, last: undefined, team: undefined });
+    expect(sofia.hours).toEqual([]);
+    // Nadia took part in the season of 2025, and her team of this one is open to her.
+    const nadia = await before(NADIA);
+    expect(nadia.came).toBe(true);
+    expect(nadia.team?.season.id).toBe(SUMMER_CAMPS);
+  });
+
+  test('says a day at camp once its programme has hours', async () => {
+    await set(
+      'event',
+      eventAt('Breakfast', '2027-08-03T05:15:00Z', '2027-08-03T06:00:00Z'),
+      eventAt('Songs', '2027-08-03T06:30:00Z', '2027-08-03T07:30:00Z'),
+      eventAt('Crafts', '2027-08-03T08:30:00Z', '2027-08-03T09:30:00Z'),
+    );
+    const { hours } = await before(SOFIA);
+    expect(hours.map((event) => event.title.en)).toEqual(['Breakfast', 'Songs', 'Crafts']);
+  });
+
+  test('says the day the teams are told to whoever waits for it, and not to a leader who knows first', async () => {
+    const doorOf = async (person: string) =>
+      (await asOwn(app, person, readOwnDoors)).find((door) => door.season === SUMMER_CAMPS)?.state;
+    await withClient(database.urls.admin, async (client) => {
+      await client.query('begin');
+      await client.query('delete from team_opening where season_id = $1', [SUMMER_CAMPS]);
+      await client.query(
+        `insert into team_opening (season_id, way, opens_at, countdown, leaders, leaders_at)
+         values ($1, 'hour', now() + interval '9 days', true, 'before', now() - interval '1 hour')`,
+        [SUMMER_CAMPS],
+      );
+      await client.query(
+        'update team_member set opened_at = null, opened_how = null where season_id = $1',
+        [SUMMER_CAMPS],
+      );
+      await client.query('update team set opened_at = null where season_id = $1', [SUMMER_CAMPS]);
+      await client.query('commit');
+    });
+    expect(await doorOf(SOFIA)).toBe('closed');
+    expect((await before(SOFIA)).toldAt).toBeInstanceOf(Date);
+    // Nadia leads: hers waits to be opened today, and the day of the others is not hers.
+    expect(await doorOf(NADIA)).toBe('ready');
+    expect((await before(NADIA)).toldAt).toBeUndefined();
+    expect(await asOwn(app, NADIA, (client) => openOwnTeam(client, SUMMER_CAMPS))).toBe(true);
+    const opened = await before(NADIA);
+    expect(opened.team?.secret).toBe(true);
+    expect(opened.toldAt).toBeUndefined();
+  });
+});
+
+describe('the answers that are kept', () => {
+  const kept = (person: string, context = person) =>
+    asOwn(app, context, (client) => readKept(client, person));
+
+  test('are of the season of the last application the person sent, and of none that was not sent', async () => {
+    expect((await kept(SOFIA))?.year).toBe('2027');
+    expect(await kept(LUCIA)).toBeUndefined();
+    expect(await kept(ANA)).toBeUndefined();
+    // Read in another person's context they are not found.
+    expect(await kept(SOFIA, NADIA)).toBeUndefined();
+  });
+
+  test('say how the person helps and their T-shirt, the size of their profile first, and nobody else', async () => {
+    const write = (sql: string, value: string) =>
+      withClient(database.urls.admin, async (client) => {
+        await client.query('begin');
+        await client.query('alter table application disable trigger user');
+        await client.query('alter table person disable trigger user');
+        await client.query(sql, [SOFIA, value]);
+        await client.query('alter table application enable trigger user');
+        await client.query('alter table person enable trigger user');
+        await client.query('commit');
+      });
+    await write(
+      'update application set core = core || $2::jsonb where person_id = $1',
+      JSON.stringify({ helpDuring: ['songs', 'crafts'], tshirtSize: 's' }),
+    );
+    await write('update person set tshirt_size = nullif($2, $2) where id = $1', 'none');
+    expect(await kept(SOFIA)).toEqual({ year: '2027', helps: ['songs', 'crafts'], size: 's' });
+    await write('update person set tshirt_size = $2 where id = $1', 'l');
+    expect((await kept(SOFIA))?.size).toBe('l');
   });
 });

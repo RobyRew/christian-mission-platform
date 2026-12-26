@@ -176,10 +176,13 @@ const ahead = month === undefined ? undefined : nextAfter(items, month);
 const MONTH = 'month';
 const monthHref = (text: string): string => hrefOf({ month: text, ...ofMaterials }, MONTH);
 
-/** The public events as a file of `app`, in the page's language, and the same address to subscribe to. */
+/**
+ * The public events and the days of the public seasons as a file of `app`, in the page's language, and the same address
+ * to subscribe to; offered while the calendar has a date to come (docs/slices/P1-24.md, section 6).
+ */
 const file = new URL(`/events.ics?lang=${locale}`, settings.appOrigin).href;
 const subscribe = file.startsWith('https:') ? `webcal:${file.slice(6)}` : file;
-const offers = coming.some((item) => item.kind === 'event');
+const offers = items.some((item) => !item.past);
 
 // ---- What to bring, The rules ----
 

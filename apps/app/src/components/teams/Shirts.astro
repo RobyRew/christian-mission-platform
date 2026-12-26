@@ -1,0 +1,110 @@
+---
+/**
+ * T-shirts to order (docs/slices/P1-22.md, 3.5; docs/slices/P2-04.md, TEA-07): how many of each size and cut for the
+ * accepted people of the season, then the sizes of the children who travel with them, and the file. Counts only: no
+ * name stands here (P2-04, choice 7).
+ */
+import { TSHIRT_FITS } from '@platform/apply/options';
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import { withQuery } from '../staff/paths.ts';
+import type { TshirtsPage } from '../trip/load.ts';
+import { tshirtsFilePath } from '../trip/paths.ts';
+import { fitText, sizeText } from '../trip/words.ts';
+
+interface Props {
+  page: TshirtsPage;
+  locale: Locale;
+}
+
+const { page, locale } = Astro.props;
+const { order } = page;
+const t = translator(locale);
+const number = (count: number): string => new Intl.NumberFormat(locale).format(count);
+const file = (format: 'xlsx' | 'csv'): string =>
+  withQuery(tshirtsFilePath(page.season.id), Astro.url, { format });
+/** A column for whoever gave no cut only where somebody did not. */
+const noFit = order.noFit > 0;
+---
+
+{order.totalAdults + order.totalChildren === 0 ? (
+  <p>{t('trip.tshirts.empty')}</p>
+) : (
+  <>
+    <table class="tm-shirts">
+      <caption class="pn-hidden">{t('trip.tshirts.adults')}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{t('trip.tshirts.adults')}</th>
+          {TSHIRT_FITS.map((fit) => (
+            <th scope="col">{fitText(t, fit)}</th>
+          ))}
+          {noFit && <th scope="col">{t('trip.tshirts.noFit')}</th>}
+          <th scope="col">{t('trip.tshirts.total')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {order.adults
+          .filter((line) => line.total > 0)
+          .map((line) => (
+            <tr>
+              <th scope="row">
+                {line.size === null ? t('trip.tshirts.noSize') : sizeText(t, line.size)}
+              </th>
+              {TSHIRT_FITS.map((fit) => (
+                <td>{number(line.byFit[fit])}</td>
+              ))}
+              {noFit && <td>{number(line.noFit)}</td>}
+              <td>{number(line.total)}</td>
+            </tr>
+          ))}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th scope="row">{t('trip.tshirts.total')}</th>
+          {TSHIRT_FITS.map((fit) => (
+            <td>{number(order.fits[fit])}</td>
+          ))}
+          {noFit && <td>{number(order.noFit)}</td>}
+          <td>{number(order.totalAdults)}</td>
+        </tr>
+      </tfoot>
+    </table>
+    {order.totalChildren > 0 && (
+      <table class="tm-shirts">
+        <caption class="pn-hidden">{t('trip.tshirts.childrenText')}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{t('trip.tshirts.children')}</th>
+            <th scope="col">{t('trip.tshirts.total')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {order.children
+            .filter((line) => line.count > 0)
+            .map((line) => (
+              <tr>
+                <th scope="row">{sizeText(t, line.size)}</th>
+                <td>{number(line.count)}</td>
+              </tr>
+            ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">{t('trip.tshirts.total')}</th>
+            <td>{number(order.totalChildren)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    )}
+    <div class="tm-shirts-go">
+      <Action kind="primary" icon="download" href={file('xlsx')}>
+        {t('trip.tshirts.xlsx')}
+      </Action>
+      <Action kind="quiet" href={file('csv')}>
+        {t('trip.tshirts.csv')}
+      </Action>
+    </div>
+  </>
+)}

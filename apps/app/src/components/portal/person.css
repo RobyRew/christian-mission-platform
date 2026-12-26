@@ -362,158 +362,10 @@
   scroll-margin-block-start: 9rem;
 }
 
-/* ---- A round button of one icon, its name read from its label --------------------------------------------- */
-
-.pe-round {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--mp-target);
-  height: var(--mp-target);
-  border-radius: 9999rem;
-  background: var(--ground-2);
-  color: var(--ink);
-}
-
-@media (hover: hover) {
-  .pe-round:hover {
-    background: var(--hair);
-  }
-}
-
-/* ---- A team: its name and facts, three ways on, its people ------------------------------------------------- */
-
-.pe-team {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-}
-
-.pe-team + .pe-team {
-  margin-block-start: 1.5rem;
-}
-
-.pe-team-head {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.pe-team-head p {
-  margin: 0;
-}
-
-.pe-team-name {
-  margin: 0;
-  font-size: var(--mp-text-heading);
-  font-weight: var(--mp-weight-heading);
-  letter-spacing: var(--mp-tracking-heading);
-  line-height: var(--mp-leading-heading);
-}
-
 .pe-text {
   margin: 0;
   color: var(--ink-2);
   text-wrap: pretty;
-}
-
-.pe-ways {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
-  gap: 0.75rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pe-way {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  box-sizing: border-box;
-  min-height: 4.5rem;
-  padding: 0.75rem 0.5rem;
-  border: 0.0625rem solid var(--hair-soft);
-  border-radius: var(--rw-r-card);
-  background: var(--panel);
-  color: var(--ink);
-  font-size: var(--mp-text-small);
-  font-weight: var(--mp-weight-heading);
-  text-align: center;
-  text-decoration: none;
-}
-
-@media (hover: hover) {
-  .pe-way:hover {
-    border-color: var(--mp-control-line);
-  }
-}
-
-.pe-initials {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 9999rem;
-  background: var(--ground-2);
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
-  font-weight: var(--mp-weight-heading);
-  text-transform: uppercase;
-}
-
-/* Where the row has no room for both, the buttons go under the person, never the name into a column of letters. */
-.pe-person {
-  flex-wrap: wrap;
-}
-
-.pe-person .pk-row-text {
-  flex-basis: 8rem;
-}
-
-.pe-travel {
-  display: flex;
-  align-items: baseline;
-  gap: 0.375rem;
-  margin-block-start: 0.25rem;
-}
-
-.pe-travel .rw-icon {
-  flex: none;
-  align-self: baseline;
-  translate: 0 0.125rem;
-}
-
-/* From 768 px the number and the address are written out, to be read, dialled by hand or copied. */
-.pe-contact {
-  display: none;
-}
-
-@media (min-width: 48rem) {
-  .pe-contact {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    min-width: 0;
-    color: var(--ink-2);
-    font-size: var(--mp-text-small);
-    font-variant-numeric: tabular-nums;
-    text-align: end;
-    overflow-wrap: anywhere;
-    user-select: text;
-  }
-}
-
-.pe-reach {
-  display: flex;
-  margin-inline-start: auto;
-  flex: none;
-  gap: 0.5rem;
 }
 
 /* ---- The step before an erasure ------------------------------------------------------------------------------ */
@@ -591,7 +443,7 @@
 }
 
 /* At twice the size of the text a button's words are wider than its card: they take a second line. */
-.pn :is(.pe-stack, .pe-buttons, .pe-team) .pk-button {
+.pn :is(.pe-stack, .pe-buttons) .pk-button {
   white-space: normal;
 }
 

@@ -284,12 +284,7 @@ describe('a phone', () => {
 
   test('has four places and Menu, which opens the side bar with the same groups', async () => {
     const { body } = await draw({ who: DIRECTOR });
-    expect(paths(bar(body))).toEqual([
-      '/',
-      '/admin/inbox',
-      '/people',
-      `/admin/seasons/${PLACES.seasonA}/teams`,
-    ]);
+    expect(paths(bar(body))).toEqual(['/', '/admin/inbox', '/people', '/teams']);
     expect(bar(body)).toMatch(/<button[^>]*popovertarget="sh-menu"/);
     expect(side(body)).toMatch(/^<aside[^>]*id="sh-menu"[^>]*popover="auto"/);
     // Menu is marked on a page whose place is not in the bar, and not on one whose place is.

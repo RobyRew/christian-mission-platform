@@ -1,0 +1,71 @@
+---
+/**
+ * The hour has come (docs/slices/P1-24.md, section 3; the second and the third phone of row-50): the sun stands at the
+ * horizon, and one press opens the team. The press is a form of its own with the season and nothing more; ./play.ts lets
+ * the sun be drawn up by hand, or with the arrow keys, and sends the same form.
+ *
+ * Nothing of the team is on this page, for the page is drawn before anything of a team is read.
+ */
+import type { Locale, Translate } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import type { OwnDoor } from './load.ts';
+import Stage from './Stage.astro';
+
+interface Props {
+  door: OwnDoor;
+  locale: Locale;
+  t: Translate;
+  /** The heading of the page: "It is time, Sara". */
+  title: string;
+  /** Where the form is sent, and where "Later" leads. */
+  action: string;
+  later: string;
+}
+
+const { door, t, title, action, later } = Astro.props;
+---
+
+<Stage at="ready" season={door.colour} state={door.state}>
+  <a class="rv-later" href={later}>
+    {t('reveal.later')}
+  </a>
+  <div class="rv-said" aria-hidden="true">
+    <p class="rv-title">{title}</p>
+    <p class="rv-title rv-higher">{t('reveal.higher')}</p>
+  </div>
+  <p class="rv-text" data-rv-button>
+    {t('reveal.ready')}.
+  </p>
+  <p class="rv-text" data-rv-hand hidden>
+    {t('reveal.byHand')}
+  </p>
+  <Fragment slot="reach">
+    <div class="rv-reach" data-rv-reach hidden>
+      <input
+        class="rv-range"
+        type="range"
+        min="0"
+        max="100"
+        step="10"
+        value="0"
+        autocomplete="off"
+        aria-label={t('reveal.sun')}
+        data-rv-range
+      />
+    </div>
+  </Fragment>
+  <Fragment slot="low">
+    <p class="rv-failed" role="alert" data-rv-failed data-words={t('reveal.failed')}></p>
+    <form method="post" action={action} data-rv-form>
+      <input type="hidden" name="season" value={door.id} />
+      <Action kind="primary">{t('reveal.open')}</Action>
+    </form>
+  </Fragment>
+</Stage>
+
+<script>
+  import { startReady } from './play.ts';
+
+  startReady(document);
+</script>

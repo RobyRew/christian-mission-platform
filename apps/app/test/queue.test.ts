@@ -83,6 +83,7 @@ describe('the kinds of what waits', () => {
       'cash',
       'travel',
       'unplaced',
+      'opening',
       'contributions',
       'tasks',
       'testimonials',
@@ -124,6 +125,19 @@ describe('the kinds of what waits', () => {
     expect(waits?.seasons.get(OTHER)).toBeLessThan(waits?.seasons.get(SEASON) ?? 0);
   });
 
+  test('of the teams are not for whoever was handed the change of them and cannot open their page', async () => {
+    const actor = actorNamed('coordinator of season A');
+    const handed = (...permissions: string[]): Actor => ({
+      ...actor,
+      assignments: actor.assignments.map((one) => ({
+        ...one,
+        grants: one.grants.filter(({ permission }) => permissions.includes(permission)),
+      })),
+    });
+    expect(await kindsOf(handed('teams.manage'))).toEqual([]);
+    expect(await kindsOf(handed('teams.manage', 'teams.read'))).toEqual(['unplaced', 'opening']);
+  });
+
   test('are read each under the permission of the page that answers it', async () => {
     const actor = actorNamed(ADMIN);
     await readQueue(POOL, actor, SEASON, 'r');
@@ -136,6 +150,7 @@ describe('the kinds of what waits', () => {
     expect(contextOf('from expense e')).toEqual([[['expenses.review'], expect.anything()]]);
     expect(contextOf('from cash_advance c')).toEqual([[['money.view'], []]]);
     expect(contextOf('team_candidates(')).toEqual([[['teams.manage'], []]]);
+    expect(contextOf('team_opening_read(')).toEqual([[['teams.manage'], []]]);
     expect(contextOf('contribution_list(')).toEqual([[['contributions.set'], []]]);
     expect(contextOf('from task t')).toEqual([[['tasks.manage'], []]]);
     expect(contextOf('from testimonial t')).toEqual([[['testimonials.moderate'], []]]);
@@ -198,7 +213,7 @@ describe('the kinds of what waits', () => {
     const seasonal = calls.flatMap(({ statements }) =>
       statements.filter(({ text }) => text.includes('as season, count(')),
     );
-    expect(seasonal).toHaveLength(8);
+    expect(seasonal).toHaveLength(9);
     for (const { text } of seasonal) {
       expect(text).toMatch(
         /s\.state (<> 'archived'|not in \(.*'archived'\)|in \('registration_open')/,
@@ -210,11 +225,12 @@ describe('the kinds of what waits', () => {
 describe('the number beside Today', () => {
   test('counts a thing for each application, expense or task, and one for a row that is about many', async () => {
     const { waits } = await readQueue(POOL, actorNamed(ADMIN), SEASON, 'r');
-    // Three each of applications, expenses and tasks; parents, cash, travel, people without a team and contributions.
-    expect(waits?.seasons.get(SEASON)).toBe(3 * 3 + 5);
+    // Three each of applications, expenses and tasks; parents, cash, travel, people without a team, teams that are not
+    // opened and contributions.
+    expect(waits?.seasons.get(SEASON)).toBe(3 * 3 + 6);
     // Three each of requests, messages, testimonials, pages and materials; the failed work of the server.
     expect(waits?.organisation).toBe(3 * 5 + 1);
-    expect(waitsToday(waits, SEASON)).toBe(30);
+    expect(waitsToday(waits, SEASON)).toBe(31);
     expect(waitsToday(waits, undefined)).toBe(16);
     expect(waitsToday(undefined, SEASON)).toBe(0);
   });

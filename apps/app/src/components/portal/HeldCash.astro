@@ -1,0 +1,36 @@
+---
+/**
+ * The cash a leader holds, as one line that leads to the money of their team (docs/slices/P1-23.md, section 7; the
+ * picture of a leader at camp). At a desk the card of the camera says it (./ReceiptCamera.astro), and this is not drawn.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { Cash } from '@platform/season/finance/summary';
+import PlaceIcon from '@platform/ui/components/PlaceIcon.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { moneyLarge } from '../finance/words.ts';
+import './today.css';
+
+interface Props {
+  locale: Locale;
+  held: readonly Cash[];
+  href: string;
+}
+
+const { locale, held, href } = Astro.props;
+const t = translator(locale);
+const purse = held.filter((cash) => cash.handedMinor > 0 && cash.leftMinor >= 0);
+---
+
+{purse.length > 0 && (
+  <a class="pe-cash" href={href}>
+    <PlaceIcon place="money" size={22} />
+    <span>{t('portal.today.cash')}</span>
+    <b>
+      {purse
+        .map((cash) => moneyLarge(locale, { amountMinor: cash.leftMinor, currency: cash.currency }))
+        .join(', ')}
+    </b>
+    <Icon name="chevronRight" size={17} />
+  </a>
+)}

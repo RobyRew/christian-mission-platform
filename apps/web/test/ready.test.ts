@@ -116,6 +116,54 @@ describe('seasonLine', () => {
     ]);
   });
 
+  // docs/slices/P1-24.md: who goes with whom is a secret until it is opened, and a day of its own.
+  describe('the step "Meet your team"', () => {
+    const meet = (
+      teams: NonNullable<PublicSeason['teams']>,
+      options: Parameters<typeof line>[1] = {},
+    ) => {
+      const step = line({ ...SEASON, teams }, options).find((each) => each.name.startsWith('Meet'));
+      return [step?.name, plain(step?.when), step?.note, step?.noteLang];
+    };
+    const t = translator('en');
+
+    test('says while the teams are a secret that everybody finds out on that day', () => {
+      expect(meet({ secret: true, opensOn: null })).toEqual([
+        'Meet your team',
+        '19 June',
+        t('ready.team.note'),
+        undefined,
+      ]);
+    });
+
+    test('stands at the day of the opening where the office shows it, in the order of the days', () => {
+      const teams = { secret: true, opensOn: '2027-07-18' };
+      expect(meet(teams)).toEqual(['Meet your team', '18 July', t('ready.team.note'), undefined]);
+      expect(line({ ...SEASON, teams }).map(({ name }) => name)).toEqual([
+        'Apply',
+        'Training day',
+        'Meet your team',
+        'The camps',
+        'Looking back',
+      ]);
+    });
+
+    test('is the editor’s own once a season tells people as they are placed', () => {
+      expect(meet({ secret: false, opensOn: null }).slice(0, 3)).toEqual([
+        'Meet your team',
+        '19 June',
+        'A coordinator calls you.',
+      ]);
+    });
+
+    test('is said in the reader’s language, whatever language the editor wrote it in', () => {
+      expect(meet({ secret: true, opensOn: null }, { locale: 'es' }).slice(2)).toEqual([
+        translator('es')('ready.team.note'),
+        undefined,
+      ]);
+    });
+  });
+
   test('says where the training day is, with the way to a map, and nothing where the season names no place', () => {
     const place = line(SEASON)[2]?.place;
     expect(place?.parts).toEqual(['Example Hall', '1 Example Street']);

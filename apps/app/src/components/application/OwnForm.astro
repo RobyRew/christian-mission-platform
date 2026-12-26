@@ -14,7 +14,7 @@ interface Props {
   action: OwnAction;
   /** The address the form posts to: the view it is drawn on, without what that view says was done. */
   address: string;
-  /** The version a refused post carried, drawn again in place of the application's own (ruling 69). */
+  /** The version a refused post carried, drawn again in place of the one the applicant may know (ruling 69). */
   expected?: number | undefined;
   /** The form holds fields one under the other, not buttons side by side. */
   stacked?: boolean;
@@ -25,7 +25,7 @@ const {
   page,
   action,
   address,
-  expected = page.own.version,
+  expected = page.own.toldVersion,
   stacked = false,
 } = Astro.props;
 ---

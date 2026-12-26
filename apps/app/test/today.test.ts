@@ -1,18 +1,24 @@
-// What Today is and how it arranges a day (apps/app/src/components/portal/today.ts; docs/slices/P1-22.md, 3.11): which
-// of its pages a season has, the day of the camp, the hours from the events alone, what there is to do today, what is
-// late in the team, and the teams of the Receipt button. Every name is invented.
+// What Today is and how it arranges a day (apps/app/src/components/portal/today.ts; docs/slices/P1-22.md, 3.11;
+// docs/slices/P1-23.md, section 7): which of its pages a season has, the day of the camp, the hours from the events alone,
+// what there is to do today, what is late in the team, whom to call, and the teams of the Receipt button. Every name is
+// invented.
 import { describe, expect, test } from 'vitest';
 
 import type { Actor } from '@platform/core/access/authorize';
 import { actorOf, PERSONAS, PLACES } from '@platform/core/access/harness';
 import type { OwnEvent } from '@platform/season/events/portal';
 import type { TaskCard } from '@platform/season/tasks/tasks';
+import type { RosterEntry } from '@platform/season/teams/portal';
+import type { Step } from '@platform/ui/dated-line';
 
 import {
-  dayLines,
+  BEHIND_FROM,
+  callOf,
   dayOfCamp,
   daysLate,
   daysToGo,
+  firstLines,
+  hoursBehind,
   hourSteps,
   hoursToday,
   lateOfOthers,
@@ -57,11 +63,12 @@ const SEASON: TodaySeason = {
 describe('todayView', () => {
   const view = (over: Partial<TodaySeason>) => todayView({ ...SEASON, ...over });
 
-  test('counts the days until camp, is the day itself at camp, and says where an answer is until it comes', () => {
+  test('counts the days until camp, is the day itself at camp, and is the application until it is accepted', () => {
     expect(view({})).toBe('before');
     expect(view({ state: 'in_mission', today: '2027-08-04' })).toBe('camp');
-    for (const next of ['sent', 'review', 'waitlisted'] as const) {
-      expect(view({ application: { next, sentOn: '2026-11-12' } }), next).toBe('waiting');
+    const without = ['sent', 'review', 'waitlisted', 'send', 'closed', 'declined', 'withdrawn'];
+    for (const next of without as NonNullable<TodaySeason['application']>['next'][]) {
+      expect(view({ application: { next, sentOn: '2026-11-12' } }), next).toBe('application');
     }
   });
 
@@ -78,14 +85,18 @@ describe('todayView', () => {
     expect(view({ application: null })).toBe('before');
   });
 
-  test('a draft, a decision that is no place and a season in thanks are cards and no page of today', () => {
-    for (const next of ['send', 'closed', 'declined', 'withdrawn'] as const) {
-      expect(view({ application: { next, sentOn: null } }), next).toBeUndefined();
+  test('a season in thanks is the page of just back for whoever went, and none for anybody else', () => {
+    const thanks = { state: 'thanks', today: '2027-08-20' };
+    expect(view(thanks)).toBe('after');
+    expect(view({ ...thanks, application: null })).toBe('after');
+    for (const next of ['declined', 'withdrawn', 'waitlisted'] as const) {
+      expect(view({ ...thanks, application: { next, sentOn: null } }), next).toBeUndefined();
     }
-    expect(view({ state: 'thanks', today: '2027-08-20' })).toBeUndefined();
-    // Somebody who waits has no day at camp.
-    const waits = { application: { next: 'review', sentOn: null } as const, today: '2027-08-04' };
-    expect(view({ ...waits, state: 'in_mission' })).toBe('waiting');
+  });
+
+  test('somebody who waits has no day at camp', () => {
+    const waits = { application: { next: 'sent', sentOn: null } as const, today: '2027-08-04' };
+    expect(view({ ...waits, state: 'in_mission' })).toBe('application');
   });
 });
 
@@ -173,7 +184,8 @@ describe('hoursToday', () => {
 describe('hourSteps', () => {
   const words = {
     title: (one: OwnEvent) => one.title.en,
-    until: (hour: string) => `Until ${hour}`,
+    until: (hour: string, place: string | undefined) =>
+      place === undefined ? `until ${hour}` : `${place}, until ${hour}`,
   };
   const DAY = [
     event('prayer', '04:30', '05:30', { place: 'Dining hall' }),
@@ -190,7 +202,7 @@ describe('hourSteps', () => {
         name: 'games',
         when: '11:00',
         state: 'now',
-        note: 'Until 12:00. School yard',
+        note: 'School yard, until 12:00',
         today: 20 / 120,
       },
       { name: 'lunch', when: '13:00', state: 'next', note: 'Dining hall' },
@@ -208,6 +220,33 @@ describe('hourSteps', () => {
     expect(early.every((step) => step.state === 'next' && step.today === undefined)).toBe(true);
     const twice = [event('camp fire', '08:00', '12:00'), event('songs', '08:10', '08:40')];
     expect(hourSteps(twice, NOW, words).map((step) => step.state)).toEqual(['done', 'now']);
+  });
+});
+
+describe('the hours behind', () => {
+  const step = (name: string, state: Step['state'], today?: number): Step => ({
+    name,
+    state,
+    ...(today === undefined ? {} : { today }),
+  });
+  const done = (count: number) =>
+    Array.from({ length: count }, (_, index) => step(`done${String(index + 1)}`, 'done'));
+  const names = (steps: readonly Step[]) => steps.map(({ name }) => name);
+
+  test('are one line that opens once there are four, so that what is on now stands first', () => {
+    const line = [...done(BEHIND_FROM), step('now', 'now', 0.5), step('next', 'next')];
+    const { behind, ahead } = hoursBehind(line);
+    expect(names(behind)).toEqual(['done1', 'done2', 'done3', 'done4']);
+    expect(names(ahead)).toEqual(['now', 'next']);
+    const few = [...done(BEHIND_FROM - 1), step('now', 'now', 0.5)];
+    expect(hoursBehind(few)).toEqual({ behind: [], ahead: few });
+  });
+
+  test('leave the hour the sun stands after on the line, and are all of a day that is over', () => {
+    const between = [...done(4), step('last', 'done', 0.75), step('next', 'next')];
+    expect(names(hoursBehind(between).ahead)).toEqual(['last', 'next']);
+    expect(names(hoursBehind(done(5)).behind)).toHaveLength(5);
+    expect(hoursBehind(done(5)).ahead).toEqual([]);
   });
 });
 
@@ -244,6 +283,16 @@ describe('the tasks of today', () => {
     expect(ids(tasksToday(mine))).toEqual(['later', 'late', 'today', 'undated']);
   });
 
+  test('keep what was done of today in sight, under what is still to do', () => {
+    const mine = [
+      task('done', { dueOn: '2027-08-04', state: 'done' }),
+      task('done before', { dueOn: '2027-08-03', state: 'done' }),
+      task('done undated', { state: 'done' }),
+      task('today', { dueOn: '2027-08-04', dueToday: true }),
+    ];
+    expect(ids(tasksToday(mine, '2027-08-04'))).toEqual(['today', 'done']);
+  });
+
   test("a leader reads what is late and somebody else's, the longest late first", () => {
     const team = [
       task('own', { dueOn: '2027-08-01', overdue: true }),
@@ -261,39 +310,52 @@ describe('the tasks of today', () => {
   });
 });
 
-describe('dayLines', () => {
-  const many = (name: string, count: number) =>
-    Array.from({ length: count }, (_, index) => task(`${name}${String(index + 1)}`));
-  const drawn = (late: number, mine: number, others: number) => {
-    const { first, more } = dayLines(
-      many('late', late),
-      many('mine', mine),
-      many('other', others).map(({ id }) => id),
+describe('firstLines', () => {
+  const lines = (count: number) => Array.from({ length: count }, (_, index) => index);
+
+  test('draws six and folds the rest, but not one line alone, whose place the button would take', () => {
+    expect(firstLines(lines(0))).toEqual({ first: [], more: [] });
+    expect(firstLines(lines(TODO_MOST + 1)).more).toEqual([]);
+    const { first, more } = firstLines(lines(30));
+    expect([first.length, more.length]).toEqual([TODO_MOST, 24]);
+    expect([...first, ...more]).toEqual(lines(30));
+  });
+});
+
+describe('callOf', () => {
+  const entry = (
+    givenName: string,
+    works: RosterEntry['function'],
+    phone: string | null,
+    own = false,
+  ): RosterEntry => ({
+    person: `person-${givenName}`,
+    givenName,
+    familyName: 'Example',
+    function: works,
+    email: null,
+    phone,
+    own,
+  });
+
+  test('is whoever leads the team, or an assistant leader where the leader gave no number', () => {
+    const member = entry('Tom', 'helper', '+40700000003');
+    const assistant = entry('Ada', 'assistant_leader', '+40700000002');
+    expect(
+      callOf({ roster: [member, assistant, entry('Pavel', 'leader', '+40700000001')] }),
+    ).toEqual({
+      name: 'Pavel',
+      phone: '+40700000001',
+    });
+    expect(callOf({ roster: [member, assistant, entry('Pavel', 'leader', null)] })?.name).toBe(
+      'Ada',
     );
-    const name = (line: (typeof first)[number]) =>
-      line.kind === 'other' ? line.other : line.task.id;
-    return { first: first.map(name), more: more.map(name) };
-  };
-
-  test('draws what is late with others, then the own tasks, then the rest, when they are few', () => {
-    expect(drawn(1, 2, 1)).toEqual({ first: ['late1', 'mine1', 'mine2', 'other1'], more: [] });
-    expect(drawn(0, 0, 0)).toEqual({ first: [], more: [] });
-    // One line more than the most: the button would take its place.
-    expect(drawn(3, 3, 1).more).toEqual([]);
   });
 
-  test("much late work of others leaves room for the leader's own tasks", () => {
-    const { first, more } = drawn(24, 30, 2);
-    expect(first).toEqual(['late1', 'late2', 'late3', 'mine1', 'mine2', 'mine3']);
-    expect(first.length + more.length).toBe(56);
-    expect(new Set([...first, ...more]).size).toBe(56);
-  });
-
-  test('with few of their own, or none, the late work of others takes the lines that are left', () => {
-    expect(drawn(24, 1, 0).first).toEqual(['late1', 'late2', 'late3', 'late4', 'late5', 'mine1']);
-    expect(drawn(24, 0, 0).first).toHaveLength(TODO_MOST);
-    expect(drawn(0, 30, 0).first).toHaveLength(TODO_MOST);
-    expect(drawn(2, 30, 0).first).toEqual(['late1', 'late2', 'mine1', 'mine2', 'mine3', 'mine4']);
+  test('is never the reader, nor somebody who does not lead', () => {
+    expect(callOf({ roster: [entry('Pavel', 'leader', '+40700000001', true)] })).toBeUndefined();
+    expect(callOf({ roster: [entry('Tom', 'helper', '+40700000003')] })).toBeUndefined();
+    expect(callOf(undefined)).toBeUndefined();
   });
 });
 

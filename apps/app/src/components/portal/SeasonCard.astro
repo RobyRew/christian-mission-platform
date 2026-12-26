@@ -46,7 +46,7 @@ const id = `season-${season.seasonSlug}`;
 const name = seasonText(season.seasonName, locale);
 const lang = locale in season.seasonName ? undefined : 'en';
 /** An application on its way, or accepted: My trip gathers what belongs to it. */
-const trip = ['sent', 'review', 'waitlisted', 'accepted'].includes(season.next);
+const trip = ['sent', 'waitlisted', 'accepted'].includes(season.next);
 const href = withQuery(
   trip ? tripPath(season.seasonSlug) : seasonPath(season.seasonSlug),
   Astro.url,

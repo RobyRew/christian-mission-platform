@@ -24,19 +24,25 @@
  *   giving each a key made on the device. A post the network does not answer is kept, its fields and its
  *   photograph, in the device's IndexedDB with the person the form was drawn for, and answered with
  *   `/portal/sync`, or, for a change of a task, with the page it was made on ("My tasks" for one made on Today, which
- *   no device keeps), where the task says that it waits and offers to take the change back. What waits is sent again
+ *   no device keeps), where the task says that it waits and offers to take the change back. A tick of what to bring is
+ *   answered with the kept copy of My trip at that item, which stands there as it will be, says that it waits, and takes
+ *   a second press for the opposite (docs/slices/P1-22.md, 3.12). What waits is sent again
  *   with the same key at the next page of the portal opened online, at a Background Sync where the browser has one,
  *   and with "Send now", for the person whose list it read last only. A write the server remembered (done, or refused by the rules) is let go; one refused before
  *   the rules are asked is held with its reason until the person removes it. A third cache keeps, from the
  *   list `/portal/sync` names (at most every 15 minutes, as the reading list), the pages written in without a
- *   connection; a navigation the network cannot answer to one of them, to "My tasks", to a task, to the
- *   checklists or to a team's new expense is answered with its kept page. `/portal/sync` itself is answered with the device's
+ *   connection; a navigation the network cannot answer to one of them, to "My tasks", to a task, to My trip and
+ *   the addresses its parts had, or to a team's new expense is answered with its kept page. `/portal/sync` itself is answered with the device's
  *   writes drawn into its list, from the rows of its `<template>`s, the held ones first.
  * - one mark under the title of a page of the portal, only when there is something to say (docs/slices/P1-22.md,
  *   3.11): on a page answered from a cache, that the device is offline and how many writes wait ("Offline, 2 to
  *   send"); on a page of the network, that a write of the person signed in was held. A press on it opens
  *   `/portal/sync`, at what waits, which can be taken back there, or at the pages the device holds. The mark is
  *   written into the answer and kept nowhere, so a kept copy still says nothing of anybody.
+ *
+ * The page of a person's team is kept on no device, neither while the team is a secret nor once it is open; at the post
+ * that opens it the two lists are due again, so that the pages a device keeps are read anew (docs/slices/P1-24.md,
+ * section 3).
  *
  * The reading copies are drawn without the account's name or handle; the pages kept for writing hold what is
  * the person's own and nothing of another person (docs/slices/P3-06.md, choice 7). No other page behind the
@@ -72,6 +78,7 @@ import { DOOR_PATH, OFFICE_TODAY, OWN_TODAY } from '../components/door/paths.ts'
 import { SHELF } from '../components/finance/photo-shelf.ts';
 import { SESSIONS_PATH } from '../components/portal/words.ts';
 import { RETURN_PARAMETER } from '../components/second-factor/words.ts';
+import { TEAM_PATH } from '../components/reveal/words.ts';
 import { DEFAULT_TIME_ZONE } from '../components/season-editor/values.ts';
 import {
   SYNC_COPY,
@@ -249,17 +256,25 @@ const TASK_PAGES = new RegExp('^/portal/(tasks|team/tasks/' + ID + ')$');
 const TODAY = '/home';
 const TASKS_KEPT = '/portal/tasks/offline';
 const MY_TASKS = '/portal/tasks';
-const CHECKLISTS = '/checklists';
-const CHECKLIST = new RegExp('^' + CHECKLISTS + '/' + ID + '$');
+// My trip is kept as one page a season, under the address of what to bring; the addresses its parts had are answered with
+// that of the season kept first, and /trip/<slug> with that of its own season, which the copy names (data-kept-trip).
+const TRIP = '/trip';
+const TRIP_PARTS = [TRIP, '/calendar', '/travel', '/checklists', '/checklists/rules'];
+const ONE_TRIP = new RegExp('^' + TRIP + '/([^/]+)$');
+const CHECKLIST = new RegExp('^/checklists/' + ID + '$');
 const ONE_TASK = new RegExp('^task-' + ID + '$');
 // The rows of the kept pages, and the place they are written out at (src/components/sync/KeptList.astro).
 const KEPT_ROW = '<template data-kept-row="([^"]+)">([^]*?)</template>';
 const KEPT_LIST = new RegExp('<template data-kept-list>([^]*?)</template>');
 // The forms of the kept tasks, by what they write (data-write).
 const TICK = new RegExp('^(task|item):' + ID + '$');
+// An item of what to bring, by the key the rules gave it (packages/season/src/checklists).
+const TO_BRING = new RegExp('^i[a-z0-9]{10}$');
 // The person whose list was read last, and when, kept as entries of the writing cache.
 const OWNER = SYNC + '/owner';
 const WRITING_STAMP = SYNC + '/read-at';
+// Where a person opens their team (docs/slices/P1-24.md, section 3).
+const TEAM = ${JSON.stringify(TEAM_PATH)};
 const OWNER_MARK = new RegExp('data-owner="(' + ID + ')"');
 const DEVICE_LIST = new RegExp('(<ul[^>]*data-sync-device[^>]*>)[^]*?(</ul>)');
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -367,6 +382,17 @@ const dropWrites = () => inQueue('readwrite', (store) => store.clear());
 async function forgetWriting() {
   await Promise.all([caches.delete(WRITING), caches.delete(SHELF)]);
   try { await dropWrites(); } catch { /* no queue was made */ }
+}
+
+// At the opening of a person's team: what the device keeps was read while the team was a secret to them, so both lists
+// are read again at the next page of the portal opened online, and not within the quarter of an hour. The moment of a
+// device its person emptied (src/components/you/device.ts) lies ahead and stays: nothing comes back to it.
+async function readAgain() {
+  for (const [name, stamp] of [[READING, STAMP], [WRITING, WRITING_STAMP]]) {
+    const cache = await caches.open(name);
+    const read = await cache.match(stamp);
+    if (read && Number(await read.text()) <= Date.now()) await cache.delete(stamp);
+  }
 }
 
 // At an answer that the session is gone: the kept copies for reading and the kept pages for writing. What
@@ -530,14 +556,17 @@ async function offlinePage() {
 }
 
 // The page kept for writing that answers a navigation the network cannot: the page itself, the team's kept
-// expense for its new expense, the kept tasks for "My tasks" and a task's page, and for the checklists the first
-// the person has.
+// expense for its new expense, the kept tasks for "My tasks" and a task's page, and for My trip the season it names, or
+// the first the person has.
 async function keptForWriting(url) {
   const cache = await caches.open(WRITING);
-  if (url.pathname === CHECKLISTS) {
+  const trip = ONE_TRIP.exec(url.pathname);
+  if (trip || TRIP_PARTS.includes(url.pathname)) {
     for (const [, path] of (await syncKept()).matchAll(/data-keep="([^"]+)"/g)) {
-      const list = CHECKLIST.test(path) ? await cache.match(path, { ignoreSearch: true }) : undefined;
-      if (list) return list;
+      const copy = CHECKLIST.test(path) ? await cache.match(path, { ignoreSearch: true }) : undefined;
+      if (copy && (!trip || (await copy.clone().text()).includes('data-kept-trip="' + escapeHtml(slugOf(trip[1])) + '"'))) {
+        return copy;
+      }
     }
     return undefined;
   }
@@ -546,6 +575,10 @@ async function keptForWriting(url) {
     ? '/portal/money/' + expense[1] + '/offline'
     : TASK_PAGES.test(url.pathname) ? TASKS_KEPT : url.pathname;
   return cache.match(path, { ignoreSearch: true });
+}
+
+function slugOf(text) {
+  try { return decodeURIComponent(text); } catch { return text; }
 }
 
 function bodyOf(type, fields) {
@@ -572,9 +605,11 @@ function send(path, type, fields, replay) {
   });
 }
 
-// Where a write kept on the device leads: the page of the task it changed, at that task, which says that it waits; for
-// any other, /portal/sync.
+// Where a write kept on the device leads: the page of the task it changed, at that task, which says that it waits; the
+// kept copy of My trip, at the item that was ticked; for any other, /portal/sync.
 function afterKept(url, form) {
+  const item = String(form.get('item') || '');
+  if (CHECKLIST.test(url.pathname) && TO_BRING.test(item)) return url.pathname + url.search + '#item-' + item;
   const task = 'task-' + String(form.get('task') || '');
   const own = [TODAY, TASKS_KEPT].includes(url.pathname) || TASK_PAGES.test(url.pathname);
   if (!own || !ONE_TASK.test(task)) return SYNC + '#sync-device';
@@ -654,6 +689,17 @@ async function sendWaiting() {
   }
 }
 
+// After a tick the network took: the copy of that season is read again, so that the device does not show the item as it
+// was. Only a copy the device holds already, whose list names it.
+async function keepAgain(path) {
+  const cache = await caches.open(WRITING);
+  if (!(await cache.match(path))) return;
+  try {
+    const answer = await fetch(path, { cache: 'no-store', credentials: 'same-origin', redirect: 'manual' });
+    if (answer.status === 200) await cache.put(path, answer);
+  } catch { /* read again with the list */ }
+}
+
 let sending;
 function flush() {
   if (!sending) sending = sendWaiting().catch(() => undefined).finally(() => { sending = undefined; });
@@ -718,17 +764,31 @@ async function ownWrites(state) {
 // The kept tasks with what waits written into their forms, so that a task marked done without a connection does
 // not look untouched: the form of a tick says what it will be, and that of a moved task takes no second move, which
 // the server would refuse as made on an older version. The form that takes the write back (data-back) is shown in its
-// place and is given the write's key.
+// place and is given the write's key. An item of what to bring says that it waits and is pressed or not as the last tick
+// left it; its form then sends the opposite, so that a second press undoes the first.
 async function withTicks(page, waiting) {
   const marks = new Map();
+  const ticks = new Map();
   for (const entry of waiting) {
     const field = (name) => String((entry.fields.find(([key]) => key === name) || [])[1] || '');
     const action = field('action');
     if (action === 'task.state') marks.set('task:' + field('task'), [field('state'), entry.id]);
     if (action === 'task.item') marks.set('item:' + field('item'), [field('done'), entry.id]);
+    const list = entry.path.split('?')[0];
+    if (action === 'item' && CHECKLIST.test(list) && TO_BRING.test(field('item')) && /^[01]$/.test(field('done'))) {
+      ticks.set(list.slice(list.lastIndexOf('/') + 1) + ':' + field('item'), field('done'));
+    }
   }
-  if (marks.size === 0) return page;
+  if (marks.size === 0 && ticks.size === 0) return page;
   let body = await page.text();
+  for (const [key, done] of ticks) {
+    const mark = 'data-tick="' + key + '"';
+    body = body.split(mark).join(mark + ' data-waits="' + done + '"')
+      .replace(new RegExp('value="[01]" data-tick-next="' + key + '"', 'g'),
+        'value="' + (done === '1' ? '0' : '1') + '" data-tick-next="' + key + '"')
+      .replace(new RegExp('aria-pressed="[a-z]+" data-tick-press="' + key + '"', 'g'),
+        'aria-pressed="' + (done === '1') + '" data-tick-press="' + key + '"');
+  }
   for (const [key, [value, id]] of marks) {
     if (!TICK.test(key) || !/^(todo|doing|done|yes|no)$/.test(value)) continue;
     const mark = 'data-write="' + key + '"';
@@ -983,6 +1043,8 @@ self.addEventListener('fetch', (event) => {
       () => undefined,
     ));
   }
+  // The press that opens a team, sent by the page's script or by the browser itself: the post goes on below as before.
+  if (request.method === 'POST' && url.pathname === TEAM) event.waitUntil(readAgain());
   // A new session is made here: the kept copies and pages are of whoever was signed in before, and are let go,
   // so the next page of the portal reads the lists of the person now signed in. What waits stays until a list
   // names that person: sent if they made it, let go if another person did.
@@ -998,7 +1060,8 @@ self.addEventListener('fetch', (event) => {
     if (WRITES.test(url.pathname)) {
       const carried = carry(request);
       event.respondWith(carried);
-      event.waitUntil(carried.then(flush, () => undefined));
+      event.waitUntil(carried.then(flush, () => undefined)
+        .then(() => CHECKLIST.test(url.pathname) ? keepAgain(url.pathname) : undefined));
       return;
     }
     if (isPortal(url)) {
@@ -1014,8 +1077,10 @@ self.addEventListener('fetch', (event) => {
       event.respondWith(syncPage(request));
       return;
     }
-    // A task moved without a connection is sent before the tasks are read, not after: the page would show it unmoved.
-    const before = STARTS.includes(url.pathname) || TASK_PAGES.test(url.pathname)
+    // A task moved without a connection is sent before the tasks are read, not after: the page would show it unmoved. So
+    // is a tick of what to bring before My trip.
+    const before = STARTS.includes(url.pathname) || TASK_PAGES.test(url.pathname) ||
+      TRIP_PARTS.includes(url.pathname) || ONE_TRIP.test(url.pathname)
       ? ownWrites('waiting').then((waiting) => (waiting.length > 0 ? sendFirst() : undefined))
       : Promise.resolve();
     event.respondWith(before.then(() => fetch(request)).then(heldMark, async () => {

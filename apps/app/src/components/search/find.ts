@@ -123,7 +123,10 @@ export async function coloursOf(
   return colours;
 }
 
-/** The team of each person found with its colour, for whoever reads the teams of that season. */
+/**
+ * The team of each person found with its colour, for whoever reads the teams of that season; while it is a secret only
+ * that they are placed (docs/slices/P1-24.md, 2.3, rule 5).
+ */
 export async function placesOf(
   asking: Pick<Asking, 'pool' | 'actor' | 'seasons'>,
   people: readonly FoundPerson[],
@@ -143,7 +146,7 @@ export async function placesOf(
     const colours = await coloursOf(client, open);
     return teams.map((each) => ({
       ...each,
-      colour: colours.get(`${each.season} ${each.team}`),
+      colour: each.in === undefined ? undefined : colours.get(`${each.season} ${each.in.team}`),
     }));
   });
 }

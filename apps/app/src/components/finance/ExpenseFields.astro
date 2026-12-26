@@ -327,11 +327,14 @@ const amountState = notes['currency'] === 'unsure' ? 'unsure' : notes['amount'];
           name="note"
           rows="2"
           maxlength={String(EXPENSE_LIMITS.note)}
-          aria-describedby={[`${id('note')}-needed`, faultId('note')]
+          aria-describedby={[`${id('note')}-needed`, `${id('note')}-health`, faultId('note')]
             .filter((each) => each !== undefined)
             .join(' ')}
           aria-invalid={invalid('note')}
         >{value('note')}</textarea>
+        <p class="fi-note" id={`${id('note')}-health`}>
+          {t('tasks.new.noHealth')}
+        </p>
         {fault('note') !== undefined && (
           <p class="pk-frow-fault" id={faultId('note')}>
             {fault('note')}

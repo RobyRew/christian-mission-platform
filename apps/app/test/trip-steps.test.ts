@@ -1,19 +1,25 @@
 // My trip as data (src/components/trip-steps; docs/slices/P1-22.md, 3.10 to 3.12): which season it opens on, the steps
-// of its line and where today stands on it, and the rows of what is to prepare. Every name is invented.
+// of its line and where today stands on it, what is missing, the dates of a season, and where the addresses its parts had
+// lead. Every name is invented.
 import { describe, expect, test } from 'vitest';
 
 import { translator } from '@platform/i18n';
+import type { SeasonDate } from '@platform/season/events/dates';
+import type { OwnEvent } from '@platform/season/events/portal';
 
-import type { TripParts, TripSeason } from '../src/components/trip-steps/load.ts';
-import { firstMissing, readyRows } from '../src/components/trip-steps/rows.ts';
+import { datesOf, type TripParts } from '../src/components/trip-steps/load.ts';
+import { firstMissing, missingRows } from '../src/components/trip-steps/rows.ts';
 import {
+  ahead,
+  goesNow,
+  goesWith,
   stepsOf,
   type TripCourse,
   tripOf,
   type TripStep,
   viewOf,
 } from '../src/components/trip-steps/steps.ts';
-import { daysLeftText, daysOf, stepText } from '../src/components/trip-steps/words.ts';
+import { chipsOf, daysLeftText, daysOf, stepText } from '../src/components/trip-steps/words.ts';
 
 const COURSE: TripCourse = {
   state: 'preparing',
@@ -43,6 +49,12 @@ describe('the steps of somebody who goes', () => {
     ]);
     expect(todayAt(steps)).toEqual(['ready']);
     expect(steps[3]).toMatchObject({ day: '2027-08-02', until: '2027-08-13' });
+  });
+
+  test('the first step has the day they were accepted, where the application remembers it', () => {
+    const [accepted] = stepsOf(course({ acceptedOn: '2026-11-21' }), '2026-12-24');
+    expect(accepted).toEqual({ step: 'accepted', state: 'done', day: '2026-11-21' });
+    expect(stepsOf(COURSE, '2026-12-24')[0]).toEqual({ step: 'accepted', state: 'done' });
   });
 
   test('once the training has been, it stands behind them', () => {
@@ -96,13 +108,11 @@ describe('the steps of somebody who waits', () => {
   test('are those of the answer, then the days of the season', () => {
     expect(states(stepsOf(course(next('sent')), '2026-12-24'))).toEqual([
       'sent done',
-      'read next',
       'answer next',
       'training next',
       'mission next',
     ]);
-    expect(states(stepsOf(course(next('review')), '2026-12-24'))[1]).toBe('read now');
-    expect(states(stepsOf(course(next('waitlisted')), '2026-12-24'))[2]).toBe('answer now');
+    expect(states(stepsOf(course(next('waitlisted')), '2026-12-24'))[1]).toBe('answer now');
   });
 
   test('an application that was not sent, was declined or was withdrawn has no line', () => {
@@ -119,7 +129,7 @@ describe('the season My trip opens on', () => {
   const older = course({ state: 'archived', startsOn: '2024-08-04' });
 
   test('is the one the person goes to, then one they wait for, then one not finished, then the last past', () => {
-    const waits = course(next('review'));
+    const waits = course(next('sent'));
     const unsent = course(next('send'));
     const refused = course(next('declined'));
     expect(tripOf([past, refused, unsent, waits, COURSE])).toBe(COURSE);
@@ -158,24 +168,23 @@ describe('the words of a step', () => {
   });
 });
 
-describe('what is to prepare', () => {
-  const season: TripSeason = {
-    ...COURSE,
-    id: '5ca1e000-0000-4000-8000-00000000000a',
+describe('the last step', () => {
+  test('is called by what happens on its day, and by its place in the year without one', () => {
+    const t = translator('en');
+    expect(stepText(t, 'en', { step: 'after', state: 'next', day: '2027-08-28' }).name).toBe(
+      t('after.lookBack'),
+    );
+    expect(stepText(t, 'en', { step: 'after', state: 'next' }).name).toBe(t('portal.trip.after'));
+  });
+});
+
+describe('what is missing', () => {
+  const season = {
     slug: 'example-summer',
-    name: { en: 'Example Summer' },
-    today: '2026-12-24',
-    daysLeft: 220,
-    team: null,
+    travelDueOn: '2027-07-01',
+    contributionDueOn: '2027-07-15',
   };
-  const none: TripParts = {
-    trip: undefined,
-    rules: undefined,
-    checklist: undefined,
-    surveys: [],
-    events: [],
-    writes: false,
-  };
+  const NONE = { trip: undefined, rules: undefined, surveys: [] };
   const words = {
     t: translator('en'),
     locale: 'en',
@@ -183,66 +192,160 @@ describe('what is to prepare', () => {
   } as const;
   const trip = (more: Record<string, unknown>): TripParts['trip'] =>
     ({
-      season: season.id,
       travel: null,
       open: true,
       contribution: { expected: { amountMinor: 100_000, currency: 'MDL' }, state: 'pending' },
       ...more,
     }) as unknown as TripParts['trip'];
-  const checklist = (ticked: number) =>
-    ({ id: season.id, items: 6, ticked }) as unknown as TripParts['checklist'];
-  const rules = (acknowledgedAt: Date | null) =>
-    ({ rules: {}, acknowledgedAt, earlierAt: null }) as unknown as TripParts['rules'];
+  const given = { arrivalOn: '2027-08-01', arrivalTime: '14:30', arrivalPlace: 'Example Airport' };
+  const rules = (acknowledgedAt: Date | null, earlierAt: Date | null = null): TripParts['rules'] =>
+    ({ own: { rules: {}, acknowledgedAt, earlierAt } }) as unknown as TripParts['rules'];
+  const survey = {
+    survey: { id: 'survey-a', title: { en: 'After the training' }, closesOn: '2027-07-20' },
+  } as unknown as TripParts['surveys'][number];
 
-  test('the rows keep one order, and the first thing missing is the main action', () => {
-    const rows = readyRows(
+  test('stands in one order, each with its day, and the first given here is the main action', () => {
+    const rows = missingRows(
       season,
-      { ...none, trip: trip({}), checklist: checklist(2), rules: rules(null) },
+      { trip: trip({}), rules: rules(null), surveys: [survey] },
       words,
     );
-    expect(rows.map(({ key, state }) => `${key} ${state}`)).toEqual([
-      'travel missing',
-      'contribution open',
-      'bring missing',
-      'rules missing',
+    expect(rows.map(({ key }) => key)).toEqual([
+      'travel',
+      'contribution',
+      'rules',
+      'survey-survey-a',
+    ]);
+    expect(rows.map(({ description }) => description)).toEqual([
+      'By 1 July',
+      '1,000 MDL, by 15 July. Give it as the team tells you: nothing is paid on this site.',
+      undefined,
+      expect.stringContaining('20 July'),
     ]);
     expect(firstMissing(rows)?.key).toBe('travel');
-    const travelled = {
-      arrivalOn: '2027-08-01',
-      arrivalTime: '14:30',
-      arrivalPlace: 'Example Airport',
-    };
-    const later = readyRows(
-      season,
-      { ...none, trip: trip({ travel: travelled }), checklist: checklist(2), rules: rules(null) },
-      words,
-    );
-    expect(later[0]?.description).toBe('1 August, 14:30, Example Airport');
-    expect(firstMissing(later)?.key).toBe('bring');
   });
 
-  test('the contribution never is, since the site takes no payment, and says what it is in one line', () => {
-    const rows = readyRows(
+  test('what was given is missing no more: the rules come next, and their button stands with them', () => {
+    const rows = missingRows(
       season,
-      { ...none, trip: trip({ open: false }), checklist: checklist(6) },
+      { ...NONE, trip: trip({ travel: given }), rules: rules(null) },
       words,
     );
+    expect(rows.map(({ key }) => key)).toEqual(['contribution', 'rules']);
+    expect(firstMissing(rows)).toMatchObject({ key: 'rules', href: '#rules', action: undefined });
+    expect(missingRows(season, { ...NONE, rules: rules(new Date()) }, words)).toEqual([]);
+  });
+
+  test('rules that changed since they were read are to be read again, and say so', () => {
+    const [row] = missingRows(season, { ...NONE, rules: rules(null, new Date()) }, words);
+    expect(row).toMatchObject({ key: 'rules', description: 'Changed since you read them' });
+  });
+
+  test('the contribution is no action, since the site takes no payment', () => {
+    const rows = missingRows(season, { ...NONE, trip: trip({ open: false }) }, words);
+    expect(rows.map(({ key, href }) => [key, href])).toEqual([['contribution', undefined]]);
     expect(firstMissing(rows)).toBeUndefined();
-    expect(rows[1]?.description).toMatch(/^1,000 MDL, not paid$/);
   });
 
-  test('every row leads to the page it still has, in the language of the address', () => {
-    const rows = readyRows(
-      season,
-      { ...none, trip: trip({}), checklist: checklist(2), rules: rules(null) },
-      words,
-    );
-    for (const row of rows) expect(row.href).toContain('lang=en');
-    expect(rows[0]?.href).toMatch(/^\/travel\/example-summer/);
-    expect(rows[3]?.href).toMatch(/^\/checklists\/rules/);
+  test('a contribution that is voluntary, given or excused is never missing', () => {
+    const of = (contribution: Record<string, unknown>) =>
+      missingRows(season, { ...NONE, trip: trip({ travel: given, contribution }) }, words);
+    expect(of({ expected: null, state: 'pending' })).toEqual([]);
+    for (const state of ['paid', 'waived']) {
+      expect(of({ expected: { amountMinor: 100, currency: 'MDL' }, state }), state).toEqual([]);
+    }
   });
 
-  test('a part that is not the person’s has no row', () => {
-    expect(readyRows(season, none, words)).toEqual([]);
+  test('a day the season does not promise, or that has gone by, is not said', () => {
+    expect(ahead('2027-07-01', '2027-07-01')).toBe('2027-07-01');
+    expect(ahead('2027-07-01', '2027-07-02')).toBeNull();
+    const bare = { ...season, travelDueOn: null, contributionDueOn: null };
+    const rows = missingRows(bare, { ...NONE, trip: trip({}) }, words);
+    expect(rows[0]?.description).toBeUndefined();
+    expect(rows[1]?.description).toMatch(/^1,000 MDL\. /);
+  });
+
+  test('travel leads to its form in the language of the address', () => {
+    const [row] = missingRows(season, { ...NONE, trip: trip({}) }, words);
+    expect(row?.href).toBe('/travel/example-summer?lang=en');
+  });
+});
+
+describe('the dates of a season', () => {
+  const event = (id: string, season: string | null) => ({ id, season }) as unknown as OwnEvent;
+  const day = (id: string) => ({ id, date: 'training' }) as unknown as SeasonDate;
+  const calendar = [
+    event('of-the-season', 'season-a'),
+    event('of-another', 'season-b'),
+    event('of-a-region', null),
+    day('season-season-a-training'),
+    day('season-season-b-training'),
+  ];
+
+  test('are its own, and those of no season stand with the one the person goes to next', () => {
+    const ids = (id: string, nearest: boolean) =>
+      datesOf(calendar, id, nearest).map((each) => each.id);
+    expect(ids('season-a', true)).toEqual([
+      'of-the-season',
+      'of-a-region',
+      'season-season-a-training',
+    ]);
+    expect(ids('season-b', false)).toEqual(['of-another', 'season-season-b-training']);
+  });
+});
+
+describe('the season an address of before leads to', () => {
+  const at = (id: string, more: Partial<TripCourse> = {}) => ({
+    ...course(more),
+    id,
+    slug: `summer-${id}`,
+    today: '2026-12-24',
+  });
+  const goes = at('a');
+  const past = at('b', { state: 'archived', startsOn: '2025-08-04' });
+  const waits = at('c', next('sent'));
+
+  test('is the one it names, by its id or its slug, and with none named the one they go to next', () => {
+    expect(goesWith([past, goes, waits])).toBe(goes);
+    expect(goesWith([past, goes, waits], 'b')).toBe(past);
+    expect(goesWith([past, goes, waits], 'summer-b')).toBe(past);
+  });
+
+  test('is none for a season they wait for, one that is not theirs, and somebody who goes nowhere', () => {
+    expect(goesWith([goes, waits], 'c')).toBeUndefined();
+    expect(goesWith([goes], 'z')).toBeUndefined();
+    expect(goesWith([waits])).toBeUndefined();
+  });
+
+  test('with none named is no year that is archived, for a page that holds more than one season', () => {
+    const thanked = at('d', { state: 'thanks' });
+    expect(goesNow([past, goes, waits])).toBe(goes);
+    expect(goesNow([past, thanked])).toBe(thanked);
+    expect(goesNow([past, waits])).toBeUndefined();
+    // The control: My trip opens on the year that was.
+    expect(goesWith([past, waits])).toBe(past);
+  });
+});
+
+describe('the chips of the seasons', () => {
+  const season = (slug: string, startsOn: string | null) => ({
+    slug,
+    name: { en: `Example ${slug}` },
+    startsOn,
+  });
+
+  test('say the year, and the name where two share one or there is none', () => {
+    const labels = (locale: 'en' | 'ro') =>
+      chipsOf(
+        [season('a', '2027-08-02'), season('b', '2026-08-02'), season('c', '2026-12-02')],
+        locale,
+      ).map(({ label, lang }) => [label, lang]);
+    expect(labels('en')).toEqual([
+      ['2027', undefined],
+      ['Example b', undefined],
+      ['Example c', undefined],
+    ]);
+    expect(labels('ro')[1]).toEqual(['Example b', 'en']);
+    expect(chipsOf([season('d', null)], 'en')[0]?.label).toBe('Example d');
   });
 });

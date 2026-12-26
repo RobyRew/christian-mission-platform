@@ -133,6 +133,9 @@ const notes = Object.entries(page?.notes ?? {}).sort(([a], [b]) => a.localeCompa
         )}
         {intro !== undefined && <p class="sv-intro">{intro}</p>}
 
+        {/* Before the first question: some would answer about their leader as if nobody knew who wrote it. */}
+        {editable && <p class="sv-intro">{t('survey.own.named')}</p>}
+
         {editable ? (
           <form method="post" action={withQuery(Astro.url.pathname, Astro.url)} class="sv-form">
             <input

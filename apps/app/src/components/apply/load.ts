@@ -375,7 +375,7 @@ export async function loadOnePage(context: ApplyContext, drawing: OneDrawing): P
     asksCode: request.email === undefined,
     editing: editing
       ? {
-          version: again?.expected ?? own.own.version,
+          version: again?.expected ?? own.own.toldVersion,
           path: statusAddress(season.slug, url),
         }
       : undefined,
