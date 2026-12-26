@@ -99,6 +99,8 @@ export function startMorning(document: Document): void {
     sheet.className = 'rv-sheet';
     sheet.setAttribute('aria-label', again.textContent.trim());
     sheet.append(kept.content.cloneNode(true));
+    // What Morning.astro brings with it: put into the page, a copy of a script is asked for and runs.
+    for (const script of sheet.querySelectorAll('script')) script.remove();
     const stage = sheet.querySelector<HTMLElement>('.rv');
     if (stage === null) return;
     event.preventDefault();

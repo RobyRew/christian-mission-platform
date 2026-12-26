@@ -232,6 +232,7 @@ test.describe('the team is a secret until it is opened', { tag: HOME_TAG }, () =
     const asked = answers.length;
     await page.getByRole('link', { name: en['reveal.again'], exact: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByRole('dialog').locator('script')).toHaveCount(0);
     expect(answers.length).toBe(asked);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
