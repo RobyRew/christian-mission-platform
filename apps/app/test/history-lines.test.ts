@@ -106,7 +106,7 @@ describe('a sentence', () => {
     const entries = [opened(ANA, '09:12', 'application', application(MIHAI))];
     expect(told(entries)).toEqual(["Ana Example opened Mihai Example's application"]);
     expect(told(entries, FOUND, 'ro')).toEqual([
-      'Ana Example a deschis înscrierea lui Mihai Example',
+      'Ana Example a deschis înscrierea persoanei Mihai Example',
     ]);
     expect(told(entries, FOUND, 'es')).toEqual(['Ana Example abrió la solicitud de Mihai Example']);
   });
@@ -254,7 +254,7 @@ describe('records that follow each other', () => {
       "Ana Example opened Mihai Example's application | Also opened: travel details, contribution and place in a team",
     ]);
     expect(told(one, found, 'ro')).toEqual([
-      'Ana Example a deschis înscrierea lui Mihai Example | A deschis și: datele de călătorie, contribuția și locul în echipă',
+      'Ana Example a deschis înscrierea persoanei Mihai Example | A deschis și: datele de călătorie, contribuția și locul în echipă',
     ]);
     // The fold keeps every record, in its order.
     expect(days(one, found)[0]?.lines[0]?.entries).toEqual(one);
