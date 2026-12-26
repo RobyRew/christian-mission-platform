@@ -13,6 +13,7 @@ import Button from '@platform/ui/components/Button.astro';
 import App from '../../../layouts/App.astro';
 import Message from '../../application/Message.astro';
 import { APPLY_PATH } from '../../application/paths.ts';
+import { titleText, toldOf } from '../../application/state.ts';
 import StatusView from '../../application/StatusView.astro';
 import { withQuery } from '../../staff/paths.ts';
 import { placeToken } from '../account.ts';
@@ -52,8 +53,11 @@ function titleOf(): string {
         ? t('applyOne.title', { season: season.name })
         : `${t('applyOne.edit')} · ${season.name}`;
     }
-    case 'status':
-      return `${t('applicationPage.title')} · ${seasonName(drawn.context.season, locale)}`;
+    case 'status': {
+      const { page, context } = drawn;
+      const state = titleText(t, locale, toldOf(page.own, context.season));
+      return `${state}, ${seasonName(context.season, locale)}`;
+    }
     case 'closed':
       return t(drawn.why.why === 'early' ? 'applyPage.early.title' : 'applyPage.closed.title');
     case 'unavailable':

@@ -230,40 +230,37 @@
   font-size: var(--mp-text-small);
 }
 
-/* The lines of the season comparison: a token's colour and a dash each. */
+/* The lines of the season comparison: the season in the frame in ink, the others quiet with a dash each. */
 .rp-line {
   fill: none;
-  stroke-width: 0.15625rem;
-  stroke-linecap: round;
+  stroke: var(--ink-3);
+  stroke-width: 0.125rem;
   stroke-linejoin: round;
 }
 
-.rp-line--1 {
-  stroke: var(--accent);
+.rp-line--own {
+  stroke: var(--ink);
+  stroke-width: 0.1875rem;
+  stroke-linecap: round;
 }
 
 .rp-line--2 {
-  stroke: var(--color-brand);
-  stroke-dasharray: 8 4;
+  stroke-dasharray: 7 4;
 }
 
 .rp-line--3 {
-  stroke: var(--ink-2);
   stroke-dasharray: 2 4;
 }
 
 .rp-line--4 {
-  stroke: var(--rw-ok);
   stroke-dasharray: 10 4 2 4;
 }
 
 .rp-line--5 {
-  stroke: var(--rw-warn);
   stroke-dasharray: 14 6;
 }
 
 .rp-line--6 {
-  stroke: var(--ink-3);
   stroke-dasharray: 4 2;
 }
 
@@ -292,6 +289,7 @@
 }
 
 .rp-legend-total {
+  flex: none;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }

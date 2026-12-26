@@ -1,0 +1,59 @@
+---
+/**
+ * `/calendar/tasks` (docs/slices/P1-23.md, section 4): the tasks of the season in hand, for whoever gives them, the view
+ * Tasks of Calendar. The page is components/tasks/OfficeTasks.astro; its posts go to the season's own address
+ * (../../admin/seasons/[season]/tasks/index.astro), which leads back here.
+ *
+ * The guard asks for `tasks.manage` in any place. Whoever holds it for a season is shown that one; whoever holds it for
+ * a team alone is led on to their team's tasks (components/tasks/office.ts).
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import Empty from '../../../components/panel/Empty.astro';
+import { withQuery } from '../../../components/staff/paths.ts';
+import {
+  officeFrame,
+  type OfficeTasks as Read,
+  readOffice,
+  SEASON_TASKS,
+  seasonGiven,
+  seasonSaid,
+} from '../../../components/tasks/office.ts';
+import OfficeTasks from '../../../components/tasks/OfficeTasks.astro';
+import { TEAM_TASKS_PATH } from '../../../components/tasks/paths.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const frame = await officeFrame(Astro, actor, SEASON_TASKS);
+const season = seasonGiven(frame, actor);
+let read: Read | undefined;
+if (season !== undefined) {
+  const team = normalId(Astro.url.searchParams.get('team') ?? '');
+  read = await readOffice(Astro, actor, { season, team, said: seasonSaid(frame, season) });
+  Astro.response.status = read.status;
+} else if (frame.name === undefined) {
+  // Neither the seasons nor the person's name were read: src/panel/season.ts wrote why.
+  Astro.response.status = 500;
+} else if (frame.seasons.length > 0) {
+  Astro.locals.seeOther = withQuery(TEAM_TASKS_PATH, Astro.url);
+}
+---
+
+{Astro.locals.seeOther === undefined &&
+  (read === undefined ? (
+    <Panel
+      title={frame.name === undefined ? t('error.server.title') : t('tasks.season.title')}
+      locale={locale}
+      place={SEASON_TASKS}
+    >
+      <Empty
+        title={frame.name === undefined ? t('error.server.text') : t('resources.setlist.noSeason')}
+        icon={frame.name === undefined ? 'alert' : 'checklist'}
+      />
+    </Panel>
+  ) : (
+    <OfficeTasks read={read} locale={locale} reader={actor.person} />
+  ))}

@@ -271,8 +271,9 @@ describe('the way to every page', () => {
   });
 
   test('a page of the first level under My trip is in its "Also here"', () => {
+    // An address of before leads on, and the words of one season are opened from that season.
     const under = Object.entries(PORTAL_PAGES).flatMap(([pattern, page]) =>
-      page.parent === '/trip' ? [pattern] : [],
+      page.parent === '/trip' && page.leadsOn !== true && !pattern.includes('[') ? [pattern] : [],
     );
     expect(under.length).toBeGreaterThan(0);
     expect([...ALSO_IN_TRIP]).toEqual(expect.arrayContaining(under));
@@ -289,7 +290,7 @@ describe('the way to every page', () => {
       });
     expect(links(MISSIONARY)).toEqual([...ALSO_IN_TRIP]);
     // Somebody who waits has no travel to give, no tasks and no season behind them.
-    expect(links(APPLICANT)).toEqual(['/calendar', '/checklists', '/surveys', '/applications']);
+    expect(links(APPLICANT)).toEqual(['/calendar', '/checklists', '/applications']);
   });
 });
 

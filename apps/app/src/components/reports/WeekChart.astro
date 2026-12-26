@@ -1,0 +1,182 @@
+---
+/**
+ * The applications of a season week by week (docs/slices/P1-22.md, 3.4): a column for each week, and the season before
+ * it as a stepped quiet line behind them, on one scale. The two differ by their form and not by colour alone, and the
+ * legend names both; without a season before there is one series and no legend. Only the highest weeks carry their
+ * number; each week says its own to whoever rests on it, and "See the numbers" opens them all as a table.
+ *
+ * Everything is placed by shares of the drawing, so that it takes the width it has and no letter or corner is pulled
+ * out of shape. No script, no style attribute.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { highest, linesOf, type Week } from './figures.ts';
+import { dayText, longDayText, numberText } from './words.ts';
+
+interface Props {
+  title: string;
+  /** What the columns count, in a line under the title. */
+  about: string;
+  weeks: readonly Week[];
+  locale: Locale;
+}
+
+const { title, about, weeks, locale } = Astro.props;
+const t = translator(locale);
+const count = (value: number): string => numberText(locale, value);
+
+/** A season that has just begun leaves the room of the weeks to come, so that a column stays as wide as a column. */
+const slots = Math.max(weeks.length, 8);
+const lines = linesOf(Math.max(0, ...weeks.map((week) => Math.max(week.count, week.last ?? 0))));
+const top = lines.at(-1) ?? 1;
+const tops = highest(weeks);
+const share = (part: number): string => `${String(Math.round(part * 100000) / 1000)}%`;
+const across = (slot: number): string => share(slot / slots);
+const up = (value: number): string => share(1 - value / top);
+
+/** The season before as steps: weeks beside each other with the same number are one line. */
+const steps: { from: number; to: number; value: number }[] = [];
+for (const [index, { last }] of weeks.entries()) {
+  if (last === undefined) continue;
+  const step = steps.at(-1);
+  if (step?.value === last) step.to = index + 1;
+  else steps.push({ from: index, to: index + 1, value: last });
+}
+
+const compared = steps.length > 0;
+
+/** The day under every so many weeks: at most eight of them, half as many on a phone, and half of those with large text. */
+const every = Math.ceil(weeks.length / 8);
+
+const said = (week: Week): string =>
+  week.last === undefined
+    ? t('figures.weekOf', { day: longDayText(locale, week.day), count: count(week.count) })
+    : t('figures.weekOfBoth', {
+        day: longDayText(locale, week.day),
+        count: count(week.count),
+        last: count(week.last),
+      });
+---
+
+<section class="fg-weeks" aria-labelledby="fg-weeks">
+  <header class="fg-weeks-head">
+    <div>
+      <h2 id="fg-weeks" class="fg-headline">
+        {title}
+      </h2>
+      <p class="fg-about">{about}</p>
+    </div>
+    {compared && (
+      <ul class="fg-legend" role="list">
+        <li>
+          <svg class="fg-key" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+            <rect class="fg-column" width="12" height="12" rx="3" />
+          </svg>
+          {t('figures.this')}
+        </li>
+        <li>
+          <svg class="fg-key fg-key--line" viewBox="0 0 22 12" aria-hidden="true" focusable="false">
+            <path class="fg-before" d="M1 10H11V2H21" />
+          </svg>
+          {t('figures.last')}
+        </li>
+      </ul>
+    )}
+  </header>
+
+  <svg class="fg-plot" role="img" aria-label={about} focusable="false">
+    {lines.map((line) => (
+      <>
+        <line
+          class:list={['fg-line', line === 0 && 'fg-line--ground']}
+          x1="0"
+          x2="100%"
+          y1={up(line)}
+          y2={up(line)}
+        />
+        <text class="fg-mark" x="0" y={up(line)} dx="-0.75em" dy="0.35em">
+          {count(line)}
+        </text>
+      </>
+    ))}
+    {steps.map((step, index) => {
+      const next = steps[index + 1];
+      return (
+        <>
+          <line
+            class="fg-before"
+            x1={across(step.from)}
+            x2={across(step.to)}
+            y1={up(step.value)}
+            y2={up(step.value)}
+          />
+          {next !== undefined && (
+            <line
+              class="fg-before"
+              x1={across(step.to)}
+              x2={across(step.to)}
+              y1={up(step.value)}
+              y2={up(next.value)}
+            />
+          )}
+        </>
+      );
+    })}
+    {weeks.map((week, index) => (
+      <svg class="fg-week" x={across(index)} width={across(1)} height="100%">
+        <title>{said(week)}</title>
+        <rect class="fg-reach" width="100%" height="100%" />
+        {week.count > 0 && (
+          <rect class="fg-column" x="33%" width="34%" y={up(week.count)} height="110%" rx="4" />
+        )}
+      </svg>
+    ))}
+    {weeks.map((week, index) => (
+      <>
+        {tops.has(index) && (
+          <text class="fg-top" x={across(index + 0.5)} y={up(week.count)} dy="-0.5em">
+            {count(week.count)}
+          </text>
+        )}
+        {index % every === 0 && (
+          <text class="fg-day fg-day--wide" x={across(index + 0.5)} y="100%" dy="2em">
+            {longDayText(locale, week.day)}
+          </text>
+        )}
+        {index % (every * 2) === 0 && (
+          <text
+            class:list={['fg-day fg-day--phone', index % (every * 4) !== 0 && 'fg-day--second']}
+            x={across(index + 0.5)}
+            y="100%"
+            dy="2em"
+          >
+            {dayText(locale, week.day)}
+          </text>
+        )}
+      </>
+    ))}
+  </svg>
+
+  <details class="fg-numbers">
+    <summary>{t('figures.numbers')}</summary>
+    <table>
+      <caption class="app-sr">{about}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{t('figures.week')}</th>
+          <th scope="col">{t('figures.this')}</th>
+          {compared && <th scope="col">{t('figures.last')}</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {weeks.map((week) => (
+          <tr>
+            <th scope="row">{longDayText(locale, week.day)}</th>
+            <td>{count(week.count)}</td>
+            {week.last !== undefined && <td>{count(week.last)}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </details>
+</section>

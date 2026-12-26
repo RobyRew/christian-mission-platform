@@ -14,7 +14,10 @@
  *   the link and not in it.
  * - `weight`: `plain`, `figure` for an amount, `late` for a day that has come or passed, in amber and always with its
  *   word ("Due Friday", "3 days late").
- * - `current`: the record that is open beside the list.
+ * - `current`: the record that is open beside the list. `done`: the one that was answered a moment before, its line in
+ *   the colour of what is done.
+ * - `more` follows the name on its line in plain weight: ", 24". The slot `face` holds the initials before the name, in
+ *   the link (`Face`), so that the whole row is pressed.
  * - The slot `tick` holds the box of "Select" (`Tick` with `labelHidden`), before the name.
  * - Without `href` the row is read and leads nowhere: "6 people have not said how they travel".
  *
@@ -26,33 +29,48 @@ import './person-row.css';
 
 interface Props {
   name: string;
+  more?: string | undefined;
   detail?: string | undefined;
   end?: string | undefined;
   weight?: 'plain' | 'figure' | 'late';
   href?: string | undefined;
   current?: boolean;
+  done?: boolean;
   /** The language of the name, when it is a text written in another than the page's. */
   lang?: string | undefined;
   /** The id of the name, for what describes itself by it (a button, a box). */
   id?: string | undefined;
 }
 
-const { name, detail, end, weight = 'plain', href, current = false, lang, id } = Astro.props;
+const {
+  name,
+  more,
+  detail,
+  end,
+  weight = 'plain',
+  href,
+  current = false,
+  done = false,
+  lang,
+  id,
+} = Astro.props;
 const Main = href === undefined ? 'div' : 'a';
 const action = await slotMarkup(Astro.slots, 'action');
 ---
 
 {/* eslint-disable astro/no-set-html-directive -- the component's own slots, already drawn and escaped by the framework (packages/ui/src/slot.ts) */}
-<li class:list={['pk-person', current && 'pk-person--current']}>
+<li class:list={['pk-person', current && 'pk-person--current', done && 'pk-person--done']}>
   <slot name="tick" />
   <Main
     class="pk-person-main"
     href={href}
     aria-current={href !== undefined && current ? 'page' : undefined}
   >
+    <slot name="face" />
     <span class="pk-person-text">
       <span class="pk-person-name" id={id} lang={lang}>
         {name}
+        {more !== undefined && <span class="pk-person-more">{more}</span>}
       </span>
       {detail !== undefined && <span class="pk-person-detail">{detail}</span>}
     </span>

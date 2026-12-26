@@ -11,6 +11,7 @@ import { type Actor } from '@platform/core/access/authorize';
 import { actorOf, PERSONAS, PLACES } from '@platform/core/access/harness';
 import type { OwnSeasonSummary } from '@platform/season/checklists/own';
 import type { OwnEvent } from '@platform/season/events/portal';
+import { teamsInOrder } from '@platform/season/teams/order';
 import { teamOfPerson } from '@platform/season/teams/teams';
 import type { OwnSurvey } from '@platform/season/surveys/own';
 import type { TaskCard } from '@platform/season/tasks/tasks';
@@ -64,6 +65,10 @@ vi.mock('@platform/apply/trip/contributions', async (importOriginal) => {
 vi.mock('@platform/season/teams/teams', async (importOriginal) => {
   const actual: object = await importOriginal();
   return { ...actual, teamOfPerson: vi.fn() };
+});
+vi.mock('@platform/season/teams/order', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, teamsInOrder: vi.fn() };
 });
 
 const POOL = {} as unknown as pg.Pool;
@@ -370,6 +375,10 @@ describe('readTripParts', () => {
     });
     vi.mocked(readApplicationTravel).mockResolvedValue({ person: 'person-example', travel: null });
     vi.mocked(teamOfPerson).mockResolvedValue(TEAM);
+    vi.mocked(teamsInOrder).mockResolvedValue([
+      { id: 'team-of-another' },
+      { id: 'team-example', order: 1 },
+    ] as unknown as Awaited<ReturnType<typeof teamsInOrder>>);
     vi.mocked(readApplicationContribution).mockResolvedValue(CONTRIBUTION);
   });
 
@@ -389,7 +398,8 @@ describe('readTripParts', () => {
     const parts = await readTripParts(POOL, director(), DETAIL, where);
     expect(asked).toEqual(['applications.read', 'teams.read', 'applications.read_contribution']);
     expect(parts.travel).toEqual({ state: 'open', value: null });
-    expect(parts.team).toEqual({ state: 'open', value: TEAM });
+    // With its place among the teams of the season, which gives it its colour.
+    expect(parts.team).toEqual({ state: 'open', value: { ...TEAM, order: 1 } });
     expect(parts.contribution).toEqual({ state: 'open', value: CONTRIBUTION });
   });
 

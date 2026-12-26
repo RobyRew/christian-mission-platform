@@ -161,8 +161,8 @@ export const NEW_SEASON = '/admin/seasons/new';
 export const STAND_IN = '/admin/delegations';
 
 /**
- * Every page route under `/admin` of src/routes.ts, by its pattern. The order is the order of a section's tabs and of a
- * record's.
+ * Every page route of the office of src/routes.ts, by its pattern: those under `/admin`, and those that have the short
+ * address of docs/slices/P1-23.md, section 4. The order is the order of a section's tabs and of a record's.
  */
 const PAGES: Readonly<Record<string, PanelPage>> = {
   // ---- Today ----
@@ -184,29 +184,38 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
   // ---- People ----
   // docs/slices/P1-13.md: the applications and one of them; the travel of docs/slices/P2-04.md; the statistics of
   // docs/slices/P2-13.md.
-  '/admin/applications': {
-    label: 'panel.page.applications',
+  '/people': {
+    label: 'panel.place.people',
     parent: '/admin',
     follows: true,
-    icon: 'fileText',
+    icon: 'users',
+  },
+  '/admin/applications': { label: 'panel.place.people', parent: '/admin', leadsOn: true },
+  '/people/[application]': {
+    label: 'panel.page.application',
+    parent: '/people',
+    set: 'application',
   },
   '/admin/applications/[application]': {
     label: 'panel.page.application',
-    parent: '/admin/applications',
-    set: 'application',
+    parent: '/people',
+    leadsOn: true,
   },
-  '/admin/travel': {
-    label: 'panel.page.travel',
+  '/people/arrivals': {
+    label: 'panel.tab.arrivals',
     parent: '/admin',
     follows: true,
     icon: 'logIn',
   },
-  '/admin/statistics': {
-    label: 'panel.page.statistics',
+  '/people/figures': {
+    label: 'panel.tab.figures',
     parent: '/admin',
     follows: true,
     icon: 'activity',
   },
+  // docs/slices/P1-23.md, section 4: the addresses these had lead on.
+  '/admin/travel': { label: 'panel.tab.arrivals', parent: '/admin', leadsOn: true },
+  '/admin/statistics': { label: 'panel.tab.figures', parent: '/admin', leadsOn: true },
   // docs/slices/P2-01.md: the people directory and one person; docs/slices/P4-02.md: a person's erasure.
   '/admin/people': {
     label: 'panel.page.people',
@@ -214,29 +223,26 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
     title: 'people.title',
     icon: 'userCircle',
   },
-  '/admin/people/[person]': { label: 'panel.page.person', parent: '/admin/people' },
-  '/admin/people/[person]/erase': { label: 'panel.page.erase', parent: '/admin/people/[person]' },
-  // docs/slices/P2-06.md: where the people of a season stand with the rules and the checklists.
+  '/everyone/[person]': { label: 'panel.page.person', parent: '/admin/people' },
+  '/admin/people/[person]': {
+    label: 'panel.page.person',
+    parent: '/admin/people',
+    leadsOn: true,
+  },
+  '/admin/people/[person]/erase': { label: 'panel.page.erase', parent: '/everyone/[person]' },
+  // docs/slices/P2-06.md: who still has to read the rules is a filter of People.
   '/admin/seasons/[season]/checklists': {
     label: 'checklists.title',
     parent: '/admin',
-    icon: 'checklist',
+    leadsOn: true,
   },
-  '/admin/statistics/seasons': {
-    label: 'panel.page.statisticsSeasons',
-    parent: '/admin',
-    icon: 'activity',
-  },
-  // docs/slices/P1-S4.md: the saved views of the table, and the export of what it shows.
-  '/admin/applications/views': {
-    label: 'panel.page.views',
-    parent: '/admin/applications',
-    button: true,
-    icon: 'copy',
-  },
+  '/admin/statistics/seasons': { label: 'panel.tab.figures', parent: '/admin', leadsOn: true },
+  // docs/slices/P1-S4.md: the saved lists and the export are sheets over the list. The export is a page of its own for
+  // whoever exports and reads no list.
+  '/admin/applications/views': { label: 'panel.page.views', parent: '/people', leadsOn: true },
   '/admin/applications/export': {
     label: 'panel.page.export',
-    parent: '/admin/applications',
+    parent: '/people',
     button: true,
     follows: true,
     icon: 'download',
@@ -723,7 +729,8 @@ function parameterOf(segment: string): string | undefined {
 /**
  * The page of the manifest an address names, with its parameters, for a page drawn without the router's
  * pattern (a page drawn alone, as the rendering tests draw one). A pattern whose segments are written out
- * wins over one that takes a parameter in their place: `/admin/seasons/new` is not a season.
+ * wins over one that takes a parameter in their place: `/admin/seasons/new` is not a season. A short address
+ * (src/shell/places.ts) names its page without a parameter; the root of the app is of no page alone.
  */
 export function placeOfPath(pathname: string): Place | undefined {
   const path = segmentsOf(pathname);
@@ -747,7 +754,9 @@ export function placeOfPath(pathname: string): Place | undefined {
       best = { place: { pattern, params }, fixed };
     }
   }
-  return best?.place;
+  if (best !== undefined) return best.place;
+  const [short] = [...HOMES.values()].filter((page) => pathname !== '/' && page.at === pathname);
+  return short === undefined ? undefined : { pattern: short.page, params: {} };
 }
 
 /**
@@ -918,13 +927,18 @@ function paramsOf(context: NavContext): Params {
     : { ...context.place.params, season: context.season.id };
 }
 
+/** Whether the address of a page names its season in its path: its short one does not (src/shell/places.ts). */
+export function seasonInPath(pattern: string): boolean {
+  return (HOMES.get(pattern)?.at ?? pattern).includes('[season]');
+}
+
 /**
  * What a link to `pattern` says of the season: nothing when the path says it, or no season is in the frame. A page of a
  * person's own says it only while another than the one that stands anyway is in the frame.
  */
 function seasonIn(context: NavContext, pattern: string): Record<string, string> {
   const { season } = context;
-  if (season === undefined || pattern.includes('[season]')) return {};
+  if (season === undefined || seasonInPath(pattern)) return {};
   return panelPageOf(pattern)?.follows === true || season.carried ? { season: season.id } : {};
 }
 

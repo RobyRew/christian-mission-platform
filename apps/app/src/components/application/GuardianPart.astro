@@ -1,68 +1,131 @@
 ---
 /**
- * The guardian's part of a minor's sent application (docs/slices/P1-12.md, part 3, ruling 47): whether the
- * parent or guardian was asked, on what day and until when the link can be used, what became of the email,
- * and the consent as it stands. "Ask again" is drawn while `guardian.canAsk` is true, and the link to the
- * form while the details can still be changed. Never a value of the details: `OwnView` holds
- * none, and the address an email went to is not known here.
+ * The parent or guardian somebody under 18 waits for (docs/slices/P1-12.md, part 3, ruling 47; docs/slices/P1-23.md, the
+ * picture of who waits for a parent): when they were asked and what became of the email, "Ask again" while the limits of
+ * asking allow it, the way to change their address while the details may still be changed, and what they are asked, until
+ * they have said no.
+ *
+ * Where the title of the page is another state, the waiting list or a place in the team, the heading of the card says
+ * what became of the parent's yes (`titled` is false).
+ *
+ * Who they are is not drawn. Their name, their address and what they are to the person are private answers, sealed when
+ * they were given and never read back to the page (P1-12, decision 7), so the card says the day they were given, and
+ * says nothing of an address where none was given.
  */
-import Button from '@platform/ui/components/Button.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
 import type { ApplyContext, OwnPage } from '../apply/contract.ts';
 import { editAddress } from '../apply/load.ts';
+import { shortDay } from '../portal/words.ts';
+import { daysOf } from '../trip-steps/words.ts';
 
-import Contact from './Contact.astro';
-import { dayOfMoment } from './days.ts';
+import { dayIn } from './look.ts';
 import OwnForm from './OwnForm.astro';
 import { statusAddress } from './paths.ts';
+import { siteContact } from './question.ts';
+import { agoText, parentText } from './state.ts';
 import { GUARDIAN, GUARDIAN_LIMIT, type GuardianState } from './words.ts';
+import './own.css';
 
 interface Props {
   context: ApplyContext;
   page: OwnPage;
   state: GuardianState;
+  /** Whether the title of the page says already what became of the parent's yes. */
+  titled: boolean;
 }
 
-const { context, page, state } = Astro.props;
+const { context, page, state, titled } = Astro.props;
 const { season, url } = context;
 const { locale, t } = context.request;
 const { own } = page;
 const { request, canAsk, limit } = own.guardian;
-const day = (moment: string | undefined): string =>
-  moment === undefined ? '' : dayOfMoment(moment, locale, season.timeZone);
 const text = t(GUARDIAN[state], {
-  asked: day(request?.createdAt),
-  until: day(request?.expiresAt),
+  ago: request === null ? '' : agoText(request.createdAt, locale, season.timeZone, new Date()),
 });
+// Without an address of theirs the day the details were given would speak of one that is missing.
+const given = state === 'details' || state === 'no-email' ? null : own.parts.guardian;
 const editable = own.status === 'submitted' && page.steps.includes('guardian');
 // A request needs the details; without them the way on is the form.
 const asks = canAsk && state !== 'details';
 // No email can go out again: the day's limit says until when, the whole application's leads to the team.
 const spent = state === 'details' ? null : limit;
 const edit = `${editAddress(season.slug, url)}#section-guardian`;
+const asked = [
+  {
+    icon: 'calendar',
+    text:
+      season.startsOn === null
+        ? t('applicationPage.asks.come')
+        : t('applicationPage.asks.comeOn', {
+            days: daysOf(season.startsOn, season.endsOn ?? undefined, locale),
+          }),
+  },
+  { icon: 'shield', text: t('applicationPage.asks.data') },
+  { icon: 'image', text: t('applicationPage.asks.photo') },
+  { icon: 'message', text: t('applicationPage.asks.chat') },
+] as const;
 ---
 
-<section aria-labelledby="guardian" class="one-card">
-  <h2 id="guardian">{t('applicationPage.guardian.title')}</h2>
-  <p>{text}</p>
-  {state !== 'given' && <p class="one-note">{t('applicationPage.guardian.why')}</p>}
-  {state === 'details' && editable && (
-    <div class="one-ways">
-      <Button href={edit}>{t('applicationPage.guardian.fill')}</Button>
+<section aria-labelledby="guardian" class="own-card own-parent">
+  <div class="own-who">
+    <span class="own-face" aria-hidden="true">
+      <Icon name="userCircle" size={24} />
+    </span>
+    <div>
+      <h2 id="guardian">{t(titled ? 'applicationPage.parent' : parentText(state))}</h2>
+      {given !== null && (
+        <p class="own-small">
+          {t('applicationPage.parentGiven', {
+            date: shortDay(dayIn(season.timeZone, new Date(given.at)), locale),
+          })}
+        </p>
+      )}
+    </div>
+  </div>
+  <p class="own-asked">
+    <Icon name={state === 'asked' || state === 'waiting' ? 'send' : 'alert'} size={17} />
+    <span>{text}</span>
+  </p>
+  {spent !== null && <p class="own-small">{t(GUARDIAN_LIMIT[spent])}</p>}
+  {(asks || (editable && state === 'details')) && (
+    <div class="own-pair">
+      {asks && (
+        <OwnForm
+          context={context}
+          page={page}
+          action="ask"
+          address={statusAddress(season.slug, url)}
+        >
+          <button type="submit" class="own-btn own-btn--main">
+            {t('applicationPage.guardian.ask')}
+          </button>
+        </OwnForm>
+      )}
+      {editable && (
+        <a class:list={['own-btn', asks ? 'own-btn--soft' : 'own-btn--main']} href={edit}>
+          {t(asks ? 'applicationPage.guardian.change' : 'applicationPage.guardian.fill')}
+        </a>
+      )}
     </div>
   )}
-  {asks && (
-    <OwnForm context={context} page={page} action="ask" address={statusAddress(season.slug, url)}>
-      <Button type="submit" variant="secondary">
-        {t('applicationPage.guardian.ask')}
-      </Button>
-      {editable && (
-        <Button variant="quiet" href={edit}>
-          {t('applicationPage.guardian.change')}
-        </Button>
-      )}
-    </OwnForm>
+  {spent === 'all' && (
+    <a class="own-btn own-btn--soft" href={siteContact(Astro.locals.settings, locale)}>
+      {t('applicationPage.question')}
+    </a>
   )}
-  {spent !== null && <p class="one-note">{t(GUARDIAN_LIMIT[spent])}</p>}
-  {spent === 'all' && <Contact request={context.request} />}
 </section>
+
+{state !== 'declined' && (
+  <section class="own-part" aria-labelledby="asks">
+    <h2 id="asks">{t('applicationPage.asks')}</h2>
+    <ul class="own-asks" role="list">
+      {asked.map((each) => (
+        <li>
+          <Icon name={each.icon} size={17} />
+          {each.text}
+        </li>
+      ))}
+    </ul>
+  </section>
+)}

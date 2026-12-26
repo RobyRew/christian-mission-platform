@@ -1,0 +1,168 @@
+---
+/**
+ * The tasks of a season, the view Tasks of Calendar (docs/slices/P1-22.md, 3.5; P1-23.md, section 4), as a page of the
+ * one frame: New task at the title's end, the teams to narrow the list to, and the list in its groups. It is drawn at
+ * `/calendar/tasks` and, after a refused post, at the address of the post with what was typed (./office.ts).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Panel from '../../layouts/Panel.astro';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import { withQuery } from '../staff/paths.ts';
+import { nameIn } from '../teams/words.ts';
+
+import Board from './Board.astro';
+import { dueChoices } from './lists.ts';
+import { movedOf } from './moved.ts';
+import NewTask from './NewTask.astro';
+import { NEW_PARAMETER, type OfficeTasks, SEASON_TASKS } from './office.ts';
+import OfficeDone from './OfficeDone.astro';
+import { seasonTasksPath, TASKS_PATH, taskPath } from './paths.ts';
+import './office.css';
+
+interface Props {
+  read: OfficeTasks;
+  locale: Locale;
+  /** The person who reads, called "You". */
+  reader: string;
+  /** The form of a new task that was refused. */
+  posted?: URLSearchParams | undefined;
+}
+
+const { read, locale, reader, posted } = Astro.props;
+const { page, season, said, refusal } = read;
+const t = translator(locale);
+const { url } = Astro;
+const team = page?.team;
+const ofTeam: Record<string, string> = team === undefined ? {} : { team: team.id };
+const open = page !== undefined && page.season.state !== 'archived';
+const gives = open && page.teams.length > 0;
+/** Where a press on the list posts, and comes back to: the list as it is narrowed. */
+const post = withQuery(seasonTasksPath(season), url, ofTeam);
+const list = withQuery(TASKS_PATH, url, { ...said, ...ofTeam });
+const everyTeam = withQuery(TASKS_PATH, url, said);
+const sheetOpen = posted !== undefined || (gives && url.searchParams.has(NEW_PARAMETER));
+const SHEET = 'new-task-sheet';
+---
+
+<Panel
+  title={
+    read.missing
+      ? t('tasks.season.missing')
+      : page === undefined
+        ? t('error.server.title')
+        : t('tasks.season.title')
+  }
+  locale={locale}
+  place={SEASON_TASKS}
+  names={page === undefined ? {} : { '/admin/seasons/[season]': nameIn(page.season.name, locale) }}
+>
+  <Fragment slot="actions">
+    {gives &&
+      (sheetOpen ? (
+        <Action
+          kind="primary"
+          icon="plus"
+          href={withQuery(TASKS_PATH, url, { ...said, ...ofTeam, [NEW_PARAMETER]: 'yes' })}
+        >
+          {t('tasks.new.title')}
+        </Action>
+      ) : (
+        <button
+          type="button"
+          class="se-button pk-button pk-button--primary rw-btn--primary"
+          popovertarget={SHEET}
+        >
+          <Icon name="plus" size={18} />
+          <span>{t('tasks.new.title')}</span>
+        </button>
+      ))}
+  </Fragment>
+  {read.missing ? (
+    <Empty title={t('tasks.season.missing')} icon="flag" />
+  ) : page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert">
+      <Action href={list}>{t('panel.today.again')}</Action>
+    </Empty>
+  ) : (
+    <>
+      <OfficeDone
+        url={url}
+        locale={locale}
+        refusal={posted === undefined ? refusal : undefined}
+        moved={open ? movedOf(url, page.tasks) : undefined}
+        action={post}
+      />
+      {page.teams.length === 0 ? (
+        <Empty
+          title={t('tasks.season.noTeams')}
+          text={t('tasks.season.noTeamsText')}
+          icon="users"
+        />
+      ) : (
+        <>
+          {page.teams.length > 1 && (page.tasks.length > 0 || team !== undefined) && (
+            <ChoiceChips
+              name="team"
+              legend={t('tasks.field.team')}
+              steady
+              options={[
+                {
+                  value: '',
+                  label: t('tasks.new.every'),
+                  href: everyTeam,
+                  checked: team === undefined,
+                },
+                ...page.teams.map((each) => ({
+                  value: each.id,
+                  label: each.name,
+                  href: withQuery(TASKS_PATH, url, { ...said, team: each.id }),
+                  checked: each.id === team?.id,
+                })),
+              ]}
+            />
+          )}
+          {page.tasks.length === 0 ? (
+            <Empty
+              title={
+                team === undefined
+                  ? t('tasks.season.none')
+                  : t('tasks.season.noneOf', { team: team.name })
+              }
+              icon="checklist"
+            >
+              {team !== undefined && <Action href={everyTeam}>{t('tasks.season.showAll')}</Action>}
+            </Empty>
+          ) : (
+            <Board
+              id="tasks"
+              tasks={page.tasks}
+              locale={locale}
+              href={(task) => withQuery(taskPath(task.id), url)}
+              move={open ? { action: post } : undefined}
+              colours={page.colours}
+              reader={reader}
+              names={team === undefined ? 'both' : 'who'}
+            />
+          )}
+        </>
+      )}
+      {gives && (
+        <NewTask
+          teams={page.teams}
+          people={page.people}
+          days={dueChoices(page.season.today, page.season)}
+          post={post}
+          locale={locale}
+          team={team?.id}
+          posted={posted}
+          refusal={posted === undefined ? undefined : refusal}
+          sheet={{ id: SHEET, back: sheetOpen ? list : undefined }}
+        />
+      )}
+    </>
+  )}
+</Panel>

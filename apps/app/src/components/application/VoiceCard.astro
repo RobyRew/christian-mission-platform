@@ -1,0 +1,203 @@
+---
+/**
+ * The person's own words of a season (docs/slices/P1-23.md, section 7; docs/slices/P1-22.md, 3.12; the picture of who is
+ * just back): a field, the name they are shown under with the switch that agrees to it, and one button. Once sent they
+ * are drawn as they were written, with what became of them, and what may still be done with them opens under them: a
+ * change and a portrait while they wait, and taking them back.
+ *
+ * It is one part for the page of the words (`/portal/testimonials/[season]`), for Today of who is just back and for My
+ * trip, and posts to the page of the words from each. The rules are those of docs/slices/P2-09.md: the consent is given
+ * again with every change and nothing is sent without it, so the switch starts off; and somebody under 18 reads that a
+ * parent's or guardian's consent, recorded by the team, is needed too (docs/hardening.md, P2-09.2).
+ */
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+import { NAME_MOST, wordsIn } from '@platform/showcase/input';
+import type { OwnPage } from '@platform/showcase/own';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { ownPhotoPath, ownTestimonialPath } from '../showcase/paths.ts';
+import type { Refusal } from '../showcase/refusal.ts';
+import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+
+import VoiceForm from './VoiceForm.astro';
+import './own.css';
+
+interface Props {
+  page: OwnPage;
+  locale: Locale;
+  url: URL;
+  /** The person's first name, which the words are signed with until they say another. */
+  given?: string | undefined;
+  refusal?: Refusal | undefined;
+  /** What a refused form held. */
+  posted?: Values | undefined;
+  /** The page's title names the card already. */
+  named?: boolean;
+}
+
+const { page, locale, url, given = '', refusal, posted, named = false } = Astro.props;
+const t = translator(locale);
+const own = page.testimonial;
+const season = page.season.id;
+const words = own === null ? undefined : wordsIn(own.quote, own.originalLocale);
+const waits = own !== null && own.status === 'pending';
+const open = own === null || waits;
+/** Whether a guardian's consent is still needed: an author under 18, before the team recorded one. */
+const guardian = page.guardianConsent && open && own?.consent?.givenBy !== 'guardian';
+
+const stored: Values =
+  own === null
+    ? { name: given.slice(0, NAME_MOST), locale }
+    : { name: own.name, quote: words?.text ?? '', locale: own.originalLocale };
+const values = posted ?? stored;
+const faults = refusal?.kind === 'refused' ? refusal.fields : [];
+
+const action = withQuery(ownTestimonialPath(season), url);
+const version = own === null ? '' : String(own.version);
+const photo = own?.photo ?? null;
+const title = t(own === null ? 'after.words' : 'showcase.own.sent');
+---
+
+<section
+  class="own-card own-voice"
+  id="voice"
+  aria-label={named ? title : undefined}
+  aria-labelledby={named ? undefined : 'voice-title'}
+>
+  {!named && <h2 id="voice-title">{title}</h2>}
+
+  {words !== undefined && own !== null && (
+    <>
+      <blockquote class="own-quote" lang={words.lang === locale ? undefined : words.lang}>
+        <p>{words.text}</p>
+      </blockquote>
+      <p class="own-small">{t(`showcase.own.status.${own.status}`)}</p>
+    </>
+  )}
+  {guardian && (
+    <p class="own-small" id="own-guardian">
+      {t('showcase.own.guardian')}
+    </p>
+  )}
+
+  {own === null && (
+    <VoiceForm action={action} locale={locale} values={values} version={version} faults={faults} />
+  )}
+
+  {own !== null && (waits || own.status === 'published') && (
+    <div class="own-folds">
+      {waits && (
+        <>
+          <details class="own-fold" open={posted !== undefined}>
+            <summary>
+              <span>
+                <strong>{t('applicationPage.change')}</strong>
+              </span>
+              <Icon name="chevronDown" size={18} />
+            </summary>
+            <div class="own-fold-in">
+              <VoiceForm
+                action={action}
+                locale={locale}
+                values={values}
+                version={version}
+                faults={faults}
+              />
+            </div>
+          </details>
+          <details class="own-fold" id="own-photo">
+            <summary>
+              <span>
+                <strong>{t('after.photo')}</strong>
+              </span>
+              <Icon name="chevronDown" size={18} />
+            </summary>
+            <div class="own-fold-in">
+              {photo !== null && photo.state === 'ready' && (
+                <img
+                  class="own-portrait"
+                  src={withQuery(ownPhotoPath(season), url)}
+                  alt={t('showcase.photo.alt', { name: own.name })}
+                  width="160"
+                  height="160"
+                />
+              )}
+              <p class="own-small">
+                {t(
+                  photo === null || photo.state === 'ready'
+                    ? 'showcase.own.photoText'
+                    : photo.state === 'failed'
+                      ? 'showcase.photo.failed'
+                      : 'showcase.photo.pending',
+                )}
+              </p>
+              <form
+                method="post"
+                action={withQuery(ownPhotoPath(season), url)}
+                enctype="multipart/form-data"
+              >
+                <input type="hidden" name="expected" value={version} />
+                <input
+                  id="own-file"
+                  class="own-file"
+                  type="file"
+                  name="file"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  required
+                  aria-label={t('showcase.field.photo')}
+                />
+                <label class="own-agree">
+                  <span>{t('showcase.own.photoConsent')}</span>
+                  <input
+                    id="own-photo-consent"
+                    class="own-switch"
+                    type="checkbox"
+                    role="switch"
+                    name="consent"
+                    value="yes"
+                    required
+                  />
+                </label>
+                <button type="submit" class="own-btn own-btn--soft">
+                  {t('showcase.button.upload')}
+                </button>
+              </form>
+              {photo !== null && (
+                <form method="post" action={action}>
+                  <input type="hidden" name="expected" value={version} />
+                  <button
+                    type="submit"
+                    name="action"
+                    value="photo.remove"
+                    class="own-btn own-btn--plain"
+                  >
+                    {t('showcase.button.removePhoto')}
+                  </button>
+                </form>
+              )}
+            </div>
+          </details>
+        </>
+      )}
+      <details class="own-fold" id="own-withdraw">
+        <summary>
+          <span>
+            <strong>{t('showcase.own.withdrawTitle')}</strong>
+          </span>
+          <Icon name="chevronDown" size={18} />
+        </summary>
+        <div class="own-fold-in">
+          <p>{t('showcase.own.withdrawText')}</p>
+          <form method="post" action={action}>
+            <input type="hidden" name="expected" value={version} />
+            <button type="submit" name="action" value="own.withdraw" class="own-btn own-btn--soft">
+              {t('showcase.own.withdrawTitle')}
+            </button>
+          </form>
+        </div>
+      </details>
+    </div>
+  )}
+</section>

@@ -390,7 +390,7 @@ test.describe(`the guardian's page ${HOME_TAG}`, () => {
     if (ana === undefined) throw new Error('No stand-in account for Ana');
     const request = await issueGuardianRequest('en');
     await askedTwoDaysAgo(request.application);
-    const record = `/admin/applications/${request.application}`;
+    const record = `/people/${request.application}`;
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.setExtraHTTPHeaders(clientHeaders(CLIENT.reminded + testInfo.retry));

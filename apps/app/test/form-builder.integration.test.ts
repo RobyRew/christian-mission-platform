@@ -1596,12 +1596,10 @@ describe('37. the preview is the one page with a script of its own', () => {
       querySelector: (selector: string) => (selector === 'form[data-preview]' ? target : null),
       querySelectorAll: () => [],
     };
-    // The page's own script is the one the build wrote to a file; the frame's, of its keys, stands in the page.
-    const own = scriptsOf(body).filter((script) => script.attributes.has('src'));
+    // The page's own script is the one that asks for its form; the frame has scripts of its own beside it.
+    const own = (await codesOf(body)).filter(({ code }) => code.includes('form[data-preview]'));
     expect(own).toHaveLength(1);
-    for (const { run } of await codesOf(own.map((script) => script.markup).join(''))) {
-      runInNewContext(run, { document, URL });
-    }
+    for (const { run } of own) runInNewContext(run, { document, URL });
     expect(target.dispatchEvent(new Event('submit', { cancelable: true }))).toBe(false);
     expect(drawn.textContent).toBe(words);
     target.dispatchEvent(new Event('input'));

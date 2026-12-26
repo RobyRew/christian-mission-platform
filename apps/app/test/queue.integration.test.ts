@@ -24,7 +24,7 @@ import {
   type MigratedDatabase,
   migratedDatabase,
 } from '../../../packages/db/test/support/database.ts';
-import { readNeighbours, readTable } from '../src/components/applications/load.ts';
+import { loadTable, readNeighbours } from '../src/components/applications/load.ts';
 import { answerView } from '../src/components/today/waiting.ts';
 import { placeOfPath, sees } from '../src/panel/nav.ts';
 import { CONSENT_MISSING, TO_DECIDE } from '../src/panel/queue/counts.ts';
@@ -36,6 +36,10 @@ import { type FrameSeason, panelFrame } from '../src/panel/season.ts';
 import { asStaff, asStaffHolding } from '../src/staff.ts';
 
 const LONG_TIMEOUT = 180_000;
+
+/** The list of people as its page reads it, under `applications.read`. */
+const readTable = (pool: pg.Pool, actor: Actor, asked: Parameters<typeof loadTable>[1]) =>
+  asStaff(pool, actor, 'applications.read', (client) => loadTable(client, asked));
 const SEASON = '5eed0002-0000-4000-8000-000000000001';
 const NAMES = ['Ana', 'Dan', 'Teo', 'Sam', 'Mara'] as const;
 

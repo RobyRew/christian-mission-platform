@@ -22,6 +22,7 @@ import { teamReconciliationPath } from '../finance/closing/paths.ts';
 import { expensePath } from '../finance/paths.ts';
 import { moneyText, stateText as expenseState } from '../finance/words.ts';
 import { messagePath } from '../inbox/paths.ts';
+import { personPath } from '../people/paths.ts';
 import type { NavContext } from '../../panel/nav.ts';
 import type { FaceIcon, TeamColour } from '../panel/faces.ts';
 import { withQuery } from '../staff/paths.ts';
@@ -122,7 +123,7 @@ export function lines(writing: Writing) {
         name: named(found.givenName, found.familyName),
         face: { initials: lettersOf(found.givenName, found.familyName) },
         detail: t('search.noApplication'),
-        href: keeping(`/admin/people/${encodeURIComponent(found.person)}`),
+        href: keeping(personPath(found.person)),
         call: callTo(found.phone),
         write: letterTo(found.email),
       };

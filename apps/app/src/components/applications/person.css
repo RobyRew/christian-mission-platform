@@ -1,0 +1,539 @@
+/*
+ * The record of a person (Detail.astro; docs/slices/P1-23.md, the picture 30-person): the line of steps, what they
+ * wrote, and the two closed rows at the end. It lies on the sheet of the page without a card of its own; hairlines and
+ * room part its pieces. The lengths ask the record for its room and not the window: the same record is the page of a
+ * phone and the second column of a desk. Tokens of packages/ui only; no rule needs a script.
+ */
+
+.ap-detail {
+  container: ap-record / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  min-width: 0;
+}
+
+.pn .ap-detail p {
+  margin: 0;
+}
+
+.ap-detail a.pk-team {
+  color: inherit;
+  font-weight: 600;
+  text-decoration-color: var(--mp-control-line);
+  text-underline-offset: 0.2rem;
+}
+
+/* ---- Under the name ---- */
+
+.pk-record-about .pk-team {
+  color: var(--ink);
+  font-weight: 590;
+}
+
+.pn .pk-record-about a {
+  color: inherit;
+  font-weight: inherit;
+  text-decoration-color: var(--mp-control-line);
+  text-decoration-thickness: 0.0625rem;
+  text-underline-offset: 0.2rem;
+}
+
+.pr-warn {
+  color: var(--rw-danger);
+  font-weight: 590;
+}
+
+.pr-seasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  font-size: var(--mp-text-small);
+}
+
+.pr-seasons a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  color: var(--ink-2);
+  text-decoration-color: var(--mp-control-line);
+  text-underline-offset: 0.2rem;
+}
+
+/* ---- The line of steps ---- */
+
+/* The sun is the step that waits. It is drawn over a ring of the ground, which parts it from the way. */
+.pr-way,
+.pr-steps,
+.pr-way .mp-mark,
+.pr-steps .mp-mark {
+  --mp-line-mark: 0.875rem;
+  --mp-line-now: 1.25rem;
+}
+
+.pr-way .mp-mark .rw-icon,
+.pr-steps .mp-mark .rw-icon {
+  display: none;
+}
+
+.pr-way .mp-mark[data-state='now'],
+.pr-steps .mp-mark[data-state='now'] {
+  border-color: var(--mp-brand);
+  background: var(--mp-brand);
+}
+
+/* What was done and how long ago stand over what it was: the eye runs along the bold names. */
+.pr-way .mp-step-head {
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.35;
+}
+
+.pr-way .mp-step-when,
+.pr-way .mp-step-note {
+  order: -1;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.pr-way .mp-step[data-state='now'] .mp-step-note {
+  order: 1;
+}
+
+.pr-way .mp-step-name {
+  font-size: 0.9375rem;
+  font-weight: 640;
+}
+
+.pr-steps .mp-step-name {
+  font-weight: 640;
+}
+
+.pr-steps .mp-step-when {
+  color: var(--ink-3);
+}
+
+.pr-steps .mp-step-holds > * + * {
+  margin-block-start: 0.25rem;
+}
+
+/* Standing, it says how far they are: what is still to come would push their answers off a phone. */
+@container mp-line (max-width: 33.999rem) {
+  .pr-way .mp-step[data-state='next'] {
+    display: none;
+  }
+
+  .pr-way .mp-step[data-state='now'] .mp-step-way,
+  .pr-way .mp-step[data-state='now'] ~ .mp-step .mp-step-way {
+    display: none;
+  }
+
+  .pr-way .mp-step[data-state='now'] .mp-step-text {
+    padding-block-end: 0;
+  }
+}
+
+@container mp-line (min-width: 34rem) {
+  /* The rail, the day, the name and the note are rows of the whole line, so that the names stand on one height when a
+     day takes two lines. */
+  .pr-way.mp-line--auto > ol {
+    grid-template-rows: repeat(4, auto);
+  }
+
+  /* Without a day under a name the answers would stand as near to the line as a note does. */
+  .pr-way.mp-line--auto:not(:has(.mp-step-note)) > ol {
+    padding-block-end: 1rem;
+  }
+
+  .pr-way.mp-line--auto .mp-step {
+    display: grid;
+    grid-row: 1 / span 4;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .pr-way.mp-line--auto .mp-step-rail {
+    gap: 0;
+    margin-block-end: 0.5rem;
+  }
+
+  .pr-way.mp-line--auto :is(.mp-step-text, .mp-step-head) {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+  }
+
+  .pr-way .mp-step-when {
+    grid-row: 1;
+    align-self: end;
+  }
+
+  .pr-way .mp-step-name {
+    grid-row: 2;
+  }
+
+  .pr-way .mp-step-note {
+    grid-row: 3;
+  }
+
+  .pr-way .mp-step[data-state='now'] .mp-step-way {
+    padding-inline-start: 0.25rem;
+  }
+
+  /* The last step ends with its mark. */
+  .pr-way.mp-line--auto .mp-step:last-child {
+    flex: none;
+  }
+
+  .pr-steps.mp-line--down .mp-step {
+    column-gap: 1rem;
+  }
+
+  .pr-steps.mp-line--down .mp-step-text {
+    padding-block-end: 1.625rem;
+  }
+}
+
+.pr-quiet {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+/* The application of somebody accepted: one line of it, which opens to the whole. */
+.pr-read > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.pr-read > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pr-read-line {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-read-word {
+  position: relative;
+  flex: none;
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+}
+
+.pr-read-word::after {
+  content: '';
+  position: absolute;
+  inset: -0.75rem;
+}
+
+.pr-read[open] .pr-read-line {
+  visibility: hidden;
+}
+
+.pr-read-body {
+  padding-block: 1rem 0.5rem;
+}
+
+/* ---- What they wrote ---- */
+
+.pr-said {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.pr-words {
+  display: grid;
+  gap: 1.75rem 2.75rem;
+}
+
+.pn .pr-words h3 {
+  margin: 0 0 0.5rem;
+  font-size: var(--mp-text-body);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+
+.pn .pr-words p {
+  max-width: 38rem;
+  font-size: 1.2rem;
+  letter-spacing: -0.01em;
+  line-height: 1.46;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.pr-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+  gap: 1.25rem 2.25rem;
+  margin: 0;
+}
+
+.pr-words + .pr-facts,
+.pr-parent + .pr-facts {
+  padding-block-start: 1.5rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.pr-facts > div {
+  min-width: 0;
+}
+
+.pr-facts dt {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.pr-facts dd {
+  margin: 0.0625rem 0 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.pr-facts dd a {
+  color: inherit;
+  text-decoration-color: var(--mp-control-line);
+  text-underline-offset: 0.2rem;
+}
+
+.pr-facts--inner {
+  margin-block-start: 0.75rem;
+}
+
+.pr-facts--inner + .ap-fold {
+  margin-block-start: 1rem;
+}
+
+.pr-by {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: 400;
+}
+
+@container ap-record (min-width: 40rem) {
+  .pr-words:not(.pr-words--one) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pr-words--one p {
+    max-width: 48rem;
+  }
+}
+
+.pr-open-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0;
+  padding: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  list-style: none;
+}
+
+/* ---- A part that is there for some: a parent's consent, the files ---- */
+
+.pr-part-of {
+  padding-block-start: 1.5rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.pn .pr-part-of > h3 {
+  margin: 0 0 0.5rem;
+  font-size: var(--mp-text-body);
+  font-weight: var(--mp-weight-heading);
+}
+
+/* The seasons somebody took part in, a line each. */
+.pr-years {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pr-years > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+  min-height: var(--mp-target);
+}
+
+.pr-years > li + li {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.pr-years a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration-color: var(--mp-control-line);
+  text-underline-offset: 0.2rem;
+}
+
+.pr-part-of:first-child {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+/* ---- Private and History ---- */
+
+.pr-end {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  scroll-margin-block: 8rem;
+}
+
+.pr-private {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block-start: 1rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.pn .pr-private-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0.375rem 0 0;
+  font-size: var(--mp-text-small);
+  font-weight: 600;
+}
+
+.pr-private-title .rw-icon {
+  color: var(--ink-3);
+}
+
+.pr-parts {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pn .pr-part {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: var(--mp-target);
+  padding-inline: 1rem;
+  border-radius: 9999rem;
+  background: var(--mp-press);
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pn .pr-part--open {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.pn .pr-part--history {
+  margin-inline-start: auto;
+}
+
+.pn .pr-part--history:not(.pr-part--open) {
+  background: none;
+  color: var(--ink-2);
+}
+
+@media (min-width: 80rem) {
+  .pn .pr-part {
+    min-height: 2.5rem;
+  }
+}
+
+.pr-opened {
+  padding: 1.25rem;
+  border-radius: var(--rw-r-card);
+  background: var(--mp-well);
+}
+
+.pr-opened-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.pn .pr-opened-head h4,
+.pn .pr-openings h4 {
+  margin: 0;
+  font-size: var(--mp-text-body);
+  font-weight: var(--mp-weight-heading);
+}
+
+.pr-openings {
+  margin-block-start: 1.25rem;
+  padding-block-start: 1.25rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.ap-lines > li.pr-event {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+/* ---- The strip of what is missing ---- */
+
+.pn .pk-strip-with .pr-missing {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pr-missing strong {
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .pn .pr-part:not(.pr-part--open):hover {
+    background: var(--pn-press);
+  }
+
+  .pr-read > summary:hover .pr-read-word {
+    text-decoration: underline;
+    text-underline-offset: 0.2rem;
+  }
+}
+
+/* Forced colours paint no soft ground: a line round the button shows where it ends. */
+@media (forced-colors: active) {
+  .pn .pr-part {
+    border: 0.0625rem solid;
+  }
+}
+
+@media print {
+  .pr-private {
+    display: none;
+  }
+}

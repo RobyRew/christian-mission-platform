@@ -184,18 +184,39 @@ async function expectSeen(page: Page): Promise<void> {
     .toBe('seen');
 }
 
-/** The page of an application is one column: its title and its cards start and end together, at every width. */
+/**
+ * The page of an application is one column at every width: the parts of its sheet start and end together, and its title
+ * starts where they do.
+ */
 async function expectOneColumn(page: Page): Promise<void> {
-  const edges = await page
-    .locator('.one-status > .one-title, .one-status > .one-card')
-    .evaluateAll((parts) =>
-      parts.map((part) => {
-        const { left, right } = part.getBoundingClientRect();
-        return `${String(Math.round(left))} to ${String(Math.round(right))}`;
-      }),
-    );
-  expect(edges.length).toBeGreaterThan(2);
-  expect([...new Set(edges)]).toHaveLength(1);
+  const edges = (parts: Element[]): string[] =>
+    parts.map((part) => {
+      const { left, right } = part.getBoundingClientRect();
+      return `${String(Math.round(left))} to ${String(Math.round(right))}`;
+    });
+  const sheet = await page.locator('.own-sheet > :not(.own-sky)').evaluateAll(edges);
+  expect(sheet.length).toBeGreaterThan(2);
+  expect([...new Set(sheet)]).toHaveLength(1);
+  const [title = ''] = await page.locator('.own-title').evaluateAll(edges);
+  expect(title.split(' to ')[0]).toBe(sheet[0]?.split(' to ')[0]);
+}
+
+/** On the narrowest phone, with the text at twice its size and every row open, nothing is wider than the page. */
+async function expectLargeTextFits(page: Page): Promise<void> {
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 640 });
+  const over = await page.evaluate(() => {
+    const root = document.documentElement;
+    const closed = [...document.querySelectorAll<HTMLDetailsElement>('.own details:not([open])')];
+    for (const row of closed) row.open = true;
+    root.style.fontSize = '200%';
+    const wider = root.scrollWidth - root.clientWidth;
+    root.style.fontSize = '';
+    for (const row of closed) row.open = false;
+    return wider;
+  });
+  expect(over).toBeLessThanOrEqual(0);
+  if (before !== null) await page.setViewportSize(before);
 }
 
 function send(page: Page): Locator {
@@ -306,8 +327,12 @@ for (const size of SIZES) {
 
         await typeCode(page, code);
         await page.waitForURL((url) => url.searchParams.has('sent'));
+        // The page after sending is the page of the application, with one line that says what happened.
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-          t['applyOne.sent.title'].replace('{name}', who.givenName),
+          t['applicationPage.state.sent'],
+        );
+        await expect(page.locator('.own').getByRole('status')).toHaveText(
+          t['applicationPage.done.sent'],
         );
         await look(page, '6-sent', { size, locale });
         expect(await footprint(who)).toEqual({
@@ -321,8 +346,10 @@ for (const size of SIZES) {
         // Neither the address nor an answer is in an address of the browser.
         expect(page.url()).not.toContain(who.email.split('@')[0] ?? '');
 
-        await page.getByRole('link', { name: t['applicationPage.title'], exact: true }).click();
+        // Opened again from its own address, without the line.
+        await page.goto(`${APP_ORIGIN}${APPLY_PATH}?lang=${locale}`);
         await expect(page.locator('[data-status="submitted"]')).toBeVisible();
+        await expect(page.locator('.own').getByRole('status')).toHaveCount(0);
         await expectOneColumn(page);
         await look(page, '7-status', { size, locale });
         expect(blockedRequests).toEqual([]);
@@ -375,7 +402,13 @@ for (const size of SIZES) {
       expect(await mailsTo(parent.email, 'guardian.consent_request')).toBe(0);
       await typeCode(page, await codeMailedTo(who.email));
       await page.waitForURL((url) => url.searchParams.has('sent'));
-      await expect(page.getByText(ro['applyOne.sent.guardian'])).toBeVisible();
+      // Under 18 the page after sending is that of who waits for a parent: when they were asked, and "Ask again".
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        ro['applicationPage.state.parent'],
+      );
+      await expect(
+        page.getByRole('button', { name: ro['applicationPage.guardian.ask'], exact: true }),
+      ).toBeVisible();
       await look(page, '9-sent-minor', { size, locale });
       expect((await applicationOf(who)).minor).toBe(true);
       expect(await mailsTo(parent.email, 'guardian.consent_request')).toBe(1);
@@ -711,6 +744,7 @@ for (const size of SIZES) {
       await page.waitForURL((url) => url.pathname === APPLY_PATH);
       await expect(page.locator('[data-status="submitted"]')).toBeVisible();
       await look(page, '13-opened', { size, locale });
+      await expectLargeTextFits(page);
 
       // The same page changes what was sent; what is sealed is not drawn back.
       await page.getByRole('link', { name: ro['applyOne.edit'] }).click();
@@ -728,7 +762,6 @@ for (const size of SIZES) {
       expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
 
       // Withdrawn after a question.
-      await page.getByText(ro['applicationPage.withdraw.title']).click();
       await unhurried(page);
       await page.getByRole('button', { name: ro['applicationPage.withdraw'], exact: true }).click();
       await expect(

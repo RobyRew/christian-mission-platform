@@ -73,13 +73,13 @@ test(
     await page.goto(`${APP_ORIGIN}/`);
     await expect(async () => {
       await page.goto(`${APP_ORIGIN}/portal/tasks`);
-      await expect(page.locator('.tk-done', { hasText: TASK })).toBeAttached({ timeout: 1000 });
+      await expect(page.locator('.tl-done', { hasText: TASK })).toBeAttached({ timeout: 1000 });
     }).toPass({ timeout: 30_000 });
 
     // Put back as the seed has it.
-    await page.locator('.tk-done > summary').click();
-    await page.locator('.tk-done .tk-row', { hasText: TASK }).getByRole('button').click();
-    await expect(page.locator('.tk-short > .pk-list', { hasText: TASK })).toBeVisible();
+    await page.locator('.tl-done > summary').click();
+    await page.locator('.tl-done .tl-row', { hasText: TASK }).getByRole('button').click();
+    await expect(page.locator('section.tl-group', { hasText: TASK })).toBeVisible();
   },
 );
 

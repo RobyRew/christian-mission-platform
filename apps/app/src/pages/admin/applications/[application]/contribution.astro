@@ -1,0 +1,92 @@
+---
+/**
+ * Marks the contribution of one person on their record (docs/slices/P1-22.md, 3.4, "Contribution"), behind
+ * `contributions.set` as the page of the contributions, whose act it is (components/trip/actions.ts), and takes that
+ * back (components/applications/paid.ts). A post and no page: 303 back to the record, which says what was done, with its
+ * Undo; the same press sent twice leads on as the first one did. A refusal draws the record as it is now, with the
+ * reason and its status. The form names the application of the address, or it is no form of this record.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { TripError } from '@platform/apply/trip/errors';
+
+import Detail from '../../../../components/applications/Detail.astro';
+import { detailStatus, readDetailScreen } from '../../../../components/applications/load.ts';
+import {
+  applicationPath,
+  viewAddress,
+  viewOfUrl,
+} from '../../../../components/applications/paths.ts';
+import { PAID, paidTwice, UNDO_FIELD, UNPAID } from '../../../../components/applications/paid.ts';
+import { versionOf } from '../../../../components/staff/form.ts';
+import { performContributionAction } from '../../../../components/trip/actions.ts';
+import { type Refusal, refusalCode, refusalOf } from '../../../../components/trip/refusal.ts';
+import { refusalText } from '../../../../components/trip/words.ts';
+import { appKeyRing } from '../../../../keys.ts';
+import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'applications.contribution' };
+const id = Astro.params['application'] ?? '';
+const view = viewOfUrl(Astro.url);
+const { pool } = Astro.locals.services();
+
+/** Leads back to the record, which says what was done. */
+const leadBack = (done: string): void => {
+  Astro.locals.seeOther = viewAddress(applicationPath(id), view, Astro.url, { done });
+};
+
+let refusal: Refusal | undefined;
+/** A refused "Mark paid", with the version it was drawn with. */
+let marked: { expected: number | null } | undefined;
+try {
+  const form = await readForm(Astro.request);
+  if (normalId(form.get('application') ?? '') !== normalId(id)) throw new TripError('not_found');
+  const paid = form.get('state') === 'paid';
+  if (paid) marked = { expected: versionOf(form) };
+  await asStaff(pool, actor, 'contributions.set', (client) =>
+    performContributionAction(client, form),
+  );
+  leadBack(paid ? PAID : form.get(UNDO_FIELD) === 'yes' ? UNPAID : 'contribution');
+} catch (error) {
+  refusal = refusalOf(error, where);
+}
+
+const holder = appKeyRing(Astro.locals.settings);
+const screen =
+  refusal === undefined
+    ? undefined
+    : await readDetailScreen(pool, actor, {
+        id,
+        opened: new Set(),
+        ring: holder === undefined ? undefined : () => holder.ring(),
+        where,
+      });
+const now = screen?.trip?.contribution;
+if (
+  marked !== undefined &&
+  refusal?.kind === 'refused' &&
+  refusal.code === 'stale' &&
+  now?.state === 'open' &&
+  paidTwice(now.value, marked.expected)
+) {
+  leadBack(PAID);
+} else if (screen !== undefined && refusal !== undefined) {
+  Astro.response.status = detailStatus(screen) === 200 ? refusal.status : detailStatus(screen);
+}
+---
+
+{Astro.locals.seeOther === undefined && screen !== undefined && refusal !== undefined && (
+  <Detail
+    page={screen.page}
+    rights={screen.rights}
+    groups={screen.groups}
+    trip={screen.trip}
+    around={screen.around}
+    view={view}
+    url={Astro.url}
+    locale={locale}
+    refused={refusalText(t, refusalCode(refusal))}
+  />
+)}

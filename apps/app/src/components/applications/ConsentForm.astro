@@ -4,8 +4,7 @@
  * language the texts were read in, the four answers with the texts of `consent.*` (each "yes" or "no": the
  * same form records a consent taken back), and a note of 10 to 2,000 characters on who was spoken to and when,
  * or where the signed form is kept. No scan is stored. The form carries the version the page was drawn with;
- * a refused form keeps what was chosen and typed, and is drawn open, as it is for the link that asks for it;
- * until then it is one line that opens it.
+ * a refused form keeps what was chosen and typed, and is drawn open; until then it is one line that opens it.
  */
 import { NOTE_LEAST, NOTE_LIMIT } from '@platform/apply/guardian';
 import type { View } from '@platform/apply/staff/view';
@@ -29,8 +28,6 @@ interface Props {
   faults?: Faults | undefined;
   /** The form was refused, whatever the reason: it is drawn open. */
   refused?: boolean;
-  /** The address asks for the form: it is drawn open. */
-  asked?: boolean;
 }
 
 const {
@@ -42,7 +39,6 @@ const {
   values = {},
   faults = new Map(),
   refused = false,
-  asked = false,
 } = Astro.props;
 const t = translator(locale);
 const TEXTS = {
@@ -54,7 +50,7 @@ const TEXTS = {
 const chosenLocale = values['locale'] ?? locale;
 ---
 
-<details class="ap-fold" id="consent-record" open={faults.size > 0 || refused || asked}>
+<details class="ap-fold" id="consent-record" open={faults.size > 0 || refused}>
   <summary class="ap-fold-button">
     <span>{t('applications.consent.recordTitle')}</span>
     <Icon name="chevronDown" size={16} />

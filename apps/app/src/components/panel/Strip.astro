@@ -13,7 +13,8 @@
  * - The order is the strip's and not the page's: `refuse` at the left, `wait` next, `accept` last, whatever order
  *   they are written in. `accept` holds the page's one orange button. Any of them may be missing; a person who may
  *   not decide gets no strip at all.
- * - `title` is the step ("Answer", "Still missing"), `note` its day or what was done last about it.
+ * - `title` is the step ("Answer", "Still missing"), `note` its day or what was done last about it. `spoken` leaves the
+ *   two to a phone and to a screen reader: at a desk the buttons and the line of steps over them say the step already.
  * - The default slot stands between the step and the buttons: the tick that says who gets an email, or what is
  *   missing ("Contribution, travel").
  * - With `action` the strip is the form its buttons send, `fields` its hidden fields; without, its buttons are links
@@ -28,7 +29,6 @@
  * two go into one element of the class `pk-foot`, the last of the page. Below 80 rem it takes the place of the tab
  * bar, its buttons 56 points high.
  */
-import LineMark from '@platform/ui/components/LineMark.astro';
 import { slotMarkup } from '@platform/ui/slot';
 
 import type { Kept } from './question.ts';
@@ -37,6 +37,7 @@ import './record.css';
 interface Props {
   title: string;
   note?: string | undefined;
+  spoken?: boolean;
   /** Where the strip's form posts. */
   action?: string | undefined;
   fields?: readonly Kept[];
@@ -44,7 +45,7 @@ interface Props {
   id?: string | undefined;
 }
 
-const { title, note, action, fields = [], id } = Astro.props;
+const { title, note, spoken = false, action, fields = [], id } = Astro.props;
 const Tag = action === undefined ? 'div' : 'form';
 const besideStep = await slotMarkup(Astro.slots);
 ---
@@ -71,8 +72,7 @@ const besideStep = await slotMarkup(Astro.slots);
   {fields.map(([name, value]) => (
     <input type="hidden" name={name} value={value} />
   ))}
-  <div class="pk-strip-step">
-    <LineMark state="now" />
+  <div class:list={['pk-strip-step', spoken && 'pk-strip-step--spoken']}>
     <p class="pk-strip-words">
       <span class="pk-strip-title" id="strip-title">
         {title}

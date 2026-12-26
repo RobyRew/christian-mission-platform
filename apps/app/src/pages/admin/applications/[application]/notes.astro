@@ -46,6 +46,7 @@ try {
     reason: found?.reason?.id,
   });
   Astro.locals.seeOther = viewAddress(applicationPath(id), view, Astro.url, {
+    open: 'notes',
     done: action.kind === 'write' ? 'note' : 'noteRemoved',
   });
 } catch (error) {
@@ -73,6 +74,7 @@ if (screen !== undefined) {
     rights={screen.rights}
     groups={screen.groups}
     trip={screen.trip}
+    around={screen.around}
     view={view}
     url={Astro.url}
     locale={locale}

@@ -16,6 +16,7 @@ import {
   readSeasonContributions,
 } from '@platform/apply/trip/contributions';
 import { TripError } from '@platform/apply/trip/errors';
+import { readOwnFetchers } from '@platform/apply/trip/fetch';
 import {
   chosenSeason,
   listOwnTrips,
@@ -155,18 +156,22 @@ export interface OwnShirt {
   fit: TshirtFit | null;
 }
 
-/** The person's own trips and their T-shirt, in one reading in their own context. */
+/** The person's own trips, the name of whoever fetches them by application, and their T-shirt, in their own context. */
 export async function loadTravelHome(
   pool: pg.Pool,
   person: string,
-): Promise<{ trips: OwnTrip[]; shirt: OwnShirt | undefined }> {
+): Promise<{
+  trips: OwnTrip[];
+  fetchers: ReadonlyMap<string, string | null>;
+  shirt: OwnShirt | undefined;
+}> {
   return asOwn(pool, person, async (client) => {
     const trips = await listOwnTrips(client, person);
     const { rows } = (await client.query(
       'select tshirt_size as size, tshirt_fit as fit from person where id = $1',
       [person],
     )) as { rows: OwnShirt[] };
-    return { trips, shirt: rows[0] };
+    return { trips, fetchers: await readOwnFetchers(client), shirt: rows[0] };
   });
 }
 

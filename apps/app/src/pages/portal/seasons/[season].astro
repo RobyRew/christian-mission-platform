@@ -1,35 +1,20 @@
 ---
 /**
- * One past season of a person (docs/slices/P4-01.md; SEA-07, POR-07), in the portal, behind `portal.read` for
- * the season the address names: its state and dates, the person's team in it, the season's thank-you, what
- * stays open to the person (the season's resources, the team page, the checklists, their testimonial and the
- * Chat tab, where the chat service keeps its stored conversations: linked, never read), and what has closed.
- * A season the person did not take part in, or one not yet in thanks, draws the empty state. Read in the
- * person's own context (components/thanks/load.ts). No script.
+ * The address one past season had (docs/slices/P4-01.md), behind `portal.read` for the season it names. The thank-you
+ * stands in that season of My trip (docs/slices/P1-22.md, section 4), so it leads on there in one step. My trip knows a
+ * season by its short name, which is read here in the person's own context; one the person did not take part in, or that
+ * is not over, is 404 in the same words.
  */
 import { normalId } from '@platform/core/access/scopes';
-import type { Actor } from '@platform/core/access/authorize';
-import type { PastSeasonPage } from '@platform/season/thanks/past';
-import { wordsIn } from '@platform/showcase/input';
 
 import { applicantRequest } from '../../../applicant.ts';
-import { seasonChecklistPath } from '../../../components/checklists/paths.ts';
 import Action from '../../../components/panel/Action.astro';
 import Empty from '../../../components/panel/Empty.astro';
-import List from '../../../components/panel/List.astro';
-import ListRow from '../../../components/panel/ListRow.astro';
-import Notice from '../../../components/panel/Notice.astro';
-import { PORTAL_RESOURCES_PATH } from '../../../components/portal-resources/paths.ts';
-import { ownTestimonialPath } from '../../../components/showcase/paths.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import { failure } from '../../../components/staff/refusal.ts';
-import { functionText } from '../../../components/teams/words.ts';
 import { loadPastSeason } from '../../../components/thanks/load.ts';
-import { CHAT_PATH, PAST_SEASONS_PATH } from '../../../components/thanks/paths.ts';
-import ThanksText from '../../../components/thanks/ThanksText.astro';
-import { CLOSED_WORDS, periodText } from '../../../components/thanks/words.ts';
 import Portal from '../../../layouts/Portal.astro';
-import '../../../components/thanks/thanks.css';
+import { TRIP_PATH, tripPath } from '../../../portal/nav.ts';
 
 export const prerender = false;
 
@@ -38,108 +23,30 @@ const id = normalId(Astro.params['season'] ?? '');
 // The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
 if (id === undefined) throw new Error('A past season was reached without a season id');
 
-let season: PastSeasonPage | null | undefined = null;
-let actor: Actor | undefined;
+let failed = false;
 if (person !== undefined) {
   try {
-    const page = await loadPastSeason(Astro.locals.services().pool, person, id);
-    season = page.season;
-    actor = page.actor;
+    const { season } = await loadPastSeason(Astro.locals.services().pool, person, id);
+    if (season !== null) Astro.locals.seeOther = withQuery(tripPath(season.slug), Astro.url);
   } catch (error) {
-    season = undefined;
+    failed = true;
     Astro.response.status = failure(error, 'past season failed', {
       requestId: Astro.locals.requestId,
       page: 'portal.season',
     }).status;
   }
 }
-if (season === null) Astro.response.status = 404;
-
-const name = season === null || season === undefined ? undefined : wordsIn(season.name, locale);
-const title =
-  season === undefined
-    ? t('error.server.title')
-    : name === undefined
-      ? t('thanks.past.missing')
-      : name.text;
-const period =
-  season === null || season === undefined
-    ? null
-    : periodText(t, season.startsOn, season.endsOn, locale);
+if (!failed && Astro.locals.seeOther === undefined) Astro.response.status = 404;
 ---
 
-<Portal
-  title={title}
-  locale={locale}
-  actor={actor}
-  titleLang={name === undefined || name.lang === locale ? undefined : name.lang}
->
-  {season === undefined ? (
-    <Empty title={t('error.server.text')} icon="alert" />
-  ) : season === null ? (
-    <Empty title={t('thanks.past.missing')} text={t('thanks.past.missingText')} icon="archive">
-      <Action href={withQuery(PAST_SEASONS_PATH, Astro.url)}>{t('thanks.past.title')}</Action>
-    </Empty>
-  ) : (
-    <div class="th-stack">
-      <Notice tone="info">
-        <p>{season.state === 'archived' ? t('thanks.past.alumni') : t('thanks.past.thanks')}</p>
-      </Notice>
-      <List label={t('thanks.past.facts')} id="facts" level={2}>
-        <ListRow label={t('thanks.tab.state')} detail={t(`season.state.${season.state}`)} />
-        {period !== null && <ListRow label={t('thanks.tab.period')} detail={period} />}
-        {season.teams.map((team) => (
-          <ListRow label={team.name} detail={functionText(t, team.function)} icon="users" />
-        ))}
-      </List>
-      {season.thanks !== null && (
-        <ThanksText
-          title={season.thanks.title}
-          body={season.thanks.body}
-          locale={locale}
-          id="thanks-text"
-          level={2}
-        />
-      )}
-      <List label={t('thanks.open.title')} id="open" level={2}>
-        <ListRow
-          label={t('portal.page.resources')}
-          description={t('thanks.open.resources')}
-          href={withQuery(PORTAL_RESOURCES_PATH, Astro.url, { season: season.slug })}
-          icon="book"
-        />
-        {season.teams.length > 0 && (
-          <ListRow
-            label={t('teams.portal.title')}
-            description={t('thanks.open.team')}
-            href={`${withQuery('/portal/team', Astro.url)}#team-${season.teams[0]?.team ?? ''}`}
-            icon="users"
-          />
-        )}
-        <ListRow
-          label={t('checklists.title')}
-          description={t('thanks.open.checklists')}
-          href={withQuery(seasonChecklistPath(season.id), Astro.url)}
-          icon="checklist"
-        />
-        <ListRow
-          label={t('showcase.own.page')}
-          description={t('thanks.open.testimonial')}
-          href={withQuery(ownTestimonialPath(season.id), Astro.url)}
-          icon="message"
-        />
-        <ListRow
-          label={t('thanks.open.chat')}
-          description={t('thanks.open.chatText')}
-          href={withQuery(CHAT_PATH, Astro.url)}
-          icon="message"
-        />
-      </List>
-      <List label={t('thanks.closed.title')} id="closed" level={2}>
-        {season.closed.map((item) => (
-          <ListRow label={t(CLOSED_WORDS[item])} icon="lock" />
-        ))}
-      </List>
-    </div>
-  )}
-</Portal>
+{Astro.locals.seeOther === undefined && (
+  <Portal title={t(failed ? 'error.server.title' : 'thanks.past.missing')} locale={locale}>
+    {failed ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <Empty title={t('thanks.past.missingText')} icon="archive">
+        <Action href={withQuery(TRIP_PATH, Astro.url)}>{t('portal.place.trip')}</Action>
+      </Empty>
+    )}
+  </Portal>
+)}

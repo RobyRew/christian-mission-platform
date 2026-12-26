@@ -3,8 +3,8 @@
  * and guards"). A page keeps `?lang=` through `withQuery` of components/staff/paths.ts.
  */
 
-/** The travel of a season's accepted people, in the control panel. */
-export const TRAVEL_ADMIN_PATH = '/admin/travel';
+/** Who arrives and who leaves in a season, by day and hour: a view of People. */
+export const ARRIVALS_PATH = '/people/arrivals';
 
 /** The contributions of a season's accepted people, in the control panel. */
 export const CONTRIBUTIONS_PATH = '/admin/contributions';

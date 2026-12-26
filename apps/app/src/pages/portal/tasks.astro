@@ -6,7 +6,7 @@
  * components/tasks/actions.ts); the line after it offers the way back. Read in the person's own context. No script. A post a device
  * sent with a key runs once for that key (docs/slices/P3-06.md, components/sync/actions.ts).
  */
-import type { TaskCard } from '@platform/season/tasks/tasks';
+import type { ListedTask } from '@platform/season/tasks/tasks';
 
 import { applicantRequest } from '../../applicant.ts';
 import Empty from '../../components/panel/Empty.astro';
@@ -46,7 +46,7 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-let tasks: TaskCard[] | undefined = [];
+let tasks: ListedTask[] | undefined = [];
 let actor: Actor | undefined;
 if (Astro.locals.seeOther === undefined && person !== undefined) {
   try {
@@ -81,8 +81,7 @@ const moved = movedOf(Astro.url, tasks ?? []);
         locale={locale}
         href={(task) => withQuery(portalTaskPath(task.id), Astro.url)}
         move={{ action: self, may: (task) => task.mine, owner: person }}
-        showTeam
-        own
+        names="team"
       />
     )}
   </Portal>

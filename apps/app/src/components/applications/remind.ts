@@ -35,7 +35,9 @@ import type { AppSettings } from '../../settings.ts';
 import { asStaff, isOwnPath } from '../../staff.ts';
 import { DEFAULT_TIME_ZONE } from '../season-editor/values.ts';
 import { FieldFaults } from '../staff/form.ts';
+import { inOffice } from '../staff/paths.ts';
 import { viewAddress } from './paths.ts';
+import { fullName } from './words.ts';
 
 const log = createLogger({ service: 'app' });
 
@@ -121,7 +123,7 @@ export function cameFrom(form: URLSearchParams): string | undefined {
   const from = form.get(FROM_FIELD);
   if (from === null || !isOwnPath(from)) return undefined;
   const { pathname, search } = pathOf(from);
-  return pathname === '/admin' || pathname.startsWith('/admin/') ? pathname + search : undefined;
+  return pathname !== '/' && inOffice(pathname) ? pathname + search : undefined;
 }
 
 /** `back` with the line of what was done: how many emails left. */
@@ -263,10 +265,6 @@ export interface NamedLeft {
   reason: LeftReason;
   parent: boolean;
   remindedAt: Date | null;
-}
-
-export function fullName(person: { givenName: string; familyName: string }): string {
-  return [person.givenName, person.familyName].filter((part) => part !== '').join(' ');
 }
 
 /** Those the question says get no email. */

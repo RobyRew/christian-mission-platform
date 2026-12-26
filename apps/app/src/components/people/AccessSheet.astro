@@ -1,0 +1,110 @@
+---
+/**
+ * One act of Access over the record of a person (access.ts): merging it with another record, suspending the account or
+ * lifting that, or resetting the access to the chat. The sheet is drawn by the server when its row is pressed, and
+ * reads the person then, under the permission of the directory. Each form posts where it always did, with its own guard;
+ * a suspension asks for a recent sign-in first, as its route does.
+ */
+import { isPeopleError } from '@platform/apply/people/errors';
+import type { PersonPage } from '@platform/apply/people/directory';
+import { type Locale, translator } from '@platform/i18n';
+
+import { failureFields } from '../../database.ts';
+import { staffRequest } from '../../staff.ts';
+import { createLogger } from '@platform/core/log';
+import Sheet from '../applications/Sheet.astro';
+import { CHAT_PANEL_PATH } from '../chat/load.ts';
+import Action from '../panel/Action.astro';
+import { stepUpAddress } from '../roles/paths.ts';
+import { withQuery } from '../staff/paths.ts';
+import { accessAddress, type AccessRights, type AccessSheetName } from './access.ts';
+import Candidates from './Candidates.astro';
+import { loadPerson } from './load.ts';
+import { suspensionPath } from './paths.ts';
+import '../staff/editor.css';
+import './people.css';
+
+interface Props {
+  asked: AccessSheetName;
+  person: string;
+  rights: AccessRights;
+  /** The page, where it was read already. */
+  page?: PersonPage | undefined;
+  /** The record without the sheet. */
+  back: string;
+  url: URL;
+  locale: Locale;
+}
+
+const { asked, person, rights, page: given, back, url, locale } = Astro.props;
+const t = translator(locale);
+const { actor } = staffRequest(Astro);
+
+let page = given;
+if (page === undefined) {
+  try {
+    page = await loadPerson(Astro.locals.services().pool, actor, person);
+  } catch (error) {
+    if (!isPeopleError(error, 'not_found')) {
+      createLogger({ service: 'app' }).error('people access not read', {
+        ...failureFields(error),
+        requestId: Astro.locals.requestId,
+        page: 'people.access',
+      });
+    }
+  }
+}
+const suspended = page !== undefined && page.person.suspendedAt !== null;
+// The words of a suspension: of an account, or of a person who has none.
+const kind = page?.person.account === false ? 'NoAccount' : '';
+const title =
+  asked === 'merge'
+    ? t('people.candidates.title')
+    : asked === 'chat'
+      ? t('chat.panel.reset.button')
+      : t(suspended ? 'people.reinstate.button' : `people.suspend.button${kind}`);
+---
+
+<Sheet id="access" title={title} open back={back} locale={locale}>
+  {page === undefined ? (
+    <p>{t('applications.group.failed')}</p>
+  ) : asked === 'merge' ? (
+    <>
+      <p>{t('people.merge.text')}</p>
+      <Candidates page={page} merges={rights.merge} url={url} locale={locale} />
+    </>
+  ) : asked === 'chat' ? (
+    <form method="post" action={withQuery(CHAT_PANEL_PATH, url)} class="pp-form">
+      <input type="hidden" name="action" value="reset" />
+      <input type="hidden" name="person" value={person} />
+      <p>{t('chat.panel.reset.text')}</p>
+      <div class="pp-actions">
+        <Action kind="danger">{t('chat.panel.reset.button')}</Action>
+      </div>
+    </form>
+  ) : !rights.recent ? (
+    <div class="pp-form">
+      <p>{t(suspended ? `people.reinstate.text${kind}` : `people.suspend.text${kind}`)}</p>
+      <p>{t('people.suspend.stepUp')}</p>
+      <div class="pp-actions">
+        <Action icon="lock" href={stepUpAddress(accessAddress(back, 'suspend'))}>
+          {t('roles.stepUp.link')}
+        </Action>
+      </div>
+    </div>
+  ) : (
+    <form method="post" action={withQuery(suspensionPath(person), url)} class="pp-form">
+      <input type="hidden" name="suspend" value={suspended ? 'no' : 'yes'} />
+      <p>{t(suspended ? `people.reinstate.text${kind}` : `people.suspend.text${kind}`)}</p>
+      <label class="pp-confirm">
+        <input type="checkbox" name="confirm" value="yes" required />
+        <span>
+          {t(suspended ? `people.reinstate.confirm${kind}` : `people.suspend.confirm${kind}`)}
+        </span>
+      </label>
+      <div class="pp-actions">
+        <Action kind={suspended ? 'secondary' : 'danger'}>{title}</Action>
+      </div>
+    </form>
+  )}
+</Sheet>

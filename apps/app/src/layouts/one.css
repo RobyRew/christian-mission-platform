@@ -1574,43 +1574,6 @@
     padding: 0;
     list-style: none;
   }
-
-  /*
-   * A list beside its record (components/panel/record.css): the title keeps the whole line over both, and the record
-   * scrolls by itself in what the window has left under it.
-   */
-  .sh:not(.pt--one) .pn-main:has(.pk-beside) {
-    --sh-over: 5.25rem;
-
-    padding: 0;
-  }
-
-  .sh:not(.pt--one) .pn-main:has(.pk-beside):has(> .sh-also) {
-    --sh-over: 7.75rem;
-  }
-
-  .sh .pn-main:has(.pk-beside) > .pn-head {
-    grid-area: 1 / 1 / auto / span 2;
-    margin-block-end: 0.75rem;
-    padding: calc(var(--sh-edge) + 1.25rem) calc(var(--sh-edge) + var(--sh-pad)) 0 var(--sh-pad);
-  }
-
-  .sh .pn-main:has(.pk-beside) > .sh-also {
-    grid-area: 2 / 1 / auto / span 2;
-    padding-inline: var(--sh-pad);
-  }
-
-  .sh .pn-main:has(.pk-beside) .pk-beside-list {
-    grid-area: 3 / 1;
-  }
-
-  .sh .pn-main:has(.pk-beside) .pk-beside-sheet {
-    top: calc(var(--sh-edge) + 0.75rem);
-    grid-area: 3 / 2;
-    height: calc(100dvh - var(--sh-over) - var(--sh-edge) - 0.75rem);
-    margin-block: 0 calc(var(--sh-edge) + 0.75rem);
-    margin-inline-end: calc(var(--sh-edge) + 0.75rem);
-  }
 }
 
 @media (hover: hover) {

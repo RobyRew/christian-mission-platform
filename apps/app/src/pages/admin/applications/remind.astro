@@ -18,9 +18,7 @@
  */
 import type { AskedReminders } from '@platform/apply/staff/remind';
 
-import type { SelectionChange } from '../../../components/applications/actions.ts';
-import { loadTable, tableRights, type TablePage } from '../../../components/applications/load.ts';
-import { tableAddress, viewOfUrl } from '../../../components/applications/paths.ts';
+import { PEOPLE_PATH, tableAddress, viewOfUrl } from '../../../components/applications/paths.ts';
 import { refusalOf } from '../../../components/applications/refusal.ts';
 import {
   askRemind,
@@ -38,13 +36,19 @@ import {
   remindedRows,
 } from '../../../components/applications/remind.ts';
 import RemindQuestion from '../../../components/applications/RemindQuestion.astro';
+import {
+  listUrl,
+  noScreen,
+  readScreen,
+  type Screen,
+} from '../../../components/applications/screen.ts';
 import TableScreen from '../../../components/applications/TableScreen.astro';
 import Action from '../../../components/panel/Action.astro';
 import DoneLine from '../../../components/panel/DoneLine.astro';
 import { answerOf, type Kept } from '../../../components/panel/question.ts';
 import Section from '../../../components/panel/Section.astro';
 import Panel from '../../../layouts/Panel.astro';
-import { asStaff, readForm, staffRequest } from '../../../staff.ts';
+import { readForm, staffRequest } from '../../../staff.ts';
 import '../../../components/applications/applications.css';
 import '../../../components/applications/remind.css';
 
@@ -109,7 +113,7 @@ try {
 }
 if (said !== undefined) Astro.response.status = 409;
 
-let page: TablePage | undefined;
+let screen: Screen = noScreen(actor, listUrl(Astro.url, view), locale);
 if (
   Astro.locals.seeOther === undefined &&
   said === undefined &&
@@ -117,25 +121,21 @@ if (
   !failed
 ) {
   try {
-    page = await asStaff(pool, actor, 'applications.read', (client) =>
-      loadTable(client, { view, locale }),
-    );
+    screen = {
+      ...(await readScreen({ locals: Astro.locals, actor, url: Astro.url, locale, where })),
+      url: screen.url,
+    };
   } catch (error) {
     // A question that can be asked is asked, over an empty page.
     const { status } = refusalOf(error, where);
     if (question === undefined) Astro.response.status = status;
   }
 }
-/** What the table needs of a selection to draw its boxes: the ids alone, and no change of status chosen. */
-const kept: SelectionChange | undefined = ticked && {
-  rows: ticked.map((id) => ({ id, expected: 0 })),
-  to: 'submitted',
-  email: true,
-};
+const kept = ticked && { rows: ticked.map((id) => ({ id })) };
 ---
 
 {Astro.locals.seeOther !== undefined ? null : said !== undefined ? (
-  <Panel title={t('panel.page.applications')} locale={locale} place="/admin/applications">
+  <Panel title={t('panel.place.people')} locale={locale} place={PEOPLE_PATH}>
     <div class="rm-said">
       {said.sent > 0 && <DoneLine done={doneText(t, locale, said.sent)} />}
       <Section
@@ -151,8 +151,8 @@ const kept: SelectionChange | undefined = ticked && {
       <Action href={from ?? tableAddress(Astro.url, view)}>{t('panel.back')}</Action>
     </div>
   </Panel>
-) : question !== undefined && page === undefined ? (
-  <Panel title={t('panel.page.applications')} locale={locale} place="/admin/applications">
+) : question !== undefined && screen.page === undefined ? (
+  <Panel title={t('panel.place.people')} locale={locale} place={PEOPLE_PATH}>
     <RemindQuestion
       asked={question.asked}
       action={remindAddress(view, Astro.url)}
@@ -162,14 +162,7 @@ const kept: SelectionChange | undefined = ticked && {
     />
   </Panel>
 ) : (
-  <TableScreen
-    page={page}
-    rights={tableRights(actor)}
-    url={Astro.url}
-    locale={locale}
-    fault={fault}
-    kept={kept}
-  >
+  <TableScreen {...screen} fault={fault} kept={kept}>
     {question !== undefined && (
       <RemindQuestion
         slot="question"

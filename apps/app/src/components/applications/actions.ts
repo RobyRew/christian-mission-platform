@@ -139,6 +139,22 @@ export async function askChange(
     : undefined;
 }
 
+/**
+ * The email somebody would get with `to`, as it goes, for whoever wants to read it before they press ("See it"). Read
+ * under `applications.decide`; null where the change cannot be made or no email would leave.
+ */
+export async function answerEmail(
+  pool: pg.Pool,
+  actor: Actor,
+  settings: AppSettings,
+  change: Pick<SelectionChange, 'rows' | 'to'>,
+): Promise<Asked['message']> {
+  const asked = await asStaff(pool, actor, 'applications.decide', (client) =>
+    askStatus(client, { ...change, settings: templateSettings(settings) }),
+  );
+  return asked.people.some((person) => person.reason === null) ? asked.message : null;
+}
+
 /** What became of a selection: how many changed, and each left as it was with why, in the page's order. */
 export interface SelectionOutcome {
   changed: number;
@@ -499,14 +515,14 @@ export function chosenIds(form: URLSearchParams): string[] {
 }
 
 /**
- * The choices of an export: the columns of a file ready to download, posted by its button in one field
- * (`columns`, the keys between commas), else the ones ticked by hand (`column`).
+ * The choices of an export: the columns of one of the ready choices, posted in one field (`columns`, the keys between
+ * commas), else, with that field empty or absent, the ones ticked by hand (`column`).
  */
 export function parseExport(form: URLSearchParams): ExportPost {
   const ids = form.getAll('id');
   if (ids.length > EXPORT_IDS) throw fault('ids', 'too_many');
   const ready = form.get('columns');
-  const columns = (ready === null ? form.getAll('column') : ready.split(',')).filter(
+  const columns = (ready ? ready.split(',') : form.getAll('column')).filter(
     (key) => key !== '',
   ) as ExportKey[];
   if (columns.length === 0) throw fault('columns', 'required');
@@ -542,6 +558,8 @@ export async function makeExport(
   a: {
     view: View;
     post: ExportPost;
+    /** What the view's group holds (people.ts, `heldBy`). */
+    held?: readonly string[] | undefined;
     locale: Locale;
     now: Date;
     /** The sheet's name on its tab, in the page's language. */
@@ -552,6 +570,7 @@ export async function makeExport(
     const rows: { columns: SheetColumn[]; rows: Cell[][] } = await exportRows(client, {
       view: a.view,
       ...(a.post.ids === undefined ? {} : { ids: a.post.ids }),
+      held: a.held,
       columns: a.post.columns,
       locale: a.locale,
       format: a.post.format,

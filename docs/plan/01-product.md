@@ -265,8 +265,10 @@ in everything organisational. Roles, scopes, who can grant what, and the permiss
   optional attachment.
 - **TSK-02** Team leaders create and assign within their team; coordinators in any team; assignees update state.
   "My tasks" gathers a person's tasks across teams.
-- **TSK-03** Presentation: three columns on wide screens, a grouped list on phones, overdue and due-today marked.
-  Updates made offline sync later.
+- **TSK-03** Presentation: one list at every width, in three groups, Late, This week and Later, with what is done
+  folded under its number. A late task says by how many days, and one that is begun says so in a word. A task
+  given to several teams is one line for whoever gave it, which says how many of them have done it; each team keeps
+  its own state and its own people. A new task is one sheet: what, for whom, by when. Updates made offline sync later.
 
 ## 11. Money and chat
 

@@ -1,89 +1,60 @@
-/* The page of saved views (docs/slices/P1-S4.md): the line under a view's name, and what changes one view, opened
-   over the rows under it on a wide screen and under its own row on a phone. Tokens of packages/ui only. */
+/* The saved lists in the sheet that narrows People (SavedLists.astro; docs/slices/P1-S4.md). Tokens of packages/ui. */
 
-.sv-line {
-  margin: 0.125rem 0 0;
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
-  font-weight: normal;
-}
-
-.sv-edit > summary {
-  display: inline-flex;
-  list-style: none;
-  cursor: pointer;
-}
-
-.sv-edit > summary::-webkit-details-marker {
-  display: none;
-}
-
-.sv-sheet {
+.sv-keep {
   display: grid;
-  gap: 1rem;
-  white-space: normal;
-}
-
-.sv-edit form {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.75rem;
-}
-
-.sv-edit label {
-  display: flex;
-  flex-direction: column;
-  align-self: stretch;
-  gap: 0.25rem;
-}
-
-.sv-edit .sv-check {
-  flex-direction: row;
-  align-items: center;
-  gap: 0.625rem;
-  min-height: var(--mp-target);
-}
-
-.sv-remove {
-  padding-block-start: 1rem;
+  min-width: 0;
   border-block-start: 0.0625rem solid var(--hair-soft);
 }
 
-@media (min-width: 48rem) {
-  .sv-list .sv-edit {
-    position: relative;
-  }
-
-  .sv-list .pk-table :is(th, td):last-child {
-    width: 1%;
-  }
-
-  .sv-sheet {
-    position: absolute;
-    z-index: 14;
-    inset-block-start: calc(100% + 0.25rem);
-    inset-inline-end: 0;
-    box-sizing: border-box;
-    width: 22rem;
-    padding: 1rem;
-    border: 0.0625rem solid var(--hair);
-    border-radius: var(--rw-r-card);
-    background: var(--panel);
-    box-shadow: var(--pn-shadow);
-    text-align: start;
-  }
+.sv-form {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  margin: 0;
 }
 
-/* The table fits beside the rail, so its box needs no scroll of its own, which would cut an opened form. */
-@media (min-width: 48rem) and (max-width: 63.999rem) {
-  .sv-list.pk-table-wrap {
-    overflow: visible;
-  }
+.sv-name {
+  display: grid;
+  gap: 0.375rem;
+  width: 100%;
+  min-width: 0;
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
 }
 
-@media (max-width: 47.999rem) {
-  .sv-sheet {
-    padding-block-start: 0.75rem;
-  }
+.sv-name input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mp-target);
+  padding: 0.5rem 0.875rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--mp-text-body);
+  font-weight: 400;
+}
+
+.sv-name input[aria-invalid='true'] {
+  border-color: var(--rw-danger);
+}
+
+.sv-does {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.sv-own {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sv-own > li + li {
+  padding-block-start: 1.25rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
 }

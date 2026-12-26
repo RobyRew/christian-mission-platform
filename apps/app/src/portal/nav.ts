@@ -32,16 +32,22 @@ export function tripPath(slug: string): string {
   return `${TRIP_PATH}/${encodeURIComponent(slug)}`;
 }
 
+/** A page a person has for themselves. */
+export interface PortalPage extends AppPage {
+  /** An address of before that leads on to its new home; no link goes to it. */
+  leadsOn?: true;
+}
+
 /** Every page of the portal, by its route pattern, each under the page a person reaches it from. */
-export const PORTAL_PAGES: Readonly<Record<string, AppPage>> = {
+export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
   '/home': { label: 'portal.page.home' },
   // docs/slices/P2-12.md: what the platform told the person, "For me" under Messages, and what it tells them. Whoever
   // has no menu opens it from their own settings.
   '/notifications': { label: 'notifications.title', parent: '/me' },
   '/notifications/settings': { label: 'notifications.settings.title', parent: '/me' },
-  // docs/slices/P3-07.md: the surveys sent to the person, and one of them to answer. Today names those that wait.
-  '/surveys': { label: 'survey.own.title', parent: '/trip' },
-  '/surveys/[survey]': { label: 'survey.own.page', parent: '/surveys' },
+  // docs/slices/P3-07.md: a survey to answer. Today names those that wait, and the address of their list leads on to it.
+  '/surveys': { label: 'survey.own.title', parent: '/home', leadsOn: true },
+  '/surveys/[survey]': { label: 'survey.own.page', parent: '/home' },
 
   // docs/slices/P1-22.md, 3.12: the person's season, and under it the pages of today that belong to it.
   '/trip': { label: 'portal.place.trip', parent: '/home' },
@@ -57,12 +63,13 @@ export const PORTAL_PAGES: Readonly<Record<string, AppPage>> = {
   '/travel': { label: 'portal.page.travel', parent: '/trip' },
   '/travel/[season]': { label: 'trip.form.title', parent: '/travel' },
   '/applications': { label: 'applicationPage.own', parent: '/trip' },
-  // docs/slices/P2-09.md: the person's testimonials, and their testimonial of one season.
+  // docs/slices/P2-09.md: the person's words of one season. The address without a season leads on to the newest they may
+  // write of, for a menu that names none.
   '/portal/testimonials': { label: 'showcase.own.title', parent: '/trip' },
-  '/portal/testimonials/[season]': { label: 'showcase.own.page', parent: '/portal/testimonials' },
-  // docs/slices/P4-01.md: the seasons the person took part in that say thank you or are archived, and one.
-  '/portal/seasons': { label: 'thanks.past.title', parent: '/trip' },
-  '/portal/seasons/[season]': { label: 'thanks.past.page', parent: '/portal/seasons' },
+  '/portal/testimonials/[season]': { label: 'showcase.own.page', parent: '/trip' },
+  // docs/slices/P4-01.md: the seasons behind the person, which stand in My trip; both addresses lead on to it.
+  '/portal/seasons': { label: 'thanks.past.title', parent: '/trip', leadsOn: true },
+  '/portal/seasons/[season]': { label: 'thanks.past.page', parent: '/trip', leadsOn: true },
 
   // docs/slices/P2-03.md: the person's own team.
   '/portal/team': { label: 'portal.tab.team', parent: '/home' },
@@ -170,19 +177,16 @@ export function portalSees(actor: Actor | undefined, pattern: string, params: Pa
 
 /**
  * The pages of today that are reached from My trip while their content is not in it (docs/slices/P1-22.md, section 6,
- * "Also here"), in the order of the season. Today names the surveys that wait; the ones already answered are
- * found here. "My tasks" stands under Team, whose page leads to the team's; here it is until the
- * two are one page.
+ * "Also here"), in the order of the season. The surveys that wait stand on Today, and the seasons behind the person in
+ * My trip itself. "My tasks" stands under Team, whose page leads to the team's; here it is until the two are one page.
  */
 export const ALSO_IN_TRIP = [
   '/calendar',
   '/travel',
   '/checklists',
   '/portal/tasks',
-  '/surveys',
   '/applications',
   '/portal/testimonials',
-  '/portal/seasons',
 ] as const;
 
 /** Those that hold nothing for somebody who waits: travel is asked of whoever goes, and tasks are a team's. */

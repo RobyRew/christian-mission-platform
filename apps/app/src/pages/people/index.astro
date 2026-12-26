@@ -1,0 +1,69 @@
+---
+/**
+ * People, the list (docs/slices/P1-23.md, section 4; docs/slices/P1-22.md, 3.4), behind `applications.read` in any
+ * place: each reader sees the applications of their own reach under the view of the address. `/people` alone is the
+ * season in the frame, `season=all` every season; an address saved before opens the same list by its own parameters.
+ *
+ * `export=1` is the sheet of the export over the list, for whoever may export, and with `tick` the sheet for those alone:
+ * the posts of the export come back to it with `error`, and a fresh sign-in without. `narrow=1` is the sheet that narrows, where the posts of the saved lists come back to. The search and
+ * the filters are posted to `/admin/applications` (pages/admin/applications/index.astro), since a word never stands in
+ * an address (docs/slices/P1-13.md, decision 8).
+ *
+ * The screen is components/applications/TableScreen.astro, and what it reads screen.ts.
+ */
+import { type ExportPage, mayUse } from '../../components/applications/load.ts';
+import { ticksOf } from '../../components/applications/paths.ts';
+import { refusalOf } from '../../components/applications/refusal.ts';
+import {
+  noScreen,
+  readExport,
+  readScreen,
+  type Screen,
+} from '../../components/applications/screen.ts';
+import TableScreen from '../../components/applications/TableScreen.astro';
+import { isViewsDone } from '../../components/saved-views/actions.ts';
+import { staffRequest } from '../../staff.ts';
+import { isRecentSignIn } from '../../step-up.ts';
+
+export const prerender = false;
+
+const { session, actor, locale, t } = staffRequest(Astro);
+const { locals, url } = Astro;
+const where = { requestId: locals.requestId, page: 'applications.list' };
+const ticks = ticksOf(url);
+
+let screen: Screen;
+let sheet: ExportPage | undefined;
+try {
+  screen = await readScreen({ locals, actor, url, locale, where });
+  if (
+    screen.page !== undefined &&
+    url.searchParams.get('export') === '1' &&
+    ticks?.length !== 0 &&
+    mayUse(actor, 'exports.people')
+  ) {
+    sheet = await readExport({ locals, actor, locale, where }, screen.page.view, ticks);
+  }
+} catch (error) {
+  Astro.response.status = refusalOf(error, where).status;
+  screen = noScreen(actor, url, locale);
+}
+const error = url.searchParams.get('error');
+const done = url.searchParams.get('done');
+---
+
+<TableScreen
+  {...screen}
+  exporting={
+    sheet && {
+      page: sheet,
+      recent: isRecentSignIn(session, Date.now()),
+      error: error === 'too_many' || error === 'columns' ? error : undefined,
+    }
+  }
+  saved={
+    url.searchParams.get('narrow') === '1' && isViewsDone(done)
+      ? { done: t(`savedViews.done.${done}`) }
+      : undefined
+  }
+/>

@@ -1,0 +1,293 @@
+---
+/**
+ * A person of the directory (docs/slices/P1-23.md, section 4; docs/slices/P2-01.md; ADM-03, APL-20), behind
+ * `applications.read` for the organisation. Whoever applied for the season in the frame has their record there: the
+ * page leads on to it (/people/<application>), with what was just done to them. For everybody else it is the same
+ * sheet without a line of steps and without a strip: Call and Write, the seasons they took part in, the facts that are
+ * known, the records merged into theirs, and behind the three dots what is done with their account
+ * (components/people/access.ts), each by its own guard. An unknown person is 404. Every part is a link or a form.
+ */
+import { ageAt } from '@platform/apply/age';
+import type { PersonPage } from '@platform/apply/people/directory';
+import { isPeopleError } from '@platform/apply/people/errors';
+import { yearsText } from '@platform/i18n/dates';
+
+import {
+  applicationPath,
+  everyoneOf,
+  viewAddress,
+} from '../../../components/applications/paths.ts';
+import { countryName } from '../../../components/applications/words.ts';
+import { dayOf } from '../../../components/audit/words.ts';
+import {
+  accessAsked,
+  accessAddress,
+  accessRights,
+  hasAccess,
+} from '../../../components/people/access.ts';
+import AccessRows from '../../../components/people/AccessRows.astro';
+import AccessSheet from '../../../components/people/AccessSheet.astro';
+import Dots from '../../../components/people/Dots.astro';
+import { recordInFrame } from '../../../components/people/lead.ts';
+import { loadPerson } from '../../../components/people/load.ts';
+import { PEOPLE_PATH, personPath } from '../../../components/people/paths.ts';
+import RecordSheet from '../../../components/people/RecordSheet.astro';
+import {
+  dayText,
+  fullName,
+  nameIn,
+  outcomeLine,
+  sourceName,
+  tshirtText,
+} from '../../../components/people/words.ts';
+import Action from '../../../components/panel/Action.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import Notice from '../../../components/panel/Notice.astro';
+import { callTo, letterTo } from '../../../components/staff/reach.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { initialsOf } from '../../../portal/person.ts';
+import { staffRequest } from '../../../staff.ts';
+import '../../../components/applications/applications.css';
+import '../../../components/applications/person.css';
+import '../../../components/people/people.css';
+
+export const prerender = false;
+
+const { actor, session, locale, t } = staffRequest(Astro);
+const url = Astro.url;
+const id = Astro.params['person'] ?? '';
+const { pool } = Astro.locals.services();
+
+let page: PersonPage | undefined;
+let missing = false;
+try {
+  const record = await recordInFrame(Astro.locals, actor, id, url);
+  if (record === undefined) page = await loadPerson(pool, actor, id);
+  else Astro.locals.seeOther = record;
+} catch (error) {
+  missing = isPeopleError(error, 'not_found');
+  Astro.response.status = missing ? 404 : 500;
+}
+
+const rights = accessRights(actor, id, session, Date.now());
+const line = outcomeLine(t, 'people', url);
+const person = page?.person;
+const here = withQuery(personPath(id), url);
+const asked = line?.tone === 'refused' ? undefined : accessAsked(url, rights);
+const kind = person?.account === false ? 'NoAccount' : '';
+const country = person === undefined ? undefined : countryName(locale, person.country);
+const place =
+  person === undefined
+    ? undefined
+    : [
+        person.city ?? '',
+        country ?? '',
+        person.region === null ? '' : nameIn(person.region, locale),
+      ].find((text) => text !== '');
+const age =
+  person === undefined || person.birthDate === null
+    ? null
+    : ageAt(person.birthDate, dayOf(new Date()));
+const who =
+  age === null
+    ? place === undefined
+      ? undefined
+      : t('record.from', { place })
+    : place === undefined
+      ? `${yearsText(age, locale)}.`
+      : t('record.who', { age: String(age), place });
+const tshirt =
+  person === undefined ? undefined : tshirtText(t, person.tshirtSize, person.tshirtFit);
+const letter = letterTo(person?.email ?? null);
+const call = callTo(person?.phone ?? null);
+/** What is known of the person; what is not has no line. */
+const facts: { name: string; value: string; href?: string | undefined }[] =
+  person === undefined
+    ? []
+    : [
+        ...(person.email === null
+          ? []
+          : [{ name: t('applications.column.email'), value: person.email, href: letter }]),
+        ...(person.phone === null
+          ? []
+          : [{ name: t('applications.column.phone'), value: person.phone, href: call }]),
+        ...(person.birthDate === null
+          ? []
+          : [{ name: t('people.facts.birthDate'), value: dayText(locale, person.birthDate) }]),
+        ...(country === undefined
+          ? []
+          : [{ name: t('applications.column.country'), value: country }]),
+        ...(person.region === null
+          ? []
+          : [{ name: t('applications.column.region'), value: nameIn(person.region, locale) }]),
+        ...(tshirt === undefined ? [] : [{ name: t('applications.column.tshirt'), value: tshirt }]),
+        {
+          name: t('people.facts.since'),
+          value:
+            person.source === 'self'
+              ? dayText(locale, dayOf(person.createdAt))
+              : `${dayText(locale, dayOf(person.createdAt))}, ${sourceName(t, person.source).toLocaleLowerCase(locale)}`,
+        },
+        {
+          name: t('record.account'),
+          value: t(
+            !person.account
+              ? 'record.account.none'
+              : person.verified
+                ? 'record.account.has'
+                : 'record.account.unverified',
+          ),
+        },
+      ];
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={page === undefined && !missing ? t('error.server.title') : t('panel.page.people')}
+    documentTitle={t('people.person.title')}
+    locale={locale}
+    place={PEOPLE_PATH}
+  >
+    {page === undefined || person === undefined ? (
+      <Empty title={t(missing ? 'refusedPage.notFound.text' : 'error.server.text')} icon="alert">
+        <Action href={withQuery(PEOPLE_PATH, url)}>{t('people.back')}</Action>
+      </Empty>
+    ) : (
+      <RecordSheet
+        spoken={fullName(person)}
+        face={{ initials: initialsOf({ given: person.givenName, family: person.familyName }) }}
+        email={person.email}
+        phone={person.phone ?? undefined}
+        neighbours={undefined}
+        placeAddress={personPath}
+        said={undefined}
+        locale={locale}
+        listName={t('panel.page.people')}
+        back={{ href: withQuery(PEOPLE_PATH, url), label: t('panel.page.people') }}
+      >
+        {who !== undefined && <p slot="about">{who}</p>}
+        {hasAccess(rights) && (
+          <Dots slot="rare" locale={locale}>
+            <AccessRows
+              person={person.id}
+              rights={rights}
+              suspended={person.suspendedAt !== null}
+              back={here}
+              url={url}
+              locale={locale}
+            />
+          </Dots>
+        )}
+        <Fragment slot="notices">
+          {line !== undefined && (
+            <Notice tone={line.tone} role={line.tone === 'refused' ? 'alert' : 'status'}>
+              <p>{line.text}</p>
+            </Notice>
+          )}
+          {person.mergedInto !== null && (
+            <Notice>
+              <p>
+                {t('people.merged.into', {
+                  date: person.mergedAt === null ? '' : dayText(locale, dayOf(person.mergedAt)),
+                })}{' '}
+                <a href={withQuery(personPath(person.mergedInto.id), url)}>
+                  {fullName(person.mergedInto)}
+                </a>
+              </p>
+            </Notice>
+          )}
+          {person.suspendedAt !== null && (
+            <Notice tone="refused">
+              <p>
+                {t(`people.suspended.since${kind}`, {
+                  date: dayText(locale, dayOf(person.suspendedAt)),
+                  name:
+                    person.suspendedBy === null
+                      ? t('roles.person.system')
+                      : fullName(person.suspendedBy),
+                })}
+              </p>
+            </Notice>
+          )}
+          {rights.merge && person.mergedInto === null && page.candidates.length > 0 && (
+            <Notice>
+              <p>
+                {t('record.merge.maybe')}{' '}
+                <a href={accessAddress(here, 'merge')}>{t('record.merge.look')}</a>
+              </p>
+            </Notice>
+          )}
+        </Fragment>
+        <Fragment slot="question">
+          {asked !== undefined && (
+            <AccessSheet
+              asked={asked}
+              person={person.id}
+              rights={rights}
+              page={page}
+              back={here}
+              url={url}
+              locale={locale}
+            />
+          )}
+        </Fragment>
+        <section class="pr-part-of" aria-labelledby="person-seasons">
+          <h3 id="person-seasons">{t('people.seasons.title')}</h3>
+          {page.seasons.length === 0 ? (
+            <p class="ap-hint">{t('people.seasons.none')}</p>
+          ) : (
+            <ul class="pr-years">
+              {page.seasons.map((season) => (
+                <li>
+                  {season.application === null ? (
+                    <strong>{nameIn(season.name, locale)}</strong>
+                  ) : (
+                    <a
+                      href={viewAddress(
+                        applicationPath(season.application),
+                        everyoneOf({ season: season.season }),
+                        url,
+                      )}
+                    >
+                      {nameIn(season.name, locale)}
+                    </a>
+                  )}
+                  <span class="ap-hint">
+                    {season.status !== null && season.status !== 'draft'
+                      ? t(`applications.status.${season.status}`)
+                      : (season.church ?? t('people.seasons.imported'))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section class="pr-part-of" aria-label={t('people.facts.title')}>
+          <dl class="pr-facts">
+            {facts.map((fact) => (
+              <div>
+                <dt>{fact.name}</dt>
+                <dd>
+                  {fact.href === undefined ? fact.value : <a href={fact.href}>{fact.value}</a>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+        {page.merged.length > 0 && (
+          <section class="pr-part-of" aria-labelledby="person-merged">
+            <h3 id="person-merged">{t('people.mergedHere.title')}</h3>
+            <ul class="pr-years">
+              {page.merged.map((each) => (
+                <li>
+                  <a href={withQuery(personPath(each.id), url)}>{fullName(each)}</a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </RecordSheet>
+    )}
+  </Panel>
+)}

@@ -1,0 +1,79 @@
+---
+/**
+ * One group of the list of bars (docs/slices/P1-22.md, 3.4): a name, a bar and its number a row. Groups that are read
+ * together are given one `most`, so that a bar is as long as its number in each of them. A row with `parts` opens to
+ * show what it holds. The numbers are the text; the bars are hidden from a screen reader. No script, no style
+ * attribute.
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+export interface Count {
+  label: string;
+  value: number;
+  text: string;
+  parts?: readonly { label: string; value: number; text: string }[] | undefined;
+}
+
+interface Props {
+  id: string;
+  title: string;
+  /** The level of the heading: 3 for a group inside a part that has its own. */
+  level?: 2 | 3;
+  rows: readonly Count[];
+  /** The number whose bar takes the whole width. */
+  most: number;
+}
+
+const { id, title, level = 2, rows, most } = Astro.props;
+const Heading = level === 2 ? 'h2' : 'h3';
+/** The least of the width a bar takes: one beside thousands is drawn, and is not a row without a bar. */
+const LEAST = 1.5;
+const length = (value: number, part = 1): string => {
+  const share = value === 0 ? 0 : Math.max((value / Math.max(most, 1)) * 100, LEAST);
+  return `${String(Math.round(share * part * 10) / 10)}%`;
+};
+---
+
+<section class="fg-group" aria-labelledby={id}>
+  <Heading id={id} class="fg-title">
+    {title}
+  </Heading>
+  <ul class="fg-rows" role="list">
+    {rows.map(({ label, value, text, parts }) => {
+      const row = (
+        <>
+          <span class="fg-name">
+            {label}
+            {parts !== undefined && <Icon name="chevronDown" size={14} class="fg-chevron" />}
+          </span>
+          <svg class="fg-bar" aria-hidden="true" focusable="false">
+            <rect class="fg-column" width={length(value)} height="100%" rx="4" />
+            <rect class="fg-column" width={length(value, 0.5)} height="100%" />
+          </svg>
+          <span class="fg-count">{text}</span>
+        </>
+      );
+      return parts === undefined ? (
+        <li class="fg-row">{row}</li>
+      ) : (
+        <li>
+          <details class="fg-few">
+            <summary class="fg-row">{row}</summary>
+            <ul class="fg-rows" role="list">
+              {parts.map((part) => (
+                <li class="fg-row">
+                  <span class="fg-name">{part.label}</span>
+                  <svg class="fg-bar" aria-hidden="true" focusable="false">
+                    <rect class="fg-column" width={length(part.value)} height="100%" rx="4" />
+                    <rect class="fg-column" width={length(part.value, 0.5)} height="100%" />
+                  </svg>
+                  <span class="fg-count">{part.text}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </li>
+      );
+    })}
+  </ul>
+</section>

@@ -211,20 +211,18 @@ describe('the page that opens after an answer', () => {
   test('is that of the next application that waits, and its address names the one answered', async () => {
     next = [{ id: PAVEL }];
     const done = await post(StatusPage, PATH, ELENA, fields('accepted'));
-    expect(done.seeOther).toBe(`/admin/applications/${PAVEL}?status=submitted&changed=${ELENA}`);
+    expect(done.seeOther).toBe(`/people/${PAVEL}?status=submitted&changed=${ELENA}`);
   });
 
   test('is the application itself when nothing else waits, and says so', async () => {
     const done = await post(StatusPage, PATH, ELENA, fields('waitlisted'));
-    expect(done.seeOther).toBe(
-      `/admin/applications/${ELENA}?status=submitted&changed=${ELENA}&done=last`,
-    );
+    expect(done.seeOther).toBe(`/people/${ELENA}?status=submitted&changed=${ELENA}&done=last`);
   });
 
   test('is the application itself after a change that is no answer', async () => {
     next = [{ id: PAVEL }];
     const done = await post(StatusPage, PATH, ELENA, fields('in_review'));
-    expect(done.seeOther).toBe(`/admin/applications/${ELENA}?status=submitted&changed=${ELENA}`);
+    expect(done.seeOther).toBe(`/people/${ELENA}?status=submitted&changed=${ELENA}`);
   });
 
   test('which one is next is read before the answer, while the answered one stands in the list', async () => {
@@ -260,7 +258,7 @@ describe('the page that opens after an answer', () => {
       ) => Promise.resolve(work({}))) as never);
     const done = await post(StatusPage, PATH, ELENA, fields('accepted'));
     expect(changeStatus).toHaveBeenCalledTimes(1);
-    expect(done.seeOther).toBe(`/admin/applications/${ELENA}?status=submitted&changed=${ELENA}`);
+    expect(done.seeOther).toBe(`/people/${ELENA}?status=submitted&changed=${ELENA}`);
   });
 
   test('is the same for the second of two quick presses, which the database refuses as stale', async () => {
@@ -268,7 +266,7 @@ describe('the page that opens after an answer', () => {
     vi.mocked(changeStatus).mockRejectedValue(new StaffError('stale'));
     vi.mocked(undoable).mockResolvedValue(change({ to: 'accepted', version: 5 }));
     const done = await post(StatusPage, PATH, ELENA, fields('accepted'));
-    expect(done.seeOther).toBe(`/admin/applications/${PAVEL}?status=submitted&changed=${ELENA}`);
+    expect(done.seeOther).toBe(`/people/${PAVEL}?status=submitted&changed=${ELENA}`);
   });
 
   test.each([
@@ -298,7 +296,7 @@ describe('the line of what was just done', () => {
   async function drawnAt(query: string): Promise<string> {
     const container = await AstroContainer.create();
     const screen = await readDetailScreen(undefined as never, director(), {} as never);
-    const url = new URL(`/admin/applications/${PAVEL}?${query}`, APP_ORIGIN);
+    const url = new URL(`/people/${PAVEL}?${query}`, APP_ORIGIN);
     const actor = director();
     return container.renderToString(Detail, {
       request: new Request(url),
@@ -330,31 +328,39 @@ describe('the line of what was just done', () => {
       },
     });
   }
+  /** Each line of what was done, with its words and its form. */
   const linesIn = (markup: string): string[] =>
     [
-      ...markup.matchAll(/<div[^>]*\bclass="ap-said"[^>]*>[\s\S]*?(?=<form[^>]*pk-strip|<header)/g),
+      ...markup.matchAll(/<div class="pk-done [\s\S]*?(?=<form class="pk-strip"|<\/form><\/div>)/g),
     ].map((found) => found[0]);
 
-  test('stands once, over the strip, takes the focus and posts Undo with the version it was made with', async () => {
+  test('stands once, over the strip, and posts Undo with the version it was made with', async () => {
     vi.mocked(undoable).mockResolvedValue(change());
     const markup = await drawnAt(`status=submitted&changed=${ELENA}`);
-    expect(markup.match(/\bclass="ap-said"/g)).toHaveLength(1);
-    const place = markup.indexOf('class="ap-said"');
-    expect(place).toBeGreaterThan(markup.indexOf('pk-foot'));
+    expect(markup.match(/\bclass="pk-done /g)).toHaveLength(1);
+    const place = markup.indexOf('class="pk-done ');
+    expect(place).toBeGreaterThan(markup.indexOf('class="pk-foot'));
     expect(place).toBeLessThan(markup.indexOf('id="ap-answer"'));
-    const line = markup.slice(markup.lastIndexOf('<div', place), markup.indexOf('id="ap-answer"'));
-    // A screen reader says whose record this is, and then the line.
-    expect(line).toMatch(/^<div[^>]*role="group"/);
-    expect(line).toMatch(/aria-label="Sample, Pavel"/);
-    expect(line).toMatch(/tabindex="-1"/);
-    expect(line).toMatch(/\sautofocus/);
-    // Nothing else of the record asks for it; what the closed search has is for when it opens.
-    const record = markup.slice(markup.indexOf('ap-detail'), markup.indexOf('</main>'));
-    expect(record.match(/\sautofocus/g)).toHaveLength(1);
+    const line = markup.slice(place, markup.indexOf('id="ap-answer"'));
     expect(wordsOf(line)).toContain('Elena is accepted.');
     expect(wordsOf(line)).toContain('The email leaves in 30 seconds.');
     expect(decoded(line)).toContain(`action="/admin/applications/${ELENA}/undo?status=submitted"`);
     expect(line).toMatch(/<input type="hidden" name="expected" value="5"/);
+  });
+
+  test('a screen reader says whose record this is and then the line: the name takes the focus', async () => {
+    vi.mocked(undoable).mockResolvedValue(change());
+    const markup = await drawnAt(`status=submitted&changed=${ELENA}`);
+    const name = /<h2[^>]*class="pk-record-name"[^>]*>[^<]*/.exec(markup)?.[0] ?? '';
+    expect(name).toMatch(/\sautofocus/);
+    expect(name).toMatch(/tabindex="-1"/);
+    expect(name).toContain('Pavel Sample');
+    const described = /aria-describedby="([^"]+)"/.exec(name)?.[1] ?? 'none';
+    const line = new RegExp(`<p[^>]*id="${described}"[^>]*>[\\s\\S]*?</p>`).exec(markup)?.[0] ?? '';
+    expect(wordsOf(line)).toContain('Elena is accepted.');
+    // Nothing else of the record asks for the focus; what the closed search has is for when it opens.
+    const record = markup.slice(markup.indexOf('pk-record-head'), markup.indexOf('</main>'));
+    expect(record.match(/\sautofocus/g)).toHaveLength(1);
   });
 
   test('a page opened again keeps Undo for the seconds that are left, as its sentence says', async () => {
@@ -369,15 +375,16 @@ describe('the line of what was just done', () => {
     vi.mocked(undoable).mockResolvedValue(change());
     const markup = await drawnAt(`changed=${PAVEL}&done=last`);
     expect(markup).not.toContain('id="ap-answer"');
-    expect(markup.match(/\bclass="ap-said"/g)).toHaveLength(1);
-    expect(markup.indexOf('class="ap-said"')).toBeLessThan(markup.indexOf('class="ap-head"'));
+    expect(markup.match(/\bclass="pk-done /g)).toHaveLength(1);
+    expect(markup.indexOf('class="pk-done ')).toBeGreaterThan(markup.indexOf('pk-record-name'));
+    expect(markup).not.toContain('class="pk-foot');
     expect(wordsOf(markup)).toContain(t('applications.changed.last'));
   });
 
   test('says nothing of a change that is not the reader’s, or that can no longer be taken back', async () => {
     const markup = await drawnAt(`changed=${ELENA}`);
     expect(undoable).toHaveBeenCalledTimes(1);
-    expect(markup).not.toContain('ap-said');
+    expect(markup).not.toContain('class="pk-done ');
     expect(markup).not.toContain('/undo');
   });
 
@@ -409,7 +416,7 @@ describe('Undo', () => {
   test('undone, it leads back to the application that was answered, in the same view', async () => {
     vi.mocked(undoStatus).mockResolvedValue('undone');
     const done = await post(UndoPage, PATH, ELENA, { expected: '5' });
-    expect(done.seeOther).toBe(`/admin/applications/${ELENA}?status=submitted&done=undone`);
+    expect(done.seeOther).toBe(`/people/${ELENA}?status=submitted&done=undone`);
     expect(undoStatus).toHaveBeenCalledTimes(1);
     expect(vi.mocked(undoStatus).mock.calls[0]?.[1]).toEqual({ application: ELENA, expected: 5 });
     expect(vi.mocked(withContext).mock.calls[0]?.[1]).toMatchObject({

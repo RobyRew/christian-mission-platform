@@ -1,18 +1,15 @@
 ---
 /**
- * The consents of an application (docs/slices/P1-13.md, decisions 13, 14 and 20): the applicant's answers as
- * they stand (the newest of each kind), and for a minor whether the guardian's consent is in force, the last
- * link sent to the guardian, and the guardian's answers with who recorded them. The texts without an answer
- * are named together on one line. For someone who records
- * consents, a minor's application that was sent and is neither declined nor withdrawn has the form that
- * records a consent heard by phone or on paper (`ConsentForm.astro`).
+ * What a parent or guardian answered for a minor (docs/slices/P1-13.md, decisions 13, 14 and 20; docs/slices/P1-22.md,
+ * 3.4, "Parent's consent"): whether it is given, on which day, or when they were asked last; then each text with yes or
+ * no and who recorded it. What the applicant agreed to themselves stands among their answers (Answers.astro).
  */
-import { APPLICANT_CONSENTS, type ConsentKind, GUARDIAN_CONSENTS } from '@platform/apply/consents';
-import type { ConsentRecord, Detail } from '@platform/apply/staff/detail';
-import { type Locale, type MessageKey, translator } from '@platform/i18n';
+import { GUARDIAN_CONSENTS } from '@platform/apply/consents';
+import type { Detail } from '@platform/apply/staff/detail';
+import { type Locale, translator } from '@platform/i18n';
 
-import Badge from '../panel/Badge.astro';
-import { utcText } from '../staff/words.ts';
+import { consentName, latestConsents, longDayText, parentOf, parentText } from './course.ts';
+import './person.css';
 
 interface Props {
   detail: Detail;
@@ -21,102 +18,35 @@ interface Props {
 
 const { detail, locale } = Astro.props;
 const t = translator(locale);
-
-/** The newest answer of each kind; the list comes newest first. */
-const latest = new Map<ConsentKind, ConsentRecord>();
-for (const record of detail.consents) if (!latest.has(record.kind)) latest.set(record.kind, record);
-
-const LABELS: Readonly<Record<ConsentKind, MessageKey>> = {
-  privacy: 'apply.field.consents.privacy.label',
-  conduct: 'apply.field.consents.conduct.label',
-  photo: 'apply.field.consents.photo.label',
-  newsletter: 'apply.field.consents.newsletter.label',
-  guardian_processing: 'applications.consent.processing',
-  guardian_rules: 'applications.consent.rules',
-  guardian_photo: 'applications.consent.photo',
-  guardian_chat: 'applications.consent.chat',
-};
-
-/** An answer in words, with when it was given and who recorded it; undefined where there is none. */
-function answerOf(kind: ConsentKind): { text: string; detail: string } | undefined {
+const latest = latestConsents(detail);
+const rows = GUARDIAN_CONSENTS.flatMap((kind) => {
   const record = latest.get(kind);
-  if (record === undefined) return undefined;
-  const when = utcText(locale, record.at);
-  return {
-    text: t(record.given ? 'forms.yes' : 'forms.no'),
-    detail:
-      record.recordedBy === null
-        ? when
-        : `${t('applications.consent.recordedBy', { name: record.recordedBy })} · ${when}`,
-  };
-}
-
-/** The answers of a list of texts, and the names of those without one. */
-function listOf(kinds: readonly ConsentKind[]) {
-  const rows = kinds.flatMap((kind) => {
-    const answer = answerOf(kind);
-    return answer === undefined ? [] : [{ label: t(LABELS[kind]), ...answer }];
-  });
-  const open = kinds.filter((kind) => !latest.has(kind)).map((kind) => t(LABELS[kind]));
-  return { rows, open };
-}
-const applicant = listOf(APPLICANT_CONSENTS);
-const guardian = listOf(GUARDIAN_CONSENTS);
-const request = detail.guardian.request;
+  return record === undefined
+    ? []
+    : [
+        {
+          label: consentName(t, kind),
+          text: t(record.given ? 'forms.yes' : 'forms.no'),
+          by:
+            record.recordedBy === null
+              ? longDayText(locale, record.at)
+              : `${t('applications.consent.recordedBy', { name: record.recordedBy })}, ${longDayText(locale, record.at)}`,
+        },
+      ];
+});
 ---
 
-{applicant.rows.length > 0 && (
-  <dl class="ap-dl">
-    {applicant.rows.map((row) => (
-      <div class="ap-dl-row">
+<p>{parentText(t, locale, parentOf(detail))}</p>
+{rows.length > 0 && (
+  <dl class="pr-facts pr-facts--inner">
+    {rows.map((row) => (
+      <div>
         <dt>{row.label}</dt>
         <dd>
           {row.text}
-          <span class="ap-hint"> · {row.detail}</span>
+          <span class="pr-by">{row.by}</span>
         </dd>
       </div>
     ))}
   </dl>
-)}
-{applicant.open.length > 0 && (
-  <p class="ap-none-yet">
-    <span class="ap-hint">{t('forms.notAnswered')}:</span> {applicant.open.join(' · ')}
-  </p>
-)}
-{detail.minor && (
-  <>
-    <h3 class="ap-sub">{t('applications.consent.guardian')}</h3>
-    <p class="pk-badges">
-      <Badge tone={detail.guardian.consentGiven ? 'ok' : 'danger'}>
-        {detail.guardian.consentGiven
-          ? t('applications.consent.inForce')
-          : t('applications.flag.consent_missing')}
-      </Badge>
-    </p>
-    {request !== null && (
-      <p class="ap-hint">
-        {t('applications.consent.request', { time: utcText(locale, request.at) })}
-        {request.outcome !== null &&
-          ` · ${t(request.outcome === 'given' ? 'applications.evidence.given' : 'applications.evidence.declined')}`}
-      </p>
-    )}
-    {guardian.rows.length > 0 && (
-      <dl class="ap-dl">
-        {guardian.rows.map((row) => (
-          <div class="ap-dl-row">
-            <dt>{row.label}</dt>
-            <dd>
-              {row.text}
-              <span class="ap-hint"> · {row.detail}</span>
-            </dd>
-          </div>
-        ))}
-      </dl>
-    )}
-    {guardian.open.length > 0 && (
-      <p class="ap-none-yet">
-        <span class="ap-hint">{t('forms.notAnswered')}:</span> {guardian.open.join(' · ')}
-      </p>
-    )}
-  </>
 )}

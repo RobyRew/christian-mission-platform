@@ -1,0 +1,116 @@
+---
+/**
+ * The form of a person's own words (./VoiceCard.astro): the words, the language they are written in, the name they are
+ * shown under with the switch that agrees to it, and one button. It is drawn as the card itself before anything was
+ * sent, and under "Change" while the words wait. The consent and the fields are those `readOwn` of
+ * `@platform/showcase/input` reads. The switch starts off, whatever was agreed to before, and names what it agrees to:
+ * the site, the name as it stands in the field, the season and the place.
+ */
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+import { LANGUAGES, NAME_MOST, QUOTE_MOST } from '@platform/showcase/input';
+
+import { LANGUAGE_WORDS } from '../showcase/words.ts';
+import type { Values } from '../staff/form.ts';
+
+interface Props {
+  action: string;
+  locale: Locale;
+  values: Values;
+  /** The version the words were read in; empty before anything was sent. */
+  version: string;
+  /** The fields that were refused. */
+  faults: readonly string[];
+}
+
+const { action, locale, values, version, faults } = Astro.props;
+const t = translator(locale);
+const wrong = (field: string): boolean => faults.includes(field);
+/** What describes a field: its hint, and first the fault when there is one. */
+const described = (field: string, hint: string): string =>
+  wrong(field) ? `own-${field}-fault ${hint}` : hint;
+---
+
+<form method="post" action={action}>
+  <input type="hidden" name="expected" value={version} />
+  <textarea
+    id="own-quote"
+    name="quote"
+    class="own-paper"
+    rows="3"
+    required
+    maxlength={String(QUOTE_MOST)}
+    aria-label={t('showcase.field.ownQuote')}
+    aria-invalid={wrong('quote') ? 'true' : undefined}
+    aria-describedby={described('quote', 'own-quote-hint')}
+  >{values['quote'] ?? ''}</textarea>
+  {wrong('quote') && (
+    <p class="own-fault" id="own-quote-fault">
+      {t('showcase.fault.field')}
+    </p>
+  )}
+  <div class="own-under">
+    <p class="own-small" id="own-quote-hint">
+      {t('after.children')}
+    </p>
+    <select
+      id="own-locale"
+      name="locale"
+      class="own-language"
+      aria-label={t('showcase.field.originalLocale')}
+    >
+      {LANGUAGES.map((language) => (
+        <option value={language} selected={values['locale'] === language}>
+          {t(LANGUAGE_WORDS[language])}
+        </option>
+      ))}
+    </select>
+  </div>
+  <div class="own-agree">
+    <div class="own-agree-as">
+      <label for="own-consent" id="own-site">
+        {t('after.site')}
+      </label>
+      <input
+        id="own-name"
+        name="name"
+        class="own-written"
+        required
+        maxlength={String(NAME_MOST)}
+        value={values['name'] ?? ''}
+        autocomplete="given-name"
+        aria-label={t('showcase.field.name')}
+        aria-invalid={wrong('name') ? 'true' : undefined}
+        aria-describedby={wrong('name') ? 'own-name-fault' : undefined}
+      />
+    </div>
+    <input
+      id="own-consent"
+      type="checkbox"
+      role="switch"
+      class="own-switch"
+      name="consent"
+      value="yes"
+      required
+      aria-labelledby="own-site own-name"
+      aria-invalid={wrong('consent') ? 'true' : undefined}
+      aria-describedby={described('consent', 'own-site-with')}
+    />
+  </div>
+  {wrong('name') && (
+    <p class="own-fault" id="own-name-fault">
+      {t('showcase.fault.field')}
+    </p>
+  )}
+  <p class="own-small own-agree-with" id="own-site-with">
+    {t('after.siteWith')}
+  </p>
+  {wrong('consent') && (
+    <p class="own-fault" id="own-consent-fault">
+      {t('after.siteNeeded')}
+    </p>
+  )}
+  <button type="submit" name="action" value="own.send" class="own-btn own-btn--main own-btn--wide">
+    {t(version === '' ? 'after.send' : 'survey.button.save')}
+  </button>
+</form>

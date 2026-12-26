@@ -283,6 +283,7 @@ export const CHANGES: Readonly<Record<string, Act>> = {
   'testimonial.unpublish': act('unpublished', 'testimonial'),
   'testimonial.update': act('changed', 'testimonial'),
   'testimonial.withdraw': act('withdrew', 'testimonial'),
+  'travel_details.fetch': act('changed', 'travel', APPLICATION),
   'travel_details.save': act('changed', 'travel', APPLICATION),
 };
 
@@ -315,6 +316,11 @@ export const SUBJECTS: Readonly<Record<string, Subject>> = {
       application_id: ONE_APPLICATION,
       person_id: { what: 'application', behind: 'person' },
     },
+  },
+  // The emergency contact is a part of the application with a line of its own (docs/slices/P1-22.md, 3.4, "Private").
+  emergency_contact: {
+    whole: 'emergency',
+    one: { id: { what: 'emergency', behind: 'application' } },
   },
   [PRIVATE_SUBJECTS.guardian]: {
     whole: 'guardian',

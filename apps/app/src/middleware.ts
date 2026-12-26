@@ -32,6 +32,7 @@ import { savedLocale } from './applicant.ts';
 import { withSessionFactor } from './components/portal/load.ts';
 import { DOOR_PATH } from './components/door/paths.ts';
 import { rolesToOpen } from './components/portal/waiting.ts';
+import { inOffice } from './components/staff/paths.ts';
 import { appPool, failureFields } from './database.ts';
 import { eventActivation } from './activation.ts';
 import { endedAddress, openDoor, putOff, startInstead, wasPutOff } from './door.ts';
@@ -382,7 +383,7 @@ const guarded = defineMiddleware(async (context, next) => {
     // Who is refused is named in the frame, with the sign-out. An address that names nothing is answered
     // without reading a session, as before.
     const session = refused.error === 'not-found' ? undefined : await loaders.session();
-    if (refused.error === 'forbidden' && session !== undefined && /^\/admin(\/|$)/.test(pattern)) {
+    if (refused.error === 'forbidden' && session !== undefined && inOffice(pattern)) {
       if (await roleWaits(session, loaders, entry, context.params)) refused.roleWaits = true;
     }
     context.locals.access = {

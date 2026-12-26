@@ -1,0 +1,39 @@
+/* A sheet of the list of people (Sheet.astro), over the measures of the question's sheet (../panel/question.css). */
+
+.ap-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.ap-sheet-head > .pk-question-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.ap-sheet-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9999rem;
+  background: var(--mp-press);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.ap-sheet-close .rw-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+@media (min-width: 48rem) {
+  .ap-sheet--wide .pk-question-sheet {
+    width: min(46rem, 100% - 2rem);
+  }
+}

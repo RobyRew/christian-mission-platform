@@ -264,6 +264,9 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/admin/complete/places': { methods: { POST: anywhere('teams.manage') } },
   // docs/slices/P1-13.md, part 2 (the route table of "Routes and guards"): what staff do with applications.
   // Each asks its permission in any place; the database gives the rows by the reader's own reach.
+  // docs/slices/P1-23.md, section 4: the list is at its short address. The one before leads on to it behind the same
+  // guard, and takes the post of the search and the filters.
+  '/people': { methods: { GET: anywhere('applications.read') }, page: true },
   '/admin/applications': {
     methods: { GET: anywhere('applications.read'), POST: anywhere('applications.read') },
     page: true,
@@ -287,9 +290,16 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     methods: { GET: { kind: 'permission', permission: 'audit.read', target: organisation } },
     page: true,
   },
+  // docs/slices/P1-23.md, section 4: a person of the season is opened at their short address. The address they had leads
+  // on to it behind the same guard; the posts and the files of the record keep theirs.
+  '/people/[application]': { methods: { GET: anywhere('applications.read') }, page: true },
   '/admin/applications/[application]': {
     methods: { GET: anywhere('applications.read') },
     page: true,
+  },
+  // Marks the contribution on the record, by the guard of the contributions' own post.
+  '/admin/applications/[application]/contribution': {
+    methods: { POST: anywhere('contributions.set') },
   },
   '/admin/applications/[application]/status': {
     methods: { POST: anywhere('applications.decide') },
@@ -409,6 +419,8 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     methods: { GET: PEOPLE_DIRECTORY, POST: PEOPLE_DIRECTORY },
     page: true,
   },
+  // docs/slices/P1-23.md, section 4: anybody is opened at their short address; the one before leads on to it.
+  '/everyone/[person]': { methods: { GET: PEOPLE_DIRECTORY }, page: true },
   '/admin/people/[person]': { methods: { GET: PEOPLE_DIRECTORY }, page: true },
   '/admin/people/[person]/merge': {
     methods: {
@@ -539,6 +551,11 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/portal/team/tasks/[task]/attachment': {
     methods: { GET: SESSION, POST: anywhere('tasks.manage') },
   },
+  // docs/slices/P1-23.md, section 4: a season's tasks and one of them at their short addresses, which name no season.
+  // Whoever gives the tasks of a team alone is led on from there to that team's (components/tasks/office.ts). The
+  // addresses before lead on behind their own guard, and keep the posts and the file.
+  '/calendar/tasks': { methods: { GET: anywhere('tasks.manage') }, page: true },
+  '/calendar/tasks/[task]': { methods: { GET: anywhere('tasks.manage') }, page: true },
   '/admin/seasons/[season]/tasks': {
     methods: { GET: TASKS_OF_SEASON, POST: TASKS_OF_SEASON },
     page: true,
@@ -607,6 +624,13 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   // permission in any place, the database giving the rows by the reader's own reach (choice 6); the T-shirt
   // order, a tab of the season under `teams.read`, and its file; a person's own trips and travel form, behind
   // the session, which find the person's rows by the session alone.
+  //
+  // docs/slices/P1-22.md, section 6, item 4: who fetches a person who arrives is read and set under the permission the
+  // travel of a season stands under. docs/slices/P1-23.md, section 4: the address it had leads on.
+  '/people/arrivals': {
+    methods: { GET: anywhere('applications.read'), POST: anywhere('applications.read') },
+    page: true,
+  },
   '/admin/travel': { methods: { GET: anywhere('applications.read') }, page: true },
   '/admin/contributions': {
     methods: {
@@ -651,6 +675,9 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   // docs/slices/P2-13.md ("Routes and guards"): the statistics of applications and the season comparison under
   // `statistics.people` in any place, the database counting what the reader reaches; the visits and the donate
   // presses, the audit explorer and the system panels for the organisation.
+  // docs/slices/P1-23.md, section 4: the figures of the season in the frame, with the seasons beside each other. The two
+  // addresses they had lead on; the post of the weekly email keeps the first.
+  '/people/figures': { methods: { GET: anywhere('statistics.people') }, page: true },
   '/admin/statistics': {
     methods: { GET: anywhere('statistics.people'), POST: anywhere('statistics.people') },
     page: true,

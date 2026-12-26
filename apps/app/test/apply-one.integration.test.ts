@@ -57,6 +57,8 @@ import {
 } from './support/application-world.ts';
 
 const words = translator('en');
+/** The title of the page of an application that was sent and that nobody has opened. */
+const OF_THE_SENT = words('applicationPage.state.sent');
 const PDF = Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n', 'latin1');
 
 let world: AppWorld;
@@ -209,6 +211,10 @@ async function codeTo(address: string): Promise<string> {
   const code = /\b(\d{6})\b/.exec(rows[0]?.body ?? '')?.[1];
   if (code === undefined) throw new Error('no code');
   return code;
+}
+
+function isTravel(form: Parameters<typeof valueOf>[0]): boolean {
+  return valueOf(form, 'action') === 'travel';
 }
 
 function codesTo(address: string): Promise<number> {
@@ -803,6 +809,64 @@ describe('the pass: editing what was sent, and nothing else', () => {
     });
   });
 
+  test('somebody accepted gives their travel with the code of the email alone: of their own application, and only while they are accepted', async () => {
+    const [mine, theirs] = [await applied(), await applied()];
+    const path = `/apply/${season.slug}`;
+    const moved = (person: string, status: string): Promise<unknown> =>
+      adminRow(
+        world,
+        `update application set status = $2, version = version + 1 where person_id = $1 returning id`,
+        [person, status],
+      );
+    const saved = (person: string): Promise<{ place: string; version: number }[]> =>
+      adminRows(
+        world,
+        `select t.arrival_place as place, t.version
+           from travel_details t join application a on a.id = t.application_id
+          where a.person_id = $1`,
+        [person],
+      );
+    // Nobody who waits is asked for it.
+    expect(formsOf(mainOf((await mine.visitor.get(path)).body)).some(isTravel)).toBe(false);
+    await moved(mine.person, 'accepted');
+    await moved(theirs.person, 'accepted');
+
+    const form = formFor((await mine.visitor.get(path)).body, 'travel');
+    const fields = {
+      action: 'travel',
+      token: mine.visitor.aged(valueOf(form, 'token') ?? ''),
+      expected: valueOf(form, 'expected'),
+      travelVersion: valueOf(form, 'travelVersion'),
+      transport: 'train',
+      meeting: 'own_way',
+      arrivalOn: season.startsOn,
+      arrivalTime: '16:40',
+      arrivalPlace: 'Example Station',
+      departureOn: season.startsOn,
+    };
+    // The form of one person is not another's, whatever the post names.
+    const foreign = await theirs.visitor.post(path, urlencoded({ ...fields, person: mine.person }));
+    expect(foreign.status).toBe(400);
+    expect([await saved(mine.person), await saved(theirs.person)]).toEqual([[], []]);
+
+    const given = await mine.visitor.post(path, urlencoded({ ...fields, person: theirs.person }));
+    expect(given.status).toBe(303);
+    expect(locationOf(given, world.app)).toBe(`${path}?travel=1`);
+    expect(await saved(mine.person)).toEqual([{ place: 'Example Station', version: 1 }]);
+    expect(await saved(theirs.person)).toEqual([]);
+
+    // A place that was taken back takes the travel with it, and a form kept from before writes nothing.
+    await moved(mine.person, 'in_review');
+    const page = await mine.visitor.get(path);
+    expect(formsOf(mainOf(page.body)).some(isTravel)).toBe(false);
+    const late = await mine.visitor.post(
+      path,
+      urlencoded({ ...fields, travelVersion: '1', arrivalPlace: 'Another Station' }),
+    );
+    expect(late.status).toBe(404);
+    expect(await saved(mine.person)).toEqual([{ place: 'Example Station', version: 1 }]);
+  });
+
   test(
     'a pass of a System Admin opens no page of the panel, of the portal or of the account',
     async () => {
@@ -885,7 +949,7 @@ describe('the flow, 4 and 6: coming back, leaving and an account', () => {
       expect((await visitor.get(path)).status).toBe(email === known.email ? 303 : 200);
       const list = await followed(visitor, path);
       expect(list.status).toBe(200);
-      expect(textOf(mainOf(list.body)).includes(season.name)).toBe(email === known.email);
+      expect(textOf(mainOf(list.body)).includes(OF_THE_SENT)).toBe(email === known.email);
       expect(visitor.jar.has('applicant-pass')).toBe(email === known.email);
     }
     expect(seen.slice(0, 2)).toEqual(seen.slice(2));
@@ -902,9 +966,7 @@ describe('the flow, 4 and 6: coming back, leaving and an account', () => {
     const opened = await visitor.get(address);
     expect(opened.status).toBe(303);
     expect(locationOf(opened, world.app)).toBe(`/apply/${season.slug}`);
-    expect(textOf(mainOf((await followed(visitor, address)).body))).toContain(
-      words('apply.status.submitted'),
-    );
+    expect(textOf(mainOf((await followed(visitor, address)).body))).toContain(OF_THE_SENT);
 
     const elsewhere = new Visitor();
     const asks = await elsewhere.get(address);
@@ -930,7 +992,9 @@ describe('the flow, 4 and 6: coming back, leaving and an account', () => {
     const left = await entered(visitor, { action: 'leave-device' });
     expect(left.status).toBe(303);
     expect(visitor.jar.has('applicant-pass')).toBe(false);
-    expect(textOf(mainOf((await copy.get('/applications')).body))).not.toContain(season.name);
+    const kept = await copy.get('/applications');
+    expect(kept.status).toBe(200);
+    expect(textOf(mainOf(kept.body))).not.toContain(OF_THE_SENT);
   });
 
   test('a browser with the pass and a fresh sign-in ties the two; the account then has the person', async () => {
@@ -947,7 +1011,7 @@ describe('the flow, 4 and 6: coming back, leaving and an account', () => {
     // Whoever is signed in has one front page (docs/slices/P1-23.md, section 2); their application keeps its own.
     expect(locationOf(await visitor.get('/applications'), world.app)).toBe('/');
     expect(textOf(mainOf((await visitor.get(`/apply/${season.slug}`)).body))).toContain(
-      words('apply.status.submitted'),
+      OF_THE_SENT,
     );
   });
 
@@ -991,7 +1055,7 @@ describe('the flow, 4 and 6: coming back, leaving and an account', () => {
     // Whoever is signed in has one front page (docs/slices/P1-23.md, section 2); their application keeps its own.
     expect(locationOf(await visitor.get('/applications'), world.app)).toBe('/');
     expect(textOf(mainOf((await visitor.get(`/apply/${season.slug}`)).body))).toContain(
-      words('apply.status.submitted'),
+      OF_THE_SENT,
     );
     expect(await adminRow(world, 'select account_sub from person where id = $1', [person])).toEqual(
       { account_sub: sub },

@@ -1,0 +1,96 @@
+---
+/**
+ * What somebody wrote, in four groups (docs/slices/P1-22.md, 3.10): the one drawing of it, on the page after sending, on
+ * the page of who waits at `/`, and on My trip.
+ *
+ * Each group is a line that opens to its answers. "Change" stands beside the heading while the answers may still be
+ * changed, and the page gives no address for it from the day somebody has opened the application. With `folded` the whole
+ * is one line at the end of a page that asks for something else first; what it opens to is all there at once.
+ *
+ * It gets its values from one read of the application that opened nothing sealed, and reads nothing itself.
+ */
+import { inLanguage } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { ApplyContext, OwnPage } from '../apply/contract.ts';
+
+import GroupAnswers from './GroupAnswers.astro';
+import { groupsOf } from './groups.ts';
+import './own.css';
+
+interface Props {
+  context: ApplyContext;
+  page: OwnPage;
+  /** Where the answers are changed; none when they no longer are. */
+  change?: string | undefined;
+  folded?: boolean;
+}
+
+const { context, page, change, folded = false } = Astro.props;
+const { locale, t, email } = context.request;
+const { own, steps } = page;
+const rules = inLanguage(new URL('/rules', Astro.locals.settings.webOrigin), locale);
+const groups = groupsOf({
+  own,
+  steps,
+  email,
+  locale,
+  timeZone: context.season.timeZone,
+  now: new Date(),
+});
+const help = groups.find(({ key }) => key === 'help')?.line ?? '';
+---
+
+{folded ? (
+  <details class="own-fold own-fold--whole">
+    <summary>
+      <span>
+        <strong>{t('applicationPage.sent.title')}</strong>
+        {help !== '' && <small>{help}</small>}
+      </span>
+      <Icon name="chevronDown" size={18} />
+    </summary>
+    <div class="own-fold-in">
+      {groups.map((group) => (
+        <section aria-labelledby={`wrote-${group.key}`}>
+          <h2 id={`wrote-${group.key}`} class="own-small-title">
+            {group.title}
+          </h2>
+          <GroupAnswers context={context} page={page} group={group} rules={rules} />
+        </section>
+      ))}
+      {change !== undefined && (
+        <a class="own-btn own-btn--soft" href={change}>
+          {t('applyOne.edit')}
+        </a>
+      )}
+    </div>
+  </details>
+) : (
+  <section class="own-part" aria-labelledby="wrote">
+    <div class="own-head">
+      <h2 id="wrote">{t('applicationPage.sent.title')}</h2>
+      {change !== undefined && (
+        <a class="own-btn own-btn--plain" href={change} aria-label={t('applyOne.edit')}>
+          {t('applicationPage.change')}
+        </a>
+      )}
+    </div>
+    <div class="own-folds">
+      {groups.map((group) => (
+        <details class="own-fold">
+          <summary id={`wrote-${group.key}`}>
+            <span>
+              <strong>{group.title}</strong>
+              {group.line !== '' && <small>{group.line}</small>}
+            </span>
+            <Icon name="chevronDown" size={18} />
+          </summary>
+          <div class="own-fold-in">
+            <GroupAnswers context={context} page={page} group={group} rules={rules} />
+          </div>
+        </details>
+      ))}
+    </div>
+  </section>
+)}

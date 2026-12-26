@@ -247,7 +247,7 @@ test.describe(`the session of app ${HOME_TAG}`, () => {
     // What waits stands on it by name (docs/slices/P1-22.md, 3.3). A row opens the record with the way back to it, and
     // nothing of it is answered here.
     const waiting = page.getByRole('region', { name: en['panel.today.waiting'] });
-    const opens = page.locator('a[href^="/admin/applications/"][href*="from=today"]');
+    const opens = page.locator('a[href^="/people/"][href*="from=today"]');
     // Under the season's line, and on a phone before it.
     const topOf = async (part: Locator): Promise<number> => (await part.boundingBox())?.y ?? NaN;
     const wide = (page.viewportSize()?.width ?? 0) >= 640;
@@ -256,9 +256,7 @@ test.describe(`the session of app ${HOME_TAG}`, () => {
     const name = await row.locator('.pk-person-name').innerText();
     await row.locator(opens).click();
     await expect(page).toHaveURL(
-      (url) =>
-        /^\/admin\/applications\/[^/]+$/.test(url.pathname) &&
-        url.searchParams.get('from') === 'today',
+      (url) => /^\/people\/[^/]+$/.test(url.pathname) && url.searchParams.get('from') === 'today',
     );
     await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
     // At a desk its own row is marked beside it; elsewhere the record is the page.

@@ -1,0 +1,160 @@
+---
+/**
+ * The two closed rows at the end of a record (docs/slices/P1-22.md, 3.4; docs/slices/P1-23.md, the picture 30-person):
+ * Private, with a button for each part that opens on its own press under its own permission, and History.
+ *
+ * A button is a link to the same page with `open=<part>`: the server reads that part alone, records the reading, and
+ * draws it under the row; the link of the open one closes it. One stands open at a time, so that a press records one
+ * reading and none of another part again. Nothing is read, not even whether there is anything, before a press. A part
+ * whose way asks for a reason not given yet shows the form of the reason in its place.
+ *
+ * The History holds the changes and the emails for whoever reads the record; who opened it, for `audit.read` alone.
+ */
+import type { Detail } from '@platform/apply/staff/detail';
+import type { View } from '@platform/apply/staff/view';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { utcText } from '../staff/words.ts';
+import { type Around, EMERGENCY, HISTORY } from './around.ts';
+import Emergency from './Emergency.astro';
+import HistoryList from './History.astro';
+import type { DetailPage, GroupStates } from './load.ts';
+import Notes from './Notes.astro';
+import { applicationPath, viewAddress } from './paths.ts';
+import ReasonForm from './ReasonForm.astro';
+import SensitiveGroup from './SensitiveGroup.astro';
+import { groupName, type PrivatePart } from './words.ts';
+import './person.css';
+
+interface Props {
+  detail: Detail;
+  reason: DetailPage['reason'];
+  groups: GroupStates;
+  around: Around | undefined;
+  /** What the address opens, or a refused form of it. */
+  opened: ReadonlySet<string>;
+  view: View;
+  url: URL;
+  locale: Locale;
+  /** What a refused note or reason is drawn again with. */
+  note?: { text?: string | undefined; fault?: string | undefined } | undefined;
+  why?: { text?: string | undefined; fault?: string | undefined } | undefined;
+}
+
+const { detail, reason, groups, around, opened, view, url, locale, note, why } = Astro.props;
+const t = translator(locale);
+
+const parts: PrivatePart[] = [];
+if (groups.health !== undefined) parts.push('health');
+if (groups.guardian !== undefined && (detail.minor || detail.guardian.request !== null)) {
+  parts.push('guardian');
+}
+if (around !== undefined) parts.push(EMERGENCY);
+if (groups.pastor !== undefined) parts.push('pastor');
+if (groups.sensitive !== undefined && detail.sensitiveQuestions.questions.length > 0) {
+  parts.push('sensitive');
+}
+if (groups.notes !== undefined) parts.push('notes');
+/** The page with one part open, or with none. */
+const address = (part?: string): string =>
+  `${viewAddress(applicationPath(detail.id), view, url, part === undefined ? {} : { open: part })}#ap-private`;
+const shown = parts.filter((part) => opened.has(part));
+const stateOf = (part: PrivatePart) => (part === 'emergency' ? undefined : groups[part]);
+/** A reason was refused: its form is drawn also when no part is named as open. */
+const asksReason = why !== undefined || shown.some((part) => stateOf(part)?.state === 'reason');
+const history = opened.has(HISTORY);
+---
+
+<div class="pr-end" id="ap-private">
+  <div class="pr-private">
+    {parts.length > 0 && (
+      <>
+        <h3 class="pr-private-title" id="ap-private-title">
+          <Icon name="lock" size={18} />
+          <span>{t('record.private')}</span>
+        </h3>
+        <ul class="pr-parts" aria-labelledby="ap-private-title">
+          {parts.map((part) => (
+            <li>
+              <a
+                class:list={['pr-part', opened.has(part) && 'pr-part--open']}
+                href={address(opened.has(part) ? undefined : part)}
+                aria-expanded={opened.has(part) ? 'true' : 'false'}
+              >
+                {groupName(t, part)}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </>
+    )}
+    <a
+      class:list={['pr-part', 'pr-part--history', history && 'pr-part--open']}
+      href={address(history ? undefined : HISTORY)}
+      aria-expanded={history ? 'true' : 'false'}
+    >
+      <Icon name="history" size={18} />
+      {t('applications.detail.history')}
+    </a>
+  </div>
+
+  {asksReason && (
+    <ReasonForm
+      application={detail.id}
+      opens={shown[0]}
+      view={view}
+      url={url}
+      locale={locale}
+      text={why?.text}
+      fault={why?.fault}
+    />
+  )}
+  {shown.map((part) => {
+    const state = stateOf(part);
+    return (
+      state?.state !== 'reason' && (
+        <section class="pr-opened" aria-labelledby={`ap-group-${part}`}>
+          <header class="pr-opened-head">
+            <h4 id={`ap-group-${part}`}>{groupName(t, part)}</h4>
+            {reason !== null && part !== 'emergency' && (
+              <p class="ap-hint">
+                {t('applications.reason.until', { time: utcText(locale, reason.until) })}
+              </p>
+            )}
+          </header>
+          {part === 'emergency'
+            ? around !== undefined && <Emergency part={around.emergency} locale={locale} />
+            : part === 'notes'
+              ? groups.notes !== undefined && (
+                  <Notes
+                    application={detail.id}
+                    state={groups.notes}
+                    view={view}
+                    url={url}
+                    locale={locale}
+                    text={note?.text}
+                    fault={note?.fault}
+                  />
+                )
+              : groups[part] !== undefined && (
+                  <SensitiveGroup
+                    group={part}
+                    state={groups[part]}
+                    detail={detail}
+                    locale={locale}
+                  />
+                )}
+        </section>
+      )
+    );
+  })}
+  {history && (
+    <section class="pr-opened" aria-labelledby="ap-history">
+      <header class="pr-opened-head">
+        <h4 id="ap-history">{t('applications.detail.history')}</h4>
+      </header>
+      <HistoryList history={detail.history} openings={around?.openings} url={url} locale={locale} />
+    </section>
+  )}
+</div>

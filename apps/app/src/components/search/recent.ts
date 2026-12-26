@@ -34,7 +34,7 @@ function readersOf(
   const opens = (pattern: string): boolean => sees(actor, pattern, {});
   return {
     application: async (ids) => {
-      if (!opens('/admin/applications/[application]')) return none;
+      if (!opens('/people/[application]')) return none;
       const people = await asStaff(pool, actor, 'applications.read', (client) =>
         applicantsById(client, ids),
       );
@@ -46,7 +46,7 @@ function readersOf(
       );
     },
     person: async (ids) =>
-      opens('/admin/people/[person]')
+      opens('/everyone/[person]')
         ? under(
             await asStaff(pool, actor, 'applications.read', (client) => directoryById(client, ids)),
             (each) => each.person,

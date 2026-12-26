@@ -21,6 +21,7 @@ import {
   readState,
   readTaskValues,
   readVersion,
+  type TaskValues,
 } from '@platform/season/tasks/input';
 import {
   addItem,
@@ -38,23 +39,56 @@ import {
 
 import { UnknownAction } from '../staff/form.ts';
 
+import { EVERY_TEAM, OTHER_DAY } from './lists.ts';
+
 /** What a post did. */
 export interface Done {
   /** The word of `?done=`. */
   done: string;
   /** The task it made or acted on. */
   task?: string;
-  /** A file no task names any more, to delete after the commit. */
-  discard?: string | null;
+  /** The files no task names any more, to delete after the commit. */
+  discard?: string | readonly string[] | null;
 }
 
-function valuesOf(form: URLSearchParams) {
-  return readTaskValues({
-    title: form.get('title'),
-    description: form.get('description'),
-    dueOn: form.get('dueOn'),
-  });
+/**
+ * What a form says of a task. Everything at fault is named at once, `missing` with it (what the form's own page asks),
+ * so that one answer shows each field to look at and not the next one after every post.
+ */
+function valuesOf(form: URLSearchParams, missing: readonly string[] = []): TaskValues {
+  const dueOn = dueOnOf(form);
+  const faults = [...missing, ...(dueOn === undefined ? ['dueOn'] : [])];
+  try {
+    const values = readTaskValues({
+      title: form.get('title'),
+      description: form.get('description'),
+      dueOn,
+    });
+    if (faults.length === 0) return values;
+  } catch (error) {
+    if (!(error instanceof TaskError) || error.code !== 'invalid') throw error;
+    faults.push(...(error.fields ?? []));
+  }
+  throw new TaskError('invalid', faults);
 }
+
+/**
+ * The day of a form: one of those it offers (`by`), or the one written in the field, which "Another day" asks for;
+ * `undefined` for that answer without a day.
+ */
+function dueOnOf(form: URLSearchParams): string | null | undefined {
+  const by = form.get('by');
+  const written = form.get('dueOn');
+  if (by === null) return written;
+  if (by !== OTHER_DAY) return by;
+  return (written ?? '').trim() === '' ? undefined : written;
+}
+
+const given = (form: URLSearchParams, name: string): string[] =>
+  form.getAll(name).filter((value) => value !== '');
+
+/** Whether a post on a task given to several teams is meant for them all (Editor.astro). */
+const everywhere = (form: URLSearchParams): boolean => form.get('everywhere') === 'yes';
 
 /** An assignee's post: move their task to a state, or tick an item of it. */
 export async function performOwnTaskAction(
@@ -136,15 +170,26 @@ export async function performManageAction(
   if (!isManageAction(action)) throw new UnknownAction();
   if (scope.actions !== undefined && !scope.actions.includes(action)) throw new UnknownAction();
   if (action === 'task.add') {
-    const team = readId(form.get('team'), 'team');
-    if (scope.season !== undefined) {
-      const teams = await listTaskTeams(client, scope.season);
-      if (!teams.some((each) => each.id === team)) throw new TaskError('not_found', ['team']);
+    const named = given(form, 'team');
+    const every = named.includes(EVERY_TEAM);
+    const chosen = every ? [] : readIds(named, 'team');
+    const people = readIds([...given(form, 'assignee'), ...given(form, 'person')], 'person');
+    const values = valuesOf(form, named.length === 0 && people.length === 0 ? ['team'] : []);
+    const within =
+      every || scope.season !== undefined ? await listTaskTeams(client, scope.season ?? null) : [];
+    if (
+      scope.season !== undefined &&
+      !chosen.every((id) => within.some((each) => each.id === id))
+    ) {
+      throw new TaskError('not_found', ['team']);
     }
     const task = await createTask(client, {
-      team,
-      values: valuesOf(form),
-      assignees: readIds(form.getAll('assignee'), 'assignees'),
+      teams: every
+        ? within.filter((each) => each.season.state !== 'archived').map((each) => each.id)
+        : chosen,
+      people,
+      values,
+      season: scope.season,
     });
     return { done: 'task.add', task };
   }
@@ -156,6 +201,7 @@ export async function performManageAction(
         id: task,
         expected: readVersion(form.get('expected')),
         values: valuesOf(form),
+        everywhere: everywhere(form),
       });
       return { done: 'task.save', task };
     case 'task.state':
@@ -192,6 +238,7 @@ export async function performManageAction(
       const discard = await removeTask(client, {
         id: task,
         expected: readVersion(form.get('expected')),
+        everywhere: everywhere(form),
       });
       return { done: 'task.remove', discard };
     }

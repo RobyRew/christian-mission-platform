@@ -1,0 +1,290 @@
+---
+/**
+ * Arrivals, a view of People (docs/slices/P1-23.md, section 4; docs/slices/P1-22.md, 3.4; APL-18), behind
+ * `applications.read` in any place: the database gives the people of the applications the reader reaches. The season is
+ * the one in the frame.
+ *
+ * - First whoever has not said how they travel, in one row that opens, with the button that reminds them all; it asks
+ *   over the page first (`?remind=travel`).
+ * - Then a part a day, with its number: the hour, who, where, how, who fetches them and their telephone. The chips
+ *   change between who arrives and who leaves.
+ * - Who fetches somebody is chosen in a sheet over the page (`?fetch=<application>`), which posts here.
+ *
+ * Every step is an address and a form: no part of it needs a script.
+ */
+import type { AskedReminders } from '@platform/apply/staff/remind';
+import { EXPORT_IDS } from '@platform/apply/staff/export';
+import { travelOpen } from '@platform/apply/trip/travel';
+import { normalId } from '@platform/core/access/scopes';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { applicationPath } from '../../components/applications/paths.ts';
+import {
+  askRemind,
+  FROM_FIELD,
+  leftOfAsked,
+  leftText,
+} from '../../components/applications/remind.ts';
+import RemindDone from '../../components/applications/RemindDone.astro';
+import RemindQuestion from '../../components/applications/RemindQuestion.astro';
+import { campaignReach } from '../../components/campaigns/load.ts';
+import Action from '../../components/panel/Action.astro';
+import DoneLine from '../../components/panel/DoneLine.astro';
+import Empty from '../../components/panel/Empty.astro';
+import Face from '../../components/panel/Face.astro';
+import Notice from '../../components/panel/Notice.astro';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failure } from '../../components/staff/refusal.ts';
+import ArrivalDay from '../../components/trip/ArrivalDay.astro';
+import {
+  type ArrivalsRead,
+  type Chosen,
+  chosenOf,
+  FETCH,
+  FIELD,
+  fetchQuestion,
+  journeyDays,
+  loadArrivals,
+  REMIND_ALL,
+  SET,
+  setFetchers,
+  type Way,
+  withoutDetails,
+} from '../../components/trip/arrivals.ts';
+import CallLink from '../../components/trip/CallLink.astro';
+import FetchSheet from '../../components/trip/FetchSheet.astro';
+import { ARRIVALS_PATH } from '../../components/trip/paths.ts';
+import { type Refusal, refusalCode, refusalOf } from '../../components/trip/refusal.ts';
+import { refusalText } from '../../components/trip/words.ts';
+import Panel from '../../layouts/Panel.astro';
+import { placeOf } from '../../panel/nav.ts';
+import { panelFrame } from '../../panel/season.ts';
+import { initialsOf } from '../../portal/person.ts';
+import { asStaff, readForm, staffRequest } from '../../staff.ts';
+import '../../components/trip/arrivals.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const { pool } = Astro.locals.services();
+const { requestId } = Astro.locals;
+const url = Astro.url;
+const where = { requestId, page: 'arrivals' };
+const frame = await panelFrame(Astro.locals, actor, placeOf(ARRIVALS_PATH, ARRIVALS_PATH, {}), url);
+const { season } = frame;
+const asked = url.searchParams;
+const way: Way = asked.get('view') === 'departures' ? 'departures' : 'arrivals';
+
+/** An address of this page: the season where it is not the one that stands, the way, and what is added. */
+const at = (more: Readonly<Record<string, string>> = {}, of: Way = way): string =>
+  withQuery(ARRIVALS_PATH, url, {
+    ...(season !== undefined && frame.carried ? { season: season.id } : {}),
+    ...(of === 'arrivals' ? {} : { view: of }),
+    ...more,
+  });
+const rowOf = (application: string): string => `#ar-${application}`;
+
+let refusal: Refusal | undefined;
+let posted: { application: string | undefined; chosen: Chosen } | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    posted = {
+      application: normalId(form.get(FIELD.application)?.split('.', 1)[0] ?? ''),
+      chosen: chosenOf(form),
+    };
+    const set = await asStaff(pool, actor, 'applications.read', (client) =>
+      setFetchers(client, form),
+    );
+    Astro.locals.seeOther =
+      at({ [SET]: set.application, count: String(set.count) }) + rowOf(set.application);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+const opened = posted?.application ?? normalId(asked.get(FETCH) ?? '');
+const shown = opened ?? normalId(asked.get(SET) ?? '');
+/** An archived season is read and not changed. */
+const changes = season !== undefined && season.state !== 'archived' && way === 'arrivals';
+
+let read: ArrivalsRead | undefined;
+if (Astro.locals.seeOther === undefined && season !== undefined) {
+  try {
+    read = await loadArrivals(pool, actor, season.id, changes && opened !== undefined);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+const days =
+  read === undefined || season === undefined
+    ? []
+    : journeyDays(t, read, way, { today: season.today, shown });
+const missing = read === undefined ? [] : withoutDetails(read.travel);
+const phones = new Map(read?.travel.rows.map((row) => [row.application, row.phone]));
+const question =
+  !changes || read === undefined ? undefined : fetchQuestion(days, read.fetches, opened);
+
+/** The line after a change, said from what the page has just read: the address holds no name. */
+const changed = days
+  .flatMap(({ journeys }) => journeys)
+  .find((journey) => journey.application === normalId(asked.get(SET) ?? ''));
+const others = Math.min(Math.max(Math.trunc(Number(asked.get('count') ?? '1')) || 1, 1), 60) - 1;
+const done =
+  changed === undefined || refusal !== undefined
+    ? undefined
+    : changed.fetcher === undefined
+      ? t('arrivals.done.nobody', { name: changed.name })
+      : t(others === 0 ? 'arrivals.done.single' : 'arrivals.done.more', {
+          driver: changed.fetcher,
+          name: changed.name,
+          count: new Intl.NumberFormat(locale).format(others),
+        });
+
+/**
+ * The reminder of everybody without details, asked over the page before it goes; 50 at a time, as one post takes. It is
+ * for whoever sends messages in this season or to a region's people, who are the ones a Regional Coordinator sees.
+ */
+const sends = campaignReach(actor);
+const reminds =
+  season !== undefined &&
+  missing.length > 0 &&
+  travelOpen(season.state) &&
+  (sends.organisation || sends.seasons.includes(season.id) || sends.regions.length > 0);
+let reminder: AskedReminders | undefined;
+let unasked = false;
+if (reminds && refusal === undefined && asked.get('remind') === REMIND_ALL) {
+  try {
+    const all = await askRemind(
+      pool,
+      actor,
+      Astro.locals.settings,
+      missing.map(({ application }) => application),
+    );
+    const reached = all.people.filter(({ left }) => left === null).slice(0, EXPORT_IDS);
+    const left = all.people.filter(({ left: why }) => why !== null && why !== 'not_found');
+    reminder = { ...all, people: [...reached, ...left] };
+  } catch (error) {
+    failure(error, 'app.staff_page_failed', { ...where, page: 'arrivals.remind' });
+    unasked = true;
+  }
+}
+const reached = reminder?.people.filter(({ left }) => left === null) ?? [];
+const count = new Intl.NumberFormat(locale);
+
+if (refusal !== undefined) Astro.response.status = refusal.status;
+const code = refusal === undefined ? undefined : refusalCode(refusal);
+const fault =
+  code === undefined || question === undefined
+    ? undefined
+    : code === 'invalid'
+      ? t('arrivals.refused.driver')
+      : refusalText(t, code);
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel title={t('panel.tab.arrivals')} locale={locale}>
+    <RemindDone locale={locale} />
+    {done !== undefined && <DoneLine done={done} />}
+    {(unasked || (refusal !== undefined && fault === undefined)) && (
+      <Notice tone="refused" role="alert">
+        <p>
+          {code === undefined || code === 'failed'
+            ? t('error.server.text')
+            : code === 'archived'
+              ? t('applications.move.archived')
+              : refusalText(t, code)}
+        </p>
+      </Notice>
+    )}
+    {reminder !== undefined &&
+      (reached.length > 0 ? (
+        <RemindQuestion
+          asked={reminder}
+          fields={[...reached.map(({ id }) => ['item', id] as const), [FROM_FIELD, at()] as const]}
+          back={at()}
+          locale={locale}
+        />
+      ) : (
+        <Notice tone="info">
+          <p>{t('arrivals.reminded')}</p>
+          {missing.length <= 5 &&
+            leftOfAsked(reminder.people).map((person) => <p>{leftText(t, locale, person)}</p>)}
+        </Notice>
+      ))}
+    {question !== undefined && read?.candidates !== undefined && (
+      <FetchSheet
+        question={question}
+        candidates={read.candidates}
+        action={at({ season: season?.id ?? '' })}
+        back={at() + rowOf(question.journey.application)}
+        fault={fault}
+        posted={posted?.chosen}
+        locale={locale}
+      />
+    )}
+    {season === undefined ? (
+      <Empty title={t('trip.empty.seasons')} text={t('trip.empty.seasonsText')} icon="calendar" />
+    ) : read === undefined ? null : read.travel.rows.length === 0 ? (
+      <Empty title={t('trip.empty.accepted')} icon="users" />
+    ) : (
+      <div class="ar">
+        {read.travel.given > 0 && (
+          <nav class="ar-ways" aria-label={t('arrivals.way')}>
+            {(['arrivals', 'departures'] as const).map((each) => (
+              <a href={at({}, each)} aria-current={each === way ? 'true' : undefined}>
+                {t(`arrivals.way.${each}`)}
+              </a>
+            ))}
+          </nav>
+        )}
+        {missing.length > 0 && (
+          <div class="ar-missing">
+            <details class="ar-day" open={asked.get('view') === 'missing'}>
+              <summary class="ar-head">
+                <Icon name="chevronRight" size={16} class="ar-chevron" />
+                <h2 class="ar-title">{t('arrivals.missing')}</h2>
+                <span class="ar-count">{count.format(missing.length)}</span>
+              </summary>
+              <ul class="ar-names" role="list">
+                {missing.map((person) => {
+                  const phone = phones.get(person.application) ?? null;
+                  return (
+                    <li>
+                      <Face initials={initialsOf(person)} />
+                      <a class="ar-name" href={withQuery(applicationPath(person.application), url)}>
+                        {person.name}
+                      </a>
+                      {phone !== null && (
+                        <CallLink phone={phone} name={person.name} locale={locale} />
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+            {reminds && (
+              <div class="ar-remind">
+                <Action kind="primary" href={at({ remind: REMIND_ALL })}>
+                  {t('applications.list.remind', {
+                    count: count.format(Math.min(missing.length, EXPORT_IDS)),
+                  })}
+                </Action>
+              </div>
+            )}
+          </div>
+        )}
+        {days.map((day) => (
+          <ArrivalDay
+            day={day}
+            way={way}
+            fetchAddress={changes ? (application) => at({ [FETCH]: application }) : undefined}
+            url={url}
+            locale={locale}
+          />
+        ))}
+      </div>
+    )}
+  </Panel>
+)}

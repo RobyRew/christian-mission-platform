@@ -25,7 +25,7 @@ import {
   openedAt,
 } from '../src/components/search/opened.ts';
 import { findPages, OLD_NAMES } from '../src/components/search/pages.ts';
-import { SEARCH_ID } from '../src/components/search/paths.ts';
+import { SEARCH_ID, WORDS_ID } from '../src/components/search/paths.ts';
 import { type NavContext, PANEL_PAGES, sees } from '../src/panel/nav.ts';
 import { makesOf } from '../src/shell/make.ts';
 import { HOMES } from '../src/shell/places.ts';
@@ -362,14 +362,15 @@ describe('the last things opened', () => {
   const ID = '5CA1E0FF-0000-4000-8000-000000000001';
 
   test('are records and the pages of Settings; a place, a tab and the search are none', () => {
-    expect(
-      openedAt({ pattern: '/admin/applications/[application]', params: { application: ID } }),
-    ).toEqual({ kind: 'application', id: ID.toLowerCase() });
+    expect(openedAt({ pattern: '/people/[application]', params: { application: ID } })).toEqual({
+      kind: 'application',
+      id: ID.toLowerCase(),
+    });
     expect(openedAt({ pattern: '/admin/locations', params: {} })).toEqual({
       kind: 'page',
       pattern: '/admin/locations',
     });
-    for (const pattern of ['/admin', '/admin/settings', '/admin/applications', '/admin/search']) {
+    for (const pattern of ['/admin', '/admin/settings', '/people', '/admin/search']) {
       expect(openedAt({ pattern, params: {} }), pattern).toBeUndefined();
     }
   });
@@ -392,28 +393,24 @@ describe('the last things opened', () => {
 });
 
 describe('the page it was opened from', () => {
-  const PERSON = '/admin/applications/[application]';
+  const PERSON = '/people/[application]';
   const params = { application: 'an-id' };
   const from = (address: string, place = { pattern: PERSON, params }): string =>
     cameFrom(new URL(address, 'https://app.example.org'), place);
 
   test('keeps what the page was filtered by, and its language', () => {
-    expect(from('/admin/applications/an-id?from=today&lang=ro')).toBe(
-      '/admin/applications/an-id?from=today&lang=ro',
-    );
-    expect(from('/admin/applications/an-id?lang=es')).toBe('/admin/applications/an-id?lang=es');
+    expect(from('/people/an-id?from=today&lang=ro')).toBe('/people/an-id?from=today&lang=ro');
+    expect(from('/people/an-id?lang=es')).toBe('/people/an-id?lang=es');
   });
 
   test('is the page itself when an action’s address drew it, without what the last post said', () => {
     // The page is drawn again at the address of its post when that is refused, which answers no link.
-    expect(from('/admin/applications/an-id/status?error=stale')).toBe('/admin/applications/an-id');
-    expect(from('/admin/applications/an-id?done=status&changed=x')).toBe(
-      '/admin/applications/an-id',
-    );
+    expect(from('/admin/applications/an-id/status?error=stale')).toBe('/people/an-id');
+    expect(from('/people/an-id?done=status&changed=x')).toBe('/people/an-id');
   });
 
   test('names no language that is none of the three', () => {
-    expect(from('/admin/applications/an-id?lang=junk')).toBe('/admin/applications/an-id');
+    expect(from('/people/an-id?lang=junk')).toBe('/people/an-id');
   });
 });
 
@@ -425,6 +422,14 @@ describe('the keys that open it', () => {
     checkVisibility = (): boolean => true;
     closest = (): unknown => (this.editable ? this : null);
   }
+  /** The field of the search: it is selected once the search over it is open, not before. */
+  class Field extends Element {
+    selected: number[] = [];
+    opened = (): number => 0;
+    select = (): void => {
+      this.selected.push(this.opened());
+    };
+  }
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -434,9 +439,12 @@ describe('the keys that open it', () => {
     on: { asks?: boolean; field?: boolean; off?: boolean } = {},
   ) {
     vi.stubGlobal('HTMLElement', Element);
+    vi.stubGlobal('HTMLInputElement', Field);
     let pressed: ((event: KeyboardEvent) => void) | undefined;
     let opened = 0;
     let kept = 0;
+    const words = new Field();
+    words.opened = () => opened;
     const popover = {
       matches: (what: string) => what === '[popover]',
       showPopover: () => opened++,
@@ -445,7 +453,7 @@ describe('the keys that open it', () => {
       documentElement: { dataset: on.off === true ? { keys: 'off' } : {} },
       querySelectorAll: () => [],
       querySelector: (what: string) => (what === 'dialog:modal' && on.asks === true ? {} : null),
-      getElementById: (id: string) => (id === SEARCH_ID ? popover : null),
+      getElementById: (id: string) => (id === SEARCH_ID ? popover : id === WORDS_ID ? words : null),
       addEventListener: (_: string, listener: (event: KeyboardEvent) => void) => {
         pressed = listener;
       },
@@ -453,6 +461,7 @@ describe('the keys that open it', () => {
     const target = new Element();
     target.editable = on.field === true;
     pressed?.({ target, preventDefault: () => kept++, ...key } as unknown as KeyboardEvent);
+    expect(words.selected).toEqual(opened === 0 ? [] : [1]);
     return { opened, kept };
   }
 

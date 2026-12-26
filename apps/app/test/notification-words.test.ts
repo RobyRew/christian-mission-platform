@@ -73,6 +73,22 @@ describe('the time of a row', () => {
   });
 });
 
+describe('a decision', () => {
+  const decided = row('decided', { kind: 'application_status', detail: 'accepted' });
+  const client = (rows: object[]) => ({
+    query: () => Promise.resolve({ rows }),
+  });
+
+  test('opens the application of its own season, as the email of it does', async () => {
+    const about = { id: 'about-decided', text: { en: 'Example Season' }, season: 'example-2027' };
+    const found = await subjectsOf(client([about]), [decided]);
+    expect(found.get('about-decided')?.season).toBe('example-2027');
+    expect(placeOf('application_status', 'about-decided', found.get('about-decided'))).toBe(
+      '/applications?season=example-2027',
+    );
+  });
+});
+
 describe('subjectsOf', () => {
   test('asks for the subjects of the kinds listed alone, each once', async () => {
     const query = vi.fn(() =>

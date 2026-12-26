@@ -1,68 +1,57 @@
 ---
 /**
- * The table of applications (docs/slices/P1-13.md, decisions 2 to 8 and part 2), behind `applications.read`
- * in any place: each reader sees the applications of their own reach under the view of the address. `POST` is
- * the one form of the search and the filters: a text is posted and never written into an address (decision 8),
- * and its answer is drawn here with 200, a text out of form with 422 and the text kept in its field; the
- * filters without a text lead (303) to the address of the view they make.
+ * The address the list of people had before `/people` (docs/slices/P1-23.md, section 4), behind `applications.read` in
+ * any place. `GET` leads on to it in one step with everything the address says; an address that narrowed the list
+ * without naming a season was of every season, and says so there.
  *
- * What it reads and does is in components/applications (`load.ts`, `actions.ts`); the screen is
- * `TableScreen.astro`. No script.
+ * `POST` is the one form of the search and the filters: a word is posted and never written into an address
+ * (docs/slices/P1-13.md, decision 8). Its answer is drawn here with 200, a word out of form with 422 and the word kept
+ * in its field; the filters without a word lead (303) to the address of the list they make.
+ *
+ * What it reads is in components/applications (`screen.ts`); the screen is `TableScreen.astro`.
  */
 import { viewOf } from '@platform/apply/staff/view';
 
 import { parseSearch } from '../../../components/applications/actions.ts';
-import { readTable, tableRights, type TablePage } from '../../../components/applications/load.ts';
-import { tableAddress, viewOfUrl } from '../../../components/applications/paths.ts';
+import { leadOn, tableAddress } from '../../../components/applications/paths.ts';
 import { refusalOf } from '../../../components/applications/refusal.ts';
+import { noScreen, readScreen, type Screen } from '../../../components/applications/screen.ts';
 import TableScreen from '../../../components/applications/TableScreen.astro';
 import { readForm, staffRequest } from '../../../staff.ts';
 
 export const prerender = false;
 
 const { actor, locale } = staffRequest(Astro);
-const where = { requestId: Astro.locals.requestId, page: 'applications.list' };
-let view = viewOfUrl(Astro.url);
-const { pool } = Astro.locals.services();
+const { locals, url } = Astro;
+const where = { requestId: locals.requestId, page: 'applications.list' };
 
-let page: TablePage | undefined;
+let screen: Screen = noScreen(actor, url, locale);
 let fault: 'search' | undefined;
 let searchText: string | undefined;
-try {
-  if (Astro.request.method === 'POST') {
+if (Astro.request.method === 'POST') {
+  try {
     const form = await readForm(Astro.request);
-    const filters = form.has('filters');
-    if (filters) view = viewOf(form);
+    const query = form.has('filters') ? form : undefined;
     searchText = parseSearch(form);
-    if (filters && searchText.trim() === '') {
-      Astro.locals.seeOther = tableAddress(Astro.url, view);
+    if (query !== undefined && searchText.trim() === '') {
+      locals.seeOther = tableAddress(url, viewOf(query));
     } else {
+      const asked = { locals, actor, url, locale, where, query: query ?? url.searchParams };
       try {
-        page = await readTable(pool, actor, { view, locale, search: searchText });
+        screen = await readScreen({ ...asked, search: searchText });
       } catch (error) {
-        const refusal = refusalOf(error, where);
-        if (refusal.kind !== 'invalid') throw error;
+        if (refusalOf(error, where).kind !== 'invalid') throw error;
         fault = 'search';
         Astro.response.status = 422;
-        page = await readTable(pool, actor, { view, locale });
+        screen = await readScreen(asked);
       }
     }
-  } else {
-    page = await readTable(pool, actor, { view, locale });
+  } catch (error) {
+    Astro.response.status = refusalOf(error, where).status;
   }
-} catch (error) {
-  Astro.response.status = refusalOf(error, where).status;
-  page = undefined;
+} else {
+  locals.seeOther = leadOn(url);
 }
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <TableScreen
-    page={page}
-    rights={tableRights(actor)}
-    url={Astro.url}
-    locale={locale}
-    fault={fault}
-    searchText={searchText}
-  />
-)}
+{locals.seeOther === undefined && <TableScreen {...screen} fault={fault} searchText={searchText} />}

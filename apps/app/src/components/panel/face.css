@@ -68,6 +68,17 @@
   height: 0.8125rem;
 }
 
+.pk-face--large {
+  width: 4rem;
+  height: 4rem;
+  font-size: 1.3125rem;
+}
+
+.pk-face--large .rw-icon {
+  width: 1.625rem;
+  height: 1.625rem;
+}
+
 /* Somebody without a team: a ring, and no colour. */
 .pk-face:not([data-team], .pk-face--thing, .pk-face--none) {
   background: none;

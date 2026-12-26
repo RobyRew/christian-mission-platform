@@ -44,13 +44,17 @@ function notFound(): Response {
   return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
 }
 
-/** Deletes a file no task names any more; one something else still names is kept, a failure is logged. */
+/** Deletes the files no task names any more; one something else still names is kept, a failure is logged. */
 export async function discardAsset(
   pool: pg.Pool,
-  asset: string | null | undefined,
+  asset: string | readonly string[] | null | undefined,
   where: { route: string; requestId: string },
 ): Promise<void> {
   if (asset === null || asset === undefined) return;
+  if (typeof asset !== 'string') {
+    for (const each of asset) await discardAsset(pool, each, where);
+    return;
+  }
   try {
     await onConnection(pool, (client) => deleteAsset({ client, stores: appStores(), id: asset }));
   } catch (error) {

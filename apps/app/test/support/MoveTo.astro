@@ -1,0 +1,36 @@
+---
+/**
+ * Stands in for the teams people are moved to (src/components/teams/MoveTo.astro) in the tests of the list: it is given
+ * what src/components/applications/move-to.ts says, and draws four teams and New team as targets of the list's form.
+ */
+import Target from '../../src/components/panel/Target.astro';
+import type { MoveToProps } from '../../src/components/applications/move-to.ts';
+
+type Props = MoveToProps;
+const { locale, form, season, count } = Astro.props;
+const TEAMS = [
+  { name: 'Example Hill', team: 'blue', has: 7, of: 8, note: 'One place left, Miriam is here' },
+  { name: 'Example River', team: 'pink', has: 5, of: 8, note: 'Vera is here, as Carmen wishes' },
+  { name: 'Example Meadow', team: 'green', has: 6, of: 7, note: 'No leader yet' },
+  { name: 'Example Bridge', team: 'aqua', has: 8, of: 8, note: 'Radu Campeanu leads' },
+] as const;
+---
+
+<ul class="pk-targets" data-stand={`${season} ${String(count)}`}>
+  {TEAMS.map((each) => (
+    <li>
+      <Target locale={locale} form={form} field="team" value={each.name} {...each} />
+    </li>
+  ))}
+  <li>
+    <Target
+      locale={locale}
+      form={form}
+      field="team"
+      value="new"
+      name="New team"
+      fresh
+      note="for a place that has none yet"
+    />
+  </li>
+</ul>

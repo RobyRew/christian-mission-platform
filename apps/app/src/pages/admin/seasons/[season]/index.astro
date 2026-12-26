@@ -29,7 +29,7 @@ import {
 } from '../../../../components/season-editor/actions.ts';
 // docs/slices/P1-13.md, decision 7: the season's applications, under the view that names it.
 import { mayUse } from '../../../../components/applications/load.ts';
-import { APPLICATIONS_PATH } from '../../../../components/applications/paths.ts';
+import { PEOPLE_PATH } from '../../../../components/applications/paths.ts';
 import Action from '../../../../components/panel/Action.astro';
 import Badge from '../../../../components/panel/Badge.astro';
 import Empty from '../../../../components/panel/Empty.astro';
@@ -269,10 +269,10 @@ const preview = (() => {
         {mayUse(actor, 'applications.read', { season: season.id }) && (
           <Action
             kind="secondary"
-            icon="fileText"
-            href={withQuery(APPLICATIONS_PATH, Astro.url, { season: season.id })}
+            icon="users"
+            href={withQuery(PEOPLE_PATH, Astro.url, { season: season.id })}
           >
-            {t('panel.page.applications')}
+            {t('panel.place.people')}
           </Action>
         )}
       </Fragment>

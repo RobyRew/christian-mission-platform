@@ -1,0 +1,97 @@
+---
+/**
+ * What a season leaves behind (docs/slices/P1-23.md, section 7; the picture of who is just back), under the title that
+ * says thank you (`thanksText` of ./state.ts): the person's own words, what the team wrote to everybody, the pictures on
+ * the site, and the day everybody looks back together, to be taken into one's calendar. What a season does not have is
+ * left out.
+ *
+ * `voice` and `thanks` come from `loadAfter`. Drawn on a page of its own, its parts stand under each other; the page
+ * gives it its place, and `named` when its title names the words already.
+ */
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+import { siteDateLocale } from '@platform/i18n/dates';
+import { paragraphsOf } from '@platform/email/campaigns/texts';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { ApplySeason } from '../apply/season.ts';
+import { textIn } from '../staff/words.ts';
+
+import { type After, sitePictures } from './after.ts';
+import { calendarAddress } from './paths.ts';
+import { lookBackOn } from './state.ts';
+import VoiceCard from './VoiceCard.astro';
+import './own.css';
+
+interface Props extends After {
+  season: Pick<ApplySeason, 'slug' | 'evaluationDay' | 'timeZone'>;
+  locale: Locale;
+  url: URL;
+  /** The person's first name. */
+  given?: string | undefined;
+  /** Whether the person applied to the season, whose dates are then a file of the application. */
+  applied?: boolean;
+  now?: Date;
+}
+
+const { season, thanks, voice, locale, url, given, applied = true, now = new Date() } = Astro.props;
+const t = translator(locale);
+
+const day = lookBackOn(season, now);
+const part = (options: Intl.DateTimeFormatOptions): string =>
+  day === null
+    ? ''
+    : new Intl.DateTimeFormat(siteDateLocale(locale), { ...options, timeZone: 'UTC' }).format(
+        new Date(`${day}T00:00:00Z`),
+      );
+
+/** The language of the thank-you: the page's when the team wrote it in it, else English. */
+const written =
+  thanks === null || (thanks.title[locale] !== undefined && thanks.body[locale] !== undefined)
+    ? locale
+    : 'en';
+const lang = written === locale ? undefined : written;
+---
+
+<div class="own-after">
+  {voice !== undefined && <VoiceCard page={voice} locale={locale} url={url} given={given} />}
+
+  {thanks !== null && (
+    <section class="own-prose" aria-labelledby="after-thanks" lang={lang}>
+      <h2 id="after-thanks">{textIn(thanks.title, written)}</h2>
+      {paragraphsOf(textIn(thanks.body, written)).map((paragraph) => (
+        <p>{paragraph}</p>
+      ))}
+    </section>
+  )}
+
+  <div class="own-next">
+    {day !== null && (
+      <div class="own-day">
+        <time class="own-day-date" datetime={day}>
+          <b>{part({ day: 'numeric' })}</b>
+          <span>{part({ month: 'short' })}</span>
+        </time>
+        <span class="own-day-what">
+          <b>{t('after.lookBack')}</b>
+          <small>{part({ weekday: 'long' })}</small>
+        </span>
+        {applied && (
+          <a class="own-btn own-btn--soft" href={calendarAddress(season.slug, url)}>
+            {t('applicationPage.dates.calendar')}
+          </a>
+        )}
+      </div>
+    )}
+    <a class="own-day" href={sitePictures(Astro.locals.settings, season.slug, locale)}>
+      <span class="own-day-date">
+        <Icon name="image" size={22} />
+      </span>
+      <span class="own-day-what">
+        <b>{t('after.pictures')}</b>
+        <small>{t('after.picturesOn')}</small>
+      </span>
+      <Icon name="chevronRight" size={18} />
+    </a>
+  </div>
+</div>

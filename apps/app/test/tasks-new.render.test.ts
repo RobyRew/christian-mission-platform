@@ -14,7 +14,7 @@ import { actorOf, PERSONAS } from '@platform/core/access/harness';
 import { translator } from '@platform/i18n';
 import { createTask, removeTask, setAttachment } from '@platform/season/tasks/tasks';
 
-import { leaderRequest, loadManagedTeams } from '../src/components/tasks/load.ts';
+import { leaderRequest, loadNewTask } from '../src/components/tasks/load.ts';
 import type { Session } from '../src/guard.ts';
 import type { AppServices } from '../src/middleware.ts';
 import NewTaskPage from '../src/pages/portal/team/tasks/new.astro';
@@ -27,7 +27,7 @@ vi.mock('@platform/season/tasks/tasks', async (importOriginal) => {
 
 vi.mock('../src/components/tasks/load.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, leaderRequest: vi.fn(), loadManagedTeams: vi.fn() };
+  return { ...actual, leaderRequest: vi.fn(), loadNewTask: vi.fn() };
 });
 
 vi.mock('../src/staff.ts', async (importOriginal) => {
@@ -118,8 +118,8 @@ beforeEach(() => {
     t: translator('en'),
     actor,
   });
-  vi.mocked(loadManagedTeams).mockResolvedValue([]);
-  vi.mocked(removeTask).mockResolvedValue(FILE);
+  vi.mocked(loadNewTask).mockResolvedValue({ teams: [], people: new Map(), days: [] });
+  vi.mocked(removeTask).mockResolvedValue([FILE]);
   vi.mocked(setAttachment).mockResolvedValue(FILE);
   vi.mocked(createTask).mockResolvedValue(TASK);
 });

@@ -1,0 +1,52 @@
+---
+/**
+ * Whom to reach when something happens to the person, as they wrote it (packages/apply/src/staff/course.ts,
+ * `readEmergency`): read when its own button is pressed, and recorded as a reading of its own. The number calls. The
+ * labels are the office's: those of the form speak to the person who fills it in.
+ */
+import type { EmergencyContact } from '@platform/apply/staff/course';
+import { type Locale, type MessageKey, translator } from '@platform/i18n';
+
+import { callTo } from '../staff/reach.ts';
+import { isMessageKey } from '../staff/words.ts';
+import type { AskedPart } from './around.ts';
+import './person.css';
+
+interface Props {
+  part: AskedPart<EmergencyContact | null>;
+  locale: Locale;
+}
+
+const { part, locale } = Astro.props;
+const t = translator(locale);
+const contact = part.state === 'open' ? part.value : null;
+/** A key of the form's chips in words, or the person's own text as it was written. */
+function whoText(relationship: string): string {
+  const key = `apply.option.emergencyRelationships.${relationship}`;
+  return isMessageKey(key) ? t(key as MessageKey) : relationship;
+}
+const call = callTo(contact?.phone ?? null);
+---
+
+{part.state === 'failed' && <p class="ap-hint">{t('applications.group.failed')}</p>}
+{part.state === 'open' && contact === null && (
+  <p class="ap-hint">{t('applications.group.empty')}</p>
+)}
+{contact !== null && (
+  <dl class="pr-facts pr-facts--inner">
+    <div>
+      <dt>{t('applications.column.name')}</dt>
+      <dd>{contact.name}</dd>
+    </div>
+    {contact.relationship !== null && contact.relationship !== '' && (
+      <div>
+        <dt>{t('record.fact.relationship')}</dt>
+        <dd>{whoText(contact.relationship)}</dd>
+      </div>
+    )}
+    <div>
+      <dt>{t('applications.column.phone')}</dt>
+      <dd>{call === undefined ? contact.phone : <a href={call}>{contact.phone}</a>}</dd>
+    </div>
+  </dl>
+)}

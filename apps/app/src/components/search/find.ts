@@ -84,8 +84,8 @@ export interface Asking {
 
 /** The pages whose guards decide what is looked among. */
 const OPENS = {
-  applications: '/admin/applications/[application]',
-  directory: '/admin/people/[person]',
+  applications: '/people/[application]',
+  directory: '/everyone/[person]',
   contributions: '/admin/contributions',
   teams: '/admin/seasons/[season]/teams',
   teamMoney: '/admin/money/reconciliation/[team]',

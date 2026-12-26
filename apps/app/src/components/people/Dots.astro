@@ -1,0 +1,39 @@
+---
+/**
+ * The three dots of a record: what is rare, in a list the button opens (docs/slices/P1-22.md, 3.4, "The three dots").
+ * The slot holds the rows. It is the browser's own popover, so no script opens it.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import '../applications/status-form.css';
+
+interface Props {
+  locale: Locale;
+  /** The reader came back from a question one of its rows asked. */
+  focus?: boolean;
+}
+
+const { locale, focus = false } = Astro.props;
+const t = translator(locale);
+---
+
+<div class="ap-rare">
+  <button
+    type="button"
+    class="se-button pk-button pk-button--quiet"
+    popovertarget="ap-rare"
+    autofocus={focus ? true : undefined}
+  >
+    <Icon name="more" size={18} />
+    <span>{t('panel.page.more')}</span>
+  </button>
+  <div
+    class="pn-menu pk-options ap-rare-menu"
+    id="ap-rare"
+    popover="auto"
+    aria-label={t('panel.page.more')}
+  >
+    <slot />
+  </div>
+</div>

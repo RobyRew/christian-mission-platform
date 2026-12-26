@@ -7,12 +7,15 @@
  * one; the file, written in memory and answered as an attachment stored by no one.
  *
  * A view of more than 5,000 applications or 20 MiB of text, and a choice of columns that is none, are sent
- * back to the export's page with the view and `?error=` (`too_many`, `columns`), which says what to change.
+ * back to the export's page with the view, the ticked people and `?error=` (`too_many`, `columns`), which says what to
+ * change.
  * The log line of an export has its format, its numbers of rows and columns and the request's id.
  */
 import type { APIRoute } from 'astro';
 import { isStaffError } from '@platform/apply/staff/errors';
+import { EXPORT_IDS } from '@platform/apply/staff/export';
 import { strictViewOf } from '@platform/apply/staff/view';
+import { normalId } from '@platform/core/access/scopes';
 import { createLogger } from '@platform/core/log';
 import { translator } from '@platform/i18n';
 
@@ -21,7 +24,13 @@ import {
   makeExport,
   parseExport,
 } from '../../../../components/applications/actions.ts';
-import { EXPORT_PATH, viewAddress } from '../../../../components/applications/paths.ts';
+import { mayUse } from '../../../../components/applications/load.ts';
+import {
+  EXPORT_PATH,
+  PEOPLE_PATH,
+  viewAddress,
+} from '../../../../components/applications/paths.ts';
+import { heldBy } from '../../../../components/applications/people.ts';
 import { FieldFaults } from '../../../../components/staff/form.ts';
 import { failureFields } from '../../../../database.ts';
 import { FormRefusal, readForm, seeOther, staffLocale } from '../../../../staff.ts';
@@ -46,18 +55,32 @@ export const POST = (async (context) => {
   const taken = EXPORT_BUCKET.take(actor.person);
   if (!taken.allowed) return plainRefusal(429, taken.retryAfterSeconds);
   const locale = staffLocale(context);
+  /** The ticked people of the post: named on the way back, where the sheet would else be for the whole list. */
+  let ticked: string[] = [];
   const back = (error: string): Response => {
-    const path = viewAddress(EXPORT_PATH, view, context.url, { error });
+    // The sheet of the list, or the page of whoever exports and reads no list (./index.astro).
+    const path = mayUse(actor, 'applications.read')
+      ? viewAddress(PEOPLE_PATH, view, context.url, { export: '1', error, tick: ticked })
+      : viewAddress(EXPORT_PATH, view, context.url, { error });
     context.locals.seeOther = path;
     return seeOther(path);
   };
 
   try {
-    const post = parseExport(await readForm(context.request));
+    const form = await readForm(context.request);
+    ticked = form
+      .getAll('id')
+      .slice(0, EXPORT_IDS)
+      .flatMap((id) => normalId(id) ?? []);
+    const post = parseExport(form);
     const { pool } = context.locals.services();
     const file = await makeExport(pool, actor, {
       view,
       post,
+      held: await heldBy(pool, actor, view, {
+        requestId: context.locals.requestId,
+        page: 'applications.export.file',
+      }),
       locale,
       now: new Date(),
       sheetName: translator(locale)('panel.page.applications'),

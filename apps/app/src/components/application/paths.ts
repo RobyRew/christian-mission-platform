@@ -60,7 +60,7 @@ export function fileAddress(slug: string, url: URL, asset: string): string {
 }
 
 /** What the status page says was just done, each read from the address a post was answered with. */
-export type Done = 'sent' | 'saved' | 'withdrawn' | 'asked' | 'no-email';
+export type Done = 'sent' | 'saved' | 'withdrawn' | 'asked' | 'no-email' | 'travel';
 
 /** The parameters that name what was just done, with the values they take. */
 const DONE: Readonly<Record<Done, Readonly<Record<string, string>>>> = {
@@ -69,6 +69,7 @@ const DONE: Readonly<Record<Done, Readonly<Record<string, string>>>> = {
   withdrawn: { withdrawn: '1' },
   asked: { asked: '1' },
   'no-email': { asked: 'no-email' },
+  travel: { travel: '1' },
 };
 
 /** The status page of a season, saying `done` when one is given. */

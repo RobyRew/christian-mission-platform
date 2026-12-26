@@ -101,7 +101,7 @@ test('the pressed target stands, whichever of the pair it is, and the answer lea
   );
   expect(answer.status).toBe(303);
   const address = new URL(answer.headers.get('Location') ?? '', 'https://app.example.org');
-  expect(address.pathname).toBe(`/admin/people/${other}`);
+  expect(address.pathname).toBe(`/everyone/${other}`);
   expect(Object.fromEntries(address.searchParams)).toEqual({ done: 'merge', lang: 'es' });
   expect(await mergedInto(one, other)).toEqual([other, null]);
 });
@@ -113,7 +113,7 @@ test('the page’s own person stands when its button is pressed', async () => {
     ['confirm', 'yes'],
     ['target', one],
   ]);
-  expect(answer.headers.get('Location')).toBe(`/admin/people/${one}?done=merge`);
+  expect(answer.headers.get('Location')).toBe(`/everyone/${one}?done=merge`);
   expect(await mergedInto(one, other)).toEqual([null, one]);
 });
 
@@ -124,7 +124,7 @@ test('without the box, both stand and the page says why', async () => {
     ['target', one],
   ]);
   expect(answer.status).toBe(303);
-  expect(answer.headers.get('Location')).toBe(`/admin/people/${one}?error=invalid`);
+  expect(answer.headers.get('Location')).toBe(`/everyone/${one}?error=invalid`);
   expect(await mergedInto(one, other)).toEqual([null, null]);
 });
 
@@ -136,6 +136,6 @@ test('a pair without the person of the address merges nothing', async () => {
     ['confirm', 'yes'],
     ['target', one],
   ]);
-  expect(answer.headers.get('Location')).toBe(`/admin/people/${third}?error=not_found`);
+  expect(answer.headers.get('Location')).toBe(`/everyone/${third}?error=not_found`);
   expect(await mergedInto(one, other, third)).toEqual([null, null, null]);
 });

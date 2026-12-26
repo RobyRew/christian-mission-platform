@@ -7,7 +7,8 @@
  * which every answer is 503; the season. A read draws what was sent when the person has sent something, the form
  * otherwise, and the form over what was sent with `?edit=1`. A post named in `OWN_ACTIONS` is handed to
  * `performOwn` of `components/application`, any other to `performOne`; asked for in JSON, its answer is JSON,
- * else the page again, or a path.
+ * else the page again, or a path. A post on what was sent, made after the session or the pass had ended, is led to
+ * `/applications`, which asks for the way in again.
  *
  * A form belongs to the browser and the account it was drawn for: its token is signed under a key of both
  * (`applyServices`), the browser by a random value in a host-only cookie. Keys or a database that do not answer
@@ -40,7 +41,7 @@ import {
 import { givePass, keepBrowser } from '../../pass.ts';
 import { performOwn } from '../application/actions.ts';
 import { failureStatus } from '../application/failure.ts';
-import { type Done, doneOf } from '../application/paths.ts';
+import { applicationsAddress, type Done, doneOf } from '../application/paths.ts';
 
 import { accountPart } from './account.ts';
 import { bucketsOf, jsonAnswer, readPost, Unread, wantsJson } from './answer.ts';
@@ -187,14 +188,15 @@ async function drawForm(
 /** The view of a read: what was sent, the form, or the sentence of a season that takes nothing. */
 async function drawRead(astro: ApplyAstro, context: ApplyContext): Promise<OneDrawn> {
   const { request, season, url } = context;
-  const own = request.person === undefined ? undefined : await loadOwn(context, request.person);
+  // A link of the page of what was sent leads to the form, and so did one to a step of the earlier form.
+  const edits = url.searchParams.has('edit') || url.searchParams.has('step');
+  const own =
+    request.person === undefined ? undefined : await loadOwn(context, request.person, { edits });
   if (own === undefined || own.own.status === 'draft') {
     // A season without published questions takes nothing either: said before someone fills the form in.
     const asks = season.accepts && (await loadQuestions(context)) !== undefined;
     return asks ? drawForm(astro, context, own) : closedView(context, 200);
   }
-  // A link of the page of what was sent leads to the form, and so did one to a step of the earlier form.
-  const edits = url.searchParams.has('edit') || url.searchParams.has('step');
   if (edits && own.own.status === 'submitted') return drawForm(astro, context, own);
   return drawStatus(astro, context, own, undefined);
 }
@@ -293,7 +295,7 @@ async function drawOutcome(
   if (outcome.state === 'closed') return closedView(context, 409);
   // A right code makes the person known before the rest is refused: their own row is read then.
   const { person } = context.request;
-  const own = person === undefined ? undefined : await loadOwn(context, person);
+  const own = person === undefined ? undefined : await loadOwn(context, person, { edits: true });
   const again: Again = {
     values: posted.values,
     email: posted.email,
@@ -379,7 +381,7 @@ async function answerPost(
     log.warn('application refused', { reason: 'no room for the files' });
     if (json) return { view: 'answer', response: jsonAnswer({ state: 'unavailable' }) };
     const { person } = context.request;
-    const page = person === undefined ? undefined : await loadOwn(context, person);
+    const page = person === undefined ? undefined : await loadOwn(context, person, { edits: true });
     return drawForm(astro, context, page, { status: 503, notice: 'failed', retryAfter: 60 });
   }
   try {
@@ -416,7 +418,7 @@ async function readAndRun(
       const answer: OneAnswer = { state: 'refused', reason: 'unreadable' };
       return { view: 'answer', response: jsonAnswer(answer, error.status) };
     }
-    const page = person === undefined ? undefined : await loadOwn(context, person);
+    const page = person === undefined ? undefined : await loadOwn(context, person, { edits: true });
     return drawForm(astro, context, page, { status: error.status, notice: 'unreadable' });
   }
 
@@ -426,7 +428,12 @@ async function readAndRun(
     taken,
   };
   if (isOwnAction(form.get('action'))) {
-    const page = person === undefined ? undefined : await loadOwn(context, person);
+    // Nobody is known: the answer is the same for whoever asks, whether the season holds an application or not.
+    if (person === undefined) {
+      log.info('application refused', { reason: 'nobody', status: 303 });
+      return { view: 'away', path: applicationsAddress(context.url, context.season.slug) };
+    }
+    const page = await loadOwn(context, person, { edits: false });
     if (page === undefined) return { view: 'missing', status: 404, locale: request.locale };
     const fields = new URLSearchParams();
     for (const [name, value] of form.entries()) {
@@ -435,7 +442,7 @@ async function readAndRun(
     const outcome = await performOwn(context, page, fields, visitor);
     if ('done' in outcome) return { view: 'away', path: outcome.done };
     // Read again: what refused the action may be what changed the application.
-    const now = person === undefined ? undefined : await loadOwn(context, person);
+    const now = await loadOwn(context, person, { edits: false });
     return drawStatus(astro, context, now ?? page, outcome);
   }
 
@@ -475,8 +482,9 @@ async function readAndRun(
 }
 
 /**
- * Whether the ring of keys loads: every view opens a sealed answer and every sending seals one. A ring that
- * does not is logged by its failure's name and code, and the page answers 503 (P1-12, ruling 53).
+ * Whether the ring of keys loads: the form over what was sent opens a sealed answer and every sending seals one; the
+ * page of what was sent opens none and is held to the same answer. A ring that does not load is logged by its failure's
+ * name and code, and the page answers 503 (P1-12, ruling 53).
  */
 async function keysAnswer(ring: ApplyContext['services']['ring'], log: Logger): Promise<boolean> {
   try {

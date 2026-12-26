@@ -27,17 +27,28 @@ export function portalAttachmentPath(task: string): string {
   return `${portalTaskPath(task)}/attachment`;
 }
 
-/** The tasks of a season in the control panel. */
+/**
+ * The tasks of a season for whoever gives them, the view Tasks of Calendar (docs/slices/P1-23.md, section 4); the
+ * season in hand stands in `?season=`.
+ */
+export const TASKS_PATH = '/calendar/tasks';
+
+/** One of them. */
+export function taskPath(task: string): string {
+  return `${TASKS_PATH}/${encodeURIComponent(task)}`;
+}
+
+/** Where the posts of a season's tasks go, and the address their page had, which leads on. */
 export function seasonTasksPath(season: string): string {
   return `/admin/seasons/${encodeURIComponent(season)}/tasks`;
 }
 
-/** One task of a season in the control panel. */
+/** Where the posts of one task of a season go, and the address its page had, which leads on. */
 export function panelTaskPath(season: string, task: string): string {
   return `${seasonTasksPath(season)}/${encodeURIComponent(task)}`;
 }
 
-/** One task's file in the control panel. */
+/** The file of a task of a season. */
 export function panelAttachmentPath(season: string, task: string): string {
   return `${panelTaskPath(season, task)}/attachment`;
 }

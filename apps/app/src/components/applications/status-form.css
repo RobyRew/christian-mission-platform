@@ -1,5 +1,5 @@
-/* The change of a status on a record: the moves behind the three dots, the line of what was just done, and the email a
-   question shows (StatusForm.astro, AnswerLine.astro, MoveQuestion.astro). */
+/* The change of a status on a record: what is behind the three dots, the way to the email beside its box, and the email
+   a question shows (StatusForm.astro, Email.astro, MoveQuestion.astro). */
 
 /* The moves behind the three dots: the kit's list of a button, with a row for each move
    and the box of the email under them. Its button stands at the end of the head, so the list opens towards the
@@ -14,8 +14,27 @@
 .ap-rare-moves {
   display: flex;
   flex-direction: column;
-  padding-block-end: 0.25rem;
-  border-block-end: 0.0625rem solid var(--hair-soft);
+}
+
+/* What is about the person and not about their application stands apart. */
+.ap-rare-access {
+  margin-block-start: 0.25rem;
+  padding-block-start: 0.25rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.pk-strip-with .mp-tick-label {
+  font-weight: 560;
+}
+
+.pk-strip-with .ap-strip-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  color: var(--ink);
+  font-weight: 560;
+  text-decoration-color: var(--mp-control-line);
+  text-underline-offset: 0.2rem;
 }
 
 .pn-menu .ap-rare-move {
@@ -32,6 +51,7 @@
 
 .ap-rare-menu .mp-tick {
   padding-inline: 0.75rem;
+  font-size: var(--mp-text-small);
 }
 
 @media (min-width: 48rem) {
@@ -40,35 +60,6 @@
       position-area: block-end span-inline-start;
     }
   }
-}
-
-/* The reader is put on the line: its own ground marks it, and the ring stays for what is pressed. */
-.ap-said {
-  min-width: 0;
-}
-
-/* The foot is in sight already: the room a target of a link gets over it would scroll the head of the record away. */
-@media (max-width: 79.999rem) {
-  .ap-said {
-    scroll-margin-block-end: -13rem;
-  }
-}
-
-/* Where the foot stands at the end of the record (record.css), the line of what was just done comes to its head: its
-   reader would else begin at the end of a record they have not read, beside its buttons. */
-@media (max-height: 32rem), (max-width: 18rem) {
-  .ap-detail > .pk-foot {
-    display: contents;
-  }
-
-  .ap-detail > .pk-foot > .ap-said {
-    order: -1;
-    scroll-margin-block-end: 0;
-  }
-}
-
-.ap-said:focus {
-  outline: none;
 }
 
 /* What the email says, under its box, in the question about one person. */

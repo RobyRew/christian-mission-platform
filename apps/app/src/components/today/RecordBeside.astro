@@ -21,10 +21,8 @@ import { panelFrame } from '../../panel/season.ts';
 import { staffRequest } from '../../staff.ts';
 import { RECORD_PLACE, type RecordProps } from '../applications/record.ts';
 import { DOOR_PATH, OFFICE_TODAY } from '../door/paths.ts';
-import Action from '../panel/Action.astro';
-import Beside from '../panel/Beside.astro';
-import DoneLine from '../panel/DoneLine.astro';
-import { callTo, letterTo } from '../staff/reach.ts';
+import RecordSheet from '../people/RecordSheet.astro';
+import { noteOpened } from '../search/opened.ts';
 import { languageOf } from '../staff/paths.ts';
 import { waitingKinds } from './waiting.ts';
 import WaitingList from './WaitingList.astro';
@@ -32,17 +30,7 @@ import './office.css';
 
 type Props = RecordProps;
 
-const {
-  id,
-  spoken: name,
-  about,
-  email,
-  phone,
-  neighbours,
-  placeAddress,
-  said,
-  locale,
-} = Astro.props;
+const { id, locale, ...record } = Astro.props;
 const t = translator(locale);
 const { actor } = staffRequest(Astro);
 const { requestId } = Astro.locals;
@@ -53,6 +41,7 @@ const { season, carried } = await panelFrame(
   placeOf(RECORD_PLACE, url.pathname, { application: id }),
   url,
 );
+noteOpened(actor.person, { kind: 'application', id: id.toLowerCase() });
 const queue = await readBeside(Astro.locals.services().pool, actor, season, requestId, id);
 const inFrame = season === undefined ? undefined : { id: season.id, carried };
 
@@ -73,10 +62,6 @@ const kinds =
         reminds: false,
         now: new Date(),
       });
-const call = callTo(phone ?? null);
-const letter = letterTo(email);
-const step = (to: string | null | undefined): string | undefined =>
-  to === null || to === undefined ? undefined : placeAddress(to);
 ---
 
 <Panel
@@ -85,19 +70,11 @@ const step = (to: string | null | undefined): string | undefined =>
   locale={locale}
   place={OFFICE_TODAY}
 >
-  <Beside
+  <RecordSheet
+    {...record}
+    locale={locale}
     listName={t('panel.today.waiting')}
-    record={{
-      name,
-      about,
-      back: { href: today, label: t('panel.page.overview') },
-      place:
-        neighbours === undefined || neighbours.total < 2
-          ? undefined
-          : { at: neighbours.place, total: neighbours.total },
-      previous: step(neighbours?.previous),
-      next: step(neighbours?.next),
-    }}
+    back={{ href: today, label: t('panel.page.overview') }}
   >
     <Fragment slot="list">
       {queue === undefined ? (
@@ -112,34 +89,12 @@ const step = (to: string | null | undefined): string | undefined =>
         />
       )}
     </Fragment>
-    <Fragment slot="tools">
-      {call !== undefined && (
-        <Action href={call} icon="phone">
-          {t('search.call', { name })}
-        </Action>
-      )}
-      {letter !== undefined && (
-        <Action href={letter} icon="message">
-          {t('search.write', { name })}
-        </Action>
-      )}
-      <slot name="rare" />
-    </Fragment>
-    <div class="ap ap-detail ap-detail--beside">
-      <slot name="notices" />
-      <slot name="flags" />
-      <slot />
-    </div>
-    {said !== undefined && <DoneLine slot="done" {...said} />}
-    {Astro.slots.has('strip') && (
-      <Fragment slot="strip">
-        <slot name="strip" />
-      </Fragment>
-    )}
-    {Astro.slots.has('question') && (
-      <Fragment slot="question">
-        <slot name="question" />
-      </Fragment>
-    )}
-  </Beside>
+    <slot name="about" slot="about" />
+    <slot name="under" slot="under" />
+    <slot name="rare" slot="rare" />
+    <slot name="notices" slot="notices" />
+    <slot name="question" slot="question" />
+    <slot name="strip" slot="strip" />
+    <slot />
+  </RecordSheet>
 </Panel>

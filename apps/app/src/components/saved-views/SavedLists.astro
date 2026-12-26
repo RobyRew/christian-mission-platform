@@ -1,0 +1,121 @@
+---
+/**
+ * The saved lists of People in the sheet that narrows it (docs/slices/P1-S4.md; docs/slices/P1-22.md, 3.4): `part`
+ * `names`, over the filters, is each list by its name, the person's own and those others shared; `part` `keep`, under
+ * them, saves the list as it is drawn under a name, for the person alone or for everyone who reads the applications,
+ * and changes or removes one of their own.
+ *
+ * Every form posts to `/admin/applications/views` (pages/admin/applications/views.astro) with the list it was drawn
+ * over, and leads back to it. No script.
+ */
+import { savedQuery, type View } from '@platform/apply/staff/view';
+import { filterCount, type SavedView } from '@platform/apply/staff/views';
+import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Tick from '@platform/ui/components/Tick.astro';
+
+import { PEOPLE_PATH, viewAddress, VIEWS_PATH } from '../applications/paths.ts';
+import Fold from '../makers/Fold.astro';
+import Action from '../panel/Action.astro';
+import { VIEW_FIELD, type ViewsPosted } from './actions.ts';
+import './views.css';
+
+interface Props {
+  part: 'names' | 'keep';
+  views: readonly SavedView[];
+  /** The list as it is drawn. */
+  view: View;
+  url: URL;
+  locale: Locale;
+  /** What a refused post typed, to be drawn again where it was. */
+  posted?: ViewsPosted | undefined;
+}
+
+const { part, views, view, url, locale, posted } = Astro.props;
+const t = translator(locale);
+const current = savedQuery(view);
+const action = viewAddress(VIEWS_PATH, { ...view, page: 1 }, url);
+const own = views.filter((each) => each.own);
+const chips = views.map((each) => ({
+  value: each.id,
+  label: each.name,
+  href: viewAddress(PEOPLE_PATH, each.view, url),
+  checked: savedQuery(each.view) === current,
+}));
+const saving = posted?.action === 'save';
+---
+
+{part === 'names' ? (
+  chips.length > 0 && (
+    <ChoiceChips name="saved" legend={t('panel.page.views')} options={chips} wrap />
+  )
+) : (
+  <div class="sv-keep">
+    <Fold title={t('applications.list.saveView')} open={saving}>
+      <form method="post" action={action} class="sv-form">
+        <input type="hidden" name="action" value="save" />
+        <input type="hidden" name={VIEW_FIELD} value={current} />
+        <label class="sv-name">
+          <span>{t('savedViews.field.name')}</span>
+          <input
+            name="name"
+            value={saving ? posted.name : ''}
+            maxlength={80}
+            autocomplete="off"
+            aria-invalid={saving ? 'true' : undefined}
+          />
+        </label>
+        <Tick
+          id="view-shared"
+          name="shared"
+          label={t('savedViews.field.shared')}
+          checked={saving && posted.shared}
+        />
+        <Action>{t('savedViews.button.save')}</Action>
+      </form>
+    </Fold>
+    {own.length > 0 && (
+      <Fold title={t('savedViews.mine.title')} open={posted?.action === 'change'}>
+        <ul class="sv-own">
+          {own.map((each) => {
+            const refused = posted?.action === 'change' && posted.id === each.id;
+            return (
+              <li>
+                <form method="post" action={action} class="sv-form">
+                  <input type="hidden" name="id" value={each.id} />
+                  <label class="sv-name">
+                    <span>
+                      {t('savedViews.filters', { count: String(filterCount(each.view)) })}
+                    </span>
+                    <input
+                      name="name"
+                      value={refused ? posted.name : each.name}
+                      maxlength={80}
+                      autocomplete="off"
+                      aria-label={`${t('savedViews.field.name')}: ${each.name}`}
+                      aria-invalid={refused ? 'true' : undefined}
+                    />
+                  </label>
+                  <Tick
+                    id={`view-${each.id}-shared`}
+                    name="shared"
+                    label={t('savedViews.field.shared')}
+                    checked={refused ? posted.shared : each.shared}
+                  />
+                  <div class="sv-does">
+                    <Action name="action" value="change">
+                      {t('savedViews.button.change')}
+                    </Action>
+                    <Action kind="danger" name="action" value="remove">
+                      {t('savedViews.button.remove')}
+                    </Action>
+                  </div>
+                </form>
+              </li>
+            );
+          })}
+        </ul>
+      </Fold>
+    )}
+  </div>
+)}

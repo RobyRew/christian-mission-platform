@@ -1,0 +1,246 @@
+---
+/**
+ * The line of steps of somebody accepted (docs/slices/P1-22.md, 3.4, "Record"; the drawing people/accepted): it stands,
+ * and each step holds what belongs to it, with its one small action at the end. The application is one line that opens
+ * to what they wrote; for a minor the parent's consent comes after it; then who accepted them, the rules, the
+ * contribution with "Mark paid", the travel, and the team with "Change".
+ *
+ * A step whose permission the reader does not hold is not drawn. One that could not be read says so, and is neither done
+ * nor missing. What they still miss is a ring, with the day it is asked for by on the terms of the table of people
+ * (`Around.line`). The office does not write a person's travel: it is asked of them by the reminder in the strip.
+ */
+import type { Detail } from '@platform/apply/staff/detail';
+import { type Locale, translator } from '@platform/i18n';
+import DatedLine from '@platform/ui/components/DatedLine.astro';
+import LineStep from '@platform/ui/components/LineStep.astro';
+import type { StepState } from '@platform/ui/dated-line';
+
+import Action from '../panel/Action.astro';
+import { teamColour } from '../panel/faces.ts';
+import { withQuery } from '../staff/paths.ts';
+import { boardPath, teamPath } from '../teams/paths.ts';
+import { functionText } from '../teams/words.ts';
+import { CONTRIBUTIONS_PATH } from '../trip/paths.ts';
+import { meetingText, plainDay, plainMoneyText, stateText, transportText } from '../trip/words.ts';
+import Answers from './Answers.astro';
+import { saidOf } from './answers.ts';
+import type { Around } from './around.ts';
+import Consents from './Consents.astro';
+import { agoText, lastChange, longDayText, mayBePictured, parentOf } from './course.ts';
+import type { TripParts } from './load.ts';
+import { stateFields } from './paid.ts';
+import { owes } from './people.ts';
+import { answerDayText, nameIn } from './words.ts';
+import './person.css';
+
+interface Props {
+  detail: Detail;
+  around: Around | undefined;
+  trip: TripParts;
+  /** Whether the reader marks a contribution, and places people in teams. */
+  pays: boolean;
+  places: boolean;
+  /** Where "Mark paid" is posted. */
+  payAction: string;
+  url: URL;
+  locale: Locale;
+}
+
+const { detail, around, trip, pays, places, payAction, url, locale } = Astro.props;
+const t = translator(locale);
+const { team, travel, contribution } = trip;
+const { words, facts } = saidOf(detail, locale);
+const missing = new Set(around?.line?.missing);
+const accepted = lastChange(detail);
+const parent = parentOf(detail);
+const read = around?.course?.rulesReadAt;
+const due = around?.course?.due;
+const pictured = mayBePictured(detail);
+const wish = around?.line?.wish ?? null;
+
+const by = (day: string | null | undefined): string | undefined =>
+  day === null || day === undefined
+    ? undefined
+    : t('panel.today.by', { day: answerDayText(locale, day) });
+
+/** Where a part of the trip stands: what could not be read is not called done, nor missing. */
+const stands = (part: { state: string }, there: boolean): StepState =>
+  part.state === 'failed' ? 'next' : there ? 'done' : 'missing';
+
+const paid = contribution.state === 'open' ? contribution.value : null;
+/** The words of a contribution: its sum and whether it was paid, or that it is theirs to choose. */
+const paidText =
+  paid === null
+    ? t('applications.trip.noContribution')
+    : paid.expected === null
+      ? paid.state === 'pending'
+        ? t('applications.trip.voluntary')
+        : stateText(t, paid.state)
+      : `${plainMoneyText(locale, paid.expected)}, ${stateText(t, paid.state).toLocaleLowerCase(locale)}`;
+
+const way = travel.state === 'open' ? travel.value : null;
+const placeText = (day: string, hour: string | null, place: string | null): string =>
+  [plainDay(day, locale), hour, place].filter((part) => part !== null).join(', ');
+const held = team.state === 'open' ? team.value : null;
+---
+
+<DatedLine label={t('record.course')} t={t} direction="down" class="pr-steps">
+  <LineStep
+    name={t('record.step.applied')}
+    when={agoText(locale, detail.submittedAt)}
+    state="done"
+    t={t}
+  >
+    <details class="pr-read" id="ap-answers">
+      <summary>
+        <span class="pr-read-line">
+          {words[0]?.text ?? facts[0]?.text ?? nameIn(detail.season.name, locale)}
+        </span>
+        <span class="pr-read-word">{t('record.read')}</span>
+      </summary>
+      <div class="pr-read-body">
+        <Answers detail={detail} locale={locale} />
+      </div>
+    </details>
+  </LineStep>
+  {detail.minor && (
+    <LineStep
+      name={t('record.step.parentConsent')}
+      state={parent.state === 'given' ? 'done' : 'missing'}
+      t={t}
+    >
+      <Consents detail={detail} locale={locale} />
+      <slot name="consent" />
+    </LineStep>
+  )}
+  <LineStep
+    name={t('applications.status.accepted')}
+    when={accepted === undefined ? undefined : agoText(locale, accepted.at)}
+    state="done"
+    t={t}
+  >
+    {accepted?.actor.by === 'staff' &&
+      t('record.by', { name: accepted.actor.name ?? t('applications.history.byFormer') })}
+  </LineStep>
+  {read !== undefined && (
+    <LineStep
+      name={t('applications.remind.thing.rules')}
+      when={read === null ? undefined : longDayText(locale, read)}
+      state={read === null ? 'missing' : 'done'}
+      t={t}
+    >
+      <p>{t(read === null ? 'record.rules.unread' : 'record.rules.read')}</p>
+      {pictured !== undefined && (
+        <p class="pr-quiet">{t(pictured ? 'record.photo.yes' : 'record.photo.no')}</p>
+      )}
+    </LineStep>
+  )}
+  {contribution.state !== 'none' && (
+    <LineStep
+      name={t('trip.own.contribution')}
+      when={missing.has('contribution') ? by(due?.contribution) : undefined}
+      state={stands(contribution, paid === null || !owes(paid))}
+      t={t}
+    >
+      {contribution.state === 'failed' ? t('applications.trip.failed') : paidText}
+      <Fragment slot="end">
+        {pays &&
+          paid !== null &&
+          paid.state === 'pending' &&
+          (paid.expected === null ? (
+            <Action
+              kind="quiet"
+              href={withQuery(CONTRIBUTIONS_PATH, url, {
+                season: detail.season.id,
+                state: 'all',
+                open: detail.id,
+              })}
+            >
+              {t('trip.col.change')}
+            </Action>
+          ) : (
+            <form method="post" action={payAction}>
+              {stateFields(paid, 'paid').map(([name, value]) => (
+                <input type="hidden" name={name} value={value} />
+              ))}
+              <Action kind="quiet">{t('trip.contribution.markPaid')}</Action>
+            </form>
+          ))}
+      </Fragment>
+    </LineStep>
+  )}
+  {travel.state !== 'none' && (
+    <LineStep
+      name={t('trip.own.travel')}
+      when={missing.has('travel') ? by(due?.travel) : undefined}
+      state={stands(travel, way !== null)}
+      t={t}
+    >
+      {travel.state === 'failed' ? (
+        t('applications.trip.failed')
+      ) : way === null ? (
+        t('applications.trip.noTravel')
+      ) : (
+        <>
+          <p>
+            {t('record.travel.arrives', {
+              when: placeText(way.arrivalOn, way.arrivalTime, way.arrivalPlace),
+            })}
+          </p>
+          <p>
+            {t('record.travel.leaves', {
+              when: placeText(way.departureOn, way.departureTime, way.departurePlace),
+            })}
+          </p>
+          <p class="pr-quiet">
+            {`${transportText(t, way.transport)}, ${meetingText(t, way.meeting).toLocaleLowerCase(locale)}`}
+          </p>
+          {way.details !== null && <p class="pr-quiet">{way.details}</p>}
+          {way.special !== null && <p class="pr-quiet">{way.special}</p>}
+        </>
+      )}
+    </LineStep>
+  )}
+  {team.state !== 'none' && (
+    <LineStep name={t('applications.trip.team')} state={stands(team, held !== null)} t={t}>
+      {team.state === 'failed' ? (
+        t('applications.trip.failed')
+      ) : (
+        <>
+          <p>
+            {held === null ? (
+              t('applications.trip.noTeam')
+            ) : (
+              <>
+                <a
+                  class="pk-team"
+                  data-team={held.order === undefined ? undefined : teamColour(held.order)}
+                  href={withQuery(teamPath(detail.season.id, held.id), url)}
+                >
+                  {held.name}
+                </a>
+                {held.function !== 'other' &&
+                  `, ${functionText(t, held.function).toLocaleLowerCase(locale)}`}
+              </>
+            )}
+          </p>
+          {held !== null && (
+            <p class="pr-quiet">
+              {held.location.place === null
+                ? held.location.name
+                : `${held.location.name}, ${held.location.place}`}
+            </p>
+          )}
+          {wish !== null && <p class="pr-quiet">{t('record.wish', { name: wish })}</p>}
+        </>
+      )}
+      <Fragment slot="end">
+        {places && (
+          <Action kind="quiet" href={withQuery(boardPath(detail.season.id), url)}>
+            {t('trip.col.change')}
+          </Action>
+        )}
+      </Fragment>
+    </LineStep>
+  )}
+</DatedLine>

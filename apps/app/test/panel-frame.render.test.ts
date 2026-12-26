@@ -56,7 +56,7 @@ interface Ask extends World {
 
 /** A page of the office at `path`, or the layout alone under the title "Example title". */
 async function draw(ask: Ask = {}): Promise<{ body: string; locals: App.Locals }> {
-  const { who = ADMIN, path = '/admin/applications', page, props, locale = 'en', actor } = ask;
+  const { who = ADMIN, path = '/people', page, props, locale = 'en', actor } = ask;
   const url = new URL(path, 'https://app.example.org');
   const place = placeOfPath(url.pathname);
   if (place === undefined) throw new Error(`${path} is no page of the office`);
@@ -168,7 +168,7 @@ describe('the side bar', () => {
     const today = (body: string): string => words(element(side(body), 'a', 'class="pn-item"'));
     expect(today((await draw({ waits })).body)).toBe('Today 16 16 wait');
     // An archived season asks for nothing.
-    const path = `/admin/applications?season=${PLACES.seasonB}`;
+    const path = `/people?season=${PLACES.seasonB}`;
     expect(today((await draw({ waits, path })).body)).toBe('Today 3 3 wait');
     const none = { seasons: new Map<string, number>(), organisation: 0 };
     expect(today((await draw({ waits: none })).body)).toBe('Today');
@@ -210,7 +210,7 @@ describe('the season’s card', () => {
   });
 
   test('is grey for an archived season, which every link of the frame then carries', async () => {
-    const { body } = await draw({ path: `/admin/applications?season=${PLACES.seasonB}` });
+    const { body } = await draw({ path: `/people?season=${PLACES.seasonB}` });
     expect(words(pick(body))).toBe('Season: Example Camps 2026 Archived');
     expect(card(body)).toMatch(/class="sh-sea" data-season="grey"/);
     expect(words(element(body, 'button', 'class="sh-carried"'))).toBe('Season: Example Camps 2026');
@@ -219,7 +219,7 @@ describe('the season’s card', () => {
 
   test('opens the seasons: each at the page drawn, with its state and what waits, and New season', async () => {
     const { body } = await draw({
-      path: '/admin/applications?status=accepted&page=3',
+      path: '/people?status=accepted&page=3',
       waits: {
         seasons: new Map([
           [PLACES.seasonA, 16],
@@ -230,9 +230,9 @@ describe('the season’s card', () => {
     });
     expect(pick(body)).toContain('popovertarget="sh-seasons"');
     expect(hrefs(menu(body))).toEqual([
-      `/admin/applications?status=accepted&season=${PLACES.seasonA}`,
-      `/admin/applications?status=accepted&season=${NEXT_YEAR.id}`,
-      `/admin/applications?status=accepted&season=${PLACES.seasonB}`,
+      `/people?status=accepted&season=${PLACES.seasonA}`,
+      `/people?status=accepted&season=${NEXT_YEAR.id}`,
+      `/people?status=accepted&season=${PLACES.seasonB}`,
       '/admin/seasons/new',
     ]);
     expect(words(menu(body))).toContain('Example Camps 2027 Registration until 15 May 16 wait');
@@ -255,7 +255,7 @@ describe('the season’s card', () => {
   test('offers no season out of reach, in the menu or by an address', async () => {
     const { body } = await draw({
       who: COORDINATOR,
-      path: `/admin/applications?season=${PLACES.seasonB}`,
+      path: `/people?season=${PLACES.seasonB}`,
     });
     expect(body).not.toContain('Example Camps 2026');
     expect(words(pick(body))).toContain('Example Camps 2027');
@@ -265,7 +265,7 @@ describe('the season’s card', () => {
     const { body } = await draw({ seasons: [] });
     expect(element(card(body), 'a', 'class="sh-pick"')).toContain('href="/admin/seasons/new"');
     expect(menu(body)).toBe('');
-    expect(paths(card(body))).toContain('/admin/applications');
+    expect(paths(card(body))).toContain('/people');
     const treasurer = await draw({ who: TREASURER, seasons: [] });
     expect(card(treasurer.body)).not.toContain('sh-pick');
     expect(treasurer.body).not.toContain('/admin/seasons/new');
@@ -275,7 +275,7 @@ describe('the season’s card', () => {
   test('a frame that could not be read offers no new season, and keeps the places', async () => {
     const { body } = await draw({ seasons: 'unread' });
     expect(card(body)).not.toContain('sh-pick');
-    expect(paths(card(body))).toContain('/admin/applications');
+    expect(paths(card(body))).toContain('/people');
   });
 });
 
@@ -287,7 +287,7 @@ describe('a phone', () => {
     expect(paths(bar(body))).toEqual([
       '/',
       '/admin/inbox',
-      '/admin/applications',
+      '/people',
       `/admin/seasons/${PLACES.seasonA}/teams`,
     ]);
     expect(bar(body)).toMatch(/<button[^>]*popovertarget="sh-menu"/);
@@ -318,15 +318,18 @@ describe('a phone', () => {
 describe('the title', () => {
   test('is the place’s, with its views, and "Also here" holds the pages not merged yet', async () => {
     const { body } = await draw({
-      props: { title: t('panel.page.applications'), locale: 'en' },
+      props: { title: t('panel.place.people'), locale: 'en' },
     });
     expect(words(element(body, 'h1', ''))).toBe('People');
     expect(words(element(body, 'nav', 'id="sh-views"'))).toBe('Table Arrivals Figures');
     expect(element(body, 'nav', 'id="sh-views"').match(/aria-current="page"/g)).toHaveLength(1);
-    const also = element(body, 'nav', 'id="sh-also"');
-    expect(words(also)).toContain('Rules and checklists');
-    // All people is a place of its own, and a file is no page.
-    expect(hrefs(also).join(' ')).not.toMatch(/\/admin\/people|\/export/);
+    // The pages it had there are its views, its groups and its sheets now (docs/slices/P1-23.md, section 4).
+    expect(body).not.toContain('id="sh-also"');
+    const inbox = await draw({ path: '/admin/inbox' });
+    const also = element(inbox.body, 'nav', 'id="sh-also"');
+    expect(words(also)).toContain('Subscribers');
+    // A place of its own is none of them.
+    expect(hrefs(also).join(' ')).not.toMatch(/\/admin\/people/);
   });
 
   test('on a page that is none of the views, the button of a phone has the name of the place', async () => {
@@ -372,8 +375,9 @@ describe('the title', () => {
 test('every menu of the frame is a popover its button names, and nothing needs a script but the search', async () => {
   const today = await draw({ who: DIRECTOR, path: '/admin' });
   const people = await draw({ who: DIRECTOR });
+  const inbox = await draw({ who: DIRECTOR, path: '/admin/inbox' });
   for (const id of ['sh-menu', 'sh-seasons', 'sh-new', 'sh-views', 'sh-also', 'pf-search']) {
-    const { body } = id === 'sh-new' ? today : people;
+    const { body } = id === 'sh-new' ? today : id === 'sh-also' ? inbox : people;
     expect(body, id).toMatch(
       new RegExp(
         `<(\\w+)\\b[^>]*id="${id}"[^>]*popover="auto"|<(\\w+)\\b[^>]*popover="auto"[^>]*id="${id}"`,
@@ -381,7 +385,7 @@ test('every menu of the frame is a popover its button names, and nothing needs a
     );
     expect(body, id).toContain(`popovertarget="${id}"`);
   }
-  for (const { body } of [today, people]) {
+  for (const { body } of [today, people, inbox]) {
     expect(body).not.toContain('<details');
     expect(ownScripts(body)).toEqual([]);
   }
@@ -415,7 +419,7 @@ describe('SeasonPick under the frame', () => {
   test('stands where a page shows another season, or offers more', async () => {
     expect(await choice(PLACES.seasonB, '/admin/money')).toContain('Example Camps 2026');
     const every = [{ id: '', name: { en: 'Every season' } }, ...offered];
-    expect(await choice(PLACES.seasonA, '/admin/statistics', every)).toContain('Every season');
+    expect(await choice(PLACES.seasonA, '/admin/contributions', every)).toContain('Every season');
   });
 });
 

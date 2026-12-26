@@ -40,8 +40,12 @@ export interface OwnPage {
   several: boolean;
 }
 
-/** The actions on an application as a whole, each a post of the page with its own name in `action`. */
-export const OWN_ACTIONS = ['withdraw', 'ask'] as const;
+/**
+ * The actions on an application that was sent, each a post of the page with its own name in `action`: withdrawing it,
+ * asking a parent or guardian again, and, once it is accepted, the travel details of the short second part
+ * (docs/slices/P1-22.md, 3.10).
+ */
+export const OWN_ACTIONS = ['withdraw', 'ask', 'travel'] as const;
 export type OwnAction = (typeof OWN_ACTIONS)[number];
 
 export function isOwnAction(value: unknown): value is OwnAction {

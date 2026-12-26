@@ -1,29 +1,32 @@
 ---
 /**
- * The action bar of a selection (docs/slices/P1-13.md, decisions 10 and 28), after the table and sticky at
- * the bottom of the screen, above the phone's tab bar. It is drawn once a row is ticked (applications.css, by
- * `:has(:checked)`), and always where the browser does not know `:has`. Its form (`ap-selection`) takes the
- * ticked boxes of the rows, which name it: one target status with the box "Send the emails" for the change,
- * and, for someone who exports, the export of the ticked rows, which posts to the export's page with the
- * action `choose`. On a phone the change opens in a sheet (a popover), so that the bar is one row, and each
- * status is a button there, one tap in place of a menu and a button; a wide screen draws the menu. The buttons
- * stand first, since the action reads the first `to` of a post, and they do not wait for the menu to be chosen.
- * Before them stands a button that is not drawn: Enter on a ticked row presses the first one of the form, which
- * then asks for a status in the menu, where a status button would have moved every ticked application. The route
- * asks before it changes several or ends one (decision 28); `kept` draws the box and the menu as they were when
- * the person went back from the question.
+ * The bar of the ticked rows (docs/slices/P1-13.md, decisions 10 and 28; docs/slices/P1-23.md, section 8; the drawing
+ * row-44), after the list: how many are ticked, the cross that unticks them, what several can have done at once, and
+ * "Move to". Its form (`ap-selection`) takes the boxes of the rows, which name it, and each button says where it goes:
  *
- * How many rows are ticked is counted by the style sheet. "Clear selection" is the form's reset, which reaches
- * the boxes that name it; on a page drawn with boxes ticked (`select=page`, or back from the question) it is a
- * link to the page without them. No script.
+ * - "Change status" opens a sheet with the box of the emails and a button for each status; the route asks before it
+ *   changes several or ends one (decision 28).
+ * - "Export selected" posts to the export with the action `choose`, "Remind" to the reminders, which asks first.
+ * - "Move to" opens the teams (MovePanel.astro); at a desk they stand beside the list already.
+ *
+ * On a phone the first three stand behind the three dots, so that the bar is one row; at a desk they are in it.
+ *
+ * Before them all stands a button that is not drawn: Enter on a ticked row presses the first one of the form, which
+ * names no status and is answered with the sheet that asks for one (pages/admin/applications/status.astro), where the
+ * button of a status would have moved every ticked application. `asks` draws that sheet open, and `email` is its box as
+ * it was left.
  */
-import { type Status, STATUSES, type View } from '@platform/apply/staff/view';
+import { STATUSES, type View } from '@platform/apply/staff/view';
 import { type Locale, translator } from '@platform/i18n';
+import Tick from '@platform/ui/components/Tick.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
+import PickBar from '../panel/PickBar.astro';
 import type { TableRights } from './load.ts';
 import { leaves } from './moves.ts';
 import { EXPORT_PATH, SELECTION_STATUS_PATH, tableAddress, viewAddress } from './paths.ts';
+import { remindAddress } from './remind.ts';
+import Sheet from './Sheet.astro';
 import { statusName } from './words.ts';
 
 interface Props {
@@ -31,120 +34,116 @@ interface Props {
   rights: TableRights;
   url: URL;
   locale: Locale;
-  /** Whether the page was drawn with boxes ticked. */
-  ticked: boolean;
-  /** The change the person went back from. */
-  kept?: { to: Status; email: boolean } | undefined;
+  /** How many boxes the page was drawn with ticked. */
+  ticked: number;
+  /** The sheet of the statuses is drawn open. */
+  asks?: boolean | undefined;
+  /** Whether the box of the emails is ticked. */
+  email?: boolean | undefined;
 }
 
-const { view, rights, url, locale, ticked, kept } = Astro.props;
+const { view, rights, url, locale, ticked, asks = false, email = true } = Astro.props;
 const t = translator(locale);
+const clear = tableAddress(url, view);
 /** The statuses a selection may be moved to; nobody is moved back to the one an application is sent in. */
 const targets = STATUSES.filter((status) => status !== 'submitted');
+const several = rights.decide || rights.export || rights.remind;
 ---
 
 <form
   id="ap-selection"
-  class="ap-bar"
   method="post"
   action={viewAddress(SELECTION_STATUS_PATH, view, url)}
   aria-label={t('applications.selection.title')}
 >
-  {ticked ? (
-    <a class="ap-bar-clear" href={tableAddress(url, view)}>
-      <span class="ap-bar-count" />
-      <Icon name="x" size={16} />
-      <span class="app-sr">{t('applications.select.none')}</span>
-    </a>
-  ) : (
-    <button type="reset" class="ap-bar-clear">
-      <span class="ap-bar-count" />
-      <Icon name="x" size={16} />
-      <span class="app-sr">{t('applications.select.none')}</span>
-    </button>
-  )}
-  {rights.decide && (
+  <button type="submit" hidden></button>
+</form>
+<PickBar locale={locale} count={ticked} clear={clear}>
+  {several && (
     <>
-      <button type="submit" hidden></button>
       <button
         type="button"
-        class="se-button pk-button pk-button--primary ap-bar-open"
-        popovertarget="ap-change"
+        class="pk-hold-round ap-acts-open"
+        popovertarget="ap-acts"
+        aria-label={t('panel.page.more')}
       >
-        {t('applications.selection.change')}
+        <Icon name="more" size={20} />
       </button>
-      <div
-        class="pk-filters ap-bar-change"
-        id="ap-change"
-        popover="auto"
-        aria-label={t('applications.selection.change')}
-      >
-        <div class="pk-sheet-head">
-          <p class="pk-sheet-title">{t('applications.selection.change')}</p>
-          <button
-            type="button"
-            class="pk-sheet-close"
-            popovertarget="ap-change"
-            popovertargetaction="hide"
-          >
-            <Icon name="x" size={18} />
-            <span class="app-sr">{t('panel.close')}</span>
-          </button>
-        </div>
-        <div class="ap-bar-fields">
-          <label class="ap-check">
-            <input type="checkbox" name="email" checked={kept?.email ?? true} />
-            <span>{t('applications.selection.email')}</span>
-          </label>
-          <div class="ap-sheet-moves ap-bar-moves">
-            {targets.map((status) => (
-              <button
-                type="submit"
-                name="to"
-                value={status}
-                formnovalidate
-                class:list={[
-                  'se-button',
-                  'pk-button',
-                  leaves(status) ? 'pk-button--quiet' : 'pk-button--secondary',
-                ]}
-              >
-                {statusName(t, status)}
-              </button>
-            ))}
-          </div>
-          <label class="ap-field ap-field--inline">
-            <span class="ap-field-label">{t('applications.selection.to')}</span>
-            <select name="to" required>
-              <option value="">{t('applications.selection.choose')}</option>
-              {targets.map((status) => (
-                <option value={status} selected={kept?.to === status}>
-                  {statusName(t, status)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="submit"
-            class="se-button pk-button pk-button--primary rw-btn--primary ap-bar-go"
-          >
+      <div class="ap-acts" id="ap-acts" popover="auto">
+        {rights.decide && (
+          <button type="button" class="ap-act" popovertarget="ap-change">
             {t('applications.selection.change')}
           </button>
-        </div>
+        )}
+        {rights.remind && (
+          <button
+            type="submit"
+            class="ap-act"
+            form="ap-selection"
+            formaction={remindAddress(view, url)}
+          >
+            {t('applications.remind.action')}
+          </button>
+        )}
+        {rights.export && (
+          <button
+            type="submit"
+            class="ap-act"
+            form="ap-selection"
+            formaction={viewAddress(EXPORT_PATH, view, url)}
+            name="action"
+            value="choose"
+          >
+            {t('applications.selection.export')}
+          </button>
+        )}
       </div>
     </>
   )}
-  {rights.export && (
-    <button
-      type="submit"
-      class="se-button pk-button pk-button--secondary ap-bar-export"
-      formaction={viewAddress(EXPORT_PATH, view, url)}
-      formnovalidate
-      name="action"
-      value="choose"
-    >
-      <Icon name="download" size={18} />
-      <span>{t('applications.selection.export')}</span>
-    </button>
+  {rights.move && (
+    <span class="ap-act-move" data-pick-key="m">
+      <button
+        type="button"
+        class="se-button pk-button pk-button--primary rw-btn--primary"
+        popovertarget="ap-move"
+        data-ap-move-open
+      >
+        <span>{t('applications.list.move')}</span>
+      </button>
+    </span>
   )}
-</form>
+</PickBar>
+{rights.decide && (
+  <Sheet
+    id="ap-change"
+    title={t('applications.selection.change')}
+    open={asks}
+    back={clear}
+    locale={locale}
+  >
+    <Tick
+      id="ap-change-email"
+      name="email"
+      form="ap-selection"
+      label={t('applications.selection.email')}
+      checked={email}
+    />
+    <div class="ap-change-moves">
+      {targets.map((status) => (
+        <button
+          type="submit"
+          form="ap-selection"
+          name="to"
+          value={status}
+          class:list={[
+            'se-button',
+            'pk-button',
+            leaves(status) ? 'pk-button--danger' : 'pk-button--secondary',
+          ]}
+        >
+          <span>{statusName(t, status)}</span>
+        </button>
+      ))}
+    </div>
+  </Sheet>
+)}

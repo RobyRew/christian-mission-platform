@@ -31,7 +31,7 @@ const account = (id: Who): (typeof FAKE_IDP.users)[number] => {
 };
 
 const CLIENT = { keys: 233, phone: 235, treasurer: 237 } as const;
-const PEOPLE = '/admin/applications?lang=en';
+const PEOPLE = '/people?lang=en';
 const SEARCH = '/admin/search';
 
 async function as(
@@ -108,7 +108,7 @@ test.describe('the search of the control panel', { tag: HOME_TAG }, () => {
     await expect(field(page)).toBeFocused();
 
     await Promise.all([page.waitForEvent('load'), page.keyboard.press('Enter')]);
-    await expect(page).toHaveURL((url) => /^\/admin\/applications\/[0-9a-f-]+$/.test(url.pathname));
+    await expect(page).toHaveURL((url) => /^\/people\/[0-9a-f-]+$/.test(url.pathname));
     expect(asked.filter((address) => /sofia/i.test(address))).toEqual([]);
 
     // What was opened stands first in the empty search.
@@ -125,10 +125,21 @@ test.describe('the search of the control panel', { tag: HOME_TAG }, () => {
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await as(page, request, testInfo, { who: 'user-ana', client: CLIENT.keys, path: PEOPLE });
-    /** Opens it and types in the same moment, before the browser says that it is open, as on a slow device. */
+    /**
+     * Opens it with its keys and types in the same moment, before the browser says that it is open, as on a slow device.
+     * One that is open is closed in that moment too: its field still holds the focus as it opens again.
+     */
     const openTyping = (typed: string): Promise<void> =>
       page.locator('[data-search]').evaluate((root, letters) => {
-        (root as HTMLElement).showPopover();
+        (root as HTMLElement).togglePopover(false);
+        root.ownerDocument.body.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'k',
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
         const held = root.ownerDocument.activeElement as HTMLInputElement;
         held.setRangeText(letters, held.selectionStart ?? 0, held.selectionEnd ?? 0, 'end');
       }, typed);
@@ -144,6 +155,18 @@ test.describe('the search of the control panel', { tag: HOME_TAG }, () => {
     await page.keyboard.type('ia');
     await expect(field(page)).toHaveValue('nadia');
     await expect(lines(page).first()).toContainText('Nadia Example');
+
+    await openTyping('sof');
+    await page.keyboard.type('ia');
+    await expect(field(page)).toHaveValue('sofia');
+    await expect(lines(page).first()).toContainText('Sofía Example');
+
+    // Its button opens it without a script.
+    await page.keyboard.press('Escape');
+    await expect(search(page)).toBeHidden();
+    await page.getByRole('button', { name: en['search.field'], exact: true }).first().click();
+    await page.keyboard.type('nadia');
+    await expect(field(page)).toHaveValue('nadia');
   });
 
   test('its button gives the focus back, and every season is one press away', async ({

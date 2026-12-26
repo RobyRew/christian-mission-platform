@@ -491,7 +491,8 @@ describe('a closed team at every address', () => {
       );
       expect((await ask(PLACED, '/portal/team')).body).toContain(name);
       expect((await ask(PLACED, '/calendar')).body).toContain(MEETING);
-      expect((await ask(PLACED, '/surveys')).body).toContain(SURVEY);
+      // The surveys to answer stand on Today, where `/surveys` leads on.
+      expect((await ask(PLACED, '/')).body).toContain(SURVEY);
       expect(await toldApart()).toEqual(expect.arrayContaining(['/', '/portal/team', '/calendar']));
 
       await sql('update team_member set team_id = $2 where id = $1', [PLACE, RIVERSIDE]);

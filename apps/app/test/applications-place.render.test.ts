@@ -1,4 +1,4 @@
-// Hardening review H2, P1-18.2 (docs/panel.md, `place`): the screens of the applications drawn again where
+// Hardening review H2, P1-18.2 (docs/panel.md, `place`): the screens of the people of a season drawn again where
 // a post of one of their actions was refused stand in the panel where the page they belong to stands. Those
 // addresses (`/admin/applications/<id>/notes`, `/consent`, `/reason`, `/status`, `/documents` and
 // `/admin/applications/status`) are no page of the manifest: the detail was drawn at the overview there,
@@ -98,8 +98,8 @@ describe('a refused post of an application’s action', () => {
           locale: 'en',
         },
       });
-      expect(markedOf(body)).toContain('/admin/applications');
-      expect(backOf(body)).toMatch(/^People → \/admin\/applications\b/);
+      expect(markedOf(body)).toContain('/people');
+      expect(backOf(body)).toMatch(/^People → \/people\b/);
     });
   }
 });
@@ -113,13 +113,14 @@ describe('a refused selection drawn again at /admin/applications/status', () => 
       locals: localsOf(),
       props: {
         page: undefined,
-        rights: { decide: true, export: true, reasons: true },
+        rights: { decide: true, export: true, remind: true, move: false },
+        seasons: [],
         url,
         locale: 'en',
       },
     });
-    // The table is the first tab of People: no trail over it, and the place and its tab marked.
-    expect(markedOf(body)).toContain('/admin/applications');
+    // The table is the first view of People: no way back before the title, and the place marked.
+    expect(markedOf(body)).toContain('/people');
     expect(backOf(body)).toBeUndefined();
   });
 });

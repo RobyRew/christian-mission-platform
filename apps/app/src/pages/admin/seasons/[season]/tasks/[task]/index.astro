@@ -1,18 +1,20 @@
 ---
 /**
- * One task of a season (docs/slices/P3-05.md; TSK-01, TSK-02), behind `tasks.manage` for the season the
- * address names: its words and due date, state, people, checklist, file and removal
- * (components/tasks/Editor.astro), each posted here under `tasks.manage` (components/tasks/actions.ts); the
- * file a task lets go is deleted after the commit, and a removed task leads back to the season's tasks. A task
- * of another season, or out of reach, is 404, on a post as on a read (docs/hardening.md, review H4, P3-05.4: the
- * season was compared on the read only). No script.
+ * The posts of one task of a season (docs/slices/P3-05.md; TSK-01, TSK-02), behind `tasks.manage` for the season the
+ * address names, and the address its page had: a read leads on to `/calendar/tasks/[task]` (docs/slices/P1-23.md,
+ * section 4).
+ *
+ * Its words and day, its state, people, list, file and removal (components/tasks/Editor.astro) are each posted here
+ * under `tasks.manage` (components/tasks/actions.ts); the files a task lets go are deleted after the commit, and a
+ * removed task leads back to the season's tasks. A task of another season, or out of reach, is 404 (docs/hardening.md,
+ * review H4, P3-05.4: the season was compared on the read only). A refused post is drawn again here with what was typed.
+ * `?of=` is the task on whose page the box of this one was pressed, the same task in another team: the answer leads back
+ * to that page, and a refusal is drawn on it. No script.
  */
 import { normalId } from '@platform/core/access/scopes';
 import { TaskError } from '@platform/season/tasks/errors';
 import type { TaskDetail } from '@platform/season/tasks/tasks';
 
-import Action from '../../../../../../components/panel/Action.astro';
-import Empty from '../../../../../../components/panel/Empty.astro';
 import { postedValues, type Values } from '../../../../../../components/staff/form.ts';
 import { withQuery } from '../../../../../../components/staff/paths.ts';
 import {
@@ -21,32 +23,30 @@ import {
   performManageAction,
 } from '../../../../../../components/tasks/actions.ts';
 import { discardAsset } from '../../../../../../components/tasks/attachment.ts';
-import Editor from '../../../../../../components/tasks/Editor.astro';
-import Lines from '../../../../../../components/tasks/Lines.astro';
-import { loadManagedTask } from '../../../../../../components/tasks/load.ts';
-import {
-  panelAttachmentPath,
-  panelTaskPath,
-  seasonTasksPath,
-} from '../../../../../../components/tasks/paths.ts';
+import { loadManagedTask, loadTeamColours } from '../../../../../../components/tasks/load.ts';
+import { doneParameters } from '../../../../../../components/tasks/moved.ts';
+import { officeFrame, SEASON_TASK, seasonSaid } from '../../../../../../components/tasks/office.ts';
+import OfficeTask from '../../../../../../components/tasks/OfficeTask.astro';
+import { TASKS_PATH, taskPath } from '../../../../../../components/tasks/paths.ts';
 import { type Refusal, refusalOf } from '../../../../../../components/tasks/refusal.ts';
-import { nameIn } from '../../../../../../components/teams/words.ts';
-import Panel from '../../../../../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../../../../../staff.ts';
-import '../../../../../../components/tasks/tasks.css';
 
 export const prerender = false;
 
-const ROUTE = '/admin/seasons/[season]/tasks/[task]';
-/** The actions this page draws (components/tasks/Editor.astro): every manager's action but a new task. */
+const ROUTE = SEASON_TASK;
+/** The actions the page draws (components/tasks/Editor.astro): every manager's action but a new task. */
 const DRAWN: readonly ManageAction[] = MANAGE_ACTIONS.filter((action) => action !== 'task.add');
-const { actor, locale, t } = staffRequest(Astro);
+/** What an address of before keeps on its way: what a post or an upload left to say. */
+const KEPT = ['done', 'error'] as const;
+
+const { actor, locale } = staffRequest(Astro);
 const season = normalId(Astro.params['season'] ?? '');
 // The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
 if (season === undefined) throw new Error('A task page was reached without a season id');
 const id = normalId(Astro.params['task'] ?? '');
+const shownOn = normalId(Astro.url.searchParams.get('of') ?? '') ?? id;
 const where = { requestId: Astro.locals.requestId, page: 'tasks.panel' };
-const pool = Astro.locals.services().pool;
+const { pool } = Astro.locals.services();
 
 let refusal: Refusal | undefined;
 let posted: Values | undefined;
@@ -64,19 +64,28 @@ if (Astro.request.method === 'POST' && id !== undefined) {
     await discardAsset(pool, done.discard, { route: ROUTE, requestId: Astro.locals.requestId });
     Astro.locals.seeOther =
       done.done === 'task.remove'
-        ? withQuery(seasonTasksPath(season), Astro.url, { done: done.done })
-        : withQuery(panelTaskPath(season, id), Astro.url, { done: done.done });
+        ? withQuery(TASKS_PATH, Astro.url, {
+            ...seasonSaid(await officeFrame(Astro, actor, SEASON_TASK), season),
+            done: done.done,
+          })
+        : withQuery(taskPath(shownOn ?? id), Astro.url, doneParameters(body, done));
   } catch (error) {
     refusal = refusalOf(error, where);
     if (form?.get('action') === 'task.save') posted = postedValues(form);
   }
+} else if (id !== undefined) {
+  const kept = KEPT.flatMap((name) => {
+    const value = Astro.url.searchParams.get(name);
+    return value === null ? [] : [[name, value] as const];
+  });
+  Astro.locals.seeOther = withQuery(taskPath(id), Astro.url, Object.fromEntries(kept));
 }
 
 let task: TaskDetail | undefined;
 let missing = id === undefined;
-if (Astro.locals.seeOther === undefined && id !== undefined && refusal?.kind !== 'failed') {
+if (Astro.locals.seeOther === undefined && id !== undefined) {
   try {
-    task = await loadManagedTask(pool, actor, id, season);
+    task = await loadManagedTask(pool, actor, shownOn ?? id, season);
   } catch (error) {
     const read = refusalOf(error, where);
     if (read.kind === 'refused' && read.code === 'not_found') missing = true;
@@ -85,47 +94,20 @@ if (Astro.locals.seeOther === undefined && id !== undefined && refusal?.kind !==
 }
 if (missing) Astro.response.status = 404;
 else if (refusal !== undefined) Astro.response.status = refusal.status;
-// The trail names the season and the task, as the season's other tabs name the season.
-const names: Record<string, string> =
-  task === undefined
-    ? {}
-    : {
-        '/admin/seasons/[season]': nameIn(task.seasonName, locale),
-        '/admin/seasons/[season]/tasks/[task]': task.title,
-      };
+const colours = task === undefined ? new Map() : await loadTeamColours(pool, actor, season);
+const drawn = Astro.locals.seeOther === undefined;
+const said = drawn ? seasonSaid(await officeFrame(Astro, actor, SEASON_TASK), season) : {};
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Panel
-    title={
-      missing ? t('tasks.task.missing') : task === undefined ? t('error.server.title') : task.title
-    }
-    documentTitle={t('tasks.task.page')}
+{drawn && (
+  <OfficeTask
+    task={task}
+    missing={missing}
+    said={said}
+    colours={colours}
     locale={locale}
-    names={names}
-  >
-    {missing ? (
-      <Empty title={t('tasks.task.missing')} icon="flag">
-        <Action href={withQuery(seasonTasksPath(season), Astro.url)}>
-          {t('tasks.task.backSeason')}
-        </Action>
-      </Empty>
-    ) : task === undefined ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
-        <p class="tk-people">{task.teamName}</p>
-        <Editor
-          task={task}
-          locale={locale}
-          post={withQuery(panelTaskPath(season, task.id), Astro.url)}
-          upload={withQuery(panelAttachmentPath(season, task.id), Astro.url)}
-          fileHref={panelAttachmentPath(season, task.id)}
-          posted={posted}
-          refusal={refusal}
-        />
-      </>
-    )}
-  </Panel>
+    reader={actor.person}
+    posted={posted}
+    refusal={refusal}
+  />
 )}

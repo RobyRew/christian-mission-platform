@@ -1,0 +1,84 @@
+---
+/**
+ * The people who may be the same person (docs/slices/P2-01.md), each with what is known of them and the ways the two
+ * records fold into one, a record without an account into the other (`/merge`, `applications.decide`): one box that
+ * confirms they are one person, and a button for each record that may stand, by its name and its address.
+ */
+import type { PersonPage } from '@platform/apply/people/directory';
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
+import { withQuery } from '../staff/paths.ts';
+import { mergePath, personPath } from './paths.ts';
+import { dayText, fullName, seasonsText, sourceName } from './words.ts';
+import './people.css';
+
+interface Props {
+  page: PersonPage;
+  /** Whether the reader merges records. */
+  merges: boolean;
+  url: URL;
+  locale: Locale;
+}
+
+const { page, merges, url, locale } = Astro.props;
+const t = translator(locale);
+const { person } = page;
+/** A record that is merged already is merged with nothing more. */
+const open = merges && person.mergedInto === null;
+---
+
+{page.candidates.length === 0 ? (
+  <p>{t('record.merge.nobody')}</p>
+) : (
+  <ul class="pp-pairs">
+    {page.candidates.map((candidate) => {
+      const known = [
+        ...(candidate.email === null ? [] : [candidate.email]),
+        ...(candidate.birthDate === null ? [] : [dayText(locale, candidate.birthDate)]),
+        ...(candidate.city === null ? [] : [candidate.city]),
+        ...(candidate.seasons === 0 ? [] : [seasonsText(t, locale, candidate.seasons)]),
+      ];
+      return (
+        <li class="pp-pair">
+          <div class="pp-pair-head">
+            <a class="pp-name" href={withQuery(personPath(candidate.id), url)}>
+              {fullName(candidate)}
+            </a>
+            {candidate.source !== 'self' && (
+              <Badge tone={candidate.source === 'imported' ? 'info' : 'neutral'}>
+                {sourceName(t, candidate.source)}
+              </Badge>
+            )}
+            {candidate.account && <Badge>{t('people.facts.hasAccount')}</Badge>}
+          </div>
+          {known.length > 0 && <p class="pp-count">{known.join(', ')}</p>}
+          {open && (person.mergeable || candidate.mergeable) && (
+            <form method="post" action={withQuery(mergePath(person.id), url)} class="pp-form">
+              <input type="hidden" name="pair" value={person.id} />
+              <input type="hidden" name="pair" value={candidate.id} />
+              <label class="pp-confirm">
+                <input type="checkbox" name="confirm" value="yes" required />
+                <span>{t('people.merge.confirm')}</span>
+              </label>
+              <div class="pp-keeps">
+                {[
+                  ...(candidate.mergeable ? [person] : []),
+                  ...(person.mergeable ? [candidate] : []),
+                ].map((stays) => (
+                  <Action kind="danger" name="target" value={stays.id}>
+                    <span class="pp-keep">
+                      {t('people.merge.keep', { name: fullName(stays) })}
+                      {stays.email !== null && <small>{stays.email}</small>}
+                    </span>
+                  </Action>
+                ))}
+              </div>
+            </form>
+          )}
+        </li>
+      );
+    })}
+  </ul>
+)}

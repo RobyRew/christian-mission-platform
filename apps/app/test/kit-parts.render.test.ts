@@ -484,6 +484,11 @@ describe('a list beside its record', () => {
     );
     // The first `autofocus` of a page gets the focus: the name has none beside a question.
     expect(markup.match(/autofocus/g)).toHaveLength(1);
+    // Nor has it once the reader went back from it: the button it was asked from asks for the focus.
+    const resumed = { ...record, resumed: true };
+    expect(await draw(Beside, { listName: 'What waits', record: resumed }, slots)).not.toMatch(
+      /<h2[^>]* autofocus/,
+    );
     // Without a strip there is no foot either: a phone hides its tab bar for one.
     const bare = await draw(
       Beside,

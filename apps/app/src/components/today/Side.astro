@@ -10,7 +10,7 @@ import { type Course, dayTeams } from '../../panel/queue/course.ts';
 import type { SeasonDays } from '../../panel/queue/today.ts';
 import type { FrameSeason } from '../../panel/season.ts';
 import { sees } from '../../panel/nav.ts';
-import { APPLICATIONS_PATH } from '../applications/paths.ts';
+import { PEOPLE_PATH } from '../applications/paths.ts';
 import { countText, nameIn } from '../applications/words.ts';
 import { dayOf } from '../audit/words.ts';
 import { eventPath } from '../events/paths.ts';
@@ -58,7 +58,7 @@ const opensTeams =
   actor !== undefined && sees(actor, '/admin/seasons/[season]/teams', { season: season.id });
 const comingHref = opensTeams
   ? withQuery(teamsPath(season.id), Astro.url)
-  : withQuery(APPLICATIONS_PATH, Astro.url, { season: season.id, status: 'accepted' });
+  : withQuery(PEOPLE_PATH, Astro.url, { season: season.id, status: 'accepted' });
 
 /** The pieces of a bar: one a person, as many as fit beside the name. */
 const PIECES = 14;

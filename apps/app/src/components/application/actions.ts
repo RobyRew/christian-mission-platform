@@ -1,25 +1,35 @@
 /**
  * The posts on what was sent (docs/slices/P1-12.md, part 3, rulings 46 and 47): `withdraw` and `ask` from the
- * status page. Each form carries three hidden fields: `action`, `token` and `expected`, the version of the
- * application it was drawn from.
+ * status page, and `travel`, the travel details of somebody who was accepted (docs/slices/P1-22.md, 3.10). Each form
+ * carries three hidden fields: `action`, `token` and `expected`, the version of the application it was drawn from.
  *
  * The guards, in the order of decision 16: the form token (of this application, this season and the review,
- * drawn at least 2 seconds and at most 24 hours ago), then the limit per network address. The session, the
- * origin and the body were held before (the middleware and the page). The application and the person come
- * from the session's own reading and never from the post.
+ * drawn at least 2 seconds and at most 24 hours ago), then the limit per network address. The session or the pass,
+ * the origin and the body were held before (the middleware and the page). The application and the person come
+ * from the request's own reading and never from the post.
  *
  * Before the action the person's verified address is brought to the session's (ruling 70).
  *
- * A refusal draws the status page again, with its sentence and with the version the post carried (ruling 69): when another device saved in between, the next press is
- * refused as stale, and not taken for answers the person has not seen. A token that is not one of this
- * account and application says nothing of what was seen, so the view is drawn as it is now (ruling 68).
- * It is logged by its code; a failure by its name and code. Nothing a person typed is in these posts, and
- * no line carries more than the action, the reason and the request's id.
+ * A refusal draws the status page again, with its sentence and with the version the post carried (ruling 69): when
+ * another device saved in between, the next press is refused as stale, and not taken for answers the person has not
+ * seen. A token that is not one of this account and application says nothing of what was seen, so the view is drawn as
+ * it is now (ruling 68).
+ *
+ * A refusal is logged by its code, a failure by its name and code, and no line carries more than the action, the reason
+ * and the request's id: what is typed, the travel details alone, stands in none. A post of those that was refused or
+ * failed is drawn again with what was typed, but for one of another account or browser, and for details that changed
+ * meanwhile, which are drawn as they are now.
+ *
+ * The travel details are saved for the application the page is of and no other: `saveTravel` looks for the accepted
+ * application of the person who acts, by the season of the address. Whoever is here with the code of an email is that
+ * person for a day and holds no permission, so this is the only post of a trip they reach.
  */
 import { WITHDRAWABLE, withdrawApplication } from '@platform/apply/application';
 import { isApplyError } from '@platform/apply/errors';
 import { requestGuardianConsent } from '@platform/apply/guardian';
 import { issueFormToken, readFormToken } from '@platform/apply/token';
+import { TripError } from '@platform/apply/trip/errors';
+import { readTravel, saveTravel } from '@platform/apply/trip/travel';
 import type { LimitContext, TrustedProxies } from '@platform/core/http/client-address';
 import type { TakeResult, TokenBucket } from '@platform/core/http/rate-limit';
 import { withContext } from '@platform/db/context';
@@ -27,6 +37,8 @@ import { withContext } from '@platform/db/context';
 import { asOwn, submissionId } from '../../applicant.ts';
 import { failureFields } from '../../database.ts';
 import { takeApply } from '../../limit.ts';
+import type { Values } from '../staff/form.ts';
+import { travelFieldsOf, travelValuesOf } from '../trip/actions.ts';
 import {
   type ApplyContext,
   isOwnAction,
@@ -47,6 +59,8 @@ export const EXPECTED_FIELD = 'expected';
 /** The answer to the question before a withdrawal, and the one value that says yes. */
 export const CONFIRM_FIELD = 'confirm';
 export const CONFIRMED = 'yes';
+/** The version of the travel details a form was drawn from, empty for the first ones. */
+export const TRAVEL_FIELD = 'travelVersion';
 
 /** The step the token of these forms names: the review, which no step's own form posts. */
 const TOKEN_STEP = 'review';
@@ -85,16 +99,27 @@ export function ownToken(context: ApplyContext, page: OwnPage, now: number = Dat
 type View = Extract<OwnOutcome, { view: unknown }>;
 
 /**
- * What a refusal is of, when its code does not say it: an address another person holds (`held`), or the
- * limits of asking a guardian (`guardian`) and not the one of the network address.
+ * What a refusal is of, when its code does not say it: an address another person holds (`held`), the limits of asking a
+ * guardian (`guardian`) and not the one of the network address, or fields of the travel details (`travel`).
  */
-export type RefusalCause = 'held' | 'guardian';
+export type RefusalCause = 'held' | 'guardian' | 'travel';
+
+/**
+ * The travel details drawn again after a post: as they were typed, with the version they were drawn from and the fields at
+ * fault, or as they are saved when nothing was `typed`.
+ */
+export interface TravelAgain {
+  typed?: { values: Values; version: number | null };
+  faults: readonly string[];
+}
 
 /** A view drawn again after a post, with what its two components read beside the contract. */
 export interface DrawnAgain extends View {
   /** The version the refused post carried, which the form drawn again carries on (ruling 69). */
   expected?: number;
   cause?: RefusalCause;
+  /** The travel details of a post that was refused, which are drawn open. */
+  travel?: TravelAgain;
 }
 
 /** What `performOwn` answers; each is an `OwnOutcome`. */
@@ -107,12 +132,24 @@ interface Refused {
   retryAfter?: number;
   expected?: number;
   cause?: RefusalCause;
+  travel?: TravelAgain;
 }
 
 /** The version a post carries, or `undefined` for anything that is not written as the form writes it. */
 function versionOf(form: URLSearchParams): number | undefined {
   const expected = form.get(EXPECTED_FIELD) ?? '';
   return VERSION.test(expected) ? Number(expected) : undefined;
+}
+
+/** The version of the travel details a post was drawn from; null for the first ones, and for a text that is none. */
+function travelVersionOf(form: URLSearchParams): number | null {
+  const text = form.get(TRAVEL_FIELD) ?? '';
+  return VERSION.test(text) && text !== '0' ? Number(text) : null;
+}
+
+/** What a post of the travel details is drawn again with. */
+function typedTravel(form: URLSearchParams, faults: readonly string[] = []): TravelAgain {
+  return { typed: { values: travelValuesOf(form), version: travelVersionOf(form) }, faults };
 }
 
 /** The version a post names, or why it is refused. */
@@ -159,7 +196,9 @@ function refusalOf(
   action: OwnAction,
   page: OwnPage,
   expected: number,
+  form: URLSearchParams,
 ): Refused | undefined {
+  if (error instanceof TripError) return travelRefusal(error, expected, form);
   if (!isApplyError(error)) return undefined;
   switch (error.code) {
     case 'stale':
@@ -187,6 +226,29 @@ function refusalOf(
   }
 }
 
+/**
+ * The refusal of a post of the travel details. With fields at fault they are drawn again as they were typed. Details that
+ * changed meanwhile are drawn as they are now, open: the form carries the version of what it shows, so the fields of
+ * this post beside it would write over details nobody has seen, on the next press. A press repeated at once ends here
+ * too, and shows what the first one saved. A season in mission takes none any more.
+ */
+function travelRefusal(error: TripError, expected: number, form: URLSearchParams): Refused {
+  switch (error.code) {
+    case 'invalid': {
+      const travel = typedTravel(form, error.fields);
+      return { status: 422, refusal: { code: 'failed' }, cause: 'travel', expected, travel };
+    }
+    case 'stale':
+      return { status: 409, refusal: { code: 'stale' }, expected, travel: { faults: [] } };
+    case 'closed':
+    case 'archived':
+    case 'not_accepted':
+      return { status: 409, refusal: { code: 'not-editable' }, expected };
+    default:
+      return { status: 404, refusal: { code: 'failed' }, expected };
+  }
+}
+
 /** The ring of data keys did not load: answered 503 whatever the reason (ruling 43). */
 class KeysFailed extends Error {
   constructor(cause: unknown) {
@@ -202,9 +264,18 @@ async function run(
   person: string,
   action: OwnAction,
   post: { version: number },
+  form: URLSearchParams,
 ): Promise<string> {
   const { pool, services, season, url } = context;
   const application = page.own.id;
+  if (action === 'travel') {
+    // Nothing is sent to an address here, so none is brought: the details are the person's own row and no more.
+    const values = readTravel(travelFieldsOf(form));
+    await asOwn(pool, person, (client) =>
+      saveTravel(client, person, { slug: season.slug, expected: travelVersionOf(form), values }),
+    );
+    return statusAddress(season.slug, url, 'travel');
+  }
   await bringAddress(pool, context.request);
   if (action === 'withdraw') {
     await asOwn(pool, person, (client) =>
@@ -258,8 +329,12 @@ export async function performOwn(
   if (person === undefined) return refuse({ status: 404, refusal: { code: 'failed' } });
 
   const post = readPost(context, page, form);
-  // The question stays drawn when only its answer came too early or too late: the next press answers it.
-  if ('refusal' in post) return refuse(post, confirming);
+  const typed = action === 'travel' ? { travel: typedTravel(form) } : {};
+  // The question stays drawn when only its answer came too early or too late: the next press answers it. What was typed
+  // stands there again for the same reason, and never what the form of somebody else held.
+  if ('refusal' in post) {
+    return refuse(post.refusal.code === 'token' ? post : { ...post, ...typed }, confirming);
+  }
   const taken = visitor.taken ?? takeApply(visitor.from, visitor.trusted, visitor.bucket);
   if (!taken.allowed) {
     return refuse({
@@ -267,6 +342,7 @@ export async function performOwn(
       refusal: { code: 'limit' },
       retryAfter: Math.max(1, taken.retryAfterSeconds),
       expected: post.version,
+      ...typed,
     });
   }
 
@@ -278,11 +354,11 @@ export async function performOwn(
   }
 
   try {
-    const done = await run(context, page, person, action, post);
+    const done = await run(context, page, person, action, post, form);
     log.info('application action', { action });
     return { done };
   } catch (error) {
-    const refused = refusalOf(error, action, page, post.version);
+    const refused = refusalOf(error, action, page, post.version, form);
     if (refused !== undefined) return refuse(refused);
     const keys = error instanceof KeysFailed;
     const status = keys ? 503 : failureStatus(error);
@@ -292,7 +368,13 @@ export async function performOwn(
       work: keys ? 'keys' : 'action',
       ...failureFields(keys ? error.cause : error),
     });
-    return { view: 'status', status, refusal: { code: 'failed' }, expected: post.version };
+    return {
+      view: 'status',
+      status,
+      refusal: { code: 'failed' },
+      expected: post.version,
+      ...typed,
+    };
   }
 }
 

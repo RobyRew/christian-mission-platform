@@ -1,204 +1,81 @@
 ---
 /**
- * A season's tasks across its teams (docs/slices/P3-05.md; TSK-01 to TSK-03), a tab of the season behind
- * `tasks.manage` for the season the address names: a board of three columns from 1024 pixels and a list
- * grouped by state on a phone, filtered by team and state (`?team=`, `?state=`), the overdue and those due
- * today marked; each card moves its task (`task.state`); the form of a new task (`task.add`), which leads to the
- * task's page. Each posts here under `tasks.manage` (components/tasks/actions.ts), which takes these two actions
- * only and a task or a team of the address's season only (docs/hardening.md, review H4, P3-05.2 and P3-05.4: it
- * took every manager's action, a removal or a detachment among them, whose file was then left with nothing
- * naming it); a file a post lets go is deleted after the commit. No script.
+ * The posts of a season's tasks (docs/slices/P3-05.md; TSK-01 to TSK-03), behind `tasks.manage` for the season the
+ * address names, and the address their page had: a read leads on to `/calendar/tasks` with what it asked for
+ * (docs/slices/P1-23.md, section 4).
+ *
+ * A post is a press on a task's box (`task.state`) or a new task (`task.add`). It is taken under `tasks.manage`
+ * (components/tasks/actions.ts), which takes these two actions only and a task or a team of the address's season only
+ * (docs/hardening.md, review H4, P3-05.2 and P3-05.4: it took every manager's action, a removal or a detachment among
+ * them, whose file was then left with nothing naming it), and leads back to the list. A refused one is drawn again here,
+ * with what was typed in the sheet of a new task. No script.
  */
-import { LANGUAGE_PARAMETER } from '@platform/i18n';
 import { normalId } from '@platform/core/access/scopes';
-import { isTaskState, TASK_STATES } from '@platform/season/tasks/input';
 
-import Action from '../../../../../components/panel/Action.astro';
-import Card from '../../../../../components/panel/Card.astro';
-import Empty from '../../../../../components/panel/Empty.astro';
-import Toolbar from '../../../../../components/panel/Toolbar.astro';
-import { postedValues, type Values } from '../../../../../components/staff/form.ts';
-import { languageOf, withQuery } from '../../../../../components/staff/paths.ts';
+import { withQuery } from '../../../../../components/staff/paths.ts';
 import { type ManageAction, performManageAction } from '../../../../../components/tasks/actions.ts';
-import { discardAsset } from '../../../../../components/tasks/attachment.ts';
-import Board from '../../../../../components/tasks/Board.astro';
-import Lines from '../../../../../components/tasks/Lines.astro';
-import { loadSeasonTasks, type SeasonTasksPage } from '../../../../../components/tasks/load.ts';
-import NewTask from '../../../../../components/tasks/NewTask.astro';
-import { panelTaskPath, seasonTasksPath } from '../../../../../components/tasks/paths.ts';
+import { doneParameters } from '../../../../../components/tasks/moved.ts';
+import {
+  officeFrame,
+  type OfficeTasks as Read,
+  readOffice,
+  SEASON_TASKS,
+  seasonSaid,
+} from '../../../../../components/tasks/office.ts';
+import OfficeTasks from '../../../../../components/tasks/OfficeTasks.astro';
+import { TASKS_PATH } from '../../../../../components/tasks/paths.ts';
 import { type Refusal, refusalOf } from '../../../../../components/tasks/refusal.ts';
-import { stateText } from '../../../../../components/tasks/words.ts';
-import { nameIn } from '../../../../../components/teams/words.ts';
-import Panel from '../../../../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../../../../staff.ts';
-import '../../../../../components/tasks/tasks.css';
 
 export const prerender = false;
 
-const ROUTE = '/admin/seasons/[season]/tasks';
-/** The actions this page draws: a card's move and a new task. */
+/** The actions the season's page draws: a press on a task's box and a new task. */
 const DRAWN: readonly ManageAction[] = ['task.state', 'task.add'];
+/** What an address of before keeps on its way: the team it was narrowed to, and what a post left to say. */
+const KEPT = ['team', 'done', 'error', 'task', 'from', 'new'] as const;
 
-const { actor, locale, t } = staffRequest(Astro);
+const { actor, locale } = staffRequest(Astro);
 const season = normalId(Astro.params['season'] ?? '');
 // The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
 if (season === undefined) throw new Error('A season tasks page was reached without a season id');
-const where = { requestId: Astro.locals.requestId, page: 'tasks.season' };
-const pool = Astro.locals.services().pool;
+const said = seasonSaid(await officeFrame(Astro, actor, SEASON_TASKS), season);
 const team = normalId(Astro.url.searchParams.get('team') ?? '');
-const askedState = Astro.url.searchParams.get('state');
-const state = isTaskState(askedState) ? askedState : undefined;
-const filters: Record<string, string> = {
-  ...(team === undefined ? {} : { team }),
-  ...(state === undefined ? {} : { state }),
-};
-const self = withQuery(seasonTasksPath(season), Astro.url, filters);
+const ofTeam: Record<string, string> = team === undefined ? {} : { team };
 
-let refusal: Refusal | undefined;
-let posted: Values | undefined;
+let read: Read | undefined;
+let posted: URLSearchParams | undefined;
 if (Astro.request.method === 'POST') {
   let form: URLSearchParams | undefined;
+  let refusal: Refusal | undefined;
   try {
     form = await readForm(Astro.request);
     const body = form;
-    const done = await asStaff(pool, actor, 'tasks.manage', (client) =>
+    const done = await asStaff(Astro.locals.services().pool, actor, 'tasks.manage', (client) =>
       performManageAction(client, body, { actions: DRAWN, season }),
     );
-    await discardAsset(pool, done.discard, { route: ROUTE, requestId: Astro.locals.requestId });
-    Astro.locals.seeOther =
-      done.done === 'task.add' && done.task !== undefined
-        ? withQuery(panelTaskPath(season, done.task), Astro.url, { done: done.done })
-        : withQuery(seasonTasksPath(season), Astro.url, { ...filters, done: done.done });
+    Astro.locals.seeOther = withQuery(TASKS_PATH, Astro.url, {
+      ...said,
+      ...ofTeam,
+      ...doneParameters(body, done),
+    });
   } catch (error) {
-    refusal = refusalOf(error, where);
-    if (form?.get('action') === 'task.add') posted = postedValues(form);
+    refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'tasks.season' });
+    if (form?.get('action') === 'task.add') posted = form;
+    read = await readOffice(Astro, actor, { season, team, said }, refusal);
+    Astro.response.status = read.status;
   }
+} else {
+  const kept = KEPT.flatMap((name) => {
+    const value = Astro.url.searchParams.get(name);
+    return value === null ? [] : [[name, value] as const];
+  });
+  Astro.locals.seeOther = withQuery(TASKS_PATH, Astro.url, {
+    ...said,
+    ...Object.fromEntries(kept),
+  });
 }
-
-let page: SeasonTasksPage | undefined;
-let missing = false;
-if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
-  try {
-    page = await loadSeasonTasks(pool, actor, season, { team, state });
-  } catch (error) {
-    const read = refusalOf(error, where);
-    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
-    else refusal = read;
-  }
-}
-if (missing) Astro.response.status = 404;
-else if (refusal !== undefined) Astro.response.status = refusal.status;
-
-const seasonName = page === undefined ? undefined : nameIn(page.season.name, locale);
-const open = page !== undefined && page.season.state !== 'archived';
-const language = languageOf(Astro.url);
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Panel
-    title={
-      missing
-        ? t('tasks.season.missing')
-        : page === undefined
-          ? t('error.server.title')
-          : t('tasks.season.title')
-    }
-    locale={locale}
-    names={seasonName === undefined ? {} : { '/admin/seasons/[season]': seasonName }}
-  >
-    <Fragment slot="actions">
-      {page !== undefined && open && page.teams.length > 0 && (
-        <Action kind="primary" icon="plus" href="#task-new">
-          {t('tasks.new.title')}
-        </Action>
-      )}
-    </Fragment>
-    {missing ? (
-      <Empty title={t('tasks.season.missing')} icon="flag" />
-    ) : page === undefined ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
-        {page.teams.length === 0 ? (
-          <Empty
-            title={t('tasks.season.noTeams')}
-            text={t('tasks.season.noTeamsText')}
-            icon="users"
-          />
-        ) : (
-          <>
-            <Toolbar locale={locale} id="tasks-filters" filtersLabel={t('tasks.filter.title')}>
-              <form
-                slot="filters"
-                method="get"
-                action={seasonTasksPath(season)}
-                class="tk-filter"
-                aria-label={t('tasks.filter.title')}
-              >
-                {language !== undefined && (
-                  <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
-                )}
-                <label for="filter-team">
-                  {t('tasks.field.team')}
-                  <select id="filter-team" name="team">
-                    <option value="" selected={team === undefined}>
-                      {t('tasks.filter.all')}
-                    </option>
-                    {page.teams.map((each) => (
-                      <option value={each.id} selected={each.id === team}>
-                        {each.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label for="filter-state">
-                  {t('tasks.field.state')}
-                  <select id="filter-state" name="state">
-                    <option value="" selected={state === undefined}>
-                      {t('tasks.filter.all')}
-                    </option>
-                    {TASK_STATES.map((each) => (
-                      <option value={each} selected={each === state}>
-                        {stateText(t, each)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <Action icon="filter">{t('tasks.filter.apply')}</Action>
-              </form>
-            </Toolbar>
-            {page.tasks.length === 0 ? (
-              <Empty
-                title={t('tasks.season.none')}
-                text={t('tasks.season.noneText')}
-                icon="checklist"
-              />
-            ) : (
-              <Board
-                id="season"
-                tasks={page.tasks}
-                locale={locale}
-                href={(task) => withQuery(panelTaskPath(season, task.id), Astro.url)}
-                move={open ? { action: self, may: () => true } : undefined}
-                showTeam
-              />
-            )}
-            {open && (
-              <Card title={t('tasks.new.card')} id="task-new" description={t('tasks.new.hint')}>
-                <NewTask
-                  teams={page.teams}
-                  post={self}
-                  locale={locale}
-                  team={team}
-                  posted={posted}
-                  refusal={refusal}
-                />
-              </Card>
-            )}
-          </>
-        )}
-      </>
-    )}
-  </Panel>
+{read !== undefined && (
+  <OfficeTasks read={read} locale={locale} reader={actor.person} posted={posted} />
 )}

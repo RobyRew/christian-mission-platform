@@ -1,6 +1,6 @@
 /**
  * The box for backups of `/admin/system` and the suspension of a person without an account on
- * `/admin/people/[person]` (0080_loose_ends.sql; docs/slices/P1-20.md, docs/slices/P2-01.md), over HTTP against
+ * `/everyone/[person]` (0080_loose_ends.sql; docs/slices/P1-20.md, docs/slices/P2-01.md), over HTTP against
  * the built service, on a database of the file's own; and the post of a suspension, `performSuspension`, called
  * on that database, since its route asks for a recent step-up. The build must be current: run
  * `npm run build -w @platform/app` before this file. Every person and address is invented.
@@ -14,6 +14,7 @@ import { performSuspension } from '../src/components/people/actions.ts';
 import { mainOf, textOf } from './support/application-page.ts';
 import {
   type AppWorld,
+  headerOf,
   LONG_TIMEOUT,
   member,
   type Member,
@@ -111,13 +112,21 @@ describe('the suspension of a person without an account', () => {
     return row.id;
   }
 
-  async function page(person: string): Promise<string> {
-    const answer = await admin.get(`/admin/people/${person}`);
+  /** The page of the person, or the sheet of it that `query` names. */
+  async function page(person: string, query = '?access=suspend'): Promise<string> {
+    const answer = await admin.get(`/everyone/${person}${query}`);
     expect(answer.status).toBe(200);
     return textOf(mainOf(answer.body));
   }
 
-  test('the page says what it stops for them, and in other words for a person with an account', async () => {
+  test('the address the page had leads on to the one it has, for whoever passes its guard', async () => {
+    const bare = await imported();
+    const answer = await admin.get(`/admin/people/${bare}?done=reinstate`);
+    expect(answer.status).toBe(303);
+    expect(headerOf(answer, 'location')).toBe(`/everyone/${bare}?done=reinstate`);
+  });
+
+  test('the sheet says what it stops for them, and in other words for a person with an account', async () => {
     const bare = await imported();
     const withAccount = await member(world, { givenName: 'Paula' });
     await rows(`update person set source = 'staff' where id = $1`, [withAccount.person]);
@@ -144,7 +153,7 @@ describe('the suspension of a person without an account', () => {
     expect(await post(bare, 'yes')).toEqual({ refused: 'state' });
     const suspended = await page(bare);
     expect(suspended).toContain(t('people.reinstate.textNoAccount'));
-    expect(suspended).toContain('No account can take this record over');
+    expect(await page(bare, '')).toContain('No account can take this record over');
     const listed = await admin.get('/admin/people?state=suspended');
     expect(textOf(mainOf(listed.body))).toContain('Nora Example');
 

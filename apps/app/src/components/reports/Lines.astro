@@ -1,13 +1,13 @@
 ---
 /**
  * The season comparison drawn by the server (docs/slices/P2-13.md, choice 3): one line of inline SVG for each
- * season, the applications sent up to each week since its registration opened. Seasons are told apart by the
- * colour of a token and by the dash of the line, so the chart does not lean on colour alone; the legend under
- * it names each line with its last figure. No script, no style attribute.
+ * season, the applications sent up to each week since its registration opened. The season in the frame (`own`) is a
+ * full line in ink; the others are quiet and told apart by their dash, so the chart leans on no colour. The legend
+ * under it names each line with its last figure. No script, no style attribute.
  */
 interface Props {
   caption: string;
-  series: readonly { label: string; values: readonly number[]; total: string }[];
+  series: readonly { label: string; values: readonly number[]; total: string; own: boolean }[];
   /** The words under the axis: week 0 and the last week. */
   startText: string;
   endText: string;
@@ -17,6 +17,11 @@ interface Props {
 }
 
 const { caption, series, startText, endText, mostText, most } = Astro.props;
+/** The dash of each line but the own: by its place, so that the legend and the drawing give it the same. */
+const kindOf = (index: number): string =>
+  series[index]?.own === true
+    ? 'rp-line rp-line--own'
+    : `rp-line rp-line--${String((index % 6) + 1)}`;
 const width = 520;
 const height = 200;
 const weeks = Math.max(2, ...series.map((line) => line.values.length));
@@ -52,7 +57,7 @@ const pointsOf = (values: readonly number[]): string =>
       />
       {series.map((line, index) => (
         <polyline
-          class={`rp-line rp-line--${String((index % 6) + 1)}`}
+          class={kindOf(index)}
           points={pointsOf(line.values)}
           fill="none"
           vector-effect="non-scaling-stroke"
@@ -68,13 +73,7 @@ const pointsOf = (values: readonly number[]): string =>
     {series.map((line, index) => (
       <li>
         <svg class="rp-legend-key" viewBox="0 0 24 8" aria-hidden="true" focusable="false">
-          <line
-            class={`rp-line rp-line--${String((index % 6) + 1)}`}
-            x1="0"
-            y1="4"
-            x2="24"
-            y2="4"
-          />
+          <line class={kindOf(index)} x1="0" y1="4" x2="24" y2="4" />
         </svg>
         <span>{line.label}</span>
         <span class="rp-legend-total">{line.total}</span>

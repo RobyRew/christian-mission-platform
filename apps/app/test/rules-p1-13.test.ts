@@ -427,7 +427,7 @@ describe('the groups of the detail', () => {
     vi.mocked(sensitiveOpens).mockResolvedValue(false);
   });
 
-  test('are read only when the address opens them, and the notes plainly held; one read each', async () => {
+  test('are read only when the address opens them, the notes as the others; one read each', async () => {
     const rights = detailRights(DIRECTOR, pageOf().detail);
     const states = await readGroups(POOL, DIRECTOR, {
       page: pageOf(),
@@ -436,14 +436,28 @@ describe('the groups of the detail', () => {
       ring,
       where,
     });
-    expect(states.notes).toEqual({ state: 'open', values: [] });
     expect(states.health).toEqual({ state: 'shut' });
-    for (const group of ['sensitive', 'guardian', 'pastor'] as const) {
+    for (const group of ['sensitive', 'guardian', 'pastor', 'notes'] as const) {
       expect(states[group]).toEqual({ state: 'closed' });
     }
-    // One transaction for the health group and one for the notes: none for the groups left closed.
-    expect(withContext).toHaveBeenCalledTimes(2);
+    // One transaction for the health group, and none for the groups left closed.
+    expect(withContext).toHaveBeenCalledTimes(1);
     expect(sensitiveOpens).toHaveBeenCalledTimes(1);
+    expect(listNotes).not.toHaveBeenCalled();
+  });
+
+  test('the notes are read by a press on them, and nothing else with them', async () => {
+    const states = await readGroups(POOL, DIRECTOR, {
+      page: pageOf(),
+      rights: detailRights(DIRECTOR, pageOf().detail),
+      opened: new Set(['notes']),
+      ring,
+      where,
+    });
+    expect(states.notes).toEqual({ state: 'open', values: [] });
+    expect(states.health).toEqual({ state: 'closed' });
+    expect(withContext).toHaveBeenCalledTimes(1);
+    expect(sensitiveOpens).not.toHaveBeenCalled();
   });
 
   test('draw failed in the group whose read failed only', async () => {
@@ -457,7 +471,7 @@ describe('the groups of the detail', () => {
     });
     expect(states.health).toEqual({ state: 'failed' });
     expect(states.pastor).toEqual({ state: 'failed' });
-    expect(states.notes).toEqual({ state: 'open', values: [] });
+    expect(states.notes).toEqual({ state: 'closed' });
     expect(states.guardian).toEqual({ state: 'closed' });
   });
 
@@ -547,7 +561,7 @@ describe('asStaffSensitive', () => {
 });
 
 describe('the answers of the detail', () => {
-  test('list the core answers of a step and no medical answer of the health step', () => {
+  test('list the core answers of a step, and neither a medical answer nor the emergency contact', () => {
     const detail = {
       id: APPLICATION,
       season: { id: SEASON },
@@ -568,7 +582,8 @@ describe('the answers of the detail', () => {
     const t = translator('en');
     const health = staffRows(detail, 'health', 'en');
     const labels = health.map((row) => row.label);
-    expect(labels).toContain(t('apply.field.emergency.name.label'));
+    // The contact is a private part of the record, read by a press of its own.
+    expect(labels).not.toContain(t('apply.field.emergency.name.label'));
     expect(labels).not.toContain(t('apply.field.medical.hasNeeds.label'));
     expect(labels).not.toContain(t('apply.field.medical.allergies.label'));
     // The control: the same function lists the answers of a step that holds none of them.
@@ -860,18 +875,26 @@ describe('the file route of an export', () => {
     expect((await ask(freshActor())).status).toBe(200);
   });
 
-  test('sends too_many and a choice of columns that is none back to the page with ?error=', async () => {
+  test('sends too_many and a choice of columns that is none back to where it was asked, with ?error=', async () => {
     const actor = freshActor();
     vi.mocked(exportRows).mockRejectedValueOnce(new StaffError('too_many'));
     const many = await ask(actor);
     expect(many.status).toBe(303);
-    expect(many.headers.get('Location')).toMatch(
-      /^\/admin\/applications\/export\?.*error=too_many/,
-    );
+    // To the sheet of the list, for whoever reads it.
+    expect(many.headers.get('Location')).toMatch(/^\/people\?.*\bexport=1&error=too_many/);
     const none = await ask(actor, '', 'format=csv&separator=%2C');
     expect(none.status).toBe(303);
-    expect(none.headers.get('Location')).toMatch(/^\/admin\/applications\/export\?.*error=columns/);
+    expect(none.headers.get('Location')).toMatch(/^\/people\?.*\bexport=1&error=columns/);
     const kept = await ask(actor, `?season=5eed0002-0000-4000-8000-0000000000a1`, 'format=csv');
     expect(kept.headers.get('Location')).toContain('season=5eed0002-0000-4000-8000-0000000000a1');
+    // An export of ticked people comes back to a sheet for those, not for the whole list.
+    const some = await ask(
+      actor,
+      '',
+      'format=csv&id=5eed0002-0000-4000-8000-0000000000b1&id=5eed0002-0000-4000-8000-0000000000b2',
+    );
+    expect(some.headers.get('Location')).toMatch(
+      /&error=columns&tick=5eed0002-0000-4000-8000-0000000000b1&tick=5eed0002-0000-4000-8000-0000000000b2$/,
+    );
   });
 });

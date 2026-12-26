@@ -1,6 +1,7 @@
 ---
 /**
- * The table of applications (docs/slices/P1-13.md, decisions 6, 9, 10 and 28): the name first, a link to the
+ * The list of people drawn flat, with the columns that were chosen or over every season (docs/slices/P1-22.md, 3.4;
+ * docs/slices/P1-13.md, decisions 6, 9, 10 and 28); a season with nothing chosen is People.astro. The table: the name first, a link to the
  * application with the view in its address, then the columns of the view. A column that sorts has its name as
  * a link that sorts by it, and again the other way once it is the order; `aria-sort` says the order. The
  * header stays at the top on a wide screen, where a row is one line. Below 768 px a row is the name with the
@@ -46,7 +47,22 @@ interface Props {
 const { page, rights, url, locale, ticked } = Astro.props;
 const t = translator(locale);
 const { view } = page;
-const selectable = rights.decide || rights.export;
+const selectable = rights.decide || rights.export || rights.remind || rights.move;
+/** What the status of a row depends on, for its button and for the list it opens. */
+const statusOf = (row: Row) => ({
+  application: row.id,
+  version: row.version,
+  facts: {
+    status: row.status,
+    own: row.own || !rights.decide,
+    archived: page.choices.seasons.find((season) => season.id === row.season)?.state === 'archived',
+    consentMissing: row.consentMissing,
+  },
+  view,
+  url,
+  locale,
+  describedby: `ap-row-${row.id}`,
+});
 const seasons = new Map(page.choices.seasons.map((season) => [season.id, season]));
 const regions = new Map(page.choices.regions.map((region) => [region.id, region]));
 const oneSeason = view.season !== undefined || page.choices.seasons.length <= 1;
@@ -189,9 +205,8 @@ function textOf(row: Row, key: ColumnKey): string | undefined {
       {page.rows.map((row) => {
         const head = `ap-row-${row.id}`;
         const name = personName(row);
-        const season = seasons.get(row.season);
         return (
-          <tr role="row" class:list={['pk-tr', 'ap-tr', row.own && 'ap-tr--own']}>
+          <tr role="row" class:list={['pk-tr', 'ap-tr', row.own && 'ap-tr--own']} data-pick-row>
             {selectable && (
               <td role="cell" class="pk-td ap-select">
                 <label class="ap-tick">
@@ -218,38 +233,7 @@ function textOf(row: Row, key: ColumnKey): string | undefined {
                 class={`ap-col-${key}`}
               >
                 {key === 'status' ? (
-                  rights.decide ? (
-                    <StatusForm
-                      application={row.id}
-                      version={row.version}
-                      facts={{
-                        status: row.status,
-                        own: row.own,
-                        archived: season?.state === 'archived',
-                        consentMissing: row.consentMissing,
-                      }}
-                      view={view}
-                      url={url}
-                      locale={locale}
-                      place="row"
-                      describedby={head}
-                    />
-                  ) : (
-                    <StatusForm
-                      application={row.id}
-                      version={row.version}
-                      facts={{
-                        status: row.status,
-                        own: true,
-                        archived: true,
-                        consentMissing: false,
-                      }}
-                      view={view}
-                      url={url}
-                      locale={locale}
-                      place="row"
-                    />
-                  )
+                  <StatusForm {...statusOf(row)} place="row" />
                 ) : key === 'flags' ? (
                   <span class="pk-badges">
                     {flagsOf(row).map((flag) => (
@@ -281,3 +265,5 @@ function textOf(row: Row, key: ColumnKey): string | undefined {
     </tbody>
   </table>
 </div>
+{columns.includes('status') &&
+  page.rows.map((row) => <StatusForm {...statusOf(row)} place="moves" />)}

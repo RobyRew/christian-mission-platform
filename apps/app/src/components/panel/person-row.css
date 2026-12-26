@@ -139,24 +139,62 @@
   }
 }
 
-/* In the column beside a record: no hairline, tighter, and the open one is a white row. */
+.pk-person-more {
+  font-weight: 400;
+}
+
+.pk-person-main:has(> .pk-face) {
+  align-items: center;
+  gap: 0.6875rem;
+}
+
+.pk-person--done .pk-person-detail {
+  color: var(--rw-ok);
+  font-weight: 600;
+}
+
+.pk-person--done .pk-face {
+  background: var(--mp-ok-soft);
+  box-shadow: none;
+  color: var(--rw-ok);
+}
+
+/* In the column beside a record: no hairline, and the open one is a card on the well. */
 @media (min-width: 80rem) {
   .pk-beside-list .pk-people-head {
-    padding-inline: 0.75rem;
+    padding-inline: 0.625rem;
   }
 
   .pk-beside-list .pk-person {
-    padding: 0.375rem 0.75rem;
+    padding: 0.375rem 0.625rem;
     border: 0;
-    border-radius: var(--rw-r-ctl);
+    border-radius: 0.875rem;
+  }
+
+  .pk-beside-list .pk-person:has(> .pk-person-main > .pk-face) {
+    min-height: 4rem;
+    box-sizing: border-box;
+  }
+
+  .pk-beside-list .pk-person-name {
+    font-size: 0.9375rem;
+  }
+
+  .pk-beside-list :is(.pk-person-detail, .pk-person-end) {
+    font-size: 0.8125rem;
+  }
+
+  /* A day in words goes on two lines sooner than the name beside it. */
+  .pk-beside-list .pk-person-end {
+    max-width: 4.75rem;
+    white-space: normal;
+    text-align: end;
   }
 
   .pk-beside-list .pk-person--current {
     scroll-initial-target: nearest;
     background: var(--panel);
-    box-shadow:
-      0 0 0 0.0625rem var(--hair-soft),
-      0 0.0625rem 0.125rem color-mix(in srgb, var(--mp-shade) 8%, transparent);
+    box-shadow: var(--mp-shadow);
   }
 }
 

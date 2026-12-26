@@ -1,0 +1,103 @@
+/*
+ * The form of a new task (NewTask.astro; docs/slices/P1-22.md, 3.5), in its sheet and on a leader's page. `tn-` names a
+ * class of it. Tokens of packages/ui only; every control is a target of the theme's size.
+ */
+
+.tn-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 34rem;
+  margin: 0;
+}
+
+.tn-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.tn-label {
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+}
+
+.tn-label--or {
+  margin-block-start: 0.5rem;
+}
+
+.pn .tn-input:not(select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mp-target);
+  margin: 0;
+  padding: 0.5rem 0.875rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 0.875rem;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
+.pn .tn-input[aria-invalid='true'] {
+  border-width: 0.125rem;
+  border-color: var(--rw-danger);
+}
+
+.tn-fault {
+  margin: 0;
+  color: var(--rw-danger);
+  font-size: var(--mp-text-small);
+}
+
+/* The day of one's own is asked once "Another day" is the answer; a browser that cannot tell shows the field. */
+.tn-by:not(:has(input[value='other']:checked)) .tn-day {
+  display: none;
+}
+
+.tn-day {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.pn .tn-day .tn-input {
+  width: auto;
+  align-self: flex-start;
+  min-width: min(11rem, 100%);
+}
+
+.tn-note > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--mp-target);
+  border-radius: var(--rw-r-ctl);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  list-style: none;
+  cursor: pointer;
+}
+
+.tn-note > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tn-note > summary .rw-icon {
+  transition: transform var(--rw-dur-1) var(--rw-ease);
+}
+
+.tn-note[open] > summary .rw-icon {
+  transform: rotate(45deg);
+}
+
+.tn-foot {
+  display: flex;
+}
+
+@media (width < 48rem) {
+  .tn-foot > .pk-button {
+    flex: 1;
+  }
+}

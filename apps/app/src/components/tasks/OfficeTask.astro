@@ -1,0 +1,129 @@
+---
+/**
+ * One task of a season for whoever gives it (docs/slices/P3-05.md; TSK-01, TSK-02), as a page of the one frame inside
+ * Calendar. It is drawn at `/calendar/tasks/[task]` and, after a refused post, at the address of the post. A task given
+ * to several teams names them, each with its people, its state and the box that marks it done.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { TaskDetail } from '@platform/season/tasks/tasks';
+
+import Panel from '../../layouts/Panel.astro';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import type { TeamColour } from '../panel/faces.ts';
+import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import { nameIn } from '../teams/words.ts';
+
+import Editor from './Editor.astro';
+import { movedOf } from './moved.ts';
+import { SEASON_TASK } from './office.ts';
+import OfficeDone from './OfficeDone.astro';
+import TaskLineRow from './TaskLine.astro';
+import { panelAttachmentPath, panelTaskPath, TASKS_PATH, taskPath } from './paths.ts';
+import type { Refusal } from './refusal.ts';
+import { teamsText } from './words.ts';
+import './tasks.css';
+import './office.css';
+
+interface Props {
+  /** The task, or nothing when it is not there or could not be read. */
+  task: TaskDetail | undefined;
+  missing: boolean;
+  /** What an address of the season's tasks says of the season. */
+  said: Record<string, string>;
+  colours: ReadonlyMap<string, TeamColour>;
+  locale: Locale;
+  reader: string;
+  posted?: Values | undefined;
+  refusal?: Refusal | undefined;
+}
+
+const { task, missing, said, colours, locale, reader, posted, refusal } = Astro.props;
+const t = translator(locale);
+const { url } = Astro;
+/**
+ * Where the box of one of its teams posts: that team's own task, whose post leads back to the page the box stands on
+ * (`of`).
+ */
+const boxOf = (each: { id: string; season: string }): string =>
+  withQuery(panelTaskPath(each.season, each.id), url, { of: task?.id ?? each.id });
+/** What a press on the state, or on the box of one of its teams, has just moved. */
+const moved =
+  task === undefined || task.seasonState === 'archived'
+    ? undefined
+    : movedOf(url, task.teams.length === 0 ? [task] : task.teams);
+/** The trail names the season and the task, as the season's other pages name the season. */
+const names: Record<string, string> =
+  task === undefined
+    ? {}
+    : { '/admin/seasons/[season]': nameIn(task.seasonName, locale), [SEASON_TASK]: task.title };
+---
+
+<Panel
+  title={
+    missing ? t('tasks.task.missing') : task === undefined ? t('error.server.title') : task.title
+  }
+  documentTitle={t('tasks.task.page')}
+  locale={locale}
+  place={SEASON_TASK}
+  names={names}
+>
+  {missing ? (
+    <Empty title={t('tasks.task.missing')} icon="flag">
+      <Action href={withQuery(TASKS_PATH, url, said)}>{t('tasks.task.backSeason')}</Action>
+    </Empty>
+  ) : task === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert">
+      <Action href={withQuery(url.pathname, url)}>{t('panel.today.again')}</Action>
+    </Empty>
+  ) : (
+    <>
+      <OfficeDone
+        url={url}
+        locale={locale}
+        refusal={refusal}
+        moved={moved}
+        action={boxOf({ id: moved?.id ?? task.id, season: task.season })}
+      />
+      <p class="te-team">
+        <span class="pk-team" data-team={colours.get(task.team)}>
+          {task.teamName}
+        </span>
+      </p>
+      <Editor
+        task={task}
+        locale={locale}
+        post={withQuery(panelTaskPath(task.season, task.id), url)}
+        upload={withQuery(panelAttachmentPath(task.season, task.id), url)}
+        fileHref={panelAttachmentPath(task.season, task.id)}
+        colour={colours.get(task.team)}
+        posted={posted}
+        refusal={refusal}
+      >
+        {task.teams.length > 0 && task.shared !== null && (
+          <section slot="teams" class="te-part te-teams" aria-labelledby="task-teams">
+            <h2 class="te-heading" id="task-teams">
+              {teamsText(t, task.shared, locale)}
+            </h2>
+            <ul class="tl-rows" role="list">
+              {task.teams.map((each) => (
+                <TaskLineRow
+                  line={{ task: each, teams: [] }}
+                  locale={locale}
+                  id={`team-${each.id}`}
+                  href={withQuery(taskPath(each.id), url)}
+                  action={task.seasonState === 'archived' ? undefined : boxOf(each)}
+                  colour={colours.get(each.team)}
+                  reader={reader}
+                  names="teams"
+                  current={each.id === task.id}
+                />
+              ))}
+            </ul>
+          </section>
+        )}
+      </Editor>
+    </>
+  )}
+</Panel>

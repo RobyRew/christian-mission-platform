@@ -196,7 +196,7 @@ describe('what was opened and exported', () => {
     // The ways on from a row: the same list for that person, and the application it was about.
     expect(twice?.fold).toMatch(new RegExp(`href="/admin/audit/access\\?person=${ANA.person}"`));
     expect(words(twice?.fold ?? '')).toContain('Only Ana Example');
-    expect(twice?.fold).toMatch(new RegExp(`href="/admin/applications/${APPLICATION}"`));
+    expect(twice?.fold).toMatch(new RegExp(`href="/people/${APPLICATION}"`));
     // The rows open without a script: each is a `details` element.
     expect(body.match(/<li class="au-line"[^>]*>\s*<details/g)).toHaveLength(2);
   });

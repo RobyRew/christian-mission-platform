@@ -19,8 +19,8 @@ export type OpenedKind =
 
 /** The record each page opens, and the parameter that names it. */
 const RECORDS: Readonly<Record<string, readonly [OpenedKind, string]>> = {
-  '/admin/applications/[application]': ['application', 'application'],
-  '/admin/people/[person]': ['person', 'person'],
+  '/people/[application]': ['application', 'application'],
+  '/everyone/[person]': ['person', 'person'],
   '/admin/seasons/[season]/teams/[team]': ['team', 'team'],
   '/admin/money/reconciliation/[team]': ['teamMoney', 'team'],
   '/admin/money/expenses/[expense]': ['expense', 'expense'],

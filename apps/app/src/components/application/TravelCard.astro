@@ -1,0 +1,230 @@
+---
+/**
+ * How somebody who was accepted travels (docs/slices/P1-22.md, 3.10; APL-18), on the page of their application: the same
+ * answers as the travel page of an account (components/trip/TravelForm.astro), asked with its field parts and posted
+ * under the names `readTravel` reads. It posts `travel` to the page of the application, whose guards are the token of the
+ * drawing and the limit per address (./actions.ts), so that the code of an email is enough for one's own trip and
+ * reaches no other page.
+ *
+ * What a choice opens is opened by the style sheet; without `:has()` every field is drawn and the same post is read.
+ */
+import { MEETINGS, TRANSPORTS, TRAVEL_LIMITS, type TravelField } from '@platform/apply/trip/travel';
+import type { OwnTrip } from '@platform/apply/trip/travel';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import type { ApplyContext, OwnPage } from '../apply/contract.ts';
+import { SAME_PLACE, savedValues } from '../trip/actions.ts';
+import DayPick from '../trip/DayPick.astro';
+import { dayBeside, DETAILS_WORDS, meetingText, plainDay, transportText } from '../trip/words.ts';
+import '../trip/trip.css';
+
+import { TRAVEL_FIELD, type TravelAgain } from './actions.ts';
+import OwnForm from './OwnForm.astro';
+
+interface Props {
+  context: ApplyContext;
+  page: OwnPage;
+  trip: OwnTrip;
+  address: string;
+  /** What a post that was refused is drawn again with. */
+  again?: TravelAgain | undefined;
+}
+
+const { context, page, trip, address, again } = Astro.props;
+const { locale, t } = context.request;
+const { startsOn, endsOn, travel } = trip;
+const values = again?.typed?.values ?? savedValues(travel);
+/** The version of what the fields show: typed ones keep theirs, so that details saved meanwhile are not written over. */
+const version = again?.typed === undefined ? travel?.version : again.typed.version;
+const faults = new Set(again?.faults);
+const value = (field: TravelField): string => values[field] ?? '';
+const fault = (field: TravelField): string | undefined =>
+  faults.has(field) ? t(`trip.fault.${field}`) : undefined;
+const described = (field: TravelField): string | undefined =>
+  faults.has(field) ? `travel-${field}-fault` : undefined;
+const invalid = (field: TravelField): 'true' | undefined =>
+  faults.has(field) ? 'true' : undefined;
+const legs = [
+  {
+    legend: t('trip.field.arrivalOn'),
+    mission:
+      startsOn === null ? undefined : t('trip.form.starts', { day: plainDay(startsOn, locale) }),
+    days: startsOn === null ? [] : [dayBeside(startsOn, -1), startsOn],
+    on: 'arrivalOn',
+    time: 'arrivalTime',
+    place: 'arrivalPlace',
+  },
+  {
+    legend: t('trip.field.departureOn'),
+    mission: endsOn === null ? undefined : t('trip.form.ends', { day: plainDay(endsOn, locale) }),
+    days: endsOn === null ? [] : [endsOn, dayBeside(endsOn, 1)],
+    on: 'departureOn',
+    time: 'departureTime',
+    place: 'departurePlace',
+  },
+] as const;
+const [arrival, departure] = legs;
+const optional = t('forms.optional');
+---
+
+<OwnForm context={context} page={page} action="travel" address={address} stacked>
+  <input type="hidden" name={TRAVEL_FIELD} value={String(version ?? '')} />
+  {[arrival, departure].map((leg) => (
+    <>
+      {leg.on === 'departureOn' && (
+        <div class="tr-leg">
+          <div class="tr-choice">
+            <ChoiceChips
+              type="radio"
+              name="transport"
+              legend={t('trip.field.transport')}
+              required
+              invalid={faults.has('transport')}
+              describedby={described('transport')}
+              options={TRANSPORTS.map((way) => ({
+                value: way,
+                label: transportText(t, way),
+                checked: value('transport') === way,
+              }))}
+            />
+            {faults.has('transport') && (
+              <p class="pk-frow-fault" id="travel-transport-fault">
+                {fault('transport')}
+              </p>
+            )}
+          </div>
+          <div class="tr-input tr-details">
+            <label for="travel-details">
+              {TRANSPORTS.map((way) => (
+                <span class="tr-details-of" data-way={way}>
+                  {t(DETAILS_WORDS[way])}
+                </span>
+              ))}
+              <span class="tr-details-any">{t('trip.field.details')}</span>{' '}
+              <span class="tr-optional">{optional}</span>
+            </label>
+            <textarea
+              id="travel-details"
+              name="details"
+              rows="1"
+              maxlength={String(TRAVEL_LIMITS.details)}
+              aria-describedby={described('details')}
+              aria-invalid={invalid('details')}
+            >{`\n${value('details')}`}</textarea>
+            {faults.has('details') && (
+              <p class="pk-frow-fault" id="travel-details-fault">
+                {fault('details')}
+              </p>
+            )}
+          </div>
+          <div class="tr-choice">
+            <ChoiceChips
+              type="radio"
+              name="meeting"
+              legend={t('trip.form.meeting')}
+              required
+              invalid={faults.has('meeting')}
+              describedby={described('meeting')}
+              options={MEETINGS.map((each) => ({
+                value: each,
+                label: meetingText(t, each),
+                checked: value('meeting') === each,
+              }))}
+            />
+            {faults.has('meeting') && (
+              <p class="pk-frow-fault" id="travel-meeting-fault">
+                {fault('meeting')}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+      <div class="tr-leg">
+        <DayPick
+          name={leg.on}
+          legend={leg.legend}
+          days={leg.days}
+          value={value(leg.on)}
+          locale={locale}
+          fault={fault(leg.on)}
+        />
+        {leg.on === 'departureOn' && (
+          <label class="tr-tick">
+            <input
+              type="checkbox"
+              name={SAME_PLACE}
+              value="yes"
+              checked={values[SAME_PLACE] === 'yes'}
+            />
+            <span>{t('trip.form.samePlace')}</span>
+          </label>
+        )}
+        <div class="tr-when">
+          <div class="tr-input tr-input--time">
+            <label for={`travel-${leg.time}`}>
+              {t('trip.form.time')} <span class="tr-optional">{optional}</span>
+            </label>
+            <input
+              id={`travel-${leg.time}`}
+              name={leg.time}
+              type="time"
+              value={value(leg.time)}
+              aria-describedby={described(leg.time)}
+              aria-invalid={invalid(leg.time)}
+            />
+          </div>
+          <div class:list={['tr-input tr-input--place', leg.on === 'departureOn' && 'tr-leaving']}>
+            <label for={`travel-${leg.place}`}>
+              {t('trip.form.place')} <span class="tr-optional">{optional}</span>
+            </label>
+            <input
+              id={`travel-${leg.place}`}
+              name={leg.place}
+              maxlength={String(TRAVEL_LIMITS.place)}
+              placeholder={t('trip.form.placeExample')}
+              autocomplete="off"
+              value={value(leg.place)}
+              aria-describedby={described(leg.place)}
+              aria-invalid={invalid(leg.place)}
+            />
+          </div>
+        </div>
+        {([leg.time, leg.place] as const).map(
+          (field) =>
+            faults.has(field) && (
+              <p class="pk-frow-fault" id={`travel-${field}-fault`}>
+                {fault(field)}
+              </p>
+            ),
+        )}
+        {leg.mission !== undefined && <p class="own-small">{leg.mission}</p>}
+      </div>
+    </>
+  ))}
+  <div class="tr-leg">
+    <div class="tr-input">
+      <label for="travel-special">
+        {t('trip.field.special')} <span class="tr-optional">{optional}</span>
+      </label>
+      <textarea
+        id="travel-special"
+        name="special"
+        rows="2"
+        maxlength={String(TRAVEL_LIMITS.special)}
+        aria-describedby={['travel-special-hint', described('special')].filter(Boolean).join(' ')}
+        aria-invalid={invalid('special')}
+      >{`\n${value('special')}`}</textarea>
+      <p class="own-small" id="travel-special-hint">
+        {t('trip.form.specialHint')}
+      </p>
+      {faults.has('special') && (
+        <p class="pk-frow-fault" id="travel-special-fault">
+          {fault('special')}
+        </p>
+      )}
+    </div>
+  </div>
+  <button type="submit" class="own-btn own-btn--main own-btn--wide">
+    {t('applicationPage.second.save')}
+  </button>
+</OwnForm>

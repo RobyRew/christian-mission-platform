@@ -1,0 +1,146 @@
+---
+/**
+ * The people of a season beside an open record (docs/slices/P1-22.md, 3.4, "List"; docs/slices/P1-23.md, the picture
+ * 30-person): the field that finds one, then five folds with their numbers, the one that holds the open record open.
+ * A row says what the fold is about: how long they wait, or what is missing. Whoever was answered a moment before keeps
+ * a tick for their face. The folds are `details` of one name, so that opening one closes the other, without a script.
+ *
+ * The field posts to the list of people, as every search for a name does: a name never enters an address.
+ */
+import type { BesideRow, FoldName } from '@platform/apply/staff/beside';
+import { FOLD_SHOWN } from '@platform/apply/staff/beside';
+import { SEARCH_LONGEST } from '@platform/apply/staff/list';
+import type { View } from '@platform/apply/staff/view';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { initialsOf } from '../../portal/person.ts';
+import {
+  APPLICATIONS_PATH,
+  applicationPath,
+  tableAddress,
+  viewAddress,
+} from '../applications/paths.ts';
+import { countText, fullName, statusName } from '../applications/words.ts';
+import Face from '../panel/Face.astro';
+import { teamColour } from '../panel/faces.ts';
+import PersonList from '../panel/PersonList.astro';
+import PersonRow from '../panel/PersonRow.astro';
+import { sinceText } from '../today/words.ts';
+import type { PeopleBesideList } from './beside.ts';
+import './beside.css';
+
+interface Props {
+  list: PeopleBesideList;
+  /** The open application, and the one answered a moment before. */
+  current: string;
+  changed?: string | undefined;
+  view: View;
+  url: URL;
+  locale: Locale;
+}
+
+const { list, current, changed, view, url, locale } = Astro.props;
+const t = translator(locale);
+const NAMES = {
+  decide: t('applications.list.decide'),
+  missing: t('applications.list.missing'),
+  ready: t('applications.list.ready'),
+  waiting: t('applications.list.waiting'),
+  ended: t('record.fold.ended'),
+} as const satisfies Record<FoldName, string>;
+
+const sentence = (parts: readonly string[]): string => {
+  const text = parts.join(', ');
+  return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
+};
+
+/** What a row says of its person: what is missing, whether a parent agreed, or how they came before. */
+function detailOf(fold: FoldName, row: BesideRow): string | undefined {
+  if (row === just || fold === 'ended') return statusName(t, row.status);
+  const { line } = row;
+  if (line === undefined) return undefined;
+  if (fold === 'missing' && line.missing.length > 0) {
+    return sentence(line.missing.map((thing) => t(`applications.list.miss.${thing}`)));
+  }
+  if (line.agreed) return t('applications.list.agreed');
+  if (row.age !== null && row.age < 18 && fold === 'decide') return t('record.fold.parent');
+  return line.came.last === null
+    ? t('record.first')
+    : t('applications.list.cameIn', { year: String(line.came.last) });
+}
+const colourOf = (row: BesideRow) => {
+  const placed = row.line === undefined ? undefined : list.teams?.get(row.line.person);
+  return placed === undefined ? undefined : teamColour(placed.order);
+};
+const open =
+  list.folds.find((fold) => fold.rows.some((row) => row.id === current))?.name ?? 'decide';
+/** Whoever was just answered stands over the open one, where they were pressed, until the next page. */
+const just =
+  changed === current
+    ? undefined
+    : list.folds.flatMap((fold) => fold.rows).find((row) => row.id === changed);
+const folds = list.folds.map((fold) => {
+  const rows = fold.rows.filter((row) => row !== just);
+  return { ...fold, rows: just !== undefined && fold.name === open ? [just, ...rows] : rows };
+});
+---
+
+<form
+  class="pp-find"
+  method="post"
+  action={viewAddress(APPLICATIONS_PATH, { ...view, page: 1 }, url)}
+  role="search"
+>
+  <Icon name="search" size={18} />
+  <input
+    type="search"
+    name="text"
+    maxlength={SEARCH_LONGEST}
+    placeholder={t('record.find')}
+    aria-label={t('record.find')}
+    autocomplete="off"
+    enterkeyhint="search"
+  />
+</form>
+{folds.map((fold) => (
+  <details class="pp-group" name="people" open={fold.name === open}>
+    <summary>
+      <span>{NAMES[fold.name]}</span>
+      <span class="pp-group-count">{countText(locale, fold.count)}</span>
+      <Icon name="chevronRight" size={18} />
+    </summary>
+    {fold.rows.length > 0 && (
+      <PersonList label={NAMES[fold.name]}>
+        {fold.rows.map((row) => (
+          <PersonRow
+            name={fullName(row)}
+            more={row.age === null ? undefined : `, ${String(row.age)}`}
+            detail={detailOf(fold.name, row)}
+            end={
+              fold.name === 'decide' && row !== just ? sinceText(t, locale, row.sentOn) : undefined
+            }
+            href={viewAddress(applicationPath(row.id), view, url)}
+            current={row.id === current}
+            done={row === just}
+          >
+            {row === just ? (
+              <Face slot="face" icon="check" />
+            ) : (
+              <Face
+                slot="face"
+                initials={initialsOf({ given: row.givenName, family: row.familyName })}
+                team={colourOf(row)}
+              />
+            )}
+          </PersonRow>
+        ))}
+      </PersonList>
+    )}
+    {fold.count > FOLD_SHOWN && (
+      <a class="pp-group-all" href={tableAddress(url, view)}>
+        {t('record.fold.all', { count: countText(locale, fold.count) })}
+      </a>
+    )}
+  </details>
+))}

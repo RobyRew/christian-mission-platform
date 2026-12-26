@@ -169,7 +169,7 @@ describe('a row of what waits', () => {
         'Example Hill, Nadia Exemplu',
         ['3 days late', 'late'],
         'Open',
-        `/admin/seasons/${SEASON}/tasks/six`,
+        '/calendar/tasks/six',
       ],
       [
         'Rut Exemplu',
@@ -209,8 +209,8 @@ describe('a row of what waits', () => {
     const read = said(queue, { reminds: false }) as string[][];
     expect(read.map((row) => row[3])).toEqual(['Open', 'Open', 'Open']);
     expect(read.map((row) => row[4]?.split('?')[0])).toEqual([
-      '/admin/applications',
-      '/admin/travel',
+      '/people',
+      '/people/arrivals',
       '/admin/contributions',
     ]);
   });
@@ -257,12 +257,12 @@ describe('a row of what waits', () => {
         context({}, address),
       ).map(({ all, rows: [first] }) => [all?.href, first?.list ?? first?.does.href]);
     const list = `season=${SEASON}&status=submitted&status=in_review`;
-    const all = `/admin/applications?${list}&sort=submitted`;
+    const all = `/people?${list}&sort=submitted`;
     expect(kinds(7)).toEqual([
-      [all, `/admin/applications/one?${list}&sort=submitted&from=today`],
+      [all, `/people/one?${list}&sort=submitted&from=today`],
       [
         undefined,
-        `/admin/applications?season=${SEASON}&status=submitted&status=in_review&status=accepted&status=waitlisted&flag=consent_missing`,
+        `/people?season=${SEASON}&status=submitted&status=in_review&status=accepted&status=waitlisted&flag=consent_missing`,
       ],
     ]);
     // Three of three are all of them; so are four, once the open one is the fourth.

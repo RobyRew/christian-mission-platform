@@ -6,10 +6,13 @@
  * (MoveQuestion.astro) and changes nothing, `confirm=yes` makes it, and `confirm=no` draws the table with the same
  * rows ticked. One application is accepted, put on the waiting list or reopened from any other status at once.
  *
+ * A post of ticked rows without a status, which Enter on a ticked row sends, changes nothing and draws the list with
+ * the same rows ticked and the sheet of the statuses open (components/applications/SelectionBar.astro).
+ *
  * Each ticked application is changed on its own; when all were, the answer is 303 to the view with
  * `?done=status&count=<n>`. When some were not, the table of the view is drawn again here with 409, the number
- * changed and the others by name with their reasons. A post with no row, more than 50, a row twice or no status
- * is 422 and changes nothing.
+ * changed and the others by name with their reasons, and ticked still. A post with no row, more than 50, a row twice
+ * or a status that is none is 422 and changes nothing.
  */
 import type { Asked } from '@platform/apply/staff/ask';
 
@@ -18,29 +21,32 @@ import {
   changeSelection,
   leftRows,
   parseSelection,
+  tickedRows,
   type SelectionChange,
   type SelectionOutcome,
   type Ticked,
 } from '../../../components/applications/actions.ts';
-import { asStaff, readForm, staffRequest } from '../../../staff.ts';
-import {
-  loadTable,
-  namesOf,
-  tableRights,
-  type TablePage,
-} from '../../../components/applications/load.ts';
+import { namesOf } from '../../../components/applications/load.ts';
 import MoveQuestion from '../../../components/applications/MoveQuestion.astro';
 import {
+  PEOPLE_PATH,
   SELECTION_STATUS_PATH,
   tableAddress,
   viewAddress,
   viewOfUrl,
 } from '../../../components/applications/paths.ts';
 import { refusalOf, type StaffReason } from '../../../components/applications/refusal.ts';
-import TableScreen from '../../../components/applications/TableScreen.astro';
-import { personName } from '../../../components/applications/words.ts';
+import {
+  listUrl,
+  noScreen,
+  readScreen,
+  type Screen,
+} from '../../../components/applications/screen.ts';
+import TableScreen, { type KeptRows } from '../../../components/applications/TableScreen.astro';
+import { fullName } from '../../../components/applications/words.ts';
 import { answerOf, type Kept } from '../../../components/panel/question.ts';
 import Panel from '../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../staff.ts';
 import '../../../components/applications/applications.css';
 
 export const prerender = false;
@@ -52,39 +58,43 @@ const { pool } = Astro.locals.services();
 
 let outcome: SelectionOutcome | undefined;
 let question: { asked: Asked; change: SelectionChange } | undefined;
-let kept: SelectionChange | undefined;
+let kept: KeptRows | undefined;
 let fault: 'selection' | undefined;
 let failed = false;
 try {
   const form = await readForm(Astro.request);
-  const change = parseSelection(form);
-  const answer = answerOf(form);
-  if (answer === 'no') {
-    kept = { ...change, rows: [...change.rows, ...leftRows(form)] };
+  if (!form.has('to')) {
+    kept = { rows: tickedRows(form), email: form.get('email') === 'on', asks: true };
   } else {
-    const asked =
-      answer === 'ask' ? await askChange(pool, actor, Astro.locals.settings, change) : undefined;
-    if (asked === undefined) {
-      outcome = await changeSelection(pool, actor, Astro.locals.settings, change);
-      if (outcome.refused.length === 0) {
-        Astro.locals.seeOther = tableAddress(
-          Astro.url,
-          view,
-          {},
-          {
-            done: 'status',
-            count: String(outcome.changed),
-          },
-        );
-      }
-    } else if (asked.people.some((person) => person.reason === null)) {
-      question = { asked, change };
+    const change = parseSelection(form);
+    const answer = answerOf(form);
+    if (answer === 'no') {
+      kept = { ...change, rows: [...change.rows, ...leftRows(form)] };
     } else {
-      // With nobody to change there is nothing to ask: the table says why, as after the change.
-      const refused = asked.people.flatMap(({ id, reason }) =>
-        reason === null ? [] : [{ id, reason }],
-      );
-      outcome = { changed: 0, refused };
+      const asked =
+        answer === 'ask' ? await askChange(pool, actor, Astro.locals.settings, change) : undefined;
+      if (asked === undefined) {
+        outcome = await changeSelection(pool, actor, Astro.locals.settings, change);
+        if (outcome.refused.length === 0) {
+          Astro.locals.seeOther = tableAddress(
+            Astro.url,
+            view,
+            {},
+            {
+              done: 'status',
+              count: String(outcome.changed),
+            },
+          );
+        }
+      } else if (asked.people.some((person) => person.reason === null)) {
+        question = { asked, change };
+      } else {
+        // With nobody to change there is nothing to ask: the table says why, as after the change.
+        const refused = asked.people.flatMap(({ id, reason }) =>
+          reason === null ? [] : [{ id, reason }],
+        );
+        outcome = { changed: 0, refused };
+      }
     }
   }
 } catch (error) {
@@ -107,27 +117,29 @@ const fields: Kept[] =
         ]),
       ];
 
-let page: TablePage | undefined;
-let partial: { changed: number; refused: { name: string; reason: StaffReason }[] } | undefined;
+let screen: Screen = noScreen(actor, listUrl(Astro.url, view), locale);
+let partial:
+  { changed: number; refused: { id: string; name: string; reason: StaffReason }[] } | undefined;
 if (Astro.locals.seeOther === undefined && question === undefined && !failed) {
   try {
     const refused = outcome?.refused ?? [];
-    const read = await asStaff(pool, actor, 'applications.read', async (client) => {
-      const table = await loadTable(client, { view, locale });
-      const shown = new Map(table.rows.map((each) => [each.id, personName(each)]));
-      const others = await namesOf(
-        client,
-        refused.map((item) => item.id).filter((id) => !shown.has(id)),
-      );
-      return { table, names: new Map([...others, ...shown]) };
-    });
-    page = read.table;
+    screen = {
+      ...(await readScreen({ locals: Astro.locals, actor, url: Astro.url, locale, where })),
+      url: screen.url,
+    };
     if (outcome !== undefined && refused.length > 0) {
+      const shown = new Map((screen.page?.rows ?? []).map((each) => [each.id, fullName(each)]));
+      const absent = refused.map((item) => item.id).filter((id) => !shown.has(id));
+      const others = await asStaff(pool, actor, 'applications.read', (client) =>
+        namesOf(client, absent),
+      );
       Astro.response.status = 409;
+      kept = { rows: refused };
       partial = {
         changed: outcome.changed,
         refused: refused.map((item) => ({
-          name: read.names.get(item.id) ?? t('applications.item.unseen'),
+          id: item.id,
+          name: shown.get(item.id) ?? others.get(item.id) ?? t('applications.item.unseen'),
           reason: item.reason,
         })),
       };
@@ -139,7 +151,7 @@ if (Astro.locals.seeOther === undefined && question === undefined && !failed) {
 ---
 
 {Astro.locals.seeOther !== undefined ? null : question !== undefined ? (
-  <Panel title={t('panel.page.applications')} locale={locale} place="/admin/applications">
+  <Panel title={t('panel.place.people')} locale={locale} place={PEOPLE_PATH}>
     <MoveQuestion
       asked={question.asked}
       to={question.change.to}
@@ -150,13 +162,5 @@ if (Astro.locals.seeOther === undefined && question === undefined && !failed) {
     />
   </Panel>
 ) : (
-  <TableScreen
-    page={page}
-    rights={tableRights(actor)}
-    url={Astro.url}
-    locale={locale}
-    partial={partial}
-    fault={fault}
-    kept={kept}
-  />
+  <TableScreen {...screen} partial={partial} fault={fault} kept={kept} />
 )}

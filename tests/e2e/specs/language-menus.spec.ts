@@ -173,7 +173,7 @@ test.describe('the language and the menus behind the sign-in', { tag: HOME_TAG }
     expect(new URL(page.url()).searchParams.has('lang')).toBe(false);
     expect(new URL(page.url()).origin).toBe(APP_ORIGIN);
 
-    await page.goto(`${APP_ORIGIN}/admin/applications?status=waitlisted`);
+    await page.goto(`${APP_ORIGIN}/people?status=waitlisted`);
     await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(ro['panel.place.people']);
   });
@@ -182,7 +182,7 @@ test.describe('the language and the menus behind the sign-in', { tag: HOME_TAG }
     page,
     request,
   }) => {
-    await asAna(page, request, '/admin/applications?lang=en');
+    await asAna(page, request, '/people?lang=en');
     const side = page.getByRole('complementary', { name: en['app.menu'], exact: true });
     const close = side.getByRole('button', { name: en['panel.close'], exact: true });
     await expect(
@@ -204,13 +204,13 @@ test.describe('the language and the menus behind the sign-in', { tag: HOME_TAG }
     page,
     request,
   }) => {
-    await asAna(page, request, '/admin/applications?lang=en');
+    await asAna(page, request, '/admin/resources?lang=en');
     await page.setViewportSize({ width: 390, height: 844 });
     const at = page.url();
     for (const [name, sheet] of [
       [en['app.menu'], page.getByRole('complementary', { name: en['app.menu'], exact: true })],
       [en['panel.also'], page.locator('.sh-also-list')],
-      [en['panel.filters'], page.locator('.pk-filters[popover]').first()],
+      [en['resources.admin.filter.name'], page.locator('.pk-filters[popover]').first()],
     ] as const) {
       await page.getByRole('button', { name, exact: true }).click();
       await expect(sheet).toBeVisible();
@@ -240,7 +240,7 @@ test.describe('the language and the menus behind the sign-in', { tag: HOME_TAG }
     page,
     request,
   }) => {
-    await asAna(page, request, '/admin/applications?lang=en');
+    await asAna(page, request, '/people?lang=en');
     const { season, menu } = await openSeasons(page);
     await expect(menu.locator('[aria-current="true"]')).toHaveCount(1);
     // From New season, its last entry, not only from the name.
@@ -255,10 +255,10 @@ test.describe('the language and the menus behind the sign-in', { tag: HOME_TAG }
     page,
     request,
   }) => {
-    await asAna(page, request, '/admin/applications?lang=en');
+    await asAna(page, request, '/people?lang=en');
     const { menu } = await openSeasons(page);
     await page.getByRole('main').click({ position: { x: 600, y: 10 } });
     await expect(menu).toBeHidden();
-    await expect(page).toHaveURL((url) => url.pathname === '/admin/applications');
+    await expect(page).toHaveURL((url) => url.pathname === '/people');
   });
 });

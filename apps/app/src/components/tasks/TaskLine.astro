@@ -1,0 +1,153 @@
+---
+/**
+ * A task as a line of a list (docs/slices/P1-22.md, 3.5; P1-23.md, picture 33): the box that marks it done, its title,
+ * its team, who has it and by when. A late one says by how many days, and one somebody has begun says so with a word.
+ * Where the list has the room each of these has its column; under it they are one line under the title, "Riverside,
+ * Sofía, 3 days late", after her initials on the colour of her team. A task the reader may not move has no box, which
+ * would look like one that is broken; a done one keeps its tick.
+ *
+ * A task given to several teams is one line: a ring for how many have done it, "5 of 7 teams have done it", and no box,
+ * for each team marks its own. The title leads to the task, where its teams stand under one another.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { initialsOf } from '../../portal/person.ts';
+import Face from '../panel/Face.astro';
+import type { TeamColour } from '../panel/faces.ts';
+
+import type { TaskLine } from './lists.ts';
+import TaskTick from './TaskTick.astro';
+import { firstOf, teamsText, whenText, whoText } from './words.ts';
+
+interface Props {
+  line: TaskLine;
+  locale: Locale;
+  /** The id of the title, unique on the page. */
+  id: string;
+  href: string;
+  /** Where the box posts; without it the reader may not move the task. */
+  action?: string | undefined;
+  /** The reader, whose posts a device may keep (docs/slices/P3-06.md). */
+  owner?: string | undefined;
+  colour?: TeamColour | undefined;
+  /** The person who reads, called "You". */
+  reader?: string | undefined;
+  /** What the line names beside its title (Board.astro); `teams`: the lines are the teams of one task, each its title. */
+  names?: 'both' | 'who' | 'team' | 'teams';
+  current?: boolean;
+}
+
+const {
+  line,
+  locale,
+  id,
+  href,
+  action,
+  owner,
+  colour,
+  reader,
+  names = 'both',
+  current = false,
+} = Astro.props;
+const { task, teams } = line;
+const t = translator(locale);
+const shared = teams.length > 1 ? task.shared : null;
+const done = task.state === 'done';
+const when = whenText(t, task, locale);
+const first = firstOf(task.assignees, reader);
+/** The turn of the ring, of a hundred. */
+const turn = shared === null ? 0 : Math.round((shared.done / shared.all) * 100);
+---
+
+<li class:list={['tl-row', done && 'tl-row--done', shared !== null && 'tl-row--teams']}>
+  {shared !== null ? (
+    <span class="tl-tick" aria-hidden="true">
+      <svg class="tl-ring" viewBox="0 0 24 24" focusable="false">
+        <circle cx="12" cy="12" r="10"></circle>
+        {turn > 0 && (
+          <circle
+            class="tl-ring-done"
+            cx="12"
+            cy="12"
+            r="10"
+            pathLength="100"
+            stroke-dasharray={`${String(turn)} 100`}
+          ></circle>
+        )}
+      </svg>
+    </span>
+  ) : action === undefined ? (
+    <span class="tl-tick" aria-hidden="true">
+      {done && (
+        <span class="ck-box" data-done="true">
+          <Icon name="check" size={14} />
+        </span>
+      )}
+    </span>
+  ) : (
+    <div class="tl-tick">
+      <TaskTick task={task} locale={locale} action={action} owner={owner} describedby={id} />
+    </div>
+  )}
+  <div class="tl-main">
+    <span class="tl-what">
+      <a class="tl-title" id={id} href={href} aria-current={current ? 'true' : undefined}>
+        {names === 'teams' ? (
+          <span class="pk-team" data-team={colour}>
+            {task.teamName}
+          </span>
+        ) : (
+          task.title
+        )}
+      </a>
+      {task.state === 'doing' && shared === null && (
+        <span class="tl-begun">{t('tasks.begun')}</span>
+      )}
+    </span>
+    <span class="tl-line">
+      {shared !== null ? (
+        <span class="tl-teams">
+          {teamsText(t, shared, locale)}
+          {when !== undefined && <span class="tl-comma">, </span>}
+        </span>
+      ) : (
+        <>
+          {/* Nothing is said of who has it while the team is a secret to the reader (docs/slices/P1-24.md). */}
+          {names !== 'team' && task.namesPeople && (
+            <span class="tl-face">
+              {first === undefined ? (
+                <Face small none />
+              ) : (
+                <Face
+                  initials={initialsOf({ given: first.givenName, family: first.familyName })}
+                  team={colour}
+                  small
+                />
+              )}
+            </span>
+          )}
+          {(names === 'both' || names === 'team') && (
+            <span class="tl-team">
+              <span class="pk-team" data-team={colour}>
+                {task.teamName}
+              </span>
+              {((names === 'both' && task.namesPeople) || when !== undefined) && (
+                <span class="tl-comma">, </span>
+              )}
+            </span>
+          )}
+          {names !== 'team' && task.namesPeople && (
+            <span class:list={['tl-who', first === undefined && !done && 'tl-who--none']}>
+              {whoText(t, task.assignees, locale, reader)}
+              {when !== undefined && <span class="tl-comma">, </span>}
+            </span>
+          )}
+        </>
+      )}
+      {when !== undefined && (
+        <span class:list={['tl-when', task.group === 'late' && 'tl-when--late']}>{when}</span>
+      )}
+    </span>
+  </div>
+</li>

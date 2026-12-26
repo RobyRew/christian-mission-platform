@@ -1,0 +1,97 @@
+---
+/**
+ * A search that found nobody in the season goes on over the years (docs/slices/P1-22.md, 3.4): that somebody of that
+ * name is not in it, who of the other seasons is called so and when they last came, and Invite.
+ *
+ * That somebody is not in the season is said to whoever reads all of it (`whole`). For a Regional Coordinator there may
+ * be one in another region, so the list says only that nobody is here.
+ *
+ * Each opens the record of that season. Invite writes to them from the person's own mailbox, in a message that names
+ * the season and links to its form: the platform sends nothing by it. It is offered while the season's form is open,
+ * for somebody with an address they confirmed.
+ */
+import type { FoundPerson } from '@platform/apply/staff/find';
+import { type Locale, translator } from '@platform/i18n';
+
+import type { FrameSeason } from '../../panel/season.ts';
+import { initialsOf } from '../../portal/person.ts';
+import { seasonPath } from '../application/paths.ts';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import Face from '../panel/Face.astro';
+import { letterTo } from '../staff/reach.ts';
+import { applicationPath } from './paths.ts';
+import { fullName, nameIn, statusName } from './words.ts';
+
+interface Props {
+  /** The words of the search. */
+  text: string;
+  season: FrameSeason | undefined;
+  seasons: readonly FrameSeason[];
+  before: readonly FoundPerson[];
+  /** The person reads everybody of the season. */
+  whole: boolean;
+  /** The list without the search. */
+  back: string;
+  locale: Locale;
+}
+
+const { text, season, seasons, before, whole, back, locale } = Astro.props;
+const t = translator(locale);
+const name = season === undefined ? undefined : nameIn(season.name, locale);
+const open = season?.state === 'registration_open';
+
+/** When they last came, by the year of that season, or what became of their application. */
+function lastOf(found: FoundPerson): string {
+  const year = seasons.find((each) => each.id === found.season)?.days.starts_on?.slice(0, 4);
+  if (year === undefined) return nameIn(found.seasonName, locale);
+  return found.status === 'accepted'
+    ? t('applications.list.cameIn', { year })
+    : `${t('applications.list.appliedIn', { year })}, ${statusName(t, found.status).toLocaleLowerCase(locale)}`;
+}
+
+/** The message, or nothing. Its link names the app's own origin: behind the proxy the server's address is no host's. */
+const invites = (found: FoundPerson): string | undefined =>
+  !open || season === undefined || name === undefined
+    ? undefined
+    : letterTo(found.email, {
+        subject: t('applications.list.inviteSubject', { season: name }),
+        body: new URL(seasonPath(season.slug), Astro.locals.settings.origin).href,
+      });
+---
+
+<div class="ap-nothere">
+  <Empty
+    title={
+      name === undefined || !whole
+        ? t('applications.list.none')
+        : t('applications.list.notHere', { name: text.trim(), season: name })
+    }
+    icon="search"
+  >
+    <Action href={back}>{t('applications.search.clear')}</Action>
+  </Empty>
+  {before.length > 0 && (
+    <ul class="ap-before">
+      {before.map((found) => {
+        const invite = invites(found);
+        return (
+          <li>
+            <Face initials={initialsOf({ given: found.givenName, family: found.familyName })} />
+            <div class="ap-person-who">
+              <p class="ap-person-name" id={`ap-before-${found.application}`}>
+                <a href={applicationPath(found.application)}>{fullName(found)}</a>
+              </p>
+              <p class="ap-person-quiet">{lastOf(found)}</p>
+            </div>
+            {invite !== undefined && (
+              <Action href={invite} describedby={`ap-before-${found.application}`}>
+                {t('applications.list.invite')}
+              </Action>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  )}
+</div>

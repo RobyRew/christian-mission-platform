@@ -1,268 +1,74 @@
 ---
 /**
- * The saved views of the table of applications (docs/slices/P1-S4.md; APL-15), behind `applications.read` in
- * any place, the table's own permission. The table's action "Saved views" opens this page with the table's
- * address, which the first card saves under a name, for the person alone or for everyone who holds the
- * permission. Then the person's own views, each opened by its name and, under "Change", renamed, shared or
- * removed; then the views others shared, when there are any. A post goes through components/saved-views/actions.ts; after it the browser comes back with
- * `?done=`, and a refused post draws the page again with its status. No script.
+ * The posts of the saved lists of People (docs/slices/P1-S4.md; APL-15; docs/slices/P1-22.md, 3.4), behind
+ * `applications.read` in any place, the list's own permission: saved, renamed, shared or removed by the forms of the
+ * sheet that narrows the list (components/saved-views/SavedLists.astro), through components/saved-views/actions.ts.
+ * What was done leads back to the list it was sent from with the sheet open and `done`; a refused post draws the list
+ * here with the sheet open, what was typed in its form and why, with its status.
+ *
+ * `GET` is the address this page had when the saved lists were a page of their own: it leads on to the list with the
+ * sheet open.
  */
-import { savedQuery } from '@platform/apply/staff/view';
-import { filterCount, type SavedView } from '@platform/apply/staff/views';
-import Icon from '@robyrew/ui/components/Icon.astro';
-
-import Action from '../../../components/panel/Action.astro';
-import Badge from '../../../components/panel/Badge.astro';
-import Card from '../../../components/panel/Card.astro';
-import Cell from '../../../components/panel/Cell.astro';
-import Empty from '../../../components/panel/Empty.astro';
-import FormGroup from '../../../components/panel/FormGroup.astro';
-import FormRow from '../../../components/panel/FormRow.astro';
-import List from '../../../components/panel/List.astro';
-import ListRow from '../../../components/panel/ListRow.astro';
-import Notice from '../../../components/panel/Notice.astro';
-import Row from '../../../components/panel/Row.astro';
-import Section from '../../../components/panel/Section.astro';
-import Table from '../../../components/panel/Table.astro';
 import {
-  APPLICATIONS_PATH,
-  VIEWS_PATH,
+  PEOPLE_PATH,
+  leadOn,
   viewAddress,
   viewOfUrl,
 } from '../../../components/applications/paths.ts';
+import { refusalOf } from '../../../components/applications/refusal.ts';
 import {
-  isViewsDone,
+  listUrl,
+  noScreen,
+  readScreen,
+  type Screen,
+} from '../../../components/applications/screen.ts';
+import TableScreen from '../../../components/applications/TableScreen.astro';
+import {
   performViewAction,
-  VIEW_FIELD,
+  postedOf,
   type ViewsRefusal,
   viewsRefusalOf,
 } from '../../../components/saved-views/actions.ts';
-import { loadViews, type ViewsPage } from '../../../components/saved-views/load.ts';
-import Panel from '../../../layouts/Panel.astro';
 import { readForm, staffRequest } from '../../../staff.ts';
-import '../../../components/staff/editor.css';
-import '../../../components/saved-views/views.css';
 
 export const prerender = false;
 
 const { actor, locale, t } = staffRequest(Astro);
-const where = { requestId: Astro.locals.requestId, page: 'applications.views' };
-const { pool } = Astro.locals.services();
-// The view the page was opened with: the table's address without its page.
-const current = { ...viewOfUrl(Astro.url), page: 1 };
-const self = viewAddress(VIEWS_PATH, current, Astro.url);
+const { locals, url } = Astro;
+const where = { requestId: locals.requestId, page: 'applications.views' };
+const view = { ...viewOfUrl(url), page: 1 };
+const at = listUrl(url, view);
 
+let screen: Screen = noScreen(actor, at, locale);
 let refusal: ViewsRefusal | undefined;
 let posted: URLSearchParams | undefined;
 if (Astro.request.method === 'POST') {
   try {
     posted = await readForm(Astro.request);
-    const done = await performViewAction(pool, actor, posted);
-    // Back to the page at the view it was opened with, so that its card and its link to the table keep it.
-    Astro.locals.seeOther = viewAddress(VIEWS_PATH, current, Astro.url, { done });
+    const done = await performViewAction(locals.services().pool, actor, posted);
+    locals.seeOther = viewAddress(PEOPLE_PATH, view, url, { narrow: '1', done });
   } catch (error) {
     refusal = viewsRefusalOf(error, where);
+    Astro.response.status = refusal.status;
   }
+} else {
+  locals.seeOther = leadOn(url, { narrow: '1' });
 }
-
-let page: ViewsPage | undefined;
-if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+if (refusal !== undefined && refusal.kind !== 'failed') {
   try {
-    page = await loadViews(pool, actor);
+    screen = { ...(await readScreen({ locals, actor, url, locale, where })), url: at };
   } catch (error) {
-    refusal = viewsRefusalOf(error, where);
+    Astro.response.status = refusalOf(error, where).status;
   }
 }
-if (refusal !== undefined) Astro.response.status = refusal.status;
-
-const done = Astro.url.searchParams.get('done');
-const doneText =
-  refusal === undefined && isViewsDone(done) ? t(`savedViews.done.${done}`) : undefined;
-const refusalText =
+const refused =
   refusal === undefined
-    ? undefined
+    ? ''
     : refusal.kind === 'refused'
       ? t(`savedViews.refused.${refusal.reason}`)
-      : refusal.kind === 'form'
-        ? t('savedViews.refused.form')
-        : t('error.server.text');
-// What a refused save typed, drawn again in its field.
-const typedName = posted?.get('action') === 'save' ? (posted.get('name') ?? '') : '';
-// The view whose change was refused: its form is drawn open, with what was typed.
-const editing =
-  refusal !== undefined && posted?.get('action') === 'change'
-    ? (posted.get('id') ?? undefined)
-    : undefined;
-const opened = (view: SavedView): string => viewAddress(APPLICATIONS_PATH, view.view, Astro.url);
+      : t('savedViews.refused.form');
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Panel
-    title={page === undefined ? t('error.server.title') : t('panel.page.views')}
-    help={page === undefined ? undefined : t('savedViews.intro')}
-    locale={locale}
-  >
-    {page === undefined ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <>
-        {doneText !== undefined && (
-          <Notice tone="done">
-            <p>{doneText}</p>
-          </Notice>
-        )}
-        {refusalText !== undefined && (
-          <Notice tone="refused" role="alert">
-            <p>{refusalText}</p>
-          </Notice>
-        )}
-
-        <Card
-          title={t('savedViews.save.title')}
-          id="view-new"
-          description={t('savedViews.save.text', { count: String(filterCount(current)) })}
-        >
-          <form method="post" action={self}>
-            <input type="hidden" name="action" value="save" />
-            <input type="hidden" name={VIEW_FIELD} value={savedQuery(current)} />
-            <FormGroup>
-              <FormRow
-                label={t('savedViews.field.name')}
-                for="view-name"
-                hint={t('savedViews.field.nameHint')}
-                hintId="view-name-hint"
-              >
-                <input
-                  id="view-name"
-                  name="name"
-                  value={typedName}
-                  maxlength={80}
-                  autocomplete="off"
-                  aria-describedby="view-name-hint"
-                  aria-invalid={
-                    refusal?.kind === 'refused' && posted?.get('action') === 'save'
-                      ? 'true'
-                      : undefined
-                  }
-                />
-              </FormRow>
-              <FormRow label={t('savedViews.field.shared')} for="view-shared">
-                <input id="view-shared" name="shared" type="checkbox" />
-              </FormRow>
-              <Fragment slot="actions">
-                <Action kind="quiet" href={viewAddress(APPLICATIONS_PATH, current, Astro.url)}>
-                  {t('savedViews.save.table')}
-                </Action>
-                <Action kind="primary" icon="plus">
-                  {t('savedViews.button.save')}
-                </Action>
-              </Fragment>
-            </FormGroup>
-          </form>
-        </Card>
-
-        <Section title={t('savedViews.mine.title')} id="views-own">
-          {page.own.length === 0 ? (
-            <Empty
-              title={t('savedViews.mine.empty')}
-              text={t('savedViews.mine.emptyText')}
-              icon="layers"
-            />
-          ) : (
-            <Table
-              caption={t('savedViews.mine.title')}
-              captionHidden
-              class="sv-list"
-              columns={[
-                { label: t('savedViews.column.name') },
-                { label: t('savedViews.column.sharing') },
-                { label: t('savedViews.button.edit'), hidden: true },
-              ]}
-            >
-              {page.own.map((view) => (
-                <Row>
-                  <Cell label={t('savedViews.column.name')} head id={`view-${view.id}`}>
-                    <a href={opened(view)}>{view.name}</a>
-                    <p class="sv-line">
-                      {t('savedViews.filters', { count: String(filterCount(view.view)) })}
-                    </p>
-                  </Cell>
-                  <Cell label={t('savedViews.column.sharing')} phone="end">
-                    <Badge tone={view.shared ? 'info' : 'neutral'}>
-                      {t(view.shared ? 'savedViews.badge.shared' : 'savedViews.badge.private')}
-                    </Badge>
-                  </Cell>
-                  <Cell label={t('savedViews.button.edit')} actions>
-                    <details class="sv-edit" open={editing === view.id}>
-                      <summary
-                        class="se-button pk-button pk-button--quiet"
-                        aria-describedby={`view-${view.id}`}
-                      >
-                        <Icon name="more" size={18} />
-                        <span>{t('savedViews.button.edit')}</span>
-                      </summary>
-                      <div class="sv-sheet se-page">
-                        <form method="post" action={self}>
-                          <input type="hidden" name="action" value="change" />
-                          <input type="hidden" name="id" value={view.id} />
-                          <label>
-                            <span>{t('savedViews.field.name')}</span>
-                            <input
-                              name="name"
-                              value={editing === view.id ? (posted?.get('name') ?? '') : view.name}
-                              maxlength={80}
-                              autocomplete="off"
-                              aria-describedby={`view-${view.id}`}
-                              aria-invalid={editing === view.id ? 'true' : undefined}
-                            />
-                          </label>
-                          <label class="sv-check">
-                            <input
-                              name="shared"
-                              type="checkbox"
-                              checked={
-                                editing === view.id ? posted?.has('shared') === true : view.shared
-                              }
-                            />
-                            <span>{t('savedViews.field.shared')}</span>
-                          </label>
-                          <Action describedby={`view-${view.id}`}>
-                            {t('savedViews.button.change')}
-                          </Action>
-                        </form>
-                        <form method="post" action={self} class="sv-remove">
-                          <input type="hidden" name="id" value={view.id} />
-                          <Action
-                            kind="danger"
-                            name="action"
-                            value="remove"
-                            icon="trash"
-                            describedby={`view-${view.id}`}
-                          >
-                            {t('savedViews.button.remove')}
-                          </Action>
-                        </form>
-                      </div>
-                    </details>
-                  </Cell>
-                </Row>
-              ))}
-            </Table>
-          )}
-        </Section>
-
-        {page.shared.length > 0 && (
-          <List label={t('savedViews.shared.title')} id="views-shared" level={2}>
-            {page.shared.map((view) => (
-              <ListRow
-                label={view.name}
-                description={t('savedViews.filters', { count: String(filterCount(view.view)) })}
-                href={opened(view)}
-              />
-            ))}
-          </List>
-        )}
-      </>
-    )}
-  </Panel>
+{locals.seeOther === undefined && (
+  <TableScreen {...screen} saved={{ refused, posted: postedOf(posted) }} />
 )}

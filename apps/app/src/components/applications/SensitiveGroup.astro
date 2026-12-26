@@ -1,47 +1,32 @@
 ---
 /**
- * One sensitive group of an application (docs/slices/P1-13.md, decisions 14 and 15): health, the answers to
- * questions marked sensitive, the guardian, or the pastor. Closed, it is its heading and the link "Show",
- * the page's own address with `open=<group>`: nothing is read, not even whether a value exists, until it is
- * followed, and each opening is recorded, as the sentence above the groups says. Opened, it shows what was given, or that nothing was, with the link
- * that closes it again. A group the database keeps shut here (health once the season is archived) and one
- * whose keys or read failed say so in its place.
- *
- * A group whose way asks for a reason not given is not drawn here: the reason's form stands in its place
- * (`ReasonForm.astro`).
+ * What an opened sensitive group of an application holds (docs/slices/P1-13.md, decisions 14 and 15): health, the
+ * answers to questions marked sensitive, the guardian, or the pastor. Its button is in the row of Private.astro, and
+ * nothing is read, not even whether a value exists, until that is pressed. It shows what was given, or that nothing was.
+ * A group the database keeps shut here (health once the season is archived) and one whose keys or read failed say so in
+ * its place.
  */
 import type { Detail } from '@platform/apply/staff/detail';
 import type { SensitiveGroup as Group } from '@platform/apply/staff/sensitive';
-import type { View } from '@platform/apply/staff/view';
 import type { JsonValue } from '@platform/db/c3/core';
 import AnswerList from '@platform/forms/components/AnswerList.astro';
 import type { Answers } from '@platform/forms/validate';
 import { type Locale, type MessageKey, translator } from '@platform/i18n';
-import Icon from '@robyrew/ui/components/Icon.astro';
 
 import When from '../staff/When.astro';
 import { isMessageKey } from '../staff/words.ts';
 import type { GroupState } from './load.ts';
-import { applicationPath, viewAddress } from './paths.ts';
-import { groupName } from './words.ts';
+import { languagesText } from './words.ts';
 
 interface Props {
   group: Group;
   state: GroupState<Group>;
   detail: Detail;
-  view: View;
-  opened: ReadonlySet<string>;
-  url: URL;
   locale: Locale;
 }
 
-const { group, state, detail, view, opened, url, locale } = Astro.props;
+const { group, state, detail, locale } = Astro.props;
 const t = translator(locale);
-const heading = `ap-group-${group}`;
-const others = [...opened].filter((name) => name !== group);
-const show =
-  viewAddress(applicationPath(detail.id), view, url, { open: [...others, group] }) + `#${heading}`;
-const hide = viewAddress(applicationPath(detail.id), view, url, { open: others }) + `#${heading}`;
 
 /** The label of a sealed value's key, in the words of the form, or the key as it is stored. */
 const PREFIX: Readonly<Record<'health' | 'guardian' | 'pastor', string>> = {
@@ -50,8 +35,19 @@ const PREFIX: Readonly<Record<'health' | 'guardian' | 'pastor', string>> = {
   pastor: 'apply.field.pastor',
 };
 
+/** Where the form speaks to the person who fills it in ("Your pastor's name"), the office reads a label of its own. */
+const OFFICE: ReadonlyMap<string, MessageKey> = new Map([
+  ['hasNeeds', 'record.fact.needs'],
+  ['name', 'applications.column.name'],
+  ['relationship', 'record.fact.relationship'],
+  ['phone', 'applications.column.phone'],
+  ['email', 'applications.column.email'],
+]);
+
 function labelOf(key: string): string {
   if (group === 'sensitive') return key;
+  const office = OFFICE.get(key);
+  if (office !== undefined) return t(office);
   const name = `${PREFIX[group]}.${key}.label`;
   return isMessageKey(name) ? t(name as MessageKey) : key;
 }
@@ -62,15 +58,18 @@ function valueOf(key: string, value: JsonValue): string {
     const name = `apply.option.guardianRelationships.${value}`;
     return isMessageKey(name) ? t(name as MessageKey) : value;
   }
+  // The language a parent is written to in, by its name.
+  if (key === 'locale' && typeof value === 'string') return languagesText(t, [value]);
   if (typeof value === 'boolean') return t(value ? 'forms.yes' : 'forms.no');
   if (typeof value === 'string' || typeof value === 'number') return String(value);
   return '—';
 }
 
-/** The entries of a sealed record that say something. */
+/** The entries of a sealed record that say something. That there are needs is said by the needs themselves. */
 function entriesOf(record: Readonly<Record<string, JsonValue>> | null): [string, JsonValue][] {
   if (record === null) return [];
-  return Object.entries(record).filter(([, value]) => value !== null && value !== '');
+  const given = Object.entries(record).filter(([, value]) => value !== null && value !== '');
+  return given.length > 1 ? given.filter(([key, value]) => key !== 'hasNeeds' || !value) : given;
 }
 
 /** The answers to the sensitive questions as `AnswerList` takes them. */
@@ -111,73 +110,51 @@ const empty =
   Object.keys(sensitive).length === 0;
 ---
 
-<section class="ap-group" aria-labelledby={heading}>
-  <header class="ap-group-head">
-    <h3 class="ap-group-title" id={heading}>
-      <Icon name="lock" size={16} />
-      <span>{groupName(t, group)}</span>
-    </h3>
-    {state.state === 'closed' && (
-      <a class="se-button pk-button pk-button--secondary" href={show} aria-describedby={heading}>
-        {t('applications.group.show')}
-      </a>
-    )}
-    {state.state === 'open' && (
-      <a class="se-button pk-button pk-button--quiet" href={hide} aria-describedby={heading}>
-        {t('applications.group.hide')}
-      </a>
-    )}
-  </header>
-  {state.state === 'shut' && (
-    <p class="ap-hint">
-      {t(group === 'health' ? 'applications.group.archived' : 'applications.group.shut')}
-    </p>
-  )}
-  {state.state === 'failed' && <p class="ap-hint">{t('applications.group.failed')}</p>}
-  {empty && <p class="ap-hint">{t('applications.group.empty')}</p>}
-  {entries.length > 0 && (
-    <dl class="ap-dl">
-      {entries.map(([key, value]) => (
-        <div class="ap-dl-row">
-          <dt>{labelOf(key)}</dt>
-          <dd>{valueOf(key, value)}</dd>
-        </div>
-      ))}
-    </dl>
-  )}
-  {Object.keys(sensitive).length > 0 && (
-    <AnswerList definition={detail.sensitiveQuestions} answers={sensitive} locale={locale} />
-  )}
-  {evidence.length > 0 && (
-    <>
-      <h4 class="ap-sub">{t('applications.evidence.title')}</h4>
-      <ul class="ap-lines">
-        {evidence.map((each) => (
-          <li>
-            <p>
-              <strong>
-                {t(
-                  `applications.evidence.${each.method === 'phone' ? 'phone' : each.method === 'paper' ? 'paper' : 'link'}`,
-                )}
-              </strong>
-              {each.outcome !== null && (
-                <>
-                  {' '}
-                  ·{' '}
-                  {t(
-                    each.outcome === 'given'
-                      ? 'applications.evidence.given'
-                      : 'applications.evidence.declined',
-                  )}
-                </>
+{state.state === 'shut' && (
+  <p class="ap-hint">
+    {t(group === 'health' ? 'applications.group.archived' : 'applications.group.shut')}
+  </p>
+)}
+{state.state === 'failed' && <p class="ap-hint">{t('applications.group.failed')}</p>}
+{empty && <p class="ap-hint">{t('applications.group.empty')}</p>}
+{entries.length > 0 && (
+  <dl class="pr-facts pr-facts--inner">
+    {entries.map(([key, value]) => (
+      <div>
+        <dt>{labelOf(key)}</dt>
+        <dd>{valueOf(key, value)}</dd>
+      </div>
+    ))}
+  </dl>
+)}
+{Object.keys(sensitive).length > 0 && (
+  <AnswerList definition={detail.sensitiveQuestions} answers={sensitive} locale={locale} />
+)}
+{evidence.length > 0 && (
+  <>
+    <h4 class="ap-sub">{t('applications.evidence.title')}</h4>
+    <ul class="ap-lines">
+      {evidence.map((each) => (
+        <li>
+          <p>
+            <strong>
+              {t(
+                `applications.evidence.${each.method === 'phone' ? 'phone' : each.method === 'paper' ? 'paper' : 'link'}`,
               )}
-              {' · '}
-              <When at={each.at} locale={locale} />
-            </p>
-            {each.note !== null && <p class="ap-note-text">{each.note}</p>}
-          </li>
-        ))}
-      </ul>
-    </>
-  )}
-</section>
+            </strong>
+            {each.outcome !== null &&
+              `, ${t(
+                each.outcome === 'given'
+                  ? 'applications.evidence.given'
+                  : 'applications.evidence.declined',
+              ).toLocaleLowerCase(locale)}`}
+          </p>
+          <p class="ap-hint">
+            <When at={each.at} locale={locale} />
+          </p>
+          {each.note !== null && <p class="ap-note-text">{each.note}</p>}
+        </li>
+      ))}
+    </ul>
+  </>
+)}

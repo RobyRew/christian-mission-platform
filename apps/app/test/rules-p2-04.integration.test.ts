@@ -67,10 +67,15 @@ function permissionOf(pattern: string, method: string): Extract<Guard, { kind: '
 }
 
 describe('the guards of the routes of travel, contributions and the T-shirt order (routes.ts)', () => {
-  test('/admin/travel asks applications.read held anywhere', () => {
-    const guard = permissionOf('/admin/travel', 'GET');
-    expect(guard.permission).toBe('applications.read');
-    expect(guard.anywhere).toBe(true);
+  test('/people/arrivals and the address it had ask applications.read held anywhere; only the first is posted to', () => {
+    for (const [pattern, method] of [
+      ['/people/arrivals', 'GET'],
+      ['/people/arrivals', 'POST'],
+      ['/admin/travel', 'GET'],
+    ] as const) {
+      const guard = permissionOf(pattern, method);
+      expect([guard.permission, guard.anywhere], pattern).toEqual(['applications.read', true]);
+    }
     expect(guardOf('/admin/travel', 'POST')).toBeUndefined();
   });
 

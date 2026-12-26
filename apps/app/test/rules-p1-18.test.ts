@@ -82,8 +82,8 @@ describe('sees', () => {
 
   test('a guard that asks for the permission in any place opens for someone who holds it in one', () => {
     // The table of applications is guarded anywhere: a Coordinator of one season sees it, a person without a role does not.
-    expect(sees(COORDINATOR_A, '/admin/applications', {})).toBe(true);
-    expect(sees(NO_ROLE, '/admin/applications', {})).toBe(false);
+    expect(sees(COORDINATOR_A, '/people', {})).toBe(true);
+    expect(sees(NO_ROLE, '/people', {})).toBe(false);
     // The list of seasons is guarded for the organisation, so the same Coordinator does not see it.
     expect(sees(COORDINATOR_A, '/admin/seasons', {})).toBe(false);
   });
@@ -126,10 +126,8 @@ describe('placesOf', () => {
         .filter((link) => link.current)
         .map((link) => link.place);
     expect(marked('/admin/seasons/[season]/state', { season: PLACES.seasonA })).toEqual(['season']);
-    expect(marked('/admin/applications')).toEqual(['people']);
-    expect(marked('/admin/applications/[application]', { application: PLACES.seasonA })).toEqual([
-      'people',
-    ]);
+    expect(marked('/people')).toEqual(['people']);
+    expect(marked('/people/[application]', { application: PLACES.seasonA })).toEqual(['people']);
     expect(marked('/admin')).toEqual(['today']);
   });
 });
@@ -156,10 +154,10 @@ describe('placeOfPath', () => {
 
 describe('backOf', () => {
   test('is none for a page of the frame, and the page above for one under it', () => {
-    expect(backOf(contextOf(DIRECTOR, '/admin/applications'), {}, undefined)).toBeUndefined();
-    expect(backOf(contextOf(DIRECTOR, '/admin/travel'), {}, undefined)).toBeUndefined();
+    expect(backOf(contextOf(DIRECTOR, '/people'), {}, undefined)).toBeUndefined();
+    expect(backOf(contextOf(DIRECTOR, '/people/arrivals'), {}, undefined)).toBeUndefined();
     expect(backOf(contextOf(DIRECTOR, '/admin/applications/export'), {}, undefined)?.href).toBe(
-      '/admin/applications',
+      '/people',
     );
   });
 
@@ -200,7 +198,7 @@ describe('setTabs', () => {
   test('draws none for a set of one tab', () => {
     // The set of an application holds one page: its one tab is not drawn, where the set of a survey's pages is.
     const one = setTabs(
-      contextOf(DIRECTOR, '/admin/applications/[application]', { application: PLACES.seasonA }),
+      contextOf(DIRECTOR, '/people/[application]', { application: PLACES.seasonA }),
     );
     expect(one).toEqual([]);
     expect(setTabs(contextOf(DIRECTOR, '/admin/surveys/[survey]', survey)).length).toBeGreaterThan(

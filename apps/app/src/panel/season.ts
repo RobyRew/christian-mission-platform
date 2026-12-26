@@ -35,6 +35,7 @@ import {
   pathOf,
   type Place,
   SEASON_SETTINGS,
+  seasonInPath,
   sees,
 } from './nav.ts';
 
@@ -132,6 +133,7 @@ const RECORDS: Readonly<Record<string, string>> = {
   event: 'event',
   expense: 'expense',
   survey: 'survey',
+  task: 'task',
   team: 'team',
   testimonial: 'testimonial',
 };
@@ -447,8 +449,7 @@ export function addressInSeason(
   for (const each of [...DROPPED, 'season']) query.delete(each);
   const language = context.url.searchParams.get('lang');
   if (language !== null) query.set('lang', language);
-  const inPath = pattern.includes('[season]');
-  if (!inPath && (panelPageOf(pattern)?.follows === true || season !== unasked)) {
+  if (!seasonInPath(pattern) && (panelPageOf(pattern)?.follows === true || season !== unasked)) {
     query.set('season', season);
   }
   const text = query.toString();

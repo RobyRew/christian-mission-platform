@@ -14,7 +14,7 @@ import {
   receiveAttachment,
   serveAttachment,
 } from '../../../../../../components/tasks/attachment.ts';
-import { panelTaskPath } from '../../../../../../components/tasks/paths.ts';
+import { taskPath } from '../../../../../../components/tasks/paths.ts';
 import { asStaff } from '../../../../../../staff.ts';
 
 export const prerender = false;
@@ -54,7 +54,7 @@ export const POST = (async (context) => {
   return receiveAttachment(context, {
     route: ROUTE,
     person: actor.person,
-    back: panelTaskPath(season, task),
+    back: taskPath(task),
     attach: (asset, name) =>
       asStaff(pool, actor, 'tasks.manage', async (client) => {
         await requireTaskOfSeason(client, task, season);

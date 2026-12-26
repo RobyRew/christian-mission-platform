@@ -142,16 +142,18 @@ function hold(root: HTMLElement): void {
   });
 
   if (!over) return;
-  /** What the field held as the search opened, until its words are selected for the next letter to replace. */
+  /** What the field held as the search opened, until the browser says that it is open. */
   let held: string | undefined;
+  /** Selects the words of before, for the next letter to replace, while nothing was typed. */
   const select = (): void => {
     if (held === field.value) field.select();
-    held = undefined;
   };
   // The words are selected as the field takes the focus. The browser says `toggle` a moment later: on a slow device a
   // person had typed by then, and their first letters were selected with it and lost to the next one.
   // They are selected before that too: a browser whose window is not the one in use gives the field the focus and says
   // no `focus`, and the letters typed then stood behind the words of before.
+  // WebKit sets the caret at the start again after `focus`, so what was selected there is lost, and the letters typed
+  // stood before the words of before: they are selected again at `toggle`, and by `open` in the same moment.
   root.addEventListener('beforetoggle', (event) => {
     held = event.newState === 'open' ? field.value : undefined;
     if (held !== undefined) field.select();
@@ -160,6 +162,7 @@ function hold(root: HTMLElement): void {
   root.addEventListener('toggle', (event) => {
     if (event.newState !== 'open') return;
     select();
+    held = undefined;
     if (field.value.trim() === '') void showFresh();
   });
 }
@@ -168,11 +171,13 @@ function hold(root: HTMLElement): void {
 function open(document: Document): boolean {
   if (document.querySelector('dialog:modal') !== null) return false;
   const over = document.getElementById(SEARCH_ID);
+  const field = document.getElementById(WORDS_ID);
   if (over?.matches('[popover]') === true) {
-    if (!over.matches(':popover-open')) over.showPopover();
+    if (over.matches(':popover-open')) return true;
+    over.showPopover();
+    if (field instanceof HTMLInputElement) field.select();
     return true;
   }
-  const field = document.getElementById(WORDS_ID);
   if (!(field instanceof HTMLInputElement)) return false;
   field.focus();
   field.select();

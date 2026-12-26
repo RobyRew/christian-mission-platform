@@ -20,7 +20,7 @@ import { createHash } from 'node:crypto';
 
 import { asOwn } from '../../applicant.ts';
 
-import { OWN_APPLICATIONS } from '../application/paths.ts';
+import { APPLICATIONS_PATH, OWN_APPLICATIONS, SEASON_PARAMETER } from '../application/paths.ts';
 import { DOOR_PATH } from '../door/paths.ts';
 import { ownSurveyPath } from '../surveys/paths.ts';
 import { portalTaskPath } from '../tasks/paths.ts';
@@ -41,7 +41,7 @@ export function openPath(id: string): string {
  * The page a notification leads to (choice 5) when what it is about is not there any more; else its own place on
  * it (`placeOf`): Today, at the door, for an announcement (it shows them), the person's
  * applications for a decision, their team once it is ready, the calendar for a reminder, their tasks
- * across teams for a task given or due (docs/slices/P3-05.md), the person's surveys for one opened or
+ * across teams for a task given or due (docs/slices/P3-05.md), Today, which names the surveys to answer, for one opened or
  * reminded (docs/slices/P4-07.md). Chat leads to Today until its slice gives it a page.
  */
 export const TARGETS: Readonly<Record<NotifyKind, string>> = {
@@ -52,16 +52,21 @@ export const TARGETS: Readonly<Record<NotifyKind, string>> = {
   task_assigned: '/portal/tasks',
   task_due: '/portal/tasks',
   event_reminder: '/calendar',
-  survey_open: '/surveys',
-  survey_reminder: '/surveys',
+  survey_open: DOOR_PATH,
+  survey_reminder: DOOR_PATH,
 };
 
 /**
  * The place of one thing on the page its notification leads to: the task, the survey, the event's day in the
- * calendar, the announcement on the dashboard.
+ * calendar, the announcement on the dashboard, and for a decision the application of its season (`about`), which the
+ * email of the same decision names too.
  */
-export function placeOf(kind: NotifyKind, subject: string): string {
+export function placeOf(kind: NotifyKind, subject: string, about?: Subject): string {
   switch (kind) {
+    case 'application_status':
+      return about?.season === undefined
+        ? TARGETS[kind]
+        : `${APPLICATIONS_PATH}?${SEASON_PARAMETER}=${encodeURIComponent(about.season)}`;
     case 'announcement':
       return `${DOOR_PATH}#announcement-${subject}`;
     case 'task_assigned':

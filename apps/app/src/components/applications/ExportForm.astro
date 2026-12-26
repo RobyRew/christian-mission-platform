@@ -1,33 +1,29 @@
 ---
 /**
- * The export's page (docs/slices/P1-13.md, decisions 21, 23 and 25): in words, the filters of the view or the
- * ticked applications, how many rows the file will hold; then the format, XLSX first since it keeps phone numbers
- * as they are, for CSV alone its separator, `;` first for a page in Romanian or Spanish; then three files ready
- * to download, a card each with its button: the columns of the list as the view shows them, the contacts, and
- * every column. A button posts the keys of its columns in one field (`columns`), so that the file holds what the
- * page offered. Under one line stand all the columns to tick by hand, under the headings of the form (exports.ts;
- * those of the view ticked first, 75 at most; never a sensitive one), with a button of their own. Without a
- * recent sign-in the link to the step-up stands in place of the form, before anything is chosen, and comes back
- * here.
+ * The export (docs/slices/P1-13.md, decisions 21, 23 and 25; docs/slices/P1-22.md, 3.4): how many people the file will
+ * hold, Excel or CSV, which columns, and one button. It stands in a sheet over the list (TableScreen.astro), and on a
+ * page of its own for whoever exports and reads no list (pages/admin/applications/export/index.astro).
+ *
+ * The columns are one choice of four, posted in one field (`columns`): those of the list, the contacts, all of them, or
+ * the ones ticked by hand under the headings of the form (exports.ts), which are drawn once that is chosen; those of
+ * the list are ticked first, 75 at most, never a sensitive one. The separator is asked for CSV alone, `;` first for a
+ * page in Romanian or Spanish.
+ *
+ * Without a recent sign-in the link to the step-up stands in place of the form, before anything is chosen, and comes
+ * back here. `error` is why the file was refused.
  */
 import { EXPORT_COLUMNS_MOST } from '@platform/apply/staff/export';
-import { NO_REGION } from '@platform/apply/staff/view';
-import { type Locale, translator } from '@platform/i18n';
+import { type Locale, plural, translator } from '@platform/i18n';
 import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
-import Icon from '@robyrew/ui/components/Icon.astro';
 
+import { stepName } from '../application/words.ts';
 import Action from '../panel/Action.astro';
-import Card from '../panel/Card.astro';
-import Empty from '../panel/Empty.astro';
 import Notice from '../panel/Notice.astro';
 import { stepUpAddress } from '../roles/paths.ts';
-import FileCard from '../staff/FileCard.astro';
-import FileCards from '../staff/FileCards.astro';
-import { stepName } from '../application/words.ts';
 import { columnGroups, exportSets } from './exports.ts';
 import type { ExportPage } from './load.ts';
 import { EXPORT_FILE_PATH, viewAddress } from './paths.ts';
-import { ageBandName, countText, countryName, flagName, nameIn, statusName } from './words.ts';
+import { countText } from './words.ts';
 
 interface Props {
   page: ExportPage;
@@ -35,125 +31,66 @@ interface Props {
   locale: Locale;
   /** Whether the session signed in with its second factor in the last minutes. */
   recent: boolean;
-  /** The columns posted were refused: their choice is drawn open. */
-  fault?: boolean;
+  /** Why the file was refused: too many people or too much text, or the columns. */
+  error?: 'too_many' | 'columns' | undefined;
   /** The address the step-up comes back to. */
   here: string;
 }
 
-const { page, url, locale, recent, here, fault = false } = Astro.props;
+const { page, url, locale, recent, here, error } = Astro.props;
 const t = translator(locale);
 const { view } = page;
-const seasons = new Map(page.choices.seasons.map((season) => [season.id, season]));
-const regions = new Map(page.choices.regions.map((region) => [region.id, region]));
-const church = page.choices.churches.find((each) => each.key === view.church);
-
-const filters: { label: string; value: string }[] = [];
-if (view.season !== undefined) {
-  const season = seasons.get(view.season);
-  filters.push({
-    label: t('applications.filter.season'),
-    value: season === undefined ? '—' : nameIn(season.name, locale),
-  });
-}
-if (view.status.length > 0) {
-  filters.push({
-    label: t('applications.column.status'),
-    value: view.status.map((status) => statusName(t, status)).join(', '),
-  });
-}
-if (view.region.length > 0) {
-  filters.push({
-    label: t('applications.filter.region'),
-    value: view.region
-      .map((id) => {
-        if (id === NO_REGION) return t('applications.noRegion');
-        const region = regions.get(id);
-        return region === undefined ? '—' : nameIn(region.name, locale);
-      })
-      .join(', '),
-  });
-}
-if (view.country.length > 0) {
-  filters.push({
-    label: t('applications.filter.country'),
-    value: view.country.map((code) => countryName(locale, code) ?? code).join(', '),
-  });
-}
-if (view.church !== undefined) {
-  filters.push({ label: t('applications.filter.church'), value: church?.name ?? '—' });
-}
-if (view.age.length > 0) {
-  filters.push({
-    label: t('applications.filter.age'),
-    value: view.age.map((band) => ageBandName(t, band)).join(', '),
-  });
-}
-if (view.flag.length > 0) {
-  filters.push({
-    label: t('applications.filter.flag'),
-    value: view.flag.map((flag) => flagName(t, flag)).join(', '),
-  });
-}
 const shown: readonly string[] = view.columns;
 const semicolon = locale !== 'en';
-const formId = 'ap-export';
-const sets = exportSets(page.columns, shown);
-const SET_ICONS = { list: 'list', contacts: 'contact', everything: 'layers' } as const;
+const byHand = error === 'columns';
+const columns = [
+  ...exportSets(page.columns, shown).map(({ set, columns: keys }, index) => ({
+    value: keys.map((column) => column.key).join(','),
+    label: t(`applications.export.set.${set}`),
+    checked: !byHand && index === 0,
+  })),
+  { value: '', label: t('applications.export.byHand'), checked: byHand },
+];
 ---
 
-<Card title={t('applications.export.what')} id="ap-export-what">
-  {page.ids === undefined ? (
-    filters.length === 0 ? (
-      <p>{t('applications.export.noFilters')}</p>
-    ) : (
-      <dl class="ap-dl">
-        {filters.map((filter) => (
-          <div class="ap-dl-row">
-            <dt>{filter.label}</dt>
-            <dd>{filter.value}</dd>
-          </div>
-        ))}
-      </dl>
-    )
-  ) : (
-    <p>{t('applications.export.selected', { count: countText(locale, page.ids.length) })}</p>
+<div class="ap-export">
+  {error !== undefined && (
+    <Notice tone="refused" role="alert">
+      <p>
+        {t(
+          error === 'columns' ? 'applications.export.columnsFault' : 'applications.export.tooMany',
+        )}
+      </p>
+    </Notice>
   )}
   <p class="ap-export-count">
-    {t('applications.export.rows', { count: countText(locale, page.count) })}
+    {t(plural(locale, 'search.people', page.count), {
+      count: countText(locale, page.count),
+    })}
   </p>
-  <p class="ap-hint">{t('applications.export.record')}</p>
-</Card>
-
-{page.count === 0 ? (
-  <Empty title={t('applications.export.none')} icon="download" />
-) : !recent ? (
-  <Notice tone="info">
-    <p>{t('applications.export.recent')}</p>
-    <p>
-      <a class="se-button pk-button pk-button--primary rw-btn--primary" href={stepUpAddress(here)}>
-        {t('applications.export.stepUp')}
-      </a>
-    </p>
-  </Notice>
-) : (
-  <form
-    id={formId}
-    method="post"
-    action={viewAddress(EXPORT_FILE_PATH, { ...view, page: 1 }, url)}
-    class="ap-form"
-  >
-    {(page.ids ?? []).map((id) => (
-      <input type="hidden" name="id" value={id} />
-    ))}
-    {/* The first button of a form is the one Enter presses: from a ticked column, the columns ticked. */}
-    <button type="submit" hidden></button>
-    <fieldset class="ap-export-format">
-      <legend class="app-sr">{t('applications.export.format')}</legend>
+  {page.count === 0 ? null : !recent ? (
+    <>
+      <p>{t('applications.export.recent')}</p>
+      <div class="pk-question-answers">
+        <Action kind="primary" href={stepUpAddress(here)}>
+          {t('applications.export.stepUp')}
+        </Action>
+      </div>
+    </>
+  ) : (
+    <form
+      method="post"
+      action={viewAddress(EXPORT_FILE_PATH, { ...view, page: 1 }, url)}
+      class="ap-export-form"
+    >
+      {(page.ids ?? []).map((id) => (
+        <input type="hidden" name="id" value={id} />
+      ))}
       <ChoiceChips
         name="format"
         type="radio"
         legend={t('applications.export.format')}
+        steady
         options={[
           { value: 'xlsx', label: t('applications.export.xlsx'), checked: true },
           { value: 'csv', label: t('applications.export.csv') },
@@ -164,73 +101,44 @@ const SET_ICONS = { list: 'list', contacts: 'contact', everything: 'layers' } as
           name="separator"
           type="radio"
           legend={t('applications.export.separator')}
+          steady
           options={[
             { value: ',', label: t('applications.export.comma'), checked: !semicolon },
             { value: ';', label: t('applications.export.semicolon'), checked: semicolon },
           ]}
         />
       </div>
-    </fieldset>
-    <FileCards title={t('applications.export.sets')} id="ap-export-sets">
-      {sets.map(({ set, columns }, index) => (
-        <FileCard
-          id={`ap-export-${set}`}
-          title={t(`applications.export.set.${set}`)}
-          text={
-            set === 'everything'
-              ? t('applications.export.set.everythingText', {
-                  count: countText(locale, columns.length),
-                })
-              : columns.map((column) => column.header).join(', ')
-          }
-          icon={SET_ICONS[set]}
-        >
-          <Action
-            slot="button"
-            kind={index === 0 ? 'primary' : 'secondary'}
-            icon="download"
-            name="columns"
-            value={columns.map((column) => column.key).join(',')}
-            describedby={`ap-export-${set}`}
-          >
-            {t('applications.export.download')}
-          </Action>
-        </FileCard>
-      ))}
-    </FileCards>
-    <Card class="ap-folded">
-      <details class="ap-fold" open={fault}>
-        <summary class="ap-fold-button">
-          <span>{t('applications.export.byHand')}</span>
-          <Icon name="chevronDown" size={16} />
-        </summary>
-        <div class="ap-fold-body">
-          <p class="ap-hint">
-            {t('applications.export.columnsHint', { count: String(EXPORT_COLUMNS_MOST) })}
-          </p>
-          {columnGroups(page.columns).map(({ group, columns }) => (
-            <fieldset class="ap-columns">
-              <legend>
-                {group === 'record' ? t('panel.page.application') : stepName(group, t)}
-              </legend>
-              {columns.map((column) => (
-                <label class="ap-check">
-                  <input
-                    type="checkbox"
-                    name="column"
-                    value={column.key}
-                    checked={shown.includes(column.key)}
-                  />
-                  <span>{column.header}</span>
-                </label>
-              ))}
-            </fieldset>
-          ))}
-          <div class="ap-export-hand">
-            <Action icon="download">{t('applications.export.handDownload')}</Action>
-          </div>
-        </div>
-      </details>
-    </Card>
-  </form>
-)}
+      <ChoiceChips
+        name="columns"
+        type="radio"
+        legend={t('applications.columns.title')}
+        steady
+        options={columns}
+      />
+      <div class="ap-export-hand">
+        <p class="ap-hint">
+          {t('applications.export.columnsHint', { count: String(EXPORT_COLUMNS_MOST) })}
+        </p>
+        {columnGroups(page.columns).map(({ group, columns: keys }) => (
+          <ChoiceChips
+            name="column"
+            type="checkbox"
+            legend={group === 'record' ? t('panel.page.application') : stepName(group, t)}
+            steady
+            options={keys.map((column) => ({
+              value: column.key,
+              label: column.header,
+              checked: shown.includes(column.key),
+            }))}
+          />
+        ))}
+      </div>
+      <div class="pk-question-answers ap-export-go">
+        <Action kind="primary" icon="download">
+          {t('applications.export.download')}
+        </Action>
+      </div>
+      <p class="ap-hint">{t('applications.export.record')}</p>
+    </form>
+  )}
+</div>

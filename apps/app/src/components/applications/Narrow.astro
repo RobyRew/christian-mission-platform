@@ -1,0 +1,226 @@
+---
+/**
+ * The one sheet that narrows the list (docs/slices/P1-22.md, 3.4): the saved lists by name, then a word and every
+ * filter there is, the order and the columns, one form with one button (docs/slices/P1-13.md, decisions 6 to 8). It is
+ * posted, so that the word never enters an address; without a word the answer is the address of the list it makes,
+ * which a colleague can open. The group the chips chose (`show`) is carried in a hidden field, so that a filter keeps
+ * it. The choices are those of the applications in reach, and always what the view already names.
+ *
+ * What is missing is asked of the accepted people of one season; the contribution is a choice for whoever may read it.
+ * Beside it the list as it is drawn is saved under a name (../saved-views/SavedLists.astro).
+ */
+import { COLUMNS } from '@platform/apply/staff/columns';
+import { SEARCH_LONGEST } from '@platform/apply/staff/list';
+import {
+  AGE_BANDS,
+  EVERY_SEASON,
+  FLAGS,
+  MISSING,
+  NO_REGION,
+  STATUSES,
+  type View,
+  viewQuery,
+} from '@platform/apply/staff/view';
+import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { FrameSeason } from '../../panel/season.ts';
+import Action from '../panel/Action.astro';
+import type { TablePage } from './load.ts';
+import { APPLICATIONS_PATH, everyoneOf, PEOPLE_PATH, viewAddress } from './paths.ts';
+import { ageBandName, columnName, countryName, flagName, nameIn, statusName } from './words.ts';
+
+interface Props {
+  view: View;
+  choices: TablePage['choices'];
+  /** The seasons the person may choose, as the frame has them. */
+  seasons: readonly FrameSeason[];
+  /** Whether the person may read who owes a contribution. */
+  contributions: boolean;
+  /** The word of a search, kept in its field. */
+  text?: string | undefined;
+  /** The word was refused. */
+  fault?: boolean;
+  url: URL;
+  locale: Locale;
+}
+
+const { view, choices, seasons, contributions, text, fault = false, url, locale } = Astro.props;
+const t = translator(locale);
+const chosen = viewQuery(view).has('cols');
+/**
+ * The seasons to choose: the person's, and any other that holds an application within reach or that the view names. A
+ * draft that is none of the person's is not named, not even to whoever has its id from an address (panel/season.ts).
+ */
+const among = [
+  ...seasons.map(({ id, name }) => ({ id, name })),
+  ...choices.seasons.filter(
+    ({ id, state }) => state !== 'draft' && !seasons.some((each) => each.id === id),
+  ),
+];
+
+const things = MISSING.filter((thing) => contributions || thing !== 'contribution');
+const groups = [
+  ...(view.season === undefined
+    ? []
+    : [
+        {
+          name: 'missing',
+          legend: t('applications.list.misses'),
+          options: things.map((thing) => ({
+            value: thing as string,
+            label: t(`applications.remind.thing.${thing}`),
+            checked: view.missing?.includes(thing) === true,
+          })),
+        },
+      ]),
+  {
+    name: 'status',
+    legend: t('applications.column.status'),
+    options: STATUSES.map((status) => ({
+      value: status as string,
+      label: statusName(t, status),
+      checked: view.status.includes(status),
+    })),
+  },
+  {
+    name: 'age',
+    legend: t('applications.column.age'),
+    options: AGE_BANDS.map((band) => ({
+      value: band as string,
+      label: ageBandName(t, band),
+      checked: view.age.includes(band),
+    })),
+  },
+  {
+    name: 'flag',
+    legend: t('applications.filter.flag'),
+    options: FLAGS.map((flag) => ({
+      value: flag as string,
+      label: flagName(t, flag),
+      checked: view.flag.includes(flag),
+    })),
+  },
+  {
+    name: 'region',
+    legend: t('applications.filter.region'),
+    options: [
+      ...choices.regions.map((region) => ({
+        value: region.id,
+        label: nameIn(region.name, locale),
+        checked: view.region.includes(region.id),
+      })),
+      {
+        value: NO_REGION,
+        label: t('applications.noRegion'),
+        checked: view.region.includes(NO_REGION),
+      },
+    ],
+  },
+  {
+    name: 'country',
+    legend: t('applications.filter.country'),
+    options: choices.countries
+      .map((code) => ({
+        value: code,
+        label: countryName(locale, code) ?? code,
+        checked: view.country.includes(code),
+      }))
+      .sort((one, other) => one.label.localeCompare(other.label, locale)),
+  },
+].filter((group) => group.options.length > 0);
+
+const sort = `${view.sort.descending ? '-' : ''}${view.sort.column}`;
+const orders = [
+  ['-submitted', t('applications.list.order.latest')],
+  ['submitted', t('applications.list.order.oldest')],
+  ['name', columnName(t, 'name')],
+  ['age', columnName(t, 'age')],
+  ['-changed', columnName(t, 'changed')],
+];
+if (!orders.some(([value]) => value === sort)) orders.push([sort, columnName(t, view.sort.column)]);
+---
+
+<form class="ap-narrow" method="post" action={viewAddress(APPLICATIONS_PATH, view, url)}>
+  <input type="hidden" name="filters" value="yes" />
+  {view.show !== undefined && <input type="hidden" name="show" value={view.show} />}
+  <div class="ap-narrow-word">
+    <Icon name="search" size={18} />
+    <input
+      type="search"
+      name="text"
+      value={text ?? ''}
+      maxlength={SEARCH_LONGEST}
+      placeholder={t('applications.search.placeholder')}
+      aria-label={t('applications.search.label')}
+      autocomplete="off"
+      enterkeyhint="search"
+      aria-invalid={fault ? 'true' : undefined}
+      aria-describedby={fault ? 'ap-search-fault' : undefined}
+    />
+  </div>
+  {fault && (
+    <p class="ap-fault" id="ap-search-fault">
+      {t('applications.search.fault')}
+    </p>
+  )}
+  <div class="ap-narrow-pair">
+    <label class="ap-narrow-field">
+      <span>{t('applications.filter.season')}</span>
+      <select name="season">
+        {among.map((season) => (
+          <option value={season.id} selected={view.season === season.id}>
+            {nameIn(season.name, locale)}
+          </option>
+        ))}
+        <option value={EVERY_SEASON} selected={view.season === undefined}>
+          {t('applications.filter.allSeasons')}
+        </option>
+      </select>
+    </label>
+    <label class="ap-narrow-field">
+      <span>{t('applications.filter.church')}</span>
+      <select name="church">
+        <option value="" selected={view.church === undefined}>
+          {t('applications.filter.anyChurch')}
+        </option>
+        {choices.churches.map((church) => (
+          <option value={church.key} selected={view.church === church.key}>
+            {`${church.name} (${String(church.count)})`}
+          </option>
+        ))}
+      </select>
+    </label>
+  </div>
+  {groups.map(({ name, legend, options }) => (
+    <ChoiceChips type="checkbox" name={name} legend={legend} options={options} steady />
+  ))}
+  <label class="ap-narrow-field">
+    <span>{t('applications.list.order')}</span>
+    <select name="sort">
+      {orders.map(([value, label]) => (
+        <option value={value} selected={value === sort}>
+          {label}
+        </option>
+      ))}
+    </select>
+  </label>
+  <ChoiceChips
+    type="checkbox"
+    name="cols"
+    legend={t('applications.columns.title')}
+    steady
+    options={COLUMNS.filter((column) => column.key !== 'name').map((column) => ({
+      value: column.key,
+      label: columnName(t, column.key),
+      checked: chosen && view.columns.includes(column.key),
+    }))}
+  />
+  <div class="pk-question-answers ap-narrow-go">
+    <Action kind="primary">{t('applications.list.apply')}</Action>
+    <Action kind="quiet" href={viewAddress(PEOPLE_PATH, everyoneOf(view), url)}>
+      {t('applications.list.all')}
+    </Action>
+  </div>
+</form>

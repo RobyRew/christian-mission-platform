@@ -1,42 +1,44 @@
 ---
 /**
- * The page of an application (docs/slices/P1-12.md, part 3, rulings 46 and 47; docs/slices/P1-19.md): the
- * status in words with what happens next, the guardian's part of a minor's, the season's dates with their
- * calendar file, what was sent with one link to change it while the status is `submitted`, the account that
- * comes later, the way to leave the device, and the withdrawal. Right after sending it is the page of `Sent.astro` instead.
+ * The page of an application that was sent (docs/slices/P1-23.md, section 7 and the pictures of who waits;
+ * docs/slices/P1-22.md, 3.10): one page, whose title is the state, over the sea of its season.
  *
- * What was just done (`done`, else read from the address) stands above, as does the sentence of a refusal. It
- * is said only while the application bears it out, so an address kept from an earlier day does not say again
- * what is no longer so.
+ * Under the title stand, in this order: what was just done, by when something happens, the dated line, the parent or
+ * guardian whose yes is missing for somebody under 18, the short second part of somebody accepted, what was written
+ * with "Change" while nobody has opened it, and at the foot a question to us and the withdrawal. Right after sending it
+ * is this page too, with the line that says so.
  *
- * The withdrawal asks first: its first post changes nothing and draws the question in place of the button,
- * at the top of the page; the second carries `confirm=yes`. Its one script takes the device's draft of the form
- * away (P1-19, rule 2), whichever way the form was sent. A draft of the earlier form, which the page draws
- * as the form, gets here its sentence and the link to go on.
+ * What was just done (`done`, else read from the address) is said only while the application bears it out, so an
+ * address kept from an earlier day does not say again what is no longer so.
+ *
+ * The withdrawal asks first: its first post changes nothing and draws the question at the top of the page; the second
+ * carries `confirm=yes`. The one script takes the device's draft of the form away (P1-19, rule 2), whichever way the
+ * form was sent. A draft of the earlier form, which the page draws as the form, gets here its sentence and the way on.
+ *
+ * It is drawn in the frame of the pass on `/apply/[season]`, and in the frame of the app, alone, at `/`
+ * (`loadOwnStatus` of ./load.ts): that frame draws the title itself, so `headed` is false there.
  */
 import { seasonText } from '@platform/apply/application';
 import { formatDate } from '@platform/forms/format';
-import { inLanguage } from '@platform/i18n';
-import Button from '@platform/ui/components/Button.astro';
+import DatedLine from '@platform/ui/components/DatedLine.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
-import type { ApplyContext, OwnPage } from '../apply/contract.ts';
 import { placeToken } from '../apply/account.ts';
+import type { ApplyContext, OwnPage } from '../apply/contract.ts';
 import { editAddress } from '../apply/load.ts';
-import { daysAhead } from '../apply/season.ts';
 import type { AccountPart } from '../apply/one.ts';
 import Account from '../apply/one/Account.astro';
 import LeaveDevice from '../apply/one/LeaveDevice.astro';
-import Sent from '../apply/one/Sent.astro';
 import { DOOR_PATH } from '../door/paths.ts';
+import { shortDay } from '../portal/words.ts';
 import { withQuery } from '../staff/paths.ts';
 
 import { type Answered, CONFIRM_FIELD, CONFIRMED, isWithdrawable } from './actions.ts';
-import AnswerGroups from './AnswerGroups.astro';
-import Contact from './Contact.astro';
-import { dayOfMoment, daysText, seasonDates } from './days.ts';
+import AfterCamp from './AfterCamp.astro';
+import { seasonDates } from './days.ts';
 import GuardianPart from './GuardianPart.astro';
-import Notice from './Notice.astro';
+import { statusParts } from './load.ts';
+import { dayIn } from './look.ts';
 import OwnForm from './OwnForm.astro';
 import {
   calendarAddress,
@@ -46,7 +48,21 @@ import {
   ownApplicationsAddress,
   statusAddress,
 } from './paths.ts';
-import { guardianState, NEXT, refusedText, STATUS } from './words.ts';
+import { siteContact } from './question.ts';
+import SeasonSky from './SeasonSky.astro';
+import SecondPart from './SecondPart.astro';
+import {
+  leadText,
+  seasonLine,
+  showsParent,
+  standingOf,
+  stepsText,
+  titleText,
+  toldOf,
+} from './state.ts';
+import WhatYouWrote from './WhatYouWrote.astro';
+import { refusedText } from './words.ts';
+import './own.css';
 
 interface Props {
   context: ApplyContext;
@@ -57,101 +73,117 @@ interface Props {
   done?: string | undefined;
   /** What the page offers of an account. */
   account: AccountPart;
+  /** Whether the page draws its own title; false in a frame that draws it. */
+  headed?: boolean;
 }
 
-const { context, page, outcome, account } = Astro.props;
+const { context, page, outcome, account, headed = true } = Astro.props;
 const { season, url } = context;
 const { locale, t } = context.request;
 const { own } = page;
 const { status } = own;
-const { webOrigin } = Astro.locals.settings;
 
 const drawn = outcome !== undefined && 'view' in outcome ? outcome : undefined;
 const refused = refusedText(drawn);
 const expected = drawn?.expected;
 const asking = drawn?.asking === 'withdraw' && isWithdrawable(status);
 const draft = status === 'draft';
-const ended = status === 'withdrawn' || status === 'declined';
 
-const guardian = draft || ended ? undefined : guardianState(own);
-const dates = seasonDates(season);
+const told = toldOf(own, season);
+const { guardian } = told;
+const standing = standingOf(own, guardian, season);
+const lead = leadText(t, locale, told);
+const steps = stepsText(t, locale, told);
+const { look, trip, after } = await statusParts(context, page, told.now);
 const address = statusAddress(season.slug, url);
-const name = seasonText(season.name, locale);
 
 /** Whether what the address says was done is what the application shows. */
-function stands(done: Done): boolean {
+function stands(done: Done): done is keyof typeof WORDS {
   switch (done) {
     case 'sent':
       return status === 'submitted';
     case 'saved':
       return draft || status === 'submitted';
     case 'withdrawn':
-      return status === 'withdrawn';
+      // The title says it.
+      return false;
     case 'asked':
-      // The state below says what became of the email; this sentence only of one that is on its way.
+      // The card below says what became of the email; this sentence only of one that is on its way.
       return guardian === 'waiting' || guardian === 'asked';
     case 'no-email':
       return guardian !== undefined && guardian !== 'given';
+    case 'travel':
+      return trip !== undefined && trip.travel !== null;
   }
 }
 
-const WORDS = {
+/** The line of what was just done; that an application was withdrawn is its title. */
+const WORDS: Readonly<Record<Exclude<Done, 'withdrawn'>, Parameters<typeof t>[0]>> = {
   sent: 'applicationPage.done.sent',
   saved: draft ? 'applicationPage.done.savedDraft' : 'applicationPage.done.saved',
-  withdrawn: 'applicationPage.done.withdrawn',
   asked: 'applicationPage.done.asked',
   'no-email': 'applicationPage.done.noEmail',
-} as const;
+  travel: 'applicationPage.done.travel',
+};
 
 const named = isDone(Astro.props.done) ? Astro.props.done : doneOf(url);
 // After a post that was refused or that asks, only its own sentence stands above.
 const done = drawn === undefined && named !== undefined && stands(named) ? named : undefined;
-const sentOn =
-  own.submittedAt === null ? undefined : dayOfMoment(own.submittedAt, locale, season.timeZone);
-const rules = inLanguage(new URL('/rules', webOrigin), locale);
-const { answersOn } = daysAhead(season);
-/** The tie is a post of `/applications`. */
+
+const waits = standing === 'sent' || standing === 'reading' || standing === 'waitlisted';
+// The file holds every date of the season; it is offered for one that is still to come.
+const today = dayIn(season.timeZone, told.now);
+const calendar =
+  steps.length > 0 && seasonDates(season).some(({ to }) => to >= today)
+    ? calendarAddress(season.slug, url)
+    : undefined;
+// The line of somebody accepted has the training as a step.
+const training = standing === 'coming' ? null : season.trainingDay;
+/** While nobody has opened it the answers are changed in the form; from then on the page gives no way to it. */
+const change =
+  status === 'submitted' && standing !== 'unanswered' ? editAddress(season.slug, url) : undefined;
+/** The page asks for something else first: the parent, or what is still missing. */
+const folded = showsParent(standing, guardian) || standing === 'coming' || standing === 'over';
+const withdraws = isWithdrawable(status) && standing !== 'over';
+/** An account is for the pages of the team: to whoever has no place none is offered, only the tie they came back for. */
+const offered =
+  account.state === 'tie' ||
+  (account.state === 'open' && !['unanswered', 'declined', 'withdrawn'].includes(standing));
+/** The tie, and the way out of the device, are posts of `/applications`. */
 const token = placeToken(context.services);
 /** On a borrowed device the pass outlives the visit: the way out is on this page too, answers and all. */
 const leaves = context.request.pass !== undefined;
-const calendar = dates.length > 0 ? calendarAddress(season.slug, url) : undefined;
+/** The start of the app of who is signed in, from the page outside its frame; the list of several leads there too. */
+const home = headed && !page.several && context.request.session !== undefined;
 ---
 
 {!draft && <span hidden data-one-sent={season.slug} />}
-{done === 'sent' ? (
-  <Sent
-    t={t}
-    name={own.core.givenName ?? ''}
-    season={name}
-    answersBy={answersOn === null ? undefined : formatDate(answersOn, locale)}
-    guardian={guardian !== undefined}
-    calendar={calendar}
-    href={address}
-    account={account}
-    token={token}
-    leaves={leaves}
-  />
-) : (
-  <div class="one one-status">
-    <header class="one-title">
-      <h1>{t('applicationPage.title')}</h1>
-      <p>{name}</p>
-    </header>
+<div class="own" data-status={status}>
+  {headed && <h1 class="own-title">{titleText(t, locale, told)}</h1>}
+  {(page.several || standing === 'coming' || standing === 'over' || standing === 'unanswered') && (
+    <p class="own-of">
+      {standing === 'coming' ? seasonLine(season, locale) : seasonText(season.name, locale)}
+    </p>
+  )}
+
+  <div class="own-sheet">
+    <SeasonSky look={look} size={waits ? 'calm' : 'low'} />
 
     {refused !== undefined && (
-      <Notice kind="refused">
+      <div class="own-said own-said--refused" role="alert" tabindex="-1" autofocus>
+        <Icon name="alert" size={20} />
         <p>{t(refused)}</p>
-        {drawn?.cause === 'held' && <Contact request={context.request} />}
-      </Notice>
+      </div>
     )}
     {done !== undefined && (
-      <Notice kind="done">
+      <div class="own-said" role="status" tabindex="-1" autofocus>
+        <Icon name="check" size={20} />
         <p>{t(WORDS[done])}</p>
-      </Notice>
+      </div>
     )}
 
     {asking && (
-      <section aria-labelledby="withdraw-question" class="one-card one-asking">
+      <section aria-labelledby="withdraw-question" class="own-card own-asking">
         <h2 id="withdraw-question" tabindex="-1" autofocus={refused === undefined}>
           {t('applicationPage.withdraw.question')}
         </h2>
@@ -164,127 +196,133 @@ const calendar = dates.length > 0 ? calendarAddress(season.slug, url) : undefine
           expected={expected}
         >
           <input type="hidden" name={CONFIRM_FIELD} value={CONFIRMED} />
-          <Button type="submit" variant="secondary">
-            {t('applicationPage.withdraw.confirm')}
-          </Button>
-          <Button variant="quiet" href={address}>
+          <a class="own-btn own-btn--main" href={address}>
             {t('applicationPage.withdraw.keep')}
-          </Button>
+          </a>
+          <button type="submit" class="own-btn own-btn--soft">
+            {t('applicationPage.withdraw.confirm')}
+          </button>
         </OwnForm>
       </section>
     )}
 
-    <section aria-labelledby="status" class="one-card" data-status={status}>
-      <div class="one-head">
-        <span class="one-mark" aria-hidden="true">
-          <Icon name={status === 'accepted' ? 'checkCircle' : 'send'} size={22} />
-        </span>
-        <div>
-          <h2 id="status">{t(STATUS[status])}</h2>
-          {sentOn !== undefined && (
-            <p class="one-note">{t('applicationPage.sentOn', { date: sentOn })}</p>
-          )}
-        </div>
-      </div>
-      <p>{t(NEXT[status])}</p>
-      {/* A withdrawal is put right by the team alone, as its email says (ruling 78). */}
-      {status === 'withdrawn' && <Contact request={context.request} />}
-      {draft && (
-        <>
-          {season.accepts && season.registrationClosesOn !== null && (
-            <p>
-              {t('applicationPage.closesOn', {
-                date: formatDate(season.registrationClosesOn, locale),
-              })}
-            </p>
-          )}
-          <Button href={editAddress(season.slug, url)}>{t('applicationPage.continue')}</Button>
-        </>
-      )}
-      {status === 'submitted' && (
-        <div class="one-ways">
-          <Button variant="secondary" href={editAddress(season.slug, url)}>
-            <Icon name="pencil" size={18} />
-            {t('applyOne.edit')}
-          </Button>
-        </div>
-      )}
-    </section>
-
-    {guardian !== undefined && <GuardianPart context={context} page={page} state={guardian} />}
-
-    {dates.length > 0 && !ended && (
-      <section aria-labelledby="dates" class="one-card one-season">
-        <h2 id="dates">{t('applicationPage.dates.title')}</h2>
-        <dl>
-          {dates.map((date) => (
-            <div>
-              <dt>{t(date.label)}</dt>
-              <dd>{daysText(date, locale)}</dd>
-            </div>
-          ))}
-        </dl>
-        <div class="one-ways">
-          <Button variant="secondary" href={calendarAddress(season.slug, url)}>
-            <Icon name="calendar" size={18} />
-            {t('applicationPage.dates.calendar')}
-          </Button>
-        </div>
-      </section>
+    {lead !== undefined && (
+      <p class="own-lead">
+        {lead[0]}
+        {lead[1] !== '' && <strong>{lead[1]}</strong>}
+        {lead[2]}
+      </p>
     )}
 
-    {!draft && (
-      <section aria-labelledby="answers" class="one-card">
-        <h2 id="answers">{t('applicationPage.sent.title')}</h2>
-        <AnswerGroups context={context} page={page} />
-      </section>
-    )}
-
-    <Account account={account} t={t} token={token} />
-
-    <div class="one-foot">
-      <a href={rules} class="one-link">
-        {t('applicationPage.rules')}
-      </a>
-      {page.several ? (
-        <a href={ownApplicationsAddress(url)} class="one-link">
-          {t('applicationPage.own')}
+    {draft && (
+      <div class="own-part">
+        {season.accepts && season.registrationClosesOn !== null && (
+          <p>
+            {t('applicationPage.closesOn', {
+              date: formatDate(season.registrationClosesOn, locale),
+            })}
+          </p>
+        )}
+        <a class="own-btn own-btn--main" href={editAddress(season.slug, url)}>
+          {t('applicationPage.continue')}
         </a>
-      ) : (
-        /* `/applications` leads an only application back here: the way on is Today, for who is signed in. */
-        context.request.session !== undefined && (
-          <a href={withQuery(DOOR_PATH, url)} class="one-link">
+      </div>
+    )}
+
+    {steps.length > 0 && (
+      <div class="own-line">
+        <DatedLine label={t('portal.trip.steps')} t={t} steps={steps} />
+        {(calendar !== undefined || training !== null) && (
+          <div class="own-days">
+            {training !== null && (
+              <span>{t('applicationPage.training', { day: shortDay(training, locale) })}</span>
+            )}
+            {calendar !== undefined && (
+              <a class="own-btn own-btn--plain" href={calendar}>
+                <Icon name="calendar" size={17} />
+                {t('applicationPage.dates.calendar')}
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+    )}
+
+    {guardian !== undefined && showsParent(standing, guardian) && (
+      <GuardianPart context={context} page={page} state={guardian} titled={standing === 'parent'} />
+    )}
+
+    {standing === 'coming' && trip !== undefined && (
+      <SecondPart
+        context={context}
+        page={page}
+        trip={trip}
+        address={address}
+        again={drawn?.travel}
+      />
+    )}
+
+    {after !== undefined && (
+      <AfterCamp
+        season={season}
+        thanks={after.thanks}
+        voice={after.voice}
+        locale={locale}
+        url={url}
+        given={own.core.givenName}
+        now={told.now}
+      />
+    )}
+
+    {!draft && <WhatYouWrote context={context} page={page} change={change} folded={folded} />}
+
+    {offered && (
+      <div class="one one-status own-account">
+        <Account
+          account={account}
+          t={t}
+          token={token}
+          text={status === 'accepted' ? 'applicationPage.account' : 'applyOne.account.text'}
+        />
+      </div>
+    )}
+
+    <div class="own-foot">
+      <a class="own-btn own-btn--soft" href={siteContact(Astro.locals.settings, locale)}>
+        <Icon name="message" size={18} />
+        {t('applicationPage.question')}
+      </a>
+      {!asking && withdraws && (
+        <OwnForm
+          context={context}
+          page={page}
+          action="withdraw"
+          address={address}
+          expected={expected}
+        >
+          <button type="submit" class="own-btn own-btn--plain">
+            {t('applicationPage.withdraw')}
+          </button>
+        </OwnForm>
+      )}
+    </div>
+    {(leaves || page.several || home) && (
+      <div class="own-ways">
+        {page.several && (
+          <a href={ownApplicationsAddress(url)} class="own-link">
+            {t('applicationPage.own')}
+          </a>
+        )}
+        {home && (
+          <a href={withQuery(DOOR_PATH, url)} class="own-link">
             {t('portal.page.home')}
           </a>
-        )
-      )}
-      {leaves && <LeaveDevice t={t} token={token} />}
-    </div>
-
-    {!asking && isWithdrawable(status) && (
-      <details class="one-fold one-withdraw">
-        <summary>
-          {t('applicationPage.withdraw.title')}
-          <Icon name="chevronDown" size={18} />
-        </summary>
-        <div>
-          <p>{t('applicationPage.withdraw.text')}</p>
-          <OwnForm
-            context={context}
-            page={page}
-            action="withdraw"
-            address={address}
-            expected={expected}
-          >
-            <Button type="submit" variant="secondary">
-              {t('applicationPage.withdraw')}
-            </Button>
-          </OwnForm>
-        </div>
-      </details>
+        )}
+        {leaves && <LeaveDevice t={t} token={token} />}
+      </div>
     )}
   </div>
-)}
+</div>
 
 <script>
   import { startSent } from '../apply/one/client.ts';

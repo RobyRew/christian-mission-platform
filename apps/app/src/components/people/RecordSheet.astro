@@ -1,0 +1,106 @@
+---
+/**
+ * The record of a person beside a list (docs/slices/P1-23.md, the picture 30-person): the face, the name with who they
+ * are, Call and Write, the three dots and the cross; the record; and at the foot the strip with the line of what was
+ * just done over it. It is one, whatever list stands beside it: the people of the season, what waits on Today, or none.
+ * What the slots hold is said in ../applications/record.ts; `list` is the list.
+ */
+import { translator } from '@platform/i18n';
+
+import type { RecordProps } from '../applications/record.ts';
+import Action from '../panel/Action.astro';
+import Beside from '../panel/Beside.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import { callTo, letterTo } from '../staff/reach.ts';
+
+interface Props extends Pick<
+  RecordProps,
+  | 'spoken'
+  | 'face'
+  | 'email'
+  | 'phone'
+  | 'neighbours'
+  | 'placeAddress'
+  | 'said'
+  | 'resumed'
+  | 'locale'
+> {
+  listName: string;
+  /** Where the cross and the way back lead, by the name of the place. */
+  back: { href: string; label: string };
+}
+
+const {
+  spoken: name,
+  face,
+  email,
+  phone,
+  neighbours,
+  placeAddress,
+  said,
+  resumed,
+  locale,
+  listName,
+  back,
+} = Astro.props;
+const t = translator(locale);
+const call = callTo(phone ?? null);
+const letter = letterTo(email);
+const step = (to: string | null | undefined): string | undefined =>
+  to === null || to === undefined ? undefined : placeAddress(to);
+const lists = Astro.slots.has('list');
+---
+
+<Beside
+  listName={listName}
+  record={{
+    name,
+    face,
+    back,
+    place:
+      neighbours === undefined || neighbours.total < 2
+        ? undefined
+        : { at: neighbours.place, total: neighbours.total },
+    previous: step(neighbours?.previous),
+    next: step(neighbours?.next),
+    resumed,
+  }}
+>
+  {lists && (
+    <Fragment slot="list">
+      <slot name="list" />
+    </Fragment>
+  )}
+  <Fragment slot="about">
+    <slot name="about" />
+  </Fragment>
+  <Fragment slot="under">
+    <slot name="under" />
+  </Fragment>
+  <Fragment slot="tools">
+    {call !== undefined && (
+      <Action href={call} icon="phone" labelled>
+        <span aria-hidden="true">{t('record.call')}</span>
+        <span class="pn-hidden">{t('search.call', { name })}</span>
+      </Action>
+    )}
+    {letter !== undefined && (
+      <Action href={letter} icon="message" labelled>
+        <span aria-hidden="true">{t('record.write')}</span>
+        <span class="pn-hidden">{t('search.write', { name })}</span>
+      </Action>
+    )}
+    <slot name="rare" />
+  </Fragment>
+  <div class="ap ap-detail">
+    <slot name="notices" />
+    <slot />
+  </div>
+  {said !== undefined && <DoneLine slot="done" {...said} />}
+  <Fragment slot="strip">
+    <slot name="strip" />
+  </Fragment>
+  <Fragment slot="question">
+    <slot name="question" />
+  </Fragment>
+</Beside>

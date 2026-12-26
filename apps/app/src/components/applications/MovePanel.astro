@@ -1,0 +1,52 @@
+---
+/**
+ * "Move 3 people to", beside the list (docs/slices/P1-23.md, section 8; the drawings 03-people-move and row-44): the
+ * heading with the number, the cross, and in the slot the teams with their places (components/teams/MoveTo.astro).
+ *
+ * From 80 rem it stands at the end of the list as soon as somebody is ticked or taken in hand, over the columns the
+ * rows keep there for it (people.css), so that no row and no other column moves; its cross unticks all, as the bar's
+ * does. On anything narrower "Move to" of the bar opens it as a sheet, a popover the browser opens without a script,
+ * and the cross closes that. What the script does is said in move.ts.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { formsOf } from '../panel/said.ts';
+import { countText } from './words.ts';
+
+interface Props {
+  locale: Locale;
+  /** How many the page was drawn with ticked. */
+  count: number;
+  /** The list with nobody ticked. */
+  clear: string;
+}
+
+const { locale, count, clear } = Astro.props;
+const t = translator(locale);
+const MANY = 'applications.list.moveMany';
+---
+
+<aside
+  class="pk-rail ap-move"
+  id="ap-move"
+  popover="auto"
+  aria-labelledby="ap-move-title"
+  data-words={JSON.stringify({ title: formsOf(t, MANY) })}
+>
+  <div class="ap-move-head">
+    <h2 id="ap-move-title">
+      {t(plural(locale, MANY, count), { count: countText(locale, count) })}
+    </h2>
+    <a class="ap-move-close" href={clear} aria-label={t('panel.close')} data-ap-move-close>
+      <Icon name="x" size={18} />
+    </a>
+  </div>
+  <slot />
+</aside>
+
+<script>
+  import { startMove } from './move.ts';
+
+  startMove(document);
+</script>

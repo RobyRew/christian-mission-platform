@@ -25,7 +25,7 @@ import {
 
 import { UnknownAction, versionOf } from '../staff/form.ts';
 
-import { OWN_SURVEYS_PATH, ownSurveyPath, SURVEYS_PATH, surveyPath } from './paths.ts';
+import { ownSurveyPath, SURVEYS_PATH, surveyPath } from './paths.ts';
 
 /** Where a post leads, and the word of its line; or the question to ask before it is done. */
 export type Outcome =
@@ -134,7 +134,8 @@ function postedAnswers(form: URLSearchParams, definition: Parameters<typeof read
 
 /**
  * The person's post of a survey, in their own context: `response.save` keeps a draft, `response.send` sends
- * it, both with the version read (none before a first save). A sent response leads to the list.
+ * it, both with the version read (none before a first save). Both lead back to the survey, which then says when it was
+ * sent: the list a sent response led to stands on Today, which names only what is still to answer.
  */
 export async function performOwnSurveyAction(
   client: Queryable,
@@ -156,9 +157,10 @@ export async function performOwnSurveyAction(
     send: action === 'response.send',
     expected,
   });
-  return result === 'sent'
-    ? { path: OWN_SURVEYS_PATH, done: 'response.send' }
-    : { path: ownSurveyPath(id), done: 'response.save' };
+  return {
+    path: ownSurveyPath(id),
+    done: result === 'sent' ? 'response.send' : 'response.save',
+  };
 }
 
 /** The answers and notes a refused post of the portal's form held, to draw them again. */

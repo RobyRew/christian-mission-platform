@@ -155,8 +155,9 @@ function messageTexts(): Set<string> {
 const APART = ' ·';
 
 /**
- * `text` with each line equal to a message followed by `APART`: a rich text holds a heading or an item on a line of
- * its own ("## Who we are"), which the page draws apart from the rest.
+ * `text` with each line equal to a message followed by `APART`, and each link whose words are one: a rich text holds a
+ * heading or an item on a line of its own ("## Who we are") and a link within a line ("[the rules](/rules)"), which the
+ * page draws apart from the rest.
  */
 function linesApart(text: string, messages: ReadonlySet<string>): string {
   return text
@@ -166,7 +167,10 @@ function linesApart(text: string, messages: ReadonlySet<string>): string {
         ? `${line}${APART}`
         : line,
     )
-    .join('\n');
+    .join('\n')
+    .replaceAll(/\[([^\]]+)\](?=\()/g, (link: string, words: string) =>
+      messages.has(squeezed(words)) ? `[${words}${APART}]` : link,
+    );
 }
 
 /** `value` with each translation (the text of a language's code) set apart from the messages (`linesApart`). */

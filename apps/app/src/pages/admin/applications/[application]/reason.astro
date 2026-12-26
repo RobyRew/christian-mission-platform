@@ -13,6 +13,7 @@ import Detail, { type DetailForm } from '../../../../components/applications/Det
 import { detailStatus, readDetailScreen } from '../../../../components/applications/load.ts';
 import {
   applicationPath,
+  openedGroups,
   viewAddress,
   viewOfUrl,
 } from '../../../../components/applications/paths.ts';
@@ -40,7 +41,9 @@ try {
     form,
   });
   if (told === 0) log.warn('c3 reason told nobody', where);
+  // The part that asked for the reason opens after it.
   Astro.locals.seeOther = viewAddress(applicationPath(id), view, Astro.url, {
+    open: [...openedGroups(Astro.url)],
     done: told === 0 ? 'reasonUntold' : 'reason',
   });
 } catch (error) {
@@ -69,6 +72,7 @@ if (screen !== undefined) {
     rights={screen.rights}
     groups={screen.groups}
     trip={screen.trip}
+    around={screen.around}
     view={view}
     url={Astro.url}
     locale={locale}

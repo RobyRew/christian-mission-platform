@@ -69,6 +69,7 @@ export async function settingsAction(
  */
 export async function openTarget(client: Queryable, id: string): Promise<string> {
   const row = await openNotification(client, id);
-  const known = row.subjectId !== null && (await subjectsOf(client, [row])).has(row.subjectId);
-  return known && row.subjectId !== null ? placeOf(row.kind, row.subjectId) : TARGETS[row.kind];
+  if (row.subjectId === null) return TARGETS[row.kind];
+  const about = (await subjectsOf(client, [row])).get(row.subjectId);
+  return about === undefined ? TARGETS[row.kind] : placeOf(row.kind, row.subjectId, about);
 }

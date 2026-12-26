@@ -1,0 +1,289 @@
+---
+/**
+ * Figures, a view of People (docs/slices/P1-23.md, section 4; docs/slices/P1-22.md, 3.4; ADM-06), behind
+ * `statistics.people` in any place: the database counts the sent applications the reader reaches, of the season in the
+ * frame. Counts only.
+ *
+ * - How many there are against the season before on the same day, and a column a week with that season as a quiet line.
+ * - One list of bars on one scale: where from, how old, who was with us before. Nothing is left out for being small:
+ *   regions with fewer than three stand together in a row that opens, and the band under the usual ages is drawn when
+ *   somebody is in it.
+ * - "More figures" is one closed row: the countries, the statuses, the seasons beside each other, and the choice of the
+ *   weekly email for whoever may take it (COM-10). `?with=last` draws it open.
+ *
+ * A part that could not be read says so where it stands. The page is drawn by pages/people/figures.astro, and by the
+ * address the choice of the email is posted to when that was refused. No script.
+ */
+import { SENT_STATUSES } from '@platform/db/reports/statistics';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Panel from '../../layouts/Panel.astro';
+import { placeOf } from '../../panel/nav.ts';
+import { panelFrame } from '../../panel/season.ts';
+import { staffRequest } from '../../staff.ts';
+import Cell from '../panel/Cell.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import Empty from '../panel/Empty.astro';
+import Row from '../panel/Row.astro';
+import Table from '../panel/Table.astro';
+import { withQuery } from '../staff/paths.ts';
+import { nameIn } from '../teams/words.ts';
+import Cadence from './Cadence.astro';
+import Counts from './Counts.astro';
+import { bandsOf, headline, loadFigures, regionsOf, sumOf, weeksOf } from './figures.ts';
+import Lines from './Lines.astro';
+import { CADENCE_PATH, FIGURES_PATH } from './paths.ts';
+import type { Refusal } from './refusal.ts';
+import Status from './Status.astro';
+import {
+  ageText,
+  countryText,
+  dateText,
+  longDayText,
+  numberText,
+  regionText,
+  statusText,
+} from './words.ts';
+import WeekChart from './WeekChart.astro';
+import './reports.css';
+import './figures.css';
+
+interface Props {
+  /** What the choice of the weekly email was refused for. */
+  refusal?: Refusal | undefined;
+}
+
+const { refusal } = Astro.props;
+const { actor, locale, t } = staffRequest(Astro);
+const { pool } = Astro.locals.services();
+const url = Astro.url;
+const where = { requestId: Astro.locals.requestId, page: 'figures' };
+const frame = await panelFrame(Astro.locals, actor, placeOf(FIGURES_PATH, FIGURES_PATH, {}), url);
+const { season } = frame;
+const count = (value: number): string => numberText(locale, value);
+
+const read = season === undefined ? undefined : await loadFigures(pool, actor, season, where);
+const { figures, pace, returning, seasons, weekly } = read ?? {};
+const regions = read?.regions ?? new Map<string, Record<string, string>>();
+
+const total = figures?.total ?? (pace === undefined ? undefined : sumOf(pace.weeks));
+const weeks = season === undefined ? [] : weeksOf(season, figures, pace);
+const counted = weeks.length > 0;
+const opens = pace?.opens ?? undefined;
+
+const from = regionsOf(figures?.regions ?? []);
+const regionRow = ({ key, count: value }: { key: string; count: number }) => ({
+  label: regionText(t, regions, key, locale),
+  value,
+  text: count(value),
+});
+const few = sumOf(from.few.map((region) => region.count));
+const whereFrom = [
+  ...from.each.map(regionRow),
+  ...(from.few.length === 0
+    ? []
+    : [
+        {
+          label: t('figures.whereFew'),
+          value: few,
+          text: count(few),
+          parts: from.few.map(regionRow),
+        },
+      ]),
+];
+const ages =
+  figures === undefined
+    ? []
+    : bandsOf(figures.ages).map((band) => ({
+        label: ageText(t, band),
+        value: figures.ages[band],
+        text: count(figures.ages[band]),
+      }));
+const came =
+  returning === undefined
+    ? []
+    : [
+        { label: t('figures.first'), value: returning.first, text: count(returning.first) },
+        { label: t('figures.again'), value: returning.before, text: count(returning.before) },
+      ];
+const most = Math.max(...[...whereFrom, ...ages, ...came].map(({ value }) => value), 1);
+
+const countries = (figures?.countries ?? []).map(({ key, count: value }) => ({
+  label: countryText(t, key, locale),
+  value,
+  text: count(value),
+}));
+const statuses =
+  figures === undefined
+    ? []
+    : SENT_STATUSES.map((status) => ({
+        label: statusText(t, status),
+        value: figures.status[status],
+        text: count(figures.status[status]),
+      }));
+const mostOfThese = Math.max(...[...countries, ...statuses].map(({ value }) => value), 1);
+const drawn = (seasons ?? []).filter(({ curve }) => curve.length > 0);
+const highest = Math.max(0, ...drawn.map(({ curve }) => curve.at(-1) ?? 0));
+const longest = Math.max(0, ...drawn.map(({ curve }) => curve.length));
+const more = (total ?? 0) > 0 || (seasons ?? []).length > 0 || weekly !== undefined;
+const asked = url.searchParams;
+const open = refusal !== undefined || asked.get('with') === 'last';
+---
+
+<Panel title={t('panel.tab.figures')} locale={locale}>
+  {refusal === undefined && asked.get('done') === 'cadence' && (
+    <DoneLine done={t('report.done.cadence')} />
+  )}
+  <Status url={new URL(FIGURES_PATH, url)} locale={locale} refusal={refusal} />
+  {refusal?.kind === 'failed' && <p role="alert">{t('error.server.text')}</p>}
+  {season === undefined ? (
+    <Empty title={t('trip.empty.seasons')} text={t('trip.empty.seasonsText')} icon="calendar" />
+  ) : (
+    <div class="fg">
+      {total === undefined ? (
+        <p class="fg-unread" role="alert">
+          {t('figures.unread')} <a href={url.pathname + url.search}>{t('panel.today.again')}</a>
+        </p>
+      ) : total === 0 ? (
+        <Empty
+          title={t('figures.empty')}
+          text={
+            opens === undefined
+              ? undefined
+              : t(opens > season.today ? 'figures.opens' : 'figures.opened', {
+                  day: longDayText(locale, opens),
+                })
+          }
+          icon="activity"
+        />
+      ) : (
+        <>
+          {counted && (
+            <WeekChart
+              title={headline(t, locale, total, pace)}
+              about={t(opens === undefined ? 'figures.weeksPlain' : 'figures.weeks')}
+              weeks={weeks}
+              locale={locale}
+            />
+          )}
+          {(figures === undefined || pace === undefined || returning === undefined) && (
+            <p class="fg-unread" role="alert">
+              {t('figures.unread')} <a href={url.pathname + url.search}>{t('panel.today.again')}</a>
+            </p>
+          )}
+          <div class="fg-groups">
+            {whereFrom.length > 0 && (
+              <Counts id="fg-where" title={t('figures.where')} rows={whereFrom} most={most} />
+            )}
+            {ages.length > 0 && (
+              <Counts id="fg-age" title={t('figures.age')} rows={ages} most={most} />
+            )}
+            {came.length > 0 && (
+              <Counts id="fg-came" title={t('figures.before')} rows={came} most={most} />
+            )}
+          </div>
+        </>
+      )}
+      {more && (
+        <details class="fg-more" id="more" open={open}>
+          <summary>
+            <Icon name="chevronRight" size={16} class="fg-more-chevron" />
+            <h2 class="fg-title">{t('figures.others')}</h2>
+          </summary>
+          <div class="fg-more-body">
+            {(total ?? 0) > 0 && figures !== undefined && (
+              <div class="fg-groups fg-groups--two">
+                <Counts
+                  id="fg-countries"
+                  title={t('statistics.byCountry')}
+                  level={3}
+                  rows={countries}
+                  most={mostOfThese}
+                />
+                <Counts
+                  id="fg-statuses"
+                  title={t('statistics.byStatus')}
+                  level={3}
+                  rows={statuses}
+                  most={mostOfThese}
+                />
+              </div>
+            )}
+            {seasons === undefined ? (
+              <p class="fg-unread" role="alert">
+                {t('figures.unread')}{' '}
+                <a href={url.pathname + url.search}>{t('panel.today.again')}</a>
+              </p>
+            ) : (
+              seasons.length > 0 && (
+                <section class="fg-group" aria-labelledby="fg-seasons">
+                  <h3 id="fg-seasons" class="fg-title">
+                    {t('figures.seasons')}
+                  </h3>
+                  {drawn.length > 1 && (
+                    <Lines
+                      caption={t('statistics.compare.curve')}
+                      series={drawn.map(({ id, name, curve }) => ({
+                        label: nameIn(name, locale),
+                        values: curve,
+                        total: count(curve.at(-1) ?? 0),
+                        own: id === season.id,
+                      }))}
+                      most={highest}
+                      mostText={count(highest)}
+                      startText={t('statistics.compare.week', { week: count(0) })}
+                      endText={t('statistics.compare.week', {
+                        week: count(Math.max(longest - 1, 0)),
+                      })}
+                    />
+                  )}
+                  <Table
+                    caption={t('statistics.compare.table')}
+                    captionHidden
+                    columns={[
+                      { label: t('statistics.col.season') },
+                      { label: t('statistics.stat.sent'), numeric: true },
+                      ...SENT_STATUSES.map((status) => ({
+                        label: statusText(t, status),
+                        numeric: true,
+                      })),
+                    ]}
+                  >
+                    {seasons.map((each) => (
+                      <Row>
+                        <Cell label={t('statistics.col.season')} head>
+                          <a href={withQuery(FIGURES_PATH, url, { season: each.id })}>
+                            {nameIn(each.name, locale)}
+                          </a>
+                          {each.startsOn !== null && (
+                            <span class="fg-starts">{dateText(locale, each.startsOn)}</span>
+                          )}
+                        </Cell>
+                        <Cell label={t('statistics.stat.sent')} numeric phone="end">
+                          {count(each.total)}
+                        </Cell>
+                        {SENT_STATUSES.map((status) => (
+                          <Cell label={statusText(t, status)} numeric>
+                            {count(each.status[status])}
+                          </Cell>
+                        ))}
+                      </Row>
+                    ))}
+                  </Table>
+                </section>
+              )
+            )}
+            {weekly !== undefined && (
+              <Cadence
+                report="statistics"
+                cadence={weekly}
+                action={withQuery(CADENCE_PATH, url, frame.carried ? { season: season.id } : {})}
+                locale={locale}
+              />
+            )}
+          </div>
+        </details>
+      )}
+    </div>
+  )}
+</Panel>

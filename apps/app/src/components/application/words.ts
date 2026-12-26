@@ -26,6 +26,7 @@ const REFUSED: Readonly<Record<OwnRefusal['code'], MessageKey>> = {
 const REFUSED_FOR: Readonly<Record<RefusalCause, MessageKey>> = {
   held: 'applicationPage.refused.held',
   guardian: 'applicationPage.refused.asked',
+  travel: 'trip.refused.invalid',
 };
 
 /** The sentence a view is drawn again with, or `undefined` when its post was not refused. */
@@ -43,17 +44,6 @@ export const STATUS: Readonly<Record<ApplicationStatus, MessageKey>> = {
   waitlisted: 'apply.status.waitlisted',
   declined: 'apply.status.declined',
   withdrawn: 'apply.status.withdrawn',
-};
-
-/** What happens next, under each status. */
-export const NEXT: Readonly<Record<ApplicationStatus, MessageKey>> = {
-  draft: 'applicationPage.next.draft',
-  submitted: 'applicationPage.next.submitted',
-  in_review: 'applicationPage.next.in_review',
-  accepted: 'applicationPage.next.accepted',
-  waitlisted: 'applicationPage.next.waitlisted',
-  declined: 'applicationPage.next.declined',
-  withdrawn: 'applicationPage.next.withdrawn',
 };
 
 /**
@@ -96,7 +86,7 @@ export function guardianState(own: OwnView, now: number = Date.now()): GuardianS
   return request.mail === 'waiting' ? 'waiting' : 'asked';
 }
 
-/** The sentence of each state; `{asked}` and `{until}` are the days of the latest request. */
+/** The sentence of each state; `{ago}` is how long ago the latest request was made. */
 export const GUARDIAN: Readonly<Record<GuardianState, MessageKey>> = {
   'not-asked': 'applicationPage.guardian.notAsked',
   details: 'applicationPage.guardian.details',

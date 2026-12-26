@@ -1,0 +1,83 @@
+---
+/**
+ * A sheet of the list of people (docs/slices/P1-22.md, 3.4): the filters, the export and the change of a status, each
+ * one step over the list and none a page of its own. In the middle at a desk, from the bottom on a phone, drawn as the
+ * question before an act is (../panel/question.css).
+ *
+ * A button opens it with `popovertarget={id}`; no script is needed. `open` is a sheet the server drew open, as after
+ * `?export=1` or a refused field: its cross is then a link to `back`, the page without it. Where a script runs, that
+ * one is opened as a modal sheet, and Escape goes where the cross goes.
+ */
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import '../panel/question.css';
+import './sheet.css';
+
+interface Props {
+  id: string;
+  title: string;
+  open?: boolean;
+  /** The page without the sheet. */
+  back: string;
+  /** Room for a form of two columns. */
+  wide?: boolean;
+  locale: Locale;
+}
+
+const { id, title, open = false, back, wide = false, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<dialog
+  class:list={['pk-question', 'ap-sheet', wide && 'ap-sheet--wide']}
+  id={id}
+  open={open}
+  popover={open ? undefined : 'auto'}
+  aria-labelledby={`${id}-title`}
+  data-ap-sheet={open ? '' : undefined}
+>
+  <div class="pk-question-sheet">
+    <div class="ap-sheet-head">
+      <h2 class="pk-question-title" id={`${id}-title`} tabindex="-1" autofocus>
+        {title}
+      </h2>
+      {open ? (
+        <a class="ap-sheet-close" href={back} aria-label={t('panel.close')} data-ap-sheet-back>
+          <Icon name="x" size={20} />
+        </a>
+      ) : (
+        <button
+          type="button"
+          class="ap-sheet-close"
+          popovertarget={id}
+          popovertargetaction="hide"
+          aria-label={t('panel.close')}
+        >
+          <Icon name="x" size={20} />
+        </button>
+      )}
+    </div>
+    <slot />
+  </div>
+</dialog>
+
+<script>
+  // The sheet the server drew open is opened again as a modal one, so that the list behind it is out of reach.
+  const sheet = document.querySelector<HTMLDialogElement>('dialog[data-ap-sheet][open]');
+  // The question before an act goes first where both are drawn (../panel/Question.astro).
+  if (sheet !== null && document.querySelector('dialog.pk-question[open]') === sheet) {
+    const back = sheet.querySelector<HTMLElement>('[data-ap-sheet-back]');
+    let sent = false;
+    window.addEventListener('pageshow', () => (sent = false));
+    sheet.addEventListener('submit', () => (sent = true));
+    sheet.addEventListener('cancel', (event) => {
+      if (!event.cancelable) return;
+      event.preventDefault();
+      if (!sent) back?.click();
+    });
+    sheet.removeAttribute('open');
+    sheet.showModal();
+  }
+</script>

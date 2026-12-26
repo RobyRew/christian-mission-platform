@@ -78,7 +78,7 @@ const FITS = {
   straight: 'apply.option.tshirtFits.straight',
 } as const satisfies Record<string, MessageKey>;
 
-/** A T-shirt's size and cut in the words of the form, or nothing without a size. */
+/** A T-shirt's size and cut in the words of the form, as an application's record has them: "Size L, straight". */
 export function tshirtText(
   t: Translate,
   size: string | null,
@@ -87,7 +87,7 @@ export function tshirtText(
   if (size === null || !Object.hasOwn(SIZES, size)) return undefined;
   const sized = t(SIZES[size as keyof typeof SIZES]);
   if (fit === null || !Object.hasOwn(FITS, fit)) return sized;
-  return `${sized}, ${t(FITS[fit as keyof typeof FITS])}`;
+  return `${sized}, ${t(FITS[fit as keyof typeof FITS]).toLocaleLowerCase()}`;
 }
 
 /** A full name as the pages write it. */

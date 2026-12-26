@@ -15,7 +15,7 @@ import type { Queue, QueueKind, QueueParts } from '../../panel/queue/queue.ts';
 import type { PeopleRow } from '../../panel/queue/rows.ts';
 import { CONSENT_MISSING, TO_DECIDE } from '../../panel/queue/counts.ts';
 import { initialsOf } from '../../portal/person.ts';
-import { APPLICATIONS_PATH, applicationPath, viewAddress } from '../applications/paths.ts';
+import { PEOPLE_PATH, applicationPath, viewAddress } from '../applications/paths.ts';
 import { countText, nameIn } from '../applications/words.ts';
 import { dayOf } from '../audit/words.ts';
 import { DOOR_PATH, OFFICE_TODAY } from '../door/paths.ts';
@@ -32,9 +32,9 @@ import { REQUESTS_PATH } from '../portal/words.ts';
 import { RESOURCES_PATH, resourcePath } from '../resource-editor/paths.ts';
 import { TESTIMONIALS_PATH, testimonialPath } from '../showcase/paths.ts';
 import { withQuery } from '../staff/paths.ts';
-import { panelTaskPath, seasonTasksPath } from '../tasks/paths.ts';
+import { taskPath, TASKS_PATH } from '../tasks/paths.ts';
 import { boardPath } from '../teams/paths.ts';
-import { CONTRIBUTIONS_PATH, TRAVEL_ADMIN_PATH } from '../trip/paths.ts';
+import { ARRIVALS_PATH, CONTRIBUTIONS_PATH } from '../trip/paths.ts';
 import { FROM, FROM_TODAY } from './from.ts';
 import { dayText, daysBetween, nameOf, namesText, sinceText } from './words.ts';
 
@@ -296,7 +296,7 @@ const ROWS: { [Kind in QueueKind]: Rows<Kind> } = {
   },
   tasks: (rows, _count, context) =>
     rows.map(({ id, title, team, person, days }) => {
-      const { t, locale, season } = context;
+      const { t, locale } = context;
       return {
         id: `today-${id}`,
         name: title,
@@ -306,7 +306,7 @@ const ROWS: { [Kind in QueueKind]: Rows<Kind> } = {
         icon: 'checklist',
         does: {
           label: t('panel.today.open'),
-          href: whole(panelTaskPath(season?.id ?? '', id), context),
+          href: whole(taskPath(id), context),
         },
       };
     }),
@@ -386,9 +386,9 @@ function allOf(kind: QueueKind, context: WaitingContext): string {
     case 'requests':
       return whole(REQUESTS_PATH, context);
     case 'applications':
-      return viewAddress(APPLICATIONS_PATH, answerView(season?.id), url);
+      return viewAddress(PEOPLE_PATH, answerView(season?.id), url);
     case 'parents':
-      return viewAddress(APPLICATIONS_PATH, inSeason(CONSENT_MISSING, season?.id), url);
+      return viewAddress(PEOPLE_PATH, inSeason(CONSENT_MISSING, season?.id), url);
     case 'expenses':
       return seasonal(REVIEW_PATH, context);
     case 'messages':
@@ -396,13 +396,13 @@ function allOf(kind: QueueKind, context: WaitingContext): string {
     case 'cash':
       return seasonal(ADVANCES_PATH, context);
     case 'travel':
-      return seasonal(TRAVEL_ADMIN_PATH, context);
+      return seasonal(ARRIVALS_PATH, context);
     case 'unplaced':
       return whole(boardPath(season?.id ?? ''), context);
     case 'contributions':
       return seasonal(CONTRIBUTIONS_PATH, context);
     case 'tasks':
-      return whole(seasonTasksPath(season?.id ?? ''), context);
+      return whole(TASKS_PATH, context);
     case 'testimonials':
       return whole(TESTIMONIALS_PATH, context);
     case 'pages':

@@ -1,6 +1,6 @@
 ---
 /**
- * A task as one row (docs/slices/P3-05.md; TSK-03): the round box that marks it done, its title, and one line under
+ * A task as one row (docs/slices/P3-05.md; TSK-03): the box that marks it done, its title, and one line under
  * it with when it is due, its team, how much of its checklist is done and who has it. Only the word of an overdue
  * task or of one due today has a colour, and the word says it. With `href` the row leads to the task. A task the
  * reader may not move has no box, which would look like one that is broken: in its place stands the initial of
@@ -125,12 +125,12 @@ const Main = href === undefined ? 'div' : 'a';
     </span>
     {facts.length > 0 && (
       <span class="tk-line">
-        {kept && <span class="tk-waits">{`${t('tasks.board.waits')}\u00a0· `}</span>}
+        {kept && <span class="tk-waits">{`${t('tasks.board.waits')}, `}</span>}
         {facts.map((fact, index) => (
           <>
             <span class={fact.wraps === true ? undefined : 'tk-short-fact'}>
               <span class={fact.look}>{fact.text}</span>
-              {index < facts.length - 1 && '\u00a0·'}
+              {index < facts.length - 1 && ','}
             </span>{' '}
           </>
         ))}

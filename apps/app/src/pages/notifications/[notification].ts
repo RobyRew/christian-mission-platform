@@ -32,10 +32,9 @@ export const GET = (async ({ locals, params, url }) => {
     const target = await asOwn(pool, person, (client) =>
       openTarget(client, params['notification'] ?? ''),
     );
-    // The language goes before the place on the page.
-    const [path = target, place] = target.split('#');
-    const address = withQuery(path, url);
-    return seeOther(place === undefined ? address : `${address}#${place}`);
+    // The language goes beside what the target names itself, and before the place on the page.
+    const { pathname, searchParams, hash } = new URL(target, url);
+    return seeOther(withQuery(pathname, url, Object.fromEntries(searchParams)) + hash);
   } catch (error) {
     if (error instanceof NotifyError && error.code === 'not_found') return bare(404);
     log.error('notification failed', { ...failureFields(error), requestId: locals.requestId });

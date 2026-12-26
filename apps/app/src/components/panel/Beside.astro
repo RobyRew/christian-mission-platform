@@ -1,30 +1,36 @@
 ---
 /**
  * A list and, beside it, the record opened from it (docs/panel.md, "A record and its decision"; docs/slices/P1-22.md,
- * 3.1). The one child of `Panel` on such a page; the server draws both parts, and no script is needed.
+ * 3.1; docs/slices/P1-23.md, section 9). The one child of `Panel` on such a page; the server draws both parts, and no
+ * script is needed.
  *
  *     <Panel title={t('…today')} locale={locale}>
  *       <Beside listName={t('…whatWaits')} record={{ name: 'Nadia Example', about: '19, from Moldova.',
  *           back: { href: '/admin', label: t('…today') }, place: { at: 1, total: 7 }, next: '…?from=today' }}>
  *         <Fragment slot="list">…PersonList…</Fragment>
- *         <Fragment slot="tools">…Call, Write, the three dots…</Fragment>
+ *         <Fragment slot="tools">…Call, Write (`labelled`), the three dots…</Fragment>
  *         …the record…
  *         <DoneLine slot="done" … />
  *         <Strip slot="strip" … />
  *       </Beside>
  *     </Panel>
  *
- * - From 80 rem: the page's title and tabs stand over the list, 23.5 rem wide, and the record lies on a white sheet
- *   beside them. The sheet stays in sight and scrolls by itself; its name and its strip do not scroll.
- * - Below 80 rem, `record` given: the record is the page. The list, the page's title and its tabs are not drawn; at
+ * - From 80 rem: the page's title, its views and its buttons keep their line, and under it the list lies on the well, a
+ *   column of 17.25 rem, with the open row as a card. The record stands beside it on the ground of the page. Each stays in
+ *   sight and scrolls by itself; the record's name and its strip do not scroll. Its cross leads back to the list.
+ * - Below 80 rem, `record` given: the record is the page. The list, the page's title and its views are not drawn; at
  *   the top stand the way back, Previous, "3 of 12", Next.
+ * - Without the slot `list` the record has the whole width, as one that was opened from no list.
+ * - `about` (a slot, or a sentence of `record`) stands under the name, and `under` after it: the other seasons of a
+ *   person. `record.face` draws their initials beside the name.
  * - `record` left out: nothing is open. The default slot is then what the place shows until a row is pressed (on
  *   Today, the season), named by `sheetName`; below 80 rem it stands under the list. `lead` is its first part, which a
  *   phone draws over the list: the season's line.
  * - `done`: over the strip; without a strip, under the record's name. With nothing open, after the last one was
  *   answered, it is the first thing of the page, and the reader is put there: no name is there to take the focus.
  * - `question`: the `Question` the server asks before an act of the strip. It is a sheet over the page, which stays as
- *   it was behind it, the strip too, and it takes the focus instead of the name.
+ *   it was behind it, the strip too, and it takes the focus instead of the name. Once the reader went back from it
+ *   (`record.resumed`), the button it was asked from does.
  * - A slot written by a condition (`{may && <Strip slot="strip" … />}`) is left out with all that stands around it
  *   when the condition is not met: without a strip a phone has its tab bar.
  *
@@ -38,6 +44,7 @@ import { translator } from '@platform/i18n';
 import { slotMarkup } from '@platform/ui/slot';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
+import Face from './Face.astro';
 import { drawnLocale } from './locale.ts';
 import { DONE_LINE, type OpenRecord, RECORD_HEADING } from './record.ts';
 import './record.css';
@@ -55,6 +62,9 @@ const { listName, record, sheetName } = Astro.props;
 const t = translator(drawnLocale(Astro));
 const open = record !== undefined;
 const slot = (name: string): Promise<string | undefined> => slotMarkup(Astro.slots, name);
+const list = await slot('list');
+const about = open ? await slot('about') : undefined;
+const under = open ? await slot('under') : undefined;
 const lead = await slot('lead');
 const tools = await slot('tools');
 const done = await slot('done');
@@ -65,10 +75,14 @@ const strip = await slot('strip');
 ---
 
 {/* eslint-disable astro/no-set-html-directive -- the component's own slots, already drawn and escaped by the framework (packages/ui/src/slot.ts) */}
-<div class:list={['pk-beside', open && 'pk-beside--open']}>
-  <section class="pk-beside-list" aria-label={listName}>
-    <slot name="list" />
-  </section>
+<div
+  class:list={['pk-beside', open && 'pk-beside--open', list === undefined && 'pk-beside--alone']}
+>
+  {list !== undefined && (
+    <section class="pk-beside-list" aria-label={listName}>
+      <Fragment set:html={list} />
+    </section>
+  )}
   <section
     class="pk-beside-sheet"
     aria-label={open ? undefined : sheetName}
@@ -122,17 +136,25 @@ const strip = await slot('strip');
             </nav>
           )}
         </div>
+        {record.face !== undefined && (
+          <Face initials={record.face.initials} team={record.face.team} large />
+        )}
         <h2
           class="pk-record-name"
           id={RECORD_HEADING}
           lang={record.lang}
           tabindex="-1"
-          autofocus={question === undefined ? true : undefined}
+          autofocus={question === undefined && record.resumed !== true ? true : undefined}
           aria-describedby={done === undefined ? undefined : DONE_LINE}
         >
           {record.name}
         </h2>
-        {record.about !== undefined && <p class="pk-record-about">{record.about}</p>}
+        {about !== undefined ? (
+          <div class="pk-record-about" set:html={about} />
+        ) : (
+          record.about !== undefined && <p class="pk-record-about">{record.about}</p>
+        )}
+        {under !== undefined && <div class="pk-record-under" set:html={under} />}
         {tools !== undefined && <div class="pk-record-tools" set:html={tools} />}
       </div>
     )}

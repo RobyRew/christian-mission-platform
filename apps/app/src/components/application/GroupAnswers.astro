@@ -1,0 +1,66 @@
+---
+/**
+ * The answers of one group of what somebody wrote (./groups.ts): each under its question, a text of several lines as it
+ * was written, and the season's own questions through `AnswerList`. Of an answer that was given sealed only the word
+ * that it was given stands here. Every answer is drawn as an expression, which Astro escapes.
+ */
+import { textIn } from '@platform/forms/definition';
+import AnswerList from '@platform/forms/components/AnswerList.astro';
+
+import type { ApplyContext, OwnPage } from '../apply/contract.ts';
+
+import { seasonAnswers } from './answers.ts';
+import { type AnswerGroup, questionsOf } from './groups.ts';
+
+interface Props {
+  context: ApplyContext;
+  page: OwnPage;
+  group: AnswerGroup;
+  /** The page of the rules that were agreed to. */
+  rules: string;
+}
+
+const { context, page, group, rules } = Astro.props;
+const { locale, t } = context.request;
+const { own, definition } = page;
+const { open, sealed } = questionsOf(definition, own);
+const rows = [
+  ...group.rows,
+  ...(group.questions
+    ? sealed.map(({ label }) => ({
+        label: textIn(label, locale),
+        text: t('applicationPage.answered'),
+      }))
+    : []),
+];
+---
+
+{group.questions && open.questions.length > 0 && (
+  <div class="own-answers">
+    <AnswerList definition={open} answers={seasonAnswers(own)} locale={locale} />
+  </div>
+)}
+{rows.length > 0 && (
+  <dl class="own-answers">
+    {rows.map((row) => (
+      <div>
+        <dt>{row.label}</dt>
+        <dd>
+          {(row.text ?? '').split('\n').map((line, index) => (
+            <>
+              {index > 0 && <br />}
+              {line}
+            </>
+          ))}
+        </dd>
+      </div>
+    ))}
+  </dl>
+)}
+{group.key === 'agreed' && (
+  <p>
+    <a class="own-link" href={rules}>
+      {t('applicationPage.rules')}
+    </a>
+  </p>
+)}

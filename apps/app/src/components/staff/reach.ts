@@ -11,12 +11,18 @@ export function callTo(phone: string | null): string | undefined {
 
 /**
  * The address that writes to `email`. An address may hold the letters that part a `mailto:` (`?`, `&`, `%`), so that one
- * chosen for it would open a letter to somebody else, or with a copy to them: its name is written escaped.
+ * chosen for it would open a letter to somebody else, or with a copy to them: its name is written escaped. `begun` is
+ * what the letter holds when it opens.
  */
-export function letterTo(email: string | null): string | undefined {
+export function letterTo(
+  email: string | null,
+  begun?: { subject: string; body: string },
+): string | undefined {
   if (email === null) return undefined;
   const at = email.lastIndexOf('@');
-  return at < 1
-    ? undefined
-    : `mailto:${encodeURIComponent(email.slice(0, at))}@${encodeURIComponent(email.slice(at + 1))}`;
+  if (at < 1) return undefined;
+  const to = `mailto:${encodeURIComponent(email.slice(0, at))}@${encodeURIComponent(email.slice(at + 1))}`;
+  return begun === undefined
+    ? to
+    : `${to}?subject=${encodeURIComponent(begun.subject)}&body=${encodeURIComponent(begun.body)}`;
 }

@@ -613,15 +613,7 @@
   }
 }
 
-/* ---- An application beside what waits (RecordBeside.astro): the sheet is one column wide ---------------------------- */
-
-.ap-detail--beside .ap-detail-grid {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.ap-detail--beside .ap-detail-side {
-  position: static;
-}
+/* ---- An application beside what waits (RecordBeside.astro) ---------------------------- */
 
 /*
  * Applications are the second kind of the list, so the open one is among its first rows and in sight already: brought to

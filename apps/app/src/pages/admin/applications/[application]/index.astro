@@ -1,47 +1,12 @@
 ---
 /**
- * One application (docs/slices/P1-13.md, decisions 14 to 20 and part 2), behind `applications.read` in any
- * place: out of reach or unknown is the same 404. Opening it changes nothing of it; its reading is one record,
- * and each sensitive group the address opens (`open`) is another, read under its own permission. What it reads
- * is in components/applications/load.ts; the screen is `Detail.astro`. No script.
+ * The old address of the record of an application (docs/slices/P1-23.md, section 4). It leads to the person in their
+ * season for whoever passes its guard, with the list it was opened from and what it opened.
  */
-import Detail from '../../../../components/applications/Detail.astro';
-import {
-  detailStatus,
-  readDetailScreen,
-  readNeighbours,
-} from '../../../../components/applications/load.ts';
-import { openedGroups, viewOfUrl } from '../../../../components/applications/paths.ts';
-import { appKeyRing } from '../../../../keys.ts';
-import { staffRequest } from '../../../../staff.ts';
+import { applicationPath } from '../../../../components/applications/paths.ts';
 
 export const prerender = false;
 
-const { actor, locale } = staffRequest(Astro);
-const holder = appKeyRing(Astro.locals.settings);
-const { pool } = Astro.locals.services();
 const id = Astro.params['application'] ?? '';
-const view = viewOfUrl(Astro.url);
-const where = { requestId: Astro.locals.requestId, page: 'applications.detail' };
-const screen = await readDetailScreen(pool, actor, {
-  id,
-  opened: openedGroups(Astro.url),
-  ring: holder === undefined ? undefined : () => holder.ring(),
-  where,
-});
-const status = detailStatus(screen);
-Astro.response.status = status;
-const neighbours =
-  status === 200 ? await readNeighbours(pool, actor, { id, view, locale, where }) : undefined;
+Astro.locals.seeOther = `${applicationPath(id)}${Astro.url.search}`;
 ---
-
-<Detail
-  page={screen.page}
-  rights={screen.rights}
-  groups={screen.groups}
-  trip={screen.trip}
-  neighbours={neighbours}
-  view={view}
-  url={Astro.url}
-  locale={locale}
-/>

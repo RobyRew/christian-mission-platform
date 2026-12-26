@@ -28,6 +28,8 @@ editor ("Asking before it is done").
      - An entry in the pages of a place in `src/shell/places.ts`. With `view`, its name among the views, it stands on
        the line of the title, where four are drawn at most; without, in the quiet row "Also here", where a page waits
        until it is merged into another. The first page of a place that opens to a person is the place's for them.
+       With `at`, the links lead to a short address that is not the pattern's (a season's tasks, `/calendar/tasks`): the
+       guard of the pattern still says who sees them, and a season that does not stand anyway is said as `?season=`.
      - `section`: a section of Settings (`SECTIONS`), in which every page is a tab. `usedBy` names the place that
        leads to it for whoever has no Settings. A season's own settings are the place Season settings.
      - `set`: a page of one record, drawn as a tab under its title (`page`, `application`, `campaign`, `survey`).
@@ -82,7 +84,7 @@ hides or shows a navigation link itself.
 | `back`          | `string` (optional)       | An address for the way back, for a page that is a step of another page's flow; without it the way back leads to the nearest page above that the person sees. A view of a place has none; a page of Settings leads back to its sections.                      |
 | `documentTitle` | `string` (optional)       | The document's title when it is not the heading: a heading may name a person, the title of a tab does not.                                                                                                                                                   |
 | `titleLang`     | `string` (optional)       | The language of the heading when it is a record's own name in another language than the page's.                                                                                                                                                              |
-| `place`         | pattern (optional)        | The page of the manifest this one stands at, when its own address is an action's: a refused post drawn again at `/admin/applications/[application]/notes` gives `'/admin/applications/[application]'`, and gets that page's tabs and way back.               |
+| `place`         | pattern (optional)        | The page of the manifest this one stands at, when its own address is an action's: a refused post drawn again at `/admin/applications/[application]/notes` gives `'/people/[application]'`, and gets that page's tabs and way back.                           |
 | `help`          | `string` (optional)       | A sentence about the page, behind the "i" at the title's end. It takes the place of a paragraph before the work.                                                                                                                                             |
 | slot `actions`  | markup (optional)         | The page's actions: at the end of the title's line at a desk. On a phone the main one keeps its words and another with an icon shows its icon alone, unless it is `labelled`; where the title leaves no room for them they stand under it, beside the views. |
 
@@ -276,10 +278,21 @@ translator). The comment at the head of each file shows it in use.
 ```
 
 - A row's link is the record's own address and says which list it came from (`?from=today`). The page loads that list
-  and the record, and the record keeps its guard, its reason and its recorded read; `Beside` reads nothing. An
-  application does so: `applications/Detail.astro` draws its parts into `RecordPage`, or into `today/RecordBeside` when
-  the address says it was opened from Today, and the pages that take its posts draw it again in the same one. The list
-  of Today holds the first three of a kind and the open one, wherever its place is (`readBeside`).
+  and the record, and the record keeps its guard, its reason and its recorded read; `Beside` reads nothing. A person
+  does so: `applications/Detail.astro` draws its parts into `RecordPage`, or into `today/RecordBeside` when the address
+  says it was opened from Today, and the pages that take its posts draw it again in the same one. Beside it stand the
+  people of the season in five folds (`people/PeopleBeside.astro`, one reading recorded as such), or what waits: the
+  list of Today holds the first three of a kind and the open one, wherever its place is (`readBeside`).
+- A person has one record: `/people/<application>` for their application of a season, `/everyone/<person>` for whoever is
+  not in the season of the frame, which leads on to the first when they are. The addresses of before lead on after their
+  own guard; the posts stay where they were. It is one page: the line of steps (`applications/course.ts` says what each
+  step holds and for whom), what they wrote, then Private and History, closed.
+- Private: a button for each part the reader has a way to. It is a link with `?open=<part>`, which reads that part alone,
+  under its own permission and with its own line in the record of reads; the next one closes it. The page says nothing of
+  a part before, not even whether it holds anything. Only whoever must give a reason gets the form of the reason. A new
+  private part gets a `PrivatePart` of its own (`applications/words.ts`) and its reading there or in `applications/around.ts`.
+- What is rare stands behind the three dots (`people/Dots.astro`), each row for whoever the guard of its own route lets
+  through; what changes the account opens a sheet over the record (`?access=merge`, `people/access.ts`).
 - `Panel`'s `title` stays the place's name. The record's name is a heading under it, takes the focus when the page
   opens and is described by the line of `done`, so a screen reader says what was done right after the name.
 - The strip follows the step: "Answer" with three buttons, then "Still missing" with "Remind". The order is refusing,
@@ -407,6 +420,44 @@ of a contribution alone under `contributions.set`; the page of the contributions
   contributions, and an earlier one that named something else is given in its place.
 - Who is left out is said by name and with the reason. A person who switched reminders off gets none. Neither does
   somebody accepted in the last 35 seconds: that answer can be taken back, and its own email has not left.
+
+### The list of people
+
+`/people` is one screen, `components/applications/TableScreen.astro`; a post it answers draws it again
+(`docs/slices/P1-22.md`, 3.4). What `components/applications/people.ts` reads for it, each under its own permission: the
+applications and their groups (`applications.read`), the teams (`teams.read`) and the contributions. What the person may
+not read is not drawn, not counted and not kept in the address (`toldOf`).
+
+- A season without a column chosen is drawn as rows (`People.astro`); columns, or every season, as a table
+  (`Table.astro`). An address without a season is the one in the frame; `season=all` is every season, and
+  `tableAddress` writes it.
+- `Sheet.astro` is a sheet over the list: to narrow it, to export it, to change several. A button opens it as a popover;
+  the server draws it open for an address that asks (`narrow=1`, `export=1`) and for a post that was refused. With `tick`
+  (`ticksOf`) the export's sheet is for those alone, through a fresh sign-in too.
+- A search looks under the filters first, then among everyone of the season, and only then in the other years
+  (`readScreen`). "Is not in this season" is said to whoever reads all of it (`whole`).
+- The main button reminds as many as one post takes, whoever was never reminded first (`toRemind`).
+- In an archived season nothing but the export is offered for the ticked rows.
+- The teams beside the ticked rows are `components/teams/MoveTo.astro`, drawn once that file is there (`move-to.ts` says
+  what it gets). It stands in the columns the rows keep for it from 80 rem, and is a sheet on anything narrower.
+
+### Arrivals and Figures
+
+Both are views of People (`docs/slices/P1-23.md`, section 4); `/admin/travel`, `/admin/statistics` and
+`/admin/statistics/seasons` lead on to them after their own guard.
+
+- `/people/arrivals` groups the travel details of the accepted by day and hour (`components/trip/arrivals.ts`). Who
+  fetches a person (`0091_arrivals_figures.sql`, `packages/apply/src/trip/fetch.ts`) is an account of the season's staff
+  or teams, or a name in words. One who withdrew, was suspended or left since is nobody, and the person stands among
+  those without a driver again. The person's own change of their travel makes an open sheet stale and is told on the
+  row until a driver is named again, the same or another. They read the name, and nothing else, on `/travel`;
+  somebody of a team has no name there while the teams are a secret, as a leader mostly fetches their own.
+  `?fetch=<application>` opens the sheet that asks, `?remind=travel` the reminder for whoever has said nothing, which
+  asks before it sends and is for whoever holds `campaigns.send` for the organisation, the season or a region.
+- `/people/figures` reads each part in a transaction of its own (`components/reports/figures.ts`), so that one that
+  cannot be read is told in its place and the others are drawn. The weeks count from the day registration opened, and
+  last season is compared as it stood on the same day after its own. The choice of the weekly email is posted to
+  `/admin/statistics`.
 
 Rules the kit keeps, which a page keeps too:
 

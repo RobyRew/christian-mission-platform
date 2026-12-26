@@ -1,0 +1,58 @@
+---
+/**
+ * `/calendar/tasks/[task]` (docs/slices/P1-23.md, section 4): one task of a season for whoever gives it. The page is
+ * components/tasks/OfficeTask.astro; its posts go to the task's address in its season
+ * (../../admin/seasons/[season]/tasks/[task]/index.astro), which leads back here. A task that is not there, or out of the
+ * person's reach, is 404; whoever gives the tasks of its team alone is led on to the page they change it on.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import type { TaskDetail } from '@platform/season/tasks/tasks';
+
+import { withQuery } from '../../../components/staff/paths.ts';
+import { givesTasksOf, loadManagedTask, loadTeamColours } from '../../../components/tasks/load.ts';
+import { officeFrame, SEASON_TASK, seasonSaid } from '../../../components/tasks/office.ts';
+import OfficeTask from '../../../components/tasks/OfficeTask.astro';
+import { portalEditPath } from '../../../components/tasks/paths.ts';
+import { type Refusal, refusalOf } from '../../../components/tasks/refusal.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const id = normalId(Astro.params['task'] ?? '');
+const { pool } = Astro.locals.services();
+
+let task: TaskDetail | undefined;
+let missing = id === undefined;
+let refusal: Refusal | undefined;
+if (id !== undefined) {
+  try {
+    task = await loadManagedTask(pool, actor, id);
+    if (!givesTasksOf(actor, task.season)) {
+      Astro.locals.seeOther = withQuery(portalEditPath(task.id), Astro.url);
+    }
+  } catch (error) {
+    refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'tasks.panel' });
+    missing = refusal.kind === 'refused' && refusal.code === 'not_found';
+  }
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const led = Astro.locals.seeOther !== undefined;
+const frame = led ? undefined : await officeFrame(Astro, actor, SEASON_TASK);
+const season = task?.season ?? frame?.season?.id;
+const colours =
+  led || task === undefined ? new Map() : await loadTeamColours(pool, actor, task.season);
+---
+
+{frame !== undefined && (
+  <OfficeTask
+    task={task}
+    missing={missing}
+    said={season === undefined ? {} : seasonSaid(frame, season)}
+    colours={colours}
+    locale={locale}
+    reader={actor.person}
+  />
+)}

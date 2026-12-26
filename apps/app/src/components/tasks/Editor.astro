@@ -1,11 +1,15 @@
 ---
 /**
- * A task as whoever manages its team changes it (docs/slices/P3-05.md; TSK-01, TSK-02): its words and due date,
- * its state, the members it is given to, its checklist, its file, and its removal. Each part is a form posted to
- * `post` with `action` (components/tasks/actions.ts), the file a multipart form posted to `upload`. A task of
- * an archived season is drawn without forms. No script.
+ * A task as whoever gives it changes it (docs/slices/P3-05.md; TSK-01, TSK-02): its state on top, then its words and
+ * day, its list and its file, and beside them the people it is given to and its removal, which asks first. Each part is a
+ * form posted to `post` with `action` (components/tasks/actions.ts), the file a multipart form posted to `upload`. A task
+ * of an archived season is drawn without forms.
+ *
+ * A task given to several teams is changed or removed for the others too when the box "For all 7 teams" is ticked. A
+ * change leaves out a team that has words or a day of its own by now, and the box then says "For 6 teams". The slot
+ * `teams` holds the list of them.
  */
-import { type Locale, translator } from '@platform/i18n';
+import { type Locale, plural, translator } from '@platform/i18n';
 import {
   DESCRIPTION_MOST,
   LABEL_MOST,
@@ -13,19 +17,24 @@ import {
   TITLE_MOST,
 } from '@platform/season/tasks/input';
 import type { TaskDetail } from '@platform/season/tasks/tasks';
+import Tick from '@platform/ui/components/Tick.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
+import { initialsOf } from '../../portal/person.ts';
+import { countText } from '../applications/words.ts';
 import Action from '../panel/Action.astro';
-import Badge from '../panel/Badge.astro';
-import Card from '../panel/Card.astro';
-import FormGroup from '../panel/FormGroup.astro';
-import FormRow from '../panel/FormRow.astro';
-import List from '../panel/List.astro';
-import ListRow from '../panel/ListRow.astro';
+import Complete from '../panel/Complete.astro';
+import Face from '../panel/Face.astro';
+import type { TeamColour } from '../panel/faces.ts';
+import QuestionFold from '../panel/QuestionFold.astro';
 import type { Values } from '../staff/form.ts';
 
+import { FROM_FIELD } from './moved.ts';
 import type { Refusal } from './refusal.ts';
 import TaskView from './TaskView.astro';
-import { dueOf, memberText, moveText, nameOf, stateText } from './words.ts';
+import { faultText, nameOf, roleText, stateText, whenText } from './words.ts';
+import '../checklists/checklists.css';
+import './office.css';
 
 interface Props {
   task: TaskDetail;
@@ -33,11 +42,12 @@ interface Props {
   post: string;
   upload: string;
   fileHref: string;
+  colour?: TeamColour | undefined;
   posted?: Values | undefined;
   refusal?: Refusal | undefined;
 }
 
-const { task, locale, post, upload, fileHref, posted, refusal } = Astro.props;
+const { task, locale, post, upload, fileHref, colour, posted, refusal } = Astro.props;
 const t = translator(locale);
 const editable = task.seasonState !== 'archived';
 const stored: Values = {
@@ -47,259 +57,336 @@ const stored: Values = {
 };
 const value = (field: string): string => (posted ?? stored)[field] ?? '';
 const fault = (field: string): string | undefined =>
-  refusal?.kind === 'refused' && refusal.fields.includes(field)
-    ? t('tasks.fault.invalid')
-    : undefined;
+  refusal?.kind === 'refused' && refusal.fields.includes(field) ? faultText(t, field) : undefined;
+const faults = {
+  title: fault('title'),
+  description: fault('description'),
+  dueOn: fault('dueOn'),
+  label: fault('label'),
+};
 const assigned = new Set(task.assignees.map((person) => person.person));
 const free = task.people.filter((person) => !assigned.has(person.person));
-const due = dueOf(t, task, locale);
+const late = task.group === 'late' ? whenText(t, task, locale) : undefined;
+const teams = task.teams.length;
+const everyTeam =
+  teams > 1
+    ? t(plural(locale, 'tasks.edit.everywhere', teams), { count: countText(locale, teams) })
+    : undefined;
+/** Whom a change of the words and the day reaches: the teams that still have the same ones. */
+const alikeTeams =
+  task.alike === teams
+    ? everyTeam
+    : task.alike > 1
+      ? t(plural(locale, 'tasks.edit.alike', task.alike), { count: countText(locale, task.alike) })
+      : undefined;
+const listed = task.items.length > 0;
 ---
 
 {!editable ? (
-  <TaskView task={task} locale={locale} fileHref={fileHref} />
-) : (
   <>
-    <Card title={t('tasks.edit.details')} id="task-details">
-      {due !== undefined && due.tone !== 'neutral' && (
-        <p>
-          <Badge tone={due.tone}>{due.text}</Badge>
-        </p>
-      )}
-      <form method="post" action={post}>
-        <input type="hidden" name="action" value="task.save" />
-        <input type="hidden" name="task" value={task.id} />
-        <input type="hidden" name="expected" value={String(task.version)} />
-        <FormGroup>
-          <FormRow
-            label={t('tasks.field.title')}
-            for="task-title"
-            fault={fault('title')}
-            faultId="task-title-fault"
-          >
+    <TaskView task={task} locale={locale} fileHref={fileHref} />
+    <slot name="teams" />
+  </>
+) : (
+  <div class="te-room">
+    <div class="te">
+      <div class="te-main">
+        <form method="post" action={post} class="te-states">
+          <input type="hidden" name="action" value="task.state" />
+          <input type="hidden" name="task" value={task.id} />
+          <input type="hidden" name="expected" value={String(task.version)} />
+          <input type="hidden" name={FROM_FIELD} value={task.state} />
+          <fieldset class="te-seg">
+            <legend class="pn-hidden">{t('tasks.field.state')}</legend>
+            {TASK_STATES.map((state) => (
+              <button
+                type={state === task.state ? 'button' : 'submit'}
+                name="state"
+                value={state}
+                aria-pressed={state === task.state ? 'true' : 'false'}
+              >
+                {stateText(t, state)}
+              </button>
+            ))}
+          </fieldset>
+          {late !== undefined && <span class="te-late">{late}</span>}
+        </form>
+
+        <form method="post" action={post} class="te-part te-words">
+          <input type="hidden" name="action" value="task.save" />
+          <input type="hidden" name="task" value={task.id} />
+          <input type="hidden" name="expected" value={String(task.version)} />
+          <div class="te-field">
+            <label for="task-title">{t('tasks.new.what')}</label>
             <input
               id="task-title"
               name="title"
+              class="te-input"
               required
               maxlength={String(TITLE_MOST)}
               value={value('title')}
-              aria-describedby="task-title-fault"
+              aria-invalid={faults.title === undefined ? undefined : 'true'}
+              aria-describedby={faults.title === undefined ? undefined : 'task-title-fault'}
             />
-          </FormRow>
-          <FormRow
-            label={t('tasks.field.description')}
-            for="task-description"
-            fault={fault('description')}
-            faultId="task-description-fault"
-          >
+            {faults.title !== undefined && (
+              <p class="te-fault" id="task-title-fault">
+                {faults.title}
+              </p>
+            )}
+          </div>
+          <div class="te-field">
+            <label for="task-description">{t('tasks.new.note')}</label>
             <textarea
               id="task-description"
               name="description"
-              rows="5"
+              class="te-input"
+              rows="4"
               maxlength={String(DESCRIPTION_MOST)}
-              aria-describedby="task-description-fault"
+              aria-invalid={faults.description === undefined ? undefined : 'true'}
+              aria-describedby={
+                faults.description === undefined ? undefined : 'task-description-fault'
+              }
             >{value('description')}</textarea>
-          </FormRow>
-          <FormRow
-            label={t('tasks.field.dueOn')}
-            for="task-due"
-            hint={t('tasks.field.dueHint')}
-            hintId="task-due-hint"
-            fault={fault('dueOn')}
-            faultId="task-due-fault"
-          >
+            {faults.description !== undefined && (
+              <p class="te-fault" id="task-description-fault">
+                {faults.description}
+              </p>
+            )}
+          </div>
+          <div class="te-field te-field--day">
+            <label for="task-due">{t('tasks.new.by')}</label>
             <input
               id="task-due"
               name="dueOn"
               type="date"
+              class="te-input"
               value={value('dueOn')}
-              aria-describedby="task-due-hint task-due-fault"
+              aria-invalid={faults.dueOn === undefined ? undefined : 'true'}
+              aria-describedby={faults.dueOn === undefined ? undefined : 'task-due-fault'}
             />
-          </FormRow>
-          <Fragment slot="actions">
+            {faults.dueOn !== undefined && (
+              <p class="te-fault" id="task-due-fault">
+                {faults.dueOn}
+              </p>
+            )}
+          </div>
+          <div class="te-foot">
             <Action kind="primary">{t('tasks.edit.save')}</Action>
-          </Fragment>
-        </FormGroup>
-      </form>
-    </Card>
-
-    <Card
-      title={t('tasks.field.state')}
-      id="task-state"
-      description={t('tasks.edit.stateNow', { state: stateText(t, task.state) })}
-    >
-      <form method="post" action={post} class="tk-moves">
-        <input type="hidden" name="action" value="task.state" />
-        <input type="hidden" name="task" value={task.id} />
-        <input type="hidden" name="expected" value={String(task.version)} />
-        {TASK_STATES.filter((state) => state !== task.state).map((state) => (
-          <Action name="state" value={state}>
-            {moveText(t, state)}
-          </Action>
-        ))}
-      </form>
-    </Card>
-
-    <Card title={t('tasks.field.assignees')} id="task-people">
-      {task.assignees.length === 0 ? (
-        <p class="tk-none">{t(task.namesPeople ? 'tasks.board.nobody' : 'tasks.people.secret')}</p>
-      ) : (
-        <ul class="tk-items">
-          {task.assignees.map((person) => (
-            <li class="tk-item">
-              <p class="tk-item-label" id={`person-${person.person}`}>
-                {nameOf(person)}
-              </p>
-              <form method="post" action={post}>
-                <input type="hidden" name="action" value="task.unassign" />
-                <input type="hidden" name="task" value={task.id} />
-                <input type="hidden" name="person" value={person.person} />
-                <Action kind="quiet" icon="minusCircle" describedby={`person-${person.person}`}>
-                  {t('tasks.edit.unassign')}
-                </Action>
-              </form>
-            </li>
-          ))}
-        </ul>
-      )}
-      {free.length > 0 && (
-        <form method="post" action={post}>
-          <input type="hidden" name="action" value="task.assign" />
-          <input type="hidden" name="task" value={task.id} />
-          <FormGroup>
-            <FormRow label={t('tasks.edit.member')} for="task-person">
-              <select id="task-person" name="person" required>
-                {free.map((person) => (
-                  <option value={person.person}>{memberText(t, person)}</option>
-                ))}
-              </select>
-            </FormRow>
-            <Fragment slot="actions">
-              <Action icon="plus">{t('tasks.edit.assign')}</Action>
-            </Fragment>
-          </FormGroup>
+            {alikeTeams !== undefined && (
+              <Tick
+                id="task-everywhere"
+                name="everywhere"
+                value="yes"
+                label={alikeTeams}
+                checked={posted === undefined || posted['everywhere'] === 'yes'}
+              />
+            )}
+          </div>
         </form>
-      )}
-    </Card>
 
-    <Card
-      title={t('tasks.field.items')}
-      id="task-items"
-      description={
-        task.items.length === 0
-          ? t('tasks.edit.itemsHint')
-          : t('tasks.board.checks', {
-              done: String(task.checks.done),
-              all: String(task.checks.all),
-            })
-      }
-    >
-      {task.items.length > 0 && (
-        <ul class="tk-items">
-          {task.items.map((item) => (
-            <li class:list={['tk-item', item.done && 'tk-item--done']}>
-              <p class="tk-item-label" id={`item-${item.id}`}>
-                {item.label}
-              </p>
-              <form method="post" action={post}>
-                <input type="hidden" name="task" value={task.id} />
-                <input type="hidden" name="item" value={item.id} />
-                <input type="hidden" name="done" value={item.done ? 'no' : 'yes'} />
-                <Action
-                  kind="quiet"
-                  name="action"
-                  value="task.item"
-                  describedby={`item-${item.id}`}
-                >
-                  {item.done ? t('tasks.item.untick') : t('tasks.item.tick')}
-                </Action>
-                <Action
-                  kind="quiet"
-                  name="action"
-                  value="task.item.remove"
-                  icon="trash"
-                  describedby={`item-${item.id}`}
-                >
-                  {t('tasks.edit.itemRemove')}
-                </Action>
-              </form>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form method="post" action={post}>
-        <input type="hidden" name="action" value="task.item.add" />
-        <input type="hidden" name="task" value={task.id} />
-        <FormGroup>
-          <FormRow
-            label={t('tasks.field.label')}
-            for="task-label"
-            fault={fault('label')}
-            faultId="task-label-fault"
-          >
+        <section class="te-part" aria-labelledby="task-items">
+          <h2 class="te-heading" id="task-items">
+            {t('tasks.field.items')}
+            {listed && (
+              <span class="tl-count">
+                {t('tasks.board.count', {
+                  done: countText(locale, task.checks.done),
+                  all: countText(locale, task.checks.all),
+                })}
+              </span>
+            )}
+          </h2>
+          {listed && (
+            <ul class="tl-rows" role="list">
+              {task.items.map((item) => (
+                <li class:list={['te-item', item.done && 'te-item--done']}>
+                  <form method="post" action={post}>
+                    <input type="hidden" name="task" value={task.id} />
+                    <input type="hidden" name="item" value={item.id} />
+                    <input type="hidden" name="done" value={item.done ? 'no' : 'yes'} />
+                    <button
+                      type="submit"
+                      class="te-item-tick"
+                      name="action"
+                      value="task.item"
+                      aria-pressed={item.done ? 'true' : 'false'}
+                    >
+                      <span class="ck-box" data-done={String(item.done)} aria-hidden="true">
+                        {item.done && <Icon name="check" size={14} />}
+                      </span>
+                      <span id={`item-${item.id}`}>{item.label}</span>
+                    </button>
+                    <button
+                      type="submit"
+                      class="te-icon"
+                      name="action"
+                      value="task.item.remove"
+                      aria-label={t('tasks.edit.itemRemove')}
+                      aria-describedby={`item-${item.id}`}
+                    >
+                      <Icon name="x" size={16} />
+                    </button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form method="post" action={post} class="te-add">
+            <input type="hidden" name="action" value="task.item.add" />
+            <input type="hidden" name="task" value={task.id} />
             <input
               id="task-label"
               name="label"
+              class="te-input"
               required
               maxlength={String(LABEL_MOST)}
-              aria-describedby="task-label-fault"
+              autocomplete="off"
+              aria-label={t('tasks.field.label')}
+              placeholder={t('tasks.field.label')}
+              aria-invalid={faults.label === undefined ? undefined : 'true'}
+              aria-describedby={faults.label === undefined ? undefined : 'task-label-fault'}
             />
-          </FormRow>
-          <Fragment slot="actions">
-            <Action icon="plus">{t('tasks.edit.itemAdd')}</Action>
-          </Fragment>
-        </FormGroup>
-      </form>
-    </Card>
+            <Action>{t('tasks.edit.itemAdd')}</Action>
+            {faults.label !== undefined && (
+              <p class="te-fault" id="task-label-fault">
+                {faults.label}
+              </p>
+            )}
+          </form>
+        </section>
 
-    <Card title={t('tasks.view.file')} id="task-file" description={t('tasks.edit.fileHint')}>
-      {task.attachmentFile !== null && (
-        <List>
-          <ListRow
-            label={task.attachmentFile.name ?? t('tasks.view.file')}
-            description={t('tasks.view.fileHint')}
-            href={fileHref}
-            icon="paperclip"
-          />
-        </List>
-      )}
-      <form method="post" action={upload} enctype="multipart/form-data">
-        <FormGroup>
-          <FormRow label={t('tasks.edit.fileChoose')} for="task-file-input">
+        <section class="te-part" aria-labelledby="task-file">
+          <h2 class="te-heading" id="task-file">
+            {t('tasks.view.file')}
+          </h2>
+          {task.attachmentFile !== null && (
+            <div class="te-file">
+              <a href={fileHref}>
+                <Icon name="paperclip" size={18} />
+                <span>{task.attachmentFile.name ?? t('tasks.view.file')}</span>
+              </a>
+              <form method="post" action={post}>
+                <input type="hidden" name="action" value="task.detach" />
+                <input type="hidden" name="task" value={task.id} />
+                <button type="submit" class="te-icon" aria-label={t('tasks.edit.fileRemove')}>
+                  <Icon name="x" size={16} />
+                </button>
+              </form>
+            </div>
+          )}
+          <form method="post" action={upload} enctype="multipart/form-data" class="te-add">
             <input
               id="task-file-input"
               name="file"
               type="file"
+              class="te-input"
               required
               accept="image/jpeg,image/png,image/webp,image/avif,application/pdf"
+              aria-label={t('tasks.edit.fileChoose')}
             />
-          </FormRow>
-          <Fragment slot="actions">
-            <Action icon="upload">
+            <Action>
               {task.attachmentFile === null ? t('tasks.edit.fileAdd') : t('tasks.edit.fileReplace')}
             </Action>
-          </Fragment>
-        </FormGroup>
-      </form>
-      {task.attachmentFile !== null && (
-        <form method="post" action={post}>
-          <input type="hidden" name="action" value="task.detach" />
-          <input type="hidden" name="task" value={task.id} />
-          <Action kind="quiet" icon="trash">
-            {t('tasks.edit.fileRemove')}
-          </Action>
-        </form>
-      )}
-    </Card>
+          </form>
+        </section>
+      </div>
 
-    <Card title={t('tasks.edit.remove')} id="task-remove" description={t('tasks.edit.removeHint')}>
-      <form method="post" action={post}>
-        <input type="hidden" name="action" value="task.remove" />
-        <input type="hidden" name="task" value={task.id} />
-        <input type="hidden" name="expected" value={String(task.version)} />
-        <Action kind="danger" icon="trash">
-          {t('tasks.edit.remove')}
-        </Action>
-      </form>
-    </Card>
-  </>
+      <div class="te-side">
+        <slot name="teams" />
+        <section class="te-part" aria-labelledby="task-people">
+          <h2 class="te-heading" id="task-people">
+            {t('tasks.field.assignees')}
+          </h2>
+          {task.assignees.length === 0 ? (
+            <p class="te-nobody">{t(task.namesPeople ? 'tasks.nobody' : 'tasks.people.secret')}</p>
+          ) : (
+            <ul class="tl-rows" role="list">
+              {task.assignees.map((person) => {
+                const role = roleText(t, person);
+                return (
+                  <li class="te-person">
+                    <Face
+                      initials={initialsOf({ given: person.givenName, family: person.familyName })}
+                      team={colour}
+                    />
+                    <span class="te-person-text">
+                      <span class="te-person-name" id={`person-${person.person}`}>
+                        {nameOf(person)}
+                      </span>
+                      {role !== undefined && <span class="te-person-role">{role}</span>}
+                    </span>
+                    <form method="post" action={post}>
+                      <input type="hidden" name="action" value="task.unassign" />
+                      <input type="hidden" name="task" value={task.id} />
+                      <input type="hidden" name="person" value={person.person} />
+                      <button
+                        type="submit"
+                        class="te-icon"
+                        aria-label={t('tasks.edit.unassign')}
+                        aria-describedby={`person-${person.person}`}
+                      >
+                        <Icon name="x" size={16} />
+                      </button>
+                    </form>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {free.length > 0 && (
+            <form method="post" action={post} class="te-add">
+              <input type="hidden" name="action" value="task.assign" />
+              <input type="hidden" name="task" value={task.id} />
+              <Complete locale={locale} icon="search">
+                <select
+                  id="task-person"
+                  name="person"
+                  required
+                  aria-label={t('tasks.field.assignees')}
+                >
+                  <option value="" />
+                  {free.map((person) => (
+                    <option
+                      value={person.person}
+                      data-detail={roleText(t, person)}
+                      data-initials={initialsOf({
+                        given: person.givenName,
+                        family: person.familyName,
+                      })}
+                    >
+                      {nameOf(person)}
+                    </option>
+                  ))}
+                </select>
+              </Complete>
+              <Action>{t('tasks.edit.assign')}</Action>
+            </form>
+          )}
+        </section>
+
+        <div class="te-remove">
+          <QuestionFold
+            opens={t('tasks.edit.remove')}
+            id="task-remove"
+            title={t('tasks.edit.removeAsk', { title: task.title })}
+            lines={[t('tasks.edit.removeHint')]}
+            does={t('tasks.edit.remove')}
+            kind="danger"
+            icon="trash"
+            action={post}
+            fields={[
+              ['action', 'task.remove'],
+              ['task', task.id],
+              ['expected', String(task.version)],
+            ]}
+            locale={locale}
+          >
+            {everyTeam !== undefined && (
+              <Tick id="task-remove-everywhere" name="everywhere" value="yes" label={everyTeam} />
+            )}
+          </QuestionFold>
+        </div>
+      </div>
+    </div>
+  </div>
 )}

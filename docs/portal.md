@@ -167,6 +167,23 @@ first.
   `components/trip-steps/steps.ts` on the kit's dated line, what is to prepare as rows that lead to the pages of today
   (`rows.ts`), the first of them that is missing as the one main action, and after the mission the season's thank-you
   first. A season that is not the person's is a 404 in the words of one that does not exist.
+- What was sent is one page in every state (`components/application/StatusView.astro`), at `/apply/[season]` for a session
+  and for the code of an email alike. Its title is the state, its sentences are functions of `state.ts` (`titleText`,
+  `leadText`, `stepsText`), and what it reads is `load.ts`. It reads nothing sealed: `readOwnApplication` gets no ring; of
+  health, the parent and the pastor it says the day they were given, and of a sensitive question of the season that it was
+  answered. "What you wrote" is `WhatYouWrote.astro`, in four groups, with "Change" while the application is `submitted`.
+- The card of a parent (`GuardianPart.astro`) stands there for as long as their yes is missing, on the waiting list too.
+  The dated line names a day for the answer only when it does not come before the day of that yes. An application that
+  nobody answered before its season was over says that the mission is over, with no day and no "Change". The calendar is
+  offered while one of the season's dates is still to come.
+- A post on what was sent (`OWN_ACTIONS`) made after the session or the pass has ended leads to
+  `/applications?season=<season>`, which asks for the way in, whether there is an application or not.
+- The short second part of somebody accepted (`SecondPart.astro`, rules in `@platform/apply/second`) is four cards. The
+  travel is the one that takes an answer, by the post `travel` of `/apply/[season]`, which writes for the person of the
+  request and the season of the address alone; it is the one post of a trip that the code of an email reaches.
+- What a season leaves behind is `AfterCamp.astro` with `loadAfter`: the person's words (`VoiceCard.astro`, at `#voice`),
+  the team's thank-you, the day of looking back and the way to the site's pictures. `/portal/testimonials` leads on to it,
+  `/portal/seasons` and its pages to My trip, `/surveys` to Today; a survey keeps its own address.
 
 ## 5. One whole example
 

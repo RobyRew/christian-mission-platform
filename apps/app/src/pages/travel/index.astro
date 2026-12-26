@@ -2,8 +2,9 @@
 /**
  * A person's own trips (docs/slices/P2-04.md; APL-18, APL-19), in the portal, behind the session guard: for
  * each season the person is accepted for and that is not archived, their travel details with the way to change
- * them at the list's head, their contribution (the amount expected and its state in one row) and the T-shirt of
- * their application; after a saved form, the line of `?done=`.
+ * them at the list's head, whoever fetches them, by a name alone (docs/slices/P1-22.md, section 6, item 4), their
+ * contribution (the amount expected and its state in one row) and the T-shirt of their application; after a
+ * saved form, the line of `?done=`.
  * Read in the person's own context (components/trip/load.ts); an account without a person, or a person
  * accepted nowhere, reads what comes after acceptance and the way to their applications. A failure is logged by its name and code and answered
  * 500. No script.
@@ -43,11 +44,12 @@ const { person, locale, t } = await applicantRequest(Astro);
 const where = { requestId: Astro.locals.requestId, page: 'portal.travel' };
 
 let trips: OwnTrip[] | undefined = [];
+let fetchers: ReadonlyMap<string, string | null> = new Map();
 let shirt: string | undefined;
 if (person !== undefined) {
   try {
     const found = await loadTravelHome(Astro.locals.services().pool, person);
-    trips = found.trips;
+    ({ trips, fetchers } = found);
     shirt = found.shirt === undefined ? undefined : shirtText(t, found.shirt);
   } catch (error) {
     Astro.response.status = refusalOf(error, where).status;
@@ -71,6 +73,7 @@ const placed = (word: string, place: string | null): string =>
     trips.map((trip) => {
       const id = `trip-${trip.seasonSlug}`;
       const travel = trip.travel;
+      const fetcher = fetchers.get(trip.application);
       const form = withQuery(travelFormPath(trip.seasonSlug), Astro.url);
       const expected = trip.contribution.expected;
       const note =
@@ -127,6 +130,13 @@ const placed = (word: string, place: string | null): string =>
                   description={t('trip.field.meeting')}
                   icon="pin"
                 />
+                {fetcher !== undefined && (
+                  <ListRow
+                    label={fetcher ?? t('arrivals.yours.team')}
+                    description={t(fetcher === null ? 'arrivals.yours.later' : 'arrivals.yours')}
+                    icon="userCircle"
+                  />
+                )}
                 {travel.special !== null && (
                   <ListRow
                     label={t('trip.field.special')}

@@ -1,0 +1,69 @@
+---
+/**
+ * The strip of somebody accepted who still misses something (docs/slices/P1-22.md, 3.4, "The strip"): what, by which day
+ * the first of it, when they were reminded last, and the button that reminds them. It is drawn for whoever sends the
+ * reminders of the season; when nothing is missing there is no strip.
+ */
+import type { MissingThing } from '@platform/apply/staff/view';
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import Strip from '../panel/Strip.astro';
+import type { Around } from './around.ts';
+import { longDayText } from './course.ts';
+import { askAddress } from './remind.ts';
+import { answerDayText } from './words.ts';
+
+interface Props {
+  application: string;
+  missing: readonly MissingThing[];
+  around: Around;
+  /** The record, where the question of the reminder is asked and the answer leads back. */
+  here: string;
+  locale: Locale;
+}
+
+const { application, missing, around, here, locale } = Astro.props;
+const t = translator(locale);
+const due = around.course?.due;
+/** The days of what is missing, the first of them first. */
+const days = missing
+  .flatMap((thing) =>
+    thing === 'contribution'
+      ? (due?.contribution ?? [])
+      : thing === 'travel'
+        ? (due?.travel ?? [])
+        : [],
+  )
+  .sort();
+const [first] = days;
+const things = missing.map((thing) => t(`applications.remind.thing.${thing}`));
+const text = things
+  .map((thing, index) =>
+    index === 0 ? thing : thing.charAt(0).toLocaleLowerCase(locale) + thing.slice(1),
+  )
+  .join(', ');
+---
+
+<Strip
+  title={t('record.missing')}
+  note={
+    first === undefined
+      ? undefined
+      : t(missing.length > 1 ? 'record.missing.first' : 'applications.answer.by', {
+          day: answerDayText(locale, first),
+        })
+  }
+>
+  <p class="pr-missing">
+    <strong>{text}</strong>
+    {around.reminded !== undefined && (
+      <span class="pr-quiet">
+        {t('record.missing.reminded', { day: longDayText(locale, around.reminded.at) })}
+      </span>
+    )}
+  </p>
+  <Action slot="accept" kind="primary" href={askAddress(here, application)}>
+    {t('applications.remind.action')}
+  </Action>
+</Strip>

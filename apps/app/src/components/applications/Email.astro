@@ -1,0 +1,68 @@
+---
+/**
+ * The email that goes with "Accept", read before it leaves (docs/slices/P1-23.md, the picture 30-person, "See it"): its
+ * subject and its paragraphs in the applicant's own language, over the record, without the frame every email has. It is
+ * asked for with `?see=email`, read under `applications.decide`, and nothing is sent or changed by it.
+ */
+import { paragraphsOf } from '@platform/email/layout';
+import { createLogger } from '@platform/core/log';
+import type { Detail } from '@platform/apply/staff/detail';
+import { type Locale, translator } from '@platform/i18n';
+
+import { failureFields } from '../../database.ts';
+import { staffRequest } from '../../staff.ts';
+import { answerEmail } from './actions.ts';
+import Sheet from './Sheet.astro';
+import { emailToText } from './words.ts';
+import './status-form.css';
+
+interface Props {
+  detail: Detail;
+  /** The record without the sheet. */
+  back: string;
+  locale: Locale;
+}
+
+const { detail, back, locale } = Astro.props;
+const t = translator(locale);
+const { actor } = staffRequest(Astro);
+let message: Awaited<ReturnType<typeof answerEmail>> | undefined;
+try {
+  message = await answerEmail(Astro.locals.services().pool, actor, Astro.locals.settings, {
+    rows: [{ id: detail.id, expected: detail.version }],
+    to: 'accepted',
+  });
+} catch (error) {
+  createLogger({ service: 'app' }).error('applications email not read', {
+    ...failureFields(error),
+    requestId: Astro.locals.requestId,
+    page: 'applications.detail',
+  });
+}
+---
+
+<Sheet
+  id="ap-see"
+  title={emailToText(t, locale, {
+    givenName: String(detail.core.givenName),
+    language: message?.locale ?? detail.language,
+  })}
+  open
+  back={back}
+  locale={locale}
+>
+  {message === undefined ? (
+    <p>{t('applications.group.failed')}</p>
+  ) : message === null ? (
+    <p>{t('applications.ask.noAddress')}</p>
+  ) : (
+    <div class="ap-ask-mail ap-ask-mail--one" lang={message.locale}>
+      <p>
+        <strong>{message.subject}</strong>
+      </p>
+      {paragraphsOf(message.text).map((part) => (
+        <p>{part}</p>
+      ))}
+    </div>
+  )}
+</Sheet>

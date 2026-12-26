@@ -1,7 +1,7 @@
 ---
 /**
- * One task as a member reads it (docs/slices/P3-05.md; TSK-01, TSK-02): its state, its due date, its team and its
- * people in one line, then what it asks, its checklist and its file. For an assignee (`post` given and the task
+ * One task as a member reads it (docs/slices/P3-05.md; TSK-01, TSK-02): its state and by when, as the lists say it, its
+ * team and its people in one line, then what it asks, its checklist and its file. For an assignee (`post` given and the task
  * theirs) an item is ticked by a tap on its row, and the bar at the foot of the page marks the task done, the
  * other states beside it. Each is a form posted to `post` with the task's version where it changes the task.
  * No script.
@@ -10,6 +10,7 @@ import { type Locale, translator } from '@platform/i18n';
 import { TASK_STATES } from '@platform/season/tasks/input';
 import type { TaskDetail } from '@platform/season/tasks/tasks';
 
+import { countText } from '../applications/words.ts';
 import Action from '../panel/Action.astro';
 import Badge from '../panel/Badge.astro';
 import List from '../panel/List.astro';
@@ -20,7 +21,9 @@ import { taskLabel } from '../sync/words.ts';
 
 import ItemTicks from './ItemTicks.astro';
 import { FROM_FIELD } from './moved.ts';
-import { dueOf, moveText, nameOf, stateText } from './words.ts';
+import { moveText, nameOf, stateText, whenText } from './words.ts';
+import './tasks.css';
+import './office.css';
 
 interface Props {
   task: TaskDetail;
@@ -35,12 +38,12 @@ interface Props {
 
 const { task, locale, post, fileHref, owner } = Astro.props;
 const t = translator(locale);
-const due = dueOf(t, task, locale);
+const when = whenText(t, task, locale);
 const acts = post !== undefined && task.mine && task.seasonState !== 'archived';
 const people = !task.namesPeople
   ? t('tasks.people.secret')
   : task.assignees.length === 0
-    ? t('tasks.board.nobody')
+    ? t('tasks.nobody')
     : task.assignees.map((person) => nameOf(person)).join(', ');
 const others = TASK_STATES.filter((state) => state !== task.state && state !== 'done');
 ---
@@ -48,23 +51,27 @@ const others = TASK_STATES.filter((state) => state !== task.state && state !== '
 <div class="tk-facts">
   <p class="pk-badges">
     <Badge tone={task.state === 'done' ? 'ok' : 'neutral'}>{stateText(t, task.state)}</Badge>
-    {due !== undefined && <Badge tone={due.tone}>{due.text}</Badge>}
+    {when !== undefined && (
+      <span class:list={['tk-when', task.group === 'late' && 'tl-when--late']}>{when}</span>
+    )}
   </p>
   <p class="tk-people">
-    {task.teamName} · {people}
+    {task.teamName}, {people}
   </p>
 </div>
 {task.description !== null && <p class="tk-asked">{task.description}</p>}
 {task.items.length > 0 && (
-  <div class="pk-list-group">
-    <h2 class="pk-list-label" id="task-items">
-      {t('tasks.field.items')} ·{' '}
-      {t('tasks.board.checks', {
-        done: String(task.checks.done),
-        all: String(task.checks.all),
-      })}
+  <section class="tk-items" aria-labelledby="task-items">
+    <h2 class="te-heading" id="task-items">
+      {t('tasks.field.items')}
+      <span class="tl-count">
+        {t('tasks.board.count', {
+          done: countText(locale, task.checks.done),
+          all: countText(locale, task.checks.all),
+        })}
+      </span>
     </h2>
-    <ul class="pk-list" aria-labelledby="task-items">
+    <ul class="pk-list" role="list">
       <ItemTicks
         task={task}
         items={task.items}
@@ -73,7 +80,7 @@ const others = TASK_STATES.filter((state) => state !== task.state && state !== '
         owner={owner}
       />
     </ul>
-  </div>
+  </section>
 )}
 {task.attachmentFile !== null && (
   <List>

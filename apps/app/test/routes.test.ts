@@ -343,6 +343,16 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/admin/applications/export/file', methods: { POST: 'permission' }, page: false },
     { path: '/admin/applications/reasons', methods: { GET: 'permission' }, page: true },
     { path: '/admin/applications/[application]', methods: { GET: 'permission' }, page: true },
+    // docs/slices/P1-23.md, section 4: the list at its short address.
+    { path: '/people', methods: { GET: 'permission' }, page: true },
+    // docs/slices/P1-23.md, section 4: the record of a person, in a season and outside it, and "Mark paid" on it.
+    { path: '/people/[application]', methods: { GET: 'permission' }, page: true },
+    { path: '/everyone/[person]', methods: { GET: 'permission' }, page: true },
+    {
+      path: '/admin/applications/[application]/contribution',
+      methods: { POST: 'permission' },
+      page: false,
+    },
     {
       path: '/admin/applications/[application]/status',
       methods: { POST: 'permission' },
@@ -507,6 +517,9 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       methods: { GET: 'permission', POST: 'permission' },
       page: false,
     },
+    // docs/slices/P1-23.md, section 4: the tasks at their short addresses; the posts stay with the season's.
+    { path: '/calendar/tasks', methods: { GET: 'permission' }, page: true },
+    { path: '/calendar/tasks/[task]', methods: { GET: 'permission' }, page: true },
     // docs/slices/P2-05.md ("Routes and guards"): a song, its recording, the set lists, and the portal's
     // resources.
     {
@@ -538,8 +551,9 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       page: false,
     },
     { path: '/portal/resources/[resource]/audio', methods: { GET: 'permission' }, page: false },
-    // docs/slices/P2-13.md ("Routes and guards"): the statistics, the season comparison, the visits, the audit
-    // explorer's two lists and the system panels.
+    // docs/slices/P2-13.md ("Routes and guards"): the figures, the two addresses they had (the choice of the weekly
+    // email is still posted to the first), the visits, the audit explorer's two lists and the system panels.
+    { path: '/people/figures', methods: { GET: 'permission' }, page: true },
     {
       path: '/admin/statistics',
       methods: { GET: 'permission', POST: 'permission' },
@@ -608,8 +622,9 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/calendar/feed', methods: { GET: 'session', POST: 'session' }, page: true },
     { path: '/feeds/[token].ics', methods: { GET: 'public' }, page: false },
     { path: '/events.ics', methods: { GET: 'public' }, page: false },
-    // docs/slices/P2-04.md ("Routes and guards"): the travel and the contributions of a season, the T-shirt
+    // docs/slices/P2-04.md ("Routes and guards"): the arrivals and the contributions of a season, the T-shirt
     // order and its file, a person's own trips and travel form.
+    { path: '/people/arrivals', methods: { GET: 'permission', POST: 'permission' }, page: true },
     { path: '/admin/travel', methods: { GET: 'permission' }, page: true },
     {
       path: '/admin/contributions',
@@ -963,6 +978,7 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       ['/admin/people', 'GET', 'applications.read', false],
       ['/admin/people', 'POST', 'applications.read', false],
       ['/admin/people/[person]', 'GET', 'applications.read', false],
+      ['/everyone/[person]', 'GET', 'applications.read', false],
       ['/admin/people/[person]/merge', 'POST', 'applications.decide', false],
       ['/admin/people/[person]/suspension', 'POST', 'system.manage', true],
       ['/admin/churches', 'GET', 'seasons.manage', false],

@@ -1,0 +1,49 @@
+---
+/**
+ * A person in a season (docs/slices/P1-23.md, section 4; docs/slices/P1-13.md, decisions 14 to 20 and part 2), behind
+ * `applications.read` in any place: out of reach or unknown is the same 404. Opening it changes nothing of it; its
+ * reading is one record, and the private part the address opens (`open`) is another, read under its own permission. What
+ * it reads is in components/applications/load.ts; the screen is `Detail.astro`, beside the people of its season. Every
+ * part of it is a link or a form.
+ */
+import Detail from '../../../components/applications/Detail.astro';
+import {
+  detailStatus,
+  readDetailScreen,
+  readNeighbours,
+} from '../../../components/applications/load.ts';
+import { openedGroups, viewOfUrl } from '../../../components/applications/paths.ts';
+import { appKeyRing } from '../../../keys.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const holder = appKeyRing(Astro.locals.settings);
+const { pool } = Astro.locals.services();
+const id = Astro.params['application'] ?? '';
+const view = viewOfUrl(Astro.url);
+const where = { requestId: Astro.locals.requestId, page: 'applications.detail' };
+const screen = await readDetailScreen(pool, actor, {
+  id,
+  opened: openedGroups(Astro.url),
+  ring: holder === undefined ? undefined : () => holder.ring(),
+  where,
+});
+const status = detailStatus(screen);
+Astro.response.status = status;
+const neighbours =
+  status === 200 ? await readNeighbours(pool, actor, { id, view, locale, where }) : undefined;
+---
+
+<Detail
+  page={screen.page}
+  rights={screen.rights}
+  groups={screen.groups}
+  trip={screen.trip}
+  around={screen.around}
+  neighbours={neighbours}
+  view={view}
+  url={Astro.url}
+  locale={locale}
+/>

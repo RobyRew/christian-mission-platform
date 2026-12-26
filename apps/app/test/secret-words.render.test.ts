@@ -628,12 +628,16 @@ describe('a task of a team whose people are a secret to the reader', () => {
   };
 
   test('says so on its page, and its row says nothing of who has it', async () => {
-    expect(await draw(TaskView)).toContain(t('tasks.people.secret'));
-    expect(await draw(TaskRow)).not.toContain(t('tasks.board.nobody'));
+    const page = await draw(TaskView);
+    expect(page).toContain(t('tasks.people.secret'));
+    expect(page).not.toContain(t('tasks.nobody'));
+    const row = await draw(TaskRow);
+    expect(row).not.toContain(t('tasks.board.nobody'));
+    expect(row).not.toContain(t('tasks.nobody'));
   });
 
   test('says that nobody has it once the reader may know', async () => {
-    expect(await draw(TaskView, { namesPeople: true })).toContain(t('tasks.board.nobody'));
+    expect(await draw(TaskView, { namesPeople: true })).toContain(t('tasks.nobody'));
     expect(await draw(TaskRow, { namesPeople: true })).toContain(t('tasks.board.nobody'));
   });
 });

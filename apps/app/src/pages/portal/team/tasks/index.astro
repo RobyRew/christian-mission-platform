@@ -1,10 +1,10 @@
 ---
 /**
  * `/portal/team/tasks` (docs/slices/P3-05.md; TSK-02, TSK-03), behind the session guard: the tasks of one of
- * the person's published teams (`?team=`, else the newest), as three columns from 1024 pixels and a list by due
- * day on a phone, the overdue and those due today marked. A person in several teams chooses one with a tap. The
- * person's own tasks say so, and their box marks them done (`task.state`, posted here in their own context). A leader of the team gets the way to a new task. No
- * script. "My tasks" is an item of the side bar, so the header carries the leader's one action.
+ * the person's published teams (`?team=`, else the newest), in the groups Late, This week and Later, the done ones
+ * folded (components/tasks/Board.astro). A person in several teams chooses one with a tap. The person's own tasks say
+ * so, and their box marks them done (`task.state`, posted here in their own context). A leader of the team gets the way
+ * to a new task. No script. "My tasks" is an item of the side bar, so the header carries the leader's one action.
  */
 import type { Actor } from '@platform/core/access/authorize';
 import { normalId } from '@platform/core/access/scopes';
@@ -68,7 +68,7 @@ const failed = refusal?.kind === 'failed' || (person !== undefined && page === u
 const team = page?.team;
 const moved = movedOf(Astro.url, page?.tasks ?? []);
 const teamLine = (each: NonNullable<typeof team>): string =>
-  `${each.name} · ${nameIn(each.season.name, locale)}`;
+  `${each.name}, ${nameIn(each.season.name, locale)}`;
 ---
 
 {Astro.locals.seeOther === undefined && (
@@ -123,6 +123,8 @@ const teamLine = (each: NonNullable<typeof team>): string =>
                 ? undefined
                 : { action: self, may: (task) => task.mine }
             }
+            reader={person}
+            names="who"
           />
         )}
       </>

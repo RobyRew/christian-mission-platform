@@ -1,0 +1,44 @@
+---
+/** The rows of Access behind the three dots of a person's record (access.ts), each for whoever its guard lets through. */
+import { type Locale, translator } from '@platform/i18n';
+
+import { erasePath } from '../lifecycle/paths.ts';
+import { withQuery } from '../staff/paths.ts';
+import { accessAddress, type AccessRights } from './access.ts';
+
+interface Props {
+  person: string;
+  rights: AccessRights;
+  suspended: boolean;
+  /** The page the sheets open over. */
+  back: string;
+  url: URL;
+  locale: Locale;
+}
+
+const { person, rights, suspended, back, url, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<div class="ap-rare-moves ap-rare-access" role="group" aria-label={t('record.access')}>
+  {rights.merge && (
+    <a class="pn-menu-row" href={accessAddress(back, 'merge')}>
+      {t('record.access.merge')}
+    </a>
+  )}
+  {rights.chat && (
+    <a class="pn-menu-row" href={accessAddress(back, 'chat')}>
+      {t('chat.panel.reset.button')}
+    </a>
+  )}
+  {rights.suspend && (
+    <a class="pn-menu-row" href={accessAddress(back, 'suspend')}>
+      {t(suspended ? 'people.reinstate.button' : 'people.suspend.button')}
+    </a>
+  )}
+  {rights.erase && (
+    <a class="pn-menu-row pn-menu-row--danger" href={withQuery(erasePath(person), url)}>
+      {t('lifecycle.erase.title')}
+    </a>
+  )}
+</div>

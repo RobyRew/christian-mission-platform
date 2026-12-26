@@ -1,0 +1,130 @@
+/*
+ * The people of a season beside an open record (PeopleBeside.astro; docs/slices/P1-23.md, the picture 30-person): the
+ * field that finds one, the fold that is open with its people, and the others as lines. It lies on the well of
+ * ../panel/record.css. Tokens of packages/ui only; no rule needs a script.
+ */
+
+.pp-find {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.5rem;
+  margin: 0 0 0.375rem;
+  padding-inline: 0.75rem;
+  border-radius: var(--rw-r-ctl);
+  background: var(--mp-press);
+  color: var(--ink-3);
+}
+
+.pp-find > .rw-icon {
+  flex: none;
+}
+
+.pn .pp-find input[type='search'] {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--mp-text-small);
+  outline: none;
+}
+
+.pp-find input::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+.pp-find:focus-within {
+  outline: 0.125rem solid var(--ink);
+  outline-offset: 0.0625rem;
+}
+
+.pp-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.875rem;
+  padding-inline: 0.625rem;
+  border-radius: var(--rw-r-ctl);
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.pp-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pp-group > summary > .rw-icon {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--ink-3);
+  transition: transform var(--rw-dur-1) var(--rw-ease);
+}
+
+.pp-group-count {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-group[open] > summary {
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: var(--mp-weight-heading);
+}
+
+.pp-group[open] > summary > .pp-group-count {
+  font-size: var(--mp-text-small);
+  font-weight: 600;
+}
+
+.pp-group[open] > summary > .rw-icon {
+  transform: rotate(90deg);
+}
+
+/* A hairline under the open one: the rest are lines without people. */
+.pp-group[open]:not(:last-child) {
+  margin-block-end: 0.75rem;
+  padding-block-end: 0.75rem;
+  border-block-end: 0.0625rem solid var(--hair);
+}
+
+.pp-group + .pp-group[open] {
+  margin-block-start: 0.75rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 0.0625rem solid var(--hair);
+}
+
+.pp-group-all {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding-inline: 0.625rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.pn .pp-group-none {
+  margin: 0;
+  padding: 0.75rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+@media (hover: hover) {
+  .pp-group > summary:hover {
+    background: var(--mp-press);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-group > summary > .rw-icon {
+    transition: none;
+  }
+}

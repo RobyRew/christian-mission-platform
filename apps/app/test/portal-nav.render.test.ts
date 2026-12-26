@@ -254,7 +254,7 @@ describe('the app draws one menu for one person, whatever the page', () => {
     expect(await draw('/home')).not.toMatch(/href="\/admin/);
     reads(persona('director'), true);
     const director = await draw('/me');
-    expect(sideOf(director)).toContain('/admin/applications?season=' + PLACES.seasonA);
+    expect(sideOf(director)).toContain('/people?season=' + PLACES.seasonA);
     // Before the second step they have their own.
     reads(persona('director'));
     expect(sideOf(await draw('/me')).join(' ')).not.toContain('/admin');

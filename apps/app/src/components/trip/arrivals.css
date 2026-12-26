@@ -1,0 +1,487 @@
+/*
+ * Arrivals (pages/people/arrivals.astro; docs/slices/P1-23.md; the drawings people/arrivals and the rows of People in
+ * the pictures of the one app): no box round a day or a row, a hairline between two, the day as a line that folds.
+ * What is measured is the room the page has (`ar`), so that a side bar, large text and a phone each give the rows of
+ * a phone in time.
+ */
+
+.ar {
+  container: ar / inline-size;
+  min-width: 0;
+  font-size: var(--sh-text);
+}
+
+/* ---- Arriving or leaving ---------------------------------------------------------------------------------------- */
+
+.ar-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-end: 0.75rem;
+}
+
+.ar-ways a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.125rem;
+  padding: 0 0.875rem;
+  border-radius: 1.0625rem;
+  box-shadow: inset 0 0 0 0.0625rem var(--hair);
+  color: var(--ink-2);
+  font-size: 0.84375rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* What a finger hits is as high as any other target. */
+.ar-ways a::after,
+.ar-driver::after {
+  content: '';
+  position: absolute;
+  inset: -0.3125rem -0.125rem;
+}
+
+.ar-ways a[aria-current] {
+  background: var(--ink);
+  box-shadow: none;
+  color: var(--ground);
+}
+
+/* ---- A day, and whoever has said nothing yet -------------------------------------------------------------------- */
+
+.ar-missing {
+  position: relative;
+}
+
+.ar-day {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.ar > :last-child:is(.ar-day),
+.ar > .ar-missing:last-child {
+  border-block-end: 0.0625rem solid var(--hair-soft);
+}
+
+.ar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem 0.625rem;
+  box-sizing: border-box;
+  min-height: 3.5rem;
+  padding-block: 0.5rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ar-head::-webkit-details-marker {
+  display: none;
+}
+
+.ar-chevron {
+  flex: none;
+  color: var(--ink-3);
+  transition: rotate var(--rw-dur-1) var(--rw-ease);
+}
+
+.ar-day[open] > .ar-head .ar-chevron {
+  rotate: 90deg;
+}
+
+.ar .ar-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: 1.3;
+}
+
+.ar-count {
+  color: var(--ink-3);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.ar-unmet {
+  margin-inline-start: auto;
+  color: var(--rw-warn);
+  font-size: var(--sh-line);
+  font-weight: 600;
+}
+
+/* The button stands over the end of its row, for nothing that is pressed may lie in what folds it. */
+.ar-missing:has(> .ar-remind) .ar-head {
+  padding-inline-end: 9.5rem;
+}
+
+.ar-remind {
+  position: absolute;
+  inset-block-start: 0.375rem;
+  inset-inline-end: 0;
+}
+
+.ar-remind .pk-button {
+  min-height: var(--mp-target);
+}
+
+/* One orange button a page: while this one stands, New is drawn in ink on the sheet. */
+.pn-main:has(.ar-remind) .sh-new {
+  border: 0.0625rem solid var(--mp-control-line);
+  background: none;
+  color: var(--ink);
+}
+
+.ar-names {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  gap: 0 2rem;
+  margin: 0;
+  padding: 0 0 0.75rem;
+  list-style: none;
+}
+
+.ar-names > li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 3rem;
+}
+
+.ar-names .ar-name {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- The rows ---------------------------------------------------------------------------------------------------- */
+
+.ar-table {
+  width: 100%;
+  margin-block-end: 0.75rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: start;
+}
+
+.ar-row {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.ar-row > :is(th, td) {
+  height: 2.75rem;
+  padding: 0.4375rem 1rem 0.4375rem 0;
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: start;
+  vertical-align: middle;
+  overflow-wrap: break-word;
+}
+
+col.ar-hour {
+  width: 4.75rem;
+}
+
+col.ar-who {
+  width: 28%;
+}
+
+col.ar-fetch {
+  width: 27%;
+}
+
+col.ar-call {
+  width: 8.5rem;
+}
+
+.ar-row > .ar-hour {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.ar-row > .ar-hour.ar-quiet {
+  color: var(--ink-3);
+  font-size: var(--sh-line);
+  font-weight: 400;
+}
+
+.ar-who > .pk-face {
+  display: inline-grid;
+  margin-inline-end: 0.8125rem;
+  vertical-align: middle;
+}
+
+.ar-who:has(> .pk-face) {
+  white-space: nowrap;
+}
+
+.ar-who > .ar-name {
+  display: inline-block;
+  max-width: calc(100% - 3rem);
+  vertical-align: middle;
+  white-space: normal;
+}
+
+.ar-name {
+  position: relative;
+  color: var(--ink);
+  font-weight: 640;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.ar-name::after {
+  content: '';
+  position: absolute;
+  inset: -0.75rem 0;
+}
+
+.ar-comma {
+  display: none;
+}
+
+.ar-how,
+.ar-note {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--sh-line);
+  overflow-wrap: anywhere;
+}
+
+/* Who fetches them, pressed where it stands; nobody yet is the ring and the amber of what is missing. */
+.ar-driver {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 2.125rem;
+  margin-inline-start: -0.8125rem;
+  padding: 0.25rem 0.8125rem;
+  border-radius: 1.0625rem;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.ar-driver--none {
+  box-shadow: inset 0 0 0 0.0625rem var(--hair);
+  color: var(--rw-warn);
+}
+
+.ar-ring {
+  flex: none;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.125rem currentcolor;
+}
+
+.ar-row > .ar-fetch {
+  color: var(--ink-2);
+}
+
+.ar-changed {
+  display: block;
+  color: var(--rw-warn);
+  font-size: var(--sh-line);
+  font-weight: 600;
+}
+
+.ar-row > .ar-call {
+  padding-inline-end: 0;
+}
+
+.ar-phone {
+  position: relative;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+.ar-phone::after {
+  content: '';
+  position: absolute;
+  inset: -0.75rem 0;
+}
+
+.ar-table .ar-phone .rw-icon {
+  display: none;
+}
+
+/* A round button: on a phone, and beside a name alone. */
+.ar-names .ar-phone {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--mp-press);
+  color: var(--ink);
+}
+
+.ar-names .ar-number {
+  display: none;
+}
+
+/* The row the address is about, after its driver was set. */
+.ar-row:target {
+  scroll-margin-block: 8rem;
+  background: var(--mp-brand-soft);
+}
+
+@media (hover: hover) {
+  .ar-name:hover,
+  .ar-table .ar-phone:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 0.0625rem;
+    text-underline-offset: 0.25rem;
+  }
+
+  .ar-ways a:not([aria-current]):hover,
+  .ar-driver:hover {
+    background: var(--mp-press);
+  }
+}
+
+.ar :is(a, summary):focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ar-chevron {
+    transition: none;
+  }
+}
+
+/* ---- Between the two: the number is behind its button ------------------------------------------------------------ */
+
+@container ar (max-width: 51.999rem) {
+  col.ar-call {
+    width: 2.75rem;
+  }
+
+  .ar-table .ar-phone {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    background: var(--mp-press);
+    color: var(--ink);
+  }
+
+  .ar-table .ar-phone .rw-icon {
+    display: block;
+  }
+
+  .ar-table .ar-number {
+    display: none;
+  }
+}
+
+/* ---- The rows of a phone: the hour, the name with what follows, and the round button ----------------------------- */
+
+@container ar (max-width: 39.999rem) {
+  .ar-table,
+  .ar-table tbody {
+    display: block;
+  }
+
+  .ar-table colgroup {
+    display: none;
+  }
+
+  .ar-row {
+    display: grid;
+    grid-template-columns: 3.25rem minmax(0, 1fr) 2.75rem;
+    grid-template-areas:
+      'hour who call'
+      '. where call'
+      '. fetch call';
+    column-gap: 0.5rem;
+    align-items: baseline;
+    padding-block: 0.625rem;
+  }
+
+  .ar-row > :is(th, td) {
+    display: block;
+    height: auto;
+    padding: 0;
+  }
+
+  .ar-row > .ar-hour {
+    grid-area: hour;
+  }
+
+  .ar-row > .ar-who {
+    grid-area: who;
+  }
+
+  .ar-who > .pk-face {
+    display: none;
+  }
+
+  .ar-who > .ar-name {
+    display: inline;
+    vertical-align: baseline;
+  }
+
+  .ar-row > .ar-where {
+    grid-area: where;
+    color: var(--ink-2);
+    font-size: var(--sh-line);
+  }
+
+  .ar-comma,
+  .ar-how {
+    display: inline;
+    color: inherit;
+  }
+
+  .ar-row > .ar-fetch {
+    grid-area: fetch;
+    font-size: var(--sh-line);
+  }
+
+  .ar-driver--none {
+    margin-block-start: 0.375rem;
+    margin-inline-start: 0;
+  }
+
+  .ar-row > .ar-call {
+    grid-area: call;
+    align-self: center;
+  }
+}
+
+/* Text at twice its size on a phone: the button stands under the name of its row. */
+@container ar (max-width: 20rem) {
+  .ar-missing:has(> .ar-remind) .ar-head {
+    padding-inline-end: 0;
+  }
+
+  .ar-remind {
+    position: static;
+    padding-block-end: 0.75rem;
+  }
+}
+
+/* The same on the narrowest: the hour stands over the name, so that no word is left the width of a letter. */
+@container ar (max-width: 15rem) {
+  .ar-row {
+    grid-template-columns: minmax(0, 1fr) 2.75rem;
+    grid-template-areas:
+      'hour call'
+      'who call'
+      'where where'
+      'fetch fetch';
+  }
+}

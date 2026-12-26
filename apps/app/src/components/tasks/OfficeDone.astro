@@ -1,0 +1,46 @@
+---
+/**
+ * What was just done with a task of the season, under the title (docs/slices/P1-22.md, 3.1): "“Order the shirts” is
+ * done." with Undo for 30 seconds, one sentence for any other act, and the reason of a post that was refused.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import DoneLine from '../panel/DoneLine.astro';
+
+import Lines from './Lines.astro';
+import type { Moved } from './moved.ts';
+import type { Refusal } from './refusal.ts';
+import { doneText } from './words.ts';
+
+interface Props {
+  url: URL;
+  locale: Locale;
+  refusal?: Refusal | undefined;
+  /** The task a press has just moved, and where Undo posts. */
+  moved?: Moved | undefined;
+  action: string;
+}
+
+const { url, locale, refusal, moved, action } = Astro.props;
+const t = translator(locale);
+const said = doneText(t, url.searchParams.get('done'));
+---
+
+{refusal !== undefined || url.searchParams.has('error') ? (
+  <Lines url={url} locale={locale} refusal={refusal} />
+) : moved !== undefined ? (
+  <DoneLine
+    done={moved.state === 'done' ? t('tasks.done.marked', { title: moved.title }) : (said ?? '')}
+    undo={{
+      action,
+      fields: [
+        ['action', 'task.state'],
+        ['task', moved.id],
+        ['expected', String(moved.version)],
+        ['state', moved.from],
+      ],
+    }}
+  />
+) : (
+  said !== undefined && <DoneLine done={said} />
+)}

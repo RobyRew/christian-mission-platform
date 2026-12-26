@@ -1,5 +1,5 @@
 /**
- * What the page of saved views does (docs/slices/P1-S4.md): save the view it was opened with under a name,
+ * What the post of the saved lists does (docs/slices/P1-S4.md): save the list it was drawn over under a name,
  * rename or share one of the person's own, remove one. Each post names its action; each runs in one
  * transaction under `applications.read`, where the database lets a person write their own views alone. A
  * refusal is a `ViewError` of `@platform/apply/staff/views`, or `UnknownAction` for a post that names none.
@@ -59,6 +59,25 @@ export async function performViewAction(
         throw new UnknownAction();
     }
   });
+}
+
+/** What a refused post typed, drawn again in its form (SavedLists.astro). */
+export interface ViewsPosted {
+  action: 'save' | 'change';
+  id: string | undefined;
+  name: string;
+  shared: boolean;
+}
+
+export function postedOf(form: URLSearchParams | undefined): ViewsPosted | undefined {
+  const action = form?.get('action');
+  if (form === undefined || (action !== 'save' && action !== 'change')) return undefined;
+  return {
+    action,
+    id: form.get('id') ?? undefined,
+    name: form.get('name') ?? '',
+    shared: form.has('shared'),
+  };
 }
 
 /** Whether `value` is what `performViewAction` gives, as read back from `?done=`. */

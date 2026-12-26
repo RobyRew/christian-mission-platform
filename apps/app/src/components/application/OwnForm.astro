@@ -1,12 +1,12 @@
 ---
 /**
  * The form of an action on the whole application (docs/slices/P1-12.md, part 3, rulings 45 to 47): its three
- * hidden fields, with a token made for this drawing, around the button of the slot. It holds no field a
- * person types and needs no script.
+ * hidden fields, with a token made for this drawing, around the button or the fields of the slot. It needs no script.
  */
 import type { ApplyContext, OwnAction, OwnPage } from '../apply/contract.ts';
 
 import { ACTION_FIELD, EXPECTED_FIELD, ownToken, TOKEN_FIELD } from './actions.ts';
+import './own.css';
 
 interface Props {
   context: ApplyContext;
@@ -16,12 +16,21 @@ interface Props {
   address: string;
   /** The version a refused post carried, drawn again in place of the application's own (ruling 69). */
   expected?: number | undefined;
+  /** The form holds fields one under the other, not buttons side by side. */
+  stacked?: boolean;
 }
 
-const { context, page, action, address, expected = page.own.version } = Astro.props;
+const {
+  context,
+  page,
+  action,
+  address,
+  expected = page.own.version,
+  stacked = false,
+} = Astro.props;
 ---
 
-<form method="post" action={address} class="flex flex-wrap items-center gap-3">
+<form method="post" action={address} class:list={['own-form', stacked && 'own-form--stacked']}>
   <input type="hidden" name={ACTION_FIELD} value={action} />
   <input type="hidden" name={TOKEN_FIELD} value={ownToken(context, page)} />
   <input type="hidden" name={EXPECTED_FIELD} value={String(expected)} />

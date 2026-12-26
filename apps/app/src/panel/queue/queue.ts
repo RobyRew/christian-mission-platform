@@ -134,7 +134,7 @@ const ENTRIES: { [Kind in QueueKind]: Entry<QueueParts[Kind]> } = {
     named: ({ leaders }) => leaders.length,
   },
   travel: {
-    asked: opens('/admin/travel'),
+    asked: opens('/people/arrivals'),
     permission: 'applications.read',
     count: counts.travelToCome,
     asOne: true,

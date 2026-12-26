@@ -1,26 +1,35 @@
 ---
 /**
- * The export's page (docs/slices/P1-13.md, decisions 21 to 23), behind `exports.people` in any place: what an
- * export of the view of the address would hold, the columns and the formats, and the button that posts to the
- * file. A selection of the table is posted here with the action `choose`, which writes nothing and draws the
- * same page with the ticked ids in its form. An address with a parameter out of its form is refused (400):
- * an ignored filter would export more than was meant. The file's refusals come back with `?error=`.
+ * The export (docs/slices/P1-13.md, decisions 21 to 23; docs/slices/P1-22.md, 3.4), behind `exports.people` in any
+ * place. For whoever reads the applications it is a sheet over the list: `GET` leads on to it, and the ticked rows
+ * posted here with the action `choose` draw the list with the sheet for them, which writes nothing. Somebody who
+ * exports and reads no list has it as a page of its own.
+ *
+ * An address with a parameter out of its form is refused (400): an ignored filter would export more than was meant.
+ * The file's refusals come back with `?error=`.
  */
 import { strictViewOf } from '@platform/apply/staff/view';
 
 import { chosenIds } from '../../../../components/applications/actions.ts';
 import ExportForm from '../../../../components/applications/ExportForm.astro';
-import { type ExportPage, readExportPage } from '../../../../components/applications/load.ts';
+import { type ExportPage, mayUse } from '../../../../components/applications/load.ts';
 import {
-  APPLICATIONS_PATH,
   EXPORT_PATH,
+  leadOn,
+  PEOPLE_PATH,
   tableAddress,
   viewAddress,
 } from '../../../../components/applications/paths.ts';
 import { type Refusal, refusalOf } from '../../../../components/applications/refusal.ts';
+import {
+  listUrl,
+  readExport,
+  readScreen,
+  type Screen,
+} from '../../../../components/applications/screen.ts';
+import TableScreen from '../../../../components/applications/TableScreen.astro';
 import Action from '../../../../components/panel/Action.astro';
 import Empty from '../../../../components/panel/Empty.astro';
-import Notice from '../../../../components/panel/Notice.astro';
 import { UnknownAction } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import Panel from '../../../../layouts/Panel.astro';
@@ -31,72 +40,79 @@ import '../../../../components/applications/applications.css';
 export const prerender = false;
 
 const { session, actor, locale, t } = staffRequest(Astro);
-const where = { requestId: Astro.locals.requestId, page: 'applications.export' };
-const view = strictViewOf(Astro.url.searchParams);
-const error = Astro.url.searchParams.get('error');
+const { locals, url } = Astro;
+const where = { requestId: locals.requestId, page: 'applications.export' };
+const view = strictViewOf(url.searchParams);
+const asked = url.searchParams.get('error');
+const error = asked === 'too_many' || asked === 'columns' ? asked : undefined;
+const reads = mayUse(actor, 'applications.read');
 
 let page: ExportPage | undefined;
+let screen: Screen | undefined;
 let refusal: Refusal | undefined;
+let ids: string[] | undefined;
 if (view === undefined) {
   Astro.response.status = 400;
+} else if (reads && Astro.request.method !== 'POST') {
+  locals.seeOther = leadOn(url, { export: '1', ...(error === undefined ? {} : { error }) });
 } else {
   try {
-    let ids: string[] | undefined;
     if (Astro.request.method === 'POST') {
       const form = await readForm(Astro.request);
       if (form.get('action') !== 'choose') throw new UnknownAction();
       ids = chosenIds(form);
     }
-    page = await readExportPage(Astro.locals.services().pool, actor, { view, ids, locale });
+    page = await readExport({ locals, actor, locale, where }, view, ids);
+    if (reads) {
+      screen = {
+        ...(await readScreen({ locals, actor, url, locale, where })),
+        url: listUrl(url, view),
+      };
+    }
   } catch (caught) {
+    page = undefined;
     refusal = refusalOf(caught, where);
     Astro.response.status = refusal.status;
   }
 }
-const back =
-  view === undefined
-    ? withQuery(APPLICATIONS_PATH, Astro.url)
-    : tableAddress(Astro.url, { ...view, page: 1 });
-const here =
-  view === undefined ? EXPORT_PATH : viewAddress(EXPORT_PATH, { ...view, page: 1 }, Astro.url);
+const recent = isRecentSignIn(session, Date.now());
+const back = !reads
+  ? withQuery('/', url)
+  : view === undefined
+    ? withQuery(PEOPLE_PATH, url)
+    : tableAddress(url, { ...view, page: 1 });
 ---
 
-<Panel
-  title={t('panel.page.export')}
-  locale={locale}
-  back={back}
-  help={t('applications.export.intro')}
->
-  <div class="ap ap-export">
-    {error === 'too_many' && (
-      <Notice tone="refused" role="alert">
-        <p>{t('applications.export.tooMany')}</p>
-      </Notice>
-    )}
-    {error === 'columns' && (
-      <Notice tone="refused" role="alert">
-        <p>{t('applications.export.columnsFault')}</p>
-      </Notice>
-    )}
-    {view === undefined ? (
-      <Empty title={t('applications.export.bad')} icon="alert">
-        <Action href={back}>{t('applications.detail.back')}</Action>
-      </Empty>
-    ) : refusal !== undefined && refusal.kind === 'invalid' ? (
-      <Empty title={t('applications.refused.selection')} icon="alert">
-        <Action href={back}>{t('applications.detail.back')}</Action>
-      </Empty>
-    ) : page === undefined ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <ExportForm
-        page={page}
-        url={Astro.url}
-        locale={locale}
-        recent={isRecentSignIn(session, Date.now())}
-        here={here}
-        fault={error === 'columns' || error === 'too_many'}
-      />
-    )}
-  </div>
-</Panel>
+{locals.seeOther !== undefined ? null : screen !== undefined && page !== undefined ? (
+  <TableScreen
+    {...screen}
+    exporting={{ page, recent }}
+    kept={ids && { rows: ids.map((id) => ({ id })) }}
+  />
+) : (
+  <Panel title={t('panel.page.export')} locale={locale} back={back}>
+    <div class="ap ap-export">
+      {view === undefined || refusal?.kind === 'invalid' ? (
+        <Empty
+          title={t(
+            view === undefined ? 'applications.export.bad' : 'applications.refused.selection',
+          )}
+          icon="alert"
+        >
+          <Action href={back}>{t('panel.back')}</Action>
+        </Empty>
+      ) : page === undefined ? (
+        <Empty title={t('error.server.text')} icon="alert" />
+      ) : (
+        <ExportForm
+          page={page}
+          url={url}
+          locale={locale}
+          recent={recent}
+          here={viewAddress(EXPORT_PATH, { ...page.view, page: 1 }, url)}
+          error={error}
+        />
+      )}
+    </div>
+  </Panel>
+)}

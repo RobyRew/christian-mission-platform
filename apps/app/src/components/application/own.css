@@ -1,0 +1,1260 @@
+/*
+ * The page of an application after it was sent, and its parts (docs/slices/P1-23.md, sections 3, 7 and 10; the pictures of
+ * who waits and of who is just back). Tokens only. Nothing here is in a cascade layer, and every name begins with
+ * `own-`: the same parts are drawn in the frame of the pass (layouts/App.astro) and in the frame of the app
+ * (layouts/One.astro), and take no style from either.
+ *
+ * The page is a sheet that rises over the sea of its season. The title stands on the sky, in the frame's own column.
+ */
+
+/* ---- The frame around it ------------------------------------------------------------------------------- */
+
+/* The sky lies behind the page (-1): the body is made the ground it lies on, and is cut at the sides. */
+.app:has(.own-sheet) {
+  isolation: isolate;
+  overflow-x: clip;
+  background: var(--mp-sheet);
+}
+
+.app:has(.own-sheet) .app-bar {
+  position: relative;
+  z-index: 1;
+  border-block-end-color: transparent;
+  background: transparent;
+}
+
+.app:has(.own-sheet) .app-main {
+  display: flex;
+  flex-direction: column;
+  max-width: calc(44rem + 2 * var(--gutter));
+  padding-block: 0.75rem 0;
+}
+
+.app:has(.own-sheet) .app-foot {
+  background: transparent;
+}
+
+.sh.pt--one:has(.own-sheet) {
+  isolation: isolate;
+  overflow-x: clip;
+  background: var(--mp-sheet);
+}
+
+.sh.pt--one .pn-main:has(.own-sheet) {
+  max-width: calc(44rem + 2 * var(--gutter));
+}
+
+.own {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.own-title {
+  max-width: 14em;
+  margin: 0;
+  color: var(--ink);
+  font-size: min(1.9375rem, 12vw);
+  font-weight: var(--mp-weight-display);
+  letter-spacing: var(--mp-tracking-title);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.own-of {
+  margin: 0.375rem 0 0;
+  color: var(--ink);
+  font-weight: 640;
+  text-wrap: balance;
+}
+
+/* The icons are drawn at a size in pixels; here they grow with the text. */
+.own .rw-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.own .own-face .rw-icon {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.own .own-mark .rw-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* ---- The sheet and the sea ------------------------------------------------------------------------------ */
+
+.own-sheet {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+  /* The sun stands whole between the title and the sheet, however short the window is. */
+  margin-block-start: clamp(9.5rem, 20svh, 10.5rem);
+  margin-inline: calc(-1 * max(var(--gutter), env(safe-area-inset-left)))
+    calc(-1 * max(var(--gutter), env(safe-area-inset-right)));
+  padding-block: 1.25rem 1.5rem;
+  padding-inline: max(var(--gutter), env(safe-area-inset-left))
+    max(var(--gutter), env(safe-area-inset-right));
+  border-radius: 1.625rem 1.625rem 0 0;
+  background: var(--mp-sheet);
+}
+
+.own-sheet:has(> .own-sky--low) {
+  margin-block-start: 6.5rem;
+}
+
+:is(.own-sheet, .own-after) p,
+:is(.own-sheet, .own-after) h2,
+:is(.own-sheet, .own-after) h3 {
+  max-width: none;
+  margin: 0;
+}
+
+:is(.own-sheet, .own-after) h2 {
+  color: var(--ink);
+  font-size: 1.1875rem;
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+/* From under the sheet's upper corners to over the top of the window, however long the title is. */
+.own-sky {
+  position: absolute;
+  z-index: -1;
+  inset-block-end: calc(100% - 1.625rem);
+  inset-inline: calc(50% - 50vw);
+  /* It goes on above the page, however many lines the title takes in a low window. */
+  height: max(100vh, 64rem);
+  background: linear-gradient(
+    to top,
+    var(--mp-sea-sky-b) 6rem,
+    var(--mp-sea-sky-a) max(20rem, 45vh)
+  );
+  pointer-events: none;
+}
+
+.own-sea {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  display: block;
+  height: 13.375rem;
+}
+
+.own-sky--low .own-sea {
+  height: 9.375rem;
+}
+
+.own-sun {
+  r: 2rem;
+  fill: var(--mp-sea-sun);
+}
+
+.own-sky--low .own-sun {
+  r: 1.4375rem;
+}
+
+/* A short window has no room for the high sky. */
+@media (max-height: 43rem) and (max-width: 47.99rem) {
+  .own-sheet {
+    margin-block-start: 6.5rem;
+  }
+
+  .own-sky .own-sea {
+    height: 9.375rem;
+  }
+
+  .own-sky .own-sun {
+    r: 1.4375rem;
+  }
+}
+
+.own-wave {
+  fill: var(--mp-sea-3);
+}
+
+.own-wave:nth-of-type(1) {
+  fill: var(--mp-sea-1);
+}
+
+.own-wave:nth-of-type(2) {
+  fill: var(--mp-sea-2);
+}
+
+/* ---- What was done, and what is asked first -------------------------------------------------------------- */
+
+.own-said {
+  display: flex;
+  align-items: flex-start;
+  gap: min(0.625rem, 3vw);
+  /* With the largest text on a small phone the words get the width the edges would take. */
+  padding: 0.75rem min(1rem, 5vw);
+  border-radius: 1.125rem;
+  background: var(--mp-well);
+  font-weight: 590;
+  line-height: 1.4;
+  outline: none;
+}
+
+.own-said .rw-icon {
+  flex: none;
+  margin-block-start: 0.0625rem;
+}
+
+.own-said p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.own-said--refused {
+  box-shadow: inset 0 0 0 0.125rem var(--rw-danger);
+}
+
+.own-said--refused .rw-icon {
+  color: var(--rw-danger);
+}
+
+.own-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+  padding: 1rem;
+  border-radius: 1.25rem;
+  background: var(--panel);
+  box-shadow:
+    var(--mp-shadow),
+    inset 0 0 0 0.0625rem var(--hair-soft);
+}
+
+.own-asking {
+  gap: 0.75rem;
+}
+
+/* ---- By when, and the line of days ------------------------------------------------------------------------ */
+
+.own-lead {
+  font-size: 1.0625rem;
+  line-height: 1.4;
+}
+
+.own-lead strong {
+  font-weight: 680;
+}
+
+.own-line {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.own-days {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+  margin-block-start: 0.25rem;
+  font-size: 0.9375rem;
+}
+
+/* Broken into lines beside its drawing, it reads from the edge the drawing stands at. */
+.own-days .own-btn {
+  text-align: start;
+}
+
+/*
+ * The dated line of the kit lies down from 34 rem on; four short steps lie side by side on a phone too, each with its
+ * day over its name, and all days, and all names, on one line whichever of them runs on. Where a phone's text is
+ * large it stands as the kit draws it.
+ */
+.own-line .mp-line,
+.own-line .mp-mark {
+  --mp-line-mark: 0.9375rem;
+  --mp-line-now: 0.9375rem;
+  --mp-line-sun: 1.375rem;
+}
+
+.own-line .mp-mark .rw-icon {
+  display: none;
+}
+
+/* The page says today by the sun alone: its word is read out. */
+.own-line .mp-step-sun-word {
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.own-line .mp-step .mp-step-name {
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+.own-line .mp-step .mp-step-when {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+
+@container mp-line (max-width: 22rem) {
+  .own-line .mp-step .mp-step-name {
+    font-size: 0.875rem;
+  }
+}
+
+@container mp-line (min-width: 19rem) {
+  .own-line .mp-line--auto > ol {
+    grid-template-rows: auto auto auto;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  .own-line .mp-line--auto > ol:has(.mp-step-sun) {
+    padding-block-start: 0;
+  }
+
+  .own-line .mp-line--auto .mp-step {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .own-line .mp-line--auto :is(.mp-step-text, .mp-step-head) {
+    display: contents;
+  }
+
+  .own-line .mp-line--auto :is(.mp-step-rail, .mp-step-way) {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .own-line .mp-line--auto .mp-step-rail {
+    height: 1.75rem;
+    margin-block-end: 0.375rem;
+  }
+
+  .own-line .mp-line--auto .mp-step .mp-mark,
+  .own-line .mp-line--auto .mp-step .mp-step-way {
+    margin: 0;
+  }
+
+  .own-line .mp-line--auto .mp-step-way::before,
+  .own-line .mp-line--auto .mp-step-way::after {
+    width: auto;
+    height: 0.125rem;
+  }
+
+  .own-line .mp-line--auto .mp-step-way[data-tenth]::before {
+    flex-grow: var(--mp-line-passed);
+  }
+
+  .own-line .mp-line--auto .mp-step .mp-step-way[data-tenth]::after {
+    display: block;
+    flex: calc(10 - var(--mp-line-passed)) 0 0.375rem;
+    height: 0.125rem;
+  }
+
+  .own-line .mp-line--auto .mp-step-when {
+    grid-row: 2;
+    align-self: end;
+    padding-inline-end: 0.375rem;
+  }
+
+  .own-line .mp-line--auto .mp-step-name {
+    grid-row: 3;
+    padding-inline-end: 0.25rem;
+  }
+}
+
+/* ---- The buttons ------------------------------------------------------------------------------------------ */
+
+.own-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  min-height: var(--mp-target);
+  max-width: 100%;
+  padding: 0.5rem 1.125rem;
+  border: 0;
+  border-radius: 1.5625rem;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 640;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--rw-dur-1) var(--rw-ease),
+    transform var(--rw-dur-1) var(--rw-ease);
+}
+
+.own-btn .rw-icon {
+  flex: none;
+}
+
+.own-btn:focus-visible,
+.own-link:focus-visible,
+:is(.own-sheet, .own-after) summary:focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+.own-btn:active {
+  transform: scale(0.98);
+}
+
+.own-btn--main {
+  background: var(--mp-brand);
+  color: var(--mp-on-brand);
+}
+
+.own-btn--soft {
+  background: var(--mp-press);
+}
+
+/* Words alone, drawn at the edge of the page with a target around them. */
+.own-btn--plain {
+  max-width: none;
+  margin: -0.25rem -0.75rem;
+  padding-inline: 0.75rem;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.own-btn--wide {
+  width: 100%;
+  min-height: 3.125rem;
+  font-size: 1rem;
+}
+
+@media (hover: hover) {
+  .own-btn--plain:hover {
+    background: var(--mp-press);
+    color: var(--ink);
+  }
+
+  .own-btn--main:hover {
+    background: color-mix(in srgb, var(--mp-brand) 90%, var(--mp-on-brand));
+  }
+}
+
+.own-link {
+  color: var(--ink-2);
+  text-decoration-line: underline;
+  text-decoration-color: var(--mp-control-line);
+  text-underline-offset: 0.25rem;
+}
+
+.own-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.own-form--stacked {
+  flex-wrap: nowrap;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+
+/* ---- A part of the page, and what was written ---------------------------------------------------------------- */
+
+.own-part {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.own-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.own-small {
+  color: var(--ink-3);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.own-folds {
+  margin-block-start: -0.5rem;
+}
+
+.own-fold + .own-fold,
+.own-fold--whole {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.own-fold > summary,
+.own-second > summary,
+.own-sheet .own-second-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  min-height: 3.5rem;
+  padding-block: 0.625rem;
+  list-style: none;
+}
+
+.own-fold > summary,
+.own-second > summary {
+  cursor: pointer;
+}
+
+:is(.own-sheet, .own-after) summary::-webkit-details-marker {
+  display: none;
+}
+
+:is(.own-sheet, .own-after) summary > span:not(.own-mark),
+.own-second-head > span:not(.own-mark) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+:is(.own-sheet, .own-after) summary strong,
+.own-second-head strong {
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+:is(.own-sheet, .own-after) summary small,
+.own-second-head small {
+  color: var(--ink-3);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+:is(.own-sheet, .own-after) summary > .rw-icon {
+  flex: none;
+  color: var(--ink-2);
+  transition: transform var(--rw-dur-2, 0.2s) var(--rw-ease);
+}
+
+:is(.own-sheet, .own-after) details[open] > summary > .rw-icon {
+  transform: rotate(180deg);
+}
+
+.own-fold-in {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.875rem;
+  padding-block: 0.25rem 1.125rem;
+}
+
+.own-fold--whole .own-fold-in {
+  gap: 1.25rem;
+}
+
+.own-fold-in > section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.own-sheet .own-small-title {
+  font-size: 1rem;
+}
+
+.own-answers,
+.own-answers dl {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin: 0;
+  min-width: 0;
+}
+
+.own-answers dt {
+  color: var(--ink-3);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.own-answers dd {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* ---- The parent or guardian ----------------------------------------------------------------------------------- */
+
+.own-who {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.own-face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.625rem;
+  height: 2.625rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.125rem var(--hair);
+  color: var(--ink-2);
+}
+
+.own-sheet .own-who h2 {
+  font-size: 1rem;
+}
+
+.own-sheet .own-asked {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.own-asked .rw-icon {
+  flex: none;
+  margin-block-start: 0.125rem;
+  color: var(--ink-2);
+}
+
+/*
+ * Two answers side by side, the first of them the one the page is for; one under the other where they do not fit. Each is
+ * as wide as its words ask for and takes its part of what is left, so that none breaks while there is room beside it.
+ */
+.own-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.own-pair > * {
+  flex: 1 1 auto;
+}
+
+.own-pair .own-btn {
+  padding-inline: 0.75rem;
+}
+
+.own-pair .own-form .own-btn {
+  width: 100%;
+}
+
+.own-asks {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.own-asks li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.125rem;
+  padding-block: 0.25rem;
+  line-height: 1.35;
+}
+
+.own-asks .rw-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+/* ---- The short second part --------------------------------------------------------------------------------------- */
+
+.own-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin-block-start: 0.25rem;
+}
+
+.own-second {
+  padding-inline: 1rem;
+  border-radius: 1.25rem;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 0.0625rem var(--hair-soft);
+  scroll-margin-top: 1rem;
+}
+
+.own-second[open] {
+  padding-block-end: 1rem;
+  box-shadow:
+    var(--mp-shadow),
+    inset 0 0 0 0.0625rem var(--hair-soft);
+}
+
+.own-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 0.125rem solid var(--mp-control-line);
+  border-radius: 50%;
+}
+
+.own-mark--done {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--panel);
+}
+
+.own-mark .rw-icon {
+  stroke-width: 3;
+}
+
+/* The hour is no wider than its card, on the narrowest phone with the largest text. */
+.own-second .tr-input--time input {
+  min-width: min(8.5rem, 100%);
+}
+
+.own-second .tr-leg {
+  padding: 1.125rem 0;
+}
+
+.own-second .tr-leg:first-of-type {
+  padding-block-start: 0.25rem;
+}
+
+.own-second .tr-leg + .tr-leg {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.own-second .tr-other-day input {
+  width: 100%;
+  min-width: 0;
+}
+
+.own-second .tr-choice > .pk-frow-fault {
+  margin-block-start: 0.5rem;
+}
+
+.own-second .pk-frow-fault {
+  color: var(--rw-danger);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.own-owed {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.own-owed p:not(.own-small) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.625rem;
+}
+
+.own-owed p strong {
+  font-size: 1.375rem;
+  letter-spacing: var(--mp-tracking-heading);
+}
+
+/* With the largest text on a small phone the words take the whole width, under the mark and the arrow. */
+.own-parent,
+.own-cards {
+  container: own-cards / inline-size;
+}
+
+@container own-cards (max-width: 13rem) {
+  .own-who,
+  .own-second-head,
+  .own-second > summary {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .own-who > div,
+  .own-second :is(.own-second-head, summary) > span:not(.own-mark) {
+    flex: 1 1 100%;
+    order: 1;
+  }
+}
+
+/* ---- After the mission: the person's own words, the pictures and the day of looking back -------------------------- */
+
+.own-after {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.own-voice {
+  scroll-margin-top: 1rem;
+}
+
+.own-voice form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.own-paper {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 5.5rem;
+  padding: 0.6875rem 0.875rem;
+  border: 0;
+  border-radius: 0.875rem;
+  background: var(--mp-well);
+  box-shadow: inset 0 0 0 0.0625rem var(--mp-control-line);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.own-voice .own-under select.own-language:focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+/* Colours a reader forces take the shadow away; the outline is seen there. */
+.own-paper:focus-visible,
+.own-written:focus-visible {
+  outline: 0.125rem solid transparent;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 0.125rem var(--ink);
+}
+
+/* The field a fault is of is seen before the sentence about it is read. */
+:is(.own-paper, .own-written)[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 0.125rem var(--rw-danger);
+}
+
+.own-switch[aria-invalid='true']:not(:focus-visible) {
+  outline: 0.125rem solid var(--rw-danger);
+  outline-offset: 0.125rem;
+}
+
+.own-under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  margin-block-start: -0.375rem;
+}
+
+/* The language of the words, as quiet as the hint beside it, also in a frame that draws every list as a field. */
+.own-voice .own-under select.own-language:not([multiple], [size]) {
+  width: auto;
+  max-width: 100%;
+  min-height: var(--mp-target);
+  padding: 0.25rem 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  box-shadow: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  appearance: auto;
+  cursor: pointer;
+}
+
+.own-written {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.75rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background-color: var(--mp-well);
+  box-shadow: inset 0 0 0 0.0625rem var(--mp-control-line);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+}
+
+input.own-written {
+  flex: 1 1 6rem;
+  width: 6rem;
+  max-width: 12rem;
+}
+
+.own-agree {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: var(--mp-target);
+  cursor: pointer;
+}
+
+.own-agree-as {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+  min-width: 0;
+}
+
+.own-agree label {
+  cursor: pointer;
+}
+
+.own-voice .own-agree-with {
+  max-width: 34rem;
+  margin-block-start: -0.375rem;
+}
+
+/* A browser gives this field a width of its own, wider than a small window with large text; so do dates below. */
+.own-file {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+}
+
+.own-agree > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+  min-width: 0;
+}
+
+.own-agree small {
+  color: var(--ink-3);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+/* A box to tick, drawn as the switch of the kit: a tick that counts when the form is sent. */
+.own-switch {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 2.75rem;
+  height: 1.625rem;
+  margin: 0;
+  border: 0;
+  border-radius: 0.8125rem;
+  background: var(--mp-control-line);
+  appearance: none;
+  cursor: pointer;
+  transition: background-color var(--rw-dur-1) var(--rw-ease);
+}
+
+.own-switch::before {
+  position: absolute;
+  inset-block-start: 0.1875rem;
+  inset-inline-start: 0.1875rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--panel);
+  content: '';
+  transition: transform var(--rw-dur-1) var(--rw-ease);
+}
+
+/* A finger reaches it on the whole height of its row. */
+.own-switch::after {
+  position: absolute;
+  inset-block: calc((1.625rem - var(--mp-target)) / 2);
+  inset-inline: 0;
+  content: '';
+}
+
+.own-switch:checked {
+  background: var(--ink);
+}
+
+.own-switch:checked::before {
+  transform: translateX(1.125rem);
+}
+
+.own-switch:focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+.own-fault {
+  color: var(--rw-danger);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.own-quote {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.own-quote p {
+  white-space: pre-line;
+}
+
+.own-portrait {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* A day, and beside it what is on it; or another way on, with its picture in the place of the day. */
+.own-day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.875rem;
+  min-height: 3.625rem;
+  padding: 0.5rem 0.75rem 0.5rem 1rem;
+  border-radius: 1rem;
+  background: var(--mp-well);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.own-day-date {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  min-width: 2.25rem;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  line-height: 1.2;
+}
+
+.own-day-date b {
+  color: var(--ink);
+  font-size: 1.3125rem;
+  font-weight: 720;
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: 1.1;
+}
+
+.own-day-what {
+  display: flex;
+  flex: 1 1 6.5rem;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.own-day .own-btn {
+  margin-inline-start: auto;
+  padding-inline: 0.875rem;
+}
+
+.own-day-what b {
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.own-day-what small {
+  color: var(--ink-3);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+a.own-day:focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+.own-next {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.own-prose {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  max-width: 38rem;
+}
+
+.own-prose p {
+  line-height: 1.5;
+}
+
+/* ---- The foot ------------------------------------------------------------------------------------------------------ */
+
+.own-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-block-start: auto;
+  padding-block-start: 0.75rem;
+}
+
+.own-ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+  font-size: 0.9375rem;
+}
+
+.own-ways :is(.own-link, .one-link) {
+  color: var(--ink-2);
+  font-size: inherit;
+  font-weight: 400;
+}
+
+.own-ways .own-link,
+.own-answers + p .own-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+}
+
+/* In the sheet it starts and ends where the other parts do. */
+.own .own-account {
+  max-width: none;
+  margin-inline: 0;
+}
+
+.own-account .one-card {
+  padding: 1rem;
+  border-radius: 1.25rem;
+  box-shadow: inset 0 0 0 0.0625rem var(--hair-soft);
+}
+
+/* With the largest text the words of its button take a second line. */
+.own-account .rw-btn {
+  max-width: 100%;
+  white-space: normal;
+}
+
+/* ---- A desk: the sheet lies on the sea ---------------------------------------------------------------------------- */
+
+@media (min-width: 48rem) {
+  .app:has(.own-sheet),
+  .sh.pt--one:has(.own-sheet) {
+    background: var(--mp-frame);
+  }
+
+  .app:has(.own-sheet) .app-main {
+    padding-block: 2rem 4rem;
+  }
+
+  .own {
+    flex: none;
+  }
+
+  .own-title {
+    font-size: 3rem;
+    line-height: 1.05;
+  }
+
+  .own-sheet,
+  .own-sheet:has(> .own-sky--low) {
+    gap: 1.5rem;
+    /* The parts of the sheet start and end under the title. */
+    margin: 8.25rem -1.5rem 0;
+    padding: 2rem 1.5rem;
+    border-radius: var(--mp-radius-sheet);
+    box-shadow: var(--mp-shadow);
+  }
+
+  .own-sky {
+    inset-block-end: calc(100% - 3.5rem);
+  }
+
+  .own-sky--low .own-sea {
+    height: 13.375rem;
+  }
+
+  .own-sky--low .own-sun {
+    r: 2rem;
+  }
+
+  :is(.own-sheet, .own-after) h2 {
+    font-size: 1.375rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .own-btn,
+  :is(.own-sheet, .own-after) summary > .rw-icon,
+  .own-switch,
+  .own-switch::before {
+    transition: none;
+  }
+
+  .own-btn:active {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .own-sky {
+    display: none;
+  }
+
+  .own-btn,
+  .own-card,
+  .own-second,
+  .own-day,
+  .own-paper,
+  .own-written {
+    border: 0.0625rem solid ButtonBorder;
+  }
+
+  .own-switch {
+    appearance: auto;
+  }
+
+  .own-switch::before {
+    display: none;
+  }
+}

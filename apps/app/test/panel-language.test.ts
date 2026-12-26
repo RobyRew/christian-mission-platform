@@ -100,15 +100,27 @@ describe('the page it comes back to', () => {
     expect(addressAgain(refused, { pattern: '/admin/seasons', params: {} })).toBe('/admin/seasons');
   });
 
+  test('is the short address where that leaves out what the pattern names', () => {
+    const tasks = new URL('https://app.example.org/calendar/tasks?season=a&lang=ro');
+    const again = addressAgain(tasks, { pattern: '/admin/seasons/[season]/tasks', params: {} });
+    expect(again).toBe('/calendar/tasks?season=a');
+    expect(backInPanel(again)).toBe(again);
+  });
+
   test('is a page of the panel, else Today', () => {
     expect(backInPanel('/admin/money?season=a')).toBe('/admin/money?season=a');
     expect(backInPanel('/admin')).toBe('/admin');
+    for (const short of ['/people?season=a', '/people/arrivals?day=b', '/calendar/tasks/c']) {
+      expect(backInPanel(short)).toBe(short);
+    }
     for (const other of [
       null,
       '',
       '/home',
       '/administration',
+      '/calendar/tasksmith',
       '/admin/../home',
+      '/people/%zz',
       'https://evil.example/admin',
       '//evil.example/admin',
       '/\\evil.example/admin',

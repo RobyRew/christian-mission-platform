@@ -1,25 +1,15 @@
 /**
- * What the pages of statistics and the system panels read (docs/slices/P2-13.md), each in one transaction under
- * the context of the permission its route was guarded by: `statistics.people`, `statistics.visits` or
- * `system.manage`. What the audit reads is in components/audit/load.ts. The rules are `@platform/db/reports/*`; the address
+ * What the visits of the site and the system panels read (docs/slices/P2-13.md), each in one transaction under the
+ * context of the permission its route was guarded by: `statistics.visits` or `system.manage`. What Figures reads is
+ * in figures.ts, and what the audit reads in components/audit/load.ts. The rules are `@platform/db/reports/*`; the address
  * gives every filter (ADM-07), read by those rules, so that a link reproduces a view.
  */
 import type { Actor } from '@platform/core/access/authorize';
 import type { Queryable } from '@platform/db/context';
+import { type Cadence, readReportPrefs, takesHealthReport } from '@platform/db/reports/prefs';
 import {
-  type Cadence,
-  readReportPrefs,
-  statisticsReach,
-  takesHealthReport,
-} from '@platform/db/reports/prefs';
-import {
-  type ApplicationFigures,
   periodParameter,
-  readApplicationFigures,
-  readSeasonComparison,
   readSiteFigures,
-  type SeasonFigures,
-  seasonParameter,
   type SiteFigures,
   type SitePeriod,
 } from '@platform/db/reports/statistics';
@@ -55,49 +45,11 @@ function rowsOf<R>(result: unknown): R[] {
 }
 
 /** The organisation's regions: C1 facts, read by any context. */
-async function regionNames(client: Queryable): Promise<RegionNames> {
+export async function regionNames(client: Queryable): Promise<RegionNames> {
   const rows = rowsOf<{ key: string; name: Record<string, string> }>(
     await client.query(`select key, name from region order by position, key`),
   );
   return new Map(rows.map((row) => [row.key, row.name]));
-}
-
-export interface StatisticsPage {
-  /** The seasons with a sent application the reader reaches, the latest first. */
-  seasons: SeasonFigures[];
-  /** The season the address names; none for every season. */
-  season: SeasonFigures | undefined;
-  figures: ApplicationFigures;
-  regions: RegionNames;
-  /** The reader's cadence of the weekly email, when it is one they may take. */
-  weekly: Cadence | undefined;
-}
-
-/** The statistics of applications of the season `?season=` names, else of every season reached. */
-export async function loadStatistics(
-  pool: pg.Pool,
-  actor: Actor,
-  url: URL,
-): Promise<StatisticsPage> {
-  const asked = seasonParameter(url.searchParams.get('season'));
-  return asStaff(pool, actor, 'statistics.people', async (client) => {
-    const seasons = await readSeasonComparison(client);
-    const season = seasons.find((each) => each.id === asked);
-    const figures = await readApplicationFigures(client, season?.id ?? asked);
-    const prefs = await readReportPrefs(client, actor.person);
-    return {
-      seasons,
-      season,
-      figures,
-      regions: await regionNames(client),
-      weekly: statisticsReach(actor) === undefined ? undefined : prefs.statistics,
-    };
-  });
-}
-
-/** Every season the reader reaches, with its figures and its line. */
-export async function loadComparison(pool: pg.Pool, actor: Actor): Promise<SeasonFigures[]> {
-  return asStaff(pool, actor, 'statistics.people', readSeasonComparison);
 }
 
 export interface VisitsPage {

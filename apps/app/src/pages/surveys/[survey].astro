@@ -17,6 +17,7 @@ import { SurveyError } from '@platform/season/surveys/errors';
 import type { OwnSurveyPage } from '@platform/season/surveys/own';
 
 import { applicantRequest, asOwn } from '../../applicant.ts';
+import { DOOR_PATH } from '../../components/door/paths.ts';
 import Action from '../../components/panel/Action.astro';
 import Badge from '../../components/panel/Badge.astro';
 import Card from '../../components/panel/Card.astro';
@@ -31,7 +32,6 @@ import { performOwnSurveyAction, postedResponse } from '../../components/surveys
 import Days from '../../components/surveys/Days.astro';
 import Lines from '../../components/surveys/Lines.astro';
 import { loadOwnSurvey } from '../../components/surveys/load.ts';
-import { OWN_SURVEYS_PATH } from '../../components/surveys/paths.ts';
 import { isMissing, type Refusal, refusalOf } from '../../components/surveys/refusal.ts';
 import Portal from '../../layouts/Portal.astro';
 import { readForm } from '../../staff.ts';
@@ -105,7 +105,7 @@ const notes = Object.entries(page?.notes ?? {}).sort(([a], [b]) => a.localeCompa
   <Portal title={name ?? t('survey.own.title')} locale={locale}>
     {missing ? (
       <Empty title={t('survey.own.missing')} text={t('survey.own.missingText')} icon="poll">
-        <Action href={withQuery(OWN_SURVEYS_PATH, Astro.url)}>{t('survey.own.title')}</Action>
+        <Action href={withQuery(DOOR_PATH, Astro.url)}>{t('portal.page.home')}</Action>
       </Empty>
     ) : page === undefined || survey === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />

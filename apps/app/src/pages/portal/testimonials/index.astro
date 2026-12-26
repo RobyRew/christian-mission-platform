@@ -1,28 +1,33 @@
 ---
 /**
- * A participant's testimonials (docs/slices/P2-09.md; POR-08), in the portal, behind `testimonials.submit`
- * held anywhere: the seasons the person took part in (as a Missionary, an Alumni or a leader of a team), each
- * leading to the page where they write theirs, with what became of what they sent. No script.
+ * The address a person's testimonials had (docs/slices/P2-09.md), behind `testimonials.submit` held anywhere. The words of
+ * a season stand in that season of My trip (docs/slices/P1-22.md, section 4), so it leads on there in one step, to the
+ * newest season the person may write of; somebody without that season in My trip, such as a person of the office, to the
+ * page of the words, and whoever may write of none to My trip.
  */
 import type { OwnSeason } from '@platform/showcase/own';
-import { wordsIn } from '@platform/showcase/input';
 
 import Empty from '../../../components/panel/Empty.astro';
-import List from '../../../components/panel/List.astro';
-import ListRow from '../../../components/panel/ListRow.astro';
 import { loadOwnSeasons, ownRequest } from '../../../components/showcase/load.ts';
 import { ownTestimonialPath } from '../../../components/showcase/paths.ts';
-import { STATUS_WORDS } from '../../../components/showcase/words.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import { failure } from '../../../components/staff/refusal.ts';
+import { loadTripSeasons } from '../../../components/trip-steps/load.ts';
 import Portal from '../../../layouts/Portal.astro';
+import { TRIP_PATH, tripPath } from '../../../portal/nav.ts';
 
 export const prerender = false;
 
 const { actor, locale, t } = await ownRequest(Astro);
-let seasons: OwnSeason[] | undefined;
 try {
-  seasons = await loadOwnSeasons(Astro.locals.services().pool, actor);
+  const { pool } = Astro.locals.services();
+  const season: OwnSeason | undefined = (await loadOwnSeasons(pool, actor))[0];
+  const trips = season === undefined ? [] : await loadTripSeasons(pool, actor.person, new Date());
+  const trip = trips.find(({ id }) => id === season?.id);
+  Astro.locals.seeOther =
+    trip !== undefined
+      ? `${withQuery(tripPath(trip.slug), Astro.url)}#voice`
+      : withQuery(season === undefined ? TRIP_PATH : ownTestimonialPath(season.id), Astro.url);
 } catch (error) {
   Astro.response.status = failure(error, 'own testimonials failed', {
     requestId: Astro.locals.requestId,
@@ -31,34 +36,8 @@ try {
 }
 ---
 
-<Portal title={t('showcase.own.title')} locale={locale} actor={actor}>
-  {seasons === undefined ? (
+{Astro.locals.seeOther === undefined && (
+  <Portal title={t('error.server.title')} locale={locale} actor={actor}>
     <Empty title={t('error.server.text')} icon="alert" />
-  ) : (
-    <>
-      <p class="pk-section-text">{t('showcase.own.intro')}</p>
-      {seasons.length === 0 ? (
-        <Empty title={t('showcase.own.empty')} icon="message" />
-      ) : (
-        <List label={t('showcase.own.seasons')} level={2}>
-          {seasons.map((season) => {
-            const name = wordsIn(season.name, locale);
-            return (
-              <ListRow
-                label={name.text}
-                lang={name.lang === locale ? undefined : name.lang}
-                href={withQuery(ownTestimonialPath(season.id), Astro.url)}
-                description={
-                  season.status === null
-                    ? t('showcase.own.notSent')
-                    : t(STATUS_WORDS[season.status])
-                }
-                icon="message"
-              />
-            );
-          })}
-        </List>
-      )}
-    </>
-  )}
-</Portal>
+  </Portal>
+)}

@@ -153,6 +153,19 @@ interface Applying extends Member {
   application: OwnApplication;
 }
 
+/**
+ * The words the page of an application has in one state and in no other (docs/slices/P1-23.md, sections 7 and 10): its
+ * title, or, for somebody accepted, whose title counts the days, the heading of the short second part.
+ */
+const SAID = {
+  submitted: 'applicationPage.state.sent',
+  in_review: 'applicationPage.state.reading',
+  waitlisted: 'portal.next.waitlisted',
+  accepted: 'applicationPage.second',
+  declined: 'portal.next.declined',
+  withdrawn: 'applicationPage.state.withdrawn',
+} as const satisfies Record<(typeof SENT_STATUSES)[number], MessageKey>;
+
 /** A person with every step of a season of their own answered and nothing sent. */
 async function ready(
   options: {
@@ -293,8 +306,13 @@ async function addressOf(person: string): Promise<string> {
 /** The form of About us on the public site, in English. */
 const CONTACT = `${WEB_ORIGIN}/about?lang=en#write`;
 
+/** How many links of a page lead to the team. */
+function waysToTeam(page: Page): number {
+  return page.links.filter((link) => link.href.href === CONTACT).length;
+}
+
 function leadsToTeam(page: Page): boolean {
-  return page.links.some((link) => link.href.href === CONTACT);
+  return waysToTeam(page) > 0;
 }
 
 /** The fields of a drawn form for `action`, its token aged as if the person had taken ten seconds. */
@@ -501,14 +519,12 @@ describe('ruling 46: the status page', () => {
 
       const page = await open(who, who.path);
 
-      expect(page.blocks.join('\n')).toContain(t(`apply.status.${status}`));
-      for (const other of SENT_STATUSES) {
-        if (other !== status) expect(page.blocks).not.toContain(t(`apply.status.${other}`));
+      for (const each of SENT_STATUSES) {
+        expect(page.blocks.includes(t(SAID[each])), each).toBe(each === status);
       }
-      // What was sent, the person's own sealed answers opened, the pastor's group only as given.
-      for (const answer of ['Biserica Exemplu', PLAIN.allergies, PLAIN.sensitiveAnswer]) {
-        expect(page.text).toContain(answer);
-      }
+      // What was sent. Of a sealed answer, the person's own too, only the day it was given (docs/slices/P1-23.md, B7).
+      expect(page.text).toContain('Biserica Exemplu');
+      expectNone(page.answer, [PLAIN.allergies, PLAIN.sensitiveAnswer]);
       const today = [await dayIn(world, 'UTC'), await dayIn(world, 'Europe/Bucharest')];
       expect(today.some((day) => saysDay(page.text, day))).toBe(true);
       expectNone(page.answer, PASTOR_VALUES);
@@ -533,7 +549,7 @@ describe('ruling 46: the status page', () => {
   );
 
   test(
-    'each status says what happens next in words of its own',
+    'each status has a title in words of its own',
     async () => {
       const said = new Map<string, Page>();
       for (const status of SENT_STATUSES) {
@@ -544,12 +560,9 @@ describe('ruling 46: the status page', () => {
       for (const [status, page] of said) {
         for (const [other, against] of said) {
           if (other === status) continue;
-          const words = only(page, against).filter(
-            (block) => block !== t(`apply.status.${status}` as MessageKey),
-          );
-          // A sentence, not a date, a name or the label of the status.
+          // A sentence, not a date or a name.
           expect(
-            words.some((block) => block.split(' ').length >= 4),
+            only(page, against).some((block) => block.split(' ').length >= 4),
             `${status} against ${other}`,
           ).toBe(true);
         }
@@ -562,9 +575,8 @@ describe('ruling 46: the status page', () => {
     'what an address says was done is said only while the application bears it out',
     async () => {
       const said = {
-        sent: t('applyOne.sent.title', { name: 'Ilinca' }),
+        sent: t('applicationPage.done.sent'),
         saved: t('applicationPage.done.saved'),
-        withdrawn: t('applicationPage.done.withdrawn'),
         asked: t('applicationPage.done.asked'),
       };
       const saying = async (who: Applying): Promise<string[]> => {
@@ -580,21 +592,23 @@ describe('ruling 46: the status page', () => {
       await moveTo(adult.application.id, 'in_review');
       expect(await saying(adult)).toEqual([]);
       await moveTo(adult.application.id, 'withdrawn');
-      expect(await saying(adult)).toEqual(['withdrawn']);
+      expect(await saying(adult)).toEqual([]);
       expect(await saying(await sent({ minor: true }))).toEqual(['sent', 'saved', 'asked']);
     },
     LONG_TIMEOUT,
   );
 
   test(
-    'ruling 78: a withdrawn application leads to the team, who alone can put a withdrawal right; another does not',
+    'every application leads to the team; ruling 78: a withdrawn one says that they are written to, who alone can put it right',
     async () => {
       const who = await sent();
-      expect(leadsToTeam(await open(who, who.path))).toBe(false);
+      const before = await open(who, who.path);
+      expect(before.text).not.toContain(t('applicationPage.changedMind'));
+      expect(waysToTeam(before)).toBe(1);
       await moveTo(who.application.id, 'withdrawn');
       const page = await open(who, who.path);
-      expect(page.text).toContain(t('applicationPage.next.withdrawn'));
-      expect(leadsToTeam(page)).toBe(true);
+      expect(page.text).toContain(t('applicationPage.changedMind'));
+      expect(waysToTeam(page)).toBe(1);
     },
     LONG_TIMEOUT,
   );
@@ -618,7 +632,7 @@ describe('ruling 46: the status page', () => {
       await moveTo(who.application.id, 'in_review');
       const after = await open(who, `${who.path}?edit=1`);
       expect(formsFor(after.answer.body, 'send')).toEqual([]);
-      expect(after.text).toContain(t('apply.status.in_review'));
+      expect(after.text).toContain(t(SAID.in_review));
 
       // The form opened before the review started, posted after it: refused, and the answer stays.
       const late = await who.post(
@@ -644,7 +658,7 @@ describe('ruling 46: the status page', () => {
       const who = await sent();
       await closeRegistration(world, who.season.id);
       const page = await open(who, who.path);
-      expect(page.text).toContain(t('apply.status.submitted'));
+      expect(page.text).toContain(t(SAID.submitted));
       expect(page.text).toContain('Biserica Exemplu');
     },
     LONG_TIMEOUT,
@@ -656,7 +670,7 @@ describe('ruling 46: the status page', () => {
       const who = await sent({ locale: 'ro' });
       const page = await open(who, who.path);
       expect(page.answer.body).toMatch(/<html[^>]*\blang="ro"/);
-      expect(page.text).toContain(translator('ro')('apply.status.submitted'));
+      expect(page.text).toContain(translator('ro')(SAID.submitted));
       const rulesLinks = page.links.filter(
         (link) => link.href.origin === WEB_ORIGIN && link.href.pathname.includes('rules'),
       );
@@ -720,7 +734,7 @@ describe('ruling 46: withdrawing', () => {
       expect(await messagesTo('application.withdrawn', who.email)).toBe(1);
 
       const after = await open(who, who.path);
-      expect(after.text).toContain(t('apply.status.withdrawn'));
+      expect(after.text).toContain(t(SAID.withdrawn));
       expect(formsFor(after.answer.body, 'withdraw')).toEqual([]);
       expect(stepLinks(after, who.path)).toEqual([]);
     },
@@ -756,7 +770,7 @@ describe('ruling 46: withdrawing', () => {
       );
       const answer = await edited.post(edited.path, filled(stale, 'withdraw', { confirm: 'yes' }));
       const page = expectRefusal(answer, 409);
-      expect(page.text).toContain(t('apply.status.submitted'));
+      expect(page.text).toContain(t(SAID.submitted));
       expect(await statusOf(edited.application.id)).toBe('submitted');
 
       const decided = await sent();
@@ -766,7 +780,7 @@ describe('ruling 46: withdrawing', () => {
         decided.path,
         filled(late, 'withdraw', { confirm: 'yes' }),
       );
-      expect(expectRefusal(refused, 409).text).toContain(t('apply.status.declined'));
+      expect(expectRefusal(refused, 409).text).toContain(t(SAID.declined));
       expect(await statusOf(decided.application.id)).toBe('declined');
       expect(await messagesTo('application.withdrawn', decided.email)).toBe(0);
     },
@@ -926,32 +940,32 @@ describe("ruling 47: the guardian's part of a minor", () => {
     'declined',
   ] as const;
 
-  /** The days of the latest request as the page writes them, in the season's zone; none without one. */
-  async function daysOf(application: string): Promise<{ asked: string; until: string }> {
-    const [row] = await adminRows<{ asked: string; until: string }>(
+  /** How long ago the latest request was made as the page writes it, in the season's zone; none without one. */
+  async function agoOf(application: string): Promise<string> {
+    const [row] = await adminRows<{ days: number }>(
       world,
-      `select (created_at at time zone 'Europe/Bucharest')::date::text as asked,
-              (expires_at at time zone 'Europe/Bucharest')::date::text as until
+      `select (created_at at time zone 'Europe/Bucharest')::date
+                - (now() at time zone 'Europe/Bucharest')::date as days
          from guardian_consent_request
         where application_id = $1 order by created_at desc, id desc limit 1`,
       [application],
     );
-    const long = (day: string): string =>
-      new Intl.DateTimeFormat(siteDateLocale('en'), { dateStyle: 'long', timeZone: 'UTC' }).format(
-        new Date(`${day}T00:00:00Z`),
-      );
     return row === undefined
-      ? { asked: '', until: '' }
-      : { asked: long(row.asked), until: long(row.until) };
+      ? ''
+      : new Intl.RelativeTimeFormat(siteDateLocale('en'), { numeric: 'auto' }).format(
+          row.days,
+          'day',
+        );
   }
 
-  /** The status page of `who`, which says this state of the guardian's part and no other. */
+  /** The page of `who`, which says this state of the guardian's part and no other. */
   async function inState(who: Applying, state: (typeof STATES)[number]): Promise<Page> {
     const page = await open(who, who.path);
-    const days = await daysOf(who.application.id);
+    const ago = await agoOf(who.application.id);
     for (const each of STATES) {
-      const sentence = t(`applicationPage.guardian.${each}`, days);
-      expect(page.text.includes(sentence), `${each} where ${state} is said`).toBe(each === state);
+      // Whole sentences: the one of a link that expired begins with the one of a request that waits.
+      const sentence = t(`applicationPage.guardian.${each}`, { ago });
+      expect(page.blocks.includes(sentence), `${each} where ${state} is said`).toBe(each === state);
     }
     return page;
   }
@@ -999,33 +1013,31 @@ describe("ruling 47: the guardian's part of a minor", () => {
   }
 
   test(
-    'asked: the day it was asked and the day the link ends; not delivered: said in other words, and asked again from there',
+    'asked: how long ago, and by when their yes is needed; not delivered: said in other words, and asked again from there',
     async () => {
       const who = await sent({ minor: true });
-      const request = await adminRow<Record<'made' | 'made_there' | 'ends' | 'ends_there', string>>(
+      const { ends } = await adminRow<{ ends: string }>(
         world,
-        `select (created_at at time zone 'UTC')::date::text as made,
-                (created_at at time zone 'Europe/Bucharest')::date::text as made_there,
-                (expires_at at time zone 'UTC')::date::text as ends,
-                (expires_at at time zone 'Europe/Bucharest')::date::text as ends_there
+        `select (expires_at at time zone 'Europe/Bucharest')::date::text as ends
            from guardian_consent_request where application_id = $1`,
         [who.application.id],
       );
+      // The day stands in the sentence under the title, with its weekday and without a year.
+      const by = new Intl.DateTimeFormat(siteDateLocale('en'), {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        timeZone: 'UTC',
+      }).format(new Date(`${ends}T00:00:00Z`));
 
       const waiting = await inState(who, 'waiting');
-      expect(saysDay(waiting.text, request.made) || saysDay(waiting.text, request.made_there)).toBe(
-        true,
-      );
-      expect(saysDay(waiting.text, request.ends) || saysDay(waiting.text, request.ends_there)).toBe(
-        true,
-      );
+      expect(waiting.blocks).toContain(t('applicationPage.state.parent'));
+      expect(waiting.blocks).toContain(by);
       expect(asks(waiting)).toBe(1);
 
       await lane(await messageOf(who.application.id), 'sent');
       const delivered = await inState(who, 'asked');
-      expect(
-        saysDay(delivered.text, request.ends) || saysDay(delivered.text, request.ends_there),
-      ).toBe(true);
+      expect(delivered.blocks).toContain(by);
       expect(asks(delivered)).toBe(1);
 
       // A bounce the provider reports after the server took it (docs/slices/P0-08.md, decision 11).
@@ -1039,6 +1051,8 @@ describe("ruling 47: the guardian's part of a minor", () => {
         }),
       );
       const bounced = await inState(who, 'undelivered');
+      expect(bounced.blocks).toContain(t('applicationPage.state.unreached'));
+      expect(bounced.blocks).not.toContain(by);
       expect(asks(bounced)).toBe(1);
       for (const page of [waiting, delivered, bounced]) {
         expectNone(page.answer, [...GUARDIAN_VALUES, ...PASTOR_VALUES]);
@@ -1074,7 +1088,7 @@ describe("ruling 47: the guardian's part of a minor", () => {
   );
 
   test(
-    'given, declined and no email each in words of their own; the link to ask again goes once the consent is given',
+    'given, declined and no email each in words of their own; the part goes once the consent is given, which stands with what was agreed to',
     async () => {
       const [asked, given, declined] = [
         await sent({ minor: true }),
@@ -1099,6 +1113,8 @@ describe("ruling 47: the guardian's part of a minor", () => {
         expectNone(page.answer, [...GUARDIAN_VALUES, '766555019', '766 555 019']);
       }
       expect(asks(pages.given)).toBe(0);
+      expect(pages.given.blocks).toContain(t(SAID.submitted));
+      expect(pages.declined.blocks).toContain(t('applicationPage.state.refused'));
       expect(asks(pages.declined)).toBe(1);
     },
     LONG_TIMEOUT,
@@ -1251,11 +1267,11 @@ describe("ruling 47: the guardian's part of a minor", () => {
       const who = await sent();
       const own = await open(who, who.path);
       expect(asks(own)).toBe(0);
-      expect(own.text).not.toContain(t('applicationPage.guardian.title'));
+      expect(own.text).not.toContain(t('applicationPage.parent'));
       expect(own.text).not.toContain(t('apply.step.guardian'));
       // The control: a minor's has it.
       const minor = await sent({ minor: true });
-      expect((await open(minor, minor.path)).text).toContain(t('applicationPage.guardian.title'));
+      expect((await open(minor, minor.path)).text).toContain(t('applicationPage.parent'));
     },
     LONG_TIMEOUT,
   );
@@ -1298,7 +1314,7 @@ describe("ruling 47: the guardian's part of a minor", () => {
         filled(form, 'ask', { expected: String(await versionOf(world, who.application.id)) }),
       );
       const page = expectRefusal(refused, 429);
-      expect(page.text).toContain(t('apply.status.submitted'));
+      expect(page.text).toContain(t('applicationPage.state.parent'));
       expect(page.text).toContain(t('applicationPage.refused.asked'));
       expect(Number(headerOf(refused, 'retry-after'))).toBeGreaterThan(0);
       expect(await requestCount(who.application.id)).toBe(3);
@@ -1314,14 +1330,15 @@ describe("ruling 47: the guardian's part of a minor", () => {
       await earlier(who, 8, 72);
       const kept = await open(who, who.path);
       const form = formFor(kept.answer.body, 'ask');
-      expect(leadsToTeam(kept)).toBe(false);
+      // The question at the foot of every page, and nothing in the parent's part.
+      expect(waysToTeam(kept)).toBe(1);
       await earlier(who, 1, 72);
 
       const page = await open(who, who.path);
       expect(asks(page)).toBe(0);
       expect(page.text).toContain(t('applicationPage.guardian.limitAll'));
       expect(page.text).not.toContain(t('applicationPage.guardian.limit'));
-      expect(leadsToTeam(page)).toBe(true);
+      expect(waysToTeam(page)).toBe(2);
 
       const answer = await who.post(targetOf(form, kept.url), filled(form, 'ask'));
       expect(expectRefusal(answer, 429).text).toContain(t('applicationPage.refused.asked'));

@@ -11,6 +11,7 @@
 import type { KeyRing } from '@platform/db/c3/core';
 import { type Detail, readApplication } from '@platform/apply/staff/detail';
 import { countExport, type ExportColumn, exportColumns } from '@platform/apply/staff/export';
+import type { Known } from '@platform/apply/staff/groups';
 import {
   APPLICATIONS,
   Bindings,
@@ -43,15 +44,17 @@ import {
 import { readApplicationTravel, type TravelDetails } from '@platform/apply/trip/travel';
 import { type Actor, authorize, authorizeAnywhere } from '@platform/core/access/authorize';
 import type { Condition, PermissionKey } from '@platform/core/access/catalogue';
-import { ORGANISATION, type Target } from '@platform/core/access/scopes';
+import type { Target } from '@platform/core/access/scopes';
 import { createLogger } from '@platform/core/log';
 import type { JsonValue } from '@platform/db/c3/core';
 import type { Locale } from '@platform/i18n';
+import { teamsInOrder } from '@platform/season/teams/order';
 import { type PersonTeam, teamOfPerson } from '@platform/season/teams/teams';
 import type pg from 'pg';
 
 import { failureFields } from '../../database.ts';
 import { asStaff, asStaffSensitive } from '../../staff.ts';
+import { type Around, readAround } from './around.ts';
 
 const log = createLogger({ service: 'app' });
 
@@ -82,18 +85,25 @@ export function mayUse(
   );
 }
 
-/** What the table offers the person: the changes of status, the export, the list of reasons. */
+/** What the list offers the person: the changes of status, the export, the reminders, and the teams of its season. */
 export interface TableRights {
   decide: boolean;
   export: boolean;
-  reasons: boolean;
+  remind: boolean;
+  /** People of the season are placed in its teams. */
+  move: boolean;
 }
 
-export function tableRights(actor: Actor): TableRights {
+/** `season` is the season of the list; people are placed in the teams of one, and not while it is archived. */
+export function tableRights(actor: Actor, season?: { id: string; state: string }): TableRights {
   return {
     decide: mayUse(actor, 'applications.decide'),
     export: mayUse(actor, 'exports.people'),
-    reasons: mayUse(actor, 'audit.read', ORGANISATION),
+    remind: mayUse(actor, 'campaigns.send'),
+    move:
+      season !== undefined &&
+      season.state !== 'archived' &&
+      mayUse(actor, 'teams.manage', { season: season.id }),
   };
 }
 
@@ -121,14 +131,16 @@ export interface TablePage {
 /**
  * The table of `view`, in a context made for `applications.read`: a page of it with the counts of the
  * statuses, or the answer of a search when `search` is given (decision 8). Each writes its one record.
+ * `known` is what other permissions said of the season's people, for a view of a group (people.ts).
  */
 export async function loadTable(
   client: Client,
   a: { view: View; locale: Locale; search?: string | undefined },
+  known: Known = {},
 ): Promise<TablePage> {
   const choices = await filterChoices(client, a.view);
   if (a.search !== undefined) {
-    const found = await searchApplications(client, a.view, a.search);
+    const found = await searchApplications(client, a.view, a.search, known);
     return {
       view: a.view,
       rows: found.rows,
@@ -138,7 +150,7 @@ export async function loadTable(
       search: { text: a.search, total: found.total },
     };
   }
-  const listed = await listApplications(client, a.view, a.locale);
+  const listed = await listApplications(client, a.view, a.locale, known);
   return {
     view: a.view,
     rows: listed.rows,
@@ -147,15 +159,6 @@ export async function loadTable(
     choices,
     search: null,
   };
-}
-
-/** The table read for `actor` under `applications.read`. */
-export async function readTable(
-  pool: pg.Pool,
-  actor: Actor,
-  a: { view: View; locale: Locale; search?: string | undefined },
-): Promise<TablePage> {
-  return asStaff(pool, actor, 'applications.read', (client) => loadTable(client, a));
 }
 
 /**
@@ -263,7 +266,7 @@ export interface GroupValues {
 }
 
 /**
- * The state of a group on the page: `closed` until its link is followed, `reason` when the person's way
+ * The state of a group on the page: `closed` until its link is followed, `reason` when it was and the person's way
  * asks for a reason not given yet, `shut` when the database opens nothing of it here (a season archived for
  * health), `failed` when the ring of keys or the read failed, `open` with what it holds.
  */
@@ -309,8 +312,9 @@ async function readGroup<K extends DetailGroup>(
 
 /**
  * The state of every group the person may see on this application (decision 14): a group is read only when
- * the address opens it, or for the notes of someone who holds them plainly, and each reading is its own
- * transaction under the context of its permission, recorded by its helper. A group whose ring or read fails
+ * the address opens it, the notes too (docs/slices/P1-22.md, 3.4), and each reading is its own transaction under
+ * the context of its permission, recorded by its helper. A reason is asked for a group that is opened, and for none
+ * that stands closed. A group whose ring or read fails
  * says so in its place and in a log line with the group's name; the rest of the page stands.
  *
  * `ring` loads the ring of keys before any transaction begins (P1-12 ruling 31); undefined when the
@@ -334,13 +338,12 @@ export async function readGroups(
   for (const group of DETAIL_GROUPS) {
     const way = a.rights.ways[group];
     if (way === 'none') continue;
-    if (way === 'reason' && reason === null) {
-      states[group] = { state: 'reason' };
+    if (!a.opened.has(group)) {
+      states[group] = { state: 'closed' };
       continue;
     }
-    const wanted = a.opened.has(group) || (group === 'notes' && way === 'plain');
-    if (!wanted) {
-      states[group] = { state: 'closed' };
+    if (way === 'reason' && reason === null) {
+      states[group] = { state: 'reason' };
       continue;
     }
     if (ring === undefined && !ringFailed) {
@@ -404,7 +407,13 @@ export interface ExportPage {
 export async function readExportPage(
   pool: pg.Pool,
   actor: Actor,
-  a: { view: View; ids?: readonly string[] | undefined; locale: Locale },
+  a: {
+    view: View;
+    ids?: readonly string[] | undefined;
+    /** What the view's group holds (people.ts, `heldBy`). */
+    held?: readonly string[] | undefined;
+    locale: Locale;
+  },
 ): Promise<ExportPage> {
   return asStaff(pool, actor, 'exports.people', async (client) => ({
     view: a.view,
@@ -412,6 +421,7 @@ export async function readExportPage(
     count: await countExport(client, {
       view: a.view,
       ...(a.ids === undefined ? {} : { ids: a.ids }),
+      held: a.held,
     }),
     columns: await exportColumns(client, a.view, a.locale),
     choices: await filterChoices(client, a.view),
@@ -431,9 +441,22 @@ export type TripPart<T> = { state: 'none' } | { state: 'failed' } | { state: 'op
  */
 export interface TripParts {
   accepted: boolean;
-  team: TripPart<PersonTeam | null>;
+  /** With its place among the teams of the season, which gives it its colour. */
+  team: TripPart<(PersonTeam & { order?: number | undefined }) | null>;
   travel: TripPart<TravelDetails | null>;
   contribution: TripPart<ContributionRow | null>;
+}
+
+/** The team of a person for a season with its place among the teams, in a context made for `teams.read`. */
+export async function colouredTeam(
+  client: Client,
+  season: string,
+  person: string,
+): Promise<(PersonTeam & { order?: number | undefined }) | null> {
+  const team = await teamOfPerson(client, season, person);
+  if (team === null) return null;
+  const all = await teamsInOrder(client, [season]);
+  return { ...team, order: all.find((each) => each.id === team.id)?.order };
 }
 
 const NO_PART = { state: 'none' } as const;
@@ -481,7 +504,7 @@ export async function readTripParts(
     travel = failed('travel', error);
   }
 
-  let team: TripPart<PersonTeam | null> = NO_PART;
+  let team: TripParts['team'] = NO_PART;
   if (mayUse(actor, 'teams.read', { season })) {
     if (person === undefined) {
       team = travel.state === 'failed' ? FAILED_PART : { state: 'open', value: null };
@@ -491,7 +514,7 @@ export async function readTripParts(
         team = {
           state: 'open',
           value: await asStaff(pool, actor, 'teams.read', (client) =>
-            teamOfPerson(client, season, of),
+            colouredTeam(client, season, of),
           ),
         };
       } catch (error) {
@@ -525,6 +548,8 @@ export interface DetailScreen {
   groups: GroupStates;
   /** The team, the travel and the contribution; undefined while the application is not drawn. */
   trip: TripParts | undefined;
+  /** What the record says around the application (./around.ts); undefined while it is not drawn. */
+  around?: Around | undefined;
 }
 
 /**
@@ -559,7 +584,13 @@ export async function readDetailScreen(
     where: a.where,
   });
   const trip = await readTripParts(pool, actor, page.detail, a.where);
-  return { page, rights, groups, trip };
+  const around = await readAround(pool, actor, {
+    detail: page.detail,
+    trip,
+    opened: a.opened,
+    where: a.where,
+  });
+  return { page, rights, groups, trip, around };
 }
 
 /** Where an application stands in the list it was opened from. */

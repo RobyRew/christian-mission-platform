@@ -1,0 +1,206 @@
+---
+/**
+ * What is asked of a new task (docs/slices/P1-22.md, 3.5): what, for whom, by when, and a note for whoever needs one.
+ * The same fields stand in the sheet of the season's tasks and on the page of a leader (NewTask.astro).
+ *
+ * - For whom: every team, some of them, or one person, whose own team it is then given to. Whoever makes tasks for one
+ *   team alone is asked only which person.
+ * - By when: the next Friday, the season's training and its first day while they are ahead, another day in a field of
+ *   its own that is drawn with that answer, or none.
+ *
+ * Its list and its file are added on the task's own page.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { DESCRIPTION_MOST, TITLE_MOST } from '@platform/season/tasks/input';
+import type { TaskPerson, TaskTeam } from '@platform/season/tasks/tasks';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { initialsOf } from '../../portal/person.ts';
+import Complete from '../panel/Complete.astro';
+import Notice from '../panel/Notice.astro';
+
+import { type DueChoice, EVERY_TEAM, NO_DAY, OTHER_DAY } from './lists.ts';
+import { type Refusal, refusalCode } from './refusal.ts';
+import { choiceText, faultText, nameOf, refusalText } from './words.ts';
+
+interface Props {
+  teams: readonly TaskTeam[];
+  people: ReadonlyMap<string, readonly TaskPerson[]>;
+  days: readonly DueChoice[];
+  locale: Locale;
+  /** The team chosen first. */
+  team?: string | undefined;
+  /** The form of a refused post, to draw what was typed again. */
+  posted?: URLSearchParams | undefined;
+  refusal?: Refusal | undefined;
+  /** The name of a team where two seasons may have one of the same name. */
+  teamName?: ((team: TaskTeam) => string) | undefined;
+}
+
+const { teams, people, days, locale, team, posted, refusal, teamName } = Astro.props;
+const t = translator(locale);
+const fault = (...fields: string[]): string | undefined => {
+  if (refusal?.kind !== 'refused') return undefined;
+  const field = fields.find((each) => refusal.fields.includes(each));
+  return field === undefined ? undefined : faultText(t, field);
+};
+const nameOfTeam = teamName ?? ((each: TaskTeam): string => each.name);
+const [only] = teams.length === 1 ? teams : [];
+
+const chosen = new Set(posted?.getAll('team') ?? (team === undefined ? [] : [team]));
+const choices = [
+  { value: EVERY_TEAM, label: t('tasks.new.every') },
+  ...teams.map((each) => ({ value: each.id, label: nameOfTeam(each) })),
+].map((each) => ({ ...each, checked: chosen.has(each.value) }));
+const person = posted?.get('person') ?? '';
+
+const by = posted?.get('by') ?? NO_DAY;
+const answers = [
+  ...days.map((each) => ({ value: each.day, label: choiceText(t, each, locale) })),
+  { value: OTHER_DAY, label: t('tasks.by.other') },
+  { value: NO_DAY, label: t('tasks.by.none') },
+].map((each) => ({ ...each, checked: each.value === by }));
+
+const title = fault('title');
+const whom = fault('team', 'person');
+const due = fault('dueOn');
+/** A refusal that is of none of the fields: somebody was faster, or nothing could be saved. */
+const told =
+  refusal !== undefined && title === undefined && whom === undefined && due === undefined
+    ? refusalText(t, refusalCode(refusal))
+    : undefined;
+const note = posted?.get('description') ?? '';
+---
+
+{told !== undefined && (
+  <Notice tone="refused" role="alert">
+    <p>{told}</p>
+  </Notice>
+)}
+
+<div class="tn-field">
+  <label class="tn-label" for="new-title">
+    {t('tasks.new.what')}
+  </label>
+  <input
+    id="new-title"
+    name="title"
+    class="tn-input"
+    required
+    maxlength={String(TITLE_MOST)}
+    autocomplete="off"
+    value={posted?.get('title') ?? ''}
+    aria-invalid={title === undefined ? undefined : 'true'}
+    aria-describedby={title === undefined ? undefined : 'new-title-fault'}
+  />
+  {title !== undefined && (
+    <p class="tn-fault" id="new-title-fault">
+      {title}
+    </p>
+  )}
+</div>
+
+<div class="tn-field">
+  {only === undefined ? (
+    <>
+      <ChoiceChips
+        type="checkbox"
+        name="team"
+        legend={t('tasks.new.whom')}
+        options={choices}
+        steady
+        invalid={whom !== undefined}
+        describedby={whom === undefined ? undefined : 'new-whom-fault'}
+      />
+      <label class="tn-label tn-label--or" for="new-person">
+        {t('tasks.new.person')}
+      </label>
+    </>
+  ) : (
+    <>
+      <input type="hidden" name="team" value={only.id} />
+      <label class="tn-label" for="new-person">
+        {t('tasks.new.whom')}
+      </label>
+    </>
+  )}
+  <Complete locale={locale} icon="search" inline>
+    <select
+      id="new-person"
+      name="person"
+      class="tn-input"
+      aria-describedby={whom === undefined ? undefined : 'new-whom-fault'}
+    >
+      <option value="">{only === undefined ? '' : t('tasks.nobody')}</option>
+      {teams.map((each) => {
+        const own = people.get(each.id) ?? [];
+        const options = own.map((member) => (
+          <option
+            value={member.person}
+            selected={member.person === person}
+            data-detail={nameOfTeam(each)}
+            data-initials={initialsOf({ given: member.givenName, family: member.familyName })}
+          >
+            {nameOf(member)}
+          </option>
+        ));
+        return only !== undefined || own.length === 0 ? (
+          options
+        ) : (
+          <optgroup label={nameOfTeam(each)}>{options}</optgroup>
+        );
+      })}
+    </select>
+  </Complete>
+  {whom !== undefined && (
+    <p class="tn-fault" id="new-whom-fault">
+      {whom}
+    </p>
+  )}
+</div>
+
+<div class="tn-field tn-by">
+  <ChoiceChips
+    type="radio"
+    name="by"
+    legend={t('tasks.new.by')}
+    options={answers}
+    steady
+    invalid={due !== undefined && by !== OTHER_DAY}
+    describedby={due === undefined ? undefined : 'new-day-fault'}
+  />
+  <div class="tn-day">
+    <label class="tn-label" for="new-day">
+      {t('tasks.new.day')}
+    </label>
+    <input
+      id="new-day"
+      name="dueOn"
+      type="date"
+      class="tn-input"
+      value={posted?.get('dueOn') ?? ''}
+      aria-invalid={due === undefined ? undefined : 'true'}
+      aria-describedby={due === undefined ? undefined : 'new-day-fault'}
+    />
+  </div>
+  {due !== undefined && (
+    <p class="tn-fault" id="new-day-fault">
+      {due}
+    </p>
+  )}
+</div>
+
+<details class="tn-note" open={note !== ''}>
+  <summary>
+    <Icon name="plus" size={16} />
+    <span>{t('tasks.new.note')}</span>
+  </summary>
+  <textarea
+    name="description"
+    class="tn-input"
+    rows="3"
+    maxlength={String(DESCRIPTION_MOST)}
+    aria-label={t('tasks.new.note')}
+  >{note}</textarea>
+</details>

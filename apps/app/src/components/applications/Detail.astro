@@ -1,81 +1,90 @@
 ---
 /**
- * The screen of one application (docs/slices/P1-13.md, decisions 5, 9, 13 to 20 and 28), drawn by its page and
- * again by each route of its forms when a post is refused, with the refusal's sentence and what was typed.
+ * The record of a person in a season (docs/slices/P1-22.md, 3.4, "Record"; docs/slices/P1-23.md, the picture 30-person),
+ * drawn by its page and again by each route of its forms when a post is refused, with the refusal's sentence and what
+ * was typed (docs/slices/P1-13.md, decisions 5, 9, 13 to 20 and 28).
  *
- * A record of the control panel: the heading is the person's name, and under it the status with its flags, one
- * line of facts, the ways to write and to call, and the places before and after it in the list it was opened
- * from. Then the links to the parts of the record, and the record itself: the answers, the sensitive groups
- * each behind its permission (the reason's form in place of those that ask one), the notes, the consents with
- * the guardian's, the history. The link of a missing consent opens the form that records one (`?consent=open`).
+ * It is one page of steps, without tabs. Under the name stands who it is, and how they came before. While the
+ * application waits, the line of steps lies over what they wrote (Course.astro, Answers.astro); once accepted the line
+ * stands and holds what belongs to each step (Steps.astro). Then two closed rows, Private and History (Private.astro):
+ * nothing private is read before its own button is pressed.
  *
- * The answer (docs/slices/P1-22.md, 3.1) is one strip at the foot, in sight from any place of the record, with the line
- * of what was just done over it and its Undo; without a strip the line stands under the head. What is rare is behind
- * the three dots. A change that is asked about first draws its question (`question`) as a sheet over the record, the
- * strip behind it. The line takes the focus when the page opens after an answer: a screen reader says whose record
- * this is and what was done with the one before, and Undo is the next stop of the keyboard.
+ * The strip at the foot follows the step: the answers, a parent who has not agreed yet, what is still missing, and
+ * nothing when all is done or when the step is not the reader's. Over it stands the line of what was just done with its
+ * Undo; without a strip that line stands under the head. What is rare is behind the three dots, each by its own guard:
+ * the other moves, a file, and what is done with the person's account (../people/access.ts). A change that is asked
+ * about first draws its question (`question`) as a sheet over the record, with the strip behind it.
  *
- * The document's title is "Application", as a browser keeps titles; the heading names the person (decision
- * 26). The frame round the record is a page of its own (RecordPage.astro) or, opened from Today, the place beside what
- * waits (../today/RecordBeside.astro): both take the same slots (record.ts), and a refused post keeps the one it had.
+ * The document's title is "Application", as a browser keeps titles; the heading names the person (decision 26). The
+ * frame round the record is the list of its season (RecordPage.astro) or, opened from Today, what waits
+ * (../today/RecordBeside.astro): both take the same slots (record.ts), and a refused post keeps the one it had.
  */
 import type { Asked } from '@platform/apply/staff/ask';
 import type { UndoRefusal } from '@platform/apply/staff/decide';
 import type { Status, View } from '@platform/apply/staff/view';
-import { FLAGS, type Flag } from '@platform/apply/staff/view';
+import { ORGANISATION } from '@platform/core/access/scopes';
 import { type Locale, translator } from '@platform/i18n';
+import { yearsText } from '@platform/i18n/dates';
 
-import { DOOR_PATH } from '../door/paths.ts';
-import Action from '../panel/Action.astro';
-import Card from '../panel/Card.astro';
-import Empty from '../panel/Empty.astro';
-import Notice from '../panel/Notice.astro';
-import Section from '../panel/Section.astro';
-import Tabs from '../panel/Tabs.astro';
 import Panel from '../../layouts/Panel.astro';
-import Icon from '@robyrew/ui/components/Icon.astro';
+import { initialsOf } from '../../portal/person.ts';
 import { staffRequest } from '../../staff.ts';
-import { utcText } from '../staff/words.ts';
+import { DOOR_PATH } from '../door/paths.ts';
+import { accessAsked, accessRights, hasAccess } from '../people/access.ts';
+import AccessRows from '../people/AccessRows.astro';
+import AccessSheet from '../people/AccessSheet.astro';
+import { outcomeLine } from '../people/words.ts';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import { teamColour } from '../panel/faces.ts';
+import Notice from '../panel/Notice.astro';
+import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import { isFromToday } from '../today/from.ts';
+import RecordBeside from '../today/RecordBeside.astro';
 import type { SelectionChange } from './actions.ts';
 import { changedText, emailText, readChanged, secondsLeft } from './answered.ts';
+import Answers from './Answers.astro';
+import type { Around } from './around.ts';
 import ConsentForm from './ConsentForm.astro';
 import Consents from './Consents.astro';
-import CoreAnswers from './CoreAnswers.astro';
+import Course from './Course.astro';
+import { parentOf, parentText } from './course.ts';
 import Documents from './Documents.astro';
-import History from './History.astro';
-import type { DetailPage, DetailRights, GroupStates, Neighbours, TripParts } from './load.ts';
+import Email from './Email.astro';
+import {
+  contributionPermission,
+  type DetailPage,
+  type DetailRights,
+  type GroupStates,
+  mayUse,
+  type Neighbours,
+  type TripParts,
+} from './load.ts';
+import Missing from './Missing.astro';
 import MoveQuestion from './MoveQuestion.astro';
-import { answersOf } from './moves.ts';
-import Notes from './Notes.astro';
+import { answersOf, rareMovesOf } from './moves.ts';
 import {
   applicationPath,
   detailRoutePath,
+  everyoneOf,
   openedGroups,
   tableAddress,
   viewAddress,
 } from './paths.ts';
-import ReasonForm from './ReasonForm.astro';
+import { PAID, paidLeft, stateFields, UNDO_FIELD, UNPAID } from './paid.ts';
+import Private from './Private.astro';
 import { RECORD_PLACE } from './record.ts';
-import RecordBadges from './RecordBadges.astro';
 import RecordPage from './RecordPage.astro';
 import { faultsOf, type Refusal } from './refusal.ts';
-import SensitiveGroup from './SensitiveGroup.astro';
+import { askAddress } from './remind.ts';
+import RemindAsk from './RemindAsk.astro';
+import RemindDone from './RemindDone.astro';
 import StatusForm from './StatusForm.astro';
-import Trip from './Trip.astro';
-import {
-  answerDayText,
-  countText,
-  countryName,
-  nameIn,
-  personName,
-  shortDayText,
-} from './words.ts';
-import type { Values } from '../staff/form.ts';
-import { withQuery } from '../staff/paths.ts';
-import { letterTo } from '../staff/reach.ts';
-import { isFromToday } from '../today/from.ts';
-import RecordBeside from '../today/RecordBeside.astro';
+import Steps from './Steps.astro';
+import { answerDayText, countryName, dayText, fullName, nameIn, statusName } from './words.ts';
 import './applications.css';
+import './person.css';
 
 /** The form of the detail a refusal belongs to. */
 export type DetailForm = 'status' | 'notes' | 'consent' | 'reason' | 'documents';
@@ -87,12 +96,16 @@ interface Props {
   groups: GroupStates;
   /** The team, the travel and the contribution (docs/slices/P2-15.md); undefined when not read. */
   trip?: TripParts | undefined;
+  /** What the record says around the application (around.ts); undefined when not read. */
+  around?: Around | undefined;
   /** The applications before and after it in the list; undefined when the list does not hold it. */
   neighbours?: Neighbours | undefined;
   view: View;
   url: URL;
   locale: Locale;
   refusal?: { form: DetailForm; refusal: Refusal } | undefined;
+  /** What a refused post that is no form of the application says. */
+  refused?: string | undefined;
   /** Why the last answer was not taken back. */
   notUndone?: UndoRefusal | undefined;
   /** What a refused form is drawn again with; `from` is the change its sender went back from. */
@@ -108,20 +121,23 @@ const {
   rights,
   groups,
   trip,
+  around,
   neighbours,
   view,
   url,
   locale,
   refusal,
+  refused,
   notUndone,
   kept = {},
   question,
 } = Astro.props;
 const t = translator(locale);
+const { actor, session } = staffRequest(Astro);
 const detail = page?.detail;
-const opened = openedGroups(url);
+const query = url.searchParams;
 const back = tableAddress(url, view);
-const done = url.searchParams.get('done');
+const done = query.get('done');
 const DONE = {
   note: 'applications.done.note',
   noteRemoved: 'applications.done.noteRemoved',
@@ -130,9 +146,12 @@ const DONE = {
   reasonUntold: 'applications.done.reasonUntold',
   document: 'applications.done.document',
   documentRemoved: 'applications.done.documentRemoved',
+  contribution: 'trip.done.contribution',
 } as const;
 const doneKey =
   done !== null && Object.hasOwn(DONE, done) ? DONE[done as keyof typeof DONE] : undefined;
+/** Whether a post was refused: nothing the address says of an earlier one is said then. */
+const wasRefused = refusal !== undefined || refused !== undefined || notUndone !== undefined;
 
 const facts =
   detail === undefined
@@ -143,76 +162,76 @@ const facts =
         archived: detail.season.state === 'archived',
         consentMissing: detail.consentMissing,
       };
-const flags: Flag[] =
-  detail === undefined
-    ? []
-    : FLAGS.filter((flag) =>
-        flag === 'minor'
-          ? detail.minor
-          : flag === 'below_age'
-            ? detail.belowAge
-            : flag === 'consent_missing'
-              ? detail.consentMissing
-              : flag === 'returning'
-                ? detail.returning
-                : detail.dependents.length > 0,
-      );
-const sensitiveGroups = (['health', 'sensitive', 'guardian', 'pastor'] as const).filter(
-  (group) => groups[group] !== undefined && groups[group].state !== 'reason',
-);
-const asksReason = Object.values(groups).some((state) => state.state === 'reason');
-const showsSensitive = sensitiveGroups.length > 0 || asksReason || groups.notes !== undefined;
+/** The place of the application, for what is asked of the reader's roles here. */
+const target =
+  detail === undefined ? undefined : { season: detail.season.id, region: detail.region?.id };
+/** An archived season is read: its answers, its contributions and its teams do not change. */
+const may = {
+  /** Whether the answer is the reader's to give. */
+  decide: rights?.decide === true && facts?.own === false && !facts.archived,
+  contributions: target !== undefined && contributionPermission(actor, target) !== undefined,
+  pays:
+    target !== undefined &&
+    facts?.own === false &&
+    !facts.archived &&
+    mayUse(actor, 'contributions.set', target),
+  teams: target !== undefined && mayUse(actor, 'teams.read', { season: target.season }),
+  places:
+    target !== undefined &&
+    facts?.archived === false &&
+    mayUse(actor, 'teams.manage', { season: target.season }),
+  remind: target !== undefined && facts?.own === false && mayUse(actor, 'campaigns.send', target),
+};
 const takesConsent =
   rights?.consent === true &&
   detail !== undefined &&
   detail.minor &&
   !['declined', 'withdrawn'].includes(detail.status);
-/** What a minor's application waits for: said at the head of the record, on every screen. */
-const lacksConsent =
-  detail !== undefined &&
-  detail.consentMissing &&
-  detail.status !== 'accepted' &&
-  !detail.own &&
-  detail.season.state !== 'archived';
-const age = detail?.age ?? null;
 const phone =
   typeof detail?.core.phone === 'string' && detail.core.phone !== ''
     ? detail.core.phone
     : undefined;
-const country =
+const givenName = String(detail?.core.givenName ?? '');
+const familyName = String(detail?.core.familyName ?? '');
+
+/** The record of the same list, without what was opened, asked or done on it. */
+const placeAddress = (id: string): string => viewAddress(applicationPath(id), view, url);
+/** The record of another season, whose way back is the list of that season. */
+const seasonAddress = (other: { application: string; season: string }): string =>
+  viewAddress(applicationPath(other.application), everyoneOf(other), url);
+const here = detail === undefined ? back : placeAddress(detail.id);
+const asking = (extra: Readonly<Record<string, string>>): string =>
+  detail === undefined ? back : viewAddress(applicationPath(detail.id), view, url, extra);
+
+// Who it is: the age and the place, and how they came before.
+const place =
   detail === undefined
     ? undefined
-    : countryName(locale, typeof detail.core.country === 'string' ? detail.core.country : null);
-/** A sentence for each: a month cut short brings its own point, "12 nov." */
-const sentences = (all: readonly string[]): string =>
-  all.map((sentence) => (sentence.endsWith('.') ? sentence : `${sentence}.`)).join(' ');
-const who =
-  detail === undefined
-    ? ''
     : [
-        ...(age === null ? [] : [t('applications.detail.years', { age: countText(locale, age) })]),
-        detail.region === null ? t('applications.noRegion') : nameIn(detail.region.name, locale),
-        ...(country === undefined ? [] : [country]),
-      ].join(', ');
-const sentOn =
-  detail === undefined
-    ? ''
-    : t('applications.detail.sentOn', { date: shortDayText(locale, detail.submittedAt) });
-/** What tells this application from another, on one line: who it is of, for which season, and when it was sent. */
-const line =
-  detail === undefined ? '' : sentences([who, nameIn(detail.season.name, locale), sentOn]);
-/** The record drawn again with the form of a guardian's consent open: a fold does not open for a link to it. */
-const consentAddress =
-  detail === undefined
-    ? '#consent-record'
-    : `${viewAddress(applicationPath(detail.id), view, url, { consent: 'open' })}#consent-record`;
-/** A place of the list, opened with the same view. */
-const placeAddress = (id: string): string => viewAddress(applicationPath(id), view, url);
+        typeof detail.core.city === 'string' ? detail.core.city : '',
+        countryName(locale, typeof detail.core.country === 'string' ? detail.core.country : null) ??
+          '',
+        detail.region === null ? '' : nameIn(detail.region.name, locale),
+      ].find((text) => text !== '');
+const age = detail?.age ?? null;
+const who =
+  age === null
+    ? place === undefined
+      ? undefined
+      : t('record.from', { place })
+    : place === undefined
+      ? `${yearsText(age, locale)}.`
+      : t('record.who', { age: String(age), place });
+const cameLast = around?.line?.came.last ?? null;
+const seasons = around?.course?.others ?? [];
+const before = seasons.find((season) => season.before && season.status === 'accepted');
+const others = seasons.filter((season) => season !== before);
+
 const faults = faultsOf(refusal?.refusal);
 const conflict = refusal?.refusal.kind === 'conflict' ? refusal.refusal.reason : undefined;
 const refusedLine =
   refusal === undefined
-    ? undefined
+    ? refused
     : conflict !== undefined
       ? t(`applications.refused.${conflict}`)
       : refusal.refusal.kind === 'invalid'
@@ -224,18 +243,26 @@ const refusedLine =
             : refusal.refusal.kind === 'form'
               ? t('applications.refused.form')
               : undefined;
-const name =
-  detail === undefined
-    ? undefined
-    : personName(detail.core as { givenName: string; familyName: string });
 /** What was just done with an application, this one or the one before it: only the page of a record says it. */
 const changed =
-  detail === undefined || refusal !== undefined || question !== undefined
+  detail === undefined || wasRefused || question !== undefined
     ? undefined
-    : await readChanged(Astro.locals.services().pool, staffRequest(Astro).actor, url, {
+    : await readChanged(Astro.locals.services().pool, actor, url, {
         requestId: Astro.locals.requestId,
         page: 'applications.detail',
       });
+const payAction =
+  detail === undefined ? back : viewAddress(detailRoutePath(detail.id, 'contribution'), view, url);
+/** The contribution just marked paid here, while that can be taken back. */
+const paidFor =
+  !wasRefused &&
+  done === PAID &&
+  may.pays &&
+  trip?.contribution.state === 'open' &&
+  trip.contribution.value !== null
+    ? trip.contribution.value
+    : undefined;
+const left = paidFor === undefined ? undefined : paidLeft(paidFor);
 const said =
   changed !== undefined
     ? {
@@ -252,42 +279,68 @@ const said =
       }
     : done === 'last'
       ? { done: t('applications.changed.done'), then: t('applications.changed.last') }
-      : done === 'undone'
+      : done === UNPAID
         ? { done: t('applications.undo.done'), then: t('applications.undo.doneText') }
-        : undefined;
-const answering = rights?.decide === true && facts !== undefined && answersOf(facts).length > 0;
-/** What the forms of a change on the record share. */
+        : paidFor !== undefined && left !== undefined
+          ? {
+              done: t('trip.done.contribution'),
+              undo: {
+                action: payAction,
+                fields: [...stateFields(paidFor, 'pending'), [UNDO_FIELD, 'yes'] as const],
+                left,
+              },
+            }
+          : undefined;
+const outcome = wasRefused ? undefined : outcomeLine(t, 'people', url);
+
+// The strip: what waits, and whose it is.
+const answering = may.decide && facts !== undefined && answersOf(facts).length > 0;
+const missing =
+  detail?.status === 'accepted' && facts?.archived === false && may.remind
+    ? (around?.line?.missing ?? [])
+    : [];
+/** What the forms of a change on the record share; whoever may not decide is offered no move. */
 const move =
   detail === undefined || facts === undefined
     ? undefined
     : {
         application: detail.id,
         version: detail.version,
-        facts,
+        facts: { ...facts, own: facts.own || rights?.decide !== true },
         view,
         url,
         locale,
         email: question?.change.email ?? kept.email,
         from: kept.from,
-        person:
-          detail.email === null
-            ? null
-            : { givenName: String(detail.core.givenName), language: detail.language },
+        person: detail.email === null ? null : { givenName, language: detail.language },
       };
-/** The trip is drawn for an accepted application when the reader's roles open one of its parts. */
-const showsTrip =
-  trip !== undefined &&
-  trip.accepted &&
-  [trip.team, trip.travel, trip.contribution].some((part) => part.state !== 'none');
-const sections = [
-  { href: '#ap-answers', label: t('applications.detail.answers') },
-  ...(showsTrip ? [{ href: '#ap-trip', label: t('applications.trip.title') }] : []),
-  ...(showsSensitive ? [{ href: '#ap-sensitive', label: t('applications.detail.sensitive') }] : []),
-  { href: '#ap-consents', label: t('applications.detail.consents') },
-  { href: '#ap-files', label: t('applications.detail.files') },
-  { href: '#ap-history', label: t('applications.detail.history') },
-].map((section) => ({ ...section, current: false }));
-/** Opened from Today it lies beside what waits; the season is in the frame there, and the line leaves it out. */
+
+/** Back from the question of a move: its button, or the three dots that hold it, takes the focus (StatusForm.astro). */
+const resumed =
+  move?.from !== undefined &&
+  ((answering && move.from === 'declined' && answersOf(move.facts).includes(move.from)) ||
+    rareMovesOf(move.facts).includes(move.from));
+
+// What is behind the three dots beside the moves.
+const person = around?.course?.person;
+const access = person === undefined ? undefined : accessRights(actor, person, session, Date.now());
+const sheet = access === undefined || wasRefused ? undefined : accessAsked(url, access);
+/** That an account is suspended is told as the directory of everyone tells it, and to whoever may lift it. */
+const told = access?.suspend === true || mayUse(actor, 'applications.read', ORGANISATION);
+const suspendedAt = told ? (around?.course?.suspendedAt ?? null) : null;
+const files = rights?.files === true && facts?.archived === false;
+const adding = files && (query.get('add') === 'file' || refusal?.form === 'documents');
+/** The email of an acceptance is shown to whoever can accept: not for a minor whose parent has not agreed. */
+const seen =
+  answering &&
+  answersOf(facts).includes('accepted') &&
+  question === undefined &&
+  !wasRefused &&
+  query.get('see') === 'email';
+
+/** A refused note keeps the notes open, whatever the address of its post says. */
+const opened = refusal?.form === 'notes' ? new Set(['notes']) : openedGroups(url);
+/** Opened from Today it lies beside what waits; else beside the people of its season. */
 const Frame = isFromToday(url) ? RecordBeside : RecordPage;
 /** Where the page that shows no application leads back to: to where its address was pressed. */
 const pressedAt = isFromToday(url) ? withQuery(DOOR_PATH, url) : back;
@@ -316,26 +369,97 @@ rights === undefined ? (
 ) : (
   <Frame
     id={detail.id}
-    name={name ?? ''}
-    spoken={`${String(detail.core.givenName)} ${String(detail.core.familyName)}`}
-    about={sentences([who, sentOn])}
+    spoken={fullName({ givenName, familyName })}
+    face={{
+      initials: initialsOf({ given: givenName, family: familyName }),
+      team:
+        trip?.team.state === 'open' && trip.team.value?.order !== undefined
+          ? teamColour(trip.team.value.order)
+          : undefined,
+    }}
     email={detail.email}
     phone={phone}
     neighbours={neighbours}
     placeAddress={placeAddress}
     back={back}
     said={said}
+    resumed={resumed}
     locale={locale}
   >
-    {rights.decide && (
-      <Fragment slot="rare">
-        <StatusForm place="rare" {...move} />
-      </Fragment>
+    <p slot="about">
+      {who}{' '}
+      {cameLast !== null ? (
+        <>
+          {before === undefined ? (
+            t('applications.list.cameIn', { year: String(cameLast) })
+          ) : (
+            <a href={seasonAddress(before)}>
+              {t('applications.list.cameIn', { year: String(cameLast) })}
+            </a>
+          )}
+          {around?.former === undefined ? (
+            '.'
+          ) : (
+            <>
+              {` ${t('record.with')} `}
+              <span
+                class="pk-team"
+                data-team={
+                  around.former.order === undefined ? undefined : teamColour(around.former.order)
+                }
+              >
+                {around.former.name}
+              </span>
+            </>
+          )}
+        </>
+      ) : detail.returning ? (
+        `${t('applications.list.cameBefore')}.`
+      ) : (
+        around?.line !== undefined && `${t('record.first')}.`
+      )}
+      {detail.belowAge && <strong class="pr-warn"> {t('applications.flag.below_age')}</strong>}
+    </p>
+    {others.length > 0 && (
+      <nav slot="under" class="pr-seasons" aria-label={t('people.seasons.title')}>
+        {others.map((season) => (
+          <a href={seasonAddress(season)}>
+            {season.status === 'accepted'
+              ? nameIn(season.name, locale)
+              : `${nameIn(season.name, locale)}, ${statusName(t, season.status).toLocaleLowerCase(locale)}`}
+          </a>
+        ))}
+      </nav>
     )}
+    <Fragment slot="rare">
+      <StatusForm place="rare" {...move}>
+        {files && (
+          <a class="pn-menu-row" href={`${asking({ add: 'file' })}#ap-files`}>
+            {t('applications.document.add')}
+          </a>
+        )}
+        {access !== undefined && person !== undefined && hasAccess(access) && (
+          <AccessRows
+            person={person}
+            rights={access}
+            suspended={suspendedAt !== null}
+            back={here}
+            url={url}
+            locale={locale}
+          />
+        )}
+      </StatusForm>
+    </Fragment>
     <Fragment slot="notices">
-      {doneKey !== undefined && refusal === undefined && (
+      {!wasRefused && <RemindDone locale={locale} />}
+      {doneKey !== undefined && !wasRefused && (
         <Notice tone="done">
           <p>{t(doneKey)}</p>
+        </Notice>
+      )}
+      {outcome !== undefined && (
+        <Notice tone={outcome.tone} role={outcome.tone === 'refused' ? 'alert' : 'status'}>
+          <p>{outcome.text}</p>
         </Notice>
       )}
       {refusedLine !== undefined && (
@@ -355,9 +479,14 @@ rights === undefined ? (
           <p>{t(`applications.undo.refused.${notUndone}`)}</p>
         </Notice>
       )}
+      {suspendedAt !== null && (
+        <Notice tone="refused">
+          <p>{t('record.suspended', { date: dayText(locale, suspendedAt) })}</p>
+        </Notice>
+      )}
     </Fragment>
-    {question !== undefined && (
-      <Fragment slot="question">
+    <Fragment slot="question">
+      {question !== undefined ? (
         <MoveQuestion
           asked={question.asked}
           to={question.change.to}
@@ -369,204 +498,150 @@ rights === undefined ? (
           ]}
           locale={locale}
         />
-      </Fragment>
-    )}
-    <Fragment slot="flags">
-      <RecordBadges detail={detail} flags={flags} locale={locale} />
-    </Fragment>
-    <Fragment slot="head">
-      <header class="ap-head">
-        <div class="ap-head-row">
-          <RecordBadges detail={detail} flags={flags} locale={locale} />
-          {neighbours !== undefined && neighbours.total > 1 && (
-            <nav class="ap-near" aria-label={t('applications.neighbours.label')}>
-              {neighbours.previous !== null && (
-                <a class="ap-near-link" href={placeAddress(neighbours.previous)}>
-                  <Icon name="chevronLeft" size={18} />
-                  <span class="app-sr">{t('applications.neighbours.previous')}</span>
-                </a>
-              )}
-              <span class="ap-near-place">
-                {t('applications.neighbours.place', {
-                  place: countText(locale, neighbours.place),
-                  total: countText(locale, neighbours.total),
-                })}
-              </span>
-              {neighbours.next !== null && (
-                <a class="ap-near-link" href={placeAddress(neighbours.next)}>
-                  <Icon name="chevronRight" size={18} />
-                  <span class="app-sr">{t('applications.neighbours.next')}</span>
-                </a>
-              )}
-            </nav>
-          )}
-        </div>
-        <p class="ap-line">{line}</p>
-        <div class="ap-reach">
-          {detail.email === null ? (
-            <span class="ap-hint">{t('applications.detail.noEmail')}</span>
-          ) : (
-            <a class="ap-contact" href={letterTo(detail.email)}>
-              <span>{detail.email}</span>
-            </a>
-          )}
-          {phone !== undefined && (
-            <a class="ap-contact" href={`tel:${phone}`}>
-              <span>{phone}</span>
-            </a>
-          )}
-        </div>
-      </header>
+      ) : seen ? (
+        <Email detail={detail} back={here} locale={locale} />
+      ) : sheet !== undefined && access !== undefined && person !== undefined ? (
+        <AccessSheet
+          asked={sheet}
+          person={person}
+          rights={access}
+          back={here}
+          url={url}
+          locale={locale}
+        />
+      ) : (
+        !wasRefused && <RemindAsk locale={locale} />
+      )}
     </Fragment>
     {detail.own && <p>{t('applications.move.own')}</p>}
-    {rights.decide && !detail.own && move.facts.archived && (
+    {rights.decide && !detail.own && facts?.archived === true && (
       <p>{t('applications.move.archived')}</p>
     )}
-    {lacksConsent && (
-      <p class="ap-need">
-        <Icon name="shield" size={18} />
-        <span>
-          {t('applications.move.consent')}
-          {takesConsent && (
-            <>
-              {' '}
-              <a class="se-link" href={consentAddress}>
-                {t('applications.move.toConsent')}
-              </a>
-            </>
-          )}
-        </span>
-      </p>
-    )}
 
-    <Tabs label={t('applications.detail.sections')} tabs={sections} />
-
-    <div class="ap-detail-grid">
-      <div class="ap-detail-main">
-        <Section title={t('applications.detail.answers')} id="ap-answers">
-          <CoreAnswers
-            detail={detail}
-            locale={locale}
-            said={[detail.email, phone].filter((text) => typeof text === 'string')}
-          />
-        </Section>
-
-        {showsTrip && trip !== undefined && (
-          <Section title={t('applications.trip.title')} id="ap-trip">
-            <Trip trip={trip} season={detail.season.id} url={url} locale={locale} />
-          </Section>
-        )}
-
-        {showsSensitive && (
-          <Section
-            title={t('applications.detail.sensitive')}
-            id="ap-sensitive"
-            description={t('applications.detail.sensitiveText')}
-          >
-            {asksReason && (
-              <ReasonForm
-                application={detail.id}
-                view={view}
-                url={url}
-                locale={locale}
-                text={refusal?.form === 'reason' ? kept.reason : undefined}
-                fault={refusal?.form === 'reason' ? faults.get('reason') : undefined}
-              />
-            )}
-            {page.reason !== null && (
-              <p class="ap-hint">
-                {t('applications.reason.until', { time: utcText(locale, page.reason.until) })}
-              </p>
-            )}
-            {(sensitiveGroups.length > 0 ||
-              (groups.notes !== undefined && groups.notes.state !== 'reason')) && (
-              <div class="pk-card ap-groups">
-                {sensitiveGroups.map((group) => {
-                  const state = groups[group];
-                  return (
-                    state !== undefined && (
-                      <SensitiveGroup
-                        group={group}
-                        state={state}
-                        detail={detail}
-                        view={view}
-                        opened={opened}
-                        url={url}
-                        locale={locale}
-                      />
-                    )
-                  );
-                })}
-                {groups.notes !== undefined && groups.notes.state !== 'reason' && (
-                  <Notes
-                    application={detail.id}
-                    state={groups.notes}
-                    view={view}
-                    opened={opened}
-                    url={url}
-                    locale={locale}
-                    text={refusal?.form === 'notes' ? kept.note : undefined}
-                    fault={refusal?.form === 'notes' ? faults.get('text') : undefined}
-                  />
-                )}
-              </div>
-            )}
-          </Section>
-        )}
-
-        <Section title={t('applications.detail.consents')} id="ap-consents">
-          <Card>
-            <Consents detail={detail} locale={locale} />
-          </Card>
-          {takesConsent && (
-            <Card class="ap-folded">
-              <ConsentForm
-                application={detail.id}
-                version={detail.version}
-                view={view}
-                url={url}
-                locale={locale}
-                values={refusal?.form === 'consent' ? kept.consent : undefined}
-                faults={refusal?.form === 'consent' ? faults : undefined}
-                refused={refusal?.form === 'consent'}
-                asked={url.searchParams.get('consent') === 'open'}
-              />
-            </Card>
-          )}
-        </Section>
-
-        <Section title={t('applications.detail.history')} id="ap-history">
-          <History history={detail.history} locale={locale} />
-        </Section>
-      </div>
-
-      <aside class="ap-detail-side" aria-label={t('applications.detail.actions')}>
-        <Card title={t('applications.detail.files')} id="ap-files" level={2}>
-          <Documents
+    {detail.status === 'accepted' && trip !== undefined ? (
+      <Steps
+        detail={detail}
+        around={around}
+        trip={trip}
+        pays={may.pays && facts?.archived === false}
+        places={may.places && facts?.archived === false}
+        payAction={payAction}
+        url={url}
+        locale={locale}
+      >
+        {takesConsent && (
+          <ConsentForm
+            slot="consent"
             application={detail.id}
             version={detail.version}
-            documents={detail.documents}
-            manage={rights.files}
             view={view}
             url={url}
             locale={locale}
-            fault={refusal?.form === 'documents' ? faults.get('file') : undefined}
+            values={refusal?.form === 'consent' ? kept.consent : undefined}
+            faults={refusal?.form === 'consent' ? faults : undefined}
+            refused={refusal?.form === 'consent'}
           />
-        </Card>
-      </aside>
-    </div>
-    {answering && (
+        )}
+      </Steps>
+    ) : (
+      <>
+        <Course
+          detail={detail}
+          around={around}
+          reader={{ decides: may.decide, contributions: may.contributions, teams: may.teams }}
+          locale={locale}
+        />
+        <div class="pr-said" id="ap-answers">
+          <Answers detail={detail} locale={locale}>
+            {detail.minor && (
+              <section class="pr-part-of pr-parent" aria-labelledby="ap-parent">
+                <h3 id="ap-parent">{t('record.step.parentConsent')}</h3>
+                <Consents detail={detail} locale={locale} />
+                {takesConsent && (
+                  <ConsentForm
+                    application={detail.id}
+                    version={detail.version}
+                    view={view}
+                    url={url}
+                    locale={locale}
+                    values={refusal?.form === 'consent' ? kept.consent : undefined}
+                    faults={refusal?.form === 'consent' ? faults : undefined}
+                    refused={refusal?.form === 'consent'}
+                  />
+                )}
+              </section>
+            )}
+          </Answers>
+        </div>
+      </>
+    )}
+
+    {(detail.documents.length > 0 || adding) && (
+      <section class="pr-part-of" aria-labelledby="ap-files">
+        <h3 id="ap-files">{t('applications.detail.files')}</h3>
+        <Documents
+          application={detail.id}
+          version={detail.version}
+          documents={detail.documents}
+          manage={rights.files}
+          adding={adding}
+          view={view}
+          url={url}
+          locale={locale}
+          fault={refusal?.form === 'documents' ? faults.get('file') : undefined}
+        />
+      </section>
+    )}
+
+    <Private
+      detail={detail}
+      reason={page.reason}
+      groups={groups}
+      around={around}
+      opened={opened}
+      view={view}
+      url={url}
+      locale={locale}
+      note={refusal?.form === 'notes' ? { text: kept.note, fault: faults.get('text') } : undefined}
+      why={
+        refusal?.form === 'reason' ? { text: kept.reason, fault: faults.get('reason') } : undefined
+      }
+    />
+    {answering ? (
       <Fragment slot="strip">
         <StatusForm
           place="strip"
           day={
-            typeof detail.season.answersOn === 'string'
-              ? answerDayText(locale, detail.season.answersOn)
+            detail.season.answersOn === null
+              ? undefined
+              : answerDayText(locale, detail.season.answersOn)
+          }
+          see={detail.email === null ? undefined : asking({ see: 'email' })}
+          parent={
+            detail.consentMissing
+              ? {
+                  note: parentText(t, locale, parentOf(detail)),
+                  asked: detail.guardian.request !== null,
+                  ask: may.remind ? askAddress(here, detail.id) : undefined,
+                }
               : undefined
           }
           {...move}
         />
       </Fragment>
+    ) : (
+      missing.length > 0 &&
+      around !== undefined && (
+        <Fragment slot="strip">
+          <Missing
+            application={detail.id}
+            missing={missing}
+            around={around}
+            here={here}
+            locale={locale}
+          />
+        </Fragment>
+      )
     )}
   </Frame>
 )}

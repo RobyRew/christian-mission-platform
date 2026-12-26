@@ -1,54 +1,76 @@
 ---
 /**
- * The history of an application (docs/slices/P1-13.md, decision 17): its events, the newest first, each with
- * what happened, who did it (a name, the applicant, the guardian's link, the platform), when, and for
- * a change of status what became of its email. No line says that a note or a sensitive group exists or was
- * read.
+ * The history of an application (docs/slices/P1-13.md, decision 17; docs/slices/P1-22.md, 3.4): its events, the newest
+ * first, each with what happened, who did it (a name, the applicant, the guardian's link, the platform), when, and for
+ * a change of status what became of its email. No line of it says that a note or a sensitive group exists or was read.
+ *
+ * Under it, for whoever holds `audit.read` alone, who opened the record and its private parts last (`openings`), with
+ * the way to the whole history.
  */
 import type { HistoryEvent } from '@platform/apply/staff/detail';
+import type { Opening } from '@platform/db/reports/openings';
 import { type Locale, translator } from '@platform/i18n';
 
-import Cell from '../panel/Cell.astro';
+import { ACCESS_PATH } from '../reports/paths.ts';
+import { whoText } from '../audit/words.ts';
 import Empty from '../panel/Empty.astro';
-import Row from '../panel/Row.astro';
-import Table from '../panel/Table.astro';
+import { withQuery } from '../staff/paths.ts';
 import When from '../staff/When.astro';
-import { actorText, eventText, fieldsText, mailText } from './words.ts';
+import type { AskedPart } from './around.ts';
+import { actorText, eventText, fieldsText, mailText, openedText } from './words.ts';
 
 interface Props {
   history: readonly HistoryEvent[];
+  openings: AskedPart<Opening[]> | undefined;
+  url: URL;
   locale: Locale;
 }
 
-const { history, locale } = Astro.props;
+const { history, openings, url, locale } = Astro.props;
 const t = translator(locale);
 ---
 
 {history.length === 0 ? (
   <Empty title={t('applications.history.empty')} icon="history" />
 ) : (
-  <Table
-    caption={t('applications.history.title')}
-    captionHidden
-    columns={[
-      { label: t('applications.history.what') },
-      { label: t('applications.history.who') },
-      { label: t('applications.history.when') },
-    ]}
-  >
+  <ul class="ap-lines">
     {history.map((event) => (
-      <Row>
-        <Cell label={t('applications.history.what')} head>
-          <p>{eventText(t, event, fieldsText(t, event.fields))}</p>
-          {event.mail !== null && <p class="ap-hint">{mailText(t, event.mail)}</p>}
-        </Cell>
-        <Cell label={t('applications.history.who')} phone="sub">
-          {actorText(t, event.actor)}
-        </Cell>
-        <Cell label={t('applications.history.when')} phone="sub">
+      <li class="pr-event">
+        <span>
+          <strong>{eventText(t, event, fieldsText(t, event.fields))}</strong>
+          <span class="pr-by">{actorText(t, event.actor)}</span>
+          {event.mail !== null && <span class="pr-by">{mailText(t, event.mail)}</span>}
+        </span>
+        <span class="ap-hint">
           <When at={event.at} locale={locale} />
-        </Cell>
-      </Row>
+        </span>
+      </li>
     ))}
-  </Table>
+  </ul>
+)}
+{openings !== undefined && openings.state !== 'closed' && (
+  <section class="pr-openings" aria-labelledby="ap-openings">
+    <h4 id="ap-openings">{t('record.openings')}</h4>
+    {openings.state === 'failed' ? (
+      <p class="ap-hint">{t('applications.group.failed')}</p>
+    ) : (
+      <ul class="ap-lines">
+        {openings.value.map((opening) => (
+          <li class="pr-event">
+            <span>
+              <strong>{whoText(t, opening)}</strong> {openedText(t, opening.subject)}
+            </span>
+            <span class="ap-hint">
+              <When at={opening.at} locale={locale} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    )}
+    <p>
+      <a class="se-link" href={withQuery(ACCESS_PATH, url)}>
+        {t('record.openings.all')}
+      </a>
+    </p>
+  </section>
 )}

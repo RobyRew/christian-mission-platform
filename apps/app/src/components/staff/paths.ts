@@ -38,11 +38,17 @@ export const OWN_SEASON: ReadonlySet<string> = new Set([
   '/admin/money/summary',
   '/admin/resources',
   '/admin/resources/setlists',
-  '/admin/statistics',
-  '/admin/travel',
+  '/people',
+  '/people/arrivals',
+  '/people/figures',
 ]);
 
-const inOffice = (path: string): boolean => path === '/' || /^\/admin(\/|$)/.test(path);
+/**
+ * Whether a path is of the office: the start of the app, what is still under `/admin`, and the places that have the
+ * short address of docs/slices/P1-23.md, section 4, whose guards are the office's.
+ */
+export const inOffice = (path: string): boolean =>
+  path === '/' || /^\/(?:admin|people|everyone|calendar\/tasks)(\/|$)/.test(path);
 
 /**
  * The season the page at `url` carries for the frame: what the frame wrote into the address of a page that is of no

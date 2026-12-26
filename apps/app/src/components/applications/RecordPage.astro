@@ -1,50 +1,106 @@
 ---
 /**
- * One application as a page of its own (docs/slices/P1-13.md, decision 14): the heading names the person, the trail and
- * the phone's link back lead to the same view of the table, and the answers stand at the foot with the line of what was
- * done over them; without them the line stands first. What the slots hold is said in record.ts.
+ * The record of a person beside the people of its season (docs/slices/P1-23.md, sections 4 and 9; the picture
+ * 30-person): opening somebody turns the table of People into the narrow list, with the place in it kept, and the cross
+ * leads back to the table as it was. The page stands at People for the frame: its title and its views are those of the
+ * place, and a post of the record that was refused draws the same page again. What the slots hold is said in record.ts.
  *
- * The place is the application's page also where a refused post of one of its actions (status, notes, consent, reason,
- * documents) draws it again: those addresses are no page of the manifest, and the panel stood at the overview there,
- * with no trail and no link back.
+ * The season is the record's own, which is read first, by the place of the record: the list beside it is of that season
+ * and never of the one the person was in before. On a phone and a tablet the record is the page. The person counts as
+ * opened last for the search, which the frame notes by the page it stands at (../search/opened.ts).
  */
 import { translator } from '@platform/i18n';
-import { slotMarkup } from '@platform/ui/slot';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
 import Panel from '../../layouts/Panel.astro';
-import AnswerLine from './AnswerLine.astro';
+import { placeOf } from '../../panel/nav.ts';
+import { panelFrame } from '../../panel/season.ts';
+import { PLACE } from '../../shell/places.ts';
+import { staffRequest } from '../../staff.ts';
+import { readPeopleBeside } from '../people/beside.ts';
+import PeopleBeside from '../people/PeopleBeside.astro';
+import RecordSheet from '../people/RecordSheet.astro';
+import { noteOpened } from '../search/opened.ts';
+import { CHANGED } from './answered.ts';
+import { mayUse } from './load.ts';
+import { tableAddress, viewOfUrl } from './paths.ts';
 import { RECORD_PLACE, type RecordProps } from './record.ts';
+import './people.css';
 
 type Props = RecordProps;
 
-const { name, back, said, locale } = Astro.props;
+const { id, back, locale, ...record } = Astro.props;
 const t = translator(locale);
-/** Both are written by a condition: the foot stands only around answers that are drawn. */
-const strip = await slotMarkup(Astro.slots, 'strip');
-const rare = await slotMarkup(Astro.slots, 'rare');
+const { actor } = staffRequest(Astro);
+const url = Astro.url;
+const { season } = await panelFrame(
+  Astro.locals,
+  actor,
+  placeOf(RECORD_PLACE, url.pathname, { application: id }),
+  url,
+);
+noteOpened(actor.person, { kind: 'application', id: id.toLowerCase() });
+const changed = url.searchParams.get(CHANGED)?.toLowerCase();
+const list =
+  season === undefined
+    ? undefined
+    : await readPeopleBeside(Astro.locals.services().pool, actor, {
+        season,
+        keep: [id, ...(changed === undefined ? [] : [changed])],
+        where: { requestId: Astro.locals.requestId, page: 'people.record' },
+      });
+const view = viewOfUrl(url);
+/** The table of People: the first of the place's pages, whose views stand beside the title. */
+const TABLE = PLACE.people.pages[0]?.page ?? RECORD_PLACE;
 ---
 
-{/* eslint-disable astro/no-set-html-directive -- the component's own slots, already drawn and escaped by the framework (packages/ui/src/slot.ts) */}
 <Panel
-  title={name}
+  title={t('panel.place.people')}
   documentTitle={t('panel.page.application')}
   locale={locale}
-  names={{ [RECORD_PLACE]: name }}
-  back={back}
-  place={RECORD_PLACE}
+  place={TABLE}
 >
-  {rare !== undefined && <Fragment slot="actions" set:html={rare} />}
-  <div class="ap ap-detail">
-    <slot name="notices" />
-    {strip === undefined && said !== undefined && <AnswerLine name={name} said={said} />}
-    <slot name="question" />
-    <slot name="head" />
-    <slot />
-    {strip !== undefined && (
-      <div class="pk-foot">
-        {said !== undefined && <AnswerLine name={name} said={said} />}
-        <Fragment set:html={strip} />
-      </div>
+  <Fragment slot="actions">
+    <a class="se-button pk-button ap-soft" href={tableAddress(url, view, {}, { narrow: '1' })}>
+      <Icon name="filter" size={18} />
+      <span>{t('applications.list.filter')}</span>
+    </a>
+    {season !== undefined && mayUse(actor, 'exports.people', { season: season.id }) && (
+      <a
+        class="se-button pk-button ap-soft ap-desk"
+        href={tableAddress(url, view, {}, { export: '1' })}
+      >
+        <Icon name="download" size={18} />
+        <span>{t('applications.list.export')}</span>
+      </a>
     )}
-  </div>
+  </Fragment>
+  <RecordSheet
+    {...record}
+    locale={locale}
+    listName={t('panel.place.people')}
+    back={{ href: back, label: t('panel.place.people') }}
+  >
+    <Fragment slot="list">
+      {list === undefined ? (
+        <p class="pp-group-none">{t('record.unread')}</p>
+      ) : (
+        <PeopleBeside
+          list={list}
+          current={id.toLowerCase()}
+          changed={changed}
+          view={view}
+          url={url}
+          locale={locale}
+        />
+      )}
+    </Fragment>
+    <slot name="about" slot="about" />
+    <slot name="under" slot="under" />
+    <slot name="rare" slot="rare" />
+    <slot name="notices" slot="notices" />
+    <slot name="question" slot="question" />
+    <slot />
+    <slot name="strip" slot="strip" />
+  </RecordSheet>
 </Panel>

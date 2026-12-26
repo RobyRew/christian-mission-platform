@@ -88,15 +88,27 @@ export async function loadRow(context: ApplyContext, person: string): Promise<Ow
   return asOwn(context.pool, person, (client) => rowIn(client, person, context.season.id));
 }
 
-/** The person's application for the season to draw, or `undefined` when they have none. */
-export async function loadOwn(context: ApplyContext, person: string): Promise<OwnPage | undefined> {
+/**
+ * The person's application for the season to draw, or `undefined` when they have none. What was given sealed is opened
+ * for the form alone, which draws it again to be changed: for a draft, and for a sent application while `edits`, as long
+ * as it may be changed. The page of what was sent opens nothing.
+ */
+export async function loadOwn(
+  context: ApplyContext,
+  person: string,
+  { edits }: { edits: boolean },
+): Promise<OwnPage | undefined> {
   // The ring before the transaction takes its connection, so that a load never waits for the one held here.
   const ring = await context.services.ring.ring();
   return asOwn(context.pool, person, async (client) => {
     const found = await rowIn(client, person, context.season.id);
     if (found === undefined) return undefined;
     const { row, definition, steps } = found;
-    const own = await readOwnApplication(client, ring, { person, application: row.id });
+    const opened = row.status === 'draft' || (edits && row.status === 'submitted');
+    const own = await readOwnApplication(client, opened ? ring : null, {
+      person,
+      application: row.id,
+    });
     const { rows } = await client.query<{ several: boolean }>(
       `select exists (select from application where person_id = $1 and id <> $2) as several`,
       [person, row.id],

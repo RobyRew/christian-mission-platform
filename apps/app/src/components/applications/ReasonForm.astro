@@ -1,7 +1,7 @@
 ---
 /**
  * The reason a System Admin gives before the sensitive groups of one application open to them
- * (docs/slices/P1-13.md, decision 15): one form in place of every group their way to which asks for it. A
+ * (docs/slices/P1-13.md, decision 15): one form in place of the part they pressed (`opens`), which opens after it. A
  * text of 10 to 500 characters, with the sentence that it is kept, that the Director is told and reads it,
  * and that it should hold no health detail. A refused reason keeps its text (P-246).
  */
@@ -16,6 +16,8 @@ import { detailRoutePath, viewAddress } from './paths.ts';
 
 interface Props {
   application: string;
+  /** The part that was pressed. */
+  opens?: string | undefined;
   view: View;
   url: URL;
   locale: Locale;
@@ -24,7 +26,7 @@ interface Props {
   fault?: string | undefined;
 }
 
-const { application, view, url, locale, text, fault } = Astro.props;
+const { application, opens, view, url, locale, text, fault } = Astro.props;
 const t = translator(locale);
 ---
 
@@ -34,7 +36,15 @@ const t = translator(locale);
   level={3}
   description={t('applications.reason.text')}
 >
-  <form method="post" action={viewAddress(detailRoutePath(application, 'reason'), view, url)}>
+  <form
+    method="post"
+    action={viewAddress(
+      detailRoutePath(application, 'reason'),
+      view,
+      url,
+      opens === undefined ? {} : { open: opens },
+    )}
+  >
     <FormGroup>
       <FormRow
         label={t('applications.reason.label')}

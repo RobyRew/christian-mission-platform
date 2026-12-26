@@ -83,7 +83,7 @@ function form(fields: Record<string, string>): URLSearchParams {
 }
 
 beforeEach(() => {
-  vi.mocked(removeTask).mockResolvedValue(FILE);
+  vi.mocked(removeTask).mockResolvedValue([FILE]);
   vi.mocked(setAttachment).mockResolvedValue(FILE);
   vi.mocked(moveTask).mockResolvedValue(undefined);
   vi.mocked(createTask).mockResolvedValue(TASK_OF_B);
@@ -123,7 +123,7 @@ describe("the season's tab takes the actions it draws (P3-05.2)", () => {
       { season: SEASON_B },
     );
 
-    expect(done).toEqual({ done: 'task.remove', discard: FILE });
+    expect(done).toEqual({ done: 'task.remove', discard: [FILE] });
   });
 });
 

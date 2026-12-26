@@ -24,11 +24,12 @@ import {
   typeInto,
 } from '../support/staff-browser.ts';
 
-// docs/slices/P1-13.md (decisions 10 and 28) and P1-S4: what staff do with the table of applications in a
-// browser. The rows ticked and the one change made for them, where Enter on a tick must change nothing; the
-// sheet of filters of a phone, open while the screen widens; and a view of the table saved, renamed and
-// removed. And docs/slices/P1-22.md, 3.1: an answer given on a record, which asks first in a sheet over it, and is
-// taken back with its email. Signed in as Ana, the System Admin of the seed.
+// docs/slices/P1-13.md (decisions 10 and 28), P1-S4 and docs/slices/P1-22.md, 3.4: what staff do with the list of
+// people in a browser. The rows ticked and the one change made for them, where Enter on a tick must change nothing but
+// opens the sheet that asks for a status; the sheet that narrows the list, on a phone and while the screen widens; the
+// status of a row on a phone; an address of the list from before; and a list saved, opened, renamed and removed. And
+// 3.1 of the same: an answer given on a record, which asks first in a sheet over it, and is taken back with its email.
+// Signed in as Ana, the System Admin of the seed.
 //
 // Tagged `@home`: the tests write the home database, in the invocation of one worker. Noah's application of
 // the seed, on the waiting list, is the one moved, and is put back after each test with what the move wrote;
@@ -48,12 +49,13 @@ const NOAH = (() => {
   return found;
 })();
 
-const TABLE = '/admin/applications';
-const VIEWS = '/admin/applications/views';
-const WAITING = `${TABLE}?status=waitlisted`;
+const PEOPLE = '/people';
+/** The list where it stood before (docs/slices/P1-23.md, section 4). */
+const BEFORE = '/admin/applications';
+const WAITING = `${PEOPLE}?status=waitlisted`;
 const VIEW_NAME = 'Example: the applications browser test';
 
-const CLIENT = { ticks: 221, sheet: 223, views: 225, answer: 227 } as const;
+const CLIENT = { ticks: 221, sheet: 223, views: 225, answer: 227, before: 229 } as const;
 
 async function asAna(
   page: Page,
@@ -118,48 +120,45 @@ async function putBack(): Promise<void> {
   });
 }
 
-test.describe(`the table of applications (applications) ${HOME_TAG}`, () => {
+test.describe(`the list of people (applications) ${HOME_TAG}`, () => {
   test.afterEach(async ({ request }) => {
     await putBack();
     await setFactorEntries(request, FACTORS_ORIGIN, ANA.id, []);
     await endProviderSessions(request);
   });
 
-  test('Enter on a ticked row changes nothing; the menu and its button move the row, without an email', async ({
+  test('Enter on a ticked row changes nothing and asks for a status; the button of one moves the row, without an email', async ({
     page,
     request,
     blockedRequests,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await asAna(page, request, testInfo, { client: CLIENT.ticks, path: WAITING });
-    await expectNoScript(page);
     const before = await stored();
 
-    const tick = page.locator('.ap-select input').first();
+    const tick = page.locator('[data-pick-row] input[name="item"]').first();
+    const bar = page.locator('[data-pick-bar]');
+    await expect(bar).toBeHidden();
     await keyTo(page, tick);
     await page.keyboard.press('Space');
     await expect(tick).toBeChecked();
-    const posts: string[] = [];
-    page.on('request', (sent) => {
-      if (sent.method() === 'POST') posts.push(sent.url());
-    });
-    await page.keyboard.press('Enter');
-    // Long enough for a post to leave, which the menu without a status must have stopped.
-    await page.waitForTimeout(500);
-    expect(posts).toEqual([]);
+    await expect(bar).toBeVisible();
+    const asked = await submit(page, tick);
+    expect(asked.status()).toBe(200);
     expect(await stored()).toEqual(before);
-    await expect(tick).toBeChecked();
 
-    const bar = page.locator('#ap-selection');
-    const menu = bar.locator('select[name="to"]');
-    await keyTo(page, bar.getByLabel(en['applications.selection.email']));
-    await page.keyboard.press('Space');
-    await keyTo(page, menu);
-    await menu.selectOption('in_review');
+    // The list again, with the same row ticked, and the sheet of the statuses over it.
+    await expect(tick).toBeChecked();
+    const sheet = page.getByRole('dialog', { name: en['applications.selection.change'] });
+    await expect(sheet).toBeVisible();
     expect(await a11yViolations(page)).toEqual([]);
+    const email = sheet.getByRole('checkbox', { name: en['applications.selection.email'] });
+    await expect(email).toBeChecked();
+    await keyTo(page, email);
+    await page.keyboard.press('Space');
     const answer = await submit(
       page,
-      bar.getByRole('button', { name: en['applications.selection.change'], exact: true }),
+      sheet.getByRole('button', { name: en['applications.status.in_review'], exact: true }),
     );
     expect(answer.status()).toBe(303);
     const after = await stored();
@@ -168,81 +167,109 @@ test.describe(`the table of applications (applications) ${HOME_TAG}`, () => {
     expect(blockedRequests).toEqual([]);
   });
 
-  test('the sheet of filters of a phone keeps its button to close it when the screen widens', async ({
+  test('on a phone the status of a row takes a finger, and the sheet that narrows stays one when the screen widens', async ({
     page,
     request,
     blockedRequests,
   }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await asAna(page, request, testInfo, { client: CLIENT.sheet, path: TABLE });
-    const sheet = page.locator('main .pk-toolbar .pk-filters');
+    await asAna(page, request, testInfo, { client: CLIENT.sheet, path: WAITING });
+    const status = page.locator('.ap-status-open').first();
+    const size = await status.boundingBox();
+    expect(size?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(size?.width ?? 0).toBeGreaterThanOrEqual(44);
+
+    const sheet = page.getByRole('dialog', { name: en['applications.list.filter'] });
     await expect(sheet).toBeHidden();
-    await page.locator('main .pk-toolbar-open').click();
+    await page
+      .getByRole('main')
+      .getByRole('button', { name: en['applications.list.filter'] })
+      .click();
     await expect(sheet).toBeVisible();
+    expect(await a11yViolations(page)).toEqual([]);
 
     await page.setViewportSize({ width: 1024, height: 768 });
     const close = sheet.getByRole('button', { name: en['panel.close'] });
     await expect(close).toBeVisible();
-    // A sheet at the foot of the screen, not a row of controls over the list.
-    const box = await sheet.boundingBox();
-    expect(box === null ? 0 : Math.round(box.y + box.height)).toBe(768);
     await close.click();
-    // Closed, the filters are a row of the page again, and the list under them takes a click.
-    await expect(close).toBeHidden();
-    await expect(sheet).toBeVisible();
-    await page.locator('.ap-name a').first().click();
-    await expect(page).toHaveURL((url) =>
-      /^\/admin\/applications\/[0-9a-f-]{36}$/.test(url.pathname),
-    );
+    await expect(sheet).toBeHidden();
+    // The list under it takes a click.
+    await page.locator('.ap-person-name a').first().click();
+    await expect(page).toHaveURL((url) => /^\/people\/[0-9a-f-]{36}$/.test(url.pathname));
     expect(blockedRequests).toEqual([]);
   });
 
-  test('a view of the table is saved under a name, opened, renamed and removed', async ({
+  test('an address of the list from before leads on to the same people', async ({
     page,
     request,
     blockedRequests,
   }, testInfo) => {
-    await asAna(page, request, testInfo, {
-      client: CLIENT.views,
-      path: `${VIEWS}?status=waitlisted`,
+    await asAna(page, request, testInfo, { client: CLIENT.before, path: WAITING });
+    const narrowed = await page.goto(`${APP_ORIGIN}${BEFORE}?status=waitlisted&sort=-age`);
+    expect(narrowed?.status()).toBe(200);
+    // It named no season, and was of every season.
+    await expect(page).toHaveURL(`${APP_ORIGIN}${PEOPLE}?season=all&status=waitlisted&sort=-age`);
+    await expect(page.locator('.ap-name a')).toHaveCount(1);
+    await page.goto(`${APP_ORIGIN}${BEFORE}`);
+    await expect(page).toHaveURL(`${APP_ORIGIN}${PEOPLE}`);
+    expect(blockedRequests).toEqual([]);
+  });
+
+  test('a list is saved under a name, opened, renamed and removed in the sheet that narrows', async ({
+    page,
+    request,
+    blockedRequests,
+  }, testInfo) => {
+    await asAna(page, request, testInfo, { client: CLIENT.views, path: `${WAITING}&narrow=1` });
+    const sheet = page.getByRole('dialog', { name: en['applications.list.filter'] });
+    await expect(sheet).toBeVisible();
+    const keep = sheet.locator('details', {
+      has: page.locator('summary', { hasText: en['applications.list.saveView'] }),
     });
-    await expectNoScript(page);
-    await typeInto(page, page.locator('#view-name'), VIEW_NAME);
+    const mine = sheet.locator('details', {
+      has: page.locator('summary', { hasText: en['savedViews.mine.title'] }),
+    });
+    const names = sheet.getByRole('navigation', { name: en['panel.page.views'] });
+
+    await openRow(page, keep);
+    await typeInto(page, keep.locator('input[name="name"]'), VIEW_NAME);
     const saved = await submit(
       page,
-      page.getByRole('button', { name: en['savedViews.button.save'], exact: true }),
+      keep.getByRole('button', { name: en['savedViews.button.save'], exact: true }),
     );
     expect(saved.status()).toBe(303);
-    const own = page.getByRole('region', { name: en['savedViews.mine.title'] });
-    const row = own.getByRole('row').filter({ hasText: VIEW_NAME });
-    await expect(row).toHaveCount(1);
-    await expect(row.locator('.pk-badge')).toHaveText(en['savedViews.badge.private']);
+    await expect(names.getByRole('link', { name: VIEW_NAME, exact: true })).toHaveCount(1);
     expect(await a11yViolations(page)).toEqual([]);
 
-    // Opened, it is the table with the filter it was saved with.
-    await row.getByRole('link', { name: VIEW_NAME }).click();
+    // Opened from another list, it is the one with the filter it was saved with.
+    await page.goto(`${APP_ORIGIN}${PEOPLE}?narrow=1`);
+    await names.getByRole('link', { name: VIEW_NAME, exact: true }).click();
     await expect(page).toHaveURL(
-      (url) => url.pathname === TABLE && url.searchParams.get('status') === 'waitlisted',
+      (url) => url.pathname === PEOPLE && url.searchParams.get('status') === 'waitlisted',
     );
-    await expect(page.locator('.ap-name a')).toHaveCount(1);
+    await expect(page.locator('.ap-person-name a')).toHaveCount(1);
 
-    await page.goto(`${APP_ORIGIN}${VIEWS}`);
-    await openRow(page, row.locator('details.sv-edit'));
-    await typeInto(page, row.locator('input[name="name"]'), `${VIEW_NAME}, renamed`);
+    await page.goto(`${APP_ORIGIN}${PEOPLE}?narrow=1`);
+    await openRow(page, mine);
+    const own = mine.locator('li', { has: page.locator(`input[value="${VIEW_NAME}"]`) });
+    await typeInto(page, own.locator('input[name="name"]'), `${VIEW_NAME}, renamed`);
     const renamed = await submit(
       page,
-      row.getByRole('button', { name: en['savedViews.button.change'], exact: true }),
+      own.getByRole('button', { name: en['savedViews.button.change'], exact: true }),
     );
     expect(renamed.status()).toBe(303);
-    await expect(row.getByRole('link')).toHaveText(`${VIEW_NAME}, renamed`);
+    await expect(
+      names.getByRole('link', { name: `${VIEW_NAME}, renamed`, exact: true }),
+    ).toHaveCount(1);
 
-    await openRow(page, row.locator('details.sv-edit'));
+    await openRow(page, mine);
+    const again = mine.locator('li', { has: page.locator(`input[value="${VIEW_NAME}, renamed"]`) });
     const removed = await submit(
       page,
-      row.getByRole('button', { name: en['savedViews.button.remove'], exact: true }),
+      again.getByRole('button', { name: en['savedViews.button.remove'], exact: true }),
     );
     expect(removed.status()).toBe(303);
-    await expect(own.getByText(VIEW_NAME)).toHaveCount(0);
+    await expect(sheet.getByText(VIEW_NAME)).toHaveCount(0);
     expect(blockedRequests).toEqual([]);
   });
 
@@ -254,7 +281,7 @@ test.describe(`the table of applications (applications) ${HOME_TAG}`, () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await asAna(page, request, testInfo, {
       client: CLIENT.answer,
-      path: `${TABLE}/${NOAH.id}?status=waitlisted`,
+      path: `${PEOPLE}/${NOAH.id}?status=waitlisted`,
     });
     await expectNoScript(page);
     const before = await stored();

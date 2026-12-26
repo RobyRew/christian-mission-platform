@@ -116,7 +116,7 @@ const name = subject?.name ?? '';
     documentTitle={t('panel.page.erase')}
     help={page === undefined ? undefined : t('lifecycle.erase.person')}
     locale={locale}
-    names={{ '/admin/people/[person]': name }}
+    names={{ '/everyone/[person]': name }}
   >
     {page === undefined || subject === undefined ? (
       <Empty

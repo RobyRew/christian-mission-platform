@@ -37,11 +37,8 @@ import {
   type TeamOpening,
 } from '@platform/season/teams/opening';
 
-import {
-  type DetailScreen,
-  loadTable,
-  readDetailScreen,
-} from '../src/components/applications/load.ts';
+import { type DetailScreen, readDetailScreen } from '../src/components/applications/load.ts';
+import { peopleView, readPeople } from '../src/components/applications/people.ts';
 import { loadAnnouncements } from '../src/components/campaigns/load.ts';
 import { answerOf, keptFields, whoText } from '../src/components/panel/question.ts';
 import Question from '../src/components/panel/Question.astro';
@@ -68,7 +65,11 @@ vi.mock('@platform/apply/staff/decide', async (importOriginal) => {
 });
 vi.mock('../src/components/applications/load.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, loadTable: vi.fn(), readDetailScreen: vi.fn() };
+  return { ...actual, readDetailScreen: vi.fn() };
+});
+vi.mock('../src/components/applications/people.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, peopleView: vi.fn(), readPeople: vi.fn() };
 });
 vi.mock('@platform/email/campaigns/announcements', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -222,9 +223,9 @@ function plainText(markup: string): string {
     .trim();
 }
 
-/** The question a page drew, or undefined. */
+/** The question a page drew, or undefined. A sheet of the list of people is none. */
 function questionOf(markup: string): Asked | undefined {
-  const start = markup.search(/<dialog[^>]*\bpk-question\b/);
+  const start = markup.search(/<dialog(?![^>]*\bap-sheet\b)[^>]*\bpk-question\b/);
   if (start < 0) return undefined;
   const section = markup.slice(start, markup.indexOf('</form>', start));
   // Not the button without a word, which only takes the Enter pressed in a field.
@@ -550,17 +551,25 @@ describe('the status of applications', () => {
       });
     });
     vi.mocked(changeStatus).mockResolvedValue(undefined);
-    vi.mocked(loadTable).mockResolvedValue({
-      view: viewOf(new URLSearchParams()),
+    vi.mocked(peopleView).mockResolvedValue({ view: VIEW, season: undefined, seasons: [] });
+    vi.mocked(readPeople).mockResolvedValue({
+      view: VIEW,
       rows: [ELENA, PAVEL, LUCIA].map(rowOf),
       total: 3,
       counts: null,
       choices: { seasons: [], regions: [], countries: [], churches: [] },
       search: null,
+      groups: null,
+      remind: [],
+      views: [],
+      lines: new Map(),
+      teams: null,
+      contributions: null,
     });
     vi.mocked(readDetailScreen).mockResolvedValue(detailScreen());
   });
 
+  const VIEW = viewOf(new URLSearchParams('status=in_review'));
   const LIST = '/admin/applications/status?status=in_review';
   const RECORD = `/admin/applications/${ELENA}/status?status=in_review`;
   const selection = (to: string, ids: readonly string[], email = true): URLSearchParams =>
@@ -595,7 +604,7 @@ describe('the status of applications', () => {
       const done = await post(DetailStatus, RECORD, params, question.answer('yes'));
       // The page that opens says of whom something was done; after an answer with nobody left, that too.
       expect(done.seeOther).toBe(
-        `/admin/applications/${ELENA}?status=in_review&changed=${ELENA}${
+        `/people/${ELENA}?status=in_review&changed=${ELENA}${
           to === 'declined' ? '&done=last' : ''
         }`,
       );
@@ -668,7 +677,7 @@ describe('the status of applications', () => {
     expect(answer.getAll('item')).toEqual([`${ELENA}:4`, `${PAVEL}:4`]);
     expect(answer.getAll('left')).toEqual([`${LUCIA}:4`]);
     const done = await post(SelectionStatus, LIST, {}, answer);
-    expect(done.seeOther).toBe('/admin/applications?status=in_review&done=status&count=2');
+    expect(done.seeOther).toBe('/people?season=all&status=in_review&done=status&count=2');
     expect(vi.mocked(changeStatus).mock.calls.map(([, change]) => change.application)).toEqual([
       ELENA,
       PAVEL,
@@ -726,9 +735,7 @@ describe('the status of applications', () => {
     }
     expect(changeStatus).not.toHaveBeenCalled();
     const [fromRecord, fromList] = await reopen(false);
-    expect(fromRecord?.seeOther).toBe(
-      `/admin/applications/${ELENA}?status=in_review&changed=${ELENA}`,
-    );
+    expect(fromRecord?.seeOther).toBe(`/people/${ELENA}?status=in_review&changed=${ELENA}`);
     expect(fromList?.seeOther).toContain('done=status');
     expect(changeStatus).toHaveBeenCalledTimes(2);
   });
@@ -745,7 +752,7 @@ describe('the status of applications', () => {
     expect(asked(await withdrawal(false)).text).not.toContain(t('applications.ask.team'));
   });
 
-  test('going back to the list keeps every ticked row, the status chosen and the box', async () => {
+  test('going back to the list keeps every ticked row and the box', async () => {
     const first = await post(
       SelectionStatus,
       LIST,
@@ -756,9 +763,28 @@ describe('the status of applications', () => {
     expect(back.status).toBe(200);
     expect(changeStatus).not.toHaveBeenCalled();
     expect(tickedIn(back.body).sort()).toEqual([ELENA, LUCIA].sort());
-    const bar = back.body.slice(back.body.indexOf('id="ap-selection"'));
-    expect(bar).toMatch(/<option value="waitlisted" selected/);
-    expect(bar).toMatch(/<input type="checkbox" name="email">/);
+    const box = /<input\b[^>]*\sid="ap-change-email"[^>]*>/.exec(back.body)?.[0] ?? '';
+    expect(box).toMatch(/\sname="email"/);
+    expect(box).not.toMatch(/\schecked\b/);
+    // The statuses wait closed in their sheet: a press of theirs is the first press again.
+    expect(back.body).not.toMatch(/<dialog\b[^>]*\sopen\b/);
+  });
+
+  test('Enter on a ticked row changes nothing: the list comes back with the statuses to choose from', async () => {
+    const pressed = await post(
+      SelectionStatus,
+      LIST,
+      {},
+      new URLSearchParams([
+        ['item', `${ELENA}:4`],
+        ['email', 'on'],
+      ]),
+    );
+    expect(pressed.status).toBe(200);
+    expect(changeStatus).not.toHaveBeenCalled();
+    expect(askStatus).not.toHaveBeenCalled();
+    expect(tickedIn(pressed.body)).toEqual([ELENA]);
+    expect(pressed.body).toMatch(/<dialog\b[^>]*\sid="ap-change"[^>]*\sopen\b/);
   });
 
   test('with nobody who may change nothing is asked: the table says why', async () => {

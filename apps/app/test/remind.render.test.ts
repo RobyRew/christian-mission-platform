@@ -296,7 +296,7 @@ describe('the answer', () => {
 
   test('sends each on its own under campaigns.send, and leads back with how many', async () => {
     const drawn = await yes(['item', `${TUDOR}:3`], ['left', `${LINA}:1`], ['item', `${NOOR}:2`]);
-    expect(drawn.seeOther).toBe('/admin/applications?status=accepted&done=remind&count=2');
+    expect(drawn.seeOther).toBe('/people?season=all&status=accepted&done=remind&count=2');
     expect(vi.mocked(sendReminder).mock.calls.map(([, sent]) => sent.application)).toEqual([
       TUDOR,
       NOOR,

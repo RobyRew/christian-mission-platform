@@ -1,0 +1,87 @@
+---
+/**
+ * What somebody wrote when they applied (docs/slices/P1-22.md, 3.4, "Application"): the first two answers in their own
+ * words, large, then every other answer in short with its label, what they agreed to among them. What was not answered
+ * is named under one closed line. An email address and a phone number write and call. Every answer is drawn as an
+ * expression, which Astro escapes; a text of several lines keeps them.
+ *
+ * The slot stands between the two: what a minor's parent answered, which comes before what the minor would like to do.
+ */
+import { APPLICANT_CONSENTS } from '@platform/apply/consents';
+import type { Detail } from '@platform/apply/staff/detail';
+import { type Locale, translator } from '@platform/i18n';
+
+import Fold from '../makers/Fold.astro';
+import { letterTo } from '../staff/reach.ts';
+import { saidOf } from './answers.ts';
+import { consentName, latestConsents, longDayText } from './course.ts';
+import { countText } from './words.ts';
+import './person.css';
+
+interface Props {
+  detail: Detail;
+  locale: Locale;
+}
+
+const { detail, locale } = Astro.props;
+const t = translator(locale);
+const { words, facts, open } = saidOf(detail, locale);
+
+const consents = latestConsents(detail);
+const agreed = APPLICANT_CONSENTS.flatMap((kind) => {
+  const record = consents.get(kind);
+  return record === undefined
+    ? []
+    : [
+        {
+          label: consentName(t, kind),
+          text: `${t(record.given ? 'forms.yes' : 'forms.no')}, ${longDayText(locale, record.at)}`,
+        },
+      ];
+});
+const unanswered = [
+  ...open,
+  ...APPLICANT_CONSENTS.filter((kind) => !consents.has(kind)).map((kind) => consentName(t, kind)),
+];
+
+/** The address an answer opens: the applicant's own email, or a phone number as the form keeps it. */
+function linkOf(text: string): string | undefined {
+  if (text === detail.email) return letterTo(text);
+  return /^\+[0-9]{6,15}$/.test(text) ? `tel:${text}` : undefined;
+}
+---
+
+{words.length > 0 && (
+  <div class:list={['pr-words', words.length === 1 && 'pr-words--one']}>
+    {words.map(({ label, text }) => (
+      <section>
+        <h3>{label}</h3>
+        <p>{text}</p>
+      </section>
+    ))}
+  </div>
+)}
+<slot />
+<dl class="pr-facts">
+  {[...facts, ...agreed].map(({ label, text }) => {
+    const href = linkOf(text);
+    return (
+      <div>
+        <dt>{label}</dt>
+        <dd>{href === undefined ? text : <a href={href}>{text}</a>}</dd>
+      </div>
+    );
+  })}
+</dl>
+{unanswered.length > 0 && (
+  <Fold
+    title={t('applications.answers.unanswered', { count: countText(locale, unanswered.length) })}
+    class="pr-open"
+  >
+    <ul class="pr-open-list">
+      {unanswered.map((label) => (
+        <li>{label}</li>
+      ))}
+    </ul>
+  </Fold>
+)}

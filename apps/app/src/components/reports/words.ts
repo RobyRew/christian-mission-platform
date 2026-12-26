@@ -63,6 +63,15 @@ export function dayText(locale: Locale, day: string): string {
   }).format(new Date(`${day}T00:00:00Z`));
 }
 
+/** A day `YYYY-MM-DD` with its month in full. */
+export function longDayText(locale: Locale, day: string): string {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+}
+
 /** A day `YYYY-MM-DD` with its year. */
 export function dateText(locale: Locale, day: string): string {
   return new Intl.DateTimeFormat(siteDateLocale(locale), {

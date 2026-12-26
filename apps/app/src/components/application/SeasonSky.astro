@@ -1,0 +1,50 @@
+---
+/**
+ * The sky and the sea at the head of a page of one season (docs/slices/P1-23.md, sections 3 and 10; the pictures of who
+ * waits and of who is just back): the sky runs from the upper edge of the window, the sun stands as far along as the
+ * season has come, and the page rises over the water. It is the first child of the sheet it stands behind
+ * (`.own-sheet`, ./own.css) and says nothing: what it shows stands in the page's words.
+ *
+ * The three waves are the season's own, counted from its address (components/portal/sea.ts). They are stretched over
+ * the width, and the sun is drawn behind them in the picture's own units, so that it stays round.
+ */
+import { seaOf } from '../portal/sea.ts';
+
+import type { SeasonLook } from './look.ts';
+import './own.css';
+
+interface Props {
+  look: SeasonLook;
+  /** `calm`: a high sky with a large sun, over a page that asks for nothing. */
+  size?: 'calm' | 'low';
+}
+
+const { look, size = 'low' } = Astro.props;
+/** The box of the water, in the units its waves are counted in. */
+const WATER = { width: 392, height: 100, step: 22, stretch: 0.46 };
+const along = 0.05 + look.at * 0.9;
+const { waves } = seaOf(look.seed, {
+  ...WATER,
+  sun: { x: along * WATER.width, radius: 1, rise: 1 },
+});
+/** The sun is highest in the middle of the season; near its end it stands at the water. */
+const height = 0.62 - Math.sin(look.at * Math.PI) * 0.26;
+const share = (value: number): string => `${(value * 100).toFixed(1)}%`;
+---
+
+<div class:list={['own-sky', `own-sky--${size}`]} data-season={look.colour} aria-hidden="true">
+  <svg class="own-sea" width="100%" height="100%" focusable="false">
+    <circle class="own-sun" cx={share(along)} cy={share(height)}></circle>
+    <svg
+      y="54%"
+      width="100%"
+      height="46%"
+      viewBox={`0 0 ${String(WATER.width)} ${String(WATER.height)}`}
+      preserveAspectRatio="none"
+    >
+      {waves.map((path) => (
+        <path class="own-wave" d={path}></path>
+      ))}
+    </svg>
+  </svg>
+</div>

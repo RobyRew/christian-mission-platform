@@ -167,13 +167,12 @@ test.describe('travel, contributions and the T-shirt order', { tag: HOME_TAG }, 
       list,
       request,
       ANA,
-      `/admin/travel?season=${HOME_SEASON.id}&view=departures&lang=en`,
+      `/people/arrivals?season=${HOME_SEASON.id}&view=departures&lang=en`,
     );
-    const leaving = (day: string): Locator =>
-      list.locator('section').filter({ has: list.locator(`#day-${day}`) });
-    await expect(leaving('2027-08-16')).toContainText('Nadia Example');
-    await expect(leaving('2027-08-13')).toHaveCount(1);
-    await expect(leaving('2027-08-13')).not.toContainText('Nadia Example');
+    const leaving = (day: string): Locator => list.locator('details').filter({ hasText: day });
+    await expect(leaving('Monday 16 August')).toContainText('Nadia Example');
+    await expect(leaving('Friday 13 August')).toHaveCount(1);
+    await expect(leaving('Friday 13 August')).not.toContainText('Nadia Example');
     await office.close();
   });
 

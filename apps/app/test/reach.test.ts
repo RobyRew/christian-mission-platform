@@ -23,6 +23,19 @@ describe('the links that reach a person', () => {
     expect(link.hash).toBe('');
   });
 
+  it('writes the letter it begins behind the address, escaped as the address is', () => {
+    const begun = {
+      subject: 'Camp & you?',
+      body: 'https://app.example.org/apply?x=1&cc=eve@example.org',
+    };
+    const link = new URL(letterTo('a?bcc=eve@example.org', begun) ?? '');
+    expect([...link.searchParams]).toEqual([
+      ['subject', begun.subject],
+      ['body', begun.body],
+    ]);
+    expect(link.pathname).toBe('a%3Fbcc%3Deve@example.org');
+  });
+
   it('gives no link where there is no address and no number', () => {
     expect(letterTo(null)).toBeUndefined();
     expect(letterTo('nobody')).toBeUndefined();

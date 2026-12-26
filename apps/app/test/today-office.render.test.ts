@@ -108,9 +108,9 @@ describe('what waits', () => {
   test('opens an application beside the list, in the order it stands there', async () => {
     const body = waiting(await draw());
     const links = linksOf(body).map((href) => new URL(href, 'https://app.example.org'));
-    const open = links.filter(({ pathname }) => /^\/admin\/applications\/./.test(pathname));
+    const open = links.filter(({ pathname }) => /^\/people\/[0-9a-f-]{36}$/.test(pathname));
     expect(open.map(({ pathname }) => pathname)).toEqual(
-      APPLICATIONS.map(({ id }) => `/admin/applications/${id}`),
+      APPLICATIONS.map(({ id }) => `/people/${id}`),
     );
     for (const { searchParams } of open) {
       expect(searchParams.get('from')).toBe('today');
@@ -121,7 +121,7 @@ describe('what waits', () => {
       expect(searchParams.has('open')).toBe(false);
     }
     // All of them are the same list, without the record.
-    const all = links.find(({ pathname }) => pathname === '/admin/applications');
+    const all = links.find(({ pathname }) => pathname === '/people');
     expect(all?.searchParams.getAll('status')).toEqual(['submitted', 'in_review']);
     expect(all?.searchParams.has('from')).toBe(false);
   });

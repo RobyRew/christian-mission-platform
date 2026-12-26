@@ -5,6 +5,7 @@
  */
 import type { ColumnKey } from '@platform/apply/staff/columns';
 import type { ChangeMail, HistoryEvent } from '@platform/apply/staff/detail';
+import { PRIVATE_SUBJECTS } from '@platform/apply/staff/history';
 import type { SensitiveGroup } from '@platform/apply/staff/sensitive';
 import type { AgeBand, Flag, Status } from '@platform/apply/staff/view';
 import { fieldSpec } from '@platform/apply/fields';
@@ -80,8 +81,40 @@ export function emailToText(
   });
 }
 
-export function groupName(t: Translate, group: SensitiveGroup | 'notes'): string {
-  return t(`applications.group.${group}`);
+/** The buttons of the private parts of a record. */
+export type PrivatePart = SensitiveGroup | 'notes' | 'emergency';
+
+export function groupName(t: Translate, group: PrivatePart): string {
+  switch (group) {
+    case 'emergency':
+      return t('record.private.emergency');
+    case 'guardian':
+      return t('record.step.parent');
+    case 'notes':
+      return t('record.private.notes');
+    case 'sensitive':
+      return t('record.private.answers');
+    default:
+      return t(`applications.group.${group}`);
+  }
+}
+
+/** The private part a record of a reading names, by the subject the reading was recorded with. */
+const PART_OF: ReadonlyMap<string, PrivatePart> = new Map([
+  [PRIVATE_SUBJECTS.medical, 'health'],
+  [PRIVATE_SUBJECTS.guardian, 'guardian'],
+  [PRIVATE_SUBJECTS.pastor, 'pastor'],
+  [PRIVATE_SUBJECTS.note, 'notes'],
+  [PRIVATE_SUBJECTS.sensitive_answer, 'sensitive'],
+  ['emergency_contact', 'emergency'],
+]);
+
+/** What somebody opened of a record, after their name. */
+export function openedText(t: Translate, subject: string): string {
+  const part = PART_OF.get(subject);
+  return part === undefined
+    ? t('record.opened.record')
+    : t('record.opened.part', { part: groupName(t, part) });
 }
 
 /** The name of a country in the page's language, or its code when the list does not hold it. */
@@ -136,10 +169,9 @@ export function countText(locale: Locale, count: number): string {
 export function eventText(t: Translate, event: HistoryEvent, fields: string): string {
   switch (event.kind) {
     case 'status':
-      return t('applications.history.status', {
-        from: event.from === null || event.from === 'draft' ? '—' : statusName(t, event.from),
-        to: event.to === null || event.to === 'draft' ? '—' : statusName(t, event.to),
-      });
+      return event.to === null || event.to === 'draft'
+        ? t('applications.history.editedAll')
+        : statusName(t, event.to);
     case 'edited':
       return fields === ''
         ? t('applications.history.editedAll')
@@ -202,4 +234,9 @@ export function fieldsText(t: Translate, fields: readonly string[]): string {
 /** The name of a person as the table writes it: the family name, then the given name. */
 export function personName(row: { givenName: string; familyName: string }): string {
   return [row.familyName, row.givenName].filter((part) => part !== '').join(', ');
+}
+
+/** The name of a person as it is said: the given name, then the family name. */
+export function fullName(person: { givenName: string; familyName: string }): string {
+  return [person.givenName, person.familyName].filter((part) => part !== '').join(' ');
 }

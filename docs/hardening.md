@@ -101,13 +101,17 @@ gone. Its rules as they hold now:
 - The selection takes 1 to 50 rows, each '<id>:<version>' once, plus a target status; anything else is 422 and changes nothing — actions.ts tickedRows/parseSelection
 - Each ticked application changes in its own transaction under applications.decide; refusals of reason stale, move, own, consent, address, archived or not_found are collected, other errors end the run — actions.ts changeSelection
 - All changed → 303 with done=status&count=n; some refused → 409 redraw naming each skipped application by name and reason — pages/admin/applications/status.astro
-- A text search is posted and never written into an address; an invalid text is 422 with the text kept in its field — pages/admin/applications/index.astro, Search.astro
+- A text search is posted and never written into an address; an invalid text is 422 with the text kept in its field — pages/admin/applications/index.astro, Narrow.astro
 - Every link in the table (tiles, sort headers, pages, filters' clear, detail) keeps the rest of the view through viewQuery; select, open, done and the search text are never carried — paths.ts viewAddress/tableAddress
 - A form is drawn only where its POST would pass the route's guard (mayUse mirrors the guard; conditions not held count as closed) — load.ts mayUse/tableRights/detailRights
 - A group's way is plain, reason or none by authorize with its held conditions; none draws nothing, and one's own application gets none for every group — load.ts groupWay/detailRights
-- A group is read only when open=<group> names it, or for notes held plainly; each read runs in its own asStaffSensitive transaction, and a failure draws 'failed' in that group only — load.ts readGroups
+- A group is read only when open=<group> names it, the notes too; each read runs in its own asStaffSensitive transaction, and a failure draws 'failed' in that group only — load.ts readGroups
+- The emergency contact is no row of the answers: open=emergency reads it under applications.read and records it as emergency_contact; who opened the record is read by open=history for audit.read alone, the person's own visits left out, and the row of a private part is named only to whoever may read that part plainly, and to nobody on their own application — around.ts, packages/db/src/reports/openings.ts
+- That the account is suspended is said on the record to applications.read for the organisation, as in the directory, and to whoever may lift it; a coordinator of one season is not told — Detail.astro
+- A minor is said to be in pictures only with their own yes and the parent's — course.ts mayBePictured
+- A part of the trip that could not be read stands neither as done nor as missing, and in an archived season nothing is offered for a contribution or a team — Steps.astro, Detail.astro
 - asStaffSensitive, given a reason, takes a context that carries it first, then one without; with neither it opens nothing — staff.ts
-- Moves come from STAFF_MOVES minus Accept when consent is missing, and none for own or archived; the next step is in_review from submitted, accepted from in_review or waitlisted — moves.ts
+- Moves come from STAFF_MOVES minus Accept when consent is missing, and none for own or archived; the answers of one that waits are in the strip, every other move behind the three dots — moves.ts
 - StaffError and ApplyError map to 422 (invalid, limit, too_many), 409 (stale, move, own, consent, address, archived), 403 (reason) and 404 (not_found); anything else is logged by name and code and answered 500 — refusal.ts
 - Detail form redirects drop open= and keep the view; a refused note, reason or consent keeps what was typed — pages/admin/applications/[application]/*.astro
 - A remove of a note or file without confirm=yes is refused — actions.ts actOnNote/actOnDocument

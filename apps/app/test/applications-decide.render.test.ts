@@ -1,12 +1,12 @@
 // The change of one application's status as it is drawn (src/components/applications/StatusForm.astro): the answers in
-// the strip at the foot of the record, what is no answer behind the three dots of its head, and every move on the
-// badge of a row of the list; each with the version the page was drawn with, the box of the email, and a first
-// button that sends nothing. And the bar of a selection (SelectionBar.astro): its fields, its export, and its way to
-// clear the ticked rows. Every id is invented.
+// the strip at the foot of the record, what is no answer behind the three dots of its head, and every move in the list
+// that the badge of a row opens; each with the version the page was drawn with, the box of the email, and a first
+// button that sends nothing. And the bar of a selection (SelectionBar.astro): what it does with the ticked people, the
+// sheet that asks for the status, and its way to clear the ticked rows. Every id is invented.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { describe, expect, test } from 'vitest';
 
-import { viewOf } from '@platform/apply/staff/view';
+import { STATUSES, viewOf } from '@platform/apply/staff/view';
 import { translator } from '@platform/i18n';
 
 import { movesOf, type MoveFacts } from '../src/components/applications/moves.ts';
@@ -24,7 +24,7 @@ const FREE: MoveFacts = {
   consentMissing: false,
 };
 
-type Place = 'row' | 'strip' | 'rare';
+type Place = 'row' | 'moves' | 'strip' | 'rare';
 
 async function formAt(
   place: Place,
@@ -41,7 +41,9 @@ async function formAt(
       url: PAGE,
       locale: 'en',
       place,
-      ...(place === 'row' ? {} : { person: { givenName: 'Elena', language: 'ro' } }),
+      ...(place === 'row' || place === 'moves'
+        ? {}
+        : { person: { givenName: 'Elena', language: 'ro' } }),
       ...more,
     },
   });
@@ -155,22 +157,40 @@ describe('the change of a status on the record', () => {
 
 describe('the change of a status in a row of the list', () => {
   test('has a button for each move, and posts as one ticked row', async () => {
-    const markup = await formAt('row', FREE);
+    const markup = await formAt('moves', FREE);
     expect(toOf(markup)).toEqual([...movesOf(FREE)]);
     expect(markup).toContain(`<input type="hidden" name="item" value="${APPLICATION}:7"`);
     expect(markup).toMatch(/<input type="checkbox" name="email"[^>]*\bchecked/);
     expect(markup).toContain('action="/admin/applications/status?status=submitted"');
   });
 
+  test('opens them with the badge itself, which names the list of its own row', async () => {
+    const row = await formAt('row', FREE);
+    const opens = /<button\b[^>]*\sclass="ap-status-open"[^>]*>/.exec(row)?.[0] ?? '';
+    const list = /\spopovertarget="([^"]+)"/.exec(opens)?.[1] ?? 'none';
+    expect(opens).toContain('type="button"');
+    expect(row).toContain(t('applications.status.submitted'));
+    const moves = await formAt('moves', FREE);
+    expect(moves).toMatch(new RegExp(`<form[^>]*\\sid="${list}"[^>]*\\spopover="auto"`));
+  });
+
+  test('keeps the box of the email out of the row, where a box ticks the person', async () => {
+    expect(await formAt('row', FREE)).not.toContain('type="checkbox"');
+    expect(await formAt('row', FREE)).not.toContain('<form');
+  });
+
   test.each([
     ['one’s own', { ...FREE, own: true }],
     ['one of an archived season', { ...FREE, archived: true }],
-  ])('%s has its badge and no form', async (_, facts) => {
-    expect(await formAt('row', facts)).not.toContain('<form');
+  ])('%s has its badge and nothing to open', async (_, facts) => {
+    const row = await formAt('row', facts);
+    expect(row).toContain(t('applications.status.submitted'));
+    expect(row).not.toContain('<button');
+    expect(await formAt('moves', facts)).not.toContain('<form');
   });
 });
 
-test.each(['row', 'strip', 'rare'] as const)(
+test.each(['moves', 'strip', 'rare'] as const)(
   'Enter on the box of the %s presses a button that sends nothing',
   async (place) => {
     const markup = await formAt(place, FREE);
@@ -184,64 +204,73 @@ test.each(['row', 'strip', 'rare'] as const)(
 );
 
 describe('the bar of a selection', () => {
-  async function barWith(rights: { decide: boolean; export: boolean }, ticked = false) {
+  const NOTHING = { decide: false, export: false, remind: false, move: false };
+
+  async function barWith(rights: Partial<typeof NOTHING>, more: Record<string, unknown> = {}) {
     const container = await AstroContainer.create();
     return container.renderToString(SelectionBar, {
       props: {
         view: VIEW,
-        rights: { ...rights, reasons: false },
-        url: new URL('https://app.example.org/admin/applications?status=submitted'),
+        rights: { ...NOTHING, ...rights },
+        url: new URL('https://app.example.org/people?status=submitted'),
         locale: 'en',
-        ticked,
+        ticked: 3,
+        ...more,
       },
     });
   }
+  const sheetOf = (markup: string): string => markup.slice(markup.indexOf('id="ap-change"'));
 
-  test('posts a target status with the box of the emails, and the export of the ticked rows', async () => {
+  test('posts a status with the box of the emails from its sheet, and the ticked rows to the export', async () => {
     const markup = await barWith({ decide: true, export: true });
     expect(markup).toMatch(/<form id="ap-selection"[^>]*method="post"/);
     expect(markup).toContain('action="/admin/applications/status?status=submitted"');
-    expect(markup).toMatch(/<select name="to" required/);
-    expect(markup).toMatch(/<input type="checkbox" name="email" checked/);
     expect(markup).toContain('formaction="/admin/applications/export?status=submitted"');
-    expect(markup).not.toContain('<option value="submitted"');
+    const sheet = sheetOf(markup);
+    // Nobody is moved back to the status an application is sent in.
+    expect(toOf(sheet)).toEqual(STATUSES.filter((status) => status !== 'submitted'));
+    for (const tag of sheet.match(/<button\b[^>]*\sname="to"[^>]*>/g) ?? []) {
+      expect(tag).toContain('form="ap-selection"');
+    }
+    const box = /<input\b[^>]*\sname="email"[^>]*>/.exec(sheet)?.[0] ?? '';
+    expect(box).toContain('form="ap-selection"');
+    expect(box).toMatch(/\schecked\b/);
   });
 
-  test('offers each status of the menu as a button of the phone’s sheet, before the menu', async () => {
-    const markup = await barWith({ decide: true, export: true });
-    const menu = markup.indexOf('<select name="to"');
-    const inMenu = [
-      ...markup.slice(menu, markup.indexOf('</select>', menu)).matchAll(/<option value="([^"]+)"/g),
-    ].map((found) => found[1]);
-    const buttons = movesIn(markup).map((move) => move.to);
-    expect(inMenu.length).toBeGreaterThan(0);
-    expect(buttons).toEqual(inMenu);
-    // The first `to` of a post is the one read, so the button's has to come before the menu's empty one.
-    expect(markup.lastIndexOf('name="to"')).toBe(markup.indexOf('name="to"', menu));
+  test('opens its sheet by a button, and is drawn open when a post named no status', async () => {
+    const closed = await barWith({ decide: true });
+    expect(closed).toContain('popovertarget="ap-change"');
+    expect(closed).not.toMatch(/<dialog\b[^>]*\sopen\b/);
+    const open = await barWith({ decide: true }, { asks: true, email: false });
+    expect(open).toMatch(/<dialog\b[^>]*\sid="ap-change"[^>]*\sopen\b/);
+    expect(/<input\b[^>]*\sname="email"[^>]*>/.exec(sheetOf(open))?.[0]).not.toMatch(/\schecked\b/);
   });
 
-  test('Enter on a ticked row presses a button that names no status, and the menu then asks for one', async () => {
-    const markup = await barWith({ decide: true, export: true });
+  test('Enter on a ticked row presses a button that names no status, and the page then asks for one', async () => {
+    const markup = await barWith({ decide: true, export: true, remind: true, move: true });
     const first = /<button type="submit"[^>]*>/.exec(markup)?.[0] ?? '';
     expect(first).toContain('hidden');
     expect(first).not.toMatch(/name=|value=|formaction=|formnovalidate/);
   });
 
   test('draws only what the person may do', async () => {
-    const reads = await barWith({ decide: false, export: true });
+    const reads = await barWith({ export: true });
     expect(reads).not.toContain('name="to"');
     expect(reads).toContain('value="choose"');
-    const decides = await barWith({ decide: true, export: false });
+    const decides = await barWith({ decide: true });
     expect(decides).toContain('name="to"');
     expect(decides).not.toContain('value="choose"');
+    expect(decides).not.toContain('data-ap-move-open');
+    const moves = await barWith({ move: true });
+    expect(moves).toContain('popovertarget="ap-move"');
+    expect(moves).not.toContain('id="ap-acts"');
+    const reminds = await barWith({ remind: true });
+    expect(reminds).toContain('formaction="/admin/applications/remind?status=submitted"');
   });
 
-  test('clears the boxes ticked by hand with a reset, and a page drawn ticked with a link', async () => {
-    expect(await barWith({ decide: true, export: true })).toContain('type="reset"');
-    const ticked = await barWith({ decide: true, export: true }, true);
-    expect(ticked).not.toContain('type="reset"');
-    expect(ticked).toMatch(
-      /<a class="ap-bar-clear" href="\/admin\/applications\?status=submitted"/,
-    );
+  test('says how many are ticked, and leads back to the list with nobody ticked', async () => {
+    const markup = await barWith({ decide: true });
+    expect(markup).toMatch(/data-pick-count[^>]*>\s*3 people\s*</);
+    expect(markup).toMatch(/<a\b[^>]*href="\/people\?season=all&amp;status=submitted"/);
   });
 });

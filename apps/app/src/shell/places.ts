@@ -82,7 +82,6 @@ export const PLACE: Readonly<Record<PlaceName, PlaceEntry>> = {
       { page: '/admin/newsletter', also: 'panel.tab.subscribers' },
       { page: '/admin/seasons/[season]/announcements' },
       // What the person is asked for in their own name: a place of itself for nobody, whatever else they may open.
-      { page: '/surveys', also: 'app.also.ownSurveys', ofTrip: true },
       { page: '/portal/testimonials', also: 'app.also.ownTestimonials', ofTrip: true },
     ],
   },
@@ -100,7 +99,8 @@ export const PLACE: Readonly<Record<PlaceName, PlaceEntry>> = {
     group: 'season',
     pages: [
       { page: '/admin/events', view: 'panel.tab.calendar' },
-      { page: '/admin/seasons/[season]/tasks', view: 'panel.page.tasks' },
+      // Its guard asks for the season's; the short address says the season as `?season=` (pages/calendar/tasks).
+      { page: '/admin/seasons/[season]/tasks', at: '/calendar/tasks', view: 'panel.page.tasks' },
       { page: '/calendar', also: 'app.also.ownCalendar', ofTrip: true },
       { page: '/portal/tasks', ofTrip: true },
     ],
@@ -110,12 +110,9 @@ export const PLACE: Readonly<Record<PlaceName, PlaceEntry>> = {
     drawing: 'people',
     group: 'season',
     pages: [
-      { page: '/admin/applications', view: 'app.view.table' },
-      { page: '/admin/travel', view: 'panel.tab.arrivals' },
-      { page: '/admin/statistics', view: 'panel.tab.figures' },
-      { page: '/admin/seasons/[season]/checklists' },
-      { page: '/admin/statistics/seasons' },
-      { page: '/admin/applications/views' },
+      { page: '/people', view: 'app.view.table' },
+      { page: '/people/arrivals', view: 'panel.tab.arrivals' },
+      { page: '/people/figures', view: 'panel.tab.figures' },
       { page: '/admin/applications/export' },
     ],
   },

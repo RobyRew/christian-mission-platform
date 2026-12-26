@@ -3,7 +3,7 @@
  * The account that comes later, if at all (docs/slices/P1-19.md, "The flow", 6): the link to open one, or,
  * where this browser also holds a sign-in, the one button that ties the application to it.
  */
-import type { Translate } from '@platform/i18n';
+import type { MessageKey, Translate } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 
 import { APPLICATIONS_PATH } from '../../application/paths.ts';
@@ -16,9 +16,11 @@ interface Props {
   /** The token of the form that ties the two. */
   token: string;
   refused?: boolean;
+  /** What an account is good for: to somebody who waits, what it will be good for once they are accepted. */
+  text?: MessageKey;
 }
 
-const { account, t, token, refused = false } = Astro.props;
+const { account, t, token, refused = false, text = 'applyOne.account.text' } = Astro.props;
 ---
 
 {account.state !== 'none' && (
@@ -27,7 +29,7 @@ const { account, t, token, refused = false } = Astro.props;
       <h2 id="one-account">
         {t(account.state === 'tie' ? 'applyOne.account.tieTitle' : 'applyOne.account.title')}
       </h2>
-      <p>{t(account.state === 'tie' ? 'applyOne.account.tieText' : 'applyOne.account.text')}</p>
+      <p>{t(account.state === 'tie' ? 'applyOne.account.tieText' : text)}</p>
       {refused && (
         <p class="one-fault" role="alert">
           {t('applyOne.account.refused')}

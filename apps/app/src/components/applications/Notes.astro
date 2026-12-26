@@ -5,54 +5,36 @@
  * "Remove", which unfolds the question (P-247, components/panel/QuestionFold.astro) and posts `confirm=yes`. Under
  * the field the sentence that a person may ask to read what is written of them. A refused note keeps its text (P-246).
  *
- * Closed, the group is its heading and the link "Show"; a System Admin without a live reason sees the
- * reason's form in its place (decision 15).
+ * Its button is in the row of Private.astro: the notes are read when it is pressed, and its posts lead back to them.
  */
 import { NOTE_LONGEST, type Note } from '@platform/apply/staff/notes';
 import type { View } from '@platform/apply/staff/view';
 import { type Locale, translator } from '@platform/i18n';
-import Icon from '@robyrew/ui/components/Icon.astro';
 
 import FormGroup from '../panel/FormGroup.astro';
 import FormRow from '../panel/FormRow.astro';
 import QuestionFold from '../panel/QuestionFold.astro';
 import When from '../staff/When.astro';
 import type { GroupState } from './load.ts';
-import { applicationPath, detailRoutePath, viewAddress } from './paths.ts';
-import { groupName } from './words.ts';
+import { detailRoutePath, viewAddress } from './paths.ts';
 
 interface Props {
   application: string;
   state: GroupState<'notes'>;
   view: View;
-  opened: ReadonlySet<string>;
   url: URL;
   locale: Locale;
   text?: string | undefined;
   fault?: string | undefined;
 }
 
-const { application, state, view, opened, url, locale, text, fault } = Astro.props;
+const { application, state, view, url, locale, text, fault } = Astro.props;
 const t = translator(locale);
 const action = viewAddress(detailRoutePath(application, 'notes'), view, url);
-const show =
-  viewAddress(applicationPath(application), view, url, { open: [...opened, 'notes'] }) +
-  '#ap-group-notes';
 const notes: Note[] = state.state === 'open' ? state.values : [];
 ---
 
-<section class="ap-group" aria-labelledby="ap-group-notes" id="ap-notes">
-  <header class="ap-group-head">
-    <h3 class="ap-group-title" id="ap-group-notes">
-      <Icon name="message" size={16} />
-      <span>{groupName(t, 'notes')}</span>
-    </h3>
-    {state.state === 'closed' && (
-      <a class="se-button pk-button pk-button--secondary" href={show}>
-        {t('applications.group.show')}
-      </a>
-    )}
-  </header>
+<div class="pr-notes" id="ap-notes">
   {state.state === 'failed' && <p class="ap-hint">{t('applications.group.failed')}</p>}
   {state.state === 'open' && (
     <>
@@ -63,8 +45,7 @@ const notes: Note[] = state.state === 'open' ? state.values : [];
           {notes.map((note) => (
             <li class="ap-note">
               <p class="ap-note-meta">
-                <strong>{note.author.name ?? t('applications.history.byFormer')}</strong>
-                {' · '}
+                <strong>{note.author.name ?? t('applications.history.byFormer')}</strong>{' '}
                 <When at={note.at} locale={locale} />
               </p>
               <p class="ap-note-text">{note.text}</p>
@@ -119,4 +100,4 @@ const notes: Note[] = state.state === 'open' ? state.values : [];
       </form>
     </>
   )}
-</section>
+</div>

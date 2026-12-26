@@ -140,46 +140,6 @@
   }
 }
 
-/* How to reach a person: their state in a word, then the address and the number, each a button of its own. */
-.pp-reach {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.625rem;
-}
-
-.pp-reach > .pp-badges {
-  margin: 0;
-}
-
-.pn .se-page .pp-reach > .pp-badges {
-  max-width: none;
-}
-
-@media (max-width: 47.999rem) {
-  .pp-reach > .pp-badges {
-    flex: 1 0 100%;
-  }
-}
-
-.pp-contact {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  box-sizing: border-box;
-  max-width: 100%;
-  min-height: var(--mp-target);
-  padding: 0.375rem 1rem;
-  border: 0.0625rem solid var(--mp-control-line);
-  border-radius: 9999rem;
-  background: var(--panel);
-  color: var(--ink);
-  font-size: var(--mp-text-small);
-  font-weight: 590;
-  overflow-wrap: anywhere;
-  text-decoration: none;
-}
-
 /* The people who may be the same, one under the other, each with the way to fold the two records. */
 .pp-pairs {
   margin: 0;
@@ -252,29 +212,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-}
-
-/* The facts of a person, each a name and its value, side by side where the column is wide enough. */
-.pp-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
-  gap: 0.75rem 1.25rem;
-  margin: 0;
-}
-
-.pp-facts dt {
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
-  font-weight: var(--mp-weight-heading);
-}
-
-.pp-facts dd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 
 /* A name in a cell that leads to its page, and the words of states beside it. */

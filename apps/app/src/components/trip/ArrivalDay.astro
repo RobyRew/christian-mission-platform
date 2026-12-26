@@ -1,0 +1,126 @@
+---
+/**
+ * One day of Arrivals (docs/slices/P1-22.md, 3.4; the drawing people/arrivals): its date and how many come, folded,
+ * and under it everybody by the hour, with the place, the way they travel and what they said of it, who fetches them and
+ * their telephone. In the view of who leaves nobody is fetched, so that column is not there.
+ *
+ * Who fetches somebody is pressed where it stands, and opens the sheet over the page (FetchSheet.astro). Whoever comes
+ * on their own or with somebody is said in words and not pressed, unless a driver was named for them before.
+ *
+ * It is a table whose rows a phone draws as an item each, so its elements carry their roles in the markup. The names of
+ * the columns are read and not drawn: every cell says what it is.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { initialsOf } from '../../portal/person.ts';
+import { applicationPath } from '../applications/paths.ts';
+import Face from '../panel/Face.astro';
+import { withQuery } from '../staff/paths.ts';
+import { weekdayText } from '../today/words.ts';
+import { isUnmet, type JourneyDay, type Way } from './arrivals.ts';
+import CallLink from './CallLink.astro';
+import { meetingText } from './words.ts';
+
+interface Props {
+  day: JourneyDay;
+  way: Way;
+  /** The address of the sheet of one arrival; undefined where nothing changes any more. */
+  fetchAddress?: ((application: string) => string) | undefined;
+  url: URL;
+  locale: Locale;
+}
+
+const { day, way, fetchAddress, url, locale } = Astro.props;
+const t = translator(locale);
+const date = weekdayText(locale, day.day);
+const count = new Intl.NumberFormat(locale);
+const arrives = way === 'arrivals';
+const columns = [
+  { of: 'hour', label: t('trip.travel.hour') },
+  { of: 'who', label: t('trip.col.name') },
+  { of: 'where', label: t('arrivals.where') },
+  ...(arrives ? [{ of: 'fetch', label: t('trip.col.meeting') }] : []),
+  { of: 'call', label: t('arrivals.phone') },
+];
+---
+
+<details class="ar-day" open={day.open}>
+  <summary class="ar-head">
+    <Icon name="chevronRight" size={16} class="ar-chevron" />
+    <h2 class="ar-title">{date}</h2>
+    <span class="ar-count">{count.format(day.journeys.length)}</span>
+    {day.unmet > 0 && (
+      <span class="ar-unmet">{t('arrivals.unmet', { count: count.format(day.unmet) })}</span>
+    )}
+  </summary>
+  <table class:list={['ar-table', !arrives && 'ar-table--leaving']} role="table">
+    <caption class="app-sr">{`${t(`arrivals.way.${way}`)}, ${date}`}</caption>
+    <colgroup>
+      {columns.map(({ of }) => (
+        <col class={`ar-${of}`} />
+      ))}
+    </colgroup>
+    <thead role="rowgroup" class="app-sr">
+      <tr role="row">
+        {columns.map(({ label }) => (
+          <th scope="col" role="columnheader">
+            {label}
+          </th>
+        ))}
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
+      {day.journeys.map((journey) => (
+        <tr role="row" class="ar-row" id={`ar-${journey.application}`}>
+          <td role="cell" class:list={['ar-hour', journey.hour === null && 'ar-quiet']}>
+            {journey.hour ?? t('arrivals.noHour')}
+          </td>
+          <th scope="row" role="rowheader" class="ar-who">
+            <Face initials={initialsOf(journey)} />
+            <a class="ar-name" href={withQuery(applicationPath(journey.application), url)}>
+              {journey.name}
+            </a>
+          </th>
+          <td role="cell" class="ar-where">
+            <span>{journey.place ?? t('trip.travel.noPlace')}</span>
+            <span class="ar-comma">, </span>
+            <span class="ar-how">{journey.how}</span>
+            {journey.notes.map((note) => (
+              <span class="ar-note">{note}</span>
+            ))}
+          </td>
+          {arrives && (
+            <td role="cell" class="ar-fetch">
+              {fetchAddress !== undefined &&
+              (journey.meeting === 'pickup' || journey.fetcher !== undefined) ? (
+                <a
+                  class:list={['ar-driver', isUnmet(journey) && 'ar-driver--none']}
+                  href={fetchAddress(journey.application)}
+                >
+                  {isUnmet(journey) && <span class="ar-ring" aria-hidden="true" />}
+                  {journey.fetcher === undefined
+                    ? t('arrivals.noDriver')
+                    : t('arrivals.drives', { name: journey.fetcher })}
+                  <span class="app-sr">{`, ${journey.name}`}</span>
+                </a>
+              ) : journey.fetcher !== undefined ? (
+                t('arrivals.drives', { name: journey.fetcher })
+              ) : journey.meeting === 'pickup' ? (
+                t('arrivals.noDriver')
+              ) : (
+                meetingText(t, journey.meeting)
+              )}
+              {journey.changed && <span class="ar-changed">{t('arrivals.changed')}</span>}
+            </td>
+          )}
+          <td role="cell" class="ar-call">
+            {journey.phone !== null && (
+              <CallLink phone={journey.phone} name={journey.name} locale={locale} />
+            )}
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</details>

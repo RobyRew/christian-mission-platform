@@ -182,7 +182,7 @@ describe('/trip/[season]', () => {
     expect(html).toContain('220 days left');
     expect(html).toContain('/portal/team?lang=en#team-team-a');
     // Every page of today that belongs to a season has its way from here.
-    for (const path of ['/calendar', '/travel', '/checklists', '/surveys']) {
+    for (const path of ['/calendar', '/travel', '/checklists']) {
       expect(html).toContain(`href="${path}?lang=en"`);
     }
     expect(html).toMatch(/href="\/applications\?list=all&(?:amp;|#38;)?lang=en"/);

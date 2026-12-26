@@ -1,0 +1,61 @@
+---
+/**
+ * The groups of a season's people as chips with their numbers (docs/slices/P1-22.md, 3.4; docs/slices/P1-23.md; the
+ * drawings 03-people-move and row-44): Everyone, To decide, No team yet, Something missing, Ready, Waiting list. Each
+ * is a link to the same list with one group, and the one that is drawn is marked by `aria-current` and a ground of ink.
+ *
+ * "No team yet" is drawn for whoever may read the teams of the season. A list of every season has no season's groups:
+ * it keeps Everyone, To decide and Waiting list.
+ */
+import type { GroupCounts } from '@platform/apply/staff/groups';
+import { GROUPS, type View } from '@platform/apply/staff/view';
+import { type Locale, translator } from '@platform/i18n';
+
+import { tableAddress } from './paths.ts';
+import { GROUPS_OF_SEASON } from './people.ts';
+import { countText } from './words.ts';
+
+interface Props {
+  view: View;
+  groups: GroupCounts;
+  /** Whether the person reads who is in which team. */
+  teams: boolean;
+  url: URL;
+  locale: Locale;
+}
+
+const { view, groups, teams, url, locale } = Astro.props;
+const t = translator(locale);
+
+const shown = GROUPS.filter(
+  (group) =>
+    group === view.show ||
+    ((view.season !== undefined || !GROUPS_OF_SEASON.has(group)) &&
+      (group !== 'teamless' || teams)),
+);
+const chips = [
+  { group: undefined, count: groups.everyone, words: t('applications.list.everyone') },
+  ...shown.map((group) => ({
+    group,
+    count: groups[group],
+    words: t(`applications.list.${group}`),
+  })),
+];
+---
+
+<nav class="ap-chips" aria-label={t('applications.list.show')}>
+  <ul>
+    {chips.map(({ group, count, words }) => (
+      <li>
+        <a
+          class="ap-chip"
+          href={tableAddress(url, view, { show: group })}
+          aria-current={view.show === group ? 'true' : undefined}
+        >
+          <span>{words}</span>
+          <b>{countText(locale, count)}</b>
+        </a>
+      </li>
+    ))}
+  </ul>
+</nav>

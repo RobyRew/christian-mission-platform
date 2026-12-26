@@ -14,10 +14,13 @@ import Detail from '../src/components/applications/Detail.astro';
 import { type DetailScreen, readDetailScreen } from '../src/components/applications/load.ts';
 import StatusPage from '../src/pages/admin/applications/[application]/status.astro';
 import type { Queue } from '../src/panel/queue/queue.ts';
+import type * as PeopleBesideOf from '../src/components/people/beside.ts';
+import { readPeopleBeside } from '../src/components/people/beside.ts';
 import type * as TodayOf from '../src/panel/queue/today.ts';
 import { readBeside } from '../src/panel/queue/today.ts';
 import type * as PersonOf from '../src/portal/person.ts';
 import { APPLICATIONS, elementOf, linksOf, QUEUE, SEASON, wordsOf } from './support/queue-world.ts';
+import { besideList } from './support/record-world.ts';
 import { DIRECTOR, personOf, shellLocals } from './support/shell-world.ts';
 
 const world = vi.hoisted((): { beside: unknown } => ({ beside: undefined }));
@@ -30,6 +33,10 @@ vi.mock('../src/panel/queue/today.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof TodayOf>();
   return { ...actual, readBeside: vi.fn() };
 });
+vi.mock('../src/components/people/beside.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof PeopleBesideOf>();
+  return { ...actual, readPeopleBeside: vi.fn() };
+});
 vi.mock('@platform/apply/staff/decide', async (importOriginal) => {
   const actual: object = await importOriginal();
   return { ...actual, changeStatus: vi.fn(), undoable: vi.fn() };
@@ -41,7 +48,8 @@ vi.mock('../src/components/applications/load.ts', async (importOriginal) => {
 
 const [DARIA, PAVEL, RUT] = APPLICATIONS.map(({ id }) => id) as [string, string, string];
 const LIST = `season=${SEASON}&status=submitted&status=in_review&sort=submitted`;
-const RECORD = '/admin/applications/[application]';
+const RECORD = '/people/[application]';
+const POSTS = '/admin/applications/[application]';
 
 const SCREEN = {
   page: {
@@ -91,7 +99,7 @@ const SCREEN = {
 } as unknown as DetailScreen;
 
 async function drawn(query: string, page = SCREEN.page): Promise<string> {
-  const url = new URL(`/admin/applications/${PAVEL}?${query}`, 'https://app.example.org');
+  const url = new URL(`/people/${PAVEL}?${query}`, 'https://app.example.org');
   const container = await AstroContainer.create();
   return container.renderToString(Detail, {
     request: new Request(url),
@@ -126,7 +134,7 @@ async function answered(query: string, to: string): Promise<{ body: string; open
         },
         body: text,
       }),
-      routePattern: `${RECORD}/status`,
+      routePattern: `${POSTS}/status`,
       params: { application: PAVEL },
       locals,
       partial: false,
@@ -146,6 +154,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   world.beside = QUEUE;
   vi.mocked(readBeside).mockImplementation(() => Promise.resolve(world.beside as Queue));
+  vi.mocked(readPeopleBeside).mockResolvedValue(besideList());
   vi.mocked(changeStatus).mockResolvedValue(undefined);
   vi.mocked(undoable).mockResolvedValue(undefined);
   vi.mocked(readDetailScreen).mockResolvedValue(SCREEN);
@@ -163,10 +172,13 @@ describe('an application opened from Today', () => {
     // Today is the place marked in the menu, not People.
     const side = elementOf(body, 'aside', 'class="pn-side"');
     expect(wordsOf(elementOf(side, 'a', 'aria-current="page"'))).toBe('Today');
-    // The control: opened from its list it is a page alone, and nothing else is read for it.
-    const alone = await drawn(LIST);
-    expect(list(alone)).toBe('');
-    expect(alone).not.toContain('Mihai Exemplu');
+    expect(readPeopleBeside).not.toHaveBeenCalled();
+    // The control: opened from the people it lies beside them, and what waits is not read for it.
+    vi.mocked(readBeside).mockClear();
+    const listed = await drawn(LIST);
+    expect(wordsOf(list(listed))).toContain('To decide 5');
+    expect(listed).not.toContain('Mihai Exemplu');
+    expect(readBeside).not.toHaveBeenCalled();
   });
 
   test('keeps the place in every form and every step, and leads back to Today', async () => {
@@ -177,7 +189,7 @@ describe('an application opened from Today', () => {
     expect(posts.length).toBeGreaterThan(0);
     for (const action of posts) expect(queryOf(action).get('from'), action).toBe('today');
     const others = linksOf(body).filter((href) =>
-      [DARIA, RUT].some((id) => href.startsWith(`/admin/applications/${id}`)),
+      [DARIA, RUT].some((id) => href.startsWith(`/people/${id}`)),
     );
     expect(others.length).toBeGreaterThanOrEqual(4);
     for (const href of others) {
@@ -212,7 +224,7 @@ describe('an application opened from Today', () => {
     };
     const today = `/?season=${SEASON}`;
     expect(await ways(`${LIST}&from=today`)).toEqual([today, today]);
-    const table = `/admin/applications?${LIST}`;
+    const table = `/people?${LIST}`;
     expect(await ways(LIST)).toEqual([table, table]);
   });
 

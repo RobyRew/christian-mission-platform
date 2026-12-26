@@ -1,0 +1,31 @@
+---
+/**
+ * The line of steps of somebody who is not accepted (docs/slices/P1-23.md, the picture 30-person): across, from the day
+ * they applied to the team, with the sun on the step that waits. Where the line has less room it stands down and says
+ * only how far they are, since what is still to come would push their answers off a phone. The words are course.ts's.
+ */
+import type { Detail } from '@platform/apply/staff/detail';
+import { type Locale, translator } from '@platform/i18n';
+import DatedLine from '@platform/ui/components/DatedLine.astro';
+
+import type { Around } from './around.ts';
+import { courseOf, type CourseReader } from './course.ts';
+import './person.css';
+
+interface Props {
+  detail: Detail;
+  around: Around | undefined;
+  reader: CourseReader;
+  locale: Locale;
+}
+
+const { detail, around, reader, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<DatedLine
+  label={t('record.course')}
+  t={t}
+  steps={courseOf(t, locale, { detail, around, reader })}
+  class="pr-way"
+/>

@@ -1,0 +1,232 @@
+---
+/**
+ * The people of one season as rows (docs/slices/P1-23.md, sections 4 and 8; the drawings 03-people-move and row-44):
+ * the box, the face in the colour of the team, the name with the age and the languages, how often they came and whom
+ * they wish to be with, the team, and the contribution with whatever else somebody accepted still misses.
+ *
+ * - Whoever is not accepted has their status where the team would stand; for someone who decides it opens to its moves.
+ * - What the reader may not know is not drawn: without the teams of the season no team and no word of one, without the
+ *   contributions neither an amount nor the word.
+ * - A row is `data-pick-row`; its box posts the application with its version in the form of the ticked rows
+ *   (`ap-selection`, SelectionBar.astro). An accepted person can be taken by the handle, by whoever places people; its
+ *   press is the way without a hand: it opens the list with that one ticked, and the teams beside it.
+ * - The columns stand where they stand while the teams are open beside them: the last two, the church and the day the
+ *   application was sent, are what the teams cover (people.css).
+ *
+ * On a phone a row is the name and one line: the team, else the wish, else what there is to say of them.
+ */
+import type { MissingThing } from '@platform/apply/staff/view';
+import type { Row } from '@platform/apply/staff/list';
+import { type Locale, plural, translator } from '@platform/i18n';
+import Tick from '@platform/ui/components/Tick.astro';
+
+import { initialsOf } from '../../portal/person.ts';
+import Face from '../panel/Face.astro';
+import { teamColour } from '../panel/faces.ts';
+import Grip from '../panel/Grip.astro';
+import { plainMoneyText } from '../trip/words.ts';
+import type { TableRights } from './load.ts';
+import { applicationPath, viewAddress } from './paths.ts';
+import { owes, type PeoplePage } from './people.ts';
+import StatusForm from './StatusForm.astro';
+import { countText, dayText, fullName, languagesText, shortDayText } from './words.ts';
+
+interface Props {
+  page: PeoplePage;
+  rights: TableRights;
+  /** The season is archived: nothing in it is changed. */
+  archived: boolean;
+  url: URL;
+  locale: Locale;
+  /** Whether every box is ticked (`select=page`), or the ids of those that are. */
+  ticked: boolean | ReadonlySet<string>;
+  /** Why somebody ticked was left where they are, by application. */
+  why?: ReadonlyMap<string, string> | undefined;
+}
+
+const { page, rights, archived, url, locale, ticked, why } = Astro.props;
+const t = translator(locale);
+const { view, teams, contributions } = page;
+const selectable = rights.decide || rights.export || rights.remind || rights.move;
+
+/** What the status of a row depends on, for its button and for the list it opens. */
+const statusOf = (row: Row) => ({
+  application: row.id,
+  version: row.version,
+  facts: {
+    status: row.status,
+    own: row.own || !rights.decide,
+    archived,
+    consentMissing: row.consentMissing,
+  },
+  view,
+  url,
+  locale,
+  describedby: `ap-row-${row.id}`,
+});
+
+/** What a row says, each part in words of the page's language. */
+function wordsOf(row: Row) {
+  const line = page.lines.get(row.id);
+  const accepted = row.status === 'accepted';
+  const placed = line === undefined ? undefined : teams?.get(line.person);
+  const role =
+    placed?.function === 'leader' || placed?.function === 'assistant_leader'
+      ? t(`teams.function.${placed.function}`)
+      : undefined;
+  const owed = accepted ? contributions?.get(row.id) : undefined;
+  const missing = line?.missing ?? [];
+  const amount =
+    owed !== undefined && owes(owed) && missing.includes('contribution') && owed.expected !== null
+      ? plainMoneyText(locale, owed.expected)
+      : undefined;
+  const others = missing
+    .filter((thing): thing is Exclude<MissingThing, 'contribution'> => thing !== 'contribution')
+    .map((thing) => t(`applications.list.miss.${thing}`));
+  const times = line?.came.times ?? 0;
+  const last = line?.came.last ?? undefined;
+  const came =
+    times > 2
+      ? t(plural(locale, 'app.me.came', times), { count: countText(locale, times) })
+      : times === 2
+        ? t('applications.list.cameTwice')
+        : times === 1 && last !== undefined
+          ? t('applications.list.cameIn', { year: String(last) })
+          : row.returning
+            ? t('applications.list.cameBefore')
+            : t('applications.list.first');
+  return {
+    accepted,
+    placed,
+    role,
+    amount,
+    others,
+    /** The contribution of whoever owes nothing. */
+    settled:
+      owed === undefined || owed.state === 'pending' ? undefined : t(`trip.state.${owed.state}`),
+    came: role ?? came,
+    wish:
+      line === undefined || line.wish === null
+        ? undefined
+        : t('applications.list.wish', { name: line.wish }),
+    languages: languagesText(t, line?.languages ?? []),
+    agreed: line?.agreed === true,
+  };
+}
+---
+
+<ul class:list={['ap-people', rights.move && 'ap-people--moves']}>
+  {page.rows.map((row) => {
+    const name = fullName(row);
+    const said = wordsOf(row);
+    const head = `ap-row-${row.id}`;
+    const movable = rights.move && said.accepted && !row.own;
+    const colour = said.placed === undefined ? undefined : teamColour(said.placed.order);
+    const reason = why?.get(row.id);
+    const missing = [...(said.amount === undefined ? [] : [said.amount]), ...said.others];
+    return (
+      <li
+        class="ap-person"
+        data-pick-row
+        data-drag={movable ? row.id : undefined}
+        data-name={name}
+        data-short={row.givenName}
+        data-detail={said.wish}
+        data-from={said.placed?.team}
+      >
+        {selectable && (
+          <Tick
+            id={`ap-tick-${row.id}`}
+            name="item"
+            value={`${row.id}:${String(row.version)}`}
+            form="ap-selection"
+            label={t('applications.select.row', { name })}
+            labelHidden
+            checked={typeof ticked === 'boolean' ? ticked : ticked.has(row.id)}
+          />
+        )}
+        <Face
+          initials={initialsOf({ given: row.givenName, family: row.familyName })}
+          team={colour}
+        />
+        <div class="ap-person-who">
+          <p class="ap-person-name" id={head}>
+            <a href={viewAddress(applicationPath(row.id), view, url)}>{name}</a>
+            {row.age !== null && <span>, {String(row.age)}</span>}
+          </p>
+          <p class="ap-person-quiet ap-person-wide">{said.languages}</p>
+          <p class="ap-person-line">
+            {said.placed !== undefined ? (
+              <>
+                <span class="pk-team" data-team={colour}>
+                  {said.role === undefined ? said.placed.name : `${said.placed.name},`}
+                </span>
+                {said.role !== undefined && (
+                  <span class="ap-person-role">{` ${said.role.toLocaleLowerCase(locale)}`}</span>
+                )}
+              </>
+            ) : (
+              <span class="ap-person-first">
+                {said.wish ?? (said.agreed ? t('applications.list.agreed') : said.came)}
+              </span>
+            )}
+          </p>
+          {reason !== undefined && <p class="ap-person-why">{reason}</p>}
+        </div>
+        <div class="ap-person-came ap-person-wide">
+          <p>{said.came}</p>
+          {said.wish !== undefined && (
+            <p class="ap-person-quiet ap-person-wish" title={said.wish}>
+              {said.wish}
+            </p>
+          )}
+        </div>
+        <div class="ap-person-team">
+          {!said.accepted ? (
+            <StatusForm {...statusOf(row)} place="row" />
+          ) : said.placed !== undefined ? (
+            <span class="pk-team ap-person-wide" data-team={colour}>
+              {said.placed.name}
+            </span>
+          ) : (
+            teams !== null && <span class="ap-person-none">{t('applications.list.noTeam')}</span>
+          )}
+        </div>
+        <div class="ap-person-owes">
+          {missing.length > 0 ? (
+            <p class="ap-person-ring">
+              <span class="app-sr">{`${t('applications.list.misses')}: `}</span>
+              {missing.join(', ')}
+            </p>
+          ) : (
+            said.settled !== undefined && (
+              <p class="ap-person-settled ap-person-wide">{said.settled}</p>
+            )
+          )}
+        </div>
+        <p class="ap-person-more ap-person-church">
+          {row.church !== null && (
+            <>
+              <span class="app-sr">{`${t('applications.column.church')} `}</span>
+              <span title={row.church}>{row.church}</span>
+            </>
+          )}
+        </p>
+        <p class="ap-person-more ap-person-sent">
+          <span class="app-sr">{`${t('applications.column.submitted')} `}</span>
+          <time datetime={row.submittedAt.toISOString()} title={dayText(locale, row.submittedAt)}>
+            {shortDayText(locale, row.submittedAt)}
+          </time>
+        </p>
+        {movable && (
+          <Grip locale={locale} person={name} form="ap-take" name="tick" value={row.id} />
+        )}
+      </li>
+    );
+  })}
+</ul>
+{page.rows
+  .filter((row) => row.status !== 'accepted')
+  .map((row) => (
+    <StatusForm {...statusOf(row)} place="moves" />
+  ))}

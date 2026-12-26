@@ -1,0 +1,143 @@
+---
+/**
+ * The question of who fetches somebody (docs/slices/P1-22.md, 3.4 and section 6, item 4), a sheet over Arrivals: the
+ * hour and the place, one field that completes among the people of the office and of the teams, or takes a name in
+ * words, and one box for whoever comes at the same hour to the same place and has nobody yet.
+ *
+ * Without a script the field is the list, and a second one under it takes a name. The team of a person is not said: the
+ * line under a name says only whether they are of the office or of a team.
+ */
+import { type FetchCandidate, FETCHER_NAME_MAX } from '@platform/apply/trip/fetch';
+import { type Locale, plural, translator } from '@platform/i18n';
+import Tick from '@platform/ui/components/Tick.astro';
+
+import { initialsOf } from '../../portal/person.ts';
+import Complete from '../panel/Complete.astro';
+import FormRow from '../panel/FormRow.astro';
+import Question from '../panel/Question.astro';
+import { weekdayText } from '../today/words.ts';
+import {
+  type Chosen,
+  FETCH,
+  FIELD,
+  type FetchQuestion,
+  inWords,
+  markOf,
+  namesText,
+  wordsOf,
+} from './arrivals.ts';
+
+interface Props {
+  question: FetchQuestion;
+  candidates: readonly FetchCandidate[];
+  /** Where it posts, and the page without it. */
+  action: string;
+  back: string;
+  /** Why the last press was refused. */
+  fault?: string | undefined;
+  /** What a refused press had chosen. */
+  posted?: Chosen | undefined;
+  locale: Locale;
+}
+
+const { question, candidates, action, back, fault, posted, locale } = Astro.props;
+const { journey, together } = question;
+const t = translator(locale);
+const count = new Intl.NumberFormat(locale);
+
+/**
+ * Who stands in the field: whoever a refused press had chosen, else whoever fetches them now. A name in words is a
+ * choice of the list as well, and so is somebody who has left the office or the team since: they stay unless another
+ * is chosen.
+ */
+const chosen =
+  posted?.fetcher ??
+  question.chosen ??
+  (journey.fetcher === undefined ? '' : inWords(journey.fetcher));
+const listed = chosen === '' || candidates.some(({ id }) => id === chosen);
+const when = [
+  weekdayText(locale, question.day),
+  journey.hour ?? undefined,
+  journey.place ?? undefined,
+].filter((part) => part !== undefined);
+const others = together.map(({ name }) => name);
+const [only] = others.length === 1 ? others : [];
+---
+
+<Question
+  title={t('arrivals.ask', { name: journey.name })}
+  lines={[when.join(', ')]}
+  does={t('trip.form.save')}
+  back={back}
+  action={action}
+  fields={[
+    ['action', FETCH],
+    [FIELD.application, markOf(journey)],
+  ]}
+  locale={locale}
+>
+  <FormRow
+    label={t('arrivals.driver')}
+    for="fetcher"
+    fault={fault}
+    faultId={fault === undefined ? undefined : 'fetcher-fault'}
+  >
+    <Complete locale={locale} inline add={{ name: FIELD.words, text: t('arrivals.onlyName') }}>
+      <select
+        id="fetcher"
+        name={FIELD.person}
+        aria-invalid={fault === undefined ? undefined : 'true'}
+        aria-describedby={fault === undefined ? undefined : 'fetcher-fault'}
+      >
+        <option value="">{t('arrivals.nobody')}</option>
+        {!listed && (
+          <option value={chosen} selected>
+            {wordsOf(chosen) ?? journey.fetcher}
+          </option>
+        )}
+        {candidates.map((one) => (
+          <option
+            value={one.id}
+            selected={one.id === chosen}
+            data-detail={t(one.office ? 'arrivals.ofOffice' : 'arrivals.ofTeam')}
+            data-initials={initialsOf({ given: one.givenName, family: one.familyName })}
+          >
+            {`${one.givenName} ${one.familyName}`}
+          </option>
+        ))}
+      </select>
+    </Complete>
+  </FormRow>
+  <noscript>
+    <FormRow label={t('arrivals.write')} for="fetcher-name">
+      <input
+        type="text"
+        class="se-input"
+        id="fetcher-name"
+        name={FIELD.words}
+        maxlength={FETCHER_NAME_MAX}
+        autocomplete="off"
+      />
+    </FormRow>
+  </noscript>
+  {together.length > 0 && (
+    <Tick
+      id="fetch-also"
+      name={FIELD.also}
+      value={together.map(markOf).join(' ')}
+      checked={posted?.also === true}
+      label={
+        only === undefined
+          ? t(plural(locale, 'arrivals.also', others.length), {
+              count: count.format(others.length),
+            })
+          : t('arrivals.alsoOne', { name: only })
+      }
+      note={
+        only === undefined
+          ? t('arrivals.sameNames', { names: namesText(locale, others) })
+          : t('arrivals.same')
+      }
+    />
+  )}
+</Question>

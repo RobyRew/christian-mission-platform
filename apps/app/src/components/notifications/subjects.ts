@@ -18,12 +18,14 @@ export interface Subject {
   /** When an event starts, and the zone its hour is read in. */
   startsAt?: Date;
   timeZone?: string;
+  /** The season an application is of, by the name its address has. */
+  season?: string;
 }
 
 /** The statement that reads the words of each kind's subjects; the events are read by their calendar. */
 const STATEMENTS: Readonly<Partial<Record<NotifyKind, string>>> = {
   announcement: `select id::text as id, title as text from announcement where id = any($1::uuid[])`,
-  application_status: `select a.id::text as id, s.name as text
+  application_status: `select a.id::text as id, s.name as text, s.slug as season
                          from application a join season s on s.id = a.season_id
                         where a.id = any($1::uuid[]) and a.person_id = ctx_person()`,
   task_assigned: `select id::text as id, title as text from task where id = any($1::uuid[])`,
@@ -55,11 +57,12 @@ export async function subjectsOf(
   }
   for (const [statement, ids] of byStatement) {
     const result = (await client.query(statement, [[...new Set(ids)]])) as {
-      rows: { id: string; text: unknown }[];
+      rows: { id: string; text: unknown; season?: string }[];
     };
     for (const row of result.rows) {
       const text = textOf(row.text);
-      if (text !== undefined) found.set(row.id, { text });
+      if (text === undefined) continue;
+      found.set(row.id, row.season === undefined ? { text } : { text, season: row.season });
     }
   }
   const told = rows

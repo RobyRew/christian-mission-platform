@@ -200,6 +200,7 @@ export const READ_CHOICES: readonly Choice[] = [
   ['application', 'panel.page.applications'],
   [PRIVATE_SUBJECTS.medical, 'applications.group.health'],
   [PRIVATE_SUBJECTS.sensitive_answer, 'applications.group.sensitive'],
+  ['emergency_contact', 'record.private.emergency'],
   [PRIVATE_SUBJECTS.guardian, 'applications.group.guardian'],
   [PRIVATE_SUBJECTS.pastor, 'applications.group.pastor'],
   [PRIVATE_SUBJECTS.note, 'applications.group.notes'],

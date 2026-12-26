@@ -1,0 +1,23 @@
+---
+/**
+ * The telephone of somebody who travels: the number at a desk, one round button on a phone, where the press calls them
+ * (docs/slices/P1-22.md, 3.4).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  phone: string;
+  name: string;
+  locale: Locale;
+}
+
+const { phone, name, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<a class="ar-phone" href={`tel:${phone.replace(/[^+0-9]/g, '')}`}>
+  <Icon name="phone" size={18} />
+  <span class="app-sr">{t('panel.today.call', { name })}</span>
+  <span class="ar-number">{phone}</span>
+</a>

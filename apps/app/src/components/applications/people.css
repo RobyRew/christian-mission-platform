@@ -1,0 +1,1082 @@
+/*
+ * People, the list (docs/slices/P1-23.md, sections 4 and 8; the drawings 03-people-move and row-44): the chips of the
+ * groups, the rows, the teams beside them, the bar of the ticked rows, and the same list drawn flat with columns of its
+ * own. Tokens of packages/ui only.
+ */
+
+.ap-list {
+  gap: 0.75rem;
+}
+
+/* ---- The end of the title ------------------------------------------------------------------------------- */
+
+.pn .pk-button.ap-soft {
+  border-color: transparent;
+  background: var(--mp-press);
+}
+
+/* What a phone has at the foot of the list in place of the title's line. */
+.ap-foot .ap-hand {
+  display: none;
+}
+
+@media (max-width: 47.999rem) {
+  .pn .ap-desk {
+    display: none;
+  }
+
+  .ap-foot .ap-hand {
+    display: inline-flex;
+  }
+}
+
+/* How many filters hold, on the button that opens them. */
+.ap-narrowed {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 1.375rem;
+  height: 1.375rem;
+  padding-inline: 0.375rem;
+  border-radius: 9999rem;
+  background: var(--ink);
+  color: var(--panel);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- The groups ----------------------------------------------------------------------------------------- */
+
+.ap-chips ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  box-sizing: border-box;
+  min-height: 2.125rem;
+  padding-inline: 0.8125rem;
+  border-radius: 9999rem;
+  box-shadow: inset 0 0 0 0.0625rem var(--hair);
+  color: var(--ink-2);
+  font-size: 0.84375rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ap-chip b {
+  color: var(--ink-3);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.ap-chip[aria-current] {
+  background: var(--ink);
+  box-shadow: none;
+  color: var(--panel);
+}
+
+.ap-chip[aria-current] b {
+  color: color-mix(in srgb, currentColor 75%, var(--ink));
+}
+
+@media (hover: hover) {
+  .ap-chip:not([aria-current]):hover {
+    background: var(--mp-press);
+    color: var(--ink);
+  }
+}
+
+/* On a phone they are one line that is pushed along, a finger's height, out to the edge of the screen. */
+@media (max-width: 63.999rem) {
+  .ap-chip {
+    min-height: var(--mp-target);
+    padding-inline: 1rem;
+  }
+}
+
+@media (max-width: 47.999rem) {
+  .ap-chips {
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .ap-chips ul {
+    flex-wrap: nowrap;
+    width: max-content;
+  }
+
+  /* The chosen one stands first, where the line begins. */
+  .ap-chips li:has(> [aria-current]) {
+    order: -1;
+  }
+}
+
+.ap-found {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.ap-found .se-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+}
+
+/* ---- The rows ------------------------------------------------------------------------------------------- */
+
+.ap-hold-list {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.ap-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/*
+ * A row, from the edge of its ticked ground to the other. Its tracks are of the width that is left while the teams
+ * stand beside it, whether they do or not; what lies past them is told of in the last block of this part.
+ */
+.ap-person {
+  --ap-tick: 2rem;
+  --ap-facts: minmax(0, 1.5fr) minmax(0, 1.15fr) minmax(0, 1fr) 5.375rem;
+
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--ap-tick) 2.125rem var(--ap-facts);
+  align-items: center;
+  column-gap: 0.8125rem;
+  box-sizing: border-box;
+  min-height: 3.75rem;
+  margin-inline: -0.75rem;
+  padding-block: 0.25rem;
+  padding-inline-end: 0.75rem;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+  font-size: 0.9375rem;
+}
+
+/* The box stands under the title's first letter; the finger's square round it reaches over the row's edge and the gap. */
+.ap-person > .mp-tick {
+  margin-inline-end: -0.75rem;
+}
+
+/* Nobody can be ticked: the face begins where the title does. */
+.ap-people:not(:has(.mp-tick)) .ap-person {
+  grid-template-columns: 2.125rem var(--ap-facts);
+  padding-inline-start: 0.75rem;
+}
+
+.ap-person:has(> .mp-tick input:checked) {
+  border-color: var(--panel);
+}
+
+.ap-person p {
+  margin: 0;
+  line-height: 1.35;
+}
+
+.ap-person-who,
+.ap-person-came,
+.ap-person-team,
+.ap-person-owes {
+  min-width: 0;
+}
+
+.ap-person-name {
+  overflow-wrap: anywhere;
+}
+
+.ap-person-name a {
+  color: var(--ink);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+/* The whole row opens the record; what is pressed in it lies over that. */
+.ap-person .ap-person-name a::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.ap-person :is(.mp-tick, .ap-status, .pk-grip) {
+  position: relative;
+  z-index: 1;
+}
+
+.ap-person-quiet,
+.ap-person-line,
+.ap-person-came,
+.ap-person-more {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.ap-person-quiet {
+  color: var(--ink-3);
+}
+
+/* A wish takes a second line before it is cut: beside the menu the name of whom it is for did not fit on one. */
+.ap-person-wish {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.ap-person-church > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ap-person-church {
+  display: grid;
+  min-width: 0;
+}
+
+.ap-person-sent {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.ap-person-none,
+.ap-person-settled {
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+.ap-person-why {
+  color: var(--rw-danger);
+  font-size: var(--mp-text-small);
+}
+
+/* What is owed or missing: the ring says it beside the colour. */
+.ap-person-ring {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4375rem;
+  color: var(--rw-warn);
+  font-size: var(--mp-text-small);
+  font-weight: 600;
+}
+
+.ap-person-ring::before {
+  flex: none;
+  box-sizing: border-box;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border: 0.125rem solid currentColor;
+  border-radius: 50%;
+  content: '';
+}
+
+@media (hover: hover) {
+  .ap-person:not(:has(input:checked)):hover {
+    background: var(--mp-press);
+  }
+}
+
+/*
+ * A handle is for a hand that can hover: it stands before the box, on the edge of the page, and is drawn over the row it
+ * takes. The bar and its sheet are for the others.
+ */
+.ap-person .pk-grip {
+  display: none;
+}
+
+@media (min-width: 64rem) and (hover: hover) {
+  .ap-person .pk-grip {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: -0.9375rem;
+    display: inline-flex;
+    width: 1.5rem;
+    margin-block: auto;
+    opacity: 0;
+  }
+
+  .ap-person:hover .pk-grip,
+  .ap-person .pk-grip:focus-visible {
+    opacity: 1;
+  }
+}
+
+.ap-person-more {
+  display: none;
+}
+
+/*
+ * What a row shows goes by the room the list has, in the size of its text, and not by the screen: beside the menu, and
+ * with text at twice its size, a wide screen leaves it that of a phone.
+ */
+@container ap-list (min-width: 36rem) {
+  .ap-person-line {
+    display: none;
+  }
+}
+
+/* The church and the day, on the columns that the teams take while somebody is ticked. */
+@media (min-width: 80rem) {
+  .ap-hold {
+    --ap-rail: 19.75rem;
+    --ap-rail-gap: 1.5rem;
+  }
+
+  @container ap-list (min-width: 56rem) {
+    .ap-person {
+      grid-template-columns: var(--ap-tick) 2.125rem var(--ap-facts) 14.125rem 5.5rem;
+    }
+
+    .ap-people:not(:has(.mp-tick)) .ap-person {
+      grid-template-columns: 2.125rem var(--ap-facts) 14.125rem 5.5rem;
+    }
+
+    .ap-person-more {
+      display: grid;
+    }
+  }
+
+  .ap-hold--moves {
+    display: grid;
+    /* With larger text the teams leave the list half of the page at least. */
+    grid-template-columns: minmax(0, 1fr) min(var(--ap-rail), 50%);
+    align-items: start;
+    column-gap: var(--ap-rail-gap);
+  }
+
+  .ap-hold--moves > .ap-hold-list {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .ap-hold--moves > .ap-move {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  /*
+   * Somebody is ticked: the rows end where the teams begin. What they lose is their last two tracks with the gaps before
+   * them, 21.25rem as the teams with theirs, so every other track is as wide as it was.
+   */
+  .ap-hold--moves:has([data-pick-row] input[type='checkbox']:checked) > .ap-hold-list {
+    grid-column: 1;
+  }
+
+  @container ap-list (min-width: 56rem) {
+    .ap-hold--moves:has([data-pick-row] input[type='checkbox']:checked) .ap-person {
+      grid-template-columns: var(--ap-tick) 2.125rem var(--ap-facts);
+    }
+
+    .ap-hold--moves:has([data-pick-row] input[type='checkbox']:checked) .ap-person-more {
+      display: none;
+    }
+  }
+}
+
+/* ---- The rows on a phone -------------------------------------------------------------------------------- */
+
+@container ap-list (max-width: 35.999rem) {
+  .ap-person {
+    --ap-facts: minmax(0, 1fr) auto;
+
+    row-gap: 0.125rem;
+    min-height: 4.125rem;
+    padding-block: 0.5rem;
+  }
+
+  .ap-person .ap-person-wide {
+    display: none;
+  }
+
+  /* What is missing goes under the name, which keeps the width of the row. */
+  .ap-person-owes {
+    grid-column: -3 / -1;
+    grid-row: 2;
+  }
+
+  .ap-person-owes:not(:has(> .ap-person-ring)) {
+    display: none;
+  }
+
+  .ap-person:has(.ap-person-ring) > :is(.mp-tick, .pk-face) {
+    grid-row: 1 / 3;
+  }
+
+  /* It begins a line here, where at a desk it stands under another. */
+  .ap-person-first {
+    display: inline-block;
+    overflow-wrap: anywhere;
+  }
+
+  .ap-person-first::first-letter {
+    text-transform: uppercase;
+  }
+}
+
+/* Text at twice its size: what stands at the end goes under the name, which has the width of the picture too. */
+@container ap-list (max-width: 14rem) {
+  .ap-person,
+  .ap-people:not(:has(.mp-tick)) .ap-person {
+    --ap-facts: minmax(0, 1fr);
+
+    grid-template-columns: var(--ap-tick) var(--ap-facts);
+  }
+
+  .ap-people:not(:has(.mp-tick)) .ap-person {
+    grid-template-columns: var(--ap-facts);
+  }
+
+  .ap-person > .pk-face {
+    display: none;
+  }
+
+  .ap-person .ap-status-open > .pk-badge {
+    white-space: normal;
+  }
+
+  .ap-person :is(.ap-person-team, .ap-person-owes) {
+    grid-column: -2 / -1;
+    grid-row: auto;
+  }
+
+  .ap-person:has(.ap-person-ring) > .mp-tick {
+    grid-row: 1;
+  }
+}
+
+/* ---- The status that opens to its moves ------------------------------------------------------------------ */
+
+.ap-status {
+  display: inline-block;
+}
+
+.ap-status-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: var(--mp-target);
+  min-height: var(--mp-target);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ap-status-open > .pk-badge {
+  white-space: nowrap;
+}
+
+.ap-status-open > .rw-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.ap-moves .pk-button {
+  justify-content: flex-start;
+  width: 100%;
+  margin-block-start: 0.375rem;
+}
+
+.ap-moves .ap-hint {
+  margin: 0.5rem 0 0;
+}
+
+/* ---- Nobody of that name -------------------------------------------------------------------------------- */
+
+.ap-people,
+.ap-nothere {
+  min-width: 0;
+  container: ap-list / inline-size;
+}
+
+.ap-before {
+  max-width: 40rem;
+  margin: 1.5rem auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-before li {
+  display: flex;
+  align-items: center;
+  gap: 0.8125rem;
+  min-height: 4.125rem;
+  padding-block: 0.5rem;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+}
+
+.ap-before .ap-person-who {
+  flex: 1;
+}
+
+.ap-before a:not(.pk-button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+}
+
+@container ap-list (max-width: 14rem) {
+  .ap-nothere .pk-empty {
+    padding-inline: 0.5rem;
+  }
+
+  .ap-nothere .pk-button {
+    max-width: 100%;
+    padding-inline: 0.75rem;
+  }
+
+  .ap-before .ap-person-who {
+    flex-basis: 60%;
+  }
+
+  .ap-before li {
+    flex-wrap: wrap;
+  }
+}
+
+/* ---- The foot of the list and the bar of the ticked rows -------------------------------------------------- */
+
+.ap-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  font-size: var(--mp-text-small);
+}
+
+.ap-link {
+  display: inline-flex;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: var(--ink-2);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--hair);
+  text-underline-offset: 0.25rem;
+}
+
+.ap-pages {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.ap-refused {
+  margin: 0.25rem 0 0;
+  padding-inline-start: 1.25rem;
+}
+
+.ap-acts {
+  color: var(--ink);
+  font-size: var(--mp-text-body);
+}
+
+.ap-act {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--mp-target);
+  margin: 0;
+  padding: 0.25rem 0.875rem;
+  border: 0;
+  border-radius: 9999rem;
+  background: var(--mp-press);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* Where the teams stand beside the list the bar has room for the things to do, and needs no button for the teams. */
+@media (min-width: 80rem) {
+  .pk-hold-round.ap-acts-open {
+    display: none;
+  }
+
+  .ap-acts:not(:popover-open) {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
+  }
+
+  .ap-act-move {
+    display: none;
+  }
+}
+
+/* Elsewhere they are a small sheet over the bar. */
+@media (max-width: 79.999rem) {
+  .ap-acts:popover-open {
+    position: fixed;
+    inset: auto 0 0;
+    display: grid;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0.75rem max(1.25rem, env(safe-area-inset-right))
+      calc(env(safe-area-inset-bottom) + 1.25rem) max(1.25rem, env(safe-area-inset-left));
+    border: 0;
+    border-radius: var(--mp-radius-sheet) var(--mp-radius-sheet) 0 0;
+    background: var(--panel);
+  }
+
+  .ap-acts::backdrop {
+    background: var(--mp-veil);
+  }
+
+  .ap-act {
+    min-height: 3.25rem;
+    padding-inline: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .ap-act + .ap-act {
+    border-block-start: 0.0625rem solid var(--hair-soft);
+  }
+}
+
+@media (min-width: 48rem) and (max-width: 79.999rem) {
+  .ap-acts:popover-open {
+    inset-block-end: 1rem;
+    width: min(24rem, 100% - 2rem);
+    margin-inline: auto;
+    border-radius: var(--mp-radius-sheet);
+  }
+}
+
+.ap-change-moves {
+  display: grid;
+  gap: 0.5rem;
+}
+
+/* ---- The teams beside the list ---------------------------------------------------------------------------- */
+
+.ap-move {
+  color: var(--ink);
+  font-size: var(--mp-text-body);
+}
+
+.ap-move-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block-end: 0.5rem;
+}
+
+.ap-move-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-title);
+}
+
+.ap-move-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  margin: -0.5rem -0.5rem -0.5rem 0;
+  border-radius: 9999rem;
+  color: var(--ink-3);
+}
+
+@media (min-width: 80rem) {
+  .ap-move:not(:popover-open) {
+    position: sticky;
+    inset: auto;
+    inset-block-start: 1rem;
+    display: block;
+    width: auto;
+    max-width: none;
+    height: auto;
+    max-height: calc(100dvh - 2rem);
+    margin: 0;
+    overflow-y: auto;
+    border: 0;
+  }
+
+  .ap-hold:not(:has([data-pick-row] input[type='checkbox']:checked)) > .ap-move {
+    display: none;
+  }
+}
+
+@media (max-width: 79.999rem) {
+  .ap-move:popover-open {
+    position: fixed;
+    inset: auto 0 0;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 40rem;
+    max-height: 88dvh;
+    margin: 0 auto;
+    padding: 1.25rem max(1.25rem, env(safe-area-inset-right))
+      calc(env(safe-area-inset-bottom) + 1.25rem) max(1.25rem, env(safe-area-inset-left));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 0;
+    border-radius: var(--mp-radius-sheet) var(--mp-radius-sheet) 0 0;
+    background: var(--panel);
+  }
+
+  .ap-move::backdrop {
+    background: var(--mp-veil);
+  }
+
+  .ap-move-head h2 {
+    font-size: var(--mp-text-heading);
+    font-weight: var(--mp-weight-display);
+  }
+
+  .ap-move-close {
+    margin: 0;
+    background: var(--mp-press);
+    color: var(--ink);
+  }
+}
+
+/* ---- The sheet that narrows ------------------------------------------------------------------------------- */
+
+.ap-narrow {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.ap-narrow-word {
+  position: relative;
+}
+
+.ap-narrow-word > .rw-icon {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0.875rem;
+  margin-block: auto;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+.ap .ap-narrow-word input[type='search'] {
+  padding-inline-start: 2.625rem;
+  border-radius: 9999rem;
+}
+
+.ap-narrow-pair {
+  display: grid;
+  gap: 1rem;
+}
+
+@media (min-width: 48rem) {
+  .ap-narrow-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ap-narrow-field {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+}
+
+.ap-narrow-field select {
+  width: 100%;
+  font-size: var(--mp-text-body);
+  font-weight: 400;
+}
+
+/* What shows the list keeps in sight at the foot of the sheet. */
+.ap-narrow-go,
+.ap-export-go {
+  position: sticky;
+  z-index: 1;
+  inset-block-end: -1.25rem;
+  margin-block-end: -1.25rem;
+  padding-block: 0.75rem 1.25rem;
+  background: var(--panel);
+}
+
+@media (min-width: 48rem) {
+  .ap-narrow-go,
+  .ap-export-go {
+    inset-block-end: -1.75rem;
+    margin-block-end: -1.75rem;
+    padding-block-end: 1.75rem;
+  }
+}
+
+/* ---- The list drawn flat ----------------------------------------------------------------------------------- */
+
+/* On the sheet itself, as the rows of a season are, with the names of its columns in small letters. */
+@media (min-width: 48rem) {
+  .pn .ap-table {
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+.pn .ap-table thead th {
+  background: var(--panel);
+  color: var(--ink-3);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* A box to tick is as wide as a finger, whatever the box itself measures. */
+.ap-tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  cursor: pointer;
+}
+
+.ap-tick input {
+  margin: 0;
+}
+
+/* A cell breaks between words, as a season's name does in every list (P1-01 ruling 48); an address anywhere. */
+.ap-table :is(th, td) {
+  overflow-wrap: normal;
+}
+
+.ap-table .ap-col-email {
+  overflow-wrap: anywhere;
+}
+
+.ap-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 1.75rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ap-sort:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25rem;
+}
+
+.ap-table .ap-name a {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+@media (min-width: 48rem) {
+  .ap-table tbody :is(th, td) {
+    padding-block: 0.1875rem;
+  }
+
+  .ap-table :is(th, td) {
+    padding-inline: 0.5rem;
+  }
+
+  /* A long church is cut at the end of its line: the cell's title and the application say the whole of it. */
+  .ap-table .ap-col-church {
+    max-width: 12rem;
+  }
+
+  .ap-table .ap-col-church .pk-td-value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The badges take their own width, and what is left goes to the names. */
+  .ap-table .ap-col-flags {
+    width: 1%;
+  }
+
+  .ap-table .ap-select {
+    width: var(--mp-target);
+    padding-inline: 0;
+  }
+
+  .ap-table .ap-name {
+    min-width: 9rem;
+  }
+
+  .ap-table .ap-name .pk-badge {
+    margin-inline-start: 0.5rem;
+  }
+
+  .ap-table :is(.ap-col-region, .ap-col-country, .ap-col-age, .ap-col-submitted, .ap-col-changed) {
+    white-space: nowrap;
+  }
+
+  /* Two short badges stand beside each other, the others under them: three in a line are wider than the list. */
+  .ap-table .ap-col-flags .pk-badges {
+    width: max-content;
+    max-width: 14rem;
+  }
+}
+
+/*
+ * Beside the menu there is no room for every column of a list nobody chose columns for: the church is then left to the
+ * record below 100rem, and below 88rem the country and the region, which the filters still hold: the widths are those
+ * of the Romanian words, longer than the English and the Spanish. The columns a person chose are all drawn.
+ */
+@media (min-width: 48rem) and (max-width: 99.999rem) {
+  .ap-table--default .ap-col-church {
+    display: none;
+  }
+}
+
+@media (min-width: 48rem) and (max-width: 87.999rem) {
+  .ap-table--default :is(.ap-col-country, .ap-col-region) {
+    display: none;
+  }
+}
+
+@media (min-width: 48rem) and (max-width: 71.999rem) {
+  .ap-table thead :is(th, .ap-col-submitted) {
+    white-space: normal;
+    overflow-wrap: normal;
+  }
+
+  .ap-table .ap-name {
+    min-width: 7rem;
+  }
+
+  .ap-table :is(th, td) {
+    padding-inline: 0.25rem;
+  }
+
+  .ap-table .ap-col-flags .pk-badges {
+    width: auto;
+  }
+
+  /*
+   * A long badge breaks into two lines rather than widen its column, which is as wide as the short ones. It is never
+   * narrower than its longest word: the Spanish "consentimiento" stood over the edge.
+   */
+  .ap-table .ap-col-flags .pk-badge {
+    width: max-content;
+    min-width: min-content;
+    max-width: 7rem;
+    white-space: normal;
+  }
+}
+
+/*
+ * Below 768 px a row is the kit's: the name with the status at its end, the facts on one line, the flags. The box
+ * to tick stands before the two lines, over the surface that opens the application.
+ */
+@media (max-width: 47.999rem) {
+  .ap-table tbody tr.ap-tr:has(> .ap-select) {
+    padding-inline-start: 3.25rem;
+  }
+
+  .ap-table tbody tr.ap-tr > td.ap-select {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: 0.1875rem;
+    inset-inline-start: 0.25rem;
+    flex: none;
+    width: var(--mp-target);
+    margin: 0;
+  }
+
+  .ap-table tbody tr.ap-tr > td.ap-col-status {
+    max-width: none;
+  }
+
+  .ap-table .ap-col-status .pk-badge {
+    white-space: nowrap;
+  }
+
+  .ap-table tbody tr.ap-tr > td.ap-col-flags {
+    margin-block-start: 0.375rem;
+  }
+
+  .ap-table tbody tr.ap-tr > td.ap-col-flags::before {
+    content: none;
+  }
+
+  /* Text at twice its size: the status and each fact have a line of their own then, and start it under the box to tick. */
+  @media (max-width: 18rem) {
+    .ap-table tbody tr.ap-tr:has(> .ap-select) > :is(td.ap-col-status, td.pk-td--sub) {
+      margin-inline-start: -2.25rem;
+    }
+
+    /* The whole line and what the margin takes back: with less, two facts shared a line, one over the other. */
+    .ap-table tbody tr.ap-tr:has(> .ap-select) > td.pk-td--sub {
+      flex-basis: calc(100% + 2.25rem);
+    }
+
+    .ap-table .ap-col-status .pk-badge {
+      gap: 0.25rem;
+      padding-inline: 0.375rem;
+    }
+  }
+
+  /* The same on a screen of 320: the arrow at the row's end lay over the name. */
+  @media (max-width: 11rem) {
+    .ap-table tbody tr.ap-tr:has(> .pk-th a)::after {
+      content: none;
+    }
+  }
+}
+
+/* The facts of a phone's line are parted by commas. */
+@media (max-width: 47.999rem) {
+  .pn
+    .ap-table
+    .pk-td--sub:not(.pk-td--empty):has(~ .pk-td--sub:not(.pk-td--empty))
+    .pk-td-value::after {
+    content: ',\00a0';
+  }
+}

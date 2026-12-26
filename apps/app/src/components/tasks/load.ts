@@ -7,24 +7,30 @@
  */
 import { type Actor, authorize, isPlain } from '@platform/core/access/authorize';
 import { TaskError } from '@platform/season/tasks/errors';
-import type { TaskState } from '@platform/season/tasks/input';
 import {
   attachmentOf,
+  type ListedTask,
+  listTaskPeople,
   listTasks,
   listTaskTeams,
   readTask,
-  type TaskCard,
   type TaskDetail,
   type TaskFile,
+  type TaskPerson,
+  type TaskSeason,
   type TaskTeam,
   taskSeason,
 } from '@platform/season/tasks/tasks';
+import { teamsInOrder } from '@platform/season/teams/order';
 import type { AstroGlobal } from 'astro';
 import type pg from 'pg';
 
 import { type ApplicantRequest, applicantRequest, asOwn } from '../../applicant.ts';
 import { asStaff } from '../../staff.ts';
+import { type TeamColour, teamColour } from '../panel/faces.ts';
 import { loadMore } from '../portal/load.ts';
+
+import { type DueChoice, dueChoices } from './lists.ts';
 
 /**
  * The request of a leader's page of the portal, which the guard passed with `tasks.manage` and so with an
@@ -55,7 +61,7 @@ export function managesTeam(
 export interface TeamTasksPage {
   teams: TaskTeam[];
   team: TaskTeam | undefined;
-  tasks: TaskCard[];
+  tasks: ListedTask[];
   actor: Actor | undefined;
   /** The person leads the team: the page draws the way to a new task. */
   manages: boolean;
@@ -87,7 +93,7 @@ export async function loadTeamTasks(
 export async function loadMyTasks(
   pool: pg.Pool,
   person: string,
-): Promise<{ tasks: TaskCard[]; actor: Actor | undefined }> {
+): Promise<{ tasks: ListedTask[]; actor: Actor | undefined }> {
   return asOwn(pool, person, async (client) => {
     const tasks = await listTasks(client, { assignee: person }, person);
     const { actor } = await loadMore(client, person);
@@ -129,34 +135,91 @@ export async function loadManagedTask(
   });
 }
 
-/** The teams the actor makes tasks for, of seasons that are not archived. */
-export async function loadManagedTeams(pool: pg.Pool, actor: Actor): Promise<TaskTeam[]> {
-  return asStaff(pool, actor, 'tasks.manage', async (client) =>
-    (await listTaskTeams(client, null)).filter((team) => team.season.state !== 'archived'),
-  );
-}
-
-/** A season's tasks across its teams, as the control panel draws them. */
-export interface SeasonTasksPage {
-  season: { id: string; slug: string; name: Record<string, string>; state: string };
+/** What a new task is given from: the teams the actor makes tasks for, their members, and the days offered. */
+export interface NewTaskPage {
   teams: TaskTeam[];
-  tasks: TaskCard[];
+  people: ReadonlyMap<string, TaskPerson[]>;
+  days: DueChoice[];
 }
 
-/** The tasks of a season under `tasks.manage`, of one team and one state when the filters name them. */
+/** The teams the actor makes tasks for, of seasons that are not archived, for the page of a leader's new task. */
+export async function loadNewTask(pool: pg.Pool, actor: Actor): Promise<NewTaskPage> {
+  return asStaff(pool, actor, 'tasks.manage', async (client) => {
+    const teams = (await listTaskTeams(client, null)).filter(
+      (team) => team.season.state !== 'archived',
+    );
+    const people = await listTaskPeople(
+      client,
+      teams.map((team) => team.id),
+    );
+    // The days of a season are offered where every team is of that one; else the next Friday alone.
+    const seasons = await Promise.all(
+      [...new Set(teams.map((team) => team.season.id))]
+        .slice(0, 1)
+        .map((season) => taskSeason(client, season)),
+    );
+    const [season] = seasons;
+    const one = teams.every((team) => team.season.id === season?.id);
+    return {
+      teams,
+      people,
+      days: season === undefined ? [] : dueChoices(season.today, one ? season : undefined),
+    };
+  });
+}
+
+/** The colour of each team of a season, for whoever may read its teams; none for whoever may not. */
+export async function loadTeamColours(
+  pool: pg.Pool,
+  actor: Actor,
+  season: string,
+): Promise<ReadonlyMap<string, TeamColour>> {
+  if (!isPlain(authorize(actor, 'teams.read', { season }))) return new Map();
+  return asStaff(pool, actor, 'teams.read', async (client) => {
+    const teams = await teamsInOrder(client, [season]);
+    return new Map(teams.map(({ id, order }) => [id, teamColour(order)]));
+  });
+}
+
+/** Whether the actor gives the tasks of a season: they hold `tasks.manage` for it, and not for a team of it alone. */
+export function givesTasksOf(actor: Actor, season: string): boolean {
+  return isPlain(authorize(actor, 'tasks.manage', { season }));
+}
+
+/** A season's tasks across its teams, as whoever gives them reads them. */
+export interface SeasonTasksPage {
+  season: TaskSeason;
+  teams: TaskTeam[];
+  colours: ReadonlyMap<string, TeamColour>;
+  /** The team the list is narrowed to. */
+  team: TaskTeam | undefined;
+  tasks: ListedTask[];
+  /** The members of each team, for the sheet of a new task; none in an archived season. */
+  people: ReadonlyMap<string, TaskPerson[]>;
+}
+
+/** The tasks of a season under `tasks.manage`, of one team when `team` names one of its own. */
 export async function loadSeasonTasks(
   pool: pg.Pool,
   actor: Actor,
   season: string,
-  filter: { team?: string | undefined; state?: TaskState | undefined },
+  team?: string,
 ): Promise<SeasonTasksPage> {
-  return asStaff(pool, actor, 'tasks.manage', async (client) => {
+  const page = await asStaff(pool, actor, 'tasks.manage', async (client) => {
     const found = await taskSeason(client, season);
     const teams = await listTaskTeams(client, season);
-    const team = teams.some((each) => each.id === filter.team) ? filter.team : undefined;
-    const tasks = await listTasks(client, { season, team, state: filter.state }, actor.person);
-    return { season: found, teams, tasks };
+    const chosen = teams.find((each) => each.id === team);
+    const tasks = await listTasks(client, { season, team: chosen?.id }, actor.person);
+    const people =
+      found.state === 'archived'
+        ? new Map<string, TaskPerson[]>()
+        : await listTaskPeople(
+            client,
+            teams.map((each) => each.id),
+          );
+    return { season: found, teams, team: chosen, tasks, people };
   });
+  return { ...page, colours: await loadTeamColours(pool, actor, season) };
 }
 
 /** The file of a task the person reads in their own context, or null. */

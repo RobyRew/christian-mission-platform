@@ -15,18 +15,21 @@ interface Props {
   icon?: FaceIcon | undefined;
   team?: TeamColour | undefined;
   small?: boolean;
+  /** Beside the name of an open record. */
+  large?: boolean;
   /** Nobody and nothing is there yet. */
   none?: boolean;
 }
 
-const { initials, icon, team, small = false, none = false } = Astro.props;
-const size = small ? 13 : 17;
+const { initials, icon, team, small = false, large = false, none = false } = Astro.props;
+const size = small ? 13 : large ? 26 : 17;
 ---
 
 <span
   class:list={[
     'pk-face',
     small && 'pk-face--small',
+    large && 'pk-face--large',
     none && 'pk-face--none',
     icon !== undefined && team === undefined && !none && 'pk-face--thing',
   ]}

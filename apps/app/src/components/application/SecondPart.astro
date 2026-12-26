@@ -1,0 +1,135 @@
+---
+/**
+ * The short second part (docs/slices/P1-22.md, 3.10; docs/slices/P1-23.md, section 7): what somebody accepted is asked
+ * before they come, a card for each thing, with the first one missing open. A card whose answer was given says the day
+ * and no more; health is drawn back nowhere, and the other answers stand under "What you wrote". "You have given
+ * everything" is said when every card was given: one that is missing and takes no answer here is asked for by the team,
+ * and says so itself.
+ *
+ * Once the season has begun nothing is asked before it any more, and the contribution stands here alone, while it is
+ * waited for.
+ *
+ * Which cards there are, what may be given on each and what asks for a new code first are the rules of
+ * `@platform/apply/second`. Today only the travel is taken here; the others were given with the form.
+ */
+import type { SecondCard } from '@platform/apply/second';
+import { missingOf, secondPart } from '@platform/apply/second';
+import type { OwnTrip } from '@platform/apply/trip/travel';
+import { type MessageKey, plural } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { ApplyContext, OwnPage } from '../apply/contract.ts';
+import { daysAhead } from '../apply/season.ts';
+import { shortDay } from '../portal/words.ts';
+import { plainMoneyText } from '../trip/words.ts';
+
+import type { DrawnAgain } from './actions.ts';
+import { dayOfMoment } from './days.ts';
+import TravelCard from './TravelCard.astro';
+import './own.css';
+
+interface Props {
+  context: ApplyContext;
+  page: OwnPage;
+  trip: OwnTrip;
+  /** The address of the page, for the posts. */
+  address: string;
+  /** The travel details of a post that was refused, which are drawn open. */
+  again?: DrawnAgain['travel'];
+}
+
+const { context, page, trip, address, again } = Astro.props;
+const { season } = context;
+const { locale, t } = context.request;
+const cards = secondPart(page.own, {
+  savedAt: trip.travel?.updatedAt ?? null,
+  open: trip.open,
+});
+const missing = missingOf(cards);
+const everything = cards.every(({ givenAt }) => givenAt !== null);
+const first = cards.find(({ givenAt, takes }) => takes && givenAt === null)?.card;
+const NAMES: Readonly<Record<SecondCard, MessageKey>> = {
+  tshirt: 'applicationPage.second.tshirt',
+  emergency: 'applicationPage.second.emergency',
+  health: 'applicationPage.second.health',
+  travel: 'applicationPage.second.travel',
+};
+const { travelDueOn, contributionDueOn } = daysAhead(season);
+const { expected, state } = trip.contribution;
+/** What is said under the name of a card. */
+function lineOf(card: SecondCard, givenAt: string | null): string {
+  if (givenAt !== null) {
+    return t('applicationPage.second.given', {
+      date: dayOfMoment(givenAt, locale, season.timeZone),
+    });
+  }
+  if (card === 'travel' && travelDueOn !== null) {
+    return t('portal.today.by', { date: shortDay(travelDueOn, locale) });
+  }
+  return card === 'travel' ? '' : t('applicationPage.second.toTeam');
+}
+---
+
+{trip.open && (
+  <section class="own-part" aria-labelledby="second">
+    <h2 id="second">{t('applicationPage.second')}</h2>
+    {(missing > 0 || everything) && (
+      <p class="own-small">
+        {missing === 0
+          ? t('applicationPage.second.done')
+          : t(plural(locale, 'applicationPage.second.missing', missing), {
+              count: String(missing),
+            })}
+      </p>
+    )}
+    <div class="own-cards">
+      {cards.map(({ card, givenAt, takes }) => {
+        const line = lineOf(card, givenAt);
+        const words = (
+          <span>
+            <strong>{t(NAMES[card])}</strong>
+            {line !== '' && <small>{line}</small>}
+          </span>
+        );
+        const mark = (
+          <span class:list={['own-mark', givenAt !== null && 'own-mark--done']} aria-hidden="true">
+            {givenAt !== null && <Icon name="check" size={14} />}
+          </span>
+        );
+        return takes ? (
+          <details
+            class="own-second"
+            id={`second-${card}`}
+            open={card === first || again !== undefined}
+          >
+            <summary>
+              {mark}
+              {words}
+              <Icon name="chevronDown" size={18} />
+            </summary>
+            <TravelCard context={context} page={page} trip={trip} address={address} again={again} />
+          </details>
+        ) : (
+          <div class="own-second" id={`second-${card}`}>
+            <p class="own-second-head">
+              {mark}
+              {words}
+            </p>
+          </div>
+        );
+      })}
+    </div>
+  </section>
+)}
+{expected !== null && state === 'pending' && (
+  <section class="own-owed" aria-labelledby="owed">
+    <h2 id="owed">{t('applicationPage.contribute')}</h2>
+    <p>
+      <strong>{plainMoneyText(locale, expected)}</strong>
+      {contributionDueOn !== null && (
+        <span>{t('portal.today.by', { date: shortDay(contributionDueOn, locale) })}</span>
+      )}
+    </p>
+    <p class="own-small">{t('trip.own.contributionHint')}</p>
+  </section>
+)}
