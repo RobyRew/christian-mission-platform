@@ -844,8 +844,8 @@ test.describe("the hero's row of actions in the served font", { tag: HOME_TAG },
   /** What stands beside the action: until which day it is open. */
   const OPEN_LINE: Record<Locale, RegExp> = {
     en: /^Open until/,
-    ro: /^Înscrieri până/,
-    es: /^Abierto/,
+    ro: /^Deschise până/,
+    es: /^Abierta hasta/,
   };
 
   for (const width of [320, 375, 430]) {
