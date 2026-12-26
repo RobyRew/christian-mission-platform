@@ -627,7 +627,7 @@ describe('25: each reading leaves one record, with names and ids and nothing typ
     expect(await accessDuring(world, () => read(idOf('draft').id))).toEqual([]);
   });
 
-  test('the detail carries every answer of class C2 and no trace of a sensitive group or a note', async () => {
+  test('the detail carries every answer but the emergency contact, and no trace of a sensitive group or a note', async () => {
     const target = idOf('aRegionA');
     const detail = textOf(
       await asStaff(world, staff.regionalA, 'applications.read', (client) =>
@@ -640,10 +640,12 @@ describe('25: each reading leaves one record, with names and ids and nothing typ
       'Satul Exemplu',
       'An invented short answer',
       'Little Example aRegionA',
-      'Maria Example',
     ]) {
       expect(detail).toContain(part);
     }
+    // Whom to reach is read when its own button is pressed (staff-record.integration.test.ts).
+    expect(detail).not.toContain('Maria Example');
+    expect(detail).not.toContain('emergency');
     expect(detail).not.toMatch(/sealed|medical|pastor|"notes?"|token/i);
   });
 

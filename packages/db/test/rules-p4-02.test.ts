@@ -155,6 +155,34 @@ describe('P4-02: files missing from the store are listed in data.json (export.ts
   });
 });
 
+describe('0091: who fetches a person is not named by an id in their file (export.ts)', () => {
+  test('the travel keeps what is theirs and a name in words, without the ids of others', async () => {
+    const parts = await exportParts(
+      PERSON,
+      [
+        {
+          entity: 'travel_details',
+          item: { arrival_on: '2027-07-30', fetcher_id: OTHER, fetcher_name: null },
+        },
+        { entity: 'travel_details', item: { fetcher_name: 'A neighbour', fetch_set_by: OTHER } },
+      ],
+      {
+        readFile: () => Promise.resolve(null),
+        readme: () => 'An invented readme.',
+        now: new Date('2027-01-02T03:04:05Z'),
+      },
+    );
+    const data = parts.find((part) => part.name === 'data.json');
+    const { tables } = JSON.parse(new TextDecoder().decode(data?.content)) as { tables: unknown };
+    expect(tables).toEqual({
+      travel_details: [
+        { arrival_on: '2027-07-30', fetcher_name: null },
+        { fetcher_name: 'A neighbour' },
+      ],
+    });
+  });
+});
+
 describe('P4-02: groupHoldings orders groups by HOLDING_GROUPS and keeps a group only when every table is kept (subject.ts)', () => {
   const holdings: Holding[] = [
     { entity: 'data_request', group: 'requests', rows: 1, kept: true },

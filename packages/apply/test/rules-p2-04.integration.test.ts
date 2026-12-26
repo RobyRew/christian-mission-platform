@@ -176,7 +176,7 @@ function travelOf(
 }
 
 function rowOf(name: string, travel: TravelDetails | null): TravelRowOfSeason {
-  return { application: name, givenName: name, familyName: 'Example', travel };
+  return { application: name, givenName: name, familyName: 'Example', phone: null, travel };
 }
 
 describe('travelRowsOf orders by day and hour, a missing hour last in its day (travel.ts)', () => {
@@ -457,7 +457,7 @@ describe('orderOf and orderSheet (tshirts.ts)', () => {
 // tripRefusalOf
 // ---------------------------------------------------------------------------------------------------------
 
-describe('tripRefusalOf maps the constraint names of 0035 to their codes (errors.ts)', () => {
+describe('tripRefusalOf maps the constraint names of 0035 and 0091 to their codes (errors.ts)', () => {
   const code = (value: unknown): string | undefined => tripRefusalOf(value)?.code;
 
   test('each named guard stands for its own refusal', () => {
@@ -467,9 +467,15 @@ describe('tripRefusalOf maps the constraint names of 0035 to their codes (errors
       ['contribution_accepted', 'not_accepted'],
       ['contribution_self', 'self'],
       ['contribution_archived', 'archived'],
+      ['travel_details_fetch_archived', 'archived'],
+      ['travel_details_fetch_stale', 'stale'],
     ] as const) {
       expect(code({ code: '23514', constraint })).toBe(expected);
     }
+    expect(tripRefusalOf({ code: '23514', constraint: 'travel_details_fetch_who' })).toMatchObject({
+      code: 'invalid',
+      fields: ['fetcher'],
+    });
   });
 
   test('another check is invalid, a missing application or row security is not_found, a value the database cannot read is invalid', () => {

@@ -445,6 +445,8 @@ export interface TravelRowOfSeason {
   application: string;
   givenName: string;
   familyName: string;
+  /** The number the application gives, in the international form; null when it gives none. */
+  phone: string | null;
   travel: TravelDetails | null;
 }
 
@@ -462,12 +464,13 @@ interface StaffRow extends TravelRow {
   application: string;
   given_name: string;
   family_name: string;
+  phone: string | null;
 }
 
 /**
  * The accepted people of the season whose applications the context opens under `applications.read`, each
- * with their travel details: those who gave them by the day they arrive, then those who have not, by name.
- * The reading is recorded with its season and its number of rows.
+ * with their telephone and their travel details: those who gave them by the day they arrive, then those who have
+ * not, by name. The reading is recorded with its season and its number of rows.
  */
 export async function readSeasonTravel(client: Queryable, season: string): Promise<SeasonTravel> {
   if (!isId(season)) throw new TripError('not_found');
@@ -476,6 +479,7 @@ export async function readSeasonTravel(client: Queryable, season: string): Promi
       `select a.id::text as application,
               coalesce(nullif(a.core ->> 'givenName', ''), p.given_name) as given_name,
               coalesce(nullif(a.core ->> 'familyName', ''), p.family_name) as family_name,
+              nullif(a.core ->> 'phone', '') as phone,
               ${TRAVEL_COLUMNS}
          from application a
          join person p on p.id = a.person_id
@@ -495,6 +499,7 @@ export async function readSeasonTravel(client: Queryable, season: string): Promi
     application: row.application,
     givenName: row.given_name,
     familyName: row.family_name,
+    phone: row.phone,
     travel: travelOf(row),
   }));
   const meetings: Record<Meeting, number> = { own_way: 0, pickup: 0, with_someone: 0 };

@@ -138,6 +138,19 @@ export function privateApplications(
   return BY_ROW[kind].applicationsOf(client, idsOf(given));
 }
 
+/**
+ * The rows of a kind of private answers that belong to one application, on the terms of `privateApplications`: who
+ * opened them is looked for by these ids, and somebody who opens the group only with a reason gets none.
+ */
+export async function privateRows(
+  client: Client,
+  kind: RowKind,
+  application: string,
+): Promise<string[]> {
+  const id = normalId(application);
+  return id === undefined ? [] : BY_ROW[kind].rowsOf(client, id);
+}
+
 /** The people behind the places of the teams, by the place's id. In a context made for `teams.read`; no name is read. */
 export async function memberPeople(
   client: Client,

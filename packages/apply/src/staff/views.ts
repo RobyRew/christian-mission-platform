@@ -74,12 +74,13 @@ export function viewAddressOf(view: View): string {
   return query;
 }
 
-/** How many filters narrow `view`: the season and the church count one each, a list one per item. */
+/** How many filters narrow `view`: the season, the church and the group count one each, a list one per item. */
 export function filterCount(view: View): number {
   return (
     (view.season === undefined ? 0 : 1) +
     (view.church === undefined ? 0 : 1) +
-    [view.status, view.region, view.country, view.age, view.flag].reduce(
+    (view.show === undefined ? 0 : 1) +
+    [view.status, view.region, view.country, view.age, view.flag, view.missing ?? []].reduce(
       (sum, list) => sum + list.length,
       0,
     )

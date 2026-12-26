@@ -33,7 +33,7 @@ const DEFAULT_COLUMNS = [
   'submitted',
 ];
 
-/** Every parameter of decision 7 with a value that is not its default. */
+/** Every parameter of decision 7, and the two of docs/slices/P1-22.md, 3.4, with a value that is not its default. */
 const FULL = [
   `season=${SEASON}`,
   'status=submitted',
@@ -47,6 +47,9 @@ const FULL = [
   'age=from_41',
   'flag=minor',
   'flag=dependents',
+  'show=missing',
+  'missing=travel',
+  'missing=rules',
   'sort=-age',
   'cols=city',
   'cols=email',
@@ -94,6 +97,8 @@ describe('1. the address and the view', () => {
     expect(read.church).toBe(CHURCH);
     expect(sorted(read.age)).toEqual(['from_41', 'under_18']);
     expect(sorted(read.flag)).toEqual(['dependents', 'minor']);
+    expect(read.show).toBe('missing');
+    expect(read.missing).toEqual(['travel', 'rules']);
     expect(read.sort).toEqual({ column: 'age', descending: true });
     expect(sorted(chosen(read))).toEqual(['city', 'email']);
     expect(read.page).toBe(7);
@@ -102,7 +107,7 @@ describe('1. the address and the view', () => {
   test('a view written and read again is itself, for a view with every parameter', () => {
     const read = view(FULL.join('&'));
     expect(viewOf(viewQuery(read))).toEqual(read);
-    expect([...new Set(viewQuery(read).keys())]).toHaveLength(9 + 1);
+    expect([...new Set(viewQuery(read).keys())]).toHaveLength(11 + 1);
   });
 
   test('each parameter alone, written and read again, is itself and is in the address', () => {
@@ -132,6 +137,8 @@ describe('1. the address and the view', () => {
       'age=from_26',
       'flag=returning',
       'flag=consent_missing',
+      'missing=contribution',
+      'missing=guardian',
       'cols=name',
       'cols=season',
       'cols=status',
@@ -169,6 +176,12 @@ describe('1. two spellings of one view give one address', () => {
     ['a country twice', 'country=RO', 'country=RO&country=RO'],
     ['the order of the bands', 'age=from_41&age=under_18', 'age=under_18&age=from_41'],
     ['the order of the flags', 'flag=returning&flag=minor', 'flag=minor&flag=returning'],
+    [
+      'the order of what is missing',
+      'missing=rules&missing=travel',
+      'missing=travel&missing=rules',
+    ],
+    ['a thing missing twice', 'missing=rules', 'missing=rules&missing=rules'],
     ['a column twice', 'cols=city', 'cols=city&cols=city'],
     ['the name named among the columns', 'cols=city', 'cols=name&cols=city'],
   ])('%s', (_what, one, other) => {
@@ -208,6 +221,9 @@ const OUT_OF_FORM = [
   'age=from_19',
   'flag=returnee',
   'flag=has_medical_needs',
+  'show=everyone',
+  'show=ready&show=missing',
+  'missing=notes',
   'sort=flags',
   'sort=languages',
   'sort=email',
@@ -254,6 +270,12 @@ describe('1. a value out of form', () => {
       expect(strictViewOf(new URLSearchParams(query)), query).toEqual(view(query));
     }
     expect(strictViewOf(new URLSearchParams('page=9999'))?.page).toBe(9999);
+  });
+
+  test('"all" in the place of a season is every season, in form and out of an address', () => {
+    expect(view('season=all&status=accepted')).toEqual(view('status=accepted'));
+    expect(strictViewOf(new URLSearchParams('season=all'))).toEqual(view(''));
+    expect(address('season=all')).toBe('');
   });
 
   test('a season in form that may name nothing is kept, never dropped', () => {

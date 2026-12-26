@@ -86,9 +86,9 @@ function nameIn(name: Translated, locale: Locale): string {
   return '';
 }
 
-/** The statistics page, where the figures stand in full. */
+/** Figures, a view of People, where they stand in full (docs/slices/P1-23.md, section 4). */
 export function statisticsLink(settings: TemplateSettings): string {
-  return `${settings.appOrigin}/admin/statistics`;
+  return `${settings.appOrigin}/people/figures`;
 }
 
 /**

@@ -8,7 +8,7 @@
  * - `not_accepted`: the application is not accepted.
  * - `closed`: the season is in mission or past it, and travel details no longer change.
  * - `self`: nobody sets their own contribution.
- * - `archived`: the contributions of an archived season do not change.
+ * - `archived`: the contributions of an archived season do not change, nor who fetches its people.
  */
 
 export type TripErrorCode =
@@ -47,10 +47,12 @@ interface DatabaseRefusal {
   constraint?: unknown;
 }
 
-/** The refusal each named guard of 0035_travel_contributions.sql stands for. */
+/** The refusal each named guard of 0035_travel_contributions.sql and 0091_arrivals_figures.sql stands for. */
 const GUARDS: Readonly<Record<string, TripErrorCode>> = {
   travel_details_accepted: 'not_accepted',
   travel_details_closed: 'closed',
+  travel_details_fetch_archived: 'archived',
+  travel_details_fetch_stale: 'stale',
   contribution_accepted: 'not_accepted',
   contribution_self: 'self',
   contribution_archived: 'archived',
@@ -58,7 +60,7 @@ const GUARDS: Readonly<Record<string, TripErrorCode>> = {
 
 /**
  * The refusal a database error stands for, or nothing for one this module does not name: a named guard of
- * 0035 by its constraint, another check (`invalid`), a missing application (`not_found`), row security
+ * 0035 or 0091 by its constraint, another check (`invalid`), a missing application (`not_found`), row security
  * (`not_found`: what the context does not reach is not there for it), and a value the database cannot read
  * (`invalid`). The driver's message is never passed on.
  */
@@ -68,7 +70,9 @@ export function tripRefusalOf(error: unknown): TripError | undefined {
   const name = typeof constraint === 'string' ? constraint : '';
   switch (code) {
     case '23514':
-      return new TripError(GUARDS[name] ?? 'invalid');
+      return name === 'travel_details_fetch_who'
+        ? new TripError('invalid', ['fetcher'])
+        : new TripError(GUARDS[name] ?? 'invalid');
     case '23503':
     case '42501':
       return new TripError('not_found');

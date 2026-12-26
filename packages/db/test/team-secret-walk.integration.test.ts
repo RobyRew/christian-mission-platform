@@ -29,6 +29,7 @@ const FIRST_LOCK_ALONE = [
   'campaign_audience',
   'campaign_teams',
   'money_names',
+  'own_arrival_fetchers',
   'secret_names',
   'survey_audience',
   'survey_respondents',
@@ -66,6 +67,8 @@ const LISTED: Readonly<Record<string, readonly string[]>> = {
     'event_choices_teams',
     'money_teams',
   ],
+  'gives the office who may drive, by name: that somebody is of a team, never which, nor that they lead one (0091)':
+    ['arrival_drivers'],
   'its answer holds no team and does not differ by one': [
     'announcement_recipients',
     'chat_season_people',

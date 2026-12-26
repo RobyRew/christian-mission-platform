@@ -41,6 +41,23 @@ export const FLAGS = ['minor', 'below_age', 'consent_missing', 'returning', 'dep
 
 export type Flag = (typeof FLAGS)[number];
 
+/**
+ * The groups of a season's people the table shows by one press (docs/slices/P1-22.md, 3.4; docs/slices/P1-23.md): who
+ * waits for an answer, who is accepted and has no team, who misses something, who misses nothing, and the waiting list.
+ * Somebody accepted is ready or misses something, and stands among those without a team as well.
+ */
+export const GROUPS = ['decide', 'teamless', 'missing', 'ready', 'waiting'] as const;
+
+export type Group = (typeof GROUPS)[number];
+
+/** What somebody accepted may still miss, in the order it is said; a reminder names the same (`REMINDER_THINGS`). */
+export const MISSING = ['contribution', 'travel', 'rules', 'guardian'] as const;
+
+export type MissingThing = (typeof MISSING)[number];
+
+/** In the place of a season's id, on the address of the table alone: the applications of every season. */
+export const EVERY_SEASON = 'all';
+
 /** In the place of a region's id: the applications of a country of no region. */
 export const NO_REGION = 'none';
 
@@ -52,7 +69,7 @@ export const LAST_PAGE = 9999;
 
 export interface View {
   /** A season's id. */
-  season?: string;
+  season?: string | undefined;
   /** Any of them; none is every status. */
   status: readonly Status[];
   /** Regions' ids, any of them; `none` among them is the applications of no region. */
@@ -65,6 +82,10 @@ export interface View {
   age: readonly AgeBand[];
   /** All of them hold. */
   flag: readonly Flag[];
+  /** One of the groups. */
+  show?: Group | undefined;
+  /** Accepted, and any of these is missing. */
+  missing?: readonly MissingThing[] | undefined;
   sort: { column: SortColumn; descending: boolean };
   /** The columns shown, `name` first and the others in the order of `COLUMNS`. */
   columns: readonly ColumnKey[];
@@ -133,7 +154,9 @@ function sortOf(value: string): string | undefined {
 
 /** The view an address names, and whether a parameter of it was out of form. */
 function read(query: URLSearchParams): { view: View; refused: boolean } {
-  const season = once(query, 'season', normalId);
+  const season = once(query, 'season', (value) =>
+    value === EVERY_SEASON ? EVERY_SEASON : normalId(value),
+  );
   const status = several(query, 'status', oneOf(STATUSES));
   const region = several(query, 'region', (value) =>
     value === NO_REGION ? NO_REGION : normalId(value),
@@ -142,6 +165,8 @@ function read(query: URLSearchParams): { view: View; refused: boolean } {
   const church = once(query, 'church', (value) => (CHURCH_KEY.test(value) ? value : undefined));
   const age = several(query, 'age', oneOf(AGE_BANDS));
   const flag = several(query, 'flag', oneOf(FLAGS));
+  const show = once(query, 'show', oneOf(GROUPS));
+  const missing = several(query, 'missing', oneOf(MISSING));
   const sort = once(query, 'sort', sortOf);
   const cols = several(query, 'cols', (value) => (isColumnKey(value) ? value : undefined));
   const page = once(query, 'page', (value) => (PAGE.test(value) ? value : undefined));
@@ -150,8 +175,9 @@ function read(query: URLSearchParams): { view: View; refused: boolean } {
   const descending = order.startsWith('-');
   const column = descending ? order.slice(1) : order;
   const chosen = cols.values;
+  const one = season.value === EVERY_SEASON ? undefined : season.value;
   const view: View = {
-    ...(season.value === undefined ? {} : { season: season.value }),
+    ...(one === undefined ? {} : { season: one }),
     status: inOrder(STATUSES, status.values),
     // Ids in the order of their digits, and `none` after them: the order of plain text.
     region: region.values.sort(),
@@ -159,16 +185,29 @@ function read(query: URLSearchParams): { view: View; refused: boolean } {
     ...(church.value === undefined ? {} : { church: church.value }),
     age: inOrder(AGE_BANDS, age.values),
     flag: inOrder(FLAGS, flag.values),
+    ...(show.value === undefined ? {} : { show: show.value }),
+    ...(missing.values.length === 0 ? {} : { missing: inOrder(MISSING, missing.values) }),
     sort: { column: isSortColumn(column) ? column : 'submitted', descending },
     columns:
       chosen.length === 0
-        ? defaultColumns(season.value !== undefined)
+        ? defaultColumns(one !== undefined)
         : COLUMNS.map(({ key }) => key).filter((key) => key === 'name' || chosen.includes(key)),
     page: page.value === undefined ? 1 : Number(page.value),
   };
-  const refused = [season, status, region, country, church, age, flag, sort, cols, page].some(
-    (parameter) => parameter.refused,
-  );
+  const refused = [
+    season,
+    status,
+    region,
+    country,
+    church,
+    age,
+    flag,
+    show,
+    missing,
+    sort,
+    cols,
+    page,
+  ].some((parameter) => parameter.refused);
   return { view, refused };
 }
 
@@ -204,6 +243,8 @@ export function viewQuery(view: View): URLSearchParams {
   if (view.church !== undefined) query.append('church', view.church);
   for (const age of inOrder(AGE_BANDS, view.age)) query.append('age', age);
   for (const flag of inOrder(FLAGS, view.flag)) query.append('flag', flag);
+  if (view.show !== undefined) query.append('show', view.show);
+  for (const thing of inOrder(MISSING, view.missing ?? [])) query.append('missing', thing);
   const sort = `${view.sort.descending ? '-' : ''}${view.sort.column}`;
   if (sort !== DEFAULT_SORT) query.append('sort', sort);
   const columns = COLUMNS.map(({ key }) => key).filter(
@@ -231,7 +272,10 @@ export function isNarrowed(view: View): boolean {
   return (
     view.season !== undefined ||
     view.church !== undefined ||
-    [view.status, view.region, view.country, view.age, view.flag].some((list) => list.length > 0)
+    view.show !== undefined ||
+    [view.status, view.region, view.country, view.age, view.flag, view.missing ?? []].some(
+      (list) => list.length > 0,
+    )
   );
 }
 
@@ -265,5 +309,7 @@ export function recordedView(view: View): AccessFilter {
   if (view.church !== undefined) filter['church'] = true;
   list('age', view.age, AGE_BANDS.length);
   list('flag', view.flag, FLAGS.length);
+  if (view.show !== undefined) filter['show'] = view.show;
+  list('missing', view.missing ?? [], MISSING.length);
   return filter;
 }

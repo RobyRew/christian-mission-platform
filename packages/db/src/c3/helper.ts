@@ -44,6 +44,11 @@ export interface C3Helper {
    * reading. No sealed value is read, so nothing is opened and nothing recorded here.
    */
   applicationsOf(client: Queryable, ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /**
+   * The ids of the rows of one application, on the same terms: what the readings of that application's part are looked
+   * for by in the record (docs/slices/P1-22.md, 3.4, "History").
+   */
+  rowsOf(client: Queryable, application: string): Promise<string[]>;
 }
 
 /** The most ids a record's filter lists. */
@@ -75,6 +80,13 @@ export function c3Helper(kind: C3Kind, table: string): C3Helper {
         [ids],
       )) as { rows: { id: string; application: string }[] };
       return new Map(rows.map((row) => [row.id, row.application]));
+    },
+    async rowsOf(client, application) {
+      const { rows } = (await client.query(
+        `select id::text as id from ${table} where application_id = $1`,
+        [application],
+      )) as { rows: { id: string }[] };
+      return rows.map((row) => row.id);
     },
   };
 }

@@ -239,4 +239,22 @@ describe('the applications behind the rows of a kind', () => {
       expect(asked[0]?.values).toEqual([['row-1', 'row-2']]);
     }
   });
+
+  test('give the ids of the rows of one application on the same terms', async () => {
+    const asked: { text: string; values: unknown }[] = [];
+    const client = {
+      query: (text: string, values: unknown) => {
+        asked.push({ text, values });
+        return Promise.resolve({ rows: [{ id: 'row-1' }, { id: 'row-2' }] });
+      },
+    } as unknown as Queryable;
+    for (const helper of [medical, guardian, pastor]) {
+      asked.length = 0;
+      expect(await helper.rowsOf(client, 'application-1')).toEqual(['row-1', 'row-2']);
+      expect(asked).toHaveLength(1);
+      expect(asked[0]?.text).toMatch(new RegExp(`from ${helper.table} where application_id =`));
+      expect(asked[0]?.text).not.toMatch(/sealed|key_id/);
+      expect(asked[0]?.values).toEqual(['application-1']);
+    }
+  });
 });

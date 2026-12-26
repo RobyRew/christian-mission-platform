@@ -1297,6 +1297,8 @@ export const task = pgTable('task', {
   createdAt: instant('created_at').notNull().defaultNow(),
   updatedAt: instant('updated_at').notNull().defaultNow(),
   doneAt: instant('done_at'),
+  /** The task given to several teams this one is part of: the same id in each (0092_shared_tasks.sql). */
+  sharedId: uuid('shared_id'),
 });
 
 /**
@@ -1775,6 +1777,15 @@ export const travelDetails = pgTable('travel_details', {
   version: integer('version').notNull().default(1),
   createdAt: instant('created_at').notNull().defaultNow(),
   updatedAt: instant('updated_at').notNull().defaultNow(),
+  /**
+   * Who fetches the person (docs/slices/P1-22.md, section 6, item 4): a person of the office or of a team, or a name
+   * in words, never both. No service reads these columns: the functions of 0091_arrivals_figures.sql do.
+   */
+  fetcherId: uuid('fetcher_id').references(() => person.id, { onDelete: 'set null' }),
+  fetcherName: text('fetcher_name'),
+  fetchSetBy: uuid('fetch_set_by').references(() => person.id, { onDelete: 'set null' }),
+  fetchSetAt: instant('fetch_set_at'),
+  fetchVersion: integer('fetch_version').notNull().default(0),
 });
 
 /**

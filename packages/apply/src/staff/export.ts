@@ -549,14 +549,26 @@ function answerCell(question: Question | undefined, answer: unknown, locale: Loc
 export interface ExportOf {
   view: View;
   ids?: readonly string[];
+  /**
+   * For a view that names a group or what is missing: the applications it holds, read under `applications.read`
+   * (`idsOfView`), since this permission does not see who misses what.
+   */
+  held?: readonly string[] | undefined;
 }
 
 /** The conditions of an export over `APPLICATIONS`: the view's under this permission, and the ticked ids. */
-function whereOf({ view, ids }: ExportOf, bound: Bindings): string {
-  const where = conditionsOf(view, 'exports.people', bound);
-  return ids === undefined
-    ? where
-    : `${where}\n    and a.id = any (${bound.bind([...ids])}::uuid[])`;
+function whereOf(
+  { view: { show, missing, ...view }, ids, held }: ExportOf,
+  bound: Bindings,
+): string {
+  if (held === undefined && (show !== undefined || missing !== undefined)) {
+    throw new Error('An export of a group is given the applications the group holds');
+  }
+  const among = [held, ids].filter((list) => list !== undefined);
+  return [
+    conditionsOf(view, 'exports.people', bound),
+    ...among.map((list) => `a.id = any (${bound.bind([...list])}::uuid[])`),
+  ].join('\n    and ');
 }
 
 /**

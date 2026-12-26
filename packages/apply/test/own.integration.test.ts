@@ -276,6 +276,38 @@ describe('test 13: the person reads what is their own', () => {
     }
   });
 
+  test('without the ring readOwnApplication opens nothing sealed, names the questions that were answered, and records no reading of either', async () => {
+    const sealedReads = (): Promise<number> =>
+      adminCount(
+        world,
+        `select count(*) as n from data_access_event
+          where actor_person = $1 and subject in ('application_medical', 'application_sensitive_answer')`,
+        [applicant],
+      );
+    const before = await sealedReads();
+
+    const view = await asOwner(world, applicant, (client) =>
+      readOwnApplication(client, null, { person: applicant, application }),
+    );
+
+    expect(view.medical).toBeNull();
+    expect(view.sensitive).toEqual({});
+    expect(view.sealed).toEqual([Q_SENSITIVE]);
+    // The day each part was given is all the page of what was sent says of it.
+    expect(view.parts.medical?.complete).toBe(true);
+    expect(typeof view.parts.medical?.at).toBe('string');
+    const written = JSON.stringify(view);
+    expect(written).not.toContain(MEDICAL.needs);
+    expect(written).not.toContain(SENSITIVE_ANSWER);
+    expect(await sealedReads()).toBe(before);
+
+    // The control: with the ring the same reading opens both and records each.
+    await asOwner(world, applicant, (client) =>
+      readOwnApplication(client, world.ring, { person: applicant, application }),
+    );
+    expect(await sealedReads()).toBe(before + 2);
+  });
+
   test('readOwnApplication of another person application is refused as not found', async () => {
     const error = await applyErrorOf(
       asOwner(world, other, (client) =>

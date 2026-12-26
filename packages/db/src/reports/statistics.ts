@@ -258,6 +258,108 @@ export async function readSeasonComparison(client: Queryable): Promise<SeasonFig
   return ordered;
 }
 
+/** The applications of a season by whether the person was with us in one before. */
+export interface Returning {
+  first: number;
+  before: number;
+}
+
+/**
+ * How many of the sent applications of `season` come for the first time, and how many came before
+ * (docs/slices/P1-22.md, section 6, item 12). Called under the context of `statistics.people`.
+ */
+export async function readReturning(client: Queryable, season: string): Promise<Returning> {
+  const rows = rowsOf<{ returnee: boolean; total: number }>(
+    await client.query(`select returnee, total from application_returning($1::uuid)`, [season]),
+  );
+  const of = (returnee: boolean): number =>
+    rows.find((row) => row.returnee === returnee)?.total ?? 0;
+  return { first: of(false), before: of(true) };
+}
+
+/** The applications of a season week by week, beside the season before it. */
+export interface SeasonPace {
+  /** The day its weeks are counted from, `YYYY-MM-DD` (0044, `season_curve`); null for a season without one. */
+  opens: string | null;
+  /** The applications sent in each week since, week 0 first, up to the last with one. */
+  weeks: number[];
+  /** The season of the same kind that began before it, when one had applications. */
+  before: {
+    id: string;
+    name: Record<string, string>;
+    weeks: number[];
+    /** How many it had as many days after its opening as this one is now; null when either has no such day. */
+    sameDay: number | null;
+  } | null;
+}
+
+/** The whole days from one day to another, both `YYYY-MM-DD`. */
+function daysFrom(first: string, last: string): number {
+  return Math.round(
+    (Date.parse(`${last}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / 86_400_000,
+  );
+}
+
+/**
+ * The weeks of `season` and of the one before it, and how far that one was on the same day after its opening, as of
+ * `today` in UTC. Called under the context of `statistics.people`: a Regional Coordinator gets their region's.
+ */
+export async function readSeasonPace(
+  client: Queryable,
+  season: string,
+  today: Date,
+): Promise<SeasonPace> {
+  const OPENS = `coalesce(s.registration_opens_on, s.starts_on - 182)::text as opens`;
+  const [own] = rowsOf<{ opens: string | null }>(
+    await client.query(`select ${OPENS} from season s where s.id = $1`, [season]),
+  );
+  if (own === undefined) throw new ReportError('invalid', ['season']);
+  const [last] = rowsOf<{ id: string; name: Record<string, string>; opens: string | null }>(
+    await client.query(
+      `select s.id::text as id, s.name, ${OPENS}
+         from season s
+         join season this on this.id = $1 and this.kind = s.kind and s.starts_on < this.starts_on
+        where s.id in (select f.season from season_figures() f)
+        order by s.starts_on desc, s.id
+        limit 1`,
+      [season],
+    ),
+  );
+  const points = rowsOf<{ season: string; week: number; total: number }>(
+    await client.query(
+      `select season::text as season, week, total from season_curve() where season = any ($1::uuid[])`,
+      [last === undefined ? [season] : [season, last.id]],
+    ),
+  );
+  const weeksOf = (id: string): number[] => {
+    const counts: number[] = [];
+    for (const point of points) {
+      if (point.season !== id) continue;
+      const week = Math.min(point.week, MOST_WEEKS - 1);
+      counts[week] = (counts[week] ?? 0) + point.total;
+    }
+    return Array.from({ length: counts.length }, (_, week) => counts[week] ?? 0);
+  };
+  let sameDay: number | null = null;
+  if (typeof last?.opens === 'string' && own.opens !== null) {
+    const [row] = rowsOf<{ total: number }>(
+      await client.query(`select application_sent_within($1, $2) as total`, [
+        last.id,
+        daysFrom(own.opens, dayOf(today)),
+      ]),
+    );
+    sameDay = row?.total ?? 0;
+  }
+  return {
+    opens: own.opens,
+    weeks: weeksOf(season),
+    before:
+      last === undefined
+        ? null
+        : { id: last.id, name: last.name, weeks: weeksOf(last.id), sameDay },
+  };
+}
+
 /** One day of the public site's figures. */
 export interface VisitDay {
   day: string;

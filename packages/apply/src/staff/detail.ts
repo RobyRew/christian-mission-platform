@@ -123,8 +123,11 @@ export interface Detail {
   submittedAt: Date;
   updatedAt: Date;
   withdrawnAt: Date | null;
-  /** The core answers as sent, but the consents, which are rows of their own below. */
-  core: Omit<DraftCore, 'consents'>;
+  /**
+   * The core answers as sent, but the consents, which are rows of their own below, and the emergency contact, which is
+   * read when its own button is pressed (course.ts).
+   */
+  core: Omit<DraftCore, 'consents' | 'emergency'>;
   /** The questions of the version answered that are not marked sensitive, and the answers to them. */
   questions: Definition;
   extra: Answers;
@@ -339,7 +342,7 @@ export async function readApplication(client: Client, id: string): Promise<Detai
             aged.years as age, ${BELOW_AGE} as below_age, ${CONSENT_MISSING} as consent_missing,
             application_guardian_consent(a.id) as consent_given, a.returnee, c.email,
             (select p.locale from person p where p.id = a.person_id) as language,
-            a.submitted_at, a.updated_at, a.withdrawn_at, a.core - 'consents' as core, a.extra,
+            a.submitted_at, a.updated_at, a.withdrawn_at, a.core - 'consents' - 'emergency' as core, a.extra,
             jsonb_build_object('id', s.id, 'slug', s.slug, 'name', s.name,
                                'startsOn', s.starts_on, 'answersOn', s.answers_on,
                                'state', s.state) as season,

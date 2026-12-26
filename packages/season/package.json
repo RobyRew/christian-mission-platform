@@ -75,6 +75,7 @@
     "./teams/locations": "./src/teams/locations.ts",
     "./teams/opening": "./src/teams/opening.ts",
     "./teams/order": "./src/teams/order.ts",
+    "./teams/placed": "./src/teams/placed.ts",
     "./teams/portal": "./src/teams/portal.ts",
     "./teams/secret": "./src/teams/secret.ts",
     "./teams/teams": "./src/teams/teams.ts",

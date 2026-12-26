@@ -157,10 +157,15 @@ export interface GuardianRequestState {
  * (each opening recorded), and the guardian's state. Never a value of the pastor's or the guardian's group.
  */
 export interface OwnView extends OwnApplication {
-  /** The medical answers as saved, or null when none were saved. */
+  /** The medical answers as saved, or null when none were saved or the reading opened nothing. */
   medical: JsonValue | null;
-  /** The answers to the questions marked sensitive, under their keys. */
+  /** The answers to the questions marked sensitive, under their keys; none when the reading opened nothing. */
   sensitive: Record<string, JsonValue>;
+  /**
+   * The keys of the questions marked sensitive that were answered, whether or not they were opened; none where the
+   * view was not made by a reading of the person's own (`readOwnApplication`).
+   */
+  sealed?: readonly string[];
   guardian: {
     /** The latest request, or null when none was made. */
     request: GuardianRequestState | null;
@@ -528,10 +533,14 @@ export async function openApplication(
  * guardian's consent. One record of the reading of the application, and one more for each kind opened,
  * written by the kind's helper before it gives a value (P-161). An application that is not the person's
  * is refused as `not-found`.
+ *
+ * Without the ring nothing sealed is opened, and no reading of it is recorded: the page of what was sent says when it
+ * was given and never what it holds (docs/slices/P1-23.md, step B, parcel B7), so it has no key to read it with. The
+ * form, which draws the health answers again to be changed, gives the ring.
  */
 export async function readOwnApplication(
   client: Client,
-  ring: KeyRing,
+  ring: KeyRing | null,
   a: { person: string; application: string },
 ): Promise<OwnView> {
   requireIds({ person: a.person, application: a.application });
@@ -544,8 +553,9 @@ export async function readOwnApplication(
     rowCount: 1,
   });
   const own = await ownOf(client, row);
-  const medical = await readMedical(client, ring, row.id);
-  const sensitive = await readSensitiveAnswers(client, ring, row.id);
+  const medical = ring === null ? null : await readMedical(client, ring, row.id);
+  const sensitive = ring === null ? {} : await readSensitiveAnswers(client, ring, row.id);
+  const sealed = ring === null ? await sensitiveAnswerKeys(client, row.id) : Object.keys(sensitive);
 
   const { rows: requests } = await client.query(
     `select created_at, expires_at, used_at, superseded_at, outcome,
@@ -591,6 +601,7 @@ export async function readOwnApplication(
     ...own,
     medical: medical?.value ?? null,
     sensitive,
+    sealed,
     guardian: {
       request:
         latest === undefined

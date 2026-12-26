@@ -21,6 +21,7 @@ import { ADULT_AGE } from '../age.ts';
 import type { Client } from '../application.ts';
 import type { SortColumn } from './columns.ts';
 import { typedText } from './errors.ts';
+import { groupConditions, type Known } from './groups.ts';
 import {
   type AgeBand,
   type Flag,
@@ -155,15 +156,24 @@ export function reachOf(permission: PermissionKey, bound: Bindings): string {
 
 /**
  * The conditions of a view over `APPLICATIONS`, with the reach of the permission the context was made for.
- * `without` leaves the status out, for the counts under the other filters.
+ * `without` leaves the status out, for the counts under the other filters; `known` is what other permissions said of
+ * the season's people (groups.ts), for a view that names one of its groups.
+ *
+ * A group is told under `applications.read` alone. Another context does not see who said how they travel or who read
+ * the rules, and would take everybody for somebody who has not: it is a fault to ask, and is thrown as one.
  */
 export function conditionsOf(
   view: View,
   permission: PermissionKey,
   bound: Bindings,
-  without?: 'status',
+  { without, known = {} }: { without?: 'status'; known?: Known } = {},
 ): string {
   const all = [reachOf(permission, bound)];
+  const groups = groupConditions(view, known, bound);
+  if (groups.length > 0 && permission !== 'applications.read') {
+    throw new Error('A group of the people is read under applications.read');
+  }
+  all.push(...groups);
   if (view.season !== undefined) all.push(`a.season_id = ${bound.bind(view.season)}::uuid`);
   if (view.status.length > 0 && without !== 'status') {
     all.push(`a.status = any (${bound.bind([...view.status])}::text[])`);
@@ -303,15 +313,17 @@ async function countOf(client: Client, where: string, bound: Bindings): Promise<
 /**
  * A page of the view, how many applications it holds in all, and how many there are of each status under
  * its other filters (decision 7). In a context made for `applications.read`. A filter that names nothing in
- * reach gives no row. `locale` is the language whose names order the countries and the regions.
+ * reach gives no row. `locale` is the language whose names order the countries and the regions, `known` what
+ * other permissions say of the people, for a view of one of the groups (groups.ts).
  */
 export async function listApplications(
   client: Client,
   view: View,
   locale: Locale = BASE_LOCALE,
+  known: Known = {},
 ): Promise<{ rows: Row[]; total: number; counts: Record<Status, number> }> {
   const bound = new Bindings();
-  const where = conditionsOf(view, 'applications.read', bound);
+  const where = conditionsOf(view, 'applications.read', bound, { known });
   const { rows: raw } = await client.query(
     `select ${ROW_COLUMNS} from ${APPLICATIONS}
       where ${where}
@@ -322,12 +334,12 @@ export async function listApplications(
   const rows = (raw as RawRow[]).map((row) => rowOf(row, view.columns));
 
   const all = new Bindings();
-  const total = await countOf(client, conditionsOf(view, 'applications.read', all), all);
+  const total = await countOf(client, conditionsOf(view, 'applications.read', all, { known }), all);
 
   const each = new Bindings();
   const { rows: grouped } = await client.query(
     `select a.status, count(*)::integer as n from ${APPLICATIONS}
-      where ${conditionsOf(view, 'applications.read', each, 'status')}
+      where ${conditionsOf(view, 'applications.read', each, { without: 'status', known })}
       group by a.status`,
     each.values,
   );
@@ -359,6 +371,7 @@ export async function searchApplications(
   client: Client,
   view: View,
   text: string,
+  known: Known = {},
 ): Promise<{ rows: Row[]; total: number }> {
   const typed = typedText('text', text, { least: 1, most: SEARCH_LONGEST, multiline: false });
   const matching = (bound: Bindings): string => {
@@ -371,7 +384,7 @@ export async function searchApplications(
       `a.core ->> 'church'`,
     ];
     // A text that folds to nothing (an accent alone) would be a part of every text.
-    return `${conditionsOf(view, 'applications.read', bound)}
+    return `${conditionsOf(view, 'applications.read', bound, { known })}
     and ${sought} <> ''
     and (${texts.map((value) => `strpos(fold_text(${value}), ${sought}) > 0`).join(' or ')})`;
   };

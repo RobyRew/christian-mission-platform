@@ -82,6 +82,14 @@ interface ExportItem {
 }
 
 /**
+ * What a row says of somebody else by their id, left out of the file: the person reads who fetches them by a name
+ * alone (0091_arrivals_figures.sql), and two files side by side would say who has the same driver.
+ */
+const OTHERS: Readonly<Record<string, readonly string[]>> = {
+  travel_details: ['fetcher_id', 'fetch_set_by'],
+};
+
+/**
  * The parts of the file: `data.json`, `README.txt` and each file the store holds. A file the store does not
  * hold is named in `data.json` under `missing_files`.
  */
@@ -100,7 +108,10 @@ export async function exportParts(
       }
       continue;
     }
-    (tables[entity] ??= []).push(item);
+    const others = OTHERS[entity] ?? [];
+    (tables[entity] ??= []).push(
+      Object.fromEntries(Object.entries(item).filter(([column]) => !others.includes(column))),
+    );
   }
   const parts: ZipPart[] = [];
   const missing: string[] = [];
