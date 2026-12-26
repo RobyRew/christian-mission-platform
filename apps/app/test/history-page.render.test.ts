@@ -173,8 +173,8 @@ describe('what was opened and exported', () => {
       "Ana Example opened Mihai Example's application 11:14 2 times",
     ]);
     expect(await shown('ro')).toEqual([
-      'Ana Example a deschis răspunsurile despre sănătate ale lui Mihai Example Motiv: His parent called about an allergy 11:20',
-      'Ana Example a deschis înscrierea lui Mihai Example 11:14 de 2 ori',
+      'Ana Example a deschis răspunsurile despre sănătate ale persoanei Mihai Example Motiv: His parent called about an allergy 11:20',
+      'Ana Example a deschis înscrierea persoanei Mihai Example 11:14 de 2 ori',
     ]);
     expect(await shown('es')).toEqual([
       'Ana Example abrió las respuestas de salud de Mihai Example Motivo: His parent called about an allergy 11:20',
