@@ -442,10 +442,10 @@ describe('the action of the opening and what the days of registration say beside
   it('is Apply with the season’s year, open until its last day', async () => {
     expect(await act('registration_open')).toBe('Apply for 2027 Open until 31 May');
     expect(await act('registration_open', NOW, 'ro')).toBe(
-      'Înscrie-te 2027 Înscrieri până pe 31 mai',
+      'Înscrieri 2027 Deschise până pe 31 mai',
     );
     expect(await act('registration_open', NOW, 'es')).toBe(
-      'Inscríbete 2027 Abierto hasta el 31 de mayo',
+      'Inscripción 2027 Abierta hasta el 31 de mayo',
     );
   });
 
