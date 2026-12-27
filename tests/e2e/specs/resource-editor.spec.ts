@@ -553,25 +553,30 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
                   parseFloat(style.paddingInlineEnd);
                 return width > room + 0.5;
               });
+            // The title of a material is as long as the office made it: the strip says it whole in the line under the file.
+            const said = document.querySelector('[data-strip-line]')?.textContent ?? '';
             return {
-              cut: cut.map((select) => select.selectedOptions[0]?.text),
+              cut: cut
+                .map((select) => select.selectedOptions[0])
+                .filter((option) => !said.includes(option?.dataset['title'] ?? option?.text ?? ''))
+                .map((option) => option?.text),
               overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
               small: drawn
                 .filter((control) => pressed(control) < 43.5)
                 .map((control) => control.outerHTML.slice(0, 160)),
             };
           });
-          expect(measured.overflow, at).toBeLessThanOrEqual(0);
-          expect(measured.cut, `the options cut by their select of ${at}`).toEqual([]);
-          expect(measured.small, `the controls under 44 points of ${at}`).toEqual([]);
+          expect.soft(measured.overflow, at).toBeLessThanOrEqual(0);
+          expect.soft(measured.cut, `the options cut by their select of ${at}`).toEqual([]);
+          expect.soft(measured.small, `the controls under 44 points of ${at}`).toEqual([]);
           const rules = await screenRules(page);
           for (const control of rules.invalid) {
-            expect(control.borders, `the border of a control at fault of ${at}`).toEqual(
-              Array.from({ length: 4 }, () => control.danger),
-            );
+            expect
+              .soft(control.borders, `the border of a control at fault of ${at}`)
+              .toEqual(Array.from({ length: 4 }, () => control.danger));
           }
           if (width === 375 || width === 1440) {
-            expect(await a11yViolations(page), at).toEqual([]);
+            expect.soft(await a11yViolations(page), at).toEqual([]);
           }
           if (shots) {
             await page.screenshot({

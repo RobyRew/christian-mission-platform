@@ -80,7 +80,11 @@ test(
       );
       return result.rows;
     });
-    expect(jobs).toEqual([{ state: 'done', actor_system: 'season-pictures' }]);
+    // The round of the next minutes may join the queue while this one is drawn; it waits its turn.
+    expect(jobs.filter(({ state }) => state !== 'pending')).toEqual([
+      { state: 'done', actor_system: 'season-pictures' },
+    ]);
+    expect(new Set(jobs.map((job) => job.actor_system))).toEqual(new Set(['season-pictures']));
   },
   LONG_TIMEOUT,
 );
