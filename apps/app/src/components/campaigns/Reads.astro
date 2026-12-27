@@ -1,0 +1,75 @@
+---
+/**
+ * What somebody reads (docs/slices/P1-22.md, 3.7): the message as a real reader of the language in sight gets it, with
+ * their name in it, and who comes after them. One for each language is drawn, and the style sheet shows the chosen one's.
+ * "Another reader" and "Send to me first" are buttons of the form of the message, which keep it as they go. Where a script
+ * runs, what is typed is drawn here at once (compose.ts); without one, after the next save.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import { languageInText } from '../staff/words.ts';
+import type { ComposePage } from './load.ts';
+import Mail from './Mail.astro';
+import { readersOf } from './readers.ts';
+
+interface Props {
+  page: ComposePage;
+  /** The id of the form the buttons post. */
+  form: string;
+  locale: Locale;
+}
+
+const { page, form, locale } = Astro.props;
+const { previews, members, ways } = page;
+const t = translator(locale);
+const { get } = readersOf(members);
+const email = ways.includes('email');
+---
+
+<section class="cm-reads" id="reads" aria-label={t('message.reads.any')}>
+  {previews.map((preview) => {
+    const language = preview.message?.locale ?? preview.locale;
+    const words = { language: languageInText(locale, language) };
+    const others = get.filter((member) => member.locale === preview.locale).length > 1;
+    return (
+      <div
+        class="cm-read"
+        data-language={preview.locale}
+        data-values={JSON.stringify(preview.values)}
+        data-empty={t('campaign.step.noWords')}
+      >
+        <div class="cm-row">
+          <h2 class="cm-h">
+            {preview.reader === undefined
+              ? t('message.reads.any')
+              : t('message.reads', { name: preview.reader.givenName })}
+          </h2>
+          {email && (
+            <div class="cm-tools cm-by-email">
+              {others && (
+                <Action kind="quiet" form={form} name="action" value="save.reader">
+                  {t('message.reader')}
+                </Action>
+              )}
+              <Action form={form} name="action" value="save.test">
+                {t('message.test')}
+              </Action>
+            </div>
+          )}
+        </div>
+        <p class="cm-note">
+          {email && <span class="cm-by-email">{t('message.reads.email', words)}</span>}
+          {ways.includes('app') && <span class="cm-by-app">{t('message.reads.app', words)}</span>}
+        </p>
+        <Mail
+          language={language}
+          subject={preview.message?.subject ?? ''}
+          paragraphs={preview.message?.paragraphs ?? []}
+          email={email}
+          empty={preview.message === undefined ? t('campaign.step.noWords') : undefined}
+        />
+      </div>
+    );
+  })}
+</section>

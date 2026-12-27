@@ -1,0 +1,42 @@
+---
+/**
+ * A message as its reader gets it (docs/slices/P1-22.md, 3.7): who it is from, the subject, the text, and at the foot of
+ * an email the way to stop them. An email has the light set alone, so the card carries it on a dark page too; one of the
+ * app is drawn in the colours of the page.
+ */
+import { type Locale, translate } from '@platform/i18n';
+
+interface Props {
+  /** The language it is written in. */
+  language: Locale;
+  subject: string;
+  paragraphs: readonly string[];
+  /** It goes by email, with the foot of one. */
+  email?: boolean;
+  /** Without words yet: what stands in the place of them. */
+  empty?: string | undefined;
+}
+
+const { language, subject, paragraphs, email = true, empty } = Astro.props;
+const { organisation } = Astro.locals.settings;
+---
+
+<article class="cm-message" lang={language} data-theme={email ? 'light' : undefined} data-mail>
+  <p class="cm-message-from">{organisation}</p>
+  <h3 class="cm-message-subject" data-mail-subject hidden={subject === ''}>
+    {subject}
+  </h3>
+  <div class="cm-message-body" data-mail-body>
+    {empty === undefined ? (
+      paragraphs.map((paragraph) => <p>{paragraph}</p>)
+    ) : (
+      <p class="cm-message-none">{empty}</p>
+    )}
+  </div>
+  {email && (
+    <p class="cm-message-foot cm-by-email">
+      {translate(language, 'email.footer.automatic', { organisation })}{' '}
+      <u>{translate(language, 'campaign.mail.unsubscribe')}</u>
+    </p>
+  )}
+</article>

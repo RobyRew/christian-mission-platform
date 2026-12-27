@@ -238,6 +238,7 @@ const announcement = (
   season: 'season-a',
   seasonSlug: 'example-season',
   seasonName: { en: 'Example Season' },
+  teams: [],
   title: { en: `Title ${id}` },
   body: { en: `Words ${id}` },
   createdAt,

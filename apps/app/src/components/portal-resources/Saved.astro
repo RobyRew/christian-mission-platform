@@ -1,0 +1,94 @@
+---
+/**
+ * "Saved on this phone: 5 of 6" (docs/slices/P1-22.md, 3.13 and repair 16): how many of the materials the office marked
+ * for phones this device holds, with the button that saves the rest. The page cannot know it, so it is drawn by the
+ * device's own count (./saved.ts) and not at all without a service worker; its place is held from the start where there
+ * are scripts, so that nothing under it moves.
+ *
+ * On the page of one material (`one`) it says that this one is saved, or that it is not yet.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { PortalResource } from '@platform/resources/portal';
+
+import { KEEP_MESSAGE, READING_CACHE } from '../../portal/worker.ts';
+import Worker from '../door/Worker.astro';
+import { keptAddresses } from './kept.ts';
+import type { SavedNames } from './saved.ts';
+import { fromPhone } from './words.ts';
+
+interface Props {
+  resources: readonly PortalResource[];
+  locale: Locale;
+  one?: boolean;
+}
+
+const { resources, locale, one = false } = Astro.props;
+const t = translator(locale);
+const phone = fromPhone(Astro.request);
+/** The line with the places of its two numbers, "5 of 6" never parted at the end of a line. */
+const counted = t(phone ? 'resources.saved.phone' : 'resources.saved.computer', {
+  count: '{count}',
+  total: '{total}',
+}).replace(/\{count\}.*\{total\}/, (numbers) => numbers.replaceAll(' ', '\u00a0'));
+const names: SavedNames = {
+  cache: READING_CACHE,
+  message: KEEP_MESSAGE,
+  materials: Object.fromEntries(
+    resources
+      .filter((resource) => resource.offline)
+      .map((resource) => [resource.id, keptAddresses(resource)]),
+  ),
+  ...(one
+    ? {
+        words: t(phone ? 'resources.saved.onePhone' : 'resources.saved.oneComputer'),
+        none: t('resources.saved.not'),
+      }
+    : { words: counted }),
+};
+---
+
+<div class:list={['rd-saved', one && 'rd-saved--one']} data-saved={JSON.stringify(names)} hidden>
+  <p>
+    <svg
+      class="rd-device"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      {phone ? (
+        <>
+          <rect x="7" y="3" width="10" height="18" rx="2.4" />
+          <path d="M11 18h2" />
+        </>
+      ) : (
+        <>
+          <rect x="4" y="5" width="16" height="11" rx="2" />
+          <path d="M2.5 19.5h19" />
+        </>
+      )}
+    </svg>
+    <span>
+      <span data-saved-words tabindex="-1"></span>
+      <span data-saved-full hidden>
+        {t('resources.saved.full')}
+      </span>
+    </span>
+  </p>
+  {!one && (
+    <button type="button" class="rd-rest" data-saved-rest hidden>
+      {t('resources.saved.rest')}
+    </button>
+  )}
+  <span class="pn-hidden" role="status" data-saved-said></span>
+</div>
+<Worker />
+
+<script>
+  import { startSaved } from './saved.ts';
+
+  startSaved(document);
+</script>

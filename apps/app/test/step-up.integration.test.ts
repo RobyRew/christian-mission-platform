@@ -1120,7 +1120,6 @@ describe('the second step over a form', () => {
       '/admin/requests',
       `/admin/people/${NIA}/erase`,
       `/admin/lifecycle/seasons/${SUMMER}`,
-      '/admin/money/export/packs',
     ]) {
       const asked = await press(jar, path, new URLSearchParams({ confirm: 'yes', season: SUMMER }));
       expect(asked.status, path).toBe(403);
@@ -1133,6 +1132,25 @@ describe('the second step over a form', () => {
     }
     expect(await heldRows()).toHaveLength(0);
     expect([...jar.keys()].filter((name) => name.includes('held-form'))).toEqual([]);
+    expect(await written()).toBe(before);
+  });
+
+  test('of the sheet of the export keeps what was chosen, and comes back to the sheet over the expenses', async () => {
+    provider.endSession();
+    await withClient(database.urls.admin, (client) => client.query('delete from held_form'));
+    const jar: Jar = new Map();
+    await signInOverHttp(jar, IDENTITY_PATHS.signIn, 'user-ana');
+    const before = await written();
+    const chosen = new URLSearchParams({ season: SUMMER, format: 'pdf', receipts: 'yes' });
+    const asked = await press(jar, '/admin/money/export/packs', chosen);
+    expect(asked.status).toBe(403);
+    expect(wordsOf(asked)).toContain(t('secondStep.title'));
+    const sheet = `/money/expenses?season=${SUMMER}&format=pdf&receipts=yes&export=1`;
+    expect(asked.body).toContain(`action="/auth/step-up?returnTo=${encodeURIComponent(sheet)}`);
+    // The sheet is drawn again as it was chosen, over the list it was opened over.
+    expect(asked.body).toMatch(/name="receipts" value="yes" checked/);
+    expect(asked.body).toMatch(/name="format" value="pdf" checked/);
+    expect(await heldRows()).toHaveLength(1);
     expect(await written()).toBe(before);
   });
 

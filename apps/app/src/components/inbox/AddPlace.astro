@@ -1,0 +1,88 @@
+---
+/**
+ * The sheet that adds the place somebody offers (docs/slices/P1-22.md, 3.7): its name, where it is and a note, filled in
+ * from the message and changed before they are kept. Its button on the page opens it; a refused one is drawn open, over
+ * the message, with what was typed. The sender's name, number and address stay in the message.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Question from '../panel/Question.astro';
+import type { Values } from '../staff/form.ts';
+import { ADD_PLACE_ID } from './fields.ts';
+
+interface Props {
+  /** Where it posts. */
+  action: string;
+  /** The page, for the way back of a sheet drawn open. */
+  back: string;
+  values: Values;
+  /** What is wrong with each field, in words; none for a sheet that waits for its button. */
+  faults?: ReadonlyMap<string, string> | undefined;
+  locale: Locale;
+}
+
+const { action, back, values, faults, locale } = Astro.props;
+const t = translator(locale);
+const FIELDS = [
+  { name: 'name', label: t('teams.field.name'), longest: 120, required: true },
+  { name: 'place', label: t('inbox.place.where'), longest: 200, required: false },
+] as const;
+const id = (name: string): string => `place-${name}`;
+const described = (name: string) => ({
+  'aria-invalid': faults?.has(name) === true ? ('true' as const) : undefined,
+  'aria-describedby': faults?.has(name) === true ? `${id(name)}-fault` : undefined,
+});
+---
+
+<Question
+  title={t('inbox.offer.add')}
+  does={t('inbox.offer.add')}
+  action={action}
+  fields={[['action', 'place']]}
+  back={faults === undefined ? undefined : back}
+  folded={faults === undefined ? ADD_PLACE_ID : undefined}
+  id="place-title"
+  locale={locale}
+>
+  <div class="se-page in-place-fields">
+    {FIELDS.map((field) => (
+      <div class="se-field">
+        <label class="se-label" for={id(field.name)}>
+          {field.label}
+        </label>
+        <input
+          id={id(field.name)}
+          name={field.name}
+          value={values[field.name] ?? ''}
+          maxlength={field.longest}
+          required={field.required}
+          autocomplete="off"
+          {...described(field.name)}
+        />
+        {faults?.has(field.name) && (
+          <p id={`${id(field.name)}-fault`} class="se-fault">
+            {faults.get(field.name)}
+          </p>
+        )}
+      </div>
+    ))}
+    <div class="se-field">
+      <label class="se-label" for={id('note')}>
+        {t('teams.field.note')}
+      </label>
+      <textarea
+        id={id('note')}
+        name="note"
+        rows="4"
+        maxlength="1000"
+        {...described('note')}
+        set:text={values['note'] ?? ''}
+      />
+      {faults?.has('note') && (
+        <p id={`${id('note')}-fault`} class="se-fault">
+          {faults.get('note')}
+        </p>
+      )}
+    </div>
+  </div>
+</Question>

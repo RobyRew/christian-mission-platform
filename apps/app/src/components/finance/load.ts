@@ -1,15 +1,14 @@
 /**
  * What the money pages read (docs/slices/P3-01.md), each in one transaction under the context of the
- * permission its route was guarded by: `money.view` for the overview, the advances, the expenses and one
- * expense; `budgets.set` for the budget and the categories; `expenses.enter` for a new expense. The rules are
- * `@platform/season/finance/*`; nothing here decides access beyond saying whether the reader may also act on
- * what they read, which only decides whether a form is drawn: each post is guarded on its own.
+ * permission its route was guarded by: `money.view` for the expenses and one expense, or `expenses.review` for
+ * whoever reviews more than the money they see (./reach.ts), `budgets.set` for the categories, `expenses.enter` for a
+ * new expense. The season's money and a team's are in ./season.ts. The rules are `@platform/season/finance/*`; nothing
+ * here decides access beyond saying whether the reader may also act on what they read, which only decides whether a
+ * form is drawn: each post is guarded on its own.
  */
 import { type Actor, authorize, isPlain, plainContext } from '@platform/core/access/authorize';
 import { ORGANISATION, type Target } from '@platform/core/access/scopes';
 import type { PermissionKey } from '@platform/core/access/catalogue';
-import { type Advance, listAdvances } from '@platform/season/finance/advances';
-import { type BudgetView, readBudget } from '@platform/season/finance/budget';
 import {
   type Category,
   listCategories,
@@ -42,13 +41,15 @@ import {
   listReceipts,
   readCapture,
 } from '@platform/season/finance/receipts';
-import { type Asked, type Figures, readAsked, readFigures } from '@platform/season/finance/summary';
+import { listReviewSeasons } from '@platform/season/finance/review';
+import { type Asked, readAsked } from '@platform/season/finance/summary';
 import type { Queryable } from '@platform/db/context';
 import type { AstroGlobal } from 'astro';
 import type pg from 'pg';
 
 import { type ApplicantRequest, applicantRequest } from '../../applicant.ts';
 import { asStaff } from '../../staff.ts';
+import { asExpenseReader, type ExpenseReach, reachesOf } from './reach.ts';
 
 /** What a portal page of money knows of its request: the participant's, and the actor the guard passed. */
 export type LeaderRequest = ApplicantRequest & { actor: Actor };
@@ -83,113 +84,13 @@ async function chooseSeason(
 }
 
 /** Whether the actor holds `permission` plainly for `target`. */
-function holds(actor: Actor, permission: PermissionKey, target: Target): boolean {
+export function holds(actor: Actor, permission: PermissionKey, target: Target): boolean {
   return isPlain(authorize(actor, permission, target));
 }
 
 /** Whether a season's money may still change: an archived season's does not. */
-function open(season: MoneySeason | undefined): season is MoneySeason {
+export function open(season: MoneySeason | undefined): season is MoneySeason {
   return season !== undefined && season.state !== 'archived';
-}
-
-export interface OverviewPage extends SeasonChoice {
-  teams: MoneyTeam[];
-  budget: BudgetView | undefined;
-  figures: { teams: Figures[]; pot: Figures } | undefined;
-}
-
-/** Budget against spending of the season `asked` names, under `money.view`. */
-export async function loadOverviewPage(
-  pool: pg.Pool,
-  actor: Actor,
-  asked: string | null,
-): Promise<OverviewPage> {
-  return asStaff(pool, actor, 'money.view', async (client) => {
-    const choice = await chooseSeason(client, 'money.view', asked);
-    if (choice.season === undefined) {
-      return { ...choice, teams: [], budget: undefined, figures: undefined };
-    }
-    const teams = await listMoneyTeams(client, choice.season.id);
-    return {
-      ...choice,
-      teams,
-      budget: await readBudget(client, choice.season.id),
-      figures: await readFigures(
-        client,
-        choice.season.id,
-        teams.map((team) => team.id),
-      ),
-    };
-  });
-}
-
-export interface BudgetPage extends SeasonChoice {
-  teams: MoneyTeam[];
-  categories: Category[];
-  view: BudgetView | undefined;
-  names: Map<string, MoneyPerson>;
-  /** Whether the season's money may still change. */
-  open: boolean;
-}
-
-/** The budget, its lines and its allocations of the season `asked` names, under `budgets.set`. */
-export async function loadBudgetPage(
-  pool: pg.Pool,
-  actor: Actor,
-  asked: string | null,
-): Promise<BudgetPage> {
-  return asStaff(pool, actor, 'budgets.set', async (client) => {
-    const choice = await chooseSeason(client, 'budgets.set', asked);
-    if (choice.season === undefined) {
-      return {
-        ...choice,
-        teams: [],
-        categories: [],
-        view: undefined,
-        names: new Map(),
-        open: false,
-      };
-    }
-    const season = choice.season.id;
-    return {
-      ...choice,
-      teams: await listMoneyTeams(client, season),
-      categories: await listCategories(client, season),
-      view: await readBudget(client, season),
-      names: await moneyNames(client, season),
-      open: open(choice.season),
-    };
-  });
-}
-
-export interface AdvancesPage extends SeasonChoice {
-  teams: MoneyTeam[];
-  names: Map<string, MoneyPerson>;
-  advances: Advance[];
-  /** Whether the reader records advances in the season: the form and the void buttons are drawn. */
-  canRecord: boolean;
-}
-
-/** The advances of the season `asked` names, under `money.view`. */
-export async function loadAdvancesPage(
-  pool: pg.Pool,
-  actor: Actor,
-  asked: string | null,
-): Promise<AdvancesPage> {
-  return asStaff(pool, actor, 'money.view', async (client) => {
-    const choice = await chooseSeason(client, 'money.view', asked);
-    if (choice.season === undefined) {
-      return { ...choice, teams: [], names: new Map(), advances: [], canRecord: false };
-    }
-    const season = choice.season.id;
-    return {
-      ...choice,
-      teams: await listMoneyTeams(client, season),
-      names: await moneyNames(client, season),
-      advances: await listAdvances(client, season),
-      canRecord: open(choice.season) && holds(actor, 'advances.record', { season }),
-    };
-  });
 }
 
 export interface ExpensesPage extends SeasonChoice {
@@ -202,41 +103,84 @@ export interface ExpensesPage extends SeasonChoice {
   canEnter: boolean;
 }
 
-/** The expenses of the season `asked` names, narrowed by `filter`, under `money.view`. */
+/** The seasons whose expenses the context reads by `reach`. */
+const seasonsOf = (client: Queryable, reach: ExpenseReach): Promise<MoneySeason[]> =>
+  reach === 'money.view' ? listMoneySeasons(client, reach) : listReviewSeasons(client);
+
+/** What one reach gives of a season. */
+type ExpensesPart = Omit<ExpensesPage, 'totals' | 'canEnter'>;
+
+async function expensesBy(
+  client: Queryable,
+  reach: ExpenseReach,
+  choose: (seasons: readonly MoneySeason[]) => MoneySeason | undefined,
+  filter: ExpenseFilter,
+): Promise<ExpensesPart> {
+  const seasons = await seasonsOf(client, reach);
+  const season = choose(seasons);
+  if (season === undefined) {
+    return { seasons, season, teams: [], categories: [], names: new Map(), rows: [] };
+  }
+  const rows = await listExpenses(client, season.id, filter);
+  return {
+    seasons,
+    season,
+    teams: await listMoneyTeams(client, season.id),
+    categories: await listCategories(client, season.id),
+    names: await moneyNames(client, season.id),
+    rows,
+  };
+}
+
+/** `one` with what `other` has besides, in the order both were read in: the latest day first. */
+function joined(one: ExpensesPart, other: ExpensesPart): ExpensesPart {
+  const besides = <T extends { id: string }>(of: readonly T[], more: readonly T[]): T[] => [
+    ...of,
+    ...more.filter(({ id }) => !of.some((each) => each.id === id)),
+  ];
+  return {
+    ...one,
+    teams: besides(one.teams, other.teams),
+    names: new Map([...one.names, ...other.names]),
+    rows: besides(one.rows, other.rows).sort(
+      (a, b) =>
+        b.current.spentOn.localeCompare(a.current.spentOn) ||
+        b.createdAt.getTime() - a.createdAt.getTime() ||
+        a.id.localeCompare(b.id),
+    ),
+  };
+}
+
+/**
+ * The expenses of the season `asked` names, narrowed by `filter`, under `money.view`; under `expenses.review` for a
+ * reader who reviews more than the money they see (./reach.ts). The review reaches every season, so it chooses the
+ * season where both are read.
+ */
 export async function loadExpensesPage(
   pool: pg.Pool,
   actor: Actor,
   asked: string | null,
   filter: ExpenseFilter,
 ): Promise<ExpensesPage> {
-  return asStaff(pool, actor, 'money.view', async (client) => {
-    const choice = await chooseSeason(client, 'money.view', asked);
-    if (choice.season === undefined) {
-      return {
-        ...choice,
-        teams: [],
-        categories: [],
-        names: new Map(),
-        rows: [],
-        totals: [],
-        canEnter: false,
-      };
-    }
-    const season = choice.season.id;
-    const rows = await listExpenses(client, season, filter);
-    return {
-      ...choice,
-      teams: await listMoneyTeams(client, season),
-      categories: await listCategories(client, season),
-      names: await moneyNames(client, season),
-      rows,
-      totals: spendingTotals(rows),
-      canEnter:
-        open(choice.season) &&
-        (holds(actor, 'expenses.enter', { season }) ||
-          plainContext(actor, 'expenses.enter').teams.length > 0),
-    };
-  });
+  const [last = 'money.view', ...others] = reachesOf(actor).toReversed();
+  let part = await asExpenseReader(pool, actor, last, (client) =>
+    expensesBy(client, last, (seasons) => chosenMoneySeason(seasons, asked), filter),
+  );
+  const { season } = part;
+  for (const reach of others) {
+    const more = await asExpenseReader(pool, actor, reach, (client) =>
+      expensesBy(client, reach, (all) => all.find(({ id }) => id === season?.id), filter),
+    );
+    part = joined(part, more);
+  }
+  return {
+    ...part,
+    totals: spendingTotals(part.rows),
+    canEnter:
+      open(season) &&
+      (holds(actor, 'expenses.enter', { season: season.id }) ||
+        plainContext(actor, 'expenses.enter').teams.length > 0),
+  };
 }
 
 export interface NewExpensePage extends SeasonChoice {
@@ -305,30 +249,50 @@ export function expenseTarget(expense: Pick<ExpenseRow, 'season' | 'team'>): Tar
     : { season: expense.season, team: expense.team };
 }
 
-/** One expense, its history and what the reader may do to it, under `money.view`. */
+/**
+ * One expense, its history and what the reader may do to it, under `money.view`; one out of that reach under
+ * `expenses.review`, for a reader who reviews more than the money they see (./reach.ts).
+ */
 export async function loadExpensePage(
   pool: pg.Pool,
   actor: Actor,
   id: string,
 ): Promise<ExpensePage> {
-  return asStaff(pool, actor, 'money.view', async (client) => {
-    const expense = await readExpense(client, id);
-    const seasons = await listMoneySeasons(client, 'money.view');
-    const season = seasons.find((each) => each.id === expense.season);
-    const enters =
-      open(season) &&
-      (holds(actor, 'expenses.enter', expenseTarget(expense)) ||
-        holds(actor, 'expenses.enter', { season: expense.season }));
-    return {
-      expense,
-      season,
-      teams: await listMoneyTeams(client, expense.season),
-      categories: await listCategories(client, expense.season),
-      names: await moneyNames(client, expense.season),
-      choices: expenseChoices(expense, actor.person, enters),
-      receipts: await listReceipts(client, expense.id),
-    };
-  });
+  const reaches = reachesOf(actor);
+  for (const reach of reaches) {
+    try {
+      return await asExpenseReader(pool, actor, reach, (client) =>
+        expenseBy(client, reach, actor, id),
+      );
+    } catch (error) {
+      const elsewhere = error instanceof FinanceError && error.code === 'not_found';
+      if (!elsewhere || reach === reaches.at(-1)) throw error;
+    }
+  }
+  throw new FinanceError('not_found');
+}
+
+async function expenseBy(
+  client: Queryable,
+  reach: ExpenseReach,
+  actor: Actor,
+  id: string,
+): Promise<ExpensePage> {
+  const expense = await readExpense(client, id);
+  const season = (await seasonsOf(client, reach)).find((each) => each.id === expense.season);
+  const enters =
+    open(season) &&
+    (holds(actor, 'expenses.enter', expenseTarget(expense)) ||
+      holds(actor, 'expenses.enter', { season: expense.season }));
+  return {
+    expense,
+    season,
+    teams: await listMoneyTeams(client, expense.season),
+    categories: await listCategories(client, expense.season),
+    names: await moneyNames(client, expense.season),
+    choices: expenseChoices(expense, actor.person, enters),
+    receipts: await listReceipts(client, expense.id),
+  };
 }
 
 export interface CategoriesPage extends SeasonChoice {
@@ -393,22 +357,8 @@ export async function loadPortalTeams(pool: pg.Pool, actor: Actor): Promise<Port
   });
 }
 
-export interface TeamMoneyPage {
-  team: MoneyTeam;
-  season: MoneySeason;
-  figures: Figures;
-  /** The allocation's currency, when the team has one. */
-  currency: string | null;
-  advances: Advance[];
-  expenses: ExpenseRow[];
-  categories: Category[];
-  names: Map<string, MoneyPerson>;
-  /** Whether the reader enters the team's expenses. */
-  canEnter: boolean;
-}
-
 /** The season of a team the context reaches, and the team; `not_found` otherwise. */
-async function teamInReach(
+export async function teamInReach(
   client: Queryable,
   permission: PermissionKey,
   team: string,
@@ -422,32 +372,6 @@ async function teamInReach(
   const found = (await listMoneyTeams(client, seasonId)).find((each) => each.id === team);
   if (season === undefined || found === undefined) throw new FinanceError('not_found');
   return { team: found, season };
-}
-
-/** The money of one team, under `money.view` for the team the address names. */
-export async function loadTeamMoneyPage(
-  pool: pg.Pool,
-  actor: Actor,
-  team: string,
-): Promise<TeamMoneyPage> {
-  return asStaff(pool, actor, 'money.view', async (client) => {
-    const place = await teamInReach(client, 'money.view', team);
-    const season = place.season.id;
-    const budget = await readBudget(client, season);
-    const figures = await readFigures(client, season, [team]);
-    const own = figures.teams[0];
-    if (own === undefined) throw new FinanceError('not_found');
-    return {
-      ...place,
-      figures: own,
-      currency: budget.allocations.find((each) => each.team === team)?.currency ?? null,
-      advances: await listAdvances(client, season, team),
-      expenses: await listExpenses(client, season, { team }),
-      categories: await listCategories(client, season),
-      names: await moneyNames(client, season),
-      canEnter: open(place.season) && holds(actor, 'expenses.enter', { team }),
-    };
-  });
 }
 
 export interface TeamNewExpensePage {

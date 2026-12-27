@@ -1,14 +1,15 @@
-// The list of notifications (apps/app/src/components/notifications/words.ts): two announcements are told apart
-// without opening them, a row whose subject is gone still says its kind, and each row stands in the group of its day.
+// "For me" of Messages (apps/app/src/components/notifications/words.ts): two announcements are told apart without opening
+// them, a row whose subject is gone still says its kind, a team that is ready is named by nothing, and each row stands in
+// the group of its day.
 // Every name is invented.
 import { describe, expect, test, vi } from 'vitest';
 
-import { translator } from '@platform/i18n';
+import { type Locale, translator } from '@platform/i18n';
 import type { NotificationRow } from '@platform/email/notify/store';
 
 import { placeOf } from '../src/components/notifications/load.ts';
 import { type Subject, subjectsOf } from '../src/components/notifications/subjects.ts';
-import { agoText, groupOf, rowWords } from '../src/components/notifications/words.ts';
+import { groupOf, rowWords } from '../src/components/notifications/words.ts';
 
 const NOW = new Date('2027-02-10T12:00:00Z');
 const t = translator('en');
@@ -33,11 +34,25 @@ describe('rowWords', () => {
     const second = words(row('b'), { text: { en: 'The training day' } });
     expect(first.label).toBe('The packing list');
     expect(second.label).toBe('The training day');
-    expect(first.description).toContain(t('notifications.about.announcement'));
+    expect(first).toEqual({
+      label: 'The packing list',
+      line: t('notifications.about.announcement'),
+      time: '12:00',
+    });
   });
 
-  test('one whose subject is gone says its kind', () => {
-    expect(words(row('a')).label).toBe(t('notifications.kind.announcement'));
+  test('one whose subject is gone says its kind, once', () => {
+    expect(words(row('a'))).toEqual({
+      label: t('notifications.kind.announcement'),
+      time: '12:00',
+    });
+  });
+
+  // A team is a secret until the office opens it (docs/slices/P1-24.md, section 2): the notice names none, even when the
+  // reading found a name.
+  test('a team that is ready is named by nothing', () => {
+    const said = words(row('a', { kind: 'team_ready' }), { text: 'Example Team' });
+    expect(said).toEqual({ label: 'Your team is ready', time: '12:00' });
   });
 
   test('an event says its day and hour in its own zone', () => {
@@ -46,8 +61,11 @@ describe('rowWords', () => {
       startsAt: new Date('2027-02-11T17:00:00Z'),
       timeZone: 'Europe/Bucharest',
     });
-    expect(said).toMatchObject({ label: 'Evening' });
-    expect(said.description).toContain('11 Feb, 19:00');
+    // The hour of the event, and not the one the reader was told at beside it.
+    expect(said).toEqual({
+      label: 'Evening',
+      line: `${t('notifications.about.event_reminder')}, 11 Feb, 19:00`,
+    });
   });
 
   test('a decision says the new status', () => {
@@ -55,7 +73,7 @@ describe('rowWords', () => {
       text: { en: 'Example Season' },
     });
     expect(said.label).toContain('Accepted');
-    expect(said.description).toContain('Example Season');
+    expect(said.line).toBe('Example Season');
   });
 });
 
@@ -66,10 +84,15 @@ describe('the time of a row', () => {
     expect(groupOf(new Date('2027-02-01T06:00:00Z'), NOW)).toBe('earlier');
   });
 
-  test('says how long ago on the day itself, and the day afterwards', () => {
-    expect(agoText('en', new Date('2027-02-10T10:00:00Z'), NOW)).toBe('2h ago');
-    expect(agoText('ro', new Date('2027-02-10T10:00:00Z'), NOW)).toBe('acum 2 h');
-    expect(agoText('en', new Date('2027-02-01T10:00:00Z'), NOW)).toBe('1 Feb, 12:00');
+  test('is the hour on the day itself, then yesterday, the weekday and the day, as in the inbox', () => {
+    const time = (createdAt: string, locale: Locale = 'en'): string | undefined =>
+      rowWords(t, locale, row('a', { createdAt: new Date(createdAt) }), undefined, NOW).time;
+    expect(time('2027-02-10T10:00:00Z')).toBe('12:00');
+    expect(time('2027-02-09T10:00:00Z')).toBe('Yesterday');
+    expect(time('2027-02-09T10:00:00Z', 'ro')).toBe('Ieri');
+    expect(time('2027-02-05T10:00:00Z')).toBe('Friday');
+    expect(time('2027-02-01T10:00:00Z')).toBe('1 February');
+    expect(time('2026-12-01T10:00:00Z')).toBe('1 December 2026');
   });
 });
 

@@ -1,0 +1,43 @@
+---
+/**
+ * One material (docs/slices/P1-23.md, section 4), behind `portal.read` held anywhere. Whoever changes the materials has the
+ * office's page of it (components/resource-editor/OfficeRecord.astro); everybody else the page its reader reads
+ * (components/portal-resources). An id out of form, and a material that is not there or that the reader does not open, are
+ * 404.
+ *
+ * With `?read=1` the office reads a published material as its readers do (components/resource-editor/OfficeReading.astro).
+ * One it does not open there, which is not published or is of draft seasons alone, stays the office's page.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import { readOne } from '../../components/portal-resources/reading.ts';
+import ReadingPage from '../../components/portal-resources/ReadingPage.astro';
+import OfficeReading from '../../components/resource-editor/OfficeReading.astro';
+import OfficeRecord from '../../components/resource-editor/OfficeRecord.astro';
+import { changesMaterials, READ } from '../../components/resource-editor/reach.ts';
+import { readRecord, statusOf } from '../../components/resource-editor/record.ts';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor } = Astro.locals.access;
+const staff = actor !== undefined && changesMaterials(actor) ? staffRequest(Astro) : undefined;
+const own =
+  staff !== undefined && Astro.url.searchParams.has(READ) ? await readOne(Astro) : undefined;
+const found = own?.found ?? undefined;
+const read =
+  staff === undefined || found !== undefined
+    ? undefined
+    : await readRecord(Astro, staff.actor, normalId(Astro.params['resource'] ?? ''));
+const reading = staff === undefined ? await readOne(Astro) : undefined;
+if (reading !== undefined) Astro.response.status = reading.status;
+if (read !== undefined) Astro.response.status = statusOf(read);
+---
+
+{reading !== undefined && <ReadingPage reading={reading} />}
+{staff !== undefined && found !== undefined && (
+  <OfficeReading found={found} actor={staff.actor} locale={staff.locale} />
+)}
+{staff !== undefined && read !== undefined && (
+  <OfficeRecord read={read} actor={staff.actor} locale={staff.locale} />
+)}

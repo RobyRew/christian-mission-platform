@@ -1,0 +1,30 @@
+---
+/** The title of a row, which opens the material, over its line. */
+import { fallbackLang } from '@platform/content/values';
+import type { Locale } from '@platform/i18n';
+
+import { textIn } from '../staff/words.ts';
+import type { ListAddresses } from './list.ts';
+import type { Material } from './office.ts';
+
+interface Props {
+  material: Pick<Material, 'id' | 'title'>;
+  line: string | undefined;
+  locale: Locale;
+  to: ListAddresses;
+}
+
+const { material, line, locale, to } = Astro.props;
+---
+
+<span class="ma-text">
+  <a
+    class="ma-name"
+    id={`material-${material.id}`}
+    href={to.of(material.id)}
+    lang={fallbackLang(material.title, locale)}
+  >
+    {textIn(material.title, locale)}
+  </a>
+  {line !== undefined && <span class="ma-line">{line}</span>}
+</span>

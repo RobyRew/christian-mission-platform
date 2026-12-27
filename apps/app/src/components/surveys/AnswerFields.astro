@@ -1,0 +1,181 @@
+---
+/**
+ * The questions of a survey as those who answer them see them (docs/slices/P3-07.md, SUR-02), with the chips, the scale
+ * and the fields of the application's form (../apply/one): the page where people answer draws them, and so does "See it
+ * as they do". A hint is always in sight, so nothing here needs a script; a scale says which end is which; only what may
+ * be left out is marked. The names are the engine's (`q.<key>`), and so are the sentences of the faults, which name the
+ * limits of their question.
+ */
+import { type Question, textIn } from '@platform/forms/definition';
+import type { Definition } from '@platform/forms/definition';
+import { messageFor } from '@platform/forms/messages';
+import type { AnswerError } from '@platform/forms/validate';
+import { type Locale, translator } from '@platform/i18n';
+
+import Choices from '../apply/one/Choices.astro';
+import type { Fill } from '../apply/one/words.ts';
+import { answerField } from './fields.ts';
+import '../apply/one/one.css';
+import './answer.css';
+
+interface Props {
+  definition: Definition;
+  answers?: Readonly<Record<string, unknown>>;
+  /** The first fault of each question, by its key. */
+  faults?: ReadonlyMap<string, AnswerError>;
+  locale: Locale;
+}
+
+const { definition, answers = {}, faults = new Map(), locale } = Astro.props;
+const t = translator(locale);
+
+/** An answer as the values its controls are drawn from. */
+function textsOf(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(textsOf);
+  if (typeof value === 'boolean') return [value ? 'yes' : 'no'];
+  if (typeof value === 'number') return Number.isFinite(value) ? [String(value)] : [];
+  return typeof value === 'string' && value !== '' ? [value] : [];
+}
+
+function choicesOf(question: Question): { value: string; label: string }[] {
+  switch (question.type) {
+    case 'yes_no':
+      return [
+        { value: 'yes', label: t('forms.yes') },
+        { value: 'no', label: t('forms.no') },
+      ];
+    case 'rating':
+      return Array.from({ length: question.scale }, (_, index) => {
+        const value = String(index + 1);
+        return { value, label: value };
+      });
+    case 'single_choice':
+    case 'multiple_choice':
+      return question.options.map((option) => ({
+        value: option.key,
+        label: textIn(option.label, locale),
+      }));
+    default:
+      return [];
+  }
+}
+
+const drawn = definition.questions.map((question) => {
+  const { key } = question;
+  const fault: AnswerError | undefined = faults.get(key);
+  const ids = answerField(key);
+  const own = question.hint === undefined ? '' : textIn(question.hint, locale);
+  const scale =
+    question.type === 'rating'
+      ? t('survey.type.scale', { scale: String(question.scale) })
+      : undefined;
+  const hints = [own, scale].filter((line) => line !== undefined && line !== '');
+  const texts = textsOf(answers[key]);
+  return {
+    question,
+    ids,
+    label: textIn(question.label, locale),
+    hints,
+    choices: choicesOf(question),
+    fault: fault === undefined ? '' : messageFor(question, fault, locale),
+    describedby:
+      [hints.length === 0 ? '' : ids.help, fault === undefined ? '' : ids.error]
+        .filter((id) => id !== '')
+        .join(' ') || undefined,
+    value: texts[0] ?? '',
+    fill: {
+      locale,
+      t,
+      limits: {},
+      values: new Map([[ids.name, texts]]),
+      faults: new Map(fault === undefined ? [] : [[ids.name, fault.code]]),
+    } as unknown as Fill,
+  };
+});
+---
+
+<div class="sv-asked">
+  {drawn.map(({ question, ids, label, hints, choices, fault, describedby, value, fill }) => {
+    const Frame = choices.length > 0 ? 'fieldset' : 'div';
+    const invalid = fault === '' ? undefined : ('true' as const);
+    const needed = question.required ? ('true' as const) : undefined;
+    return (
+      <Frame class="one-field" aria-describedby={choices.length > 0 ? describedby : undefined}>
+        {choices.length > 0 ? (
+          <legend class="one-label">
+            <span>{label}</span>
+            {!question.required && <span class="one-optional">{t('applyOne.optional')}</span>}
+          </legend>
+        ) : (
+          <div class="one-label">
+            <label for={ids.id}>{label}</label>
+            {!question.required && <span class="one-optional">{t('applyOne.optional')}</span>}
+          </div>
+        )}
+        {hints.length > 0 && (
+          <p class="sv-hint" id={ids.help}>
+            {hints.join('\n')}
+          </p>
+        )}
+        {choices.length > 0 && (
+          <Choices
+            fill={fill}
+            name={ids.name}
+            choices={choices}
+            many={question.type === 'multiple_choice'}
+            shape={
+              question.type === 'rating'
+                ? 'sizes'
+                : question.type === 'yes_no'
+                  ? 'segments'
+                  : 'chips'
+            }
+          />
+        )}
+        {question.type === 'long_text' && <textarea
+          id={ids.id}
+          name={ids.name}
+          rows="3"
+          maxlength={question.maxLength}
+          autocomplete="off"
+          aria-describedby={describedby}
+          aria-invalid={invalid}
+          aria-required={needed}
+          class="one-input"
+        >{`\n${value}`}</textarea>}
+        {(question.type === 'short_text' ||
+          question.type === 'number' ||
+          question.type === 'date') && (
+          <input
+            type={question.type === 'date' ? 'date' : 'text'}
+            id={ids.id}
+            name={ids.name}
+            value={value}
+            maxlength={question.type === 'short_text' ? question.maxLength : undefined}
+            min={question.type === 'date' ? question.min : undefined}
+            max={question.type === 'date' ? question.max : undefined}
+            inputmode={
+              question.type !== 'number'
+                ? undefined
+                : question.min !== undefined && question.min >= 0
+                  ? question.integer
+                    ? 'numeric'
+                    : 'decimal'
+                  : undefined
+            }
+            autocomplete="off"
+            aria-describedby={describedby}
+            aria-invalid={invalid}
+            aria-required={needed}
+            class="one-input"
+          />
+        )}
+        {fault !== '' && (
+          <p class="one-fault" id={ids.error}>
+            {fault}
+          </p>
+        )}
+      </Frame>
+    );
+  })}
+</div>

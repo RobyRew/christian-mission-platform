@@ -1,0 +1,229 @@
+---
+/**
+ * "To whom" (docs/slices/P1-22.md, 3.7): one of five, each with how many people it holds, and under it what the choice
+ * asks for: the teams, or for "Someone else" the applications, the regions, the roles and people by name. The style sheet
+ * shows what belongs to the choice, so no script is needed, and a choice made and left again is not lost. A team that is
+ * still a secret is not offered (docs/slices/P1-24.md, rule 6); one a draft holds already says that it is one.
+ *
+ * Whoever sends in regions alone reads which one the message is held to, and chooses among theirs: without it "Whole
+ * season" would say more than it is, and somebody with two regions could write to the first alone.
+ */
+import { AUDIENCE_ROLES, AUDIENCE_STATUSES } from '@platform/email/campaigns/campaigns';
+import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import { STATUS } from '../application/words.ts';
+import { countText, nameIn } from '../applications/words.ts';
+import Fold from '../makers/Fold.astro';
+import { languageInText } from '../staff/words.ts';
+import type { ComposePage } from './load.ts';
+import { readersOf } from './readers.ts';
+import { counted, fullName, leftOutLines, roleText, scrolls, WHOM_WORDS } from './words.ts';
+import { APP_WHOM, type Whom, WHOM } from './written.ts';
+
+interface Props {
+  page: ComposePage;
+  /** The fields a refusal names. */
+  faults: ReadonlySet<string>;
+  locale: Locale;
+}
+
+const { page, faults, locale } = Astro.props;
+const { written, ways, counts, regions, seasons, within, people, members } = page;
+const t = translator(locale);
+const { audience } = written;
+/** The number a choice holds, after its name; nothing where it is not counted. */
+const withCount = (label: string, count: number | undefined): string =>
+  count === undefined ? label : `${label} ${countText(locale, count)}`;
+const status = (name: (typeof AUDIENCE_STATUSES)[number]): number | undefined =>
+  counts === undefined ? undefined : (counts.statuses.get(name) ?? 0);
+const holds: Readonly<Partial<Record<Whom, number | undefined>>> =
+  counts === undefined
+    ? {}
+    : { season: status('accepted'), leaders: counts.leaders, waiting: status('waitlisted') };
+const choices = ways.includes('email') ? WHOM : APP_WHOM;
+const teams = page.teams
+  .filter((team) => team.out || audience.teams.includes(team.team))
+  .map((team) => ({
+    value: team.team,
+    label: team.out
+      ? withCount(team.name, team.people ?? undefined)
+      : t('secretWords.marked', { name: team.name }),
+    checked: audience.teams.includes(team.team),
+  }));
+/** What "Someone else" chooses among, besides the teams. */
+const groups = [
+  {
+    name: 'statuses',
+    legend: t('message.whom.applied'),
+    options: AUDIENCE_STATUSES.map((value) => ({
+      value,
+      label: withCount(t(STATUS[value]), status(value)),
+      checked: audience.statuses.includes(value),
+    })),
+  },
+  {
+    name: 'roles',
+    legend: t('message.whom.roles'),
+    options: AUDIENCE_ROLES.filter(
+      (role) => role !== 'applicant' || audience.roles.includes(role),
+    ).map((value) => ({
+      value,
+      label: roleText(t, value),
+      checked: audience.roles.includes(value),
+    })),
+  },
+  {
+    name: 'regions',
+    legend: t('message.whom.from'),
+    options: regions.map((region) => ({
+      value: region.id,
+      label: nameIn(region.name, locale),
+      checked: audience.regions.includes(region.id),
+    })),
+  },
+  {
+    name: 'seasons',
+    legend: t('campaign.audience.seasons'),
+    options: (seasons.length > 1 ? seasons : []).map((season) => ({
+      value: season.id,
+      label: nameIn(season.name, locale),
+      checked: audience.seasons.includes(season.id),
+    })),
+  },
+].filter(({ options }) => options.length > 0);
+const picked = audience.people.length;
+const readers = readersOf(members);
+/** Whoever does not get it, or, when everybody does, in which language each reads. */
+const left = leftOutLines(t, locale, readers);
+const languages = page.previews
+  .map(({ locale: language }) => ({
+    language,
+    count: readers.get.filter((member) => member.locale === language).length,
+  }))
+  .filter(({ count }) => count > 0)
+  .sort((one, other) => other.count - one.count);
+const reads = new Intl.ListFormat(locale, { type: 'conjunction' }).format(
+  languages.map(({ language, count }) =>
+    counted(t, locale, 'message.who.reads', count, { language: languageInText(locale, language) }),
+  ),
+);
+const why = (person: string): string | undefined =>
+  readers.stopped.some((member) => member.person === person)
+    ? t('message.why.opted_out')
+    : readers.unreached.some((member) => member.person === person)
+      ? t('message.why.no_address')
+      : undefined;
+---
+
+<section class="cm-part" aria-labelledby="to-whom">
+  <h2 class="cm-h" id="to-whom">
+    {t('message.whom')}
+  </h2>
+  <div id="whom" class="cm-choice">
+    <ChoiceChips
+      type="radio"
+      name="whom"
+      legend={t('message.whom')}
+      legendHidden
+      required
+      invalid={faults.has('whom')}
+      options={choices.map((value) => ({
+        value,
+        label: withCount(t(WHOM_WORDS[value]), holds[value]),
+        checked: value === written.whom,
+      }))}
+    />
+  </div>
+  <div id="teams" class="cm-choice cm-for-teams">
+    {teams.length === 0 ? (
+      <p class="cm-note">{t('message.whom.noTeams')}</p>
+    ) : (
+      <ChoiceChips
+        type="checkbox"
+        name="teams"
+        legend={t('campaign.audience.teams')}
+        legendHidden={written.whom === 'teams'}
+        invalid={faults.has('teams')}
+        options={teams}
+      />
+    )}
+  </div>
+  {within.length > 0 ? (
+    <div id="region" class="cm-choice">
+      <ChoiceChips
+        type="radio"
+        name="region"
+        legend={t('campaign.field.region')}
+        required
+        invalid={faults.has('region')}
+        options={within.map((region) => ({
+          value: region.id,
+          label: nameIn(region.name, locale),
+          checked: region.id === written.region,
+        }))}
+      />
+    </div>
+  ) : (
+    <input type="hidden" name="region" value={written.region ?? ''} />
+  )}
+  {ways.includes('email') && (
+    <div id="statuses" class="cm-choice cm-for-else">
+      {groups.map((group) => (
+        <ChoiceChips
+          type="checkbox"
+          name={group.name}
+          legend={group.legend}
+          invalid={faults.has(group.name)}
+          options={group.options}
+        />
+      ))}
+      {people.length > 0 && (
+        <Fold
+          title={t('message.whom.people')}
+          value={picked === 0 ? undefined : countText(locale, picked)}
+          open={picked > 0}
+        >
+          <div class="cm-people" data-people>
+            <label class="cm-find" hidden>
+              <span class="pn-hidden">{t('message.whom.find')}</span>
+              <input type="search" placeholder={t('message.whom.find')} autocomplete="off" />
+            </label>
+            <ChoiceChips
+              type="checkbox"
+              name="people"
+              legend={t('message.whom.people')}
+              legendHidden
+              options={people.map((person) => ({
+                value: person.person,
+                label: fullName(person),
+                checked: audience.people.includes(person.person),
+              }))}
+            />
+          </div>
+        </Fold>
+      )}
+    </div>
+  )}
+  {members.length > 0 && (
+    <details class="cm-who" data-who>
+      <summary>
+        <span class="cm-note">
+          <strong>{`${counted(t, locale, 'message.who.people', members.length)}.`}</strong>{' '}
+          {left.length > 0 ? left.join(' ') : `${reads}.`}
+        </span>{' '}
+        <span class="cm-link">{t('message.who.see')}</span>
+      </summary>
+      <ul class="cm-names" role="list" tabindex={scrolls(members)}>
+        {members.map((member) => (
+          <li>
+            <span>{fullName(member)}</span>
+            <span class="cm-note">
+              {why(member.person) ?? t(`season.language.${member.locale}`)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )}
+</section>

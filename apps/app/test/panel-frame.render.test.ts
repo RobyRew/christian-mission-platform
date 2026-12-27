@@ -68,7 +68,8 @@ async function draw(ask: Ask = {}): Promise<{ body: string; locals: App.Locals }
     request: new Request(url),
     params: place.params,
     locals,
-    props: props ?? { title: 'Example title', locale },
+    // A page under a short address says where it stands itself (src/pages/messages/index.astro).
+    props: props ?? { title: 'Example title', locale, place: place.pattern },
   });
   return { body, locals };
 }
@@ -176,17 +177,56 @@ describe('the side bar', () => {
     expect(today((await draw()).body)).toBe('Today');
   });
 
-  test('has no bell: what is not read stands beside Messages, notices and chat together', async () => {
-    const { body } = await draw({ notices: 2, chat: 3 });
-    const [, messages = ''] = [...side(body).matchAll(/<a class="pn-item"[\s\S]*?<\/a>/g)].map(
-      ([link]) => words(link),
+  test('says in the views of Money what waits in each, in the season of the frame', async () => {
+    const waits = {
+      seasons: new Map([[PLACES.seasonA, 8]]),
+      organisation: 0,
+      money: {
+        expenses: new Map([
+          [PLACES.seasonA, 3],
+          [PLACES.seasonB, 40],
+        ]),
+        contributions: new Map([[PLACES.seasonA, 5]]),
+      },
+    };
+    const views = (body: string): string => words(element(body, 'nav', 'id="sh-views"'));
+    expect(views((await draw({ waits, path: '/money' })).body)).toBe(
+      'Overview Expenses 3 3 wait Contributions 5 5 wait',
     );
-    expect(messages).toBe('Messages 5 Unread: 5');
+    // An archived season asks for nothing.
+    const path = `/money?season=${PLACES.seasonB}`;
+    expect(views((await draw({ waits, path })).body)).toBe('Overview Expenses Contributions');
+    // No number is said when one of the readings failed.
+    expect(views((await draw({ path: '/money' })).body)).toBe('Overview Expenses Contributions');
+  });
+
+  test('has no bell: what is not read stands beside Messages, what is to be answered, notices and chat together', async () => {
+    const messages = (body: string): string =>
+      [...side(body).matchAll(/<a class="pn-item"[\s\S]*?<\/a>/g)].map(([link]) =>
+        words(link),
+      )[1] ?? '';
+    const { body } = await draw({ notices: 2, chat: 3 });
+    expect(messages(body)).toBe('Messages 5 Unread: 5');
     expect(body).not.toMatch(/nb-bell/);
-    // On its page each view says its own.
-    const inbox = await draw({ notices: 2, chat: 3, path: '/admin/inbox' });
+    const waits = { seasons: new Map<string, number>(), organisation: 4, messages: 4 };
+    expect(messages((await draw({ notices: 2, chat: 3, waits })).body)).toBe(
+      'Messages 9 Unread: 9',
+    );
+    // On its page each view says its own, and so does "For me" in the row under the title.
+    const inbox = await draw({ notices: 2, chat: 3, path: '/messages' });
     expect(words(element(inbox.body, 'nav', 'id="sh-views"'))).toBe(
-      'Inbox For me 2 Unread: 2 Chat 3 Unread: 3 Sent',
+      'Inbox Chat 3 Unread: 3 Sent Surveys',
+    );
+    expect(words(element(inbox.body, 'nav', 'id="sh-also"'))).toMatch(
+      /^Also here For me 2 Unread: 2 Subscribers/,
+    );
+    expect(words(element(inbox.body, 'button', 'class="sh-also-button"'))).toBe(
+      'Also here 2 Unread: 2',
+    );
+    // The page itself, whose rows are read as they are seen, says no number.
+    const own = await draw({ notices: 2, chat: 3, path: '/messages/for-me' });
+    expect(words(element(own.body, 'nav', 'id="sh-also"'))).toMatch(
+      /^Also here For me Subscribers/,
     );
   });
 
@@ -269,7 +309,7 @@ describe('the season’s card', () => {
     const treasurer = await draw({ who: TREASURER, seasons: [] });
     expect(card(treasurer.body)).not.toContain('sh-pick');
     expect(treasurer.body).not.toContain('/admin/seasons/new');
-    expect(paths(card(treasurer.body))).toContain('/admin/money');
+    expect(paths(card(treasurer.body))).toContain('/money');
   });
 
   test('a frame that could not be read offers no new season, and keeps the places', async () => {
@@ -284,18 +324,18 @@ describe('a phone', () => {
 
   test('has four places and Menu, which opens the side bar with the same groups', async () => {
     const { body } = await draw({ who: DIRECTOR });
-    expect(paths(bar(body))).toEqual(['/', '/admin/inbox', '/people', '/teams']);
+    expect(paths(bar(body))).toEqual(['/', '/messages', '/people', '/teams']);
     expect(bar(body)).toMatch(/<button[^>]*popovertarget="sh-menu"/);
     expect(side(body)).toMatch(/^<aside[^>]*id="sh-menu"[^>]*popover="auto"/);
     // Menu is marked on a page whose place is not in the bar, and not on one whose place is.
     const button = (markup: string) => element(bar(markup), 'button', '');
     expect(button(body)).not.toContain('aria-current');
-    const money = await draw({ who: DIRECTOR, path: '/admin/money' });
+    const money = await draw({ who: DIRECTOR, path: '/money' });
     expect(button(money.body)).toContain('aria-current="true"');
   });
 
   test('has every place in the bar of whoever has five at most, and no Menu', async () => {
-    const { body } = await draw({ who: TREASURER, path: '/admin/money' });
+    const { body } = await draw({ who: TREASURER, path: '/money' });
     expect(words(bar(body))).toBe('Today Messages Calendar Money Materials');
     expect(body).not.toContain('popovertarget="sh-menu"');
     expect(side(body)).not.toMatch(/^<aside[^>]*popover/);
@@ -320,7 +360,7 @@ describe('the title', () => {
     expect(element(body, 'nav', 'id="sh-views"').match(/aria-current="page"/g)).toHaveLength(1);
     // The pages it had there are its views, its groups and its sheets now (docs/slices/P1-23.md, section 4).
     expect(body).not.toContain('id="sh-also"');
-    const inbox = await draw({ path: '/admin/inbox' });
+    const inbox = await draw({ path: '/messages' });
     const also = element(inbox.body, 'nav', 'id="sh-also"');
     expect(words(also)).toContain('Subscribers');
     // A place of its own is none of them.
@@ -329,11 +369,11 @@ describe('the title', () => {
 
   test('on a page that is none of the views, the button of a phone has the name of the place', async () => {
     const button = (body: string) => words(element(body, 'button', 'class="sh-views-button"'));
-    const subscribers = await draw({ path: '/admin/newsletter' });
+    const subscribers = await draw({ path: '/messages/subscribers' });
     expect(button(subscribers.body)).toBe('Messages');
     expect(element(subscribers.body, 'nav', 'id="sh-views"')).not.toContain('aria-current');
     // The control: on a view it has the name of the view, and says to a reader what it is a view of.
-    expect(button((await draw({ path: '/admin/inbox' })).body)).toBe('Messages: Inbox');
+    expect(button((await draw({ path: '/messages' })).body)).toBe('Messages: Inbox');
   });
 
   test('of a page inside a place has the way back before it, and no views', async () => {
@@ -349,10 +389,9 @@ describe('the title', () => {
     expect(words(director)).toBe(
       'New message New event New team New expense New material New testimonial New survey Close',
     );
-    // The two that are made on a list ask that page for its form.
-    expect(hrefs(director)).toContain('/admin/campaigns?add=campaign#campaign-new');
+    expect(paths(director)).toContain('/messages/new');
     const treasurer = make((await draw({ who: TREASURER, path: '/admin' })).body);
-    expect(treasurer).toContain('/admin/money/expenses/new');
+    expect(treasurer).toContain('/money/expenses/new');
     expect(words(treasurer)).not.toContain('New team');
     expect((await draw({ who: DIRECTOR })).body).not.toContain('id="sh-new"');
   });
@@ -370,7 +409,7 @@ describe('the title', () => {
 test('every menu of the frame is a popover its button names, and nothing needs a script but the search', async () => {
   const today = await draw({ who: DIRECTOR, path: '/admin' });
   const people = await draw({ who: DIRECTOR });
-  const inbox = await draw({ who: DIRECTOR, path: '/admin/inbox' });
+  const inbox = await draw({ who: DIRECTOR, path: '/messages' });
   for (const id of ['sh-menu', 'sh-seasons', 'sh-new', 'sh-views', 'sh-also', 'pf-search']) {
     const { body } = id === 'sh-new' ? today : id === 'sh-also' ? inbox : people;
     expect(body, id).toMatch(
@@ -407,14 +446,14 @@ describe('SeasonPick under the frame', () => {
   }
 
   test('says nothing where the frame says the season', async () => {
-    expect((await choice(PLACES.seasonA, '/admin/money')).trim()).toBe('');
-    expect((await choice(PLACES.seasonA, '/admin/money', offered.slice(0, 1))).trim()).toBe('');
+    expect((await choice(PLACES.seasonA, '/money')).trim()).toBe('');
+    expect((await choice(PLACES.seasonA, '/money', offered.slice(0, 1))).trim()).toBe('');
   });
 
   test('stands where a page shows another season, or offers more', async () => {
-    expect(await choice(PLACES.seasonB, '/admin/money')).toContain('Example Camps 2026');
+    expect(await choice(PLACES.seasonB, '/money')).toContain('Example Camps 2026');
     const every = [{ id: '', name: { en: 'Every season' } }, ...offered];
-    expect(await choice(PLACES.seasonA, '/admin/contributions', every)).toContain('Every season');
+    expect(await choice(PLACES.seasonA, '/money/contributions', every)).toContain('Every season');
   });
 });
 

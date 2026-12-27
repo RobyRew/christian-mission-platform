@@ -20,6 +20,7 @@ import Empty from '../../../../components/panel/Empty.astro';
 import Notice from '../../../../components/panel/Notice.astro';
 import SaveBar from '../../../../components/panel/SaveBar.astro';
 import ExpenseFields from '../../../../components/finance/ExpenseFields.astro';
+import { leaderBack } from '../../../../components/finance/leader.ts';
 import Lines from '../../../../components/finance/Lines.astro';
 import {
   leaderRequest,
@@ -94,6 +95,7 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
 if (missing) Astro.response.status = 404;
 else if (refusal !== undefined) Astro.response.status = refusal.status;
 else if (photo !== undefined) Astro.response.status = PHOTO_STATUS[photo];
+const back = page === undefined ? undefined : await leaderBack(Astro, actor, page.team, t);
 ---
 
 {Astro.locals.seeOther === undefined && (
@@ -104,7 +106,7 @@ else if (photo !== undefined) Astro.response.status = PHOTO_STATUS[photo];
     documentTitle={
       page === undefined ? undefined : `${t('sync.expense.title')} · ${page.team.name}`
     }
-    names={page === undefined ? undefined : { '/portal/money/[team]': page.team.name }}
+    back={back}
     offline
   >
     {missing ? (

@@ -17,9 +17,7 @@ import type { Actor } from '@platform/core/access/authorize';
 import { actorOf, PERSONAS } from '@platform/core/access/harness';
 import { withContext } from '@platform/db/context';
 import {
-  type Announcement,
   announcementReach,
-  listAnnouncements,
   removeAnnouncement,
   writeAnnouncement,
 } from '@platform/email/campaigns/announcements';
@@ -32,7 +30,7 @@ import { getSeason, listSeasons, type Season } from '@platform/season/store';
 
 import { type DetailScreen, readDetailScreen } from '../src/components/applications/load.ts';
 import { peopleView, readPeople } from '../src/components/applications/people.ts';
-import { loadAnnouncements } from '../src/components/campaigns/load.ts';
+import { loadCompose } from '../src/components/campaigns/load.ts';
 import { answerOf, keptFields, whoText } from '../src/components/panel/question.ts';
 import Question from '../src/components/panel/Question.astro';
 import QuestionFold from '../src/components/panel/QuestionFold.astro';
@@ -44,6 +42,7 @@ import DetailStatus from '../src/pages/admin/applications/[application]/status.a
 import Announcements from '../src/pages/admin/seasons/[season]/announcements.astro';
 import StatePage from '../src/pages/admin/seasons/[season]/state.astro';
 import { loadSettings } from '../src/settings.ts';
+import { NEW_PAGE } from './support/messages-sent-world.ts';
 
 vi.mock('@platform/db/context', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -67,14 +66,13 @@ vi.mock('@platform/email/campaigns/announcements', async (importOriginal) => {
   return {
     ...actual,
     announcementReach: vi.fn(),
-    listAnnouncements: vi.fn(),
     removeAnnouncement: vi.fn(),
     writeAnnouncement: vi.fn(),
   };
 });
 vi.mock('../src/components/campaigns/load.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, loadAnnouncements: vi.fn() };
+  return { ...actual, loadCompose: vi.fn() };
 });
 vi.mock('@platform/email/campaigns/newsletter', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -1052,68 +1050,56 @@ describe('the state of a season', () => {
 describe('an announcement', () => {
   const PATH = `/admin/seasons/${SEASON}/announcements`;
   const NEWEST = '5eed0118-0000-4000-8000-0000000000b1';
-  const STANDING: Announcement = {
-    id: NEWEST,
-    season: SEASON,
-    seasonSlug: 'example-summer',
-    seasonName: { en: 'Example Summer' },
-    title: { en: 'An older one' },
-    body: { en: 'Older words.' },
-    emailed: true,
-    createdAt: new Date('2027-02-01T10:00:00Z'),
-  };
   const words = (): URLSearchParams =>
     new URLSearchParams({
       action: 'write',
-      'title.en': 'Boots & "socks"',
-      'title.ro': 'Cizme',
-      'title.es': '',
+      whom: 'season',
+      language: 'ro',
+      'subject.en': 'Boots & "socks"',
+      'subject.ro': 'Cizme',
+      'subject.es': '',
       'body.en': 'First line.\r\n\r\nSecond line.',
       'body.ro': 'Primul rând.',
       'body.es': '',
-      email: 'yes',
+      how: 'app',
     });
+  /** By email as well: the second chip of "How". */
+  const both = (): URLSearchParams => {
+    const form = words();
+    form.append('how', 'email');
+    return form;
+  };
 
   beforeEach(() => {
-    vi.mocked(loadAnnouncements).mockResolvedValue({
-      season: {
-        id: SEASON,
-        slug: 'example-summer',
-        name: { en: 'Example Summer' },
-        state: 'preparation',
-        timeZone: 'Europe/Madrid',
-      },
-      announcements: [STANDING],
-    });
-    vi.mocked(listAnnouncements).mockResolvedValue([STANDING]);
+    // The page of a message as its form was posted (load.ts reads the season, its teams and its people for it).
+    vi.mocked(loadCompose).mockImplementation((_pool, _actor, { posted }) =>
+      Promise.resolve({ ...NEW_PAGE, ...(posted === undefined ? {} : { written: posted }) }),
+    );
     vi.mocked(announcementReach).mockResolvedValue({ email: 13, unreachable: 2, after: NEWEST });
     vi.mocked(writeAnnouncement).mockResolvedValue({ id: 'new', emailed: 13, unreachable: 2 });
     vi.mocked(removeAnnouncement).mockResolvedValue(undefined);
   });
 
   test('is asked about with how many it reaches and what is not translated, then goes out as it was typed', async () => {
-    const first = await post(Announcements, PATH, { season: SEASON }, words());
+    const first = await post(Announcements, PATH, { season: SEASON }, both());
     expect(first.status).toBe(200);
     expect(writeAnnouncement).not.toHaveBeenCalled();
     const question = asked(first);
-    expect(question.title).toBe(t('announcement.ask.write', { title: 'Boots & "socks"' }));
-    expect(question.text).toContain(
-      t('announcement.ask.readers.other', { count: '15', season: 'Example Summer' }),
-    );
-    expect(question.text).toContain(t('announcement.ask.email.other', { count: '13' }));
+    expect(question.title).toBe(t('message.ask.other', { count: '15' }));
+    expect(question.text).toContain(t('message.ask.app'));
+    expect(question.text).toContain(t('message.ask.email.other', { count: '13' }));
     expect(question.text).toContain(t('panel.question.unreached', { who: '2' }));
-    expect(question.text).toContain(
-      t('announcement.ask.missing', { languages: t('season.language.es') }),
-    );
-    expect(question.text).toContain(t('panel.question.sent'));
+    expect(question.text).toContain('No text in Spanish. Its readers get the English text.');
+    // For the whole season nobody waits for a team to be opened.
+    expect(question.text).not.toContain(t('message.ask.unopened'));
     // The page it was asked from stands behind it, with what was typed.
-    expect(first.body).toContain('id="write"');
-    expect(first.body).toMatch(/<input[^>]*\sname="title\.ro"[^>]*\svalue="Cizme"/);
+    expect(first.body).toMatch(/<input[^>]*\sname="subject\.ro"[^>]*\svalue="Cizme"/);
 
     const done = await post(Announcements, PATH, { season: SEASON }, question.answer('yes'));
-    expect(done.seeOther).toBe(`${PATH}?done=write.emailed`);
+    expect(done.seeOther).toBe('/messages/sent/new?done=write.emailed');
     expect(vi.mocked(writeAnnouncement).mock.calls[0]?.[1]).toMatchObject({
       season: SEASON,
+      teams: [],
       title: { en: 'Boots & "socks"', ro: 'Cizme' },
       body: { en: 'First line.\n\nSecond line.', ro: 'Primul rând.' },
       email: true,
@@ -1121,22 +1107,28 @@ describe('an announcement', () => {
     });
   });
 
-  test('going back draws the form with every word typed and the box as it was left', async () => {
-    const first = await post(Announcements, PATH, { season: SEASON }, words());
-    const back = await post(
-      Announcements,
-      PATH,
-      { season: SEASON },
-      asked(first).answer('no', { untick: 'email' }),
-    );
+  test('in the app alone it says nothing of emails, and none is sent', async () => {
+    const question = asked(await post(Announcements, PATH, { season: SEASON }, words()));
+    expect(question.text).not.toContain('email');
+    await post(Announcements, PATH, { season: SEASON }, question.answer('yes'));
+    expect(vi.mocked(writeAnnouncement).mock.calls[0]?.[1]).toMatchObject({ email: false });
+  });
+
+  test('going back draws the page with every word typed and the ways as they were chosen', async () => {
+    const first = await post(Announcements, PATH, { season: SEASON }, both());
+    const back = await post(Announcements, PATH, { season: SEASON }, asked(first).answer('no'));
     expect(back.status).toBe(200);
     expect(writeAnnouncement).not.toHaveBeenCalled();
-    // No question stands over the page: the one of each removal is folded on its announcement.
     expect(back.body).not.toMatch(/<dialog[^>]*\bpk-question\b[^>]*\sopen\b/);
     expect(decoded(back.body)).toContain('Boots & "socks"');
     expect(back.body).toContain('value="Cizme"');
     expect(back.body).toMatch(/Second line\./);
-    expect(/<input[^>]*\sid="email"[^>]*>/.exec(back.body)?.[0]).not.toMatch(/\schecked/);
+    for (const way of ['email', 'app']) {
+      const chip = new RegExp(`<input[^>]*\\sname="how"[^>]*\\svalue="${way}"[^>]*>`).exec(
+        back.body,
+      );
+      expect(chip?.[0], way).toMatch(/\schecked\b/);
+    }
   });
 
   test('a page someone wrote after is asked about again: 409, with the words kept', async () => {
@@ -1147,26 +1139,18 @@ describe('an announcement', () => {
     expect(stale.body).toContain('value="Cizme"');
   });
 
-  test('its removal is for good: the question unfolds on it, and nothing else removes it', async () => {
-    const drawn = await post(Announcements, PATH, { season: SEASON }, words());
-    const typed = await post(Announcements, PATH, { season: SEASON }, asked(drawn).answer('no'));
-    // Folded on the announcement itself, beside the form with what was typed: opening it posts nothing.
-    expect(typed.body).toContain('value="Cizme"');
-    const fold = /<div class="pk-ask"[\s\S]*?<\/dialog>/.exec(typed.body)?.[0] ?? '';
-    expect(plainText(fold)).toContain(t('announcement.ask.remove', { title: 'An older one' }));
-    expect(plainText(fold)).toContain(t('announcement.ask.removeText'));
-    const answer = questionOf(fold)?.answer('yes') ?? new URLSearchParams();
-
-    const bare = new URLSearchParams(answer);
-    bare.delete('confirm');
-    expect((await post(Announcements, PATH, { season: SEASON }, bare)).status).toBe(400);
+  // The question itself unfolds where the message is read (messages-sent.render.test.ts).
+  test('its removal is for good: nothing but the answer to its question removes it', async () => {
+    const answer = new URLSearchParams({ action: 'remove', id: NEWEST });
+    expect((await post(Announcements, PATH, { season: SEASON }, answer)).status).toBe(400);
     expect(removeAnnouncement).not.toHaveBeenCalled();
 
+    answer.set('confirm', 'yes');
     const done = await post(Announcements, PATH, { season: SEASON }, answer);
     expect(removeAnnouncement).toHaveBeenCalledWith(expect.anything(), {
       season: SEASON,
       id: NEWEST,
     });
-    expect(done.seeOther).toBe(`${PATH}?done=announcement.remove`);
+    expect(done.seeOther).toBe('/messages/sent?done=announcement.remove');
   });
 });

@@ -1,0 +1,97 @@
+---
+/**
+ * The questions a draft would ask (docs/slices/P1-22.md, 3.7): the season's own, each a row with its number, its words
+ * and the kind of answer it takes. A press on "Change" opens its sheet. Where nobody has changed them since they were
+ * published, the first press opens the season's draft of them and comes back with the sheet open; sending the survey
+ * publishes that draft.
+ */
+import { MAX_QUESTIONS } from '@platform/forms/limits';
+import { type Locale, translator } from '@platform/i18n';
+
+import { ADD_PARAMETER, QUESTION_PARAMETER } from '../form-builder/paths.ts';
+import Action from '../panel/Action.astro';
+import Notice from '../panel/Notice.astro';
+import type { SurveyPage } from './load.ts';
+import { QUESTIONS_ANCHOR, surveyQuestionsPost } from './paths.ts';
+import { postPath, rowPath } from './screen.ts';
+import { ADDS_ANY } from './view.ts';
+import { askText } from './words.ts';
+
+interface Props {
+  page: SurveyPage;
+  /** The key of the question whose sheet is open. */
+  open?: string | undefined;
+  /** Its season is not archived: it may still be changed. */
+  changes: boolean;
+  locale: Locale;
+}
+
+const { page, open, changes, locale } = Astro.props;
+const { survey, asks, questions: season, unsupported } = page;
+const t = translator(locale);
+const url = Astro.url;
+const questions = asks?.definition.questions ?? [];
+const drafted = season?.draft !== null && season?.draft !== undefined;
+const post = surveyQuestionsPost(survey.id);
+---
+
+<section class="sv-part" id={QUESTIONS_ANCHOR} aria-labelledby="questions-title">
+  <h3 class="sv-h" id="questions-title">
+    {t('survey.step.questions')}
+  </h3>
+  <p class="sv-note">{t('survey.questions.season')}</p>
+  {unsupported.length > 0 && (
+    <Notice tone="refused">
+      <p>{t('survey.refused.unsupported_question')}</p>
+    </Notice>
+  )}
+  {questions.length > 0 && (
+    <ol class="sv-lines" role="list">
+      {questions.map((question, index) => {
+        const { key, label } = question;
+        const id = `question-${key}`;
+        return (
+          <li id={open === key ? undefined : key}>
+            <b aria-hidden="true">{index + 1}</b>
+            <span id={id}>
+              <span lang={label[locale] === undefined ? 'en' : undefined}>
+                {label[locale] ?? label.en}
+              </span>
+              <small>{askText(t, question)}</small>
+            </span>
+            {!changes ? null : drafted ? (
+              <Action
+                kind="quiet"
+                href={rowPath(survey.id, url, { [QUESTION_PARAMETER]: key })}
+                describedby={id}
+              >
+                {t('survey.button.change')}
+              </Action>
+            ) : (
+              <form method="post" action={postPath(post, url, { [QUESTION_PARAMETER]: key })}>
+                <input type="hidden" name="action" value="open-draft" />
+                <Action kind="quiet" describedby={id}>
+                  {t('survey.button.change')}
+                </Action>
+              </form>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  )}
+  {changes && questions.length < MAX_QUESTIONS && (
+    <div class="sv-after">
+      {drafted ? (
+        <Action icon="plus" href={rowPath(survey.id, url, { [ADD_PARAMETER]: ADDS_ANY })}>
+          {t('survey.button.add')}
+        </Action>
+      ) : (
+        <form method="post" action={postPath(post, url, { [ADD_PARAMETER]: ADDS_ANY })}>
+          <input type="hidden" name="action" value="open-draft" />
+          <Action icon="plus">{t('survey.button.add')}</Action>
+        </form>
+      )}
+    </div>
+  )}
+</section>

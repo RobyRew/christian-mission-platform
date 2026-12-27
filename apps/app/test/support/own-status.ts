@@ -192,6 +192,9 @@ export function aContext(options: ContextOptions = {}): ApplyContext {
 /** The row `readOwnTrip` reads for a trip, and the seasons the colour of the sea is counted from. */
 export function aPool(season: ApplySeason, trip?: OwnTrip): unknown {
   const travel = trip?.travel ?? null;
+  const expected = trip?.contribution.expected ?? null;
+  const minor = expected === null ? null : String(expected.amountMinor);
+  const paid = trip?.contribution.state === 'paid';
   const row = {
     application: trip?.application,
     season: trip?.season,
@@ -201,11 +204,10 @@ export function aPool(season: ApplySeason, trip?: OwnTrip): unknown {
     starts_on: trip?.startsOn,
     ends_on: trip?.endsOn,
     contribution_state: trip?.contribution.state,
-    amount_minor:
-      trip?.contribution.expected === undefined || trip.contribution.expected === null
-        ? null
-        : String(trip.contribution.expected.amountMinor),
-    currency: trip?.contribution.expected?.currency ?? null,
+    amount_minor: paid ? null : minor,
+    currency: paid ? null : (expected?.currency ?? null),
+    paid_minor: paid ? minor : null,
+    paid_currency: paid ? (expected?.currency ?? null) : null,
     cost_minor: null,
     cost_currency: null,
     cost_note: null,

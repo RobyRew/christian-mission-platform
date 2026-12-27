@@ -1,0 +1,58 @@
+---
+/**
+ * The plan of a season on a page of its own, at the address the budget had, for whoever sets it and sees no money of the
+ * season: somebody who was handed `budgets.set` alone, or holds a role made for it (./reach.ts, `planHome`;
+ * docs/slices/P1-22.md, section 4). It is the form of Money without what was spent, and a saved plan leads back here.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Panel from '../../layouts/Panel.astro';
+import Empty from '../panel/Empty.astro';
+import Lines from './Lines.astro';
+import { BUDGET_PATH } from './paths.ts';
+import PlanForm from './PlanForm.astro';
+import { asksReason, changedMeanwhile, faultsOf, withoutFields } from './refusal.ts';
+import type { PlanDrawn } from './screen.ts';
+import './finance.css';
+import './money.css';
+
+interface Props extends Omit<PlanDrawn, 'status'> {
+  locale: Locale;
+}
+
+const { plan, refusal, posted, locale } = Astro.props;
+const { url } = Astro;
+const t = translator(locale);
+const faults = faultsOf(refusal);
+---
+
+<Panel
+  title={t('panel.place.money')}
+  documentTitle={t(plan?.open === false ? 'panel.page.budget' : 'finance.money.changePlan')}
+  locale={locale}
+  place={BUDGET_PATH}
+>
+  {plan === undefined ? (
+    refusal === undefined ? (
+      <Empty title={t('finance.empty.seasons')} icon="calendar" />
+    ) : (
+      <Empty title={t('error.server.text')} icon="alert" />
+    )
+  ) : (
+    <div class="mo">
+      <div class="mo-season">
+        <Lines url={url} locale={locale} refusal={withoutFields(refusal)} />
+        <PlanForm
+          money={plan}
+          alone
+          typed={posted}
+          faults={faults}
+          stale={changedMeanwhile(refusal)}
+          asksReason={asksReason(faults, posted)}
+          url={url}
+          locale={locale}
+        />
+      </div>
+    </div>
+  )}
+</Panel>

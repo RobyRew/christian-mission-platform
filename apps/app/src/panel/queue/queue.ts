@@ -6,9 +6,9 @@
  * - Today reads the number and the first rows of the season in the frame (`readQueue`); the frame of every page reads the
  *   numbers of every season (../waiting.ts, `countQueue`). Both ask this one list, so the number beside Today is the
  *   number of things that stand there, and on Today itself nothing is counted twice (./remembered.ts).
- * - An application, an expense, a message, a request, a task, a testimonial, a page and a material are one each. What
- *   stands in one row for all of its kind (parents, cash, travel, people without a team, the teams that nobody has
- *   opened, contributions, failed work) is one thing to do.
+ * - An application, an expense, a message, a contribution, a request, a task, a testimonial, a page and a material are
+ *   one each. What stands in one row for all of its kind (parents, cash, travel, people without a team, the teams that
+ *   nobody has opened, failed work) is one thing to do.
  * - Applications to answer wait for whoever may decide them, and for nobody else.
  * - An archived season asks for nothing; what waits in the organisation does all the same.
  */
@@ -21,21 +21,24 @@ import { asStaff, asStaffHolding } from '../../staff.ts';
 import { sees } from '../nav.ts';
 import * as counts from './counts.ts';
 import type { Queryable, SeasonCount } from './counts.ts';
+import { contributionRows, contributionsToCome, type OwingRows } from './contributions.ts';
 import type { Waits } from './remembered.ts';
+import { type ExpenseRow, expensesToReview } from './expenses.ts';
+import { countToAnswer, type MessageRow, toAnswerRows } from './messages.ts';
 import * as rows from './rows.ts';
 
 /** What Today draws of each kind; the numbers are beside them. */
 export interface QueueParts {
   requests: rows.RequestRow[];
   applications: rows.ApplicationRow[];
-  expenses: rows.ExpenseRow[];
-  messages: rows.MessageRow[];
+  expenses: ExpenseRow[];
+  messages: MessageRow[];
   parents: rows.PeopleRow;
   cash: rows.CashRow;
   travel: rows.PeopleRow;
   unplaced: rows.Named[];
   opening: rows.OpeningRow;
-  contributions: rows.PeopleRow;
+  contributions: OwingRows;
   tasks: rows.TaskRow[];
   testimonials: rows.TestimonialRow[];
   pages: rows.PageRow[];
@@ -116,15 +119,15 @@ const ENTRIES: { [Kind in QueueKind]: Entry<QueueParts[Kind]> } = {
     permission: 'expenses.review',
     holds: ['entered_by_treasurer'],
     count: counts.expensesToReview,
-    read: rows.expenseRows,
+    read: (client, season, open) => expensesToReview(client, season, rows.SHOWN, open),
     named: nobody,
   },
   messages: {
     asked: opens('/admin/inbox'),
     permission: 'inbox.manage',
     holds: ['addressed_to_actor'],
-    count: counts.newMessages,
-    read: rows.messageRows,
+    count: countToAnswer,
+    read: (client, _season, open) => toAnswerRows(client, rows.SHOWN, open),
     named: each,
   },
   parents: {
@@ -136,7 +139,7 @@ const ENTRIES: { [Kind in QueueKind]: Entry<QueueParts[Kind]> } = {
     named: ({ people }) => people.length,
   },
   cash: {
-    asked: opens('/admin/money/advances'),
+    asked: opens('/money'),
     permission: 'money.view',
     count: counts.cashToConfirm,
     asOne: true,
@@ -172,11 +175,10 @@ const ENTRIES: { [Kind in QueueKind]: Entry<QueueParts[Kind]> } = {
   contributions: {
     // The page is read by whoever may know what is owed; what is to come waits for whoever may set it.
     asked: (actor) =>
-      opens('/admin/contributions')(actor) && authorizeAnywhere(actor, 'contributions.set').allowed,
+      opens('/money/contributions')(actor) && authorizeAnywhere(actor, 'contributions.set').allowed,
     permission: 'contributions.set',
-    count: counts.contributionsToCome,
-    asOne: true,
-    read: rows.contributionRow,
+    count: contributionsToCome,
+    read: contributionRows,
     named: ({ people }) => people.length,
   },
   tasks: {
@@ -250,19 +252,37 @@ function inContext<T>(
 class Tally {
   readonly #seasons = new Map<string, number>();
   #organisation = 0;
+  #messages = 0;
+  readonly #money = {
+    expenses: new Map<string, number>(),
+    contributions: new Map<string, number>(),
+  };
 
   add(entry: AnyEntry, counted: number | SeasonCount[]): void {
+    if (entry === ENTRIES.messages && typeof counted === 'number') this.#messages = counted;
     const things = (count: number): number => (entry.asOne === true ? Math.min(count, 1) : count);
     if (typeof counted === 'number') this.#organisation += things(counted);
     else {
+      const view =
+        entry === ENTRIES.expenses
+          ? this.#money.expenses
+          : entry === ENTRIES.contributions
+            ? this.#money.contributions
+            : undefined;
       for (const { season, count } of counted) {
+        view?.set(season, count);
         this.#seasons.set(season, (this.#seasons.get(season) ?? 0) + things(count));
       }
     }
   }
 
   get waits(): Waits {
-    return { seasons: this.#seasons, organisation: this.#organisation };
+    return {
+      seasons: this.#seasons,
+      organisation: this.#organisation,
+      messages: this.#messages,
+      money: this.#money,
+    };
   }
 }
 

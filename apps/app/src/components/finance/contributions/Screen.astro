@@ -1,0 +1,344 @@
+---
+/**
+ * Contributions, a view of Money (docs/slices/P1-22.md, 3.6; docs/slices/P1-23.md, section 4): what is still to come in
+ * each currency and what came, the chips To pay, Paid, Scholarship and Waived, and the people of the chip. Whoever still
+ * has to pay is marked paid by one press, or several by their boxes and the bar under them, with Undo; one press
+ * reminds those who were not reminded today, and asks first. The people of whom no sum is asked stand folded under To
+ * pay and are not counted there.
+ *
+ * Whoever may only read has the figures and the rows without a box, a button or a reminder, and so has whoever changes
+ * those of one region the rows of the others. Nothing is paid here. Every step is an address or a form: no part of it
+ * needs a script.
+ */
+import { EXPORT_IDS } from '@platform/apply/staff/export';
+import {
+  CONTRIBUTION_STATES,
+  type ContributionRow,
+  NO_REGION,
+} from '@platform/apply/trip/contributions';
+import { type Locale, translator } from '@platform/i18n';
+import { siteDateLocale } from '@platform/i18n/dates';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Panel from '../../../layouts/Panel.astro';
+import { leftText, type NamedLeft } from '../../applications/remind.ts';
+import RemindDone from '../../applications/RemindDone.astro';
+import RemindQuestion from '../../applications/RemindQuestion.astro';
+import Sheet from '../../applications/Sheet.astro';
+import { countText, nameIn } from '../../applications/words.ts';
+import { dayOf } from '../../audit/words.ts';
+import Action from '../../panel/Action.astro';
+import Empty from '../../panel/Empty.astro';
+import Notice from '../../panel/Notice.astro';
+import PickBar from '../../panel/PickBar.astro';
+import type { Values } from '../../staff/form.ts';
+import { type Refusal, refusalCode } from '../../trip/refusal.ts';
+import { refusalText } from '../../trip/words.ts';
+import ChangeSheet from './ChangeSheet.astro';
+import { groupsOf, inRegion, regionsAmong, sumsOf, toRemind } from './groups.ts';
+import type { Changes } from './load.ts';
+import {
+  CONTRIBUTIONS_PATH,
+  CONTRIBUTIONS_POST,
+  contributionsAddress,
+  OPEN,
+  type Shown,
+  shownOf,
+} from './paths.ts';
+import PaidLine from './PaidLine.astro';
+import type { Posted } from './posts.ts';
+import Rows from './Rows.astro';
+import type { ScreenRead } from './screen.ts';
+import Sums from './Sums.astro';
+import { CHIPS, NOBODY } from './words.ts';
+import '../../applications/people.css';
+import './contributions.css';
+
+interface Props extends ScreenRead {
+  /** Which contributions the reader marks, changes and reminds. */
+  changes: Changes;
+  /** The question before a reminder, over the page. */
+  question?: Extract<Posted, { asks: unknown }> | undefined;
+  /** Nobody of a reminder can be reached now, and why. */
+  nobody?: readonly NamedLeft[] | undefined;
+  /** A refused post, with what it had typed. */
+  refusal?: Refusal | undefined;
+  posted?: Values | undefined;
+  /** The rows a post had ticked, to be ticked again. */
+  ticked?: readonly string[] | undefined;
+  locale: Locale;
+}
+
+const { season, carried, read, changes, question, nobody, refusal, posted, ticked, locale } =
+  Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const inSeason = season === undefined ? undefined : { id: season.id, carried };
+const shown = shownOf(url.searchParams);
+
+/** An address of the view as it is narrowed, and one narrowed otherwise. */
+const at = (more: Readonly<Record<string, string>> = {}): string =>
+  contributionsAddress(url, inSeason, shown, more);
+const narrowed = (other: Partial<Shown>): string =>
+  contributionsAddress(url, inSeason, { ...shown, ...other });
+const action = contributionsAddress(url, inSeason, shown, {}, CONTRIBUTIONS_POST);
+
+const all = read?.rows ?? [];
+const rows = inRegion(all, shown.region);
+const groups = groupsOf(rows);
+const list = groups[shown.state];
+const sums = sumsOf(groups);
+
+const names = new Map((read?.regions ?? []).map(({ id, name }) => [id, nameIn(name, locale)]));
+const regionName = (region: string | null): string =>
+  (region === null ? undefined : names.get(region)) ?? t('trip.region.none');
+const regionOf = ({ region }: ContributionRow): string => regionName(region);
+const among = regionsAmong(all);
+/** The regions there are people of, in the order of the organisation, and those of none last. */
+const regions = [...names.keys(), NO_REGION].filter((id) => among.includes(id));
+const narrows = regions.length > 1 || shown.region !== undefined;
+
+const today = dayOf(new Date());
+/** Offered where whoever still has to pay is seen. */
+const reminds =
+  shown.state === 'pending'
+    ? toRemind(
+        groups.pending.filter(changes),
+        read?.reminded ?? new Map<string, Date>(),
+        EXPORT_IDS,
+        (day) => dayOf(day) === today,
+      )
+    : [];
+const remindName =
+  reminds.length === 1
+    ? t('applications.remind.action')
+    : t('applications.list.remind', { count: countText(locale, reminds.length) });
+
+/** The sheet of one person: the one the address opens, or the one whose post was refused. */
+const refusedSheet = posted?.['action'] === 'contribution.set';
+const openId = refusedSheet ? posted?.['application'] : url.searchParams.get(OPEN);
+const opened = all.find((row) => row.application === openId && changes(row));
+const code = refusal === undefined ? undefined : refusalCode(refusal);
+const wrong = refusal?.kind === 'refused' ? refusal.fields : [];
+const refusedText =
+  code === undefined
+    ? undefined
+    : wrong.includes('item')
+      ? t('applications.remind.selection')
+      : refusalText(t, code);
+const fault =
+  !refusedSheet || refusedText === undefined
+    ? undefined
+    : wrong.includes('amount') || wrong.includes('currency')
+      ? { field: 'amount' as const, text: t('contributions.fault.amount') }
+      : { field: 'sheet' as const, text: refusedText };
+
+const TICKED = 'co-ticked';
+const ONE = 'co-one';
+const marks = shown.state === 'pending' && list.some(changes);
+const openAt = (application: string): string => at({ [OPEN]: application });
+/** The boxes drawn ticked. */
+const held = marks
+  ? list.filter((row) => changes(row) && ticked?.includes(row.application) === true)
+  : [];
+---
+
+{/* The place is the view also where a post draws it again at an address of its own. */}
+<Panel title={t('panel.page.contributions')} locale={locale} place={CONTRIBUTIONS_PATH}>
+  {reminds.length > 0 && (
+    <button
+      slot="actions"
+      type="submit"
+      class="se-button pk-button ap-soft ap-desk"
+      form="co-remind"
+    >
+      <Icon name="bell" size={18} />
+      <span>{remindName}</span>
+    </button>
+  )}
+  {refusal === undefined && (
+    <>
+      <RemindDone locale={locale} />
+      <PaidLine rows={all} action={action} changes={changes} locale={locale} />
+    </>
+  )}
+  {refusedText !== undefined && (fault === undefined || opened === undefined) && (
+    <Notice tone="refused" role="alert">
+      <p>{refusedText}</p>
+    </Notice>
+  )}
+  {nobody !== undefined && (
+    <Notice tone="info" role="status">
+      <p>{t('arrivals.reminded')}</p>
+      {nobody.slice(0, 5).map((person) => (
+        <p>{leftText(t, locale, person)}</p>
+      ))}
+    </Notice>
+  )}
+  {question !== undefined && (
+    <RemindQuestion
+      asked={question.asks}
+      action={action}
+      fields={question.fields}
+      back={question.back}
+      locale={locale}
+    />
+  )}
+  {opened !== undefined && question === undefined && (
+    <ChangeSheet
+      row={opened}
+      region={regionOf(opened)}
+      action={action}
+      back={at()}
+      posted={refusedSheet ? posted : undefined}
+      fault={fault}
+      locale={locale}
+    />
+  )}
+  {season === undefined ? (
+    <Empty title={t('trip.empty.seasons')} text={t('trip.empty.seasonsText')} icon="calendar" />
+  ) : read === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : all.length === 0 ? (
+    <Empty title={t('contributions.none.accepted')} icon="users" />
+  ) : (
+    <div class="co">
+      {sums.length > 0 && <Sums sums={sums} locale={locale} />}
+      <div class="co-chips">
+        <nav class="ap-chips" aria-label={t('panel.page.contributions')}>
+          <ul>
+            {CONTRIBUTION_STATES.map((state) => (
+              <li>
+                <a
+                  class="ap-chip"
+                  href={narrowed({ state })}
+                  aria-current={state === shown.state ? 'true' : undefined}
+                >
+                  <span>{t(CHIPS[state])}</span>
+                  <b>{countText(locale, groups[state].length)}</b>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        {narrows && (
+          <button
+            type="button"
+            class="se-button pk-button ap-soft co-filter"
+            popovertarget="co-narrow"
+          >
+            <Icon name="filter" size={18} />
+            <span class="pn-hidden">{t('applications.list.filter')}</span>
+            {shown.region !== undefined && <b class="ap-narrowed">{countText(locale, 1)}</b>}
+          </button>
+        )}
+      </div>
+      {reminds.length > 0 && (
+        <form id="co-remind" method="post" action={action} hidden>
+          <input type="hidden" name="action" value="contribution.remind" />
+          {reminds.map((id) => (
+            <input type="hidden" name="item" value={id} />
+          ))}
+        </form>
+      )}
+      {list.length === 0 ? (
+        <Empty
+          title={t(NOBODY[shown.state])}
+          icon={shown.state === 'pending' ? 'check' : 'heart'}
+        />
+      ) : marks ? (
+        <>
+          <form id={ONE} method="post" action={action} hidden>
+            <input type="hidden" name="action" value="contribution.paid" />
+          </form>
+          <form id={TICKED} method="post" action={action} hidden></form>
+          <div class="pk-hold" data-pick data-co-sum={siteDateLocale(locale)}>
+            <Rows
+              rows={list}
+              regionOf={regionOf}
+              reminded={read.reminded}
+              changes={changes}
+              openAt={openAt}
+              forms={{ ticked: TICKED, one: ONE }}
+              ticked={held.map(({ application }) => application)}
+              locale={locale}
+            />
+            <PickBar locale={locale} count={held.length} clear={at()}>
+              <span class="co-ticked-sum" data-co-ticked></span>
+              <Action form={TICKED} name="action" value="contribution.remind">
+                {t('applications.remind.action')}
+              </Action>
+              <Action kind="primary" form={TICKED} name="action" value="contribution.paid">
+                {t('contributions.markSeveral')}
+              </Action>
+            </PickBar>
+          </div>
+        </>
+      ) : (
+        <Rows
+          rows={list}
+          regionOf={regionOf}
+          reminded={read.reminded}
+          changes={changes}
+          openAt={openAt}
+          locale={locale}
+        />
+      )}
+      {/* What a phone has here in place of the title's line, as the list of People does. */}
+      {reminds.length > 0 && (
+        <p class="ap-foot co-foot">
+          <button type="submit" class="ap-link ap-hand" form="co-remind">
+            {remindName}
+          </button>
+        </p>
+      )}
+      {shown.state === 'pending' && groups.wish.length > 0 && (
+        <details class="co-wish" open={groups.pending.length === 0}>
+          <summary>
+            <Icon name="chevronRight" size={16} class="co-chevron" />
+            <h2>{t('contributions.wish')}</h2>
+            <span class="co-count">{countText(locale, groups.wish.length)}</span>
+          </summary>
+          <Rows
+            rows={groups.wish}
+            regionOf={regionOf}
+            reminded={read.reminded}
+            changes={changes}
+            openAt={openAt}
+            locale={locale}
+          />
+        </details>
+      )}
+      {narrows && (
+        <Sheet id="co-narrow" title={t('trip.filter.region')} back={at()} locale={locale}>
+          <ChoiceChips
+            name="region"
+            legend={t('trip.filter.region')}
+            legendHidden
+            wrap
+            options={[
+              { value: '', label: t('trip.filter.any'), region: undefined },
+              ...regions.map((id) => ({
+                value: id,
+                label: regionName(id === NO_REGION ? null : id),
+                region: id,
+              })),
+            ].map(({ value, label, region }) => ({
+              value,
+              label,
+              href: narrowed({ region }),
+              checked: region === shown.region,
+            }))}
+          />
+        </Sheet>
+      )}
+    </div>
+  )}
+</Panel>
+
+<script>
+  import { startSum } from './ticked-sum.ts';
+
+  startSum(document);
+</script>

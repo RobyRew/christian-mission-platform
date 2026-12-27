@@ -1,0 +1,163 @@
+---
+/**
+ * The files of a material, a row for each language (docs/slices/P1-08.md, decision 4, rulings 20 and 22): the PDF as its
+ * private download with its size, or the address of the link, as stored; and the forms that change it.
+ *
+ * - A PDF for every language: it sets the item or takes the place of what it holds.
+ * - A link where there is none or another link: a PDF is removed before a link takes its place.
+ * - The removal, which asks first for a PDF. A published material keeps its last one, which the row says in place of the
+ *   button: the store would refuse it.
+ */
+import { safeHref } from '@platform/content/links';
+import { type Locale, translator } from '@platform/i18n';
+import { acceptAttribute } from '@platform/media/kinds';
+import { RESOURCE_LOCALES } from '@platform/resources/input';
+import { HREF_MAX } from '@platform/resources/limits';
+import { sizeLabel } from '@platform/resources/listing';
+import type { Resource } from '@platform/resources/store';
+import FileField from '@platform/ui/components/FileField.astro';
+
+import Action from '../panel/Action.astro';
+import QuestionFold from '../panel/QuestionFold.astro';
+import Field from '../staff/Field.astro';
+import type { Faults } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import { languageLabel } from '../staff/words.ts';
+import { filePath, uploadPath } from './paths.ts';
+import RecordRow from './RecordRow.astro';
+
+interface Props {
+  resource: Resource;
+  /** The language and the address of a refused link. */
+  refused: { locale: string | undefined; url: string | undefined } | undefined;
+  faults: Faults;
+  locale: Locale;
+  /** Where the forms but the upload post. */
+  action: string;
+}
+
+const { resource, refused, faults, locale, action } = Astro.props;
+const t = translator(locale);
+const expected = String(resource.version);
+
+/** Where a stored link leads, or nothing for an address the site would not accept as a link. */
+function hrefOf(url: string): string | undefined {
+  const safe = safeHref(url);
+  if ('error' in safe) return undefined;
+  return safe.href.startsWith('/')
+    ? new URL(safe.href, Astro.locals.settings.webOrigin).href
+    : safe.href;
+}
+
+const rows = RESOURCE_LOCALES.map((language) => {
+  const item = resource.items.find((candidate) => candidate.locale === language);
+  const mine = refused?.locale === language;
+  return {
+    language,
+    id: `item-${language}`,
+    name: languageLabel(t, 'resources.admin', language),
+    there: item !== undefined,
+    file: item?.file ?? null,
+    url: item?.url ?? null,
+    href: item?.url === null || item?.url === undefined ? undefined : hrefOf(item.url),
+    last: item !== undefined && resource.publishedAt !== null && resource.items.length === 1,
+    mine,
+    posted: mine ? refused.url : undefined,
+    fault: mine ? faults.get('url') : undefined,
+  };
+});
+---
+
+<ul class="mt-rows">
+  {rows.map(({ language, id, name, there, file, url, href, last, mine, posted, fault }) => (
+    <RecordRow
+      id={id}
+      name={name}
+      does={t(there ? 'materials.replace' : 'materials.addFile')}
+      missing={!there && resource.kind !== 'song'}
+      open={mine}
+    >
+      <Fragment slot="line">
+        {file !== null ? (
+          <a href={filePath(resource.id, file.asset)} hreflang={language}>
+            {t('resources.admin.item.pdf', { size: sizeLabel(file.byteSize, locale) })}
+          </a>
+        ) : url === null ? (
+          t('resources.admin.item.none')
+        ) : href === undefined ? (
+          url
+        ) : (
+          <a href={href} hreflang={language}>
+            {url}
+          </a>
+        )}
+      </Fragment>
+      <form
+        method="post"
+        action={withQuery(uploadPath(resource.id), Astro.url)}
+        enctype="multipart/form-data"
+        class="mt-form"
+      >
+        <input type="hidden" name="expected" value={expected} />
+        <input type="hidden" name="locale" value={language} />
+        <FileField
+          id={`${id}-file`}
+          name="file"
+          words={t('materials.file')}
+          drop={t('materials.drop')}
+          accept={acceptAttribute(['pdf'])}
+          note={t('resources.admin.hint.file')}
+          quiet
+        />
+        <Action describedby={`${id}-title`}>{t('resources.admin.button.upload')}</Action>
+      </form>
+      {file === null && (
+        <form method="post" action={action} class="mt-form">
+          <input type="hidden" name="action" value="link.set" />
+          <input type="hidden" name="expected" value={expected} />
+          <input type="hidden" name="locale" value={language} />
+          <Field
+            id={`${id}-url`}
+            name="url"
+            label={t('resources.admin.field.url')}
+            value={posted ?? url ?? ''}
+            fault={fault}
+            locale={locale}
+            prefix="resources.admin"
+            maxlength={HREF_MAX}
+            required
+          />
+          <Action describedby={`${id}-title`}>{t('resources.admin.button.link')}</Action>
+        </form>
+      )}
+      {there && last && <p class="ma-line">{t('resources.admin.item.last')}</p>}
+      {there && !last && file !== null && (
+        <QuestionFold
+          id={`${id}-remove`}
+          opens={t('resources.admin.button.removePdf')}
+          title={t('resources.admin.confirm.removePdf', { language: name })}
+          lines={[t('materials.fileGone')]}
+          does={t('resources.admin.button.removePdf')}
+          kind="danger"
+          action={action}
+          fields={[
+            ['action', 'item.remove'],
+            ['expected', expected],
+            ['locale', language],
+          ]}
+          locale={locale}
+        />
+      )}
+      {there && !last && file === null && (
+        <form method="post" action={action}>
+          <input type="hidden" name="action" value="item.remove" />
+          <input type="hidden" name="expected" value={expected} />
+          <input type="hidden" name="locale" value={language} />
+          <Action kind="quiet" describedby={`${id}-title`}>
+            {t('resources.admin.button.removeLink')}
+          </Action>
+        </form>
+      )}
+    </RecordRow>
+  ))}
+</ul>

@@ -8,7 +8,15 @@ import type { Actor } from '@platform/core/access/authorize';
 export interface Waits {
   seasons: ReadonlyMap<string, number>;
   organisation: number;
+  /** The messages to answer among them, which the frame says beside Messages. */
+  messages?: number;
+  /** The expenses to review and the contributions to come, by season, which the frame says beside the views of Money. */
+  money?: MoneyWaits;
 }
+
+export type MoneyWaits = Readonly<
+  Record<'expenses' | 'contributions', ReadonlyMap<string, number>>
+>;
 
 /** By the actor, who is loaded for each request; the id of the request is kept too, should one ever serve two. */
 const known = new WeakMap<Actor, { requestId: string; waits: Waits | undefined }>();

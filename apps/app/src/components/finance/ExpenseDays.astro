@@ -1,0 +1,99 @@
+---
+/**
+ * The expenses of a team by day, the latest first, as their leader reads them (docs/slices/P1-23.md, section 4): what was
+ * bought and where, how much, and in a word what is not settled. A question for the reader is the one word in amber. The
+ * whole row opens the expense. No script.
+ */
+import { categoryName } from '@platform/season/finance/categories';
+import type { ExpenseRow } from '@platform/season/finance/expenses';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { withQuery } from '../staff/paths.ts';
+import type { LeaderMoney } from './leader.ts';
+import { rowAmount, weekdayHeading } from './leader-words.ts';
+import { teamExpensePath } from './paths.ts';
+import { expenseName } from './words.ts';
+
+interface Props {
+  page: LeaderMoney;
+  /** The expenses drawn, of those of the page. */
+  rows: readonly ExpenseRow[];
+  person: string | undefined;
+  bare: boolean;
+  url: URL;
+  locale: Locale;
+}
+
+const { page, rows, person, bare, url, locale } = Astro.props;
+const t = translator(locale);
+const { categories, names, questions, team } = page;
+const days = [...new Set(rows.map(({ current }) => current.spentOn))];
+
+/** The category of an expense that is called by its shop, and how it was paid where that was not from the cash. */
+function about({ author, current }: ExpenseRow): string | undefined {
+  const found = categories.find(({ id }) => id === current.category);
+  const category =
+    found === undefined ? t('finance.expense.noMerchant') : categoryName(found, locale);
+  if (current.paidFrom === 'other') return t('finance.hold.withOther', { category });
+  if (current.paidFrom === 'own') {
+    return t(author === person ? 'finance.hold.withYours' : 'finance.hold.withOwn', { category });
+  }
+  return current.merchant === null ? undefined : category;
+}
+
+/** What an expense waits for, or that it was turned down; nothing for one that is settled. */
+function state({ id, author, state }: ExpenseRow): { words: string; asks?: true } | undefined {
+  if (state === 'draft') return { words: t('finance.hold.draft') };
+  if (state === 'submitted') return { words: t('finance.hold.reviewed') };
+  if (state === 'rejected') return { words: t('finance.state.rejected') };
+  if (state !== 'queried') return undefined;
+  const by = questions.get(id)?.by;
+  const name = by === undefined ? undefined : names.get(by)?.givenName;
+  return author === person && name !== undefined
+    ? { words: t('finance.hold.asks', { name }), asks: true }
+    : { words: t('finance.state.queried'), ...(author === person ? { asks: true as const } : {}) };
+}
+
+/** What stands under the name: each part but the last closed with a full stop. */
+function parts(row: ExpenseRow): string {
+  const said = [about(row), state(row)?.words].filter((part) => part !== undefined);
+  return [row.corrects === null ? undefined : t('finance.team.corrects'), said.join('. ')]
+    .filter((part) => part !== undefined && part !== '')
+    .join(' ');
+}
+---
+
+<div class="fi-days lm-days">
+  {days.map((day) => (
+    <div>
+      <h3 class="fi-days-head">{weekdayHeading(locale, day)}</h3>
+      <ul>
+        {rows
+          .filter(({ current }) => current.spentOn === day)
+          .map((row) => {
+            const asks = state(row)?.asks === true;
+            const under = asks ? state(row)?.words : parts(row);
+            return (
+              <li class={row.state === 'rejected' ? 'mo-item--gone' : undefined}>
+                <a class="fi-days-row" href={withQuery(teamExpensePath(team.id, row.id), url)}>
+                  <span class="fi-days-text">
+                    <span class="fi-days-name">
+                      {expenseName(t, locale, categories, row.current)}
+                    </span>
+                    {under !== '' && (
+                      <span class:list={['fi-days-sub', asks && 'lm-asks']}>{under}</span>
+                    )}
+                  </span>
+                  <span class="fi-days-amount mo-item-sum">
+                    {rowAmount(locale, row.current.money, bare)}
+                  </span>
+                  <Icon name="chevronRight" size={16} class="fi-days-chevron" />
+                </a>
+              </li>
+            );
+          })}
+      </ul>
+    </div>
+  ))}
+</div>

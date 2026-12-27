@@ -45,10 +45,14 @@ export interface PlacePage {
   also?: MessageKey;
   /** What the place is called for whoever has this page as the first of it: "Team" for somebody of one team. */
   place?: MessageKey;
-  /** The place's page for whoever has none of those before it, and no link for the others. */
+  /** A page of the place for whoever has none of those before it that stand for themselves, and no link for the others. */
   stead?: true;
   /** For whoever has My trip it is reached from there, and stands in this place for the others. */
   ofTrip?: true;
+  /** Its address for whoever it is the first page of the place for: the place's own. */
+  first?: string;
+  /** Whoever has this other page of the place finds it in the row "Also here" and not among the views. */
+  after?: string;
 }
 
 export interface PlaceEntry {
@@ -74,13 +78,22 @@ export const PLACE: Readonly<Record<PlaceName, PlaceEntry>> = {
     drawing: 'messages',
     group: 'yours',
     pages: [
-      { page: '/admin/inbox', view: 'panel.tab.inbox' },
-      { page: '/notifications', view: 'app.view.forMe' },
+      // The two share the address of the place (pages/messages/index.astro): it opens the inbox for whoever answers it,
+      // and "For me" for everybody else. Whoever has the inbox finds "For me" in the row "Also here".
+      { page: '/admin/inbox', at: '/messages', view: 'panel.tab.inbox' },
+      {
+        page: '/notifications',
+        at: '/messages/for-me',
+        first: '/messages',
+        view: 'app.view.forMe',
+        after: '/admin/inbox',
+      },
       { page: '/chat', view: 'portal.tab.chat' },
-      { page: '/admin/campaigns', view: 'panel.tab.sent' },
-      { page: '/admin/surveys', view: 'panel.page.surveys' },
-      { page: '/admin/newsletter', also: 'panel.tab.subscribers' },
-      { page: '/admin/seasons/[season]/announcements' },
+      { page: '/messages/sent', view: 'panel.tab.sent' },
+      { page: '/messages/surveys', view: 'panel.page.surveys' },
+      { page: '/messages/subscribers' },
+      // A message in the app, for whoever writes there and sends no email; the others write both at `/messages/new`.
+      { page: '/admin/seasons/[season]/announcements', stead: true },
       // What the person is asked for in their own name: a place of itself for nobody, whatever else they may open.
       { page: '/portal/testimonials', also: 'app.also.ownTestimonials', ofTrip: true },
     ],
@@ -132,18 +145,17 @@ export const PLACE: Readonly<Record<PlaceName, PlaceEntry>> = {
     drawing: 'money',
     group: 'season',
     pages: [
-      { page: '/admin/money', view: 'app.view.overview' },
-      { page: '/admin/money/expenses', view: 'panel.page.expenses' },
-      { page: '/admin/contributions', view: 'panel.page.contributions' },
-      { page: '/admin/money/expenses/new' },
-      { page: '/admin/money/review' },
-      { page: '/admin/money/budget' },
-      { page: '/admin/money/advances' },
-      { page: '/admin/money/reconciliation' },
-      { page: '/admin/money/summary' },
-      { page: '/admin/money/export' },
-      { page: '/admin/money/export/packs' },
-      { page: '/portal/money', also: 'portal.page.money' },
+      { page: '/money', view: 'app.view.overview' },
+      // The plan and the expenses, for whoever sets the one or reviews the other and sees no money
+      // (src/components/finance/reach.ts). Each stands right after what it stands in for: whoever has the contributions
+      // besides has both.
+      { page: '/admin/money/budget', stead: true },
+      { page: '/money/expenses', view: 'panel.page.expenses' },
+      { page: '/admin/money/review', stead: true },
+      { page: '/money/contributions', view: 'panel.page.contributions' },
+      { page: '/money/expenses/new' },
+      // A leader's own team (pages/money/index.astro): Money itself for whoever has no part in the office.
+      { page: '/portal/money', first: '/money', also: 'portal.page.money' },
     ],
   },
   materials: {
@@ -151,9 +163,11 @@ export const PLACE: Readonly<Record<PlaceName, PlaceEntry>> = {
     drawing: 'materials',
     group: 'season',
     pages: [
-      { page: '/admin/resources' },
-      { page: '/portal/resources', also: 'app.also.teamsView' },
-      { page: '/admin/resources/setlists' },
+      { page: '/materials' },
+      // For whoever changes the materials and reads none (src/components/resource-editor/reach.ts).
+      { page: '/admin/resources', stead: true },
+      // A person's own: Materials itself for whoever has no part in the office (pages/materials/index.astro).
+      { page: '/portal/resources', first: '/materials', stead: true },
       { page: '/checklists', ofTrip: true },
     ],
   },

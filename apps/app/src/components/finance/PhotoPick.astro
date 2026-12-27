@@ -28,6 +28,8 @@ interface Props {
   id: string;
   /** What the tile says. */
   words: string;
+  /** What it says at a computer, which has no camera to open and takes a file that is dropped on it. */
+  desk?: string | undefined;
   /** A short line under the words that says what the receipt's code gives; for a browser that reads codes. */
   codeText?: string | undefined;
   /** A sentence under the tile that everybody reads, such as why the photograph is asked again. */
@@ -46,6 +48,7 @@ const {
   locale,
   id,
   words,
+  desk,
   codeText,
   note,
   send = false,
@@ -88,7 +91,15 @@ const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,application/pdf';
       )}
     </span>
     <span class="fi-pick-words">
-      <strong>{words}</strong>
+      {desk === undefined ? (
+        <strong>{words}</strong>
+      ) : (
+        <>
+          <strong class="fi-pick-hand">{words}</strong>
+          <strong class="fi-pick-desk">{desk}</strong>
+          <span class="fi-pick-text fi-pick-desk">{t('finance.shot.file')}</span>
+        </>
+      )}
       {codeText !== undefined && (
         <span class="fi-pick-text" hidden data-photo-reads>
           {codeText}

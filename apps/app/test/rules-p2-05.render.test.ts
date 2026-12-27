@@ -42,6 +42,7 @@ const RESOURCE_ROW: PortalResource = {
 
 vi.mock('../src/components/portal-resources/load.ts', () => ({
   loadOffline: () => Promise.resolve([RESOURCE_ROW]),
+  loadOfflineSetlist: () => Promise.resolve([]),
   loadResource: () => Promise.resolve({ resource: RESOURCE_ROW, song: SONG }),
 }));
 

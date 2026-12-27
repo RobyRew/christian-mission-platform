@@ -1,7 +1,7 @@
 /**
  * The context a staff page acts under when its route holds a condition itself (`asStaffHolding`;
  * docs/slices/P1-09.md, decision 5 and part 2): the plain way first, then a limited one whose conditions
- * the route holds, each only where it reaches the whole organisation.
+ * the route holds, each where it reaches the whole organisation; with none of those, the place it is held in.
  */
 import type { Actor, HeldGrant } from '@platform/core/access/authorize';
 import type { Scope } from '@platform/core/access/scopes';
@@ -95,11 +95,15 @@ describe('asStaffHolding', () => {
     });
   });
 
-  test.each([
-    ['a condition the route does not hold', ORG, ADDRESSED, []],
-    ['a way that reaches a season only', OF_SEASON, PLAIN, undefined],
-  ])('opens nothing for %s', async (_, scope, grant, holds) => {
-    const context = await contextOf(actorOf({ role: 'some', scope, grant }), holds);
+  test('acts in the one season of someone who holds the permission nowhere else', async () => {
+    const context = await contextOf(
+      actorOf({ role: 'coordinator', scope: OF_SEASON, grant: PLAIN }),
+    );
+    expect(context).toMatchObject({ permissions: [], seasons: [SEASON], conditions: [] });
+  });
+
+  test('opens nothing for a condition the route does not hold', async () => {
+    const context = await contextOf(actorOf({ role: 'some', scope: ORG, grant: ADDRESSED }), []);
     expect(context).toMatchObject({
       person: PERSON,
       permissions: [],

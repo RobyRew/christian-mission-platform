@@ -36,6 +36,7 @@ describe('News', () => {
     season: 'season-a',
     seasonSlug: 'example-season',
     seasonName: { en: 'Example Season' },
+    teams: [],
     title: { en: `Title ${id}` },
     body: { en: `Words ${id}` },
     createdAt: new Date('2026-12-04T10:00:00Z'),

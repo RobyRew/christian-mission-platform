@@ -99,7 +99,7 @@ export const SECTIONS: Readonly<Record<SettingsSection, SectionEntry>> = {
 };
 
 /** The sets of sibling pages drawn as tabs under a record's title. */
-export type PanelSet = 'page' | 'application' | 'campaign' | 'survey';
+export type PanelSet = 'page' | 'application';
 
 /** One page of the app: what it is called, and what stands above it. */
 export interface AppPage {
@@ -140,7 +140,10 @@ export interface PanelPage extends AppPage {
   menu?: true;
   /** It is opened from the field of the search in the frame and belongs to no place. */
   field?: true;
-  /** An address of before that leads on to its new home; no link goes to it. */
+  /**
+   * An address of before that leads on to its new home; no link goes to it, but for somebody let in there and not at the
+   * new home, for whom it draws its part still (`stead` in src/shell/places.ts).
+   */
   leadsOn?: true;
   /** Its drawing, where a page shows one beside its name. A place's is ShellIcon's. */
   icon?: IconName;
@@ -282,157 +285,182 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
   },
 
   // ---- Money ----
-  // docs/slices/P3-01.md: budget against spending, the expenses, a new one and one expense; the contributions of
+  // docs/slices/P3-01.md: the season's money and a team's, the expenses, a new one and one expense; the contributions of
   // docs/slices/P2-04.md.
-  '/admin/money': {
+  '/money': {
     label: 'panel.page.money',
     parent: '/admin',
     follows: true,
     icon: 'tag',
   },
-  '/admin/money/expenses': {
+  '/money/teams/[team]': { label: 'panel.page.teamReconciliation', parent: '/money' },
+  // What the overview and a team's money were before, and where their forms are still posted.
+  '/admin/money': { label: 'panel.page.money', parent: '/admin', leadsOn: true },
+  '/admin/money/budget': {
+    label: 'panel.page.budget',
+    parent: '/money',
+    follows: true,
+    leadsOn: true,
+  },
+  '/admin/money/advances': { label: 'panel.page.advances', parent: '/money', leadsOn: true },
+  '/admin/money/reconciliation': {
+    label: 'panel.page.reconciliation',
+    parent: '/money',
+    leadsOn: true,
+  },
+  '/admin/money/reconciliation/[team]': {
+    label: 'panel.page.teamReconciliation',
+    parent: '/money',
+    leadsOn: true,
+  },
+  '/admin/money/summary': { label: 'panel.page.moneySummary', parent: '/money', leadsOn: true },
+  '/money/expenses': {
     label: 'panel.page.expenses',
     parent: '/admin',
     follows: true,
     icon: 'list',
   },
-  '/admin/money/expenses/new': {
+  '/money/expenses/new': {
     label: 'panel.page.newExpense',
-    parent: '/admin/money/expenses',
+    parent: '/money/expenses',
     button: true,
     icon: 'plus',
   },
+  '/money/expenses/[expense]': { label: 'panel.page.expense', parent: '/money/expenses' },
+  // The addresses the expenses had, where their forms are still posted.
+  '/admin/money/expenses': {
+    label: 'panel.page.expenses',
+    parent: '/money/expenses',
+    leadsOn: true,
+  },
+  '/admin/money/expenses/new': {
+    label: 'panel.page.newExpense',
+    parent: '/money/expenses',
+    leadsOn: true,
+  },
   '/admin/money/expenses/[expense]': {
     label: 'panel.page.expense',
-    parent: '/admin/money/expenses',
+    parent: '/money/expenses',
+    leadsOn: true,
   },
-  '/admin/contributions': {
+  '/money/contributions': {
     label: 'panel.page.contributions',
     parent: '/admin',
     follows: true,
     icon: 'heart',
   },
-  // docs/slices/P3-04.md: the review queue and one decision, the reconciliations and one team's, the season's
-  // summary, the export pack; docs/slices/P4-09.md: the packs of receipt photographs.
+  // The address it had, where its forms are still posted.
+  '/admin/contributions': {
+    label: 'panel.page.contributions',
+    parent: '/admin',
+    leadsOn: true,
+  },
+  // docs/slices/P3-04.md and P4-09.md: what waits for a reviewer is the first of the expenses, a decision is posted at
+  // the address of the review, which draws the expenses for whoever sees no money, and the export with its packs of
+  // photographs is one sheet over Money.
   '/admin/money/review': {
     label: 'panel.page.review',
-    parent: '/admin',
+    parent: '/money/expenses',
     follows: true,
-    icon: 'checklist',
+    leadsOn: true,
   },
   '/admin/money/review/[expense]': {
     label: 'panel.page.reviewExpense',
-    parent: '/admin/money/review',
+    parent: '/money/expenses',
+    leadsOn: true,
   },
-  '/admin/money/budget': {
-    label: 'panel.page.budget',
-    parent: '/admin',
-    follows: true,
-    icon: 'sliders',
-  },
-  '/admin/money/advances': {
-    label: 'panel.page.advances',
-    parent: '/admin',
-    follows: true,
-    icon: 'swap',
-  },
-  '/admin/money/reconciliation': {
-    label: 'panel.page.reconciliation',
-    parent: '/admin',
-    follows: true,
-    icon: 'checkCircle',
-  },
-  '/admin/money/reconciliation/[team]': {
-    label: 'panel.page.teamReconciliation',
-    parent: '/admin/money/reconciliation',
-  },
-  '/admin/money/summary': {
-    label: 'panel.page.moneySummary',
-    parent: '/admin',
-    follows: true,
-    icon: 'hash',
-  },
-  '/admin/money/export': {
-    label: 'panel.page.moneyExport',
-    parent: '/admin/money/expenses',
-    button: true,
-    follows: true,
-    icon: 'external',
-  },
-  '/admin/money/export/packs': {
-    label: 'panel.page.moneyPacks',
-    parent: '/admin',
-    follows: true,
-    icon: 'package',
-  },
+  '/admin/money/export': { label: 'panel.page.moneyExport', parent: '/money', leadsOn: true },
+  '/admin/money/export/packs': { label: 'panel.page.moneyPacks', parent: '/money', leadsOn: true },
 
   // ---- Messages ----
-  // docs/slices/P1-09.md: the inbox and one message; docs/slices/P2-08.md: the campaigns, one of them as a record
-  // of two tabs, the newsletter, a season's announcements.
+  // docs/slices/P1-09.md: the inbox and one message.
   '/admin/inbox': {
     label: 'panel.page.inbox',
     parent: '/admin',
     title: 'inbox.title',
     icon: 'message',
   },
-  '/admin/inbox/[id]': { label: 'panel.page.message', parent: '/admin/inbox' },
-  '/admin/campaigns': {
-    label: 'panel.page.campaigns',
+  '/messages/[id]': { label: 'panel.page.message', parent: '/admin/inbox' },
+  '/admin/inbox/[id]': { label: 'panel.page.message', parent: '/admin/inbox', leadsOn: true },
+  // docs/slices/P2-08.md; docs/slices/P1-23.md, section 4: what was sent to many and one message of it, a new one and a
+  // draft, and the subscribers.
+  '/messages/sent': {
+    label: 'panel.tab.sent',
     parent: '/admin',
-    title: 'campaign.list.title',
-    icon: 'zap',
+    title: 'panel.tab.sent',
+    icon: 'send',
   },
+  '/messages/sent/[campaign]': { label: 'panel.page.message', parent: '/messages/sent' },
+  '/messages/new': {
+    label: 'app.make.message',
+    parent: '/messages/sent',
+    button: true,
+  },
+  '/messages/new/[campaign]': { label: 'app.make.message', parent: '/messages/sent' },
+  '/messages/subscribers': {
+    label: 'panel.tab.subscribers',
+    parent: '/admin',
+    title: 'panel.tab.subscribers',
+    icon: 'file',
+  },
+  // The addresses they had, where their forms are still posted.
+  '/admin/campaigns': { label: 'panel.tab.sent', parent: '/messages/sent', leadsOn: true },
   '/admin/campaigns/[campaign]': {
-    label: 'panel.page.campaign',
-    parent: '/admin/campaigns',
-    set: 'campaign',
+    label: 'app.make.message',
+    parent: '/messages/sent',
+    leadsOn: true,
   },
   '/admin/campaigns/[campaign]/preview': {
-    label: 'panel.page.campaignPreview',
-    parent: '/admin/campaigns/[campaign]',
-    set: 'campaign',
+    label: 'app.make.message',
+    parent: '/messages/sent',
+    leadsOn: true,
   },
-  // docs/slices/P3-07.md: the surveys, one survey as a record of four tabs, one respondent's answers.
-  '/admin/surveys': {
+  '/admin/newsletter': {
+    label: 'panel.tab.subscribers',
+    parent: '/messages/subscribers',
+    leadsOn: true,
+  },
+  '/admin/seasons/[season]/announcements': {
+    label: 'app.make.message',
+    parent: '/admin',
+    icon: 'bell',
+    leadsOn: true,
+  },
+  // docs/slices/P3-07.md; docs/slices/P1-23.md, section 4: the surveys and one survey, a page that follows its state.
+  '/messages/surveys': {
     label: 'panel.page.surveys',
     parent: '/admin',
     title: 'survey.list.title',
+    follows: true,
     icon: 'poll',
   },
+  '/messages/surveys/[survey]': { label: 'panel.page.survey', parent: '/messages/surveys' },
+  // The addresses they had, where their forms are still posted.
+  '/admin/surveys': { label: 'panel.page.surveys', parent: '/messages/surveys', leadsOn: true },
   '/admin/surveys/[survey]': {
     label: 'panel.page.survey',
-    parent: '/admin/surveys',
-    set: 'survey',
+    parent: '/messages/surveys',
+    leadsOn: true,
   },
   '/admin/surveys/[survey]/questions': {
     label: 'panel.page.surveyQuestions',
-    parent: '/admin/surveys/[survey]',
-    set: 'survey',
+    parent: '/messages/surveys',
+    leadsOn: true,
   },
   '/admin/surveys/[survey]/results': {
     label: 'panel.page.surveyResults',
-    parent: '/admin/surveys/[survey]',
-    set: 'survey',
+    parent: '/messages/surveys',
+    leadsOn: true,
   },
   '/admin/surveys/[survey]/responses': {
     label: 'panel.page.surveyResponses',
-    parent: '/admin/surveys/[survey]',
-    set: 'survey',
+    parent: '/messages/surveys',
+    leadsOn: true,
   },
   '/admin/surveys/[survey]/responses/[assignment]': {
     label: 'panel.page.surveyResponse',
-    parent: '/admin/surveys/[survey]/responses',
-  },
-  '/admin/newsletter': {
-    label: 'panel.page.newsletter',
-    parent: '/admin',
-    title: 'newsletter.page.title',
-    icon: 'file',
-  },
-  '/admin/seasons/[season]/announcements': {
-    label: 'panel.page.announcements',
-    parent: '/admin',
-    icon: 'bell',
+    parent: '/messages/surveys',
+    leadsOn: true,
   },
 
   // ---- Website ----
@@ -455,17 +483,41 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin/pages/[key]',
     set: 'page',
   },
+  // docs/slices/P1-23.md, section 4: the materials and one of them, for whoever reads and for whoever changes them.
+  '/materials': {
+    label: 'panel.tab.materials',
+    parent: '/admin',
+    icon: 'book',
+  },
+  '/materials/[resource]': { label: 'panel.page.resource', parent: '/materials' },
+  // Where their forms are posted. Each address leads on, but for whoever changes the materials and is let in to no page
+  // that reads them: for them it draws its part (components/resource-editor/reach.ts).
   '/admin/resources': {
     label: 'panel.page.resources',
     parent: '/admin',
-    title: 'resources.admin.list.title',
+    leadsOn: true,
     icon: 'book',
   },
-  '/admin/resources/new': { label: 'panel.page.newResource', parent: '/admin/resources' },
-  '/admin/resources/[resource]': { label: 'panel.page.resource', parent: '/admin/resources' },
+  '/admin/resources/new': {
+    label: 'panel.page.newResource',
+    parent: '/admin/resources',
+    leadsOn: true,
+  },
+  '/admin/resources/[resource]': {
+    label: 'panel.page.resource',
+    parent: '/admin/resources',
+    leadsOn: true,
+  },
   '/admin/resources/[resource]/song': {
     label: 'panel.page.song',
     parent: '/admin/resources/[resource]',
+    leadsOn: true,
+  },
+  '/admin/resources/setlists': {
+    label: 'panel.page.setlists',
+    parent: '/admin/resources',
+    leadsOn: true,
+    icon: 'music',
   },
   // docs/slices/P2-09.md: testimonials, a new one and one testimonial; the gallery and one picture.
   '/admin/testimonials': {
@@ -486,12 +538,6 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
     icon: 'image',
   },
   '/admin/gallery/[item]': { label: 'panel.page.galleryItem', parent: '/admin/gallery' },
-  '/admin/resources/setlists': {
-    label: 'panel.page.setlists',
-    parent: '/admin',
-    follows: true,
-    icon: 'music',
-  },
   '/admin/statistics/visits': {
     label: 'panel.page.visits',
     parent: '/admin',
@@ -729,8 +775,9 @@ function parameterOf(segment: string): string | undefined {
 /**
  * The page of the manifest an address names, with its parameters, for a page drawn without the router's
  * pattern (a page drawn alone, as the rendering tests draw one). A pattern whose segments are written out
- * wins over one that takes a parameter in their place: `/admin/seasons/new` is not a season. A short address
- * (src/shell/places.ts) names its page without a parameter; the root of the app is of no page alone.
+ * wins over one that takes a parameter in their place: `/admin/seasons/new` is not a season, and the short address
+ * `/messages/for-me` (src/shell/places.ts) no message. A short address names its page without a parameter; the root of
+ * the app is of no page alone.
  */
 export function placeOfPath(pathname: string): Place | undefined {
   const path = segmentsOf(pathname);
@@ -754,9 +801,9 @@ export function placeOfPath(pathname: string): Place | undefined {
       best = { place: { pattern, params }, fixed };
     }
   }
-  if (best !== undefined) return best.place;
+  if (best?.fixed === path.length) return best.place;
   const [short] = [...HOMES.values()].filter((page) => pathname !== '/' && page.at === pathname);
-  return short === undefined ? undefined : { pattern: short.page, params: {} };
+  return short === undefined ? best?.place : { pattern: short.page, params: {} };
 }
 
 /**
@@ -949,6 +996,14 @@ function labelOf(context: NavContext, pattern: string): MessageKey | undefined {
   return home?.view ?? home?.also ?? panelPageOf(pattern)?.tab ?? page?.label;
 }
 
+/** The address of a page for the person: the place's own, for the page that shares it and is their first one there. */
+function addressIn(context: NavContext, pattern: string, params: Params): string | undefined {
+  const home = HOMES.get(pattern);
+  return home?.first !== undefined && pagesOf(context, home.in)[0]?.page === pattern
+    ? home.first
+    : addressOf(pattern, params);
+}
+
 function linkOf(
   context: NavContext,
   pattern: string,
@@ -956,7 +1011,7 @@ function linkOf(
   params: Params = paramsOf(context),
 ): NavLink | undefined {
   const label = labelOf(context, pattern);
-  const path = addressOf(pattern, params);
+  const path = addressIn(context, pattern, params);
   if (label === undefined || path === undefined) return undefined;
   return {
     pattern,
@@ -1038,7 +1093,10 @@ function pagesOf(context: NavContext, place: PanelPlace): PlacePage[] {
       addressOf(page, params) !== undefined &&
       opensTo(context, page, params),
   );
-  return open.filter((each, index) => index === 0 || each.stead !== true);
+  return open.filter(
+    (each, index) =>
+      each.stead !== true || open.slice(0, index).every((before) => before.stead === true),
+  );
 }
 
 /** The pages of the one section a person without Settings has, for the place that uses them. */
@@ -1109,7 +1167,10 @@ export function isFirstLevel(context: NavContext): boolean {
 function partsOf(context: NavContext, place: PanelPlace): { views: NavLink[]; also: NavLink[] } {
   const pages = pagesOf(context, place);
   const holder = holderOf(context);
-  const named = pages.filter((each) => each.view !== undefined);
+  const named = pages.filter(
+    ({ view, after }) =>
+      view !== undefined && (after === undefined || !pages.some(({ page }) => page === after)),
+  );
   const [first] = pages;
   const views = named.length > 0 ? named.slice(0, VIEWS) : first === undefined ? [] : [first];
   const draw = (each: PlacePage): NavLink[] => {
@@ -1136,9 +1197,16 @@ function partsOf(context: NavContext, place: PanelPlace): { views: NavLink[]; al
 export function tabsUnderTitle(context: NavContext): NavLink[] {
   const page = panelPageOf(context.place.pattern);
   if (!isFirstLevel(context)) return setTabs(context);
-  // A page that stands in for the place's first one has nothing to lead back to: the place's link is the way there.
-  if (HOMES.get(context.place.pattern)?.stead === true) return [];
   const place = currentPlace(context);
+  // A page that stands in for another, opened by whoever has that one, has nothing to lead back to: the place's link is
+  // the way there.
+  const { pattern } = context.place;
+  if (
+    HOMES.get(pattern)?.stead === true &&
+    !(place !== undefined && pagesOf(context, place).some((each) => each.page === pattern))
+  ) {
+    return [];
+  }
   const tabs =
     page?.section !== undefined && hasSettings(context)
       ? sectionPages(context, page.section)

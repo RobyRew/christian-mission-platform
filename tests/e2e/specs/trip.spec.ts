@@ -13,18 +13,12 @@ import {
   FAKE_IDP,
   HOME_TAG,
 } from '../support/servers.ts';
-import {
-  endProviderSessions,
-  openRow,
-  signIn,
-  submit,
-  typeInto,
-} from '../support/staff-browser.ts';
+import { endProviderSessions, signIn, submit, typeInto } from '../support/staff-browser.ts';
 
 // docs/slices/P2-04.md, as the people meet it: travel that ends before it starts is refused with what was typed
 // kept and nothing stored, and once saved it is what the staff read by the day; a form opened before the
-// mission and sent after its start changes nothing (choice 3); a contribution the Treasurer marks and takes
-// back is what the person reads, with the amount staff set kept (choice 4); the T-shirt order counts the
+// mission and sent after its start changes nothing (choice 3); a contribution the Treasurer marks paid in Money and
+// takes back is what the person reads, with the amount staff set kept (choice 4); the T-shirt order counts the
 // accepted and names nobody (choice 7).
 //
 // Tagged `@home`: the tests write the home database. Nadia, accepted in the seed with travel and a contribution
@@ -109,9 +103,9 @@ async function leavesOn(page: Page, day: string): Promise<void> {
   await expect(field).toHaveValue(day);
 }
 
-/** Nadia's row in the staff's list of contributions. */
+/** Nadia's row among the contributions. */
 function contributionRow(page: Page): Locator {
-  return page.locator('tr').filter({ has: page.locator(`#row-${APPLICATION}`) });
+  return page.locator(`#co-${APPLICATION}`);
 }
 
 test.describe('travel, contributions and the T-shirt order', { tag: HOME_TAG }, () => {
@@ -230,13 +224,16 @@ test.describe('travel, contributions and the T-shirt order', { tag: HOME_TAG }, 
     await expect(own).not.toContainText(en['trip.state.paid']);
 
     await page.context().setExtraHTTPHeaders(clientHeaders(CLIENT.contribution));
-    await asStaff(page, request, TEO, '/admin/contributions?state=all&lang=en');
+    await asStaff(page, request, TEO, '/money/contributions?lang=en');
     const row = contributionRow(page);
+    await expect(row).toContainText('420 RON');
     await submit(
       page,
       row.getByRole('button', { name: en['trip.contribution.markPaid'], exact: true }),
     );
-    await expect(row.getByRole('status')).toContainText(en['trip.contribution.saved']);
+    // She stands under another chip now; the line over the list says it, with the way back.
+    await expect(row).toHaveCount(0);
+    await expect(page.getByRole('main')).toContainText('is marked paid, 420 RON.');
     await hers.reload();
     // The closed row has the words everybody has who owes nothing; that it was paid, and how much, opens with a press
     // (docs/slices/P1-24.md, 2.3, rule 10).
@@ -247,23 +244,26 @@ test.describe('travel, contributions and the T-shirt order', { tag: HOME_TAG }, 
     await expect(own.getByText(en['trip.state.paid'])).toBeVisible();
     await expect(own.getByText(en['trip.state.paid'])).toContainText('420');
 
-    // Pressed on the wrong person: the same row takes it back.
+    // Pressed on the wrong person: the line takes it back.
     await submit(
       page,
-      row.getByRole('button', { name: en['trip.contribution.undo'], exact: true }),
+      page.getByRole('main').getByRole('button', { name: en['panel.undo'], exact: true }),
     );
+    await expect(row).toBeVisible();
     await hers.reload();
     await expect(own).toContainText(en['trip.own.contributionHint']);
     await expect(own).not.toContainText(en['trip.state.paid']);
     await expect(own).toContainText('420');
 
     // The amount agreed anew.
-    await openRow(page, row.locator('details.co-more'));
-    await typeInto(page, page.locator(`#set-${APPLICATION}-amount`), '350');
+    await row.getByRole('link').click();
+    const sheet = page.getByRole('dialog');
+    await typeInto(page, page.locator('#contribution-amount'), '350');
     await submit(
       page,
-      row.getByRole('button', { name: en['trip.contribution.save'], exact: true }),
+      sheet.getByRole('button', { name: en['trip.contribution.save'], exact: true }),
     );
+    await expect(row).toContainText('350 RON');
     await hers.reload();
     await expect(own).toContainText('350');
     await expect(own).not.toContainText('420');

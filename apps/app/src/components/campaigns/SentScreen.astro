@@ -1,0 +1,88 @@
+---
+/**
+ * Sent with nothing open (docs/slices/P1-23.md, sections 4 and 10), a view of Messages: the list, and beside it at a desk
+ * the message that left last and the way to it. None is opened by itself: whose names and addresses a message went to is
+ * read, and recorded, when somebody opens it.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import One from '../../layouts/One.astro';
+import NewMessage from '../messages/NewMessage.astro';
+import Action from '../panel/Action.astro';
+import Beside from '../panel/Beside.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import Empty from '../panel/Empty.astro';
+import { textIn } from '../staff/words.ts';
+import { SENT_PATH } from './paths.ts';
+import { rowPath, type SentScreenList } from './screen.ts';
+import SentList from './SentList.astro';
+import { campaignTitle, doneText, itemText } from './words.ts';
+import '../inbox/messages.css';
+import './campaigns.css';
+import './sent.css';
+
+interface Props {
+  /** The list; nothing when it could not be read. */
+  list: SentScreenList | undefined;
+  actor: Actor;
+  locale: Locale;
+}
+
+const { list, actor, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const done = doneText(t, url.searchParams.get('done'));
+const last = list?.sent[0];
+const none = list !== undefined && list.sent.length === 0 && list.waiting.length === 0;
+const empty = t(list?.others === true ? 'message.list.emptySeason' : 'message.list.empty');
+---
+
+<One
+  title={list === undefined ? t('error.server.title') : t('panel.place.messages')}
+  documentTitle={t('panel.tab.sent')}
+  locale={locale}
+  actor={actor}
+  place={SENT_PATH}
+>
+  {list !== undefined && <NewMessage slot="actions" actor={actor} locale={locale} />}
+  {list === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : none && !list.others ? (
+    <Empty title={empty} icon="send">
+      {done !== undefined && <DoneLine done={done} />}
+    </Empty>
+  ) : (
+    <div class="in-beside">
+      <Beside listName={t('panel.tab.sent')} sheetName={t('message.list.latest')}>
+        <SentList slot="list" list={list} locale={locale}>
+          {none && (
+            <div class="in-empty cm-none">
+              <p>{empty}</p>
+            </div>
+          )}
+        </SentList>
+        {done !== undefined && <DoneLine slot="done" done={done} />}
+        <div class="in-none">
+          <span class="in-none-icon">
+            <Icon name="send" size={28} />
+          </span>
+          {last === undefined ? (
+            <p class="in-none-title">{empty}</p>
+          ) : (
+            <>
+              <p class="in-none-title">
+                {last.way === 'email'
+                  ? campaignTitle(t, last.campaign)
+                  : textIn(last.announcement.title, locale)}
+              </p>
+              <p>{itemText(t, locale, last, list.names)}</p>
+              <Action href={rowPath(last, url)}>{t('survey.list.open')}</Action>
+            </>
+          )}
+        </div>
+      </Beside>
+    </div>
+  )}
+</One>

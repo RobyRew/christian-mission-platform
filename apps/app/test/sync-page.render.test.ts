@@ -177,7 +177,7 @@ describe('without a connection', () => {
       '/portal/tasks',
       `/checklists/${syncPageOf().seasons[0]?.id ?? ''}`,
       `/portal/money/${syncPageOf().teams[0]?.id ?? ''}/new`,
-      '/portal/resources/offline',
+      '/materials',
     ]) {
       expect(list).toContain(`href="${href}"`);
     }

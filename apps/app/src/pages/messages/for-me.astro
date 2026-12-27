@@ -1,0 +1,25 @@
+---
+/**
+ * "For me" for whoever has the inbox at `/messages` (docs/slices/P1-23.md, section 4), behind the session alone: what
+ * the platform told this person. Anybody else has it at the address of the place, where this one leads in one step.
+ */
+import { MESSAGES_PATH } from '../../components/messages/paths.ts';
+import { inboxActor } from '../../components/messages/who.ts';
+import { type ForMe, readForMe } from '../../components/notifications/forMe.ts';
+import ForMeScreen from '../../components/notifications/ForMeScreen.astro';
+import { keptParameters } from '../../components/notifications/load.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+
+export const prerender = false;
+
+const actor = await inboxActor(Astro.locals);
+let told: ForMe | undefined;
+if (actor === undefined) {
+  Astro.locals.seeOther = withQuery(MESSAGES_PATH, Astro.url, keptParameters(Astro.url));
+} else {
+  told = await readForMe(Astro);
+  if (told.failed) Astro.response.status = 500;
+}
+---
+
+{told !== undefined && <ForMeScreen told={told} apart />}

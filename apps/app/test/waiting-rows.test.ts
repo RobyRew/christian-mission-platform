@@ -242,7 +242,7 @@ describe('waitingRows', () => {
     });
     const to = new URL(leader?.href ?? '', 'https://app.example.org');
     expect(to.pathname).toBe('/account/second-factor');
-    expect(to.searchParams.get('returnTo')).toBe('/portal/money?lang=es');
+    expect(to.searchParams.get('returnTo')).toBe('/money?lang=es');
     expect(to.searchParams.get('lang')).toBe('es');
     expect(others.map((row) => row.label)).toEqual(['Task late']);
 

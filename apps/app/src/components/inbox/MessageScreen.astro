@@ -1,0 +1,187 @@
+---
+/**
+ * A message or an offer of a place, open beside its list (docs/slices/P1-23.md, sections 4, 9 and 10; the picture
+ * 31-messages; docs/slices/P1-09.md, decisions 5, 16 and 17, rulings 26 and 27): what was sent, the answers and the
+ * frame the next one is written in, and at the end of its name who has it and the three dots. Below 80 rem the message
+ * is the page, with the way back, its place in the list and the ones before and after it.
+ *
+ * It is the one drawing of a message, whatever list stands beside it: the inbox's, or what waits on Today
+ * (`?from=today`), where the frame stands at Today; beside its own list it stands at the inbox, with the views of
+ * Messages on the title's line, as a person does in People. ./screen.ts reads it. The title of the document names the kind
+ * alone: a browser keeps titles in its history, where a visitor's name has no place (ruling 39).
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Panel from '../../layouts/Panel.astro';
+import { OFFICE_TODAY } from '../door/paths.ts';
+import NewMessage from '../messages/NewMessage.astro';
+import Beside from '../panel/Beside.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import { noteOpened } from '../search/opened.ts';
+import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import WaitingList from '../today/WaitingList.astro';
+import AddPlace from './AddPlace.astro';
+import { REPLY_ID } from './fields.ts';
+import { keptOf, viewParameters } from './filter.ts';
+import Has from './Has.astro';
+import InboxList from './InboxList.astro';
+import MessageMenu from './MessageMenu.astro';
+import Offer from './Offer.astro';
+import { INBOX_PATH, INBOX_PLACE, messagePath, messagePost } from './paths.ts';
+import { placeFields } from './places.ts';
+import { faultsOfRefusal, type Refusal } from './refusal.ts';
+import RefusalLine from './RefusalLine.astro';
+import ReplyForm from './ReplyForm.astro';
+import { doneText } from './said.ts';
+import type { MessageScreen } from './screen.ts';
+import Sent from './Sent.astro';
+import Thread from './Thread.astro';
+import '../staff/editor.css';
+import '../today/office.css';
+import './messages.css';
+
+interface Props {
+  screen: MessageScreen;
+  locale: Locale;
+  refusal?: Refusal | undefined;
+  /** The text of a refused reply. */
+  typed?: string | undefined;
+  /** The version a reply was posted with, when the reply failed. */
+  posted?: number | undefined;
+  /** The sheet of the place refused: what it held, and what is wrong with each field, in words. */
+  adding?: { values: Values; faults: ReadonlyMap<string, string> } | undefined;
+}
+
+const { screen, locale, refusal, typed, posted, adding } = Astro.props;
+const { page, list, today, places, signature } = screen;
+const { message } = page;
+const { proposal } = message;
+const t = translator(locale);
+const url = Astro.url;
+const { actor } = Astro.locals.access;
+if (actor === undefined) throw new Error('A message was drawn without an actor');
+const me = actor.person;
+// The frame notes what a page opens by the place it stands at, which is here the list's (../search/opened.ts).
+if (refusal === undefined) noteOpened(me, { kind: 'message', id: message.id });
+
+const kept = keptOf(url);
+const self = withQuery(messagePath(message.id), url, kept);
+const action = withQuery(messagePost(message.id), url, kept);
+/** The list the message was opened from, and its place in it when it is on the page of the list that was read. */
+const rows = list?.rows ?? [];
+const at = rows.findIndex((row) => row.id === message.id);
+const beside = (offset: number): string | undefined => {
+  const row = at < 0 ? undefined : rows[at + offset];
+  return row === undefined ? undefined : withQuery(messagePath(row.id), url, kept);
+};
+const first = list === undefined ? 0 : (list.view.page - 1) * 50;
+const back =
+  today === undefined
+    ? {
+        href: withQuery(INBOX_PATH, url, list === undefined ? {} : viewParameters(list.view)),
+        label: t('panel.place.messages'),
+      }
+    : { href: today.href, label: t('panel.page.overview') };
+
+/** A failed reply under a message that has moved on since: it may be the reply itself that moved it. */
+const unsure = posted !== undefined && message.version !== posted;
+const done = refusal === undefined ? doneText(t, url, page, me) : undefined;
+const fields = proposal === null ? undefined : placeFields(t, proposal);
+---
+
+<Panel
+  title={t(today === undefined ? 'panel.place.messages' : 'panel.page.overview')}
+  documentTitle={t(`inbox.kind.${message.kind}`)}
+  locale={locale}
+  place={today === undefined ? INBOX_PLACE : OFFICE_TODAY}
+>
+  {today === undefined && <NewMessage slot="actions" actor={actor} locale={locale} />}
+  <div class="in-beside">
+    <Beside
+      listName={t(today === undefined ? 'inbox.title' : 'panel.today.waiting')}
+      record={{
+        name: proposal === null ? message.name : t('inbox.offers', { place: proposal.place }),
+        back,
+        place: at < 0 || list === undefined ? undefined : { at: first + at + 1, total: list.total },
+        previous: beside(-1),
+        next: beside(1),
+      }}
+    >
+      <Fragment slot="list">
+        {list !== undefined && (
+          <InboxList list={list} me={me} current={message.id} locale={locale} />
+        )}
+        {today !== undefined &&
+          (today.kinds === undefined ? (
+            <p class="of-failed">{t('panel.today.unread')}</p>
+          ) : (
+            <WaitingList
+              kinds={today.kinds}
+              label={t('panel.today.waiting')}
+              locale={locale}
+              current={`today-${message.id}`}
+              compact
+            />
+          ))}
+      </Fragment>
+      <Fragment slot="tools">
+        <Has page={page} me={me} action={action} locale={locale} />
+        <MessageMenu page={page} action={action} locale={locale} />
+      </Fragment>
+      {done !== undefined && <DoneLine slot="done" done={done.done} then={done.then} />}
+      <div class="in-record">
+        <RefusalLine
+          refusal={refusal}
+          unsure={unsure}
+          locale={locale}
+          fieldId={(name: string) => (name === 'body' ? REPLY_ID : undefined)}
+          fieldLabel={(name: string) => t(name === 'body' ? 'inbox.reply.body' : 'inbox.has.label')}
+        />
+        <Sent page={page} locale={locale}>
+          {proposal !== null && (
+            <Offer
+              id={message.id}
+              proposal={proposal}
+              language={message.locale}
+              places={places}
+              locale={locale}
+            />
+          )}
+        </Sent>
+        <Thread
+          replies={message.replies}
+          names={page.names}
+          me={me}
+          language={message.locale}
+          locale={locale}
+        />
+        <ReplyForm
+          message={message}
+          action={action}
+          signature={signature}
+          typed={typed}
+          posted={posted}
+          faults={faultsOfRefusal(refusal)}
+          locale={locale}
+        />
+        {fields !== undefined &&
+          places !== undefined &&
+          places.known === undefined &&
+          adding === undefined && (
+            <AddPlace action={action} back={self} values={fields} locale={locale} />
+          )}
+      </div>
+      {adding !== undefined && (
+        <AddPlace
+          slot="question"
+          action={action}
+          back={self}
+          values={adding.values}
+          faults={adding.faults}
+          locale={locale}
+        />
+      )}
+    </Beside>
+  </div>
+</Panel>

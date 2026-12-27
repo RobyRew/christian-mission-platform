@@ -1,0 +1,29 @@
+---
+/**
+ * "New message", the action of the views of Messages (docs/slices/P1-23.md, section 4), for whoever the page that
+ * writes it lets in; nothing for anybody else. It lies on the soft ground: the one orange button of these pages answers.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { sees } from '../../panel/nav.ts';
+import { withQuery } from '../staff/paths.ts';
+import { NEW_MESSAGE_PATH } from './paths.ts';
+import '../applications/people.css';
+
+interface Props {
+  actor: Actor;
+  locale: Locale;
+}
+
+const { actor, locale } = Astro.props;
+const t = translator(locale);
+---
+
+{sees(actor, NEW_MESSAGE_PATH, {}) && (
+  <a class="se-button pk-button ap-soft" href={withQuery(NEW_MESSAGE_PATH, Astro.url)}>
+    <Icon name="plus" size={18} />
+    <span>{t('app.make.message')}</span>
+  </a>
+)}

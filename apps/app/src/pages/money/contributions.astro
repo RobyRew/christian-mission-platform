@@ -1,0 +1,20 @@
+---
+/**
+ * Contributions, a view of Money (docs/slices/P1-23.md, section 4), behind `applications.read_contribution` in any
+ * place: the database gives the rows of the seasons and regions the reader reaches. The season is the one in the frame;
+ * the address says the chip (`?state=`), the region (`?region=`) and whose sheet is open (`?open=`). It is drawn by
+ * components/finance/contributions/Screen.astro, and posts at the address it had, `/admin/contributions`.
+ */
+import { changesOf } from '../../components/finance/contributions/load.ts';
+import Screen from '../../components/finance/contributions/Screen.astro';
+import { readScreen } from '../../components/finance/contributions/screen.ts';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const screen = await readScreen(Astro.locals, actor, Astro.url);
+if (screen.failed) Astro.response.status = 500;
+---
+
+<Screen {...screen} changes={changesOf(actor, screen.season)} locale={locale} />

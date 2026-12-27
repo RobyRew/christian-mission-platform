@@ -1,200 +1,80 @@
 ---
 /**
- * The packs of a season's receipt photographs (docs/slices/P4-09.md; FIN-13), behind `exports.money` in any
- * place: each pack asked of the season, who asked it and when, its state (asked, being made, ready, failed)
- * and, once ready, its download and until when it is kept. A `POST` (recent sign-in) asks a pack, from the
- * scope the export form posts or, from this page, the whole season, and comes back with `?done=pack.asked`;
- * the worker makes it. A refused ask leads to the lines at the top (`#pack-lines`), where the refusal is. The
- * page does not refresh itself: no script.
+ * Where the sheet of the export is posted (docs/slices/P3-04.md, P4-09.md; FIN-13), under `exports.money` in any place with a
+ * recent sign-in. Without the receipts it leads to the file, which is made and recorded there; with them it asks a pack
+ * of photographs, which the worker makes, and leads back to the sheet, where the pack stands until it is thrown away.
+ *
+ * An old sign-in is asked for the second step over the sheet, and a refused ask draws it again. It was the page of the
+ * packs (docs/slices/P1-23.md, section 4), and as such leads on.
  */
-
-import Action from '../../../../../components/panel/Action.astro';
-import Badge from '../../../../../components/panel/Badge.astro';
-import Card from '../../../../../components/panel/Card.astro';
-import Cell from '../../../../../components/panel/Cell.astro';
-import Empty from '../../../../../components/panel/Empty.astro';
-import Row from '../../../../../components/panel/Row.astro';
-import SeasonPick from '../../../../../components/panel/SeasonPick.astro';
-import Table from '../../../../../components/panel/Table.astro';
+import { performAskPack } from '../../../../../components/finance/closing/packs.ts';
+import { EXPORT_PARAMETER } from '../../../../../components/finance/closing/paths.ts';
 import {
-  loadPacks,
-  type PacksPage,
-  performAskPack,
-} from '../../../../../components/finance/closing/packs.ts';
-import {
-  EXPORT_PATH,
-  PACKS_PATH,
-  packPath,
-} from '../../../../../components/finance/closing/paths.ts';
-import { packStateText, packTone } from '../../../../../components/finance/closing/words.ts';
-import Lines from '../../../../../components/finance/Lines.astro';
+  type ExportRead,
+  fileAddress,
+  loadExportSheet,
+  scopeOf,
+  sheetAddress,
+  withReceipts,
+} from '../../../../../components/finance/closing/sheet.ts';
+import ExportSheet from '../../../../../components/finance/closing/ExportSheet.astro';
+import ExpensesScreen from '../../../../../components/finance/expenses/ExpensesScreen.astro';
+import { leadOn } from '../../../../../components/finance/expenses/lead.ts';
+import NoExpenses from '../../../../../components/finance/expenses/NoExpenses.astro';
+import { type Read, readExpenses } from '../../../../../components/finance/expenses/screen.ts';
+import { EXPENSES_PATH } from '../../../../../components/finance/paths.ts';
 import { type Refusal, refusalOf } from '../../../../../components/finance/refusal.ts';
-import { sizeText } from '../../../../../components/lifecycle/words.ts';
 import { withQuery } from '../../../../../components/staff/paths.ts';
-import { utcText } from '../../../../../components/staff/words.ts';
-import SecondStep from '../../../../../components/step-up/SecondStep.astro';
-import Panel from '../../../../../layouts/Panel.astro';
 import { readForm, staffRequest } from '../../../../../staff.ts';
-import '../../../../../components/finance/finance.css';
-import '../../../../../components/finance/closing/closing.css';
 
 export const prerender = false;
 
 const { actor, locale, t } = staffRequest(Astro);
-const where = { requestId: Astro.locals.requestId, page: 'money.packs' };
-const pool = Astro.locals.services().pool;
-let asked = Astro.url.searchParams.get('season');
+const where = { requestId: Astro.locals.requestId, page: 'money.export' };
+const { pool } = Astro.locals.services();
+const asks = Astro.locals.held?.asks === true;
 
 let refusal: Refusal | undefined;
+let chosen = Astro.locals.held?.fields ?? new URLSearchParams();
 if (Astro.request.method === 'POST') {
   try {
-    const body = await readForm(Astro.request);
-    asked = body.get('season') ?? asked;
-    const season = await performAskPack(pool, actor, body, locale);
-    Astro.locals.seeOther = `${withQuery(PACKS_PATH, Astro.url, {
-      done: 'pack.asked',
-      season,
-    })}#packs`;
+    chosen = await readForm(Astro.request);
+    if (withReceipts(chosen)) {
+      const season = await performAskPack(pool, actor, scopeOf(chosen, locale), locale);
+      Astro.locals.seeOther = withQuery(EXPENSES_PATH, Astro.url, {
+        season,
+        [EXPORT_PARAMETER]: '1',
+        done: 'pack.asked',
+      });
+    } else Astro.locals.seeOther = fileAddress(chosen, Astro.url, locale);
   } catch (error) {
     refusal = refusalOf(error, where);
   }
+} else if (!asks) {
+  Astro.locals.seeOther = leadOn(EXPENSES_PATH, Astro.url, { [EXPORT_PARAMETER]: '1' });
 }
 
-let page: PacksPage | undefined;
-if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
-  try {
-    page = await loadPacks(pool, actor, asked);
-  } catch (error) {
-    refusal = refusalOf(error, where);
-  }
+let read: Read | undefined;
+let sheet: ExportRead | undefined;
+if (Astro.locals.seeOther === undefined) {
+  // The sheet stands over the list it was opened over: what was chosen is read as the address would say it.
+  const url = new URL(sheetAddress(chosen, Astro.url), Astro.url);
+  read = await readExpenses({ pool, actor, url, t, locale, where });
+  sheet = await loadExportSheet(pool, actor, chosen.get('season'), chosen, where, refusal);
+  if (refusal !== undefined) Astro.response.status = refusal.status;
+  else if (read.kind === 'failed') Astro.response.status = read.status;
 }
-if (refusal !== undefined) Astro.response.status = refusal.status;
-
-const season = page?.season;
-const askerName = (id: string): string => {
-  const found = page?.askers.get(id);
-  return found === undefined ? '—' : `${found.givenName} ${found.familyName}`;
-};
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Panel title={t('panel.page.moneyPacks')} locale={locale} help={t('finance.pack.intro')}>
-    {page === undefined ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : season === undefined ? (
-      <Empty title={t('finance.empty.seasons')} icon="calendar" />
-    ) : (
-      <>
-        <SecondStep
-          back={`${withQuery(PACKS_PATH, Astro.url, { season: season.id })}#pack-ask`}
-          locale={locale}
-        />
-        <div id="pack-lines">
-          <Lines url={Astro.url} locale={locale} refusal={refusal} />
-        </div>
-        <div class="fi-top">
-          <SeasonPick seasons={page.seasons} season={season} url={Astro.url} locale={locale} />
-          <Action
-            kind="secondary"
-            icon="download"
-            href={withQuery(EXPORT_PATH, Astro.url, { season: season.id })}
-          >
-            {t('finance.pack.toExport')}
-          </Action>
-        </div>
-
-        <section id="packs" aria-label={t('finance.pack.table')}>
-          {page.packs.length === 0 ? (
-            <Empty
-              title={t('finance.pack.none')}
-              text={t('finance.pack.noneText')}
-              icon="package"
-            />
-          ) : (
-            <Table
-              caption={t('finance.pack.table')}
-              captionHidden
-              columns={[
-                { label: t('finance.pack.col.asked') },
-                { label: t('finance.pack.col.by') },
-                { label: t('finance.pack.col.state') },
-                { label: t('finance.pack.col.photos'), numeric: true },
-                { label: t('finance.pack.col.file') },
-              ]}
-            >
-              {page.packs.map((pack) => (
-                <Row>
-                  <Cell label={t('finance.pack.col.asked')} head id={`pack-${pack.id}`}>
-                    {utcText(locale, pack.askedAt)}
-                    {Object.keys(pack.filter).length > 0 && (
-                      <span class="fi-sub">{t('finance.pack.filtered')}</span>
-                    )}
-                  </Cell>
-                  <Cell label={t('finance.pack.col.by')}>{askerName(pack.askedBy)}</Cell>
-                  <Cell label={t('finance.pack.col.state')}>
-                    <Badge tone={packTone(pack.state)}>{packStateText(t, pack.state)}</Badge>
-                  </Cell>
-                  <Cell label={t('finance.pack.col.photos')} numeric>
-                    {String(pack.photos)}
-                    {pack.missing !== null && pack.missing > 0 && (
-                      <span class="fi-sub">
-                        {t('finance.pack.missing', { count: String(pack.missing) })}
-                      </span>
-                    )}
-                  </Cell>
-                  <Cell label={t('finance.pack.col.file')} actions>
-                    {pack.state === 'ready' && pack.size !== null ? (
-                      <>
-                        <Action
-                          kind="secondary"
-                          icon="download"
-                          href={withQuery(packPath(pack.id), Astro.url)}
-                          describedby={`pack-${pack.id}`}
-                        >
-                          {t('finance.pack.download', { size: sizeText(pack.size, locale) })}
-                        </Action>
-                        <span class="fi-sub">
-                          {t('finance.pack.keptUntil', { at: utcText(locale, pack.expiresAt) })}
-                        </span>
-                      </>
-                    ) : pack.state === 'failed' ? (
-                      <span class="fi-sub">{t('finance.pack.failedText')}</span>
-                    ) : (
-                      <span class="fi-sub">{t('finance.pack.waitingText')}</span>
-                    )}
-                  </Cell>
-                </Row>
-              ))}
-            </Table>
-          )}
-        </section>
-
-        <Card
-          title={t('finance.pack.askTitle')}
-          id="pack-ask"
-          description={t('finance.pack.askText')}
-        >
-          <form
-            method="post"
-            action={`${withQuery(PACKS_PATH, Astro.url, { season: season.id })}#pack-lines`}
-            class="fi-form"
-          >
-            <input type="hidden" name="season" value={season.id} />
-            <div class="fi-buttons">
-              <Action kind="primary" icon="package">
-                {t('finance.pack.ask')}
-              </Action>
-              <Action
-                kind="quiet"
-                icon="filter"
-                href={withQuery(EXPORT_PATH, Astro.url, { season: season.id })}
-              >
-                {t('finance.pack.askFiltered')}
-              </Action>
-            </div>
-          </form>
-        </Card>
-      </>
-    )}
-  </Panel>
+{read?.kind === 'drawn' && sheet !== undefined ? (
+  <ExpensesScreen screen={read.screen} actor={actor}>
+    <ExportSheet
+      sheet={sheet}
+      back={withQuery(EXPENSES_PATH, Astro.url, read.screen.query)}
+      url={Astro.url}
+      locale={locale}
+    />
+  </ExpensesScreen>
+) : (
+  read !== undefined && read.kind !== 'drawn' && <NoExpenses kind={read.kind} locale={locale} />
 )}

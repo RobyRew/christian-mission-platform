@@ -1,0 +1,263 @@
+---
+/**
+ * Money as it is drawn at each of its addresses (docs/slices/P1-23.md, section 4 and picture 32): the season's money,
+ * and beside it from 80 rem the money of the team that was opened, or the first expense that waits for the reader.
+ * Under 80 rem a team's money is a page of its own with the way back, and the expenses that wait are rows that lead to
+ * them. `mode` is the plan, which takes the place of the table, or the question that closes the season.
+ *
+ * The one orange button of the page is the next thing the reader has to do: the plan's Save, an answer beside the
+ * table, the close; New expense while nothing waits for them.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+import { isHeld, RECONCILIATION_NOTE_MOST } from '@platform/season/finance/reconciliation';
+
+import Panel from '../../layouts/Panel.astro';
+import { panelFrame } from '../../panel/season.ts';
+import { placeOf, sees } from '../../panel/nav.ts';
+import { initialsOf } from '../../portal/person.ts';
+import Action from '../panel/Action.astro';
+import Beside from '../panel/Beside.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import Empty from '../panel/Empty.astro';
+import FormGroup from '../panel/FormGroup.astro';
+import FormRow from '../panel/FormRow.astro';
+import Question from '../panel/Question.astro';
+import '../applications/people.css';
+import { nameIn } from '../applications/words.ts';
+import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import { EXPORT_PARAMETER, EXPORT_PATH, RECONCILIATION_PATH } from './closing/paths.ts';
+import Lines from './Lines.astro';
+import { leftIn } from './overview.ts';
+import { MONEY_PATH, NEW_EXPENSE_PATH } from './paths.ts';
+import PlanForm from './PlanForm.astro';
+import { asksReason, changedMeanwhile, faultsOf, type Refusal, withoutFields } from './refusal.ts';
+import type { SeasonMoney, TeamMoney } from './season.ts';
+import SeasonMoneyView from './SeasonMoney.astro';
+import ReceiptAside from './ReceiptAside.astro';
+import type { WaitingReceipt } from './receipt.ts';
+import type { MoneyMode } from './screen.ts';
+import { postedAskOf, teamAskOf } from './team-asks.ts';
+import TeamMoneyAsks from './TeamMoneyAsks.astro';
+import TeamMoneySheet from './TeamMoneySheet.astro';
+import TeamMoneyStrip from './TeamMoneyStrip.astro';
+import { doneText, moneyShort } from './words.ts';
+import './finance.css';
+import './money.css';
+
+interface Props {
+  /** Nothing where the reader reaches no season's money, or it could not be read (`refusal`). */
+  money: SeasonMoney | undefined;
+  /** The team that is open; `missing` for an address that names none of the season. */
+  team?: TeamMoney | 'missing' | undefined;
+  mode?: MoneyMode | undefined;
+  /** The receipt that waits for the reader; it has no place beside the plan or a team. */
+  receipt?: WaitingReceipt | undefined;
+  /** What a post was refused for, and what was typed in it. */
+  refusal?: Refusal | undefined;
+  posted?: Values | undefined;
+  locale: Locale;
+}
+
+const { money, team, mode, receipt, refusal, posted, locale } = Astro.props;
+const { url } = Astro;
+const t = translator(locale);
+const { actor } = Astro.locals.access;
+if (actor === undefined) throw new Error('Money was drawn without an actor');
+const faults = faultsOf(refusal);
+const opened = team === 'missing' ? undefined : team;
+const pattern = team === undefined ? MONEY_PATH : `${MONEY_PATH}/teams/[team]`;
+const season = money?.season;
+const inSeason = (path: string, more: Readonly<Record<string, string>> = {}): string =>
+  withQuery(path, url, season === undefined ? more : { season: season.id, ...more });
+const { name } = await panelFrame(
+  Astro.locals,
+  actor,
+  placeOf(pattern, url.pathname, Astro.params),
+  url,
+);
+const initials = initialsOf(name);
+const plan = mode === 'plan' && money?.ways.plan === true;
+const beside = plan || opened !== undefined ? undefined : receipt;
+/** A refused post is asked again only where a field of its question is at fault; any other refusal is said over the team. */
+const again = faults.size > 0;
+const ask = opened === undefined ? undefined : again ? postedAskOf(posted) : teamAskOf(url);
+const asked =
+  ask !== undefined &&
+  opened !== undefined &&
+  (ask.do === 'hand'
+    ? money?.ways.cash === true &&
+      opened.part.leaders.length > 0 &&
+      !isHeld(opened.part.ledger.reconciliation)
+    : ask.do === 'void'
+      ? money?.ways.cash === true
+      : ask.do === 'close'
+        ? opened.canClose
+        : opened.canReturn);
+const closes =
+  mode === 'close' && money !== undefined && money.ways.close && money.closing.pending === 0;
+const done = refusal === undefined ? doneText(t, url.searchParams.get('done')) : undefined;
+
+const currency = money?.budget.budget?.currency;
+const left =
+  opened === undefined || currency === undefined
+    ? undefined
+    : leftIn(opened.part.figures, currency);
+const share = opened?.part.figures.allocationMinor ?? null;
+const about =
+  left === undefined || share === null || currency === undefined
+    ? undefined
+    : t('finance.team.left', {
+        left: moneyShort(locale, { amountMinor: left, currency }),
+        total: moneyShort(locale, { amountMinor: share, currency }),
+      });
+const opensExport = sees(actor, EXPORT_PATH, {}) && season !== undefined;
+const busy =
+  plan ||
+  beside !== undefined ||
+  opened?.canReview === true ||
+  opened?.canClose === true ||
+  (money !== undefined &&
+    (money.budget.budget === null ||
+      (money.ways.close && money.over && money.closing.pending === 0)));
+const enters = sees(actor, NEW_EXPENSE_PATH, {}) && money?.open === true;
+---
+
+<Panel
+  title={t('panel.place.money')}
+  documentTitle={opened?.part.team.name ?? (plan ? t('finance.money.changePlan') : undefined)}
+  locale={locale}
+  place={pattern}
+>
+  <Fragment slot="actions">
+    {opensExport && (
+      <a
+        class="se-button pk-button ap-soft ap-desk"
+        href={inSeason(MONEY_PATH, { [EXPORT_PARAMETER]: '1' })}
+      >
+        <Icon name="download" size={18} />
+        <span>{t('finance.expenses.export')}</span>
+      </a>
+    )}
+    {enters &&
+      (busy ? (
+        <a class="se-button pk-button ap-soft" href={inSeason(NEW_EXPENSE_PATH)}>
+          <Icon name="plus" size={18} />
+          <span>{t('finance.expenses.new')}</span>
+        </a>
+      ) : (
+        <Action kind="primary" icon="plus" href={inSeason(NEW_EXPENSE_PATH)}>
+          {t('finance.expenses.new')}
+        </Action>
+      ))}
+  </Fragment>
+  {money === undefined ? (
+    refusal === undefined ? (
+      <Empty title={t('finance.empty.seasons')} icon="calendar" />
+    ) : (
+      <Empty title={t('error.server.text')} icon="alert" />
+    )
+  ) : team === 'missing' ? (
+    <Empty title={t('finance.refused.not_found')} icon="users">
+      <Action href={inSeason(MONEY_PATH)}>{t('panel.place.money')}</Action>
+    </Empty>
+  ) : opened !== undefined ? (
+    <div class="mo mo--team">
+      <Beside
+        listName={nameIn(money.season.name, locale)}
+        record={{
+          name: opened.part.team.name,
+          about,
+          back: { href: inSeason(MONEY_PATH), label: t('panel.place.money') },
+        }}
+      >
+        <div class="mo-season" slot="list">
+          <SeasonMoneyView
+            money={money}
+            initials={initials}
+            current={opened.part.team.id}
+            url={url}
+            locale={locale}
+          />
+        </div>
+        {done !== undefined && <DoneLine slot="done" done={done} />}
+        {refusal !== undefined && !(asked && again) && (
+          <Lines url={url} locale={locale} refusal={refusal} />
+        )}
+        <TeamMoneySheet money={money} team={opened} url={url} locale={locale} />
+        {(opened.canReview || opened.canClose || opened.canReturn) && (
+          <TeamMoneyStrip slot="strip" money={money} team={opened} url={url} locale={locale} />
+        )}
+        {asked && ask !== undefined && (
+          <TeamMoneyAsks
+            slot="question"
+            ask={ask}
+            money={money}
+            team={opened}
+            typed={posted}
+            faults={faults}
+            url={url}
+            locale={locale}
+          />
+        )}
+      </Beside>
+    </div>
+  ) : (
+    <div class:list={['mo', beside !== undefined && 'mo--receipt']}>
+      <div class="mo-season">
+        <Lines url={url} locale={locale} refusal={plan ? withoutFields(refusal) : refusal} />
+        {plan ? (
+          <PlanForm
+            money={money}
+            typed={posted}
+            faults={faults}
+            stale={changedMeanwhile(refusal)}
+            asksReason={asksReason(faults, posted)}
+            url={url}
+            locale={locale}
+          />
+        ) : (
+          <SeasonMoneyView
+            money={money}
+            initials={initials}
+            current={beside?.opened.expense.team ?? undefined}
+            shown
+            url={url}
+            locale={locale}
+          />
+        )}
+      </div>
+      {beside !== undefined && (
+        <ReceiptAside money={money} receipt={beside} url={url} locale={locale} />
+      )}
+    </div>
+  )}
+  {closes && money !== undefined && (
+    <Question
+      title={t('finance.sheet.season', { season: nameIn(money.season.name, locale) })}
+      lines={[t('finance.sheet.seasonText')]}
+      does={t('finance.reconcile.closeYes')}
+      icon="lock"
+      back={inSeason(MONEY_PATH)}
+      action={inSeason(RECONCILIATION_PATH)}
+      fields={[
+        ['action', 'season.close'],
+        ['season', money.season.id],
+      ]}
+      locale={locale}
+    >
+      <FormGroup>
+        <FormRow label={t('finance.field.note')} for="ask-season-note">
+          <textarea
+            id="ask-season-note"
+            name="note"
+            rows="2"
+            maxlength={String(RECONCILIATION_NOTE_MOST)}
+          >{posted?.['note'] ?? ''}</textarea>
+        </FormRow>
+      </FormGroup>
+    </Question>
+  )}
+  <slot />
+</Panel>

@@ -1,0 +1,72 @@
+---
+/**
+ * The four steps that close a team, as one line (docs/slices/P1-22.md, 3.6 "A team's money"): everything decided, the
+ * leader's confirmation, the review, and the cash back with the close. A step behind says who did it and on which day,
+ * the one that waits says who does it. An ordered list for whoever does not see the line.
+ */
+import type { MoneyPerson } from '@platform/season/finance/money';
+import { type Locale, plural, translator } from '@platform/i18n';
+
+import { closingAt } from '../next.ts';
+import type { TeamPart } from '../season.ts';
+import { momentDay } from './words.ts';
+import '../money.css';
+
+interface Props {
+  part: TeamPart;
+  names: ReadonlyMap<string, MoneyPerson>;
+  /** Whether the step that waits is the reader's. */
+  canReview: boolean;
+  canClose: boolean;
+  locale: Locale;
+}
+
+const { part, names, canReview, canClose, locale } = Astro.props;
+const t = translator(locale);
+const at = closingAt(part);
+const held = part.ledger?.reconciliation ?? null;
+const pending = part.ledger?.pending ?? 0;
+const given = (person: string | null | undefined): string | undefined =>
+  person === null || person === undefined ? undefined : names.get(person)?.givenName;
+const leader = given(held?.confirmedBy) ?? part.leaders[0]?.givenName;
+const day = (moment: Date | null | undefined): string | undefined =>
+  moment === null || moment === undefined ? undefined : momentDay(locale, moment);
+const did = (
+  person: string | null | undefined,
+  named: 'finance.step.confirmed' | 'finance.step.reviewed' | 'finance.step.closed',
+): string => t(named, { name: given(person) ?? t('finance.person.unknown') });
+
+const undecided =
+  part.figures.unconfirmed === pending
+    ? t('finance.step.cash')
+    : t(plural(locale, 'finance.step.undecided', pending), { count: String(pending) });
+const steps: { title: string; about?: string | undefined }[] = [
+  { title: at > 0 ? t('finance.step.decided') : undecided },
+  at > 1
+    ? { title: did(held?.confirmedBy, 'finance.step.confirmed'), about: day(held?.confirmedAt) }
+    : {
+        title:
+          leader === undefined
+            ? t('finance.step.leaderConfirms')
+            : t('finance.step.confirms', { name: leader }),
+      },
+  at > 2
+    ? { title: did(held?.reviewedBy, 'finance.step.reviewed'), about: day(held?.reviewedAt) }
+    : { title: t(canReview ? 'finance.step.youReview' : 'finance.step.review') },
+  at > 3
+    ? { title: did(held?.closedBy, 'finance.step.closed'), about: day(held?.closedAt) }
+    : { title: t(canClose ? 'finance.step.youClose' : 'finance.step.close') },
+];
+---
+
+<ol class="mo-steps" aria-label={t('finance.step.name')}>
+  {steps.map((step, index) => (
+    <li
+      class={index < at ? 'mo-step--done' : index === at ? 'mo-step--now' : undefined}
+      aria-current={index === at ? 'step' : undefined}
+    >
+      <b>{step.title}</b>
+      {step.about !== undefined && <small>{step.about}</small>}
+    </li>
+  ))}
+</ol>

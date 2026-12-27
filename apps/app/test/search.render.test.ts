@@ -233,7 +233,7 @@ describe('the search in the frame', () => {
     const { body } = await draw({
       ...layout,
       who: 'treasurer of the organisation',
-      path: '/admin/money',
+      path: '/money',
       props: { title: 'Example title', locale: 'en' },
     });
     const buttons = buttonsOf(body);
@@ -334,7 +334,7 @@ describe('the page of the search', () => {
     expect(body.replace(/="[^"]*"/g, '=""')).not.toContain('<script>alert');
     expect(body).toMatch(/<input[^>]*value="&quot;><script>alert\(1\)<\/script>"/);
     expect(text(partOf(body))).toContain('&gt;');
-    const { body: plain } = await draw({ form: { words: 'zebra', from: '/admin/money' } });
+    const { body: plain } = await draw({ form: { words: 'zebra', from: '/money' } });
     expect(plain).toMatch(/<input[^>]*value="zebra"/);
     expect(addresses(plain).filter((address) => address.includes('zebra'))).toEqual([]);
     expect(/<title>[\s\S]*?<\/title>/.exec(plain)?.[0]).not.toContain('zebra');
@@ -345,7 +345,7 @@ describe('the page of the search', () => {
       /<a class="sr-cancel" href="([^"]*)"/.exec(
         (await draw({ form: { words: 'nora', from } })).body,
       )?.[1];
-    expect(await back('/admin/money?lang=en')).toBe('/admin/money?lang=en');
+    expect(await back('/money?lang=en')).toBe('/money?lang=en');
     for (const from of [
       'https://evil.example/admin',
       '//evil.example/admin',

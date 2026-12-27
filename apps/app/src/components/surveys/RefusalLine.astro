@@ -1,0 +1,39 @@
+---
+/**
+ * Why a post of a survey was refused (docs/slices/P3-07.md), in an alert, with the fields at fault: each is a link to its
+ * control where the page says which it is, and a question that was answered wrong is named by its own words.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Faults from '../makers/Faults.astro';
+import Notice from '../panel/Notice.astro';
+import { type Refusal, refusalCode } from './refusal.ts';
+import { fieldsText, fieldText, refusalText } from './words.ts';
+
+interface Props {
+  refusal: Refusal | undefined;
+  locale: Locale;
+  /** The id of the control of a field, by its name; `undefined` for one the page draws no control of. */
+  fieldId?: ((field: string) => string | undefined) | undefined;
+  /** The controls at fault and their words, where the page names them itself. */
+  faults?: readonly { id: string; words: string }[];
+}
+
+const { refusal, locale, fieldId, faults = [] } = Astro.props;
+const t = translator(locale);
+const names = refusal?.kind === 'refused' ? refusal.fields : [];
+const links =
+  faults.length > 0
+    ? faults
+    : names.map((field) => ({ id: fieldId?.(field), words: fieldText(t, field) }));
+const linked = links.length > 0 && links.every((link) => link.id !== undefined);
+const fields = linked ? '' : fieldsText(t, names);
+---
+
+{refusal !== undefined && (
+  <Notice tone="refused" role="alert">
+    <p>{refusalText(t, refusalCode(refusal))}</p>
+    {fields !== '' && <p>{t('survey.refused.fields', { fields })}</p>}
+    {linked && <Faults faults={links} />}
+  </Notice>
+)}

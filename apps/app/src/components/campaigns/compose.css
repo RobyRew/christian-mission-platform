@@ -1,0 +1,296 @@
+/*
+ * The page a message is written on (ComposeScreen.astro): the form, a column of its own width on the ground of the page,
+ * and what a reader gets, on the well beside it. What belongs to a choice is shown by the choice itself (`:has()`), so
+ * every part of the form is there without a script, and a choice that is left keeps what was chosen in it.
+ * Tokens of packages/ui only.
+ */
+
+.cm-write {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.cm-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  scroll-margin-block-start: 6rem;
+}
+
+/* ---- What a choice asks for ------------------------------------------------------------------------------- */
+
+.cm-write:not(:has(input[name='whom']:is([value='teams'], [value='else']):checked)) .cm-for-teams,
+.cm-write:not(:has(input[name='whom'][value='else']:checked)) .cm-for-else {
+  display: none;
+}
+
+/* In the app a message reaches the whole season or some of its teams: for the others it goes by email. */
+.cm-write:has(input[name='whom']:is([value='season'], [value='teams']):checked) .cm-how-email,
+.cm-write:not(:has(input[name='whom']:is([value='season'], [value='teams']):checked)) .cm-how {
+  display: none;
+}
+
+.cm-by-email,
+.cm-by-app {
+  display: contents;
+}
+
+.cm-compose:not(
+    :has(input[name='whom']:is([value='season'], [value='teams']):checked):has(
+      input[name='how'][value='app']:checked
+    )
+  )
+  .cm-by-app,
+.cm-compose:has(input[name='whom']:is([value='season'], [value='teams']):checked):has(
+    input[name='how'][value='app']:checked
+  )
+  .cm-by-email {
+  display: none;
+}
+
+/* The language whose words are in sight, in the form and in the preview. */
+.cm-compose:has(input[name='language'][value='en']:checked)
+  [data-language]:not([data-language='en']),
+.cm-compose:has(input[name='language'][value='ro']:checked)
+  [data-language]:not([data-language='ro']),
+.cm-compose:has(input[name='language'][value='es']:checked)
+  [data-language]:not([data-language='es']) {
+  display: none;
+}
+
+/* ---- To whom ---------------------------------------------------------------------------------------------- */
+
+.cm-people {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* A long list of names scrolls by itself. */
+.cm-people .mp-chips-row {
+  max-height: 20rem;
+  padding: 0.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cm-people .mp-chip[hidden] {
+  display: none;
+}
+
+.cm-who > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.cm-who > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cm-who .cm-link {
+  min-height: 1.5rem;
+}
+
+.cm-names {
+  max-height: 20rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.cm-names > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding-block: 0.5rem;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+}
+
+.cm-names > li:last-child {
+  border-block-end: 0;
+}
+
+/* ---- What it says ----------------------------------------------------------------------------------------- */
+
+.cm-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.cm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.cm-field > label {
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+}
+
+.pn .cm-field :is(input, textarea),
+.pn .cm-find input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3rem;
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--mp-text-body);
+  line-height: 1.5;
+}
+
+.pn .cm-field textarea {
+  min-height: 14rem;
+  resize: vertical;
+  field-sizing: content;
+}
+
+.pn .cm-field :is(input, textarea)[aria-invalid='true'] {
+  border-color: var(--rw-danger);
+}
+
+.cm-insert {
+  margin-block-start: -0.5rem;
+}
+
+.cm-by-email.cm-insert {
+  display: block;
+}
+
+.cm-markers code {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+
+/* The draft is taken away at the end of its page, out of the way of what sends it. */
+.cm-remove {
+  margin-block-start: 2rem;
+}
+
+.cm-remove .pk-ask > .pk-button {
+  margin-inline-start: -1rem;
+  color: var(--ink-2);
+}
+
+/* ---- What a reader gets ----------------------------------------------------------------------------------- */
+
+.cm-reads,
+.cm-read {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.cm-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cm-tools.cm-by-email {
+  display: flex;
+}
+
+/* A message in the app has no foot to stop it by. */
+.cm-message-foot.cm-by-email {
+  display: block;
+}
+
+/* With a large text the longest button of the strip is wider than a phone. */
+.cm-compose .pk-foot .pk-button {
+  white-space: normal;
+}
+
+/* ---- The question ----------------------------------------------------------------------------------------- */
+
+.cm-when {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.cm-when:not(:has(input[value='later']:checked)) .cm-later {
+  display: none;
+}
+
+/* ---- Side by side: a desk --------------------------------------------------------------------------------- */
+
+@media (max-width: 79.999rem) {
+  .cm-write {
+    max-width: 45rem;
+  }
+}
+
+/* Under the form the well is a card of the page, as wide as the form. */
+@media (min-width: 48rem) and (max-width: 79.999rem) {
+  .cm-compose .pk-beside .pk-beside-body {
+    max-width: 45rem;
+    margin-inline: 0;
+    margin-block-end: calc(var(--pn-tabbar) + 1.5rem);
+    padding: 1.5rem;
+    border-radius: var(--rw-r-card);
+  }
+}
+
+@media (min-width: 80rem) {
+  .cm-compose {
+    container-type: inline-size;
+  }
+
+  .cm-compose .pk-beside {
+    grid-template-columns: minmax(0, 11fr) minmax(0, 10fr);
+  }
+
+  .cm-compose .pk-beside-done {
+    margin-block-end: 1rem;
+  }
+
+  .cm-compose .pk-beside-list {
+    padding: 0.25rem 0.75rem 1.5rem 0.25rem;
+    border-radius: 0;
+    background: none;
+  }
+
+  /* What is read lies on the well: the form is the work of this page. */
+  .cm-compose .pk-beside-sheet {
+    --pk-under: var(--mp-well);
+
+    margin-inline: 0;
+    padding: 1.5rem 1.5rem 0;
+    border-radius: var(--rw-r-card);
+    background: var(--mp-well);
+  }
+
+  .cm-tools .pk-button {
+    min-height: 2.5rem;
+  }
+
+  @container (width < 46rem) {
+    .cm-compose .pk-beside {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .cm-compose :is(.pk-beside-list, .pk-beside-sheet) {
+      position: static;
+      height: auto;
+      min-height: 0;
+      overflow: visible;
+    }
+  }
+}

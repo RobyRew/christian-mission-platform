@@ -1,0 +1,147 @@
+---
+/**
+ * The receipt of the open expense (docs/slices/P1-23.md, section 10; the picture 32-money): on the well, with its place among
+ * the expenses of the list and the way to the one before and the one after it; below 80 rem the head of the record says
+ * the two (../../panel/Beside.astro), and here stands the receipt's own word. While the expense waits for the reader, the
+ * way on is called Later at every width: it answers nothing, and the one passed over comes again at the end of the round.
+ *
+ * One that looks like another is drawn beside the other one's photograph, each with what it is.
+ */
+import type { ReceiptPhoto as Photo } from '@platform/season/finance/receipts';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import AddPhoto from '../AddPhoto.astro';
+import ReceiptPhoto from '../ReceiptPhoto.astro';
+import { dayHeading } from '../words.ts';
+import type { Around } from './board.ts';
+import type { Double } from './load.ts';
+import { dayOfTime } from './words.ts';
+
+interface Props {
+  photos: readonly Photo[];
+  receiptHref: (receipt: string) => string;
+  /** Where the expense stands in the list; none when it stands in none. */
+  around?: Around | undefined;
+  /** The address of the open expense's neighbours. */
+  hrefOf: (expense: string) => string;
+  /** Whether the reader decides on it, so that the way on says Later. */
+  deciding: boolean;
+  /** The one that looks like it, and when this one was sent. */
+  double?: Double | undefined;
+  sentOn: Date;
+  /** Where its author adds a photograph; none when they may not. */
+  addTo?: string | undefined;
+  locale: Locale;
+}
+
+const { photos, receiptHref, around, hrefOf, deciding, double, sentOn, addTo, locale } =
+  Astro.props;
+const t = translator(locale);
+const [first, ...more] = photos;
+const day = (at: Date): string => dayHeading(locale, dayOfTime(at));
+---
+
+<section class="ex-receipt" aria-labelledby="ex-receipt">
+  <div class="ex-receipt-head">
+    <h3 id="ex-receipt">
+      {around === undefined || around.total < 2 ? (
+        t('finance.receipt.photos')
+      ) : (
+        <>
+          <span class="ex-wide">
+            {t('finance.open.receipt', { at: String(around.at), total: String(around.total) })}
+          </span>
+          <span class="ex-narrow">{t('finance.receipt.photos')}</span>
+        </>
+      )}
+    </h3>
+    {around?.previous !== undefined && (
+      <a
+        class="pk-round ex-step"
+        href={hrefOf(around.previous)}
+        rel="prev"
+        aria-label={t('panel.record.previous')}
+      >
+        <Icon name="chevronLeft" size={20} />
+      </a>
+    )}
+    {around?.next !== undefined &&
+      (deciding ? (
+        <a class="ex-later" href={hrefOf(around.next)} rel="next">
+          {t('finance.open.later')}
+        </a>
+      ) : (
+        <a
+          class="pk-round ex-step"
+          href={hrefOf(around.next)}
+          rel="next"
+          aria-label={t('panel.record.next')}
+        >
+          <Icon name="chevronRight" size={20} />
+        </a>
+      ))}
+  </div>
+  <div class:list={['ex-papers', double !== undefined && 'ex-papers--two']}>
+    <figure class="ex-paper">
+      {first === undefined ? (
+        <div class="ex-paper-none">
+          <Icon name="image" size={28} />
+          <p>{t('finance.board.noReceipt')}</p>
+        </div>
+      ) : (
+        <ReceiptPhoto
+          photo={first}
+          href={receiptHref(first.id)}
+          size="large"
+          lazy
+          locale={locale}
+        />
+      )}
+      {double !== undefined && (
+        <figcaption>{t('finance.open.this', { day: day(sentOn) })}</figcaption>
+      )}
+    </figure>
+    {double !== undefined && (
+      <figure class="ex-paper">
+        {double.photo === undefined ? (
+          <div class="ex-paper-none">
+            <Icon name="image" size={28} />
+            <p>{t('finance.board.noReceipt')}</p>
+          </div>
+        ) : (
+          <ReceiptPhoto
+            photo={double.photo}
+            href={receiptHref(double.photo.id)}
+            size="large"
+            lazy
+            locale={locale}
+          />
+        )}
+        <figcaption>
+          <a href={hrefOf(double.id)}>
+            {double.acceptedOn === null
+              ? t('finance.open.other.sent', { day: day(double.sentOn) })
+              : t('finance.open.other.accepted', { day: day(double.acceptedOn) })}
+          </a>
+        </figcaption>
+      </figure>
+    )}
+  </div>
+  {(more.length > 0 || addTo !== undefined) && (
+    <div class="fi-photos">
+      {more.map((photo) => (
+        <ReceiptPhoto
+          photo={photo}
+          href={receiptHref(photo.id)}
+          size="small"
+          lazy
+          locale={locale}
+        />
+      ))}
+      {addTo !== undefined && (
+        <AddPhoto locale={locale} action={addTo} another={photos.length > 0} />
+      )}
+    </div>
+  )}
+</section>

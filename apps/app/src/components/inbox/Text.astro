@@ -1,0 +1,21 @@
+---
+/**
+ * A text of a message as it was written: its paragraphs, each with its line breaks, in the language it was written in.
+ * Everything a visitor or the office typed is drawn as text.
+ */
+import type { Locale } from '@platform/i18n';
+
+interface Props {
+  text: string;
+  language: Locale;
+}
+
+const { text, language } = Astro.props;
+const paragraphs = text.split(/(?:\r?\n){2,}/).filter((each) => each.trim() !== '');
+---
+
+<div class="in-text" lang={language}>
+  {paragraphs.map((each) => (
+    <p set:text={each} />
+  ))}
+</div>

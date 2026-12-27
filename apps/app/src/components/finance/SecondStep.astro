@@ -1,0 +1,32 @@
+---
+/**
+ * Money for whoever leads a team and has no second step yet (docs/slices/P1-22.md, 3.13; docs/slices/P1-23.md,
+ * section 4): the page in its place, with one sentence and one button that comes back here. The guard has refused the
+ * address (src/pages/refused.astro, with the status of the refusal), and nothing of the money is read or drawn.
+ */
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+
+import One from '../../layouts/One.astro';
+import Action from '../panel/Action.astro';
+import { PORTAL_MONEY_PATH } from './paths.ts';
+import './leader-money.css';
+
+interface Props {
+  locale: Locale;
+  /** The page where the step is set up, which leads back to the address asked for. */
+  href: string;
+}
+
+const { locale, href } = Astro.props;
+const t = translator(locale);
+---
+
+<One title={t('portal.place.money')} locale={locale} place={PORTAL_MONEY_PATH} width="wide">
+  <div class="lm lm-step">
+    <p>{t('refusedPage.money.text')}</p>
+    <Action kind="primary" icon="shield" href={href}>
+      {t('refusedPage.secondFactor.link')}
+    </Action>
+  </div>
+</One>

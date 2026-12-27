@@ -21,17 +21,18 @@ import {
 } from '@platform/season/events/events';
 import {
   getSurvey,
+  listSurveys,
+  openSurvey,
   readAudienceMembers,
   readPeople,
   readTeams,
   refuseSecretTeams,
-  saveSurvey,
   type Survey,
-  surveyQuestions,
 } from '@platform/season/surveys/surveys';
 import { SurveyError } from '@platform/season/surveys/errors';
 
-import { loadAnnouncements } from '../src/components/campaigns/load.ts';
+import { loadCompose } from '../src/components/campaigns/load.ts';
+import { loadQuestions } from '../src/components/form-builder/load.ts';
 import TaskRow from '../src/components/tasks/TaskRow.astro';
 import TaskView from '../src/components/tasks/TaskView.astro';
 import type { AppServices } from '../src/middleware.ts';
@@ -43,6 +44,7 @@ import Announcements from '../src/pages/admin/seasons/[season]/announcements.ast
 import SurveyPage from '../src/pages/admin/surveys/[survey]/index.astro';
 import type * as WaitingModule from '../src/panel/waiting.ts';
 import { loadSettings } from '../src/settings.ts';
+import { NEW_PAGE } from './support/messages-sent-world.ts';
 
 vi.mock('../src/panel/waiting.ts', async (importOriginal) => {
   const original = await importOriginal<typeof WaitingModule>();
@@ -79,7 +81,11 @@ vi.mock('@platform/email/campaigns/announcements', async (importOriginal) => {
 });
 vi.mock('../src/components/campaigns/load.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, loadAnnouncements: vi.fn() };
+  return { ...actual, loadCompose: vi.fn() };
+});
+vi.mock('../src/components/form-builder/load.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, loadQuestions: vi.fn() };
 });
 vi.mock('@platform/season/surveys/surveys', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -90,8 +96,8 @@ vi.mock('@platform/season/surveys/surveys', async (importOriginal) => {
     readPeople: vi.fn(),
     readTeams: vi.fn(),
     refuseSecretTeams: vi.fn(),
-    saveSurvey: vi.fn(),
-    surveyQuestions: vi.fn(),
+    listSurveys: vi.fn(),
+    openSurvey: vi.fn(),
   };
 });
 
@@ -416,7 +422,7 @@ describe('a material', () => {
     expect(createResource).not.toHaveBeenCalled();
     expect(back.body).toContain('value="How to reach Livada Veche"');
     const done = await post(NewResource, '/admin/resources/new', {}, question.answer('yes'));
-    expect(done.seeOther).toBe(`/admin/resources/${ID}?done=create`);
+    expect(done.seeOther).toBe(`/materials/${ID}?done=create`);
   });
 
   test('is asked about when its words are changed, and not for what they said before', async () => {
@@ -447,14 +453,14 @@ describe('a material', () => {
     expect(back.body).toContain('value="How to reach Livada Veche"');
     expect(updateResource).not.toHaveBeenCalled();
     const done = await post(ResourcePage, path, { resource: ID }, question.answer('yes'));
-    expect(done.seeOther).toBe(`${path}?done=save`);
+    expect(done.seeOther).toBe(`/materials/${ID}?done=save`);
 
     vi.mocked(getResource).mockResolvedValue({
       ...stored,
       title: { en: 'The road to Livada Veche' },
     } as never);
     const again = await post(ResourcePage, path, { resource: ID }, save);
-    expect(again.seeOther).toBe(`${path}?done=save`);
+    expect(again.seeOther).toBe(`/materials/${ID}?done=save`);
   });
 });
 
@@ -466,24 +472,20 @@ describe('an announcement', () => {
   const PATH = `/admin/seasons/${SEASON}/announcements`;
 
   beforeEach(() => {
-    vi.mocked(loadAnnouncements).mockResolvedValue({
-      season: {
-        id: SEASON,
-        slug: 'example-summer',
-        name: { en: 'Example Summer' },
-        state: 'preparation',
-        timeZone: 'UTC',
-      },
-      announcements: [],
-    });
+    vi.mocked(loadCompose).mockImplementation((_pool, _actor, { posted }) =>
+      Promise.resolve({ ...NEW_PAGE, ...(posted === undefined ? {} : { written: posted }) }),
+    );
     vi.mocked(announcementReach).mockResolvedValue({ email: 3, unreachable: 0, after: '' });
     vi.mocked(writeAnnouncement).mockResolvedValue({ id: 'new', emailed: 0, unreachable: 0 });
   });
   const words = (body: string): Record<string, string> => ({
     action: 'write',
-    'title.en': 'Bring boots',
-    'title.ro': '',
-    'title.es': '',
+    whom: 'season',
+    how: 'app',
+    language: 'en',
+    'subject.en': 'Bring boots',
+    'subject.ro': '',
+    'subject.es': '',
     'body.en': body,
     'body.ro': '',
     'body.es': '',
@@ -499,7 +501,10 @@ describe('an announcement', () => {
       ),
     );
     expect(question.text).toContain(`${t('secretWords.title.place', { names: 'Livada Veche' })}.`);
-    expect(question.buttons).toEqual([t('announcement.button.write'), t('secretWords.change')]);
+    expect(question.buttons).toEqual([
+      t('message.sendTo.few', { count: '3' }),
+      t('secretWords.change'),
+    ]);
     expect(askedFor).toEqual([SEASON]);
     await post(Announcements, PATH, { season: SEASON }, question.answer('yes'));
     expect(writeAnnouncement).toHaveBeenCalledTimes(1);
@@ -510,7 +515,10 @@ describe('an announcement', () => {
       await post(Announcements, PATH, { season: SEASON }, words('Wet roads.')),
     );
     expect(question.text).not.toContain('secret');
-    expect(question.buttons).toEqual([t('announcement.button.write'), t('panel.question.no')]);
+    expect(question.buttons).toEqual([
+      t('message.sendTo.few', { count: '3' }),
+      t('campaign.send.no'),
+    ]);
   });
 });
 
@@ -538,14 +546,7 @@ describe('a survey', () => {
     people: 0,
     sent: 0,
   } as unknown as Survey;
-  const SEND = {
-    action: 'survey.save.open',
-    expected: '1',
-    'title.en': 'Example check',
-    closesOn: '2027-08-01',
-  };
-  const askOf = (drawn: Drawn): string =>
-    plain(/<div class="cm-ask"[\s\S]*?<\/form>/.exec(drawn.body)?.[0] ?? '');
+  const SEND = { action: 'survey.open', expected: '2' };
 
   beforeEach(() => {
     vi.mocked(getSurvey).mockResolvedValue(survey);
@@ -554,10 +555,24 @@ describe('a survey', () => {
       { id: ID, name: 'Example Hill', out: true },
     ]);
     vi.mocked(readPeople).mockResolvedValue([]);
-    vi.mocked(readAudienceMembers).mockResolvedValue([]);
-    vi.mocked(surveyQuestions).mockResolvedValue({
-      drafted: false,
-      asked: {
+    vi.mocked(readAudienceMembers).mockResolvedValue([
+      {
+        person: ID,
+        givenName: 'Ana',
+        familyName: 'Example',
+        team: null,
+        teamName: null,
+        placed: false,
+        reachable: true,
+      },
+    ]);
+    vi.mocked(listSurveys).mockResolvedValue([survey]);
+    // The questions a draft would ask are the season's (components/surveys/asking.ts).
+    vi.mocked(loadQuestions).mockResolvedValue({
+      draft: null,
+      changed: false,
+      current: {
+        id: ID,
         version: 1,
         definition: {
           questions: [
@@ -569,26 +584,28 @@ describe('a survey', () => {
   });
 
   test('says before it is sent that one of its questions names a secret village', async () => {
-    const drawn = await post(SurveyPage, PATH, { survey: ID }, SEND);
-    expect(askOf(drawn)).toContain(t('secretWords.title.place', { names: 'Livada Veche' }));
-    expect(askOf(drawn)).toContain(t('secretWords.change'));
+    const question = asked(await post(SurveyPage, PATH, { survey: ID }, SEND));
+    expect(question.text).toContain(t('secretWords.title.place', { names: 'Livada Veche' }));
+    // Its way back is to change it, a link to the page of the survey.
+    expect(question.text).toContain(t('secretWords.change'));
+    expect(askedFor).toEqual([SEASON]);
   });
 
   test('asks nothing about names once the teams are out', async () => {
     names = [];
-    const words = askOf(await post(SurveyPage, PATH, { survey: ID }, SEND));
-    expect(words).toContain(t('survey.confirm.open'));
-    expect(words).toContain(t('survey.confirm.keep'));
-    expect(words).not.toContain('secret');
+    const question = asked(await post(SurveyPage, PATH, { survey: ID }, SEND));
+    expect(question.text).toContain(t('survey.confirm.open'));
+    expect(question.text).toContain(t('panel.question.no'));
+    expect(question.text).not.toContain('secret');
   });
 
-  test('for a secret team is refused with its reason before it asks, and the form marks that team', async () => {
+  test('for a secret team is refused with its reason before it asks, and the sheet of its people marks that team', async () => {
     vi.mocked(refuseSecretTeams).mockRejectedValue(new SurveyError('secret_team', ['teams']));
-    const drawn = await post(SurveyPage, PATH, { survey: ID }, { ...SEND, teams: TEAM });
+    const drawn = await post(SurveyPage, PATH, { survey: ID }, SEND);
     expect(drawn.status).toBe(409);
-    expect(saveSurvey).not.toHaveBeenCalled();
+    expect(openSurvey).not.toHaveBeenCalled();
     expect(plain(drawn.body)).toContain(t('survey.refused.secret_team'));
-    expect(askOf(drawn)).toBe('');
+    expect(plain(drawn.body)).not.toContain(t('survey.confirm.open'));
     expect(plain(drawn.body)).toContain(t('secretWords.marked', { name: 'Example Village' }));
     expect(plain(drawn.body)).not.toContain(t('secretWords.marked', { name: 'Example Hill' }));
   });

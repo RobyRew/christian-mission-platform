@@ -102,10 +102,14 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
     parent: '/portal/money/[team]',
   },
 
-  // docs/slices/P2-05.md: the materials of the person's seasons, and one of them. The copies a device keeps are
-  // `KEPT_PAGES`, below.
-  '/portal/resources': { label: 'portal.page.resources', parent: '/home' },
-  '/portal/resources/[resource]': { label: 'portal.page.resource', parent: '/portal/resources' },
+  // docs/slices/P2-05.md: the materials of the person's seasons, and one of them, at `/materials` (docs/slices/P1-23.md,
+  // section 4), where the addresses of before lead. The copies a device keeps are `KEPT_PAGES`, below.
+  '/portal/resources': { label: 'portal.page.resources', parent: '/home', leadsOn: true },
+  '/portal/resources/[resource]': {
+    label: 'portal.page.resource',
+    parent: '/portal/resources',
+    leadsOn: true,
+  },
 
   // docs/slices/P2-14.md: the chat service in a frame.
   '/chat': { label: 'portal.tab.chat', parent: '/home' },
@@ -266,7 +270,8 @@ export function portalReceipt({ actor, who, url }: ReceiptContext): string | und
   const teams = who.leads.filter((team) => isPlain(authorize(actor, 'expenses.enter', { team })));
   const [only, ...others] = teams;
   if (only === undefined) return undefined;
-  const path =
-    others.length > 0 ? '/portal/money' : pathOf('/portal/money/[team]/new', { team: only });
+  // Whoever works in the office has the season's money at Money, and the list of their own teams where it was.
+  const list = opensPanel(actor) ? '/portal/money' : '/money';
+  const path = others.length > 0 ? list : pathOf('/portal/money/[team]/new', { team: only });
   return path === undefined ? undefined : withQuery(path, url);
 }

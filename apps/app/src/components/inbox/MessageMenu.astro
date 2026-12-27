@@ -1,0 +1,91 @@
+---
+/**
+ * The three dots of a message (docs/slices/P1-22.md, 3.7): to close it without an answer, to open it again, the mark of
+ * spam, and under them what is seldom asked of it: whom it was sent to, its language, its last change. The list is the
+ * browser's own popover, so no script opens it.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { languageLabel, utcText } from '../staff/words.ts';
+import { HANDLING_ID } from './fields.ts';
+import type { MessagePage } from './load.ts';
+import { addresseeText, personText, routeText } from './words.ts';
+
+interface Props {
+  page: MessagePage;
+  /** Where the forms post. */
+  action: string;
+  locale: Locale;
+}
+
+const { page, action, locale } = Astro.props;
+const { message, names, route } = page;
+const t = translator(locale);
+
+const facts: { name: string; value: string }[] = [
+  { name: t('inbox.message.route'), value: routeText(t, locale, message.route, route?.label) },
+  { name: t('inbox.message.addressed'), value: addresseeText(t, names, message) },
+  { name: t('inbox.message.language'), value: languageLabel(t, 'inbox', message.locale) },
+  { name: t('inbox.message.updated'), value: utcText(locale, message.updatedAt) },
+];
+if (message.spamAt !== null) {
+  const time = utcText(locale, message.spamAt);
+  facts.push({
+    name: t('inbox.message.spam'),
+    value:
+      message.spamBy === null
+        ? time
+        : t('inbox.message.spamBy', { name: personText(t, names, message.spamBy), time }),
+  });
+}
+/** The move of the status that is offered here; the one of an answered message stands beside Send. */
+const moves =
+  message.status === 'closed'
+    ? message.spam
+      ? undefined
+      : { to: 'open', words: t('inbox.button.reopen') }
+    : { to: 'closed', words: t('inbox.button.close') };
+---
+
+<div class="in-rare">
+  <button
+    type="button"
+    class="in-dots"
+    popovertarget={HANDLING_ID}
+    aria-label={t('panel.page.more')}
+  >
+    <Icon name="more" size={18} />
+  </button>
+  <div
+    class="pn-menu pk-options in-menu"
+    id={HANDLING_ID}
+    popover="auto"
+    aria-label={t('panel.page.more')}
+  >
+    {moves !== undefined && (
+      <form method="post" action={action}>
+        <input type="hidden" name="action" value="status" />
+        <input type="hidden" name="expected" value={String(message.version)} />
+        <button type="submit" class="pn-menu-row" name="status" value={moves.to}>
+          <span>{moves.words}</span>
+        </button>
+      </form>
+    )}
+    <form method="post" action={action}>
+      <input type="hidden" name="action" value="spam" />
+      <input type="hidden" name="expected" value={String(message.version)} />
+      <button type="submit" class="pn-menu-row" name="spam" value={message.spam ? 'no' : 'yes'}>
+        <span>{t(message.spam ? 'inbox.button.notSpam' : 'inbox.button.spam')}</span>
+      </button>
+    </form>
+    <dl class="in-facts">
+      {facts.map((fact) => (
+        <div>
+          <dt>{fact.name}</dt>
+          <dd>{fact.value}</dd>
+        </div>
+      ))}
+    </dl>
+  </div>
+</div>

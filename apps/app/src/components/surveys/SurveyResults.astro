@@ -1,0 +1,249 @@
+---
+/**
+ * What was said to a survey (docs/slices/P1-22.md, 3.7; docs/slices/P3-07.md, SUR-03): how many answered, the team the
+ * page is narrowed to, each question in the order asked, and the teams side by side. A rating has its average and a bar
+ * for each value, the highest first; a choice, a yes or a no a bar each; a number its average and its range; a text the
+ * words with who wrote them, three of them and the rest folded under. A row of a text opens all that person said.
+ *
+ * A team that is still a secret is not named: its people stand together with those of every other one, as
+ * `@platform/season/surveys/results` gives them, and where all of them are there is no choice and no table (P1-24).
+ * A question that too few answered has a sentence in place of its figures, and the team the reader is or was in has one
+ * in place of its answers, with no way to narrow to it (P1-24, rule 10). Every reading of these is recorded. The bars are drawn by the server; no script.
+ */
+import { siteDateLocale } from '@platform/content/dates';
+import { type Question, textIn } from '@platform/forms/definition';
+import { type Locale, translator } from '@platform/i18n';
+import type { QuestionResult, SurveyResults } from '@platform/season/surveys/results';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Cell from '../panel/Cell.astro';
+import Row from '../panel/Row.astro';
+import Table from '../panel/Table.astro';
+import Bars from '../reports/Bars.astro';
+import { ANSWERS_ANCHOR } from './paths.ts';
+import { rowPath } from './screen.ts';
+import SurveyShare from './SurveyShare.astro';
+import { teamLineText } from './words.ts';
+import '../reports/reports.css';
+import '../inbox/messages.css';
+import './surveys.css';
+
+interface Props {
+  results: SurveyResults;
+  /** What the links keep: `said` under a survey that still takes answers. */
+  kept: Readonly<Record<string, string>>;
+  /** Nobody answers any more: how many did stands over the results, with the way to all of them. */
+  over: boolean;
+  locale: Locale;
+}
+
+/** How many texts of a question stand on the page before the rest is folded. */
+const SHOWN = 3;
+
+const { results, kept, over, locale } = Astro.props;
+const { survey, teams, questions, respondents } = results;
+const t = translator(locale);
+const url = Astro.url;
+const names = new Map(
+  respondents.map((each) => [each.assignment, `${each.givenName} ${each.familyName}`]),
+);
+const number = (value: number | null, digits = 1, least = 0): string =>
+  value === null
+    ? '–'
+    : new Intl.NumberFormat(siteDateLocale(locale), {
+        minimumFractionDigits: least,
+        maximumFractionDigits: digits,
+      }).format(value);
+const to = (parameters: Record<string, string>): string =>
+  rowPath(survey.id, url, { ...kept, ...parameters });
+/** The reader's own teams, whose answers are not among these, and the others, which the page is narrowed to. */
+const own = teams.filter((each) => each.own);
+const others = teams.filter((each) => !each.own);
+const choices = [
+  { value: null, label: t('survey.results.everyTeam') },
+  ...others.map((each) => ({ value: each.team ?? 'none', label: teamLineText(t, each) })),
+];
+const chosen = choices.find((each) => each.value === results.team) ?? choices[0];
+const shown = teams.find((each) => (each.team ?? 'none') === results.team);
+
+/**
+ * Each rating question by its number in the order asked: the columns of the table of teams. More than three are told by
+ * the number alone, or the eighteen of the leader evaluation would not stand beside each other.
+ */
+const numbers = questions.flatMap((result, index) =>
+  result.kind === 'rating' ? [String(index + 1)] : [],
+);
+const ratings =
+  numbers.length > 3
+    ? numbers
+    : numbers.map((each) => t('survey.results.questionNumber', { number: each }));
+
+/** An option's label in the reader's language, or its key for one the question lacks. */
+function optionLabel(question: Question, key: string): string {
+  if (question.type === 'yes_no') return t(key === 'yes' ? 'forms.yes' : 'forms.no');
+  if (question.type !== 'single_choice' && question.type !== 'multiple_choice') return key;
+  const option = question.options.find((each) => each.key === key);
+  return option === undefined ? key : textIn(option.label, locale);
+}
+
+function bars(result: QuestionResult): { label: string; value: number; text: string }[] {
+  if (result.kind !== 'rating' && result.kind !== 'choice') return [];
+  const rows = result.tallies.map((tally) => ({
+    label: result.kind === 'rating' ? tally.value : optionLabel(result.question, tally.value),
+    value: tally.count,
+    text: number(tally.count, 0),
+  }));
+  return result.kind === 'rating' ? rows.reverse() : rows;
+}
+
+/** What stands under a question before its answers. */
+function noteOf(result: QuestionResult): string | undefined {
+  if (result.kind === 'rating' && result.average !== null) {
+    return t('survey.results.average', {
+      average: number(result.average, 1, 1),
+      scale: String(result.question.scale),
+    });
+  }
+  if (result.kind === 'number' && result.average !== null) {
+    return t('survey.results.range', {
+      average: number(result.average),
+      least: number(result.least),
+      most: number(result.most),
+    });
+  }
+  return result.question.type === 'multiple_choice' ? t('survey.results.several') : undefined;
+}
+---
+
+<section class="sv-stack" id={ANSWERS_ANCHOR} aria-label={t('survey.step.results')}>
+  {over && (
+    <SurveyShare
+      survey={shown === undefined ? survey : { ...survey, sent: shown.sent, people: shown.people }}
+      over
+      all={{ href: rowPath(survey.id, url, { asked: 'all' }), count: respondents.length }}
+      locale={locale}
+    />
+  )}
+  {own.map((each) => (
+    <p class="sv-note">{t('survey.results.own', { team: each.name ?? '' })}</p>
+  ))}
+  {others.length > 1 && (
+    <div class="in-has sv-team">
+      <button type="button" class="in-pill" popovertarget="survey-team">
+        <span class="app-sr">{t('survey.results.team')}: </span>
+        <span class="in-pill-name">{chosen?.label}</span>
+        <Icon name="chevronDown" size={16} />
+      </button>
+      <div
+        class="pn-menu pk-options in-menu"
+        id="survey-team"
+        popover="auto"
+        aria-label={t('survey.results.team')}
+      >
+        {choices.map((each) => (
+          <a
+            class="pn-menu-row"
+            href={to(each.value === null ? {} : { team: each.value })}
+            aria-current={each.value === results.team ? 'true' : undefined}
+          >
+            <span>{each.label}</span>
+            {each.value === results.team && <Icon name="check" size={18} />}
+          </a>
+        ))}
+      </div>
+    </div>
+  )}
+  {questions.map((result, index) => {
+    const id = `result-${result.question.key}`;
+    const label = textIn(result.question.label, locale);
+    const note = noteOf(result);
+    return (
+      <section class="sv-part" aria-labelledby={id}>
+        <h3 class="sv-h" id={id}>
+          {t('survey.results.question', { number: String(index + 1), label })}
+        </h3>
+        {note !== undefined && <p class="sv-note">{note}</p>}
+        {result.answered === 0 ? (
+          <p class="sv-note">{t('survey.results.noText')}</p>
+        ) : (
+          (result.kind === 'rating' || result.kind === 'choice') && (
+            <Bars
+              caption={label}
+              labelHead={t(
+                result.kind === 'rating' ? 'survey.results.value' : 'survey.results.option',
+              )}
+              valueHead={t('survey.results.count')}
+              rows={bars(result)}
+            />
+          )
+        )}
+        {result.kind === 'few' && <p class="sv-note">{t('survey.results.few')}</p>}
+        {result.kind === 'text' &&
+          [result.texts.slice(0, SHOWN), result.texts.slice(SHOWN)]
+            .filter((texts) => texts.length > 0)
+            .map((texts, part) => {
+              const rows = (
+                <ul class="sv-lines" role="list" aria-labelledby={id}>
+                  {texts.map((entry) => (
+                    <li>
+                      <a href={to({ answer: entry.assignment })}>
+                        <span>
+                          <span class="sv-wrote">{entry.text}</span>
+                          <small>{names.get(entry.assignment)}</small>
+                        </span>
+                        <Icon name="chevronRight" size={18} />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              );
+              return part === 0 ? (
+                rows
+              ) : (
+                <details class="sv-rest">
+                  <summary aria-describedby={id}>
+                    {t('survey.button.allTexts', { count: number(result.texts.length, 0) })}
+                  </summary>
+                  {rows}
+                </details>
+              );
+            })}
+      </section>
+    );
+  })}
+  {teams.length > 1 && (
+    <section class="sv-part" aria-labelledby="by-team">
+      <h3 class="sv-h" id="by-team">
+        {t('survey.results.byTeam')}
+      </h3>
+      <Table
+        caption={t(ratings.length > 0 ? 'survey.results.byTeamHint' : 'survey.results.byTeam')}
+        captionHidden
+        columns={[
+          { label: t('survey.results.team') },
+          { label: t('survey.people.sent'), numeric: true },
+          ...ratings.map((label) => ({ label, numeric: true })),
+        ]}
+      >
+        {teams.map((each) => (
+          <Row>
+            <Cell label={t('survey.results.team')} head>
+              {teamLineText(t, each)}
+            </Cell>
+            <Cell label={t('survey.people.sent')} numeric>
+              {t('survey.line.share', {
+                sent: number(each.sent, 0),
+                people: number(each.people, 0),
+              })}
+            </Cell>
+            {each.averages.map((average, place) => (
+              <Cell label={ratings[place] ?? ''} numeric>
+                {number(average, 1, 1)}
+              </Cell>
+            ))}
+          </Row>
+        ))}
+      </Table>
+    </section>
+  )}
+</section>

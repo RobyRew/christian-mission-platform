@@ -1,0 +1,85 @@
+---
+/**
+ * One material of a list (docs/slices/P1-23.md, picture 34): its number among the lessons, its title and its line,
+ * "Publish" while it can be, the languages, and the box that keeps it on phones, a press and no more. In the list of every
+ * year the three dots move it up or down among its kind.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { textIn } from '../staff/words.ts';
+import Languages from './Languages.astro';
+import { keepFields, type ListAddresses, rowLine } from './list.ts';
+import { type Material, publishable } from './office.ts';
+import PublishButton from './PublishButton.astro';
+import RowText from './RowText.astro';
+
+interface Props {
+  material: Material;
+  locale: Locale;
+  to: ListAddresses;
+  number?: number | undefined;
+  /** Said in place of the row's own line. */
+  line?: string | undefined;
+  /** Draws the box "On phones". */
+  keeps?: boolean;
+  /** The ways it moves among its kind. */
+  moves?: readonly ('up' | 'down')[] | undefined;
+}
+
+const { material, locale, to, number, line, keeps = false, moves = [] } = Astro.props;
+const t = translator(locale);
+const title = textIn(material.title, locale);
+const menu = `move-${material.id}`;
+---
+
+<li class="ma-row">
+  {number !== undefined && <span class="ma-number">{String(number)}</span>}
+  <RowText
+    material={material}
+    line={line ?? rowLine(t, locale, material)}
+    locale={locale}
+    to={to}
+  />
+  {publishable(material) && <PublishButton material={material} locale={locale} to={to} />}
+  <Languages material={material} locale={locale} to={to} />
+  {keeps && (
+    <form method="post" action={to.post(material.id)} class="ma-keep">
+      {keepFields(material).map(([name, value]) => (
+        <input type="hidden" name={name} value={value} />
+      ))}
+      <button
+        type="submit"
+        aria-pressed={material.offline ? 'true' : 'false'}
+        aria-label={t('materials.keep', { title })}
+      >
+        <span class="ma-box">{material.offline && <Icon name="check" size={16} />}</span>
+      </button>
+    </form>
+  )}
+  {moves.length > 0 && (
+    <>
+      <button
+        type="button"
+        class="ma-dots"
+        popovertarget={menu}
+        aria-label={t('drag.move', { name: title })}
+      >
+        <Icon name="more" size={18} />
+      </button>
+      <div class="pn-menu pk-options ma-menu" id={menu} popover="auto" aria-label={title}>
+        {moves.map((direction) => (
+          <form method="post" action={to.move}>
+            <input type="hidden" name="action" value="move" />
+            <input type="hidden" name="id" value={material.id} />
+            <input type="hidden" name="expected" value={String(material.version)} />
+            <button type="submit" class="pn-menu-row" name="direction" value={direction}>
+              <Icon name={direction === 'up' ? 'chevronUp' : 'chevronDown'} size={18} />
+              <span>{t(`resources.admin.button.${direction}`)}</span>
+            </button>
+          </form>
+        ))}
+      </div>
+    </>
+  )}
+</li>

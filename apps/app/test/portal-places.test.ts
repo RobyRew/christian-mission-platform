@@ -228,7 +228,14 @@ describe('the Receipt button', () => {
       ],
     };
     const who = person(roles, { leads: ledTeams(roles, [PLACES.teamA, PLACES.teamB]) });
-    expect(receipt(who)).toBe('/portal/money?lang=ro');
+    expect(receipt(who)).toBe('/money?lang=ro');
+    // With a part in the office Money is the season's, and the list of their own teams stands where it was.
+    const director: Actor = {
+      ...roles,
+      assignments: [...roles.assignments, ...persona('director').assignments],
+    };
+    const both = person(director, { leads: ledTeams(director, [PLACES.teamA, PLACES.teamB]) });
+    expect(receipt(both)).toBe('/portal/money?lang=ro');
   });
 
   test('is not drawn in a session without the second step, nor for whoever may not enter expenses', () => {

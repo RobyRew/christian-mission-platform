@@ -1,0 +1,90 @@
+---
+/**
+ * Who has a message, at the end of its name (docs/slices/P1-22.md, 3.7; the picture 31-messages): a button with their
+ * initials, "Yours" for the reader, which opens the people it may be given to. Each is one press, and so is nobody. Only
+ * those who can already read the message are among them (docs/slices/P1-09.md, decision 5). The list is the browser's own
+ * popover, so no script opens it.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Face from '../panel/Face.astro';
+import { ASSIGNEE_ID } from './fields.ts';
+import { NOBODY } from './filter.ts';
+import type { MessagePage } from './load.ts';
+import { initialsIn, personText } from './words.ts';
+
+interface Props {
+  page: MessagePage;
+  /** The person who reads. */
+  me: string;
+  /** Where the form posts. */
+  action: string;
+  locale: Locale;
+}
+
+const { page, me, action, locale } = Astro.props;
+const { message, assignable, names, shorts } = page;
+const t = translator(locale);
+const has = message.assignee;
+const mine = has === me;
+const label =
+  has === null ? t('inbox.has.nobody') : mine ? t('inbox.has.mine') : personText(t, shorts, has);
+/** The reader first: to take a message is what is pressed most. */
+const people = [
+  ...assignable.filter((each) => each.person === me),
+  ...assignable.filter((each) => each.person !== me),
+];
+---
+
+<div class="in-has">
+  <button
+    type="button"
+    class:list={['in-pill', mine && 'in-pill--mine']}
+    popovertarget={ASSIGNEE_ID}
+  >
+    {has === null ? (
+      <Face icon="users" none small />
+    ) : (
+      <Face initials={initialsIn(personText(t, names, has))} small />
+    )}
+    <span class="pn-hidden">{`${t('inbox.has.label')}: `}</span>
+    <span class="in-pill-name">{label}</span>
+    <Icon name="chevronDown" size={16} />
+  </button>
+  <div
+    class="pn-menu pk-options in-menu"
+    id={ASSIGNEE_ID}
+    popover="auto"
+    aria-label={t('inbox.has.label')}
+  >
+    <form method="post" action={action}>
+      <input type="hidden" name="action" value="assign" />
+      <input type="hidden" name="expected" value={String(message.version)} />
+      {people.map((each) => (
+        <button
+          type="submit"
+          class="pn-menu-row"
+          name="assignee"
+          value={each.person}
+          aria-current={each.person === has ? 'true' : undefined}
+        >
+          <Face initials={initialsIn(each.name)} small />
+          <span>{each.person === me ? t('inbox.has.me') : each.name}</span>
+          {each.person === has && <Icon name="check" size={18} />}
+        </button>
+      ))}
+      <button
+        type="submit"
+        class="pn-menu-row"
+        name="assignee"
+        value={NOBODY}
+        aria-current={has === null ? 'true' : undefined}
+      >
+        <Face icon="users" none small />
+        <span>{t('inbox.person.nobody')}</span>
+        {has === null && <Icon name="check" size={18} />}
+      </button>
+    </form>
+  </div>
+</div>

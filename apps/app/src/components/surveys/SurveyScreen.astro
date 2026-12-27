@@ -1,0 +1,314 @@
+---
+/**
+ * One survey, open beside its list (docs/slices/P1-23.md, sections 4, 9 and 10; docs/slices/P1-22.md, 3.7): one page that
+ * follows its state. A draft shows what it says, whom it asks and its questions, and is sent; while it takes answers the
+ * page counts them and names who is missing; after its last day it is the results. Below 80 rem the survey is the page,
+ * with the way back and the ones before and after it.
+ *
+ * Whatever is changed or read closer lies in a sheet over it, one at a time: the question before an act, the sheet a post
+ * was refused in, then what the address asks for (./view.ts). ./screen.ts reads the page; the address the forms post to
+ * draws it again when it refuses.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import DatedLine from '@platform/ui/components/DatedLine.astro';
+
+import Panel from '../../layouts/Panel.astro';
+import { expectedOf } from '../form-builder/actions.ts';
+import RefusalLine from '../form-builder/RefusalLine.astro';
+import type { QuestionsRequest } from '../form-builder/request.ts';
+import { ADD_ID } from '../form-builder/paths.ts';
+import Action from '../panel/Action.astro';
+import Beside from '../panel/Beside.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import Question from '../panel/Question.astro';
+import { secretLines } from '../panel/secret-words.ts';
+import type { Outcome } from './actions.ts';
+import AnswerSheet from './AnswerSheet.astro';
+import { audienceGroups, tickedLabels } from './audience.ts';
+import SurveyRefusal from './RefusalLine.astro';
+import NewSurveyLink from './NewSurveyLink.astro';
+import PartSheet from './PartSheet.astro';
+import { exportPath, SURVEYS_PATH, surveyPost, surveyQuestionsPost } from './paths.ts';
+import PeopleSheet from './PeopleSheet.astro';
+import PreviewSheet from './PreviewSheet.astro';
+import QuestionSheet from './QuestionSheet.astro';
+import type { Refusal } from './refusal.ts';
+import { listPath, postPath, rowPath, type SurveyScreen } from './screen.ts';
+import SurveyList from './SurveyList.astro';
+import SurveyMenu from './SurveyMenu.astro';
+import SurveyOpen from './SurveyOpen.astro';
+import SurveyQuestions from './SurveyQuestions.astro';
+import SurveyResults from './SurveyResults.astro';
+import SurveyRows from './SurveyRows.astro';
+import SurveyStrip from './SurveyStrip.astro';
+import { refusedPart } from './view.ts';
+import { aboutText, doneLines, stepsOf, takesAnswers, teamLineText } from './words.ts';
+import '../staff/editor.css';
+import '../inbox/messages.css';
+import './surveys.css';
+
+interface Props {
+  screen: SurveyScreen;
+  locale: Locale;
+  /** The post that was refused, and why. */
+  posted?: URLSearchParams | undefined;
+  refusal?: Refusal | undefined;
+  /** The question to ask before the act that was posted. */
+  confirm?: Extract<Outcome, { confirm: string }>['confirm'] | undefined;
+  /** What the builder of the questions answered. */
+  building?: Pick<QuestionsRequest, 'refusal' | 'posted' | 'confirm'> | undefined;
+}
+
+const { screen, locale, posted, refusal, confirm, building } = Astro.props;
+const { page, list, view } = screen;
+const { survey, asks, questions, audience, secrets, results, answer } = page;
+const t = translator(locale);
+const url = Astro.url;
+const self = rowPath(survey.id, url);
+const version = String(survey.version);
+const draft = survey.state === 'draft';
+const takes = takesAnswers(survey);
+/** A survey of an archived season is read and changes no more. */
+const changes = survey.seasonState !== 'archived';
+const name = survey.title[locale] ?? survey.title.en;
+
+/** Its place in the list it was opened from, and the ones before and after it. */
+const at = list.rows.findIndex((row) => row.id === survey.id);
+const beside = (offset: number): string | undefined => {
+  const row = at < 0 ? undefined : list.rows[at + offset];
+  return row === undefined ? undefined : rowPath(row.id, url);
+};
+
+const refused = refusal !== undefined || building?.refusal !== undefined;
+const asking = confirm !== undefined || building?.confirm !== undefined;
+const done = refused || asking ? undefined : doneLines(t, url, survey);
+
+/** What a draft may be asked in: the season's draft of its questions, where there is one. */
+const season =
+  draft && changes && questions !== null && questions.draft !== null ? questions : undefined;
+const built = building?.posted?.question;
+const openKey = built === undefined ? view.question : built === ADD_ID ? undefined : built;
+const question = season?.draft?.definition.questions.find((each) => each.key === openKey);
+const adds = built === ADD_ID ? '' : view.adds;
+
+/** The one sheet over the page. A post that was answered here opens none but its own. */
+const part = refusedPart(posted, refusal) ?? (posted === undefined ? view.part : undefined);
+const reads = posted === undefined && building === undefined;
+const sheet = asking
+  ? 'question'
+  : part !== undefined && changes && (draft || (part === 'day' && survey.state === 'open'))
+    ? 'part'
+    : season !== undefined &&
+        posted === undefined &&
+        (question !== undefined || adds !== undefined) &&
+        (reads || built !== undefined)
+      ? 'builder'
+      : !reads
+        ? undefined
+        : answer !== undefined
+          ? 'answer'
+          : view.people && !draft
+            ? 'people'
+            : view.seen !== undefined && asks !== null
+              ? 'preview'
+              : undefined;
+
+/** The team the results are narrowed to, as their links and the file keep it. */
+const narrowed: Record<string, string> =
+  results === undefined || results.team === null ? {} : { team: results.team };
+/** What the links of the results keep: the address of a survey that still takes answers says that they were asked for. */
+const kept = { ...(takes && view.said ? { said: 'yes' } : {}), ...narrowed };
+
+/** The file holds the team the page is narrowed to, and on a survey of more than one team the button names it. */
+const teams = results?.teams ?? [];
+const team = teams.find((each) => (each.team ?? 'none') === results?.team);
+const holds =
+  teams.length < 2
+    ? undefined
+    : (results?.team ?? null) === null
+      ? t('survey.results.allTeams')
+      : teamLineText(t, team ?? { name: null, secret: false });
+
+const reachable = audience.filter((member) => member.reachable).length;
+const send = t(plural(locale, 'survey.button.send', audience.length), {
+  count: String(audience.length),
+});
+const ASKED = {
+  open: {
+    title: t('survey.confirm.open'),
+    does: send,
+    kind: 'primary',
+    lines: [
+      ...secretLines(t, locale, secrets),
+      t('survey.confirm.openText', {
+        people: String(audience.length),
+        emailed: String(reachable),
+      }),
+    ],
+    keeps: secrets.length === 0 ? undefined : t('secretWords.change'),
+  },
+  close: {
+    title: t('survey.confirm.close'),
+    does: t('survey.button.close'),
+    kind: 'primary',
+    lines: [t('survey.confirm.closeText')],
+    keeps: undefined,
+  },
+  remove: {
+    title: t('survey.confirm.remove'),
+    does: t('survey.button.remove'),
+    kind: 'danger',
+    lines: [t('survey.confirm.removeText')],
+    keeps: undefined,
+  },
+} as const;
+const act = confirm === undefined ? undefined : ASKED[confirm];
+const published = questions?.current ?? null;
+const drafted = questions?.draft ?? null;
+---
+
+<Panel title={t('panel.place.messages')} documentTitle={name} locale={locale} place={SURVEYS_PATH}>
+  <NewSurveyLink slot="actions" list={list} locale={locale} />
+  <div class="in-beside sv-beside">
+    <Beside
+      listName={t('survey.list.title')}
+      record={{
+        name,
+        lang: survey.title[locale] === undefined ? 'en' : undefined,
+        about: aboutText(t, locale, survey),
+        back: { href: listPath(list, url), label: t('survey.list.title') },
+        place: at < 0 ? undefined : { at: at + 1, total: list.rows.length },
+        previous: beside(-1),
+        next: beside(1),
+      }}
+    >
+      <SurveyList slot="list" list={list} current={survey.id} locale={locale} />
+      <Fragment slot="tools">
+        {!draft && (
+          <Action
+            kind="secondary"
+            icon="download"
+            href={postPath(exportPath(survey.id), url, narrowed)}
+          >
+            {t('survey.button.export')}
+            {holds !== undefined && <span class="app-sr">{` (${holds})`}</span>}
+          </Action>
+        )}
+        <SurveyMenu page={page} changes={changes} locale={locale} />
+      </Fragment>
+      {done !== undefined && <DoneLine slot="done" done={done.done} then={done.then} />}
+      <div class="sv-record">
+        {sheet !== 'part' && <SurveyRefusal locale={locale} refusal={refusal} />}
+        {sheet !== 'builder' && (
+          <RefusalLine
+            refusal={building?.refusal}
+            questions={drafted?.definition.questions ?? []}
+            locale={locale}
+            adding={undefined}
+          />
+        )}
+        <DatedLine
+          label={t('survey.line')}
+          t={t}
+          steps={stepsOf(t, locale, survey, asks?.definition.questions.length ?? 0)}
+        />
+        {draft ? (
+          <>
+            <SurveyRows
+              page={page}
+              ticked={tickedLabels(audienceGroups(t, locale, page))}
+              changes={changes}
+              locale={locale}
+            />
+            <SurveyQuestions
+              page={page}
+              open={sheet === 'builder' ? question?.key : undefined}
+              changes={changes}
+              locale={locale}
+            />
+          </>
+        ) : (
+          <>
+            {takes && <SurveyOpen page={page} locale={locale} />}
+            {results !== undefined && (
+              <div class="sv-stack" id="said">
+                {takes && (
+                  <div class="sv-head">
+                    <h3 class="sv-h">{t('survey.step.results')}</h3>
+                    <a class="sv-more" href={self}>
+                      {t('survey.button.hide')}
+                    </a>
+                  </div>
+                )}
+                <SurveyResults results={results} kept={kept} over={!takes} locale={locale} />
+              </div>
+            )}
+          </>
+        )}
+      </div>
+      {changes && survey.state !== 'closed' && (
+        <SurveyStrip slot="strip" page={page} locale={locale} now={new Date()} />
+      )}
+      <Fragment slot="question">
+        {act !== undefined && confirm !== undefined && (
+          <Question
+            title={act.title}
+            does={act.does}
+            kind={act.kind}
+            lines={act.lines}
+            keeps={act.keeps}
+            back={self}
+            action={postPath(surveyPost(survey.id), url)}
+            fields={[
+              ['action', `survey.${confirm}`],
+              ['expected', version],
+              ...(confirm === 'open' && asks !== null ? [['questions', asks.names] as const] : []),
+            ]}
+            locale={locale}
+          />
+        )}
+        {act === undefined && building?.confirm !== undefined && drafted !== null && (
+          <Question
+            title={t('questions.confirm.discard')}
+            does={t('questions.button.discard')}
+            kind="danger"
+            lines={[
+              published === null
+                ? t('questions.confirm.discardFirst')
+                : t('questions.confirm.discardText', { number: String(published.version) }),
+            ]}
+            keeps={t('questions.confirm.keep')}
+            back={self}
+            action={postPath(surveyQuestionsPost(survey.id), url)}
+            fields={[
+              ['action', 'discard'],
+              ['draft', drafted.id],
+              ['expected', expectedOf(drafted)],
+            ]}
+            locale={locale}
+          />
+        )}
+        {sheet === 'part' && part !== undefined && (
+          <PartSheet page={page} part={part} posted={posted} refusal={refusal} locale={locale} />
+        )}
+        {sheet === 'builder' && season !== undefined && (
+          <QuestionSheet
+            survey={survey.id}
+            season={season}
+            question={question}
+            adds={adds}
+            building={building}
+            locale={locale}
+          />
+        )}
+        {sheet === 'answer' && answer !== undefined && (
+          <AnswerSheet of={answer} back={takes && !view.said ? {} : kept} locale={locale} />
+        )}
+        {sheet === 'people' && <PeopleSheet page={page} locale={locale} />}
+        {sheet === 'preview' && view.seen !== undefined && (
+          <PreviewSheet page={page} seen={view.seen} locale={locale} />
+        )}
+      </Fragment>
+    </Beside>
+  </div>
+</Panel>

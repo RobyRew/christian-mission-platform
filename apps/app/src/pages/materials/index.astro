@@ -1,0 +1,33 @@
+---
+/**
+ * Materials (docs/slices/P1-23.md, section 4): one address for the lessons, the songs, the planning and the games, behind
+ * `portal.read` held anywhere. Whoever changes them, asked with the guard of `/admin/resources`, has the office's list,
+ * with "Add" and the state of each thing (components/resource-editor/OfficeList.astro); everybody else has the page they
+ * read (components/portal-resources).
+ */
+import { readList } from '../../components/portal-resources/reading.ts';
+import ReadingList from '../../components/portal-resources/ReadingList.astro';
+import { readOffice } from '../../components/resource-editor/office.ts';
+import OfficeList from '../../components/resource-editor/OfficeList.astro';
+import { changesMaterials } from '../../components/resource-editor/reach.ts';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor } = Astro.locals.access;
+const staff = actor !== undefined && changesMaterials(actor) ? staffRequest(Astro) : undefined;
+const read = staff === undefined ? undefined : await readOffice(Astro, staff.actor);
+const reading = staff === undefined ? await readList(Astro) : undefined;
+if (reading !== undefined) Astro.response.status = reading.status;
+if (read !== undefined && 'refusal' in read) Astro.response.status = read.refusal.status;
+---
+
+{reading !== undefined && <ReadingList reading={reading} />}
+{staff !== undefined && read !== undefined && (
+  <OfficeList
+    office={'office' in read ? read.office : undefined}
+    refusal={'refusal' in read ? read.refusal : undefined}
+    actor={staff.actor}
+    locale={staff.locale}
+  />
+)}

@@ -1,0 +1,25 @@
+---
+/**
+ * The large amount of the leader's money: its number, and its currency after it at less than half the size, as the
+ * drawings of docs/slices/P1-22.md, 3.13 have it. A screen reader reads the two as one amount.
+ */
+import type { Money } from '@platform/season/finance/money';
+import type { Locale } from '@platform/i18n';
+
+import { amountParts } from './leader-words.ts';
+
+interface Props {
+  money: Money;
+  locale: Locale;
+}
+
+const { money, locale } = Astro.props;
+const { number, currency } = amountParts(locale, money);
+/** From a million on, the size is what fits the width of a phone (./leader-money.css). */
+const long = number.length > 10;
+---
+
+<span class:list={['lm-amount', long && 'lm-amount--long']}>
+  {number}
+  {currency !== undefined && <small>{` ${currency}`}</small>}
+</span>

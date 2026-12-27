@@ -1,192 +1,37 @@
 ---
 /**
- * The review queue (docs/slices/P3-04.md; FIN-09), behind `expenses.review` in any place, also held under
- * `entered_by_treasurer`: the submitted expenses of a season the reader reviews and did not write, the
- * longest waiting first, those without a document marked and an answered question said. The address chooses
- * the season, and one chip for each team with something waiting narrows the queue to it; a team with nothing waiting
- * narrows nothing, as an empty list would say that everything of the season is decided. Each row opens the expense's
- * decision, which stays in the team the list is narrowed to. The reading is recorded. Read only. No script.
+ * The address the review queue had (docs/slices/P1-23.md, section 4), behind `expenses.review` in any place, also held
+ * under `entered_by_treasurer`: what waits is the first chip of the expenses, to which it leads on in one step with its
+ * season and its team.
+ *
+ * Whoever reviews and sees no money, a stand-in who was given the review alone or a role made for it, is let in to no page
+ * of Money: for them the expenses are drawn here, read by the review (components/finance/reach.ts).
  */
-import { categoryName } from '@platform/season/finance/categories';
-import { POT } from '@platform/season/finance/expenses';
-import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
-
-import Badge from '../../../../components/panel/Badge.astro';
-import Cell from '../../../../components/panel/Cell.astro';
-import Empty from '../../../../components/panel/Empty.astro';
-import Row from '../../../../components/panel/Row.astro';
-import SeasonPick from '../../../../components/panel/SeasonPick.astro';
-import Table from '../../../../components/panel/Table.astro';
-import {
-  decidedText,
-  loadReviewQueue,
-  type ReviewQueuePage,
-} from '../../../../components/finance/closing/load.ts';
-import { REVIEW_PATH, reviewPath } from '../../../../components/finance/closing/paths.ts';
-import Lines from '../../../../components/finance/Lines.astro';
-import { DECIDED_PARAMETER } from '../../../../components/finance/paths.ts';
-import { refusalOf } from '../../../../components/finance/refusal.ts';
-import {
-  dayShort,
-  expenseName,
-  moneyText,
-  personText,
-} from '../../../../components/finance/words.ts';
-import { withQuery } from '../../../../components/staff/paths.ts';
-import When from '../../../../components/staff/When.astro';
-import Panel from '../../../../layouts/Panel.astro';
+import { CHIP_STATE } from '../../../../components/finance/expenses/board.ts';
+import ExpensesScreen from '../../../../components/finance/expenses/ExpensesScreen.astro';
+import { leadOn } from '../../../../components/finance/expenses/lead.ts';
+import NoExpenses from '../../../../components/finance/expenses/NoExpenses.astro';
+import { type Read, readExpenses } from '../../../../components/finance/expenses/screen.ts';
+import { REVIEW_PATH } from '../../../../components/finance/closing/paths.ts';
+import { expensesHome } from '../../../../components/finance/reach.ts';
 import { staffRequest } from '../../../../staff.ts';
-import '../../../../components/finance/finance.css';
 
 export const prerender = false;
 
 const { actor, locale, t } = staffRequest(Astro);
-const where = { requestId: Astro.locals.requestId, page: 'money.review' };
-const asked = Astro.url.searchParams.get('season');
-const askedTeam = Astro.url.searchParams.get('team')?.toLowerCase() ?? '';
-
-let page: ReviewQueuePage | undefined;
-try {
-  page = await loadReviewQueue(Astro.locals.services().pool, actor, asked);
-} catch (error) {
-  Astro.response.status = refusalOf(error, where).status;
-}
-
-const decided =
-  page === undefined
-    ? undefined
-    : await decidedText(
-        Astro.locals.services().pool,
-        actor,
-        t,
-        locale,
-        Astro.url.searchParams.get(DECIDED_PARAMETER),
-      );
-const season = page?.season;
-const all = page?.queue ?? [];
-/** The teams with something waiting, and the pot, each with how much: a chip that would show nothing is not drawn. */
-const teams = [...new Set(all.map((row) => row.team))]
-  .map((team) => ({
-    team,
-    key: team ?? POT,
-    count: all.filter((row) => row.team === team).length,
-  }))
-  .sort((one, other) => other.count - one.count);
-const chosenTeam = teams.find((each) => each.key === askedTeam)?.key;
-const queue =
-  chosenTeam === undefined ? all : all.filter((row) => (row.team ?? POT) === chosenTeam);
-const queueOf = (key?: string): string =>
-  withQuery(REVIEW_PATH, Astro.url, {
-    ...(season === undefined ? {} : { season: season.id }),
-    ...(key === undefined ? {} : { team: key }),
-  });
-const teamName = (id: string | null): string =>
-  id === null
-    ? t('finance.pot')
-    : (page?.teams.find((each) => each.id === id)?.name ?? t('finance.team.unknown'));
-const categoryOf = (id: string): string => {
-  const found = page?.categories.find((each) => each.id === id);
-  return found === undefined ? '—' : categoryName(found, locale);
-};
+const url = Astro.url;
+const home = expensesHome(actor);
+let read: Read | undefined;
+if (home.list === REVIEW_PATH) {
+  const { pool } = Astro.locals.services();
+  const where = { requestId: Astro.locals.requestId, page: 'money.review' };
+  read = await readExpenses({ pool, actor, url, t, locale, where });
+  if (read.kind === 'failed' || read.kind === 'drawn') Astro.response.status = read.status;
+} else Astro.locals.seeOther = leadOn(home.list, url, { state: CHIP_STATE.review });
 ---
 
-<Panel title={t('panel.page.review')} locale={locale} help={t('finance.review.intro')}>
-  {page === undefined ? (
-    <Empty title={t('error.server.text')} icon="alert" />
-  ) : season === undefined ? (
-    <Empty title={t('finance.review.noSeasons')} icon="calendar" />
-  ) : (
-    <>
-      <Lines url={Astro.url} locale={locale} decided={decided} />
-      <div class="fi-top">
-        <SeasonPick seasons={page.seasons} season={season} url={Astro.url} locale={locale} />
-        {teams.length > 1 && (
-          <ChoiceChips
-            name="team"
-            legend={t('finance.filter.team')}
-            options={[
-              {
-                value: '',
-                label: t('finance.review.all', { count: String(page.queue.length) }),
-                href: queueOf(),
-                checked: chosenTeam === undefined,
-              },
-              ...teams.map((each) => ({
-                value: each.key,
-                label: `${teamName(each.team)} · ${String(each.count)}`,
-                href: queueOf(each.key),
-                checked: chosenTeam === each.key,
-              })),
-            ]}
-          />
-        )}
-      </div>
-
-      {queue.length === 0 ? (
-        <Empty
-          title={t('finance.review.empty')}
-          text={t('finance.review.emptyText')}
-          icon="checkCircle"
-        />
-      ) : (
-        <Table
-          caption={t('panel.page.review')}
-          captionHidden
-          class="fi-ledger fi-rows"
-          columns={[
-            { label: t('finance.col.expense') },
-            { label: t('finance.col.team') },
-            { label: t('finance.col.category') },
-            { label: t('finance.field.spentOn') },
-            { label: t('finance.review.waitingSince') },
-            { label: t('finance.col.amount'), numeric: true },
-          ]}
-        >
-          {queue.map((row) => (
-            <Row>
-              <Cell label={t('finance.col.expense')} head>
-                <a
-                  href={withQuery(
-                    reviewPath(row.id),
-                    Astro.url,
-                    chosenTeam === undefined ? {} : { team: chosenTeam },
-                  )}
-                >
-                  <span class="fi-name">{expenseName(t, locale, page?.categories ?? [], row)}</span>
-                </a>
-                {row.document === 'none' && <Badge tone="warn">{t('finance.document.none')}</Badge>}
-                {row.answered && <Badge tone="info">{t('finance.review.answered')}</Badge>}
-                {row.corrects !== null && <Badge>{t('finance.expense.isCorrection')}</Badge>}
-              </Cell>
-              <Cell label={t('finance.col.team')} phone="sub">
-                {teamName(row.team)}
-                <span class="fi-sub fi-wide">{personText(t, page.names, row.author)}</span>
-              </Cell>
-              <Cell
-                label={t('finance.col.category')}
-                phone={row.merchant === null ? 'hide' : 'sub'}
-              >
-                {categoryOf(row.category)}
-              </Cell>
-              <Cell
-                label={t('finance.field.spentOn')}
-                phone="sub"
-                class={row.merchant === null ? undefined : 'fi-end'}
-              >
-                {dayShort(locale, row.spentOn)}
-              </Cell>
-              <Cell label={t('finance.review.waitingSince')} phone="hide">
-                <When at={row.waitingSince} />
-              </Cell>
-              <Cell label={t('finance.col.amount')} numeric phone="end">
-                <span class="fi-figure">
-                  {moneyText(locale, { amountMinor: row.amountMinor, currency: row.currency })}
-                </span>
-              </Cell>
-            </Row>
-          ))}
-        </Table>
-      )}
-    </>
-  )}
-</Panel>
+{read?.kind === 'drawn' ? (
+  <ExpensesScreen screen={read.screen} actor={actor} />
+) : (
+  read !== undefined && <NoExpenses kind={read.kind} locale={locale} />
+)}

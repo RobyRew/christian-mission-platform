@@ -1,0 +1,773 @@
+/*
+ * The inbox (docs/slices/P1-23.md, sections 9 and 10; the picture 31-messages): the chips and the rows of the list, the
+ * message, the place it offers, the answers and the frame the next one is written in. The list and the record stand as
+ * ../panel/record.css puts them; this sheet gives the list the width of the picture and draws what lies in the two.
+ * Tokens of packages/ui only. A visitor's long word or address breaks inside its line. No rule needs a script.
+ */
+
+/* ---- The list ------------------------------------------------------------------------------------------- */
+
+.in-list {
+  min-width: 0;
+}
+
+.in-chips {
+  margin-block-end: 0.25rem;
+}
+
+/* The chosen chip is filled with ink; its tick would push the last one out of the column. */
+.in-chips .mp-chip[aria-current] .rw-icon {
+  display: none;
+}
+
+.pn .in-group h2 {
+  margin: 1.25rem 0 0.375rem;
+  font-size: var(--mp-text-body);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-unit);
+  line-height: var(--mp-leading-sub);
+}
+
+.in-group h2 > span {
+  margin-inline-start: 0.1875rem;
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.in-group ul {
+  display: grid;
+  /* As wide as the column: a line that is not broken would make the row as long as its words. */
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.in-row .pk-person-main {
+  gap: 0.75rem;
+}
+
+.in-row .pk-person-main:has(> .pk-face) {
+  align-items: flex-start;
+}
+
+.in-row-who {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+}
+
+.in-row-who > .pk-person-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.in-row time {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.in-row-text,
+.in-row-by {
+  display: block;
+  overflow: hidden;
+  font-size: var(--mp-text-small);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.in-row-text {
+  color: var(--ink-2);
+}
+
+.in-row-by {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+
+/* What was answered is quieter than what waits. */
+.in-group:not(:first-of-type) .pk-person-name {
+  font-weight: 600;
+}
+
+.in-pages {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-start: 0.75rem;
+}
+
+.in-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 1.25rem 0;
+  color: var(--ink-2);
+}
+
+.pn .in-empty p {
+  margin: 0;
+}
+
+/* ---- Nothing is open -------------------------------------------------------------------------------------- */
+
+.in-none {
+  display: none;
+}
+
+/* ---- The message ------------------------------------------------------------------------------------------ */
+
+.in-record {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 1.375rem;
+  min-width: 0;
+}
+
+.in-from {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.pn .in-from p {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.in-from strong {
+  font-weight: var(--mp-weight-heading);
+}
+
+.in-from p > span,
+.in-when {
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+.in-when {
+  flex: none;
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.in-said {
+  display: flex;
+  flex-direction: column;
+  gap: 1.375rem;
+  min-width: 0;
+}
+
+.pn .in-said h3 {
+  margin: 0 0 -1rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: 0;
+}
+
+/* A text as it was written: its paragraphs, and their line breaks. */
+.in-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.pn .in-text p {
+  max-width: 46em;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--mp-text-body);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  white-space: pre-wrap;
+}
+
+/* ---- Who has it, and the three dots ---- */
+
+.in-has {
+  display: flex;
+  min-width: 0;
+}
+
+.in-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--mp-target);
+  margin: 0;
+  padding: 0.25rem 0.875rem 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 9999rem;
+  background: var(--mp-press);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--mp-text-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* The reader's own picture, as the frame draws it at the foot of the menu. */
+.in-pill--mine .pk-face {
+  border-color: transparent;
+  background: var(--ink);
+  color: var(--ground);
+}
+
+/* A long name, and text at twice its size, take more lines; only what three do not hold is cut. */
+.in-pill-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  text-align: start;
+}
+
+.pk-record-tools .in-dots {
+  display: grid;
+  place-items: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9999rem;
+  background: var(--mp-press);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.in-menu .pn-menu-row {
+  justify-content: flex-start;
+}
+
+.in-menu .pn-menu-row > .rw-icon {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.in-menu .pn-menu-row > span:not(.pk-face) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* What is seldom asked of a message, under what can be done with it. */
+.in-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  margin: 0.25rem 0 0;
+  padding: 0.75rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+  font-size: var(--mp-text-small);
+  line-height: 1.35;
+}
+
+.in-facts > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.in-facts dt {
+  color: var(--ink-3);
+}
+
+.in-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- The place somebody offers ---- */
+
+.in-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 0.625rem 0.875rem 0.625rem 0.625rem;
+  border-radius: var(--rw-r-card);
+  background: var(--mp-well);
+}
+
+.in-offer-picture {
+  position: relative;
+  flex: none;
+  width: 5rem;
+  height: 3.5rem;
+  overflow: hidden;
+  border-radius: var(--rw-r-ctl);
+}
+
+.in-offer-picture .sh-sea {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+
+.in-offer-picture .sh-sun {
+  r: 0.6875rem;
+}
+
+.in-offer-picture > svg {
+  position: absolute;
+  inset-block-end: 0.5rem;
+  inset-inline-start: 1.875rem;
+  width: 2.375rem;
+  height: 1.75rem;
+}
+
+.in-roof {
+  fill: var(--ink);
+}
+
+.in-wall {
+  fill: var(--ink-2);
+}
+
+.in-door {
+  fill: var(--mp-sea-sky-b);
+}
+
+.in-offer-text {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.pn .in-offer-text p {
+  margin: 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.in-offer-name {
+  font-weight: var(--mp-weight-heading);
+}
+
+.pn .in-offer-where {
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+.in-offer-where > span {
+  display: block;
+}
+
+.in-place-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* ---- The answers, and the frame of the next one ---- */
+
+.in-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 1.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.in-thread > li {
+  padding: 0.875rem 1.25rem 1.125rem;
+  border-radius: var(--rw-r-card);
+  background: var(--mp-well);
+}
+
+.in-said-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  margin-block-end: 0.5rem;
+}
+
+/* A long name wraps beside its picture; the time takes a line of its own where the two leave it no room. */
+.pn .in-said-head h3 {
+  flex: 1 1 6rem;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: 0;
+}
+
+/* The frame is the field: its line is ink, as the ring of what is being written. */
+.in-answer {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 21rem;
+  margin: 0;
+  padding: 1rem 0.625rem 0.625rem 1.25rem;
+  border: 0.125rem solid var(--ink);
+  border-radius: 1.375rem;
+  background: var(--panel);
+}
+
+.in-answer--again {
+  flex: none;
+  min-height: 0;
+  border-color: var(--hair);
+}
+
+.in-answer--again:focus-within {
+  border-color: var(--ink);
+}
+
+/* The box is the field's edge, so a text at fault marks it. */
+.in-answer:has(textarea[aria-invalid='true']),
+.pn .in-answer textarea[aria-invalid='true'] {
+  border-color: var(--rw-danger);
+}
+
+.pn .in-answer-to {
+  margin: 0 0 0.5rem;
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+  overflow-wrap: anywhere;
+}
+
+.pn .in-answer textarea {
+  flex: 0 1 auto;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 5rem;
+  margin: 0;
+  padding: 0 0.625rem 0 0;
+  border-width: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--mp-text-body);
+  line-height: 1.55;
+  outline: none;
+  resize: none;
+  field-sizing: content;
+}
+
+/* Where the field does not grow with its text it takes the room of the frame. */
+@supports not (field-sizing: content) {
+  .pn .in-answer textarea {
+    flex: 1 0 8rem;
+  }
+}
+
+.pn .in-signature {
+  margin: 1rem 0 0;
+  color: var(--ink-3);
+  font-size: var(--mp-text-body);
+  line-height: 1.55;
+}
+
+.in-signature > span {
+  display: block;
+}
+
+.in-answer .se-fault {
+  margin-block-start: 0.5rem;
+}
+
+.in-answer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-block-start: auto;
+  padding-block-start: 1rem;
+}
+
+/* A text that no form takes any more (Unsent.astro): it is read whole and copied, in a quiet field of its own. */
+.in-reply {
+  margin-block-start: 1rem;
+}
+
+.pn .in-reply textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 8rem;
+  padding: 0.75rem 1rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 1.125rem;
+  background: var(--mp-well);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.55;
+  resize: vertical;
+  field-sizing: content;
+}
+
+/* A message that takes no answer: what it is, and the way back. */
+.in-ended {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin: 0;
+  padding: 0.75rem 0.875rem 0.75rem 1.25rem;
+  border-radius: var(--rw-r-card);
+  background: var(--mp-well);
+}
+
+.pn .in-ended p {
+  flex: 1 1 12rem;
+  margin: 0;
+  color: var(--ink-2);
+}
+
+/* ---- One at a time: a phone, a tablet, large text ---------------------------------------------------------- */
+
+@media (max-width: 79.999rem) {
+  /* The open message is the page: the other pages of the place are its list's. */
+  .pn-main:has(.in-beside .pk-beside--open) > .sh-also {
+    display: none;
+  }
+
+  /* Nothing is open: the list is the page, and the sheet beside it is for a desk. */
+  .in-beside .pk-beside:not(.pk-beside--open) .pk-beside-body {
+    display: none;
+  }
+
+  .in-row {
+    padding-block: 0.75rem;
+  }
+
+  .in-row .pk-person-main {
+    min-height: 2.75rem;
+  }
+}
+
+@media (max-width: 47.999rem) {
+  /* The two are as wide as the frame, and a finger hits either. */
+  .in-answer {
+    padding: 1rem;
+  }
+
+  .pn .in-answer textarea {
+    padding: 0;
+  }
+
+  .in-answer-tools > .pk-button {
+    flex: 1 1 auto;
+  }
+
+  .in-from {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .in-from > .in-when {
+    flex: 1 0 calc(100% - 2.875rem);
+    margin-inline-start: 2.875rem;
+  }
+
+  .in-offer > .pk-button {
+    flex: 1 1 100%;
+  }
+}
+
+/* ---- Side by side: a desk ---------------------------------------------------------------------------------- */
+
+@media (min-width: 80rem) {
+  .in-beside .pk-beside {
+    grid-template-columns: 22rem minmax(0, 1fr);
+  }
+
+  /* The four chips stand on one line of the column. */
+  .in-chips ul {
+    flex-wrap: nowrap;
+    gap: 0.3125rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .in-chips li {
+    flex: none;
+  }
+
+  .in-chips .mp-chip {
+    min-height: 2.125rem;
+    padding: 0 0.75rem;
+    border-color: var(--hair);
+    background: none;
+    font-size: var(--mp-text-small);
+    font-weight: 590;
+  }
+
+  .in-chips .mp-chip[aria-current] {
+    border-color: var(--ink);
+    background: var(--ink);
+  }
+
+  .pn .in-group h2 {
+    margin-inline: 0.625rem;
+  }
+
+  .in-empty {
+    padding-inline: 0.625rem;
+  }
+
+  .in-group ul {
+    gap: 0.125rem;
+  }
+
+  .pk-beside-list .in-row {
+    min-height: 0;
+    padding: 0.75rem 0.75rem 0.8125rem 0.625rem;
+  }
+
+  .pk-beside-list .in-row .pk-person-main {
+    min-height: 0;
+  }
+
+  .pk-beside-list .in-row .pk-person-name {
+    font-size: 1rem;
+  }
+
+  /* The heading is the message's and not a person's: it is smaller than a name. */
+  .in-beside .pk-record-name {
+    font-size: 1.5625rem;
+  }
+
+  /* A message has no picture before its name, so its name begins where its text does. */
+  .in-beside .pk-record-head {
+    grid-template-columns: 0 minmax(0, 1fr) auto auto;
+    column-gap: 0;
+    padding-block-end: 0.5rem;
+  }
+
+  .in-beside :is(.pk-record-tools, .pk-record-back) {
+    margin-inline-start: 0.5rem;
+  }
+
+  /* The frame of the answer ends where the list does. */
+  .in-beside .pk-beside--open .pk-beside-body {
+    padding-block: 0.5rem calc(var(--pk-below) - var(--sh-edge));
+  }
+
+  .in-pill,
+  .pk-record-tools .in-dots {
+    min-height: 2.5rem;
+  }
+
+  .pk-record-tools .in-dots {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .in-offer .pk-button,
+  .in-answer-tools .pk-button,
+  .in-ended .pk-button {
+    min-height: 2.5rem;
+  }
+
+  .in-none {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    color: var(--ink-2);
+    text-align: center;
+  }
+
+  .in-none-icon {
+    display: grid;
+    place-items: center;
+    width: 4rem;
+    height: 4rem;
+    margin-block-end: 0.5rem;
+    border-radius: 9999rem;
+    background: var(--mp-well);
+    color: var(--ink-2);
+  }
+
+  .pn .in-none p {
+    margin: 0;
+  }
+
+  .pn .in-none-title {
+    color: var(--ink);
+    font-size: var(--mp-text-sub);
+    font-weight: var(--mp-weight-heading);
+    letter-spacing: var(--mp-tracking-heading);
+  }
+
+  .in-none .pk-button {
+    margin-block-start: 0.75rem;
+  }
+}
+
+/* A person's own larger text on the window of a desk leaves no room for the two beside each other: one at a time, as on a
+   narrow window, with the message's name over its tools and the cross as the way back to the list. */
+@media (min-width: 80rem) {
+  .in-beside {
+    container-type: inline-size;
+  }
+
+  @container (width < 42rem) {
+    .in-beside .pk-beside {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .in-beside .pk-beside--open .pk-beside-list,
+    .in-beside .pk-beside:not(.pk-beside--open) .pk-beside-sheet {
+      display: none;
+    }
+
+    .in-beside .pk-record-name {
+      grid-column: 1 / -1;
+    }
+
+    .in-beside :is(.pk-record-tools, .pk-record-back) {
+      grid-row: 2;
+    }
+
+    .in-from,
+    .in-offer {
+      flex-wrap: wrap;
+    }
+  }
+}
+
+@media (hover: hover) {
+  .in-pill:hover,
+  .pk-record-tools .in-dots:hover {
+    background: var(--pn-press);
+  }
+}
+
+@media (min-width: 48rem) {
+  @supports (position-area: block-end span-inline-start) {
+    .in-menu {
+      position-area: block-end span-inline-start;
+    }
+  }
+}

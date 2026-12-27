@@ -1,0 +1,41 @@
+---
+/**
+ * One expense, open beside the list it stands in (docs/slices/P1-22.md, 3.6; docs/slices/P1-23.md, sections 4 and 10; FIN-05,
+ * FIN-06, FIN-08 to FIN-10), behind `money.view` in any place: the database gives it only to a reader who reaches its team
+ * or its season, and one out of reach is 404. With `?from=today` what waits on Today stands beside it instead.
+ *
+ * Its forms are posted at the addresses they had: a decision under `expenses.review`
+ * (../../admin/money/review/[expense].astro), what its author does under `expenses.enter`
+ * (../../admin/money/expenses/[expense].astro). Each leads back here, and draws this page again when it is refused.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import ExpensesScreen from '../../../components/finance/expenses/ExpensesScreen.astro';
+import NoExpenses from '../../../components/finance/expenses/NoExpenses.astro';
+import { readExpenseScreen } from '../../../components/finance/expenses/screen.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const id = normalId(Astro.params['expense'] ?? '') ?? '';
+const read = await readExpenseScreen(
+  {
+    pool: Astro.locals.services().pool,
+    actor,
+    url: Astro.url,
+    t,
+    locale,
+    where: { requestId: Astro.locals.requestId, page: 'money.expense' },
+  },
+  id,
+);
+if (read.kind === 'missing') Astro.response.status = 404;
+else if (read.kind !== 'none') Astro.response.status = read.status;
+---
+
+{read.kind === 'drawn' ? (
+  <ExpensesScreen screen={read.screen} actor={actor} />
+) : (
+  <NoExpenses kind={read.kind} locale={locale} />
+)}

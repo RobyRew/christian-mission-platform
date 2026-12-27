@@ -16,13 +16,13 @@ import DatedLine from '@platform/ui/components/DatedLine.astro';
 import LineStep from '@platform/ui/components/LineStep.astro';
 import type { StepState } from '@platform/ui/dated-line';
 
+import { CONTRIBUTIONS_PATH } from '../finance/contributions/paths.ts';
 import Action from '../panel/Action.astro';
 import { teamColour } from '../panel/faces.ts';
 import { withQuery } from '../staff/paths.ts';
 import { atText } from '../teams/opening-words.ts';
 import { teamAt, TEAMS_PATH } from '../teams/paths.ts';
 import { functionText } from '../teams/words.ts';
-import { CONTRIBUTIONS_PATH } from '../trip/paths.ts';
 import { meetingText, plainDay, plainMoneyText, stateText, transportText } from '../trip/words.ts';
 import Answers from './Answers.astro';
 import { saidOf } from './answers.ts';
@@ -157,7 +157,6 @@ const inTeams = withQuery(TEAMS_PATH, url, { season: detail.season.id, person: d
               kind="quiet"
               href={withQuery(CONTRIBUTIONS_PATH, url, {
                 season: detail.season.id,
-                state: 'all',
                 open: detail.id,
               })}
             >

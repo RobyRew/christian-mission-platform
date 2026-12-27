@@ -1,0 +1,324 @@
+---
+/**
+ * The expenses of a season as a list (docs/slices/P1-22.md, 3.6 "Expenses"; docs/slices/P1-23.md, section 10): the chips To
+ * review, Question asked and All with their numbers and the button that narrows them, then the teams, each with what
+ * it has left, and in a team its expenses, the open one as a card. It is the first part of `Beside`, on the well.
+ *
+ * An amount is told as it was paid. With a currency or a day of rates asked in the filters it is told in that one, and
+ * the sum at the foot always in one currency, by the state of what it adds.
+ *
+ * The filters are one form sent by address, in the sheet the filters of People have; no script is needed.
+ */
+import { EXPENSE_STATES, isFlagged, POT, type ExpenseRow } from '@platform/season/finance/expenses';
+import { categoryName } from '@platform/season/finance/categories';
+import { CURRENCIES } from '@platform/season/finance/money';
+import type { ConversionAsk } from '@platform/season/finance/rates';
+import { LANGUAGE_PARAMETER, type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Sheet from '../../applications/Sheet.astro';
+import { countText } from '../../applications/words.ts';
+import '../../applications/people.css';
+import Action from '../../panel/Action.astro';
+import Empty from '../../panel/Empty.astro';
+import { teamColour } from '../../panel/faces.ts';
+import PersonList from '../../panel/PersonList.astro';
+import PersonRow from '../../panel/PersonRow.astro';
+import { languageOf, withQuery } from '../../staff/paths.ts';
+import MoreFilters from '../closing/MoreFilters.astro';
+import type { ExpensesHome } from '../reach.ts';
+import { dayHeading, dayText, expenseName, moneyText, stateText } from '../words.ts';
+import { type BoardAsk, type Chip, CHIP_STATE, CHIPS, type Group, kept, rowsOf } from './board.ts';
+import type { Board } from './load.ts';
+import type { Nothing } from './screen.ts';
+import '../finance.css';
+import './expenses.css';
+
+interface Props {
+  board: Board & { season: NonNullable<Board['season']> };
+  ask: BoardAsk;
+  convert: ConversionAsk;
+  chip: Chip;
+  groups: readonly Group[];
+  /** What it says when it holds nothing. */
+  empty: Nothing;
+  /** Where the reader has the expenses. */
+  home: ExpensesHome;
+  /** The expense open beside the list. */
+  current?: string | undefined;
+  /** Where the sheet of the export opens, for whoever may open it. */
+  exportHref?: string | undefined;
+  url: URL;
+  locale: Locale;
+}
+
+const { board, ask, convert, chip, groups, empty, home, current, exportHref, url, locale } =
+  Astro.props;
+const t = translator(locale);
+const { season, aside, shown } = board;
+const language = languageOf(url);
+const NAMES = {
+  review: t('finance.state.submitted'),
+  asked: t('finance.state.queried'),
+  all: t('finance.board.all'),
+} as const satisfies Record<Chip, string>;
+const query = kept(url, season);
+const inSeason = query['season'] === undefined ? {} : { season: query['season'] };
+/** What narrows the list, without the season and the chip. */
+const narrowing = Object.fromEntries(
+  Object.entries(query).filter(([name]) => name !== 'season' && name !== 'state'),
+);
+/** The address of the list with another chip, or without its filters. */
+const listOf = (parameters: Readonly<Record<string, string>>): string =>
+  withQuery(home.list, url, { ...inSeason, ...parameters });
+const rows = groups.flatMap((group) => group.rows);
+/** What a row says under its name: why to look closer, else its kind and its day. */
+function detailOf(row: ExpenseRow): string {
+  if (aside.alike.has(row.id)) return t('finance.board.alike');
+  if (chip !== 'all' && isFlagged(row)) return t('finance.board.noReceipt');
+  if (chip === 'review' && board.waiting?.get(row.id)?.answered === true) {
+    return t('finance.review.answered');
+  }
+  const day = dayHeading(locale, row.current.spentOn);
+  if (chip === 'all' && row.state !== 'accepted') return `${stateText(t, row.state)}, ${day}`;
+  const category = board.categories.find((each) => each.id === row.current.category);
+  // Without a shop the kind is the name already.
+  return category === undefined || row.current.merchant === null
+    ? day.charAt(0).toLocaleUpperCase(locale) + day.slice(1)
+    : `${categoryName(category, locale)}, ${day}`;
+}
+const looks = (row: ExpenseRow): boolean =>
+  aside.alike.has(row.id) || (chip !== 'all' && isFlagged(row));
+const converted = convert.in !== undefined || convert.at !== undefined;
+function amountOf(row: ExpenseRow): string {
+  const money = shown?.byExpense.get(row.id)?.shown?.money;
+  return moneyText(
+    locale,
+    converted && money !== null && money !== undefined ? money : row.current.money,
+  );
+}
+/** The sums of what is drawn, one for each state a row is in; what was rejected is spent by nobody. */
+const sums = (['accepted', 'submitted', 'queried', 'draft'] as const).flatMap((state) => {
+  const of = rows.filter((row) => row.state === state);
+  if (of.length === 0 || shown === undefined) return [];
+  const amountMinor = of.reduce(
+    (sum, row) => sum + (shown.byExpense.get(row.id)?.shown?.money?.amountMinor ?? 0),
+    0,
+  );
+  return [{ state, text: moneyText(locale, { amountMinor, currency: shown.currency }) }];
+});
+const unrated = rows.filter(
+  (row) =>
+    row.state !== 'rejected' && (shown?.byExpense.get(row.id)?.shown?.money ?? null) === null,
+).length;
+const asked = chip === 'review' && rows.length === 0 ? rowsOf(board, 'asked') : [];
+const rowId = (row: ExpenseRow): string => `expense-${row.id}`;
+---
+
+<div class="ex-chips">
+  <nav class="ap-chips" aria-label={t('panel.page.expenses')}>
+    <ul>
+      {CHIPS.map((each) => (
+        <li>
+          <a
+            class="ap-chip"
+            href={listOf({ ...narrowing, state: CHIP_STATE[each] })}
+            aria-current={each === chip && ask.filter.state === undefined ? 'true' : undefined}
+          >
+            {NAMES[each]} <b>{countText(locale, rowsOf(board, each).length)}</b>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+  <button type="button" class="se-button pk-button ap-soft ex-filter" popovertarget="ex-narrow">
+    <Icon name="filter" size={18} />
+    <span class="pn-hidden">{t('finance.filter.title')}</span>
+    {ask.set > 0 && <b class="ap-narrowed">{countText(locale, ask.set)}</b>}
+  </button>
+</div>
+{ask.set > 0 && (
+  <p class="ex-cleared">
+    {ask.filter.state !== undefined && <span>{stateText(t, ask.filter.state)}</span>}
+    <a href={listOf({ state: CHIP_STATE[chip] })}>{t('finance.filter.clear')}</a>
+  </p>
+)}
+
+{rows.length === 0 && (
+  <div class="ex-none">
+    <Empty {...empty} />
+  </div>
+)}
+{asked.length > 0 && (
+  <section class="ex-group">
+    <h3 class="ex-team" id="ex-still">
+      <span>{t('finance.board.stillAsked')}</span>
+    </h3>
+    <PersonList label={t('finance.board.stillAsked')}>
+      {asked.map((row) => (
+        <PersonRow
+          name={expenseName(t, locale, board.categories, row.current)}
+          detail={dayHeading(locale, row.current.spentOn)}
+          end={amountOf(row)}
+          weight="figure"
+          href={withQuery(home.of(row.id), url, { ...query, state: CHIP_STATE.asked })}
+        />
+      ))}
+    </PersonList>
+  </section>
+)}
+
+{groups.map((group) => {
+  const left = aside.left.get(group.team);
+  const order = group.team === null ? undefined : aside.orders.get(group.team);
+  const name = group.team === null ? t('finance.pot') : (group.name ?? t('finance.team.unknown'));
+  return (
+    <section class="ex-group">
+      <h3 class="ex-team">
+        {order === undefined ? (
+          <span>{name}</span>
+        ) : (
+          <span class="pk-team" data-team={teamColour(order)}>
+            {name}
+          </span>
+        )}
+        {left !== undefined && (
+          <span class="ex-left">
+            {left.amountMinor < 0
+              ? t('finance.board.over', {
+                  amount: moneyText(locale, { ...left, amountMinor: -left.amountMinor }),
+                })
+              : t('finance.board.left', { amount: moneyText(locale, left) })}
+          </span>
+        )}
+      </h3>
+      <PersonList label={name}>
+        {group.rows.map((row) => (
+          <PersonRow
+            id={rowId(row)}
+            name={expenseName(t, locale, board.categories, row.current)}
+            detail={detailOf(row)}
+            end={amountOf(row)}
+            weight="figure"
+            href={withQuery(home.of(row.id), url, query)}
+            current={row.id === current}
+          >
+            {looks(row) && <span slot="face" class="ex-look" />}
+          </PersonRow>
+        ))}
+      </PersonList>
+    </section>
+  );
+})}
+
+{sums.length > 0 && (
+  <dl class="ex-sums">
+    {sums.map(({ state, text }) => (
+      <div>
+        <dt>
+          {sums.length === 1 && chip !== 'all' ? t('finance.board.total') : stateText(t, state)}
+        </dt>
+        <dd>{text}</dd>
+      </div>
+    ))}
+  </dl>
+)}
+{shown?.at !== undefined && rows.length > 0 && (
+  <p class="ex-rates">
+    {t('finance.expenses.shownAt', { currency: shown.currency, day: dayText(locale, shown.at) })}
+  </p>
+)}
+{shown !== undefined && unrated > 0 && (
+  <p class="ex-rates">{t('finance.expenses.unrated', { count: countText(locale, unrated) })}</p>
+)}
+{/* On a phone the line of the title has room for the new expense alone. */}
+{exportHref !== undefined && (
+  <p class="ex-foot">
+    <a class="ap-link" href={exportHref}>
+      {t('finance.expenses.export')}
+    </a>
+  </p>
+)}
+
+<Sheet
+  id="ex-narrow"
+  title={t('finance.filter.title')}
+  back={listOf({ ...narrowing, state: CHIP_STATE[chip] })}
+  wide
+  locale={locale}
+>
+  <form method="get" action={home.list} class="ex-filters">
+    {language !== undefined && <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />}
+    <input type="hidden" name="season" value={season.id} />
+    <div class="fi-filters">
+      <div class="fi-field">
+        <label for="filter-team">{t('finance.filter.team')}</label>
+        <select id="filter-team" name="team">
+          <option value="" selected={ask.filter.team === undefined}>
+            {t('finance.filter.any')}
+          </option>
+          {board.teams.map((team) => (
+            <option value={team.id} selected={ask.filter.team === team.id}>
+              {team.name}
+            </option>
+          ))}
+          <option value={POT} selected={ask.filter.team === POT}>
+            {t('finance.pot')}
+          </option>
+        </select>
+      </div>
+      <div class="fi-field">
+        <label for="filter-state">{t('finance.filter.state')}</label>
+        <select id="filter-state" name="state">
+          <option value="all" selected={chip === 'all' && ask.filter.state === undefined}>
+            {t('finance.filter.any')}
+          </option>
+          {EXPENSE_STATES.map((state) => (
+            <option
+              value={state}
+              selected={
+                ask.filter.state === state || (chip !== 'all' && CHIP_STATE[chip] === state)
+              }
+            >
+              {stateText(t, state)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div class="fi-field">
+        <label for="filter-category">{t('finance.filter.category')}</label>
+        <select id="filter-category" name="category">
+          <option value="" selected={ask.filter.category === undefined}>
+            {t('finance.filter.any')}
+          </option>
+          {board.categories.map((category) => (
+            <option value={category.id} selected={ask.filter.category === category.id}>
+              {categoryName(category, locale)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <MoreFilters locale={locale} filter={ask.filter} names={board.names} prefix="filter" />
+      <div class="fi-field">
+        <label for="filter-in">{t('finance.filter.in')}</label>
+        <select id="filter-in" name="in">
+          <option value="" selected={convert.in === undefined}>
+            {t('finance.filter.base')}
+          </option>
+          {CURRENCIES.map((currency) => (
+            <option value={currency} selected={convert.in === currency}>
+              {currency}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div class="fi-field">
+        <label for="filter-at">{t('finance.filter.at')}</label>
+        <input id="filter-at" name="at" type="date" value={convert.at ?? ''} />
+      </div>
+    </div>
+    <div class="ex-filters-end">
+      <Action kind="primary">{t('finance.filter.apply')}</Action>
+    </div>
+  </form>
+</Sheet>

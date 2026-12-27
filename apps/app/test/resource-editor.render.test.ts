@@ -1,6 +1,7 @@
-// docs/slices/P1-08.md, part 2: the resources of the public site as staff edit them (rulings 18 to 21, 25
-// and 27, acceptance tests 28 and 31), drawn with the container API: the list `/admin/resources`, the form
-// `/admin/resources/new` and the page `/admin/resources/[resource]`, `GET` and `POST`.
+// docs/slices/P1-08.md, part 2: the materials as staff edit them (rulings 18 to 21, 25 and 27, acceptance tests 28
+// and 31), drawn with the container API in their one place (docs/slices/P1-23.md, section 4 and picture 34): the list
+// `/materials` and the page `/materials/[resource]`, whose forms post to the addresses of before, `/admin/resources`,
+// `/admin/resources/new`, `/admin/resources/setlists` and `/admin/resources/[resource]`, which lead a read on.
 //
 // The store of packages/resources and its publication are stand-ins over rows held in memory. Each refuses
 // what the real one refuses, with the same code and fields and with the real schemas (`resourceInput`,
@@ -8,12 +9,11 @@
 // the store: what is read is the status, the page drawn and the rows afterwards. Each action is read from the
 // forms the pages draw and posted as a browser posts it; a post no form offers is written by hand.
 //
-// The tests were written from the contract, before the pages. A form is found by its `action` and the names
-// the contract gives its fields; a fault by the element its control, or a group around it, is described by;
-// a sentence by the live region it is said in. The only words named are those ruling 18 quotes. The
-// integration test (resource-editor.integration.test.ts) runs the same pages over HTTP against the database.
+// A form is found by its `action` and the names the contract gives its fields; a fault by the element its control, or a
+// group around it, is described by; a sentence by the live region it is said in. The integration test
+// (resource-editor.integration.test.ts) runs the same pages over HTTP against the database.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import type { Actor } from '@platform/core/access/authorize';
 import { actorOf, PERSONAS } from '@platform/core/access/harness';
@@ -40,9 +40,18 @@ import {
   deleteResource,
   publishResource,
   removeItem,
+  setAccess,
   setItem,
   unpublishResource,
 } from '@platform/resources/publish';
+import {
+  addToSetlist,
+  getSetlist,
+  moveInSetlist,
+  placeInSetlist,
+  removeFromSetlist,
+} from '@platform/resources/setlist';
+import { getSong, type Song, songFacts, type SongFacts } from '@platform/resources/song';
 import {
   createResource,
   getResource,
@@ -55,11 +64,16 @@ import {
   updateResource,
 } from '@platform/resources/store';
 
+import { DONE_LINE } from '../src/components/panel/record.ts';
+import { loadResource } from '../src/components/portal-resources/load.ts';
 import type { Access, Session } from '../src/guard.ts';
 import type { AppServices } from '../src/middleware.ts';
 import ResourcePage from '../src/pages/admin/resources/[resource]/index.astro';
 import ListPage from '../src/pages/admin/resources/index.astro';
 import NewPage from '../src/pages/admin/resources/new.astro';
+import SetlistsPage from '../src/pages/admin/resources/setlists.astro';
+import MaterialPage from '../src/pages/materials/[resource].astro';
+import MaterialsPage from '../src/pages/materials/index.astro';
 import type * as WaitingModule from '../src/panel/waiting.ts';
 import { loadSettings } from '../src/settings.ts';
 import { FORM_MAX_BYTES } from '../src/staff.ts';
@@ -91,6 +105,12 @@ vi.mock('../src/panel/waiting.ts', async (importOriginal) => {
   return { ...original, readWaits: () => Promise.resolve(undefined) };
 });
 
+// What the readers' part of the place reads: the office opens a material with it too (`?read=1`).
+vi.mock('../src/components/portal-resources/load.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, loadResource: vi.fn() };
+});
+
 vi.mock('@platform/db/context', async (importOriginal) => {
   const actual: object = await importOriginal();
   return { ...actual, withContext: vi.fn() };
@@ -112,12 +132,30 @@ vi.mock('@platform/resources/store', async (importOriginal) => {
   };
 });
 
+vi.mock('@platform/resources/setlist', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return {
+    ...actual,
+    getSetlist: vi.fn(),
+    addToSetlist: vi.fn(),
+    moveInSetlist: vi.fn(),
+    placeInSetlist: vi.fn(),
+    removeFromSetlist: vi.fn(),
+  };
+});
+
+vi.mock('@platform/resources/song', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, getSong: vi.fn(), songFacts: vi.fn() };
+});
+
 vi.mock('@platform/resources/publish', async (importOriginal) => {
   const actual: object = await importOriginal();
   return {
     ...actual,
     publishResource: vi.fn(),
     unpublishResource: vi.fn(),
+    setAccess: vi.fn(),
     setItem: vi.fn(),
     removeItem: vi.fn(),
     deleteResource: vi.fn(),
@@ -125,8 +163,11 @@ vi.mock('@platform/resources/publish', async (importOriginal) => {
 });
 
 const APP_ORIGIN = 'https://app.example.org';
+/** The place, which is read, and the addresses of before, which take the posts. */
+const PLACE = '/materials';
 const LIST = '/admin/resources';
 const NEW = `${LIST}/new`;
+const SETLISTS = `${LIST}/setlists`;
 
 /** Every setting of `app` with invented values. */
 const FULL: Readonly<Record<string, string>> = {
@@ -288,6 +329,9 @@ function fixture(): Resource[] {
 let rows = new Map<string, Resource>();
 /** Each context a transaction was opened with, in turn. */
 let contexts: unknown[] = [];
+/** The songs of each season in their order, and what each song has besides its items. */
+let sung = new Map<string, string[]>();
+let songs = new Map<string, SongFacts>();
 /** Each write asked of the store or the publication, with what it ran on. */
 let writes: { name: string; inTransaction: boolean; outside: boolean }[] = [];
 
@@ -341,6 +385,16 @@ function changed(resource: Resource): ChangeResult {
   return { resource, published: [], withdrawn: [], notWithdrawn: [], deleted: [] };
 }
 
+const EMPTY_SONG: Song = { lyrics: [], audio: null, video: null };
+
+/** The set list of a season as the store gives it. */
+function entriesOf(season: string): Awaited<ReturnType<typeof getSetlist>> {
+  return (sung.get(season) ?? []).map((id, index) => {
+    const { title, access, publishedAt } = held(id);
+    return { resource: id, position: index + 1, title, access, published: publishedAt !== null };
+  });
+}
+
 /** Runs `work` so that what it throws comes back as a rejection, as from the real functions. */
 function answer<T>(work: () => T): Promise<T> {
   return Promise.resolve().then(work);
@@ -370,6 +424,48 @@ beforeEach(() => {
     }
   }) as unknown as typeof withContext);
 
+  sung = new Map([[OPEN, [SONG]]]);
+  songs = new Map();
+  vi.mocked(songFacts).mockImplementation(() => Promise.resolve(songs));
+  vi.mocked(getSong).mockImplementation(() => Promise.resolve(EMPTY_SONG));
+  vi.mocked(getSetlist).mockImplementation((_client, season) => Promise.resolve(entriesOf(season)));
+  vi.mocked(addToSetlist).mockImplementation((client, { season, resource }) =>
+    answer(() => {
+      record('addToSetlist', client);
+      sung.set(season, [...(sung.get(season) ?? []), resource]);
+      return entriesOf(season);
+    }),
+  );
+  vi.mocked(placeInSetlist).mockImplementation((client, { season, resource, position }) =>
+    answer(() => {
+      record('placeInSetlist', client);
+      const others = (sung.get(season) ?? []).filter((id) => id !== resource);
+      sung.set(season, others.toSpliced(position - 1, 0, resource));
+      return entriesOf(season);
+    }),
+  );
+  vi.mocked(moveInSetlist).mockImplementation((client, { season, resource, direction }) =>
+    answer(() => {
+      record('moveInSetlist', client);
+      const list = [...(sung.get(season) ?? [])];
+      const at = list.indexOf(resource);
+      if (at === -1) throw new ResourceError('not_found');
+      list.splice(at, 1);
+      list.splice(direction === 'up' ? at - 1 : at + 1, 0, resource);
+      sung.set(season, list);
+      return entriesOf(season);
+    }),
+  );
+  vi.mocked(removeFromSetlist).mockImplementation((client, { season, resource }) =>
+    answer(() => {
+      record('removeFromSetlist', client);
+      sung.set(
+        season,
+        (sung.get(season) ?? []).filter((id) => id !== resource),
+      );
+      return entriesOf(season);
+    }),
+  );
   vi.mocked(taggableSeasons).mockImplementation(() =>
     Promise.resolve(SEASONS.map((season) => ({ ...season }))),
   );
@@ -465,6 +561,13 @@ beforeEach(() => {
       return changed(written({ ...current, items }));
     }),
   );
+  vi.mocked(setAccess).mockImplementation((options) =>
+    answer(() => {
+      record('setAccess', options.client);
+      const { level, offline } = options.input;
+      return changed(written({ ...locked(options.id, options.expected), access: level, offline }));
+    }),
+  );
   vi.mocked(removeItem).mockImplementation((options) =>
     answer(() => {
       record('removeItem', options.client);
@@ -540,31 +643,48 @@ async function draw(
     contentType?: string;
     /** Sends the body without `Content-Length`. */
     unmeasured?: boolean;
+    /** Sends the fields as the form of a file does. */
+    multipart?: boolean;
+    /** Who asks; the Editor when nobody is named. */
+    actor?: Actor;
   } = {},
 ): Promise<Drawn> {
   const url = new URL(path, APP_ORIGIN);
   const headers = new Headers();
   let init: RequestInit = { method: 'GET', headers };
   if (options.body !== undefined) {
-    const text = options.body.toString();
-    headers.set('content-type', options.contentType ?? 'application/x-www-form-urlencoded');
-    if (options.unmeasured !== true) {
-      headers.set('content-length', String(Buffer.byteLength(text, 'utf8')));
-    }
+    const parts = new FormData();
+    for (const [name, value] of options.body) parts.append(name, value);
+    const sent = new Response(options.multipart === true ? parts : options.body.toString());
+    const type =
+      options.multipart === true
+        ? sent.headers.get('content-type')
+        : 'application/x-www-form-urlencoded';
+    const bytes = await sent.arrayBuffer();
+    headers.set('content-type', options.contentType ?? type ?? '');
+    if (options.unmeasured !== true) headers.set('content-length', String(bytes.byteLength));
     headers.set('origin', APP_ORIGIN);
-    init = { method: 'POST', headers, body: text };
+    init = { method: 'POST', headers, body: bytes };
   }
   const locals: App.Locals = {
     settings: loadSettings(FULL),
     requestId: 'example-request-id',
-    access: ACCESS,
+    access: { ...ACCESS, actor: options.actor ?? ACTOR },
     services: () => ({ pool: standIn.pool }) as unknown as AppServices,
   };
-  let page = ResourcePage;
-  let params: Record<string, string> = {};
-  if (url.pathname === LIST) page = ListPage;
-  else if (url.pathname === NEW) page = NewPage;
-  else params = { resource: decodeURIComponent(url.pathname.slice(LIST.length + 1)) };
+  const pages = new Map([
+    [PLACE, MaterialsPage],
+    [LIST, ListPage],
+    [NEW, NewPage],
+    [SETLISTS, SetlistsPage],
+  ]);
+  const whole = pages.get(url.pathname);
+  const base = url.pathname.startsWith(`${PLACE}/`) ? PLACE : LIST;
+  const page = whole ?? (base === PLACE ? MaterialPage : ResourcePage);
+  const params: Record<string, string> =
+    whole === undefined
+      ? { resource: decodeURIComponent(url.pathname.slice(base.length + 1)) }
+      : {};
   const container = await AstroContainer.create();
   const response = await container.renderToResponse(page, {
     request: new Request(url, init),
@@ -580,8 +700,18 @@ async function draw(
   };
 }
 
+/** Where the forms of a material post, and the page they stand on. */
 function pathOf(id: string): string {
   return `${LIST}/${id}`;
+}
+
+function placeOf(id: string): string {
+  return `${PLACE}/${id}`;
+}
+
+/** The page on which the forms that post to `path` stand. */
+function pageOf(path: string): string {
+  return path.replace(LIST, PLACE);
 }
 
 /** Collects what the logger writes to the standard output while `work` runs. */
@@ -829,14 +959,14 @@ function targetOf(form: Form, path: string): string {
   return `${url.pathname}${url.search}`;
 }
 
-/** Reads the page at `path` and posts its form of `action` (the one `where` picks) with `changes`. */
+/** Reads the page whose forms post to `path`, and posts its form of `action` (the one `where` picks) with `changes`. */
 async function submit(
   path: string,
   action: string,
   changes: Changes = {},
   where: Readonly<Record<string, string>> = {},
 ): Promise<Drawn> {
-  const page = await draw(path);
+  const page = await draw(pageOf(path));
   expect(page.status, `the read of ${path} before ${action}`).toBe(200);
   const form = formFor(page.body, action, where);
   const target = targetOf(form, path);
@@ -851,10 +981,14 @@ function forge(path: string, fields: Readonly<Record<string, string>>): Promise<
   return draw(path, { body: new URLSearchParams(fields) });
 }
 
-/** What the live regions of the page say. */
+/** What the page says of a post: its live regions, and the line of what was just done. */
 function said(markup: string): string {
   return elementsOf(markup)
-    .filter((each) => ['alert', 'status'].includes(each.attributes.get('role') ?? ''))
+    .filter(
+      (each) =>
+        ['alert', 'status'].includes(each.attributes.get('role') ?? '') ||
+        each.attributes.get('id') === DONE_LINE,
+    )
     .map((each) => textOf(each.inner))
     .filter((text) => text !== '')
     .join(' ');
@@ -904,26 +1038,10 @@ function linksOf(markup: string): URL[] {
 function listed(markup: string): string[] {
   const ids = linksOf(markup)
     .map((url) => url.pathname)
-    .filter((path) => path.startsWith(`${LIST}/`))
-    .map((path) => path.slice(LIST.length + 1))
+    .filter((path) => path.startsWith(`${PLACE}/`))
+    .map((path) => path.slice(PLACE.length + 1))
     .filter((id) => normalId(id) !== undefined);
   return [...new Set(ids)];
-}
-
-/** What the list says of one resource: the largest element that names it and no other of the list. */
-function entryOf(markup: string, id: string): string {
-  const others = listed(markup).filter((other) => other !== id);
-  expect(others, 'a list of one resource has no entry to tell apart').not.toEqual([]);
-  const entry = elementsOf(markup)
-    .filter(
-      (each) => each.outer.includes(id) && !others.some((other) => each.outer.includes(other)),
-    )
-    .reduce<string>(
-      (largest, each) => (each.outer.length > largest.length ? each.outer : largest),
-      '',
-    );
-  if (entry === '') throw new Error(`The list names no resource ${id}`);
-  return textOf(entry);
 }
 
 /** The path and the parameters of what the page left for the 303. */
@@ -981,161 +1099,489 @@ function letters(length: number, character = 'x'): string {
   return character.repeat(length);
 }
 
+/** A whole input of the form within its lengths. */
+const GOOD = {
+  kind: 'song',
+  'title.en': 'Example song of the evening',
+  'title.ro': 'Cântec exemplu de seară',
+  'title.es': 'Canción de ejemplo',
+  'description.en': 'Example words about the song.',
+  'description.ro': 'Cuvinte exemplu despre cântec.',
+  'description.es': 'Palabras de ejemplo.',
+} as const;
+
 // ---------------------------------------------------------------------------------------------------------
-// 31. The list and its filters (ruling 18)
+// 31. The place: the materials of a season, and those of every year (docs/slices/P1-23.md, picture 34)
 // ---------------------------------------------------------------------------------------------------------
 
-/** The form of the list's filters: the one that holds `season`. */
-function filterForm(markup: string): Form {
-  const found = formsOf(markup).filter((form) =>
-    form.controls.some((control) => control.name === 'season'),
+/** The season's materials, by its id: these rows hold no season for the frame. */
+const SEASON = `${PLACE}?season=${OPEN}`;
+const EVERY = `${PLACE}?all=1`;
+
+/** The part of the list that says one material: its row. */
+function rowMarkup(markup: string, id: string): string {
+  const row = elementsOf(markup).find(
+    (each) => each.tag === 'li' && each.outer.includes(`id="material-${id}"`),
   );
-  const [form] = found;
-  if (form === undefined || found.length > 1) {
-    throw new Error(`${String(found.length)} forms filter by season, not one`);
-  }
-  return form;
+  if (row === undefined) throw new Error(`The list has no row of ${id}`);
+  return row.outer;
 }
 
-function chosen(markup: string): Record<'season' | 'kind' | 'published', string | undefined> {
-  const form = filterForm(markup);
-  return {
-    season: valueOf(form, 'season'),
-    kind: valueOf(form, 'kind'),
-    published: valueOf(form, 'published'),
-  };
+/** The languages a row offers to add, each with the address that adds it. */
+function missingIn(row: string): Map<string | null, URL> {
+  return new Map(
+    linksOf(row)
+      .filter((url) => url.searchParams.has('add'))
+      .map((url) => [url.searchParams.get('locale'), url]),
+  );
 }
 
-/** The values the form offers for `name`, those of a select or of its radios. */
-function offered(form: Form, name: string): string[] {
-  return form.controls
-    .filter((control) => control.name === name)
-    .flatMap((control) => (control.type === 'select' ? control.options : [control.value]));
+/** Posts the one form of `action` in the row of `id`, drawn at `address`. */
+async function pressRow(address: string, id: string, action: string): Promise<Drawn> {
+  const form = formFor(rowMarkup((await draw(address)).body, id), action);
+  return draw(targetOf(form, address), { body: bodyOf(form) });
 }
 
-describe('18. the list shows the resources by kind and position', () => {
-  test('18. each resource once, in the order of the kinds and of their places, read under content.manage', async () => {
-    const drawn = await draw(LIST);
+describe('31. the materials of a season', () => {
+  test('are its songs in their order, then its lessons, documents and games with those of no season', async () => {
+    const drawn = await draw(SEASON);
     expect(drawn.status).toBe(200);
-    expect(listed(drawn.body)).toEqual([FIRST, SECOND, THIRD, SONG, PLAN]);
-    for (const id of [FIRST, SECOND, THIRD, SONG, PLAN]) {
-      expect(entryOf(drawn.body, id)).toContain(TITLES[id]);
+    // The second lesson is tagged with another season alone.
+    expect(listed(drawn.body)).toEqual([SONG, FIRST, THIRD, PLAN]);
+    for (const id of [SONG, FIRST, THIRD, PLAN]) {
+      expect(textOf(rowMarkup(drawn.body, id))).toContain(TITLES[id]);
     }
     expectContentManage();
     expect(writes).toEqual([]);
     expect(drawn.headers.get('cache-control')).toContain('no-store');
-    expect(ownScripts(drawn.body)).toEqual([]);
   });
 
-  test('18. an entry names its seasons, the one in draft marked "not shown until announced" and no other', async () => {
-    const { body } = await draw(LIST);
-    expect(entryOf(body, FIRST)).toContain('Example Summer');
-    expect(entryOf(body, FIRST)).not.toMatch(/not shown until announced/i);
-    expect(entryOf(body, SECOND)).toContain('Example Autumn');
-    expect(entryOf(body, SECOND)).toMatch(/not shown until announced/i);
-    expect(entryOf(body, THIRD)).not.toContain('Example Summer');
-    expect(entryOf(body, THIRD)).not.toMatch(/not shown until announced/i);
+  test('a row says which languages it has, and leads each missing one to the strip with both chosen', async () => {
+    const { body } = await draw(SEASON);
+    const row = rowMarkup(body, FIRST);
+    expect(textOf(row)).toContain(t('materials.in', { languages: 'English and Romanian' }));
+    const missing = missingIn(row);
+    expect([...missing.keys()]).toEqual(['es']);
+    expect(missing.get('es')?.searchParams.get('to')).toBe(FIRST);
+
+    const opened = await draw(`${missing.get('es')?.pathname}${missing.get('es')?.search}`);
+    const strip = formsOf(opened.body).find((form) =>
+      form.controls.some((control) => control.name === 'to'),
+    );
+    if (strip === undefined) throw new Error('The list has no strip');
+    expect(strip.element.attributes.has('hidden')).toBe(false);
+    expect(valueOf(strip, 'to')).toBe(`${FIRST}.4`);
+    expect(valueOf(strip, 'locale')).toBe('es');
+    expect(textOf(strip.element.inner)).toContain(
+      t('materials.missing', { language: 'Spanish', title: TITLES[FIRST] ?? '' }),
+    );
+
+    // A link in place of a file is for the same material and the same language.
+    const other = linksOf(strip.element.inner).find(
+      (url) => url.searchParams.get('add') === 'link',
+    );
+    expect(other?.searchParams.get('to')).toBe(FIRST);
+    expect(other?.searchParams.get('locale')).toBe('es');
   });
 
-  test('18. an entry names the languages it has an item in, and whether it is published', async () => {
-    const { body } = await draw(LIST);
-    const named = (id: string): ResourceLocale[] =>
-      RESOURCE_LOCALES.filter((locale) =>
-        new RegExp(
-          `\\b(${t(`resources.admin.language.${locale}`)}|${locale.toUpperCase()})\\b`,
-        ).test(entryOf(body, id)),
-      );
-    expect(named(FIRST)).toEqual(['en', 'ro']);
-    expect(named(SECOND)).toEqual(['ro']);
-    expect(named(SONG)).toEqual(['es']);
-    const unpublished = /\b(not (yet )?published|unpublished)\b/i;
-    expect(entryOf(body, FIRST)).toMatch(/\bpublished\b/i);
-    expect(entryOf(body, FIRST)).not.toMatch(unpublished);
-    expect(entryOf(body, SECOND)).toMatch(unpublished);
+  test('a song with its words in a language misses nothing in it', async () => {
+    songs.set(SONG, { words: ['en', 'ro'], audioBytes: null });
+    expect(missingIn(rowMarkup((await draw(SEASON)).body, SONG)).size).toBe(0);
+  });
+
+  test('a material of draft seasons only says so in place of Publish, until another season is told of', async () => {
+    const draft = { ...held(SECOND), publishedAt: null, items: held(FIRST).items };
+    rows.set(SECOND, { ...draft, seasons: [tagOf(DRAFT)] });
+    const waiting = rowMarkup((await draw(EVERY)).body, SECOND);
+    expect(formsFor(waiting, 'publish')).toEqual([]);
+    expect(textOf(waiting)).toContain(t('materials.row.draft'));
+
+    rows.set(SECOND, { ...draft, seasons: [tagOf(DRAFT), tagOf(OPEN)] });
+    const told = rowMarkup((await draw(EVERY)).body, SECOND);
+    expect(formsFor(told, 'publish')).toHaveLength(1);
+    expect(textOf(told)).toContain(t('resources.admin.state.unpublished'));
+  });
+
+  test('a material nobody sees yet says so, and is published by one button where it can be', async () => {
+    rows.set(PLAN, { ...held(PLAN), publishedAt: null });
+    const { body } = await draw(SEASON);
+    expect(textOf(rowMarkup(body, PLAN))).toContain(t('resources.admin.state.unpublished'));
+    expect(textOf(rowMarkup(body, FIRST))).not.toContain(t('resources.admin.state.unpublished'));
+    expect(textOf(rowMarkup(body, THIRD))).toContain(t('materials.row.noFile'));
+    expect([...missingIn(rowMarkup(body, THIRD)).keys()]).toEqual(['en', 'ro', 'es']);
+    // The song and the first lesson are published; the third lesson has nothing to open.
+    expect(formsFor(body, 'publish').map((form) => targetOf(form, SEASON).split('?')[0])).toEqual([
+      pathOf(PLAN),
+    ]);
+
+    const drawn = await pressRow(SEASON, PLAN, 'publish');
+    const back = expectDone(drawn, PLACE, 'publish');
+    expect(back.searchParams.get('season')).toBe(OPEN);
+    expect(back.searchParams.get('row')).toBe(PLAN);
+    expect(held(PLAN).publishedAt).not.toBeNull();
+
+    // The line of what was done holds Undo, the same post the page of the material has.
+    const page = await draw(`${back.pathname}${back.search}`);
+    expect(said(page.body)).toContain(TITLES[PLAN]);
+    const undo = formFor(page.body, 'unpublish');
+    expectDone(await draw(targetOf(undo, SEASON), { body: bodyOf(undo) }), PLACE, 'unpublish');
+    expect(held(PLAN).publishedAt).toBeNull();
+  });
+
+  test('21. a row pressed after somebody else changed it is 409: the list as it is now, nothing written', async () => {
+    const form = formFor(rowMarkup((await draw(SEASON)).body, PLAN), 'publish');
+    overtake(PLAN);
+    const before = snapshot();
+    const drawn = await draw(targetOf(form, SEASON), { body: bodyOf(form) });
+    expectRefused(drawn, 409, before);
+    expect(said(drawn.body)).toContain(t('resources.admin.refused.stale'));
+    expect(textOf(rowMarkup(drawn.body, PLAN))).toContain('Example title by someone else');
+  });
+
+  test('a box says whether phones keep a material, and turns it with its readers left as they are', async () => {
+    rows.set(FIRST, { ...held(FIRST), access: 'leaders' });
+    const boxOf = (body: string): string | undefined =>
+      formFor(rowMarkup(body, FIRST), 'access')
+        .controls.find((control) => control.type === 'submit')
+        ?.element.attributes.get('aria-pressed');
+    expect(boxOf((await draw(SEASON)).body)).toBe('false');
+    const back = expectDone(await pressRow(SEASON, FIRST, 'access'), PLACE, 'access');
+    expect(held(FIRST)).toMatchObject({ offline: true, access: 'leaders' });
+
+    const page = await draw(`${back.pathname}${back.search}`);
+    expect(boxOf(page.body)).toBe('true');
+    // The first form that asks for it is the one of the line above the list.
+    const [undo] = formsFor(page.body, 'access');
+    if (undo === undefined) throw new Error('The line of what was done holds no Undo');
+    expectDone(await draw(targetOf(undo, SEASON), { body: bodyOf(undo) }), PLACE, 'access');
+    expect(held(FIRST)).toMatchObject({ offline: false, access: 'leaders' });
+  });
+
+  test('says what phones keep, counted over what is published', async () => {
+    expect((await draw(SEASON)).body).not.toContain('ma-kept');
+    for (const id of [FIRST, PLAN]) rows.set(id, { ...held(id), offline: true });
+    songs.set(SONG, { words: ['en'], audioBytes: 2_000_000 });
+    rows.set(SONG, { ...held(SONG), offline: true });
+    const { body } = await draw(SEASON);
+    const kept = elementsOf(body).find((each) => each.attributes.get('class') === 'ma-kept');
+    // The planning document is kept too, once it is published.
+    expect(textOf(kept?.inner ?? '')).toBe(
+      `${t('materials.size', { size: sizeLabel(1_234_567 + 2_000_000, 'en') })} 1 song, 1 lesson`,
+    );
+  });
+
+  test('without any material the strip stands open over an invitation, with no way to put it away', async () => {
+    const closes = (body: string): boolean =>
+      elementsOf(body).some((each) => each.attributes.has('data-strip-close'));
+    expect(closes((await draw(`${SEASON}&add=1`)).body)).toBe(true);
+    rows.clear();
+    sung.clear();
+    const { body } = await draw(SEASON);
+    expect(textOf(body)).toContain(t('materials.empty'));
+    expect(textOf(body)).toContain(t('materials.emptyText'));
+    expect(body).toMatch(/<form[^>]*data-strip/);
+    expect(body).not.toMatch(/<form[^>]*data-strip[^>]*\shidden/);
+    expect(closes(body)).toBe(false);
+  });
+
+  test('a song that has nothing yet misses its words, and any other material its file', async () => {
+    rows.set(SONG, { ...held(SONG), publishedAt: null, items: [] });
+    const { body } = await draw(SEASON);
+    expect(textOf(rowMarkup(body, SONG))).toContain(t('materials.row.noWords'));
+    expect(textOf(rowMarkup(body, THIRD))).toContain(t('materials.row.noFile'));
+  });
+
+  test('what was done is said while it holds: not for one taken back since, whose Undo would do the opposite', async () => {
+    const line = async (address: string): Promise<string> => said((await draw(address)).body);
+    expect(await line(`${SEASON}&done=publish&row=${FIRST}`)).toContain(TITLES[FIRST]);
+    expect(await line(`${SEASON}&done=publish&row=${PLAN}`)).toBe('');
+    expect(await line(`${SEASON}&done=unpublish&row=${PLAN}`)).toContain(TITLES[PLAN]);
+    expect(await line(`${SEASON}&done=unpublish&row=${FIRST}`)).toBe('');
+    expect(await line(`${SEASON}&done=setlist.add&row=${SONG}`)).toContain(TITLES[SONG]);
+    expect(await line(`${SEASON}&done=setlist.remove&row=${SONG}`)).toBe('');
+    sung.set(OPEN, []);
+    expect(await line(`${SEASON}&done=setlist.add&row=${SONG}`)).toBe('');
+    expect(await line(`${SEASON}&done=setlist.remove&row=${SONG}`)).toContain(TITLES[SONG]);
+    expect(await line(`${placeOf(FIRST)}?done=publish`)).toContain(TITLES[FIRST]);
+    expect(await line(`${placeOf(PLAN)}?done=publish`)).toBe('');
+    expect(await line(`${placeOf(FIRST)}?done=unpublish`)).toBe('');
   });
 });
 
-describe('31. the filters of the list live in its address', () => {
-  test('18. the filters are a GET form to the list: every season by its id and none, yes and no, and the kind in use', async () => {
-    const { body } = await draw(LIST);
-    const form = filterForm(body);
-    expect(form.element.attributes.get('method')?.toLowerCase() ?? 'get').toBe('get');
-    expect(new URL(targetOf(form, LIST), APP_ORIGIN).pathname).toBe(LIST);
-    expect(offered(form, 'season')).toEqual(
-      expect.arrayContaining(['none', ...SEASONS.map((season) => season.id)]),
-    );
-    expect(offered(form, 'published')).toEqual(expect.arrayContaining(['yes', 'no']));
-    const songs = filterForm((await draw(`${LIST}?kind=song`)).body);
-    expect(valueOf(songs, 'kind')).toBe('song');
-  });
-
-  test('18. the kinds are links to the list, one each and one for all, which keep the other filters', async () => {
-    const { body } = await draw(`${LIST}?published=yes`);
-    const kinds = linksOf(body).filter(
-      (url) => url.pathname === LIST && url.searchParams.get('published') === 'yes',
-    );
-    expect(new Set(kinds.map((url) => url.searchParams.get('kind')))).toEqual(
-      new Set([null, ...RESOURCE_KINDS]),
+describe('POR-03. the songs of a season in their order', () => {
+  /** A second song, which no season sings yet. */
+  const EVENING = '5eed0097-0000-4000-8000-000000000006';
+  beforeEach(() => {
+    rows.set(
+      EVENING,
+      row(EVENING, { kind: 'song', title: { en: 'Example song of the evening' }, position: 2 }),
     );
   });
 
-  test.each<[string, Record<string, string>, string[]]>([
-    ['a season', { season: OPEN }, [FIRST, PLAN]],
-    ['a season in draft', { season: DRAFT }, [SECOND]],
-    ['none, the untagged', { season: 'none' }, [THIRD, SONG]],
-    ['a kind', { kind: 'lesson' }, [FIRST, SECOND, THIRD]],
-    ['a kind without a resource', { kind: 'game' }, []],
-    ['published', { published: 'yes' }, [FIRST, SONG]],
-    ['not published', { published: 'no' }, [SECOND, THIRD, PLAN]],
-    ['the three together', { season: OPEN, kind: 'planning', published: 'no' }, [PLAN]],
-  ])(
-    '31. %s: posted by the form, kept in the address, and the same view when it is opened again',
-    async (_name, filter, expected) => {
-      const form = filterForm((await draw(LIST)).body);
-      const address = `${LIST}?${bodyOf(form, filter).toString()}`;
-      const first = await draw(address);
-      expect(first.status).toBe(200);
-      expect(listed(first.body)).toEqual(expected);
-      expect(chosen(first.body)).toMatchObject(filter);
-      const again = await draw(address);
-      expect(listed(again.body)).toEqual(expected);
-      expect(chosen(again.body)).toEqual(chosen(first.body));
-    },
-  );
+  /** The songs of the open season as they are held. */
+  const inOrder = (): string[] => sung.get(OPEN) ?? [];
+  /** Follows the redirect of a post, and gives the Undo its line holds. */
+  async function undoOf(url: URL): Promise<Form> {
+    const { body } = await draw(`${url.pathname}${url.search}`);
+    const line = elementsOf(body).find((each) =>
+      (each.attributes.get('class') ?? '').includes('pk-done'),
+    );
+    const [form] = formsOf(line?.outer ?? '');
+    if (form === undefined) throw new Error('The line of what was done holds no Undo');
+    return form;
+  }
 
-  test.each<[string, Record<string, string>]>([
-    ['a season no row has', { season: NOTHING }],
-    ['a season out of form', { season: 'not-an-id' }],
-    ['an empty season', { season: '' }],
-    ['a kind outside the four', { kind: 'poem' }],
-    ['a kind in capitals', { kind: 'Lesson' }],
-    ['the name of a property every object has', { kind: 'constructor' }],
-    ['a published that is neither yes nor no', { published: 'true' }],
-    ['all three at once', { season: 'not-an-id', kind: 'poem', published: 'maybe' }],
-  ])(
-    '18. %s is read as absent: the whole list, and the form shows no filter there',
-    async (_name, filter) => {
-      const plain = await draw(LIST);
-      const drawn = await draw(`${LIST}?${new URLSearchParams(filter).toString()}`);
-      expect(drawn.status).toBe(200);
-      expect(listed(drawn.body)).toEqual([FIRST, SECOND, THIRD, SONG, PLAN]);
-      expect(chosen(drawn.body)).toEqual(chosen(plain.body));
-      // Nothing is on, so the buttons of a move are there as on the plain list.
-      expect(formsFor(drawn.body, 'move').length).toBe(formsFor(plain.body, 'move').length);
-      expect(formsFor(plain.body, 'move')).not.toEqual([]);
-    },
-  );
+  test('a song beside the list is put in, and Undo takes it out again', async () => {
+    const { body } = await draw(SEASON);
+    expect(textOf(body)).toContain('1 song not in the list');
+    const back = expectDone(await pressRow(SEASON, EVENING, 'add'), PLACE, 'setlist.add');
+    expect(inOrder()).toEqual([SONG, EVENING]);
+    const undo = await undoOf(back);
+    expectDone(await draw(targetOf(undo, SEASON), { body: bodyOf(undo) }), PLACE, 'setlist.remove');
+    expect(inOrder()).toEqual([SONG]);
+  });
 
-  test('18. a value that names nothing leaves the other filters as they are', async () => {
-    const drawn = await draw(`${LIST}?season=not-an-id&kind=song`);
-    expect(listed(drawn.body)).toEqual([SONG]);
-    expect(chosen(drawn.body).kind).toBe('song');
-    expect(chosen(drawn.body).season).toBe(chosen((await draw(LIST)).body).season);
+  test('a song of other seasons is given the season with its place in the list, and Undo takes both back', async () => {
+    rows.set(EVENING, { ...held(EVENING), publishedAt: PUBLISHED, seasons: [tagOf(PAST)] });
+    const back = expectDone(await pressRow(SEASON, EVENING, 'add'), PLACE, 'setlist.add');
+    const seasons = (): string[] => held(EVENING).seasons.map((season) => season.id);
+    expect(inOrder()).toEqual([SONG, EVENING]);
+    expect(seasons()).toEqual([PAST, OPEN]);
+    const undo = await undoOf(back);
+    expectDone(await draw(targetOf(undo, SEASON), { body: bodyOf(undo) }), PLACE, 'setlist.remove');
+    expect(inOrder()).toEqual([SONG]);
+    expect(seasons()).toEqual([PAST]);
+  });
+
+  test('a song of the season or of none is put in as it is, and one that only leaves the list keeps its seasons', async () => {
+    const added = await forge(SETLISTS, { action: 'add', season: OPEN, resource: EVENING });
+    expect(expectDone(added, PLACE, 'setlist.add').searchParams.has('also')).toBe(false);
+    expect(held(EVENING).seasons).toEqual([]);
+    rows.set(EVENING, { ...held(EVENING), seasons: [tagOf(PAST), tagOf(OPEN)] });
+    await forge(SETLISTS, { action: 'remove', season: OPEN, resource: EVENING });
+    expect(held(EVENING).seasons.map((season) => season.id)).toEqual([PAST, OPEN]);
+    expect(writes.map((write) => write.name)).toEqual(['addToSetlist', 'removeFromSetlist']);
+  });
+
+  test('a song in the list that the season does not read says so', async () => {
+    rows.set(EVENING, { ...held(EVENING), publishedAt: PUBLISHED, seasons: [tagOf(PAST)] });
+    sung.set(OPEN, [SONG, EVENING]);
+    const { body } = await draw(SEASON);
+    expect(textOf(rowMarkup(body, EVENING))).toContain(t('materials.row.elsewhere'));
+    expect(textOf(rowMarkup(body, SONG))).not.toContain(t('materials.row.elsewhere'));
+  });
+
+  test('a song let go over a place takes it, and Undo gives it the place it had', async () => {
+    sung.set(OPEN, [SONG, EVENING]);
+    // The script puts the song that was let go into the form of the place (components/panel/drag.ts).
+    const [place] = formsFor((await draw(SEASON)).body, 'place', { position: '1' });
+    if (place === undefined) throw new Error('The first place takes no song');
+    const posted = bodyOf(place);
+    posted.set('resource', EVENING);
+    const back = expectDone(
+      await draw(targetOf(place, SEASON), { body: posted }),
+      PLACE,
+      'setlist.place',
+    );
+    expect(inOrder()).toEqual([EVENING, SONG]);
+    expect(back.searchParams.get('was')).toBe('2');
+    const undo = await undoOf(back);
+    await draw(targetOf(undo, SEASON), { body: bodyOf(undo) });
+    expect(inOrder()).toEqual([SONG, EVENING]);
+  });
+
+  test('the same is said in words: up, down and out, without up on the first or down on the last', async () => {
+    sung.set(OPEN, [SONG, EVENING]);
+    const ways = (body: string, id: string): string[] =>
+      formsOf(rowMarkup(body, id))
+        .filter((form) => ['move', 'remove'].includes(valueOf(form, 'action') ?? ''))
+        .map((form) => valueOf(form, 'direction') ?? valueOf(form, 'action') ?? '');
+    const { body } = await draw(SEASON);
+    expect(ways(body, SONG)).toEqual(['down', 'remove']);
+    expect(ways(body, EVENING)).toEqual(['up', 'remove']);
+    expectDone(await pressRow(SEASON, EVENING, 'move'), PLACE, 'setlist.move');
+    expect(inOrder()).toEqual([EVENING, SONG]);
+  });
+
+  test('a song taken out goes back to its own place by Undo', async () => {
+    sung.set(OPEN, [EVENING, SONG]);
+    const back = expectDone(await pressRow(SEASON, EVENING, 'remove'), PLACE, 'setlist.remove');
+    expect(inOrder()).toEqual([SONG]);
+    const undo = await undoOf(back);
+    expect(valueOf(undo, 'position')).toBe('1');
+    await draw(targetOf(undo, SEASON), { body: bodyOf(undo) });
+    expect(inOrder()).toEqual([EVENING, SONG]);
+  });
+
+  test('a place out of its form is 422 and an action of no set list 400; the order stays', async () => {
+    for (const [fields, status] of [
+      [{ action: 'place', season: OPEN, resource: SONG, position: '0' }, 422],
+      [{ action: 'place', season: OPEN, resource: SONG }, 422],
+      [{ action: 'move', season: OPEN, resource: SONG, direction: 'sideways' }, 422],
+      [{ action: 'remove', season: OPEN, resource: SONG, position: '1' }, 422],
+      [{ action: 'publish', season: OPEN, resource: SONG }, 400],
+    ] as const) {
+      const drawn = await forge(SETLISTS, fields);
+      expectRefused(drawn, status, snapshot(), JSON.stringify(fields));
+      expect(inOrder()).toEqual([SONG]);
+    }
+    expect(writes).toEqual([]);
+  });
+});
+
+describe('31. the materials of every year live in the address', () => {
+  test('are all of them, by their kind and their places, each with its seasons', async () => {
+    const { body } = await draw(EVERY);
+    expect(listed(body)).toEqual([FIRST, SECOND, THIRD, SONG, PLAN]);
+    expect(textOf(rowMarkup(body, FIRST))).toContain('Example Summer');
+    expect(textOf(rowMarkup(body, SECOND))).toContain(t('materials.row.draft'));
+    expect(textOf(rowMarkup(body, SONG))).toContain(t('panel.tab.everySeason'));
+  });
+
+  test('are rows at every width, as those of the season are, and no table', async () => {
+    for (const path of [SEASON, EVERY]) expect((await draw(path)).body).not.toContain('<table');
+  });
+
+  test('the chips lead to the kinds there are, and to what is not published', async () => {
+    const { body } = await draw(EVERY);
+    // What stands in no form: the strip has links of its own.
+    const chips = elementsOf(body)
+      .filter((each) => each.tag === 'a' && !each.around.some(({ tag }) => tag === 'form'))
+      .map((each) => new URL(each.attributes.get('href') ?? '', APP_ORIGIN))
+      .filter(
+        (url) =>
+          url.pathname === PLACE &&
+          url.searchParams.get('all') === '1' &&
+          !url.searchParams.has('add'),
+      );
+    expect(
+      chips.map((url) => url.searchParams.get('kind') ?? url.searchParams.get('published')),
+    ).toEqual([null, 'lesson', 'song', 'planning', 'no']);
+  });
+
+  test.each<[string, string, string[]]>([
+    ['a kind', 'kind=lesson', [FIRST, SECOND, THIRD]],
+    ['a kind without a material', 'kind=game', []],
+    ['published', 'published=yes', [FIRST, SONG]],
+    ['not published', 'published=no', [SECOND, THIRD, PLAN]],
+    ['a kind outside the five', 'kind=poem', [FIRST, SECOND, THIRD, SONG, PLAN]],
+    [
+      'the name of a property every object has',
+      'kind=constructor',
+      [FIRST, SECOND, THIRD, SONG, PLAN],
+    ],
+    [
+      'a published that is neither yes nor no',
+      'published=true',
+      [FIRST, SECOND, THIRD, SONG, PLAN],
+    ],
+  ])('31. %s: the same rows each time the address is opened', async (_name, query, expected) => {
+    for (const time of ['once', 'again']) {
+      const { status, body } = await draw(`${EVERY}&${query}`);
+      expect(status, time).toBe(200);
+      expect(listed(body), time).toEqual(expected);
+    }
+  });
+});
+
+describe('P1-23, section 4. the addresses of before lead on in one step', () => {
+  test.each<[string, string]>([
+    [LIST, PLACE],
+    [`${LIST}?lang=ro`, `${PLACE}?lang=ro`],
+    [`${LIST}?season=${OPEN}`, `${PLACE}?season=${OPEN}`],
+    [`${LIST}?season=none`, `${PLACE}?all=1`],
+    [`${LIST}?kind=song`, `${PLACE}?all=1&kind=song`],
+    [`${LIST}?published=no`, `${PLACE}?all=1&published=no`],
+    [NEW, `${PLACE}?add=1#material-new`],
+    [`${SETLISTS}?season=${OPEN}`, `${PLACE}?season=${OPEN}`],
+    [pathOf(PLAN), placeOf(PLAN)],
+    [`${pathOf(PLAN)}?lang=es`, `${placeOf(PLAN)}?lang=es`],
+  ])('%s leads to %s', async (from, to) => {
+    expect((await draw(from)).seeOther).toBe(to);
+    expect(writes).toEqual([]);
+  });
+
+  test('whoever changes the materials and reads no page of theirs has them at the address of before', async () => {
+    const alone: Actor = {
+      ...ACTOR,
+      assignments: ACTOR.assignments.map((each) => ({
+        ...each,
+        grants: each.grants.filter((grant) => grant.permission === 'content.manage'),
+      })),
+    };
+    const list = await draw(`${LIST}?season=${OPEN}`, { actor: alone });
+    expect(list.seeOther).toBeUndefined();
+    expect(linksOf(list.body).map((url) => url.pathname)).toContain(pathOf(FIRST));
+    expect(linksOf(list.body).map((url) => url.pathname)).not.toContain(placeOf(FIRST));
+    const one = await draw(pathOf(PLAN), { actor: alone });
+    expect(one.seeOther).toBeUndefined();
+    expect(formsFor(one.body, 'publish')).toHaveLength(1);
+  });
+});
+
+describe('P1-23, section 4. the office reads a material as its readers do', () => {
+  const LYRICS = 'Example words of a song';
+  const reads = (body: string): URL[] =>
+    linksOf(body).filter((url) => url.searchParams.get('read') === '1');
+  const persona = (name: string): Actor => {
+    const who = PERSONAS.find((each) => each.name === name);
+    const actor = who === undefined ? undefined : actorOf(who);
+    if (actor === undefined) throw new Error(`The harness has no ${name}`);
+    return { ...actor, secondFactor: true };
+  };
+
+  beforeEach(() => {
+    vi.mocked(loadResource).mockImplementation((_pool, _actor, id) => {
+      const found = rows.get(id);
+      if (found === undefined || found.publishedAt === null) return Promise.resolve(null);
+      const { kind, title, description, position, access, offline, version } = found;
+      return Promise.resolve({
+        resource: {
+          ...{ id, kind, title, description, position, access, offline, version },
+          items: [],
+          song: { lyrics: ['en'], audio: null },
+        },
+        song: {
+          audio: null,
+          video: null,
+          lyrics: [{ locale: 'en', lyrics: LYRICS, chords: null }],
+        },
+      });
+    });
+  });
+
+  test('a published one leads to its words, which lead back to the page it is changed on', async () => {
+    const [way] = reads((await draw(`${placeOf(SONG)}?lang=en`)).body);
+    if (way === undefined) throw new Error('The page of a published song leads to no reading');
+    expect(way.pathname).toBe(placeOf(SONG));
+    expect(way.searchParams.get('lang')).toBe('en');
+
+    const { status, body } = await draw(`${way.pathname}${way.search}`);
+    expect(status).toBe(200);
+    expect(textOf(body)).toContain(LYRICS);
+    expect(formsOf(body).filter((form) => valueOf(form, 'expected') !== undefined)).toEqual([]);
+    const back = linksOf(body).filter((url) => url.pathname === placeOf(SONG));
+    expect(back.length).toBeGreaterThan(0);
+    expect(back.some((url) => url.searchParams.has('read'))).toBe(false);
+  });
+
+  test('one that is not published has no such way, and its address stays the page it is changed on', async () => {
+    expect(reads((await draw(placeOf(PLAN))).body)).toEqual([]);
+    const { status, body } = await draw(`${placeOf(PLAN)}?read=1`);
+    expect(status).toBe(200);
+    expect(formsFor(body, 'publish')).toHaveLength(1);
+  });
+
+  test('one for leaders has it for whoever holds the permission of a leader, which an Editor does not', async () => {
+    rows.set(SONG, { ...held(SONG), access: 'leaders' });
+    expect(reads((await draw(placeOf(SONG))).body)).toEqual([]);
+    const director = persona('director');
+    expect(reads((await draw(placeOf(SONG), { actor: director })).body)).toHaveLength(1);
   });
 });
 
 // ---------------------------------------------------------------------------------------------------------
-// 18. The moves of the list
+// 18. The moves among a kind
 // ---------------------------------------------------------------------------------------------------------
 
 /** Each move the list offers, as `id direction expected`, in the order of the page. */
@@ -1172,81 +1618,65 @@ async function move(
   return draw(targetOf(form, path), { body });
 }
 
-/** The texts a page says in its elements, each long enough to be a sentence and short enough to be one or two. */
-function sentencesOf(markup: string): Set<string> {
-  return new Set(
-    elementsOf(markup)
-      .map((each) => textOf(each.inner))
-      .filter((text) => text.length >= 20 && text.length <= 400),
-  );
-}
-
 describe('18. the buttons of a move', () => {
   test('18. the first of a kind has no up, the last no down, an only one neither; each carries its version', async () => {
     const all = [`${FIRST} down 4`, `${SECOND} up 7`, `${SECOND} down 7`, `${THIRD} up 2`];
-    expect(movesOf((await draw(LIST)).body).sort()).toEqual([...all].sort());
+    expect(movesOf((await draw(EVERY)).body).sort()).toEqual([...all].sort());
     // The kind alone hides no neighbour.
-    expect(movesOf((await draw(`${LIST}?kind=lesson`)).body).sort()).toEqual([...all].sort());
-    expect(movesOf((await draw(`${LIST}?kind=song`)).body)).toEqual([]);
+    expect(movesOf((await draw(`${EVERY}&kind=lesson`)).body).sort()).toEqual([...all].sort());
+    expect(movesOf((await draw(`${EVERY}&kind=song`)).body)).toEqual([]);
   });
 
-  test('18. no button is drawn while the season or the published filter is on, and a sentence says so', async () => {
-    const plain = await draw(LIST);
-    const kind = await draw(`${LIST}?kind=lesson`);
-    const addresses = [
-      `${LIST}?season=${OPEN}`,
-      `${LIST}?season=none`,
-      `${LIST}?published=yes`,
-      `${LIST}?published=no`,
-      `${LIST}?kind=lesson&published=no`,
-    ];
-    let shared: Set<string> | undefined;
-    for (const address of addresses) {
+  test('18. no button is drawn where a neighbour may be hidden: in a season, and among what is not published', async () => {
+    for (const address of [
+      SEASON,
+      `${EVERY}&published=yes`,
+      `${EVERY}&published=no`,
+      `${EVERY}&kind=lesson&published=no`,
+    ]) {
       const { body } = await draw(address);
       expect(listed(body).length, address).toBeGreaterThan(0);
       expect(movesOf(body), address).toEqual([]);
-      const sentences = sentencesOf(body);
-      shared = shared === undefined ? sentences : shared.intersection(sentences);
     }
-    // The sentence is said under each of these filters and under none of the lists that offer a move.
-    const said = [...(shared ?? [])].filter(
-      (text) => !sentencesOf(plain.body).has(text) && !sentencesOf(kind.body).has(text),
-    );
-    expect(said, 'a sentence of every list without moves').not.toEqual([]);
   });
 
   test('18. a move swaps the two through the store in a transaction and comes back to the list with done=move', async () => {
-    const drawn = await move(LIST, SECOND, 'up');
-    expectDone(drawn, LIST, 'move');
+    const drawn = await move(EVERY, SECOND, 'up');
+    expectDone(drawn, PLACE, 'move');
     expect(ordered().map((each) => each.id)).toEqual([SECOND, FIRST, THIRD, SONG, PLAN]);
     expect(writes).toEqual([{ name: 'moveResource', inTransaction: true, outside: false }]);
     expectContentManage();
   });
 
-  test('18. the redirect of a move keeps the filter the list was opened with, and its language', async () => {
-    const url = expectDone(await move(`${LIST}?kind=lesson&lang=ro`, FIRST, 'down'), LIST, 'move');
+  test('18. the redirect of a move keeps the view the list was opened with, and its language', async () => {
+    const url = expectDone(
+      await move(`${EVERY}&kind=lesson&lang=ro`, FIRST, 'down'),
+      PLACE,
+      'move',
+    );
+    expect(url.searchParams.get('all')).toBe('1');
     expect(url.searchParams.get('kind')).toBe('lesson');
     expect(url.searchParams.get('lang')).toBe('ro');
     expect(held(FIRST).position).toBe(2);
   });
 
-  test('21. a move of a resource changed since is 409: nothing moves, the list drawn with the newer row', async () => {
+  test('21. a move of a material changed since is 409: nothing moves, the list drawn with the newer row', async () => {
     let before: Resource[] = [];
-    const drawn = await move(LIST, SECOND, 'up', {}, () => {
+    const drawn = await move(EVERY, SECOND, 'up', {}, () => {
       overtake(SECOND);
       before = snapshot();
     });
     expectRefused(drawn, 409, before);
     expect(said(drawn.body)).not.toBe('');
-    expect(entryOf(drawn.body, SECOND)).toContain('Example title by someone else');
+    expect(textOf(rowMarkup(drawn.body, SECOND))).toContain('Example title by someone else');
     expect(movesOf(drawn.body)).toContain(`${SECOND} up 10`);
   });
 
   test('21. a direction that is neither up nor down is 422, an id of no resource or out of form 404; nothing moves', async () => {
     const before = snapshot();
-    expectRefused(await move(LIST, SECOND, 'up', { direction: 'sideways' }), 422, before);
-    expectRefused(await move(LIST, SECOND, 'up', { id: NOTHING }), 404, before, 'no resource');
-    expectRefused(await move(LIST, SECOND, 'up', { id: 'not-an-id' }), 404, before, 'no id');
+    expectRefused(await move(EVERY, SECOND, 'up', { direction: 'sideways' }), 422, before);
+    expectRefused(await move(EVERY, SECOND, 'up', { id: NOTHING }), 404, before, 'no resource');
+    expectRefused(await move(EVERY, SECOND, 'up', { id: 'not-an-id' }), 404, before, 'no id');
   });
 
   test('17. a post to the list that names no action of it is 400, and the store is not asked', async () => {
@@ -1264,200 +1694,274 @@ describe('18. the buttons of a move', () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------
-// 19 and 28. A new resource
+// 19 and 28. A new material, and a language that is missing
 // ---------------------------------------------------------------------------------------------------------
 
-/** The form that holds the kind, the title and the description: the new resource's, and the page's `save`. */
-function textsForm(markup: string): Form {
-  const found = formsOf(markup).filter(
-    (form) =>
-      form.element.attributes.get('method')?.toLowerCase() === 'post' &&
-      form.controls.some((control) => control.name === 'title.en'),
+/** The strip of the list, which takes a file or, opened for one, a link. */
+async function stripOf(address: string): Promise<Form> {
+  const found = formsOf((await draw(address)).body).find((form) =>
+    form.controls.some((control) => control.name === 'to'),
   );
-  const [form] = found;
-  if (form === undefined || found.length > 1) {
-    throw new Error(`${String(found.length)} forms hold a title, not one`);
-  }
-  return form;
+  if (found === undefined) throw new Error(`No strip at ${address}`);
+  return found;
 }
 
-const TEXT_FIELDS = [
-  'title.en',
-  'title.ro',
-  'title.es',
-  'description.en',
-  'description.ro',
-  'description.es',
-] as const;
-
-/** A whole input of the form within its lengths. */
-const GOOD = {
-  kind: 'song',
-  'title.en': 'Example song of the evening',
-  'title.ro': 'Cântec exemplu de seară',
-  'title.es': 'Canción de ejemplo',
-  'description.en': 'Example words about the song.',
-  'description.ro': 'Cuvinte exemplu despre cântec.',
-  'description.es': 'Palabras de ejemplo.',
-} as const;
-
-/** Each fault of the texts: what is posted over `GOOD`, and the field the fault is beside. */
-const TEXT_FAULTS: readonly [string, Record<string, string>, string][] = [
-  ['a title without English', { 'title.en': '' }, 'title.en'],
-  ['a title blank in English', { 'title.en': '   ' }, 'title.en'],
-  ['an English title one too long', { 'title.en': letters(TITLE_MAX + 1) }, 'title.en'],
-  ['a Romanian title one too long', { 'title.ro': letters(TITLE_MAX + 1, 'ă') }, 'title.ro'],
-  ['a Spanish title one too long', { 'title.es': letters(TITLE_MAX + 1, 'ñ') }, 'title.es'],
-  ['a title with the start of a tag', { 'title.en': 'Example <b>title' }, 'title.en'],
-  ['a title with a control character', { 'title.ro': 'Exemplu \u0007' }, 'title.ro'],
-  ['a title with a direction control', { 'title.es': 'Ejemplo ‮' }, 'title.es'],
-  [
-    'an English description one too long',
-    { 'description.en': letters(DESCRIPTION_MAX + 1) },
-    'description.en',
-  ],
-  [
-    'a Romanian description one too long',
-    { 'description.ro': letters(DESCRIPTION_MAX + 1, 'ș') },
-    'description.ro',
-  ],
-  [
-    'a Spanish description one too long',
-    { 'description.es': letters(DESCRIPTION_MAX + 1, 'ñ') },
-    'description.es',
-  ],
-  ['a description without English', { 'description.en': '' }, 'description.en'],
-];
-
-/**
- * Posts `changes` over `GOOD` through the texts' form at `path` and expects 422: the rows as they were, a
- * fault beside `field` and beside no field of the other text, and every value posted drawn again.
- */
-async function expectTextRefused(
-  path: string,
-  changes: Record<string, string>,
-  field: string,
-): Promise<void> {
-  const page = await draw(path);
-  const form = textsForm(page.body);
-  const posted: Record<string, string> = { ...GOOD, ...changes };
-  const before = snapshot();
-  const drawn = await draw(targetOf(form, path), { body: bodyOf(form, posted) });
-  expectRefused(drawn, 422, before);
-  const redrawn = textsForm(drawn.body);
-  const beside = (name: string): string[] =>
-    faultsBeside(
-      { markup: page.body, control: controlIn(form, name) },
-      { markup: drawn.body, control: controlIn(redrawn, name) },
-    );
-  expect(beside(field), `a fault beside ${field}`).not.toEqual([]);
-  const other = field.startsWith('title') ? 'description.en' : 'title.en';
-  expect(beside(other), `a fault beside ${other}, which has none`).toEqual([]);
-  for (const name of ['kind', ...TEXT_FIELDS]) {
-    expect(valueOf(redrawn, name), `the value posted in ${name}`).toBe(posted[name]);
-  }
+/** Posts the strip opened for a link with `changes`; a file is the integration test's. */
+async function addLink(changes: Changes, address = `${SEASON}&add=link`): Promise<Drawn> {
+  const strip = await stripOf(address);
+  const target = targetOf(strip, address);
+  expect(new URL(target, APP_ORIGIN).pathname).toBe(NEW);
+  expect(strip.element.attributes.get('enctype')).toBe('multipart/form-data');
+  return draw(target, { body: bodyOf(strip, changes), multipart: true });
 }
 
-/**
- * Posts a title blank in English and one too long in Romanian through the texts' form at `path` and expects
- * 422 with a fault beside each of the two, and beside no other title.
- */
-async function expectBothTitlesNamed(path: string): Promise<void> {
-  const page = await draw(path);
-  const form = textsForm(page.body);
-  const posted = { ...GOOD, 'title.en': ' ', 'title.ro': letters(TITLE_MAX + 1, 'ă') };
-  const before = snapshot();
-  const drawn = await draw(targetOf(form, path), { body: bodyOf(form, posted) });
-  expectRefused(drawn, 422, before);
-  const redrawn = textsForm(drawn.body);
-  const beside = (name: string): string[] =>
-    faultsBeside(
-      { markup: page.body, control: controlIn(form, name) },
-      { markup: drawn.body, control: controlIn(redrawn, name) },
-    );
-  expect(beside('title.ro'), 'the fault beside the Romanian title').not.toEqual([]);
-  expect(beside('title.en'), 'the fault beside the blank English title').not.toEqual([]);
-  expect(beside('title.es'), 'a fault beside the Spanish title, which has none').toEqual([]);
-}
+const LINK = 'https://example.org/example-lesson';
 
-describe('19. a new resource', () => {
-  test('19. the form asks for the kind among the four, the title and the description, each language a field', async () => {
-    const drawn = await draw(NEW);
-    expect(drawn.status).toBe(200);
-    const form = textsForm(drawn.body);
-    expect(new URL(targetOf(form, NEW), APP_ORIGIN).pathname).toBe(NEW);
-    expect(offered(form, 'kind')).toEqual(expect.arrayContaining([...RESOURCE_KINDS]));
-    for (const name of TEXT_FIELDS) expect(valueOf(form, name), name).toBe('');
-    expect(drawn.headers.get('cache-control')).toContain('no-store');
-    expect(ownScripts(drawn.body)).toEqual([]);
-    expect(writes).toEqual([]);
+describe('19. the strip adds a material', () => {
+  test('is closed until it is asked for, and then takes a file or a link', async () => {
+    expect((await stripOf(SEASON)).element.attributes.has('hidden')).toBe(true);
+    const file = await stripOf(`${SEASON}&add=1`);
+    expect(file.element.attributes.has('hidden')).toBe(false);
+    expect(file.controls.some((control) => control.type === 'file')).toBe(true);
+    expect(file.controls.some((control) => control.name === 'url')).toBe(false);
+    const link = await stripOf(`${SEASON}&add=link`);
+    expect(link.controls.some((control) => control.type === 'file')).toBe(false);
+    expect(link.controls.some((control) => control.name === 'url')).toBe(true);
   });
 
-  test('19. created, it answers 303 to its page with done=create, the row as typed', async () => {
-    const form = textsForm((await draw(NEW)).body);
-    const drawn = await draw(targetOf(form, NEW), { body: bodyOf(form, GOOD) });
-    expectDone(drawn, pathOf(CREATED), 'create');
+  test('a lesson has a number in the strip where the list writes it, and none in the list of every year', async () => {
+    const numbers = async (address: string): Promise<(string | undefined)[]> =>
+      elementsOf((await stripOf(address)).element.inner)
+        .map((each) => each.attributes.get('data-number'))
+        .filter((number) => number !== undefined);
+    // The first lesson is whole but for its Spanish; the third, second of the list, has nothing yet.
+    expect(await numbers(`${SEASON}&add=1`)).toEqual(['1', '2']);
+    expect(await numbers(`${EVERY}&add=1`)).toEqual([]);
+  });
+
+  test('a new lesson is made with its link and its season, stays unpublished, and the list says so', async () => {
+    const drawn = await addLink({
+      to: 'new.lesson',
+      locale: 'ro',
+      title: 'Lecția pildă',
+      url: LINK,
+    });
+    const back = expectDone(drawn, PLACE, 'add');
+    expect(back.searchParams.get('row')).toBe(CREATED);
     expect(held(CREATED)).toMatchObject({
-      kind: 'song',
-      title: { en: GOOD['title.en'], ro: GOOD['title.ro'], es: GOOD['title.es'] },
-      description: {
-        en: GOOD['description.en'],
-        ro: GOOD['description.ro'],
-        es: GOOD['description.es'],
-      },
+      kind: 'lesson',
+      // Every title has English, which is the base: until somebody writes it, it is the one given.
+      title: { en: 'Lecția pildă', ro: 'Lecția pildă' },
+      description: null,
+      publishedAt: null,
+      items: [{ locale: 'ro', url: LINK, file: null }],
     });
-    expect(writes).toEqual([{ name: 'createResource', inTransaction: true, outside: false }]);
+    expect(held(CREATED).seasons.map((season) => season.id)).toEqual([OPEN]);
+    expect(writes.map((write) => write.name)).toEqual(['createResource', 'setSeasons', 'setItem']);
     expectContentManage();
+    const page = await draw(`${back.pathname}${back.search}`);
+    expect(said(page.body)).toContain('Lecția pildă');
+    expect(said(page.body)).toContain(t('materials.done.unseen'));
   });
 
-  test('28. the texts at their limits are taken, counted in code points, and the description may be absent', async () => {
-    const form = textsForm((await draw(NEW)).body);
-    // Each of these characters is two UTF-16 units and one code point.
-    const title = letters(TITLE_MAX, '\u{1f411}');
-    const atLimit = await draw(targetOf(form, NEW), {
-      body: bodyOf(form, {
-        kind: 'game',
-        'title.en': title,
-        'description.en': letters(DESCRIPTION_MAX),
-      }),
-    });
-    expectDone(atLimit, pathOf(CREATED), 'create');
-    expect(held(CREATED).title).toEqual({ en: title });
-    expect(held(CREATED).description).toEqual({ en: letters(DESCRIPTION_MAX) });
-
-    const short = await draw(targetOf(form, NEW), {
-      body: bodyOf(form, { kind: 'game', 'title.en': 'Example game' }),
-    });
-    expectDone(short, pathOf(CREATED), 'create');
-    expect(held(CREATED).description).toBeNull();
+  test('a new song goes to the end of the songs of the season', async () => {
+    await addLink({ to: 'new.song', locale: 'en', title: 'Example song', url: LINK });
+    expect(sung.get(OPEN)).toEqual([SONG, CREATED]);
   });
 
-  test.each(TEXT_FAULTS)(
-    '28. %s is 422: the fault beside its field, the values kept, nothing created',
-    async (_name, changes, field) => {
-      await expectTextRefused(NEW, changes, field);
+  test('from the list of every year a new material belongs to every season', async () => {
+    await addLink(
+      { to: 'new.game', locale: 'en', title: 'Example game', url: LINK },
+      `${EVERY}&add=link`,
+    );
+    expect(held(CREATED).seasons).toEqual([]);
+  });
+
+  test('a language that is missing is added to its material, and nothing else of it changes', async () => {
+    const address = `${SEASON}&add=link&to=${FIRST}&locale=es`;
+    const { items, title } = structuredClone(held(FIRST));
+    expectDone(await addLink({ url: LINK }, address), PLACE, 'add');
+    expect(held(FIRST).title).toEqual(title);
+    expect(held(FIRST).items).toEqual([...items, { locale: 'es', file: null, url: LINK }]);
+    expect(writes.map((write) => write.name)).toEqual(['setItem']);
+  });
+
+  test.each<[string, Record<string, string>, number, string]>([
+    ['neither a file nor a link', { url: '' }, 422, 'materials.fault.none'],
+    ['a link out of form', { url: 'http://example.org/x' }, 422, 'resources.admin.fault.link'],
+    ['no title', { title: ' ' }, 422, 'materials.fault.title'],
+    ['a title too long', { title: letters(TITLE_MAX + 1) }, 422, 'resources.admin.fault.too_long'],
+    [
+      'a title with the start of a tag',
+      { title: 'Example <b>' },
+      422,
+      'resources.admin.fault.markup',
+    ],
+    ['a kind there is not', { to: 'new.poem' }, 422, 'materials.fault.where'],
+    ['a language there is not', { locale: 'fr' }, 422, 'materials.fault.where'],
+    [
+      'a language the material has',
+      { to: `${FIRST}.4`, locale: 'ro' },
+      409,
+      'materials.fault.held',
+    ],
+    [
+      'a material changed since',
+      { to: `${FIRST}.3`, locale: 'es' },
+      409,
+      'resources.admin.refused.stale',
+    ],
+    [
+      'a material that is gone',
+      { to: `${NOTHING}.1`, locale: 'es' },
+      404,
+      'resources.admin.refused.not_found',
+    ],
+  ])(
+    '28. %s is refused in the strip, with what was typed kept',
+    async (_name, changes, status, key) => {
+      const before = snapshot();
+      const typed = {
+        to: 'new.lesson',
+        locale: 'en',
+        title: 'Example lesson',
+        url: LINK,
+        ...changes,
+      };
+      const drawn = await addLink(typed);
+      expectRefused(drawn, status, before);
+      expect(writes).toEqual([]);
+      const strip = formsOf(drawn.body).find((form) =>
+        form.controls.some((control) => control.name === 'to'),
+      );
+      if (strip === undefined) throw new Error('The refused page has no strip');
+      expect(strip.element.attributes.has('hidden')).toBe(false);
+      expect(valueOf(strip, 'title')).toBe(typed.title);
+      expect(valueOf(strip, 'url')).toBe(typed.url);
+      const languages: Record<string, string> = { ro: 'Romanian', es: 'Spanish' };
+      expect(textOf(strip.element.inner)).toContain(
+        t(key as Parameters<typeof t>[0], { language: languages[typed.locale] ?? 'English' }).split(
+          '{',
+        )[0],
+      );
     },
   );
 
-  test('27. a blank English title is named at once with a Romanian one too long', async () => {
-    await expectBothTitlesNamed(NEW);
+  test('a new material whose file cannot be set is taken away again', async () => {
+    vi.mocked(setItem).mockRejectedValueOnce(new Error('example failure of the store'));
+    const before = snapshot();
+    const { result } = await logged(() =>
+      addLink({ to: 'new.lesson', locale: 'en', title: 'Example lesson', url: LINK }),
+    );
+    expect(result.status).toBe(500);
+    expect(result.seeOther).toBeUndefined();
+    expect(snapshot()).toEqual(before);
+    expect(writes.map((write) => write.name)).toEqual([
+      'createResource',
+      'setSeasons',
+      'deleteResource',
+    ]);
   });
 
-  test('28. a kind outside the four is 422 with the fault beside the kind, the texts kept, nothing created', async () => {
-    const page = await draw(NEW);
-    const form = textsForm(page.body);
+  /** Posts the strip opened for a file, with none in it. */
+  async function addNoFile(changes: Changes): Promise<Drawn> {
+    const address = `${SEASON}&add=1`;
+    const strip = await stripOf(address);
+    return draw(targetOf(strip, address), { body: bodyOf(strip, changes), multipart: true });
+  }
+
+  test('a new song may have its words alone, which are written on its page', async () => {
+    const drawn = await addNoFile({ to: 'new.song', locale: 'ro', title: 'Cântec pildă' });
+    const back = expectDone(drawn, placeOf(CREATED), 'create');
+    expect(held(CREATED)).toMatchObject({ kind: 'song', publishedAt: null, items: [] });
+    expect(held(CREATED).seasons.map((season) => season.id)).toEqual([OPEN]);
+    expect(sung.get(OPEN)).toEqual([SONG, CREATED]);
+    expect(back.hash).toBe('#song-ro');
+    // The words of that language stand open.
+    const page = await draw(`${back.pathname}${back.search}`);
+    const open = elementsOf(page.body).filter(
+      (each) => each.tag === 'details' && each.attributes.has('open'),
+    );
+    expect(open.map((each) => each.around[0]?.attributes.get('id'))).toEqual(['song-ro']);
+  });
+
+  test.each<[string, Record<string, string>, 'materials.fault.title' | 'materials.fault.none']>([
+    ['a song without a title', { to: 'new.song', title: ' ' }, 'materials.fault.title'],
+    ['a lesson with its title alone', { title: 'Example lesson' }, 'materials.fault.none'],
+  ])('%s and without a file is refused', async (_name, changes, key) => {
     const before = snapshot();
-    for (const kind of ['poem', 'constructor', '']) {
-      const drawn = await draw(targetOf(form, NEW), { body: bodyOf(form, { ...GOOD, kind }) });
-      expectRefused(drawn, 422, before, kind);
-      const redrawn = textsForm(drawn.body);
-      const beside = faultsBeside(
-        { markup: page.body, control: controlIn(form, 'kind') },
-        { markup: drawn.body, control: controlIn(redrawn, 'kind') },
+    const drawn = await addNoFile({ to: 'new.lesson', locale: 'en', ...changes });
+    expectRefused(drawn, 422, before);
+    expect(said(drawn.body)).toContain(t(key));
+    expect(writes).toEqual([]);
+  });
+
+  describe('with a title that names a secret village (P1-24, rule 6)', () => {
+    const SECRET = 'How to reach Livada Veche';
+    let query: { mockRestore: () => void };
+    beforeEach(() => {
+      const names = [{ kind: 'place', name: 'Livada Veche', written: ['Livada Veche'] }];
+      query = vi
+        .spyOn(standIn.client, 'query')
+        .mockImplementation(((text: unknown) =>
+          Promise.resolve(
+            String(text).includes('secret_names')
+              ? { rows: names, rowCount: 1 }
+              : { rows: [], rowCount: 0 },
+          )) as never);
+    });
+    afterEach(() => {
+      query.mockRestore();
+    });
+
+    /** Answers the question a page drew, as a browser posts its form. */
+    async function answered(drawn: Drawn, confirm: 'yes' | 'no'): Promise<Drawn> {
+      expect(writes).toEqual([]);
+      const form = formsOf(drawn.body).find((each) =>
+        each.element.around.some(
+          (around) => around.tag === 'dialog' && around.attributes.has('open'),
+        ),
       );
-      expect(beside, kind).not.toEqual([]);
-      expect(valueOf(redrawn, 'title.en'), kind).toBe(GOOD['title.en']);
+      if (form === undefined) throw new Error('The page drew no question');
+      expect(textOf(drawn.body)).toContain('Livada Veche');
+      return draw(targetOf(form, NEW), {
+        body: bodyOf(form, {}, (button) => button.value === confirm),
+        multipart: form.element.attributes.get('enctype') === 'multipart/form-data',
+      });
     }
+
+    test('a link is asked about first, and is added at one press', async () => {
+      const typed = { to: 'new.lesson', locale: 'en', title: SECRET, url: LINK };
+      const back = await answered(await addLink(typed), 'no');
+      expect(back.status).toBe(200);
+      const strip = formsOf(back.body).find((form) =>
+        form.controls.some((control) => control.name === 'to'),
+      );
+      expect(strip === undefined ? undefined : valueOf(strip, 'title')).toBe(SECRET);
+      expect(strip === undefined ? undefined : valueOf(strip, 'url')).toBe(LINK);
+
+      const done = await answered(await addLink(typed), 'yes');
+      expectDone(done, PLACE, 'add');
+      expect(held(CREATED)).toMatchObject({ title: { en: SECRET }, items: [{ url: LINK }] });
+    });
+
+    test('a song without a file is asked about, and no file is asked for', async () => {
+      const asked = await addNoFile({ to: 'new.song', locale: 'en', title: SECRET });
+      expect(asked.body).not.toContain('id="material-again"');
+      expectDone(await answered(asked, 'yes'), placeOf(CREATED), 'create');
+    });
+  });
+
+  test('the form of before still makes a material from an open page of it', async () => {
+    const drawn = await forge(NEW, GOOD);
+    expectDone(drawn, placeOf(CREATED), 'create');
+    expect(held(CREATED)).toMatchObject({
+      kind: 'song',
+      title: { en: GOOD['title.en'], ro: GOOD['title.ro'], es: GOOD['title.es'] },
+      description: { en: GOOD['description.en'] },
+    });
+    const before = snapshot();
+    expectRefused(await forge(NEW, { ...GOOD, 'title.en': '' }), 422, before);
   });
 });
 
@@ -1486,33 +1990,35 @@ function partText(markup: string, locale: ResourceLocale): string {
   return textOf(part.inner);
 }
 
-/** The checkboxes of the seasons' form, by the season each holds. */
-function seasonBoxes(form: Form): Map<string, Control> {
-  const boxes = form.controls.filter(
-    (control) => control.type === 'checkbox' && normalId(control.value) !== undefined,
-  );
-  return new Map(boxes.map((box) => [box.value, box]));
+/** One press of the seasons: what it is called, whether it is on, and the form that turns it. */
+interface SeasonPress {
+  words: string;
+  on: boolean;
+  form: Form;
 }
 
-/** What a checkbox is called: its label, and what describes it. */
-function wordsOf(markup: string, control: Control): string {
-  const id = control.element.attributes.get('id');
-  const labels = elementsOf(markup).filter(
-    (each) =>
-      each.tag === 'label' &&
-      ((id !== undefined && each.attributes.get('for') === id) ||
-        each.outer.includes(control.element.outer)),
-  );
-  const described = (control.element.attributes.get('aria-describedby') ?? '').split(/\s+/);
-  const notes = elementsOf(markup).filter((each) =>
-    described.some((name) => name !== '' && each.attributes.get('id') === name),
-  );
-  return [...labels, ...notes].map((each) => textOf(each.inner)).join(' ');
+/** The presses of the seasons, in the order of the page: "Every season", then a season each. */
+function seasonPresses(markup: string): SeasonPress[] {
+  return formsFor(markup, 'seasons').map((form) => {
+    const button = form.controls.find((control) => control.element.tag === 'button');
+    return {
+      words: textOf(button?.element.inner ?? ''),
+      on: button?.element.attributes.get('aria-pressed') === 'true',
+      form,
+    };
+  });
+}
+
+/** The press of the season called `name`. */
+function pressOf(markup: string, name: string): SeasonPress {
+  const press = seasonPresses(markup).find(({ words }) => words.startsWith(name));
+  if (press === undefined) throw new Error(`No press of ${name}`);
+  return press;
 }
 
 describe('20. the page of a resource holds a form per action', () => {
   test('20. not published, with a PDF and a link: every form with the version read, and no unpublish', async () => {
-    const drawn = await draw(pathOf(PLAN));
+    const drawn = await draw(placeOf(PLAN));
     expect(drawn.status).toBe(200);
     const { body } = drawn;
     const save = formFor(body, 'save');
@@ -1547,22 +2053,23 @@ describe('20. the page of a resource holds a form per action', () => {
     expectContentManage();
     expect(writes).toEqual([]);
     expect(drawn.headers.get('cache-control')).toContain('no-store');
-    expect(ownScripts(body)).toEqual([]);
+    // The one script beside the frame's writes the name of a chosen file into its field.
+    expect(ownScripts(body).filter((script) => !script.includes('/FileField.astro'))).toEqual([]);
   });
 
   test('20. published: unpublish is offered; publish and delete are not', async () => {
-    const { body } = await draw(pathOf(FIRST));
+    const { body } = await draw(placeOf(FIRST));
     expect(formsFor(body, 'unpublish')).toHaveLength(1);
     expect(formsFor(body, 'publish')).toEqual([]);
     expect(formsFor(body, 'delete')).toEqual([]);
   });
 
   test('30. publish is drawn only where it would be taken; otherwise a sentence says what to do', async () => {
-    const needsItem = t('resources.admin.publication.needsItem');
-    const needsSeason = t('resources.admin.publication.needsSeason');
+    const needsItem = t('materials.needsFile');
+    const needsSeason = t('materials.row.draft');
     /** Whether the page offers `publish`, and which of the two sentences it says. */
     const offered = async (id: string): Promise<[boolean, boolean, boolean]> => {
-      const { body } = await draw(pathOf(id));
+      const { body } = await draw(placeOf(id));
       const text = textOf(body);
       return [
         formsFor(body, 'publish').length === 1,
@@ -1582,7 +2089,7 @@ describe('20. the page of a resource holds a form per action', () => {
 
   test("27. a published resource's only item has no remove, and its part says why", async () => {
     const reason = t('resources.admin.item.last');
-    const only = await draw(pathOf(SONG));
+    const only = await draw(placeOf(SONG));
     expect(formsFor(only.body, 'item.remove')).toEqual([]);
     expect(partText(only.body, 'es')).toContain(reason);
     for (const locale of ['en', 'ro'] as const) {
@@ -1595,7 +2102,7 @@ describe('20. the page of a resource holds a form per action', () => {
       [FIRST, ['en', 'ro']],
       [PLAN, ['en']],
     ] as const) {
-      const { body } = await draw(pathOf(id));
+      const { body } = await draw(placeOf(id));
       expect(formsFor(body, 'item.remove').map((form) => valueOf(form, 'locale'))).toEqual(locales);
       for (const locale of RESOURCE_LOCALES) {
         expect(partText(body, locale), `${id} ${locale}`).not.toContain(reason);
@@ -1605,7 +2112,7 @@ describe('20. the page of a resource holds a form per action', () => {
 
   test('20. the upload form is drawn for every language, to /upload with its locale, the version and a file', async () => {
     for (const id of [PLAN, FIRST, THIRD]) {
-      const { body } = await draw(pathOf(id));
+      const { body } = await draw(placeOf(id));
       for (const locale of RESOURCE_LOCALES) {
         const form = uploadForm(body, locale);
         expect(form.element.attributes.get('method')?.toLowerCase()).toBe('post');
@@ -1619,21 +2126,25 @@ describe('20. the page of a resource holds a form per action', () => {
     }
   });
 
-  test('20. a checkbox per season a resource may be tagged with, its own ticked, the one in draft marked', async () => {
-    const { body } = await draw(pathOf(PLAN));
-    const boxes = seasonBoxes(formFor(body, 'seasons'));
-    expect([...boxes.keys()].sort()).toEqual(SEASONS.map((season) => season.id).sort());
-    expect([...boxes].filter(([, box]) => box.checked).map(([id]) => id)).toEqual([OPEN]);
-    for (const [id, box] of boxes) {
-      const season = SEASONS.find((each) => each.id === id);
-      const words = wordsOf(body, box);
-      expect(words, id).toContain(season?.name.en);
-      expect(/not shown until announced/i.test(words), words).toBe(season?.state === 'draft');
-    }
+  test('20. a press per season a material may belong to and one for every season, its own on, the draft marked', async () => {
+    const { body } = await draw(placeOf(PLAN));
+    expect(seasonPresses(body).map(({ words, on }) => [words, on])).toEqual([
+      [t('materials.everySeason'), false],
+      ...SEASONS.filter(({ state }) => state !== 'archived').map(({ id, name, state }) => [
+        state === 'draft' ? `${name.en} ${t('season.state.draft')}` : name.en,
+        id === OPEN,
+      ]),
+      // Those that are over stand folded behind the others.
+      ...SEASONS.filter(({ state }) => state === 'archived').map(({ name }) => [name.en, false]),
+    ]);
+    rows.set(PLAN, { ...held(PLAN), seasons: [] });
+    const [every, ...others] = seasonPresses((await draw(placeOf(PLAN))).body);
+    expect(every?.on).toBe(true);
+    expect(others.some(({ on }) => on)).toBe(false);
   });
 
   test('20, 24. a PDF is offered from the private route with its size as the public page writes it', async () => {
-    const { body } = await draw(pathOf(PLAN));
+    const { body } = await draw(placeOf(PLAN));
     const files = linksOf(body).filter((url) => url.pathname.startsWith(`${pathOf(PLAN)}/files/`));
     expect(files.map((url) => url.pathname)).toEqual([`${pathOf(PLAN)}/files/${PLAN_PDF}`]);
     expect(textOf(body).replace(/\s+/g, ' ')).toContain(
@@ -1644,7 +2155,7 @@ describe('20. the page of a resource holds a form per action', () => {
   test('21. an id that names no resource, or is out of form, is 404 to a read and to a post; nothing is written', async () => {
     const before = snapshot();
     for (const id of [NOTHING, 'not-an-id', `${PLAN}0`, 'constructor']) {
-      expect((await draw(pathOf(id))).status, `GET ${id}`).toBe(404);
+      expect((await draw(placeOf(id))).status, `GET ${id}`).toBe(404);
       for (const action of ['save', 'publish', 'delete']) {
         const drawn = await forge(pathOf(id), {
           ...GOOD,
@@ -1661,7 +2172,7 @@ describe('20. the page of a resource holds a form per action', () => {
 describe('21. an action done leaves ?done=<action> for the 303', () => {
   test('21. save writes the kind, the title and the description', async () => {
     const drawn = await submit(pathOf(PLAN), 'save', GOOD);
-    expectDone(drawn, pathOf(PLAN), 'save');
+    expectDone(drawn, placeOf(PLAN), 'save');
     expect(held(PLAN)).toMatchObject({
       kind: 'song',
       title: { en: GOOD['title.en'], ro: GOOD['title.ro'], es: GOOD['title.es'] },
@@ -1671,16 +2182,21 @@ describe('21. an action done leaves ?done=<action> for the 303', () => {
     expectContentManage();
   });
 
-  test('21. seasons writes the ticked seasons, and none when none is ticked', async () => {
-    const page = await draw(pathOf(PLAN));
-    const name = seasonBoxes(formFor(page.body, 'seasons')).get(OPEN)?.name ?? '';
-    expect(name).not.toBe('');
-    const tagged = await submit(pathOf(PLAN), 'seasons', { [name]: [DRAFT, PAST] });
-    expectDone(tagged, pathOf(PLAN), 'seasons');
-    expect(held(PLAN).seasons.map((season) => season.id)).toEqual([DRAFT, PAST]);
-    const none = await submit(pathOf(PLAN), 'seasons', { [name]: null });
-    expectDone(none, pathOf(PLAN), 'seasons');
-    expect(held(PLAN).seasons).toEqual([]);
+  test('21. a press puts a material in a season beside its others, takes it out, or gives it to every season', async () => {
+    const press = async (name: string): Promise<string[]> => {
+      const { form } = pressOf((await draw(placeOf(PLAN))).body, name);
+      expectDone(
+        await draw(targetOf(form, placeOf(PLAN)), { body: bodyOf(form) }),
+        placeOf(PLAN),
+        'seasons',
+      );
+      return held(PLAN).seasons.map((season) => season.id);
+    };
+    const nameOf = (id: string): string =>
+      SEASONS.find((season) => season.id === id)?.name.en ?? '';
+    expect(await press(nameOf(PAST))).toEqual([OPEN, PAST]);
+    expect(await press(nameOf(OPEN))).toEqual([PAST]);
+    expect(await press(t('materials.everySeason'))).toEqual([]);
     expect(writes.every((write) => write.inTransaction)).toBe(true);
   });
 
@@ -1691,7 +2207,7 @@ describe('21. an action done leaves ?done=<action> for the 303', () => {
       { url: 'https://example.org/plan-es' },
       { locale: 'es' },
     );
-    expectDone(drawn, pathOf(PLAN), 'link.set');
+    expectDone(drawn, placeOf(PLAN), 'link.set');
     expect(held(PLAN).items.map((item) => [item.locale, item.url])).toEqual([
       ['en', null],
       ['ro', 'https://example.org/plan-ro'],
@@ -1700,9 +2216,9 @@ describe('21. an action done leaves ?done=<action> for the 303', () => {
   });
 
   test('21. publish and unpublish mark the resource', async () => {
-    expectDone(await submit(pathOf(PLAN), 'publish'), pathOf(PLAN), 'publish');
+    expectDone(await submit(pathOf(PLAN), 'publish'), placeOf(PLAN), 'publish');
     expect(held(PLAN).publishedAt).not.toBeNull();
-    expectDone(await submit(pathOf(PLAN), 'unpublish'), pathOf(PLAN), 'unpublish');
+    expectDone(await submit(pathOf(PLAN), 'unpublish'), placeOf(PLAN), 'unpublish');
     expect(held(PLAN).publishedAt).toBeNull();
   });
 
@@ -1747,33 +2263,35 @@ describe('21. an action done leaves ?done=<action> for the 303', () => {
       'publish',
       'unpublish',
     ]) {
-      const line = said((await draw(`${pathOf(PLAN)}?done=${done}`)).body);
+      // The first lesson is published and the document is not: what was done is said while it holds.
+      const place = placeOf(done === 'publish' ? FIRST : PLAN);
+      const line = said((await draw(`${place}?done=${done}`)).body);
       expect(line, done).not.toBe('');
       lines.push(line);
     }
     expect(new Set(lines).size, lines.join(' | ')).toBeGreaterThan(1);
-    expect(said((await draw(`${LIST}?done=move`)).body)).not.toBe('');
-    expect(said((await draw(`${LIST}?done=delete`)).body)).not.toBe('');
-    expect(said((await draw(`${pathOf(PLAN)}?done=nothing-of-the-kind`)).body)).toBe('');
-    expect(said((await draw(`${LIST}?done=nothing-of-the-kind`)).body)).toBe('');
+    expect(said((await draw(`${PLACE}?all=1&done=move&row=${FIRST}`)).body)).not.toBe('');
+    expect(said((await draw(`${PLACE}?done=delete`)).body)).not.toBe('');
+    expect(said((await draw(`${placeOf(PLAN)}?done=nothing-of-the-kind`)).body)).toBe('');
+    expect(said((await draw(`${PLACE}?done=nothing-of-the-kind`)).body)).toBe('');
   });
 
   test('22. the page says why an upload was refused: type, stale, not_found, failed; any other value says nothing', async () => {
     const lines: string[] = [];
     for (const code of ['type', 'stale', 'not_found', 'failed']) {
-      const line = said((await draw(`${pathOf(PLAN)}?error=upload.${code}`)).body);
+      const line = said((await draw(`${placeOf(PLAN)}?error=upload.${code}`)).body);
       expect(line, code).not.toBe('');
       lines.push(line);
     }
     expect(new Set(lines).size, lines.join(' | ')).toBe(4);
     for (const error of ['upload.nothing', 'elsewhere.type', 'type']) {
-      expect(said((await draw(`${pathOf(PLAN)}?error=${error}`)).body), error).toBe('');
+      expect(said((await draw(`${placeOf(PLAN)}?error=${error}`)).body), error).toBe('');
     }
   });
 
   test('17. the language the page was opened in is kept by the redirect', async () => {
     const drawn = await submit(`${pathOf(PLAN)}?lang=es`, 'publish');
-    expect(expectDone(drawn, pathOf(PLAN), 'publish').searchParams.get('lang')).toBe('es');
+    expect(expectDone(drawn, placeOf(PLAN), 'publish').searchParams.get('lang')).toBe('es');
   });
 });
 
@@ -1783,23 +2301,32 @@ describe('21. an action done leaves ?done=<action> for the 303', () => {
 
 describe('20. item.remove of a PDF and delete ask first', () => {
   test.each<[string, Record<string, string>, string, () => boolean]>([
-    ['item.remove', { locale: 'en' }, pathOf(PLAN), () => held(PLAN).items.length === 1],
-    ['delete', {}, LIST, () => !rows.has(PLAN)],
+    ['item.remove', { locale: 'en' }, placeOf(PLAN), () => held(PLAN).items.length === 1],
+    ['delete', {}, PLACE, () => !rows.has(PLAN)],
   ])(
-    '20. %s: the first post changes nothing and draws the question; confirm=yes acts',
+    '20. %s: the page holds the question, a post without its answer draws it and changes nothing, yes acts',
     async (action, where, after, done) => {
       const before = snapshot();
-      const page = await draw(pathOf(PLAN));
-      const asking = formFor(page.body, action, where);
-      expect(valueOf(asking, 'confirm'), 'the first form already confirms').toBeUndefined();
+      const page = await draw(placeOf(PLAN));
+      // The one form of the act stands in a sheet that is closed until its button opens it.
+      const folded = formFor(page.body, action, where);
+      const sheet = folded.element.around.find((each) => each.tag === 'dialog');
+      expect(sheet?.attributes.get('popover')).toBe('auto');
+      expect(sheet?.attributes.has('open')).toBe(false);
+      expect(page.body).toContain(`popovertarget="${sheet?.attributes.get('id') ?? '?'}"`);
 
-      const asked = await draw(targetOf(asking, pathOf(PLAN)), { body: bodyOf(asking) });
+      const asked = await forge(pathOf(PLAN), { action, expected: '6', ...where });
       expectRefused(asked, 200, before, 'the first post');
       expect(writes).toEqual([]);
-      const confirming = formFor(asked.body, action, { ...where, confirm: 'yes' });
+      const confirming = formsFor(asked.body, action, { ...where, confirm: 'yes' }).find((form) =>
+        form.element.around.some((each) => each.tag === 'dialog' && each.attributes.has('open')),
+      );
+      if (confirming === undefined) throw new Error('The question is not drawn open');
       expect(valueOf(confirming, 'expected')).toBe('6');
 
-      const acted = await draw(targetOf(confirming, pathOf(PLAN)), { body: bodyOf(confirming) });
+      const acted = await draw(targetOf(confirming, pathOf(PLAN)), {
+        body: bodyOf(confirming, {}, (button) => button.value === 'yes'),
+      });
       expectDone(acted, after, action);
       expect(done(), `${action} acted`).toBe(true);
     },
@@ -1822,7 +2349,7 @@ describe('20. item.remove of a PDF and delete ask first', () => {
 
   test('20. item.remove of a link acts at its first post', async () => {
     const drawn = await submit(pathOf(PLAN), 'item.remove', {}, { locale: 'ro' });
-    expectDone(drawn, pathOf(PLAN), 'item.remove');
+    expectDone(drawn, placeOf(PLAN), 'item.remove');
     expect(held(PLAN).items.map((item) => item.locale)).toEqual(['en']);
   });
 
@@ -1831,12 +2358,12 @@ describe('20. item.remove of a PDF and delete ask first', () => {
       ['item.remove', { locale: 'en' }],
       ['delete', {}],
     ] as const) {
-      const form = formFor((await draw(pathOf(PLAN))).body, action, where);
+      const { version } = held(PLAN);
       const newer = overtake(PLAN);
       const before = snapshot();
-      const drawn = await draw(pathOf(PLAN), { body: bodyOf(form) });
+      const drawn = await forge(pathOf(PLAN), { action, expected: String(version), ...where });
       expectRefused(drawn, 409, before, action);
-      expect(formsFor(drawn.body, action, { confirm: 'yes' }), action).toEqual([]);
+      expect(drawn.body, action).not.toMatch(/<dialog[^>]*\sopen/);
       expect(valueOf(formFor(drawn.body, 'save'), 'expected')).toBe(String(newer.version));
     }
   });
@@ -1845,6 +2372,108 @@ describe('20. item.remove of a PDF and delete ask first', () => {
 // ---------------------------------------------------------------------------------------------------------
 // 28. Each action's input
 // ---------------------------------------------------------------------------------------------------------
+
+/** The form of the page that holds the kind, the title and the description. */
+function textsForm(markup: string): Form {
+  const found = formsOf(markup).filter(
+    (form) =>
+      form.element.attributes.get('method')?.toLowerCase() === 'post' &&
+      form.controls.some((control) => control.name === 'title.en'),
+  );
+  const [form] = found;
+  if (form === undefined || found.length > 1) {
+    throw new Error(`${String(found.length)} forms hold a title, not one`);
+  }
+  return form;
+}
+
+const TEXT_FIELDS = [
+  'title.en',
+  'title.ro',
+  'title.es',
+  'description.en',
+  'description.ro',
+  'description.es',
+] as const;
+
+/** Each fault of the texts: what is posted over `GOOD`, and the field the fault is beside. */
+const TEXT_FAULTS: readonly [string, Record<string, string>, string][] = [
+  ['a title without English', { 'title.en': '' }, 'title.en'],
+  ['a title blank in English', { 'title.en': '   ' }, 'title.en'],
+  ['an English title one too long', { 'title.en': letters(TITLE_MAX + 1) }, 'title.en'],
+  ['a Romanian title one too long', { 'title.ro': letters(TITLE_MAX + 1, 'ă') }, 'title.ro'],
+  ['a Spanish title one too long', { 'title.es': letters(TITLE_MAX + 1, 'ñ') }, 'title.es'],
+  ['a title with the start of a tag', { 'title.en': 'Example <b>title' }, 'title.en'],
+  ['a title with a control character', { 'title.ro': 'Exemplu \u0007' }, 'title.ro'],
+  ['a title with a direction control', { 'title.es': 'Ejemplo ‮' }, 'title.es'],
+  [
+    'an English description one too long',
+    { 'description.en': letters(DESCRIPTION_MAX + 1) },
+    'description.en',
+  ],
+  [
+    'a Romanian description one too long',
+    { 'description.ro': letters(DESCRIPTION_MAX + 1, 'ș') },
+    'description.ro',
+  ],
+  [
+    'a Spanish description one too long',
+    { 'description.es': letters(DESCRIPTION_MAX + 1, 'ñ') },
+    'description.es',
+  ],
+  ['a description without English', { 'description.en': '' }, 'description.en'],
+];
+
+/**
+ * Posts `changes` over `GOOD` through the texts' form at `path` and expects 422: the rows as they were, a
+ * fault beside `field` and beside no field of the other text, and every value posted drawn again.
+ */
+async function expectTextRefused(
+  path: string,
+  changes: Record<string, string>,
+  field: string,
+): Promise<void> {
+  const page = await draw(pageOf(path));
+  const form = textsForm(page.body);
+  const posted: Record<string, string> = { ...GOOD, ...changes };
+  const before = snapshot();
+  const drawn = await draw(targetOf(form, path), { body: bodyOf(form, posted) });
+  expectRefused(drawn, 422, before);
+  const redrawn = textsForm(drawn.body);
+  const beside = (name: string): string[] =>
+    faultsBeside(
+      { markup: page.body, control: controlIn(form, name) },
+      { markup: drawn.body, control: controlIn(redrawn, name) },
+    );
+  expect(beside(field), `a fault beside ${field}`).not.toEqual([]);
+  const other = field.startsWith('title') ? 'description.en' : 'title.en';
+  expect(beside(other), `a fault beside ${other}, which has none`).toEqual([]);
+  for (const name of ['kind', ...TEXT_FIELDS]) {
+    expect(valueOf(redrawn, name), `the value posted in ${name}`).toBe(posted[name]);
+  }
+}
+
+/**
+ * Posts a title blank in English and one too long in Romanian through the texts' form at `path` and expects
+ * 422 with a fault beside each of the two, and beside no other title.
+ */
+async function expectBothTitlesNamed(path: string): Promise<void> {
+  const page = await draw(pageOf(path));
+  const form = textsForm(page.body);
+  const posted = { ...GOOD, 'title.en': ' ', 'title.ro': letters(TITLE_MAX + 1, 'ă') };
+  const before = snapshot();
+  const drawn = await draw(targetOf(form, path), { body: bodyOf(form, posted) });
+  expectRefused(drawn, 422, before);
+  const redrawn = textsForm(drawn.body);
+  const beside = (name: string): string[] =>
+    faultsBeside(
+      { markup: page.body, control: controlIn(form, name) },
+      { markup: drawn.body, control: controlIn(redrawn, name) },
+    );
+  expect(beside('title.ro'), 'the fault beside the Romanian title').not.toEqual([]);
+  expect(beside('title.en'), 'the fault beside the blank English title').not.toEqual([]);
+  expect(beside('title.es'), 'a fault beside the Spanish title, which has none').toEqual([]);
+}
 
 describe('28. the input of save', () => {
   test.each(TEXT_FAULTS)(
@@ -1867,18 +2496,6 @@ describe('28. the input of save', () => {
 });
 
 describe('28. the input of seasons', () => {
-  /** Posts `ids` as the ticked seasons of PLAN; gives the read before and the answer. */
-  async function tick(
-    ids: readonly string[],
-  ): Promise<{ page: Drawn; drawn: Drawn; name: string }> {
-    const page = await draw(pathOf(PLAN));
-    const form = formFor(page.body, 'seasons');
-    const name = seasonBoxes(form).get(OPEN)?.name ?? '';
-    expect(name).not.toBe('');
-    const drawn = await draw(pathOf(PLAN), { body: bodyOf(form, { [name]: ids }) });
-    return { page, drawn, name };
-  }
-
   const many = Array.from(
     { length: SEASONS_MAX + 1 },
     (_, index) => `5eed0097-0000-4000-8000-0000000001${String(index).padStart(2, '0')}`,
@@ -1888,28 +2505,18 @@ describe('28. the input of seasons', () => {
     ['one season more than a resource takes', many],
     ['a season that does not exist', [PAST, NOTHING]],
     ['a text that is no id', [PAST, 'not-an-id']],
-  ])(
-    '28. %s is 422: the fault beside the seasons, the ticks kept, the tags as they were',
-    async (_name, ids) => {
-      const before = snapshot();
-      const { page, drawn } = await tick(ids);
-      expectRefused(drawn, 422, before);
-      const boxBefore = seasonBoxes(formFor(page.body, 'seasons')).get(OPEN);
-      const boxes = seasonBoxes(formFor(drawn.body, 'seasons'));
-      const boxAfter = boxes.get(OPEN);
-      if (boxBefore === undefined || boxAfter === undefined)
-        throw new Error('No box of the season');
-      expect(
-        faultsBeside(
-          { markup: page.body, control: boxBefore },
-          { markup: drawn.body, control: boxAfter },
-        ),
-      ).not.toEqual([]);
-      // The post ticked the past season in two of the cases and the open one in none.
-      expect(boxAfter.checked, 'the box the post left unticked').toBe(false);
-      expect(boxes.get(PAST)?.checked, 'the box the post ticked').toBe(ids.includes(PAST));
-    },
-  );
+  ])('28. %s is 422: the fault leads to the seasons, the tags as they were', async (_name, ids) => {
+    const before = snapshot();
+    const body = new URLSearchParams({ action: 'seasons', expected: '6' });
+    for (const id of ids) body.append('seasons', id);
+    const drawn = await draw(pathOf(PLAN), { body });
+    expectRefused(drawn, 422, before);
+    const alerts = elementsOf(drawn.body).filter((each) => each.attributes.get('role') === 'alert');
+    const [fault] = alerts.flatMap((each) => linksOf(each.inner));
+    expect(fault?.hash).toBe('#material-seasons');
+    expect(drawn.body).toContain('id="material-seasons"');
+    expect(seasonPresses(drawn.body).filter(({ on }) => on)).toHaveLength(1);
+  });
 });
 
 describe('28. the input of link.set', () => {
@@ -1925,7 +2532,7 @@ describe('28. the input of link.set', () => {
     '28. %s is 422: the fault beside the address of its language alone, the value kept',
     async (_name, url) => {
       const before = snapshot();
-      const page = await draw(pathOf(PLAN));
+      const page = await draw(placeOf(PLAN));
       const drawn = await submit(pathOf(PLAN), 'link.set', { url }, { locale: 'es' });
       expectRefused(drawn, 422, before);
       const beside = (locale: ResourceLocale): string[] =>
@@ -1965,10 +2572,8 @@ describe('28. the input of link.set', () => {
       expectRefused(drawn, 422, before, 'a link over a PDF');
       expect(writes, 'the writes asked of the store').toEqual([]);
       expect(said(drawn.body)).toContain(t('resources.admin.fault.pdf'));
-      // Each language is a row of its own that opens (components/makers/Part.astro).
-      const part = uploadForm(drawn.body, 'en').element.around.find(
-        (each) => each.tag === 'details',
-      );
+      // Each language is a row of its own (components/resource-editor/RecordRow.astro).
+      const part = uploadForm(drawn.body, 'en').element.around.find((each) => each.tag === 'li');
       const alerts = elementsOf(drawn.body).filter(
         (each) => each.attributes.get('role') === 'alert',
       );
@@ -1983,7 +2588,7 @@ describe('28. the input of link.set', () => {
     expect(longest).toHaveLength(HREF_MAX);
     for (const url of [longest, '/mission']) {
       const drawn = await submit(pathOf(PLAN), 'link.set', { url }, { locale: 'es' });
-      expectDone(drawn, pathOf(PLAN), 'link.set');
+      expectDone(drawn, placeOf(PLAN), 'link.set');
       expect(held(PLAN).items.find((item) => item.locale === 'es')?.url).toBe(url);
     }
   });
@@ -2042,7 +2647,6 @@ describe('21. posts the page does not read', () => {
 describe('21. stale is 409 with the newer row', () => {
   test.each<[string, string, Record<string, string>, Changes]>([
     ['save', PLAN, {}, GOOD],
-    ['seasons', PLAN, {}, {}],
     ['link.set', PLAN, { locale: 'es' }, { url: 'https://example.org/example-of-mine' }],
     ['item.remove', PLAN, { locale: 'ro' }, {}],
     ['item.remove', PLAN, { locale: 'en' }, { confirm: 'yes' }],
@@ -2052,7 +2656,7 @@ describe('21. stale is 409 with the newer row', () => {
   ])(
     '21. %s of %s read before a change: the newer title and version drawn, nothing of the post kept',
     async (action, id, where, changes) => {
-      const form = formFor((await draw(pathOf(id))).body, action, where);
+      const form = formFor((await draw(placeOf(id))).body, action, where);
       const newer = overtake(id);
       const before = snapshot();
       const drawn = await draw(pathOf(id), { body: bodyOf(form, changes) });
@@ -2068,6 +2672,15 @@ describe('21. stale is 409 with the newer row', () => {
       expect(drawn.body).not.toContain('example-of-mine');
     },
   );
+
+  test('21. a press of a season read before a change is 409, the seasons as somebody else left them', async () => {
+    const { form } = pressOf((await draw(placeOf(PLAN))).body, t('materials.everySeason'));
+    const newer = overtake(PLAN);
+    const before = snapshot();
+    const drawn = await draw(targetOf(form, placeOf(PLAN)), { body: bodyOf(form) });
+    expectRefused(drawn, 409, before);
+    expect(valueOf(formFor(drawn.body, 'save'), 'expected')).toBe(String(newer.version));
+  });
 
   test('21. an expected that is no version is stale', async () => {
     const before = snapshot();
@@ -2086,7 +2699,7 @@ describe('21. not_ready, not_visible and published are 409, each with its own se
     status: number,
   ): Promise<string> {
     const before = snapshot();
-    expect(said((await draw(pathOf(id))).body), 'the page before the post').toBe('');
+    expect(said((await draw(placeOf(id))).body), 'the page before the post').toBe('');
     const drawn = await forge(pathOf(id), { ...fields, expected: String(held(id).version) });
     expectRefused(drawn, status, before, fields['action']);
     const line = said(drawn.body);
@@ -2121,10 +2734,11 @@ describe('21. not_ready, not_visible and published are 409, each with its own se
   });
 
   test('21. seasons of a published resource left with draft seasons only is 409, the tags as they were', async () => {
-    const name =
-      seasonBoxes(formFor((await draw(pathOf(FIRST))).body, 'seasons')).get(DRAFT)?.name ?? '';
+    rows.set(FIRST, { ...held(FIRST), seasons: [tagOf(OPEN), tagOf(DRAFT)] });
+    const open = SEASONS.find((season) => season.id === OPEN)?.name.en ?? '';
+    const { form } = pressOf((await draw(placeOf(FIRST))).body, open);
     const before = snapshot();
-    const drawn = await submit(pathOf(FIRST), 'seasons', { [name]: [DRAFT] });
+    const drawn = await draw(targetOf(form, placeOf(FIRST)), { body: bodyOf(form) });
     expectRefused(drawn, 409, before);
     expect(said(drawn.body)).not.toBe('');
   });
@@ -2170,7 +2784,7 @@ describe('21. not_ready, not_visible and published are 409, each with its own se
 
 describe('21. the other answers', () => {
   test('21. a resource gone between the read and the post is 404', async () => {
-    const form = formFor((await draw(pathOf(PLAN))).body, 'save');
+    const form = formFor((await draw(placeOf(PLAN))).body, 'save');
     rows.delete(PLAN);
     const before = snapshot();
     expectRefused(await draw(pathOf(PLAN), { body: bodyOf(form, GOOD) }), 404, before);
@@ -2184,10 +2798,9 @@ describe('21. the other answers', () => {
     vi.mocked(createResource).mockRejectedValue(refused);
     vi.mocked(moveResource).mockRejectedValue(refused);
     const before = snapshot();
-    const form = textsForm((await draw(NEW)).body);
     expectRefused(await submit(pathOf(PLAN), 'save', GOOD), 403, before, 'save');
-    expectRefused(await draw(NEW, { body: bodyOf(form, GOOD) }), 403, before, 'create');
-    const moved = await move(LIST, SECOND, 'up');
+    expectRefused(await forge(NEW, GOOD), 403, before, 'create');
+    const moved = await move(EVERY, SECOND, 'up');
     expectRefused(moved, 403, before, 'move');
     expect(moved.body).not.toContain('permission denied');
   });
@@ -2200,12 +2813,11 @@ describe('21. the other answers', () => {
     vi.mocked(publishResource).mockRejectedValue(failure);
     vi.mocked(createResource).mockRejectedValue(failure);
     vi.mocked(moveResource).mockRejectedValue(failure);
-    const form = textsForm((await draw(NEW)).body);
     const posts: [string, () => Promise<Drawn>][] = [
       ['save', () => submit(pathOf(PLAN), 'save', GOOD)],
       ['publish', () => submit(pathOf(PLAN), 'publish')],
-      ['create', () => draw(NEW, { body: bodyOf(form, GOOD) })],
-      ['move', () => move(LIST, SECOND, 'up')],
+      ['create', () => forge(NEW, GOOD)],
+      ['move', () => move(EVERY, SECOND, 'up')],
     ];
     for (const [name, post] of posts) {
       const { result, lines } = await logged(post);
@@ -2228,7 +2840,7 @@ describe('21. the other answers', () => {
     );
     const { result, lines } = await logged(() => submit(pathOf(FIRST), 'unpublish'));
     expect(lines).toContain(left);
-    expectDone(result, pathOf(FIRST), 'unpublish');
+    expectDone(result, placeOf(FIRST), 'unpublish');
   });
 
   test('21. a NotWithdrawnError is logged with the ids it left public and answered as its cause', async () => {

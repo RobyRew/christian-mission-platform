@@ -274,7 +274,7 @@ describe('ruling 51: the pages of the other refusals', () => {
       );
       expect(pageOf(await editor.get('/admin/system'), 403).title).toBe(plain.title);
       // The control: a page the treasurer's role opens.
-      const opened = pageOf(await editor.get('/admin/money'), 403);
+      const opened = pageOf(await editor.get('/money'), 403);
       expect(opened.title).not.toBe(plain.title);
     },
     LONG_TIMEOUT,

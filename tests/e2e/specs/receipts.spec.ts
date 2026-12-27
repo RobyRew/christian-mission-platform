@@ -41,7 +41,7 @@ const NADIA = account('user-nadia');
 const NADIA_PERSON = '5eed0203-0001-4000-8000-000000000001';
 /** The team Nadia leads. */
 const NORTH = '5eed0203-0021-4000-8000-000000000001';
-const NEW_EXPENSE = '/admin/money/expenses/new';
+const NEW_EXPENSE = '/money/expenses/new';
 const CLIENT = { fills: 227, fails: 229, camera: 231 } as const;
 
 /** A picture of one colour, made in the page: what it shows is read by nobody here. */

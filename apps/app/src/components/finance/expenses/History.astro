@@ -1,0 +1,66 @@
+---
+/**
+ * What happened to an expense, the first first, folded under it: each time its values were written, and each time it was
+ * sent, asked about, answered and decided (docs/slices/P3-01.md; FIN-10).
+ */
+import type { ExpenseDetail } from '@platform/season/finance/expenses';
+import type { MoneyPerson } from '@platform/season/finance/money';
+import { type Locale, translator } from '@platform/i18n';
+
+import When from '../../staff/When.astro';
+import Fold from '../Fold.astro';
+import { dayText, documentText, eventText, moneyText, personText } from '../words.ts';
+
+interface Props {
+  expense: ExpenseDetail;
+  names: ReadonlyMap<string, MoneyPerson>;
+  locale: Locale;
+}
+
+const { expense, names, locale } = Astro.props;
+const t = translator(locale);
+interface Entry {
+  at: Date;
+  title: string;
+  /** What it was then, or what was said with it. */
+  values?: string;
+  note?: string | null;
+}
+const entries: Entry[] = [
+  ...expense.revisions.map((revision) => {
+    const name = personText(t, names, revision.writtenBy);
+    return {
+      at: revision.writtenAt,
+      title:
+        revision.number === 1
+          ? t('finance.history.entered', { name })
+          : t('finance.history.revised', { name, number: String(revision.number) }),
+      values: [
+        moneyText(locale, revision.money),
+        dayText(locale, revision.spentOn),
+        documentText(t, revision.document),
+      ].join(', '),
+    };
+  }),
+  ...expense.events.map((event) => ({
+    at: event.at,
+    title: `${eventText(t, event.kind)}, ${personText(t, names, event.person)}`,
+    note: event.note,
+  })),
+].sort((one, other) => one.at.getTime() - other.at.getTime());
+---
+
+<Fold title={t('finance.expense.history')} id="expense-history" detail={String(entries.length)}>
+  <ol class="fi-history">
+    {entries.map(({ at, title, values, note }) => (
+      <li>
+        <strong>{title}</strong>
+        {values !== undefined && <span class="fi-sub">{values}</span>}
+        {note !== undefined && note !== null && <p class="fi-text">{note}</p>}
+        <span class="fi-sub">
+          <When at={at} locale={locale} />
+        </span>
+      </li>
+    ))}
+  </ol>
+</Fold>

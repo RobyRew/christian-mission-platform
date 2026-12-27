@@ -1,0 +1,102 @@
+---
+/**
+ * One song of the season's list (docs/slices/P1-23.md, section 8 and picture 34): taken by its handle and let go over the
+ * place it is to have, which presses that place's own button (panel/drag.ts). A press on the handle opens the same as
+ * words: up, down, out of the list. The row is an item and a place at once.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+import type { IconName } from '@robyrew/ui/icons';
+
+import Grip from '../panel/Grip.astro';
+import { textIn } from '../staff/words.ts';
+import Languages from './Languages.astro';
+import { type ListAddresses, rowLine } from './list.ts';
+import { type Material, publishable } from './office.ts';
+import PublishButton from './PublishButton.astro';
+import RowText from './RowText.astro';
+
+interface Props {
+  song: Material;
+  season: string;
+  position: number;
+  last: boolean;
+  locale: Locale;
+  to: ListAddresses;
+}
+
+const { song, season, position, last, locale, to } = Astro.props;
+const t = translator(locale);
+const title = textIn(song.title, locale);
+const line = rowLine(t, locale, song, season);
+const menu = `song-${song.id}`;
+const place = String(position);
+const acts: readonly {
+  action: string;
+  direction?: string;
+  icon: IconName;
+  words: string;
+}[] = [
+  ...(position > 1
+    ? [
+        {
+          action: 'move',
+          direction: 'up',
+          icon: 'chevronUp' as const,
+          words: t('resources.admin.button.up'),
+        },
+      ]
+    : []),
+  ...(last
+    ? []
+    : [
+        {
+          action: 'move',
+          direction: 'down',
+          icon: 'chevronDown' as const,
+          words: t('resources.admin.button.down'),
+        },
+      ]),
+  {
+    action: 'remove',
+    icon: 'minusCircle',
+    words: t('resources.setlist.remove'),
+  },
+];
+---
+
+<li
+  class="ma-row ma-song"
+  data-drag={song.id}
+  data-name={title}
+  data-short={title}
+  data-detail={line}
+  data-from={place}
+  data-drop={place}
+>
+  <Grip locale={locale} person={title} type="button" popovertarget={menu} />
+  <span class="ma-number">{place}</span>
+  <RowText material={song} line={line} locale={locale} to={to} />
+  {publishable(song) && <PublishButton material={song} locale={locale} to={to} />}
+  <Languages material={song} locale={locale} to={to} />
+  <form method="post" action={to.setlist} hidden>
+    <input type="hidden" name="action" value="place" />
+    <input type="hidden" name="season" value={season} />
+    <input type="hidden" name="position" value={place} />
+    <button type="submit" data-drop-go></button>
+  </form>
+  <div class="pn-menu pk-options ma-menu" id={menu} popover="auto" aria-label={title}>
+    {acts.map(({ action, direction, icon, words }) => (
+      <form method="post" action={to.setlist}>
+        <input type="hidden" name="action" value={action} />
+        <input type="hidden" name="season" value={season} />
+        <input type="hidden" name="resource" value={song.id} />
+        {direction !== undefined && <input type="hidden" name="direction" value={direction} />}
+        <button type="submit" class="pn-menu-row">
+          <Icon name={icon} size={18} />
+          <span>{words}</span>
+        </button>
+      </form>
+    ))}
+  </div>
+</li>

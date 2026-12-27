@@ -225,12 +225,12 @@ describe('the kinds of what waits', () => {
 describe('the number beside Today', () => {
   test('counts a thing for each application, expense or task, and one for a row that is about many', async () => {
     const { waits } = await readQueue(POOL, actorNamed(ADMIN), SEASON, 'r');
-    // Three each of applications, expenses and tasks; parents, cash, travel, people without a team, teams that are not
-    // opened and contributions.
-    expect(waits?.seasons.get(SEASON)).toBe(3 * 3 + 6);
+    // Three each of applications, expenses, contributions and tasks; parents, cash, travel, people without a team and
+    // teams that are not opened.
+    expect(waits?.seasons.get(SEASON)).toBe(3 * 4 + 5);
     // Three each of requests, messages, testimonials, pages and materials; the failed work of the server.
     expect(waits?.organisation).toBe(3 * 5 + 1);
-    expect(waitsToday(waits, SEASON)).toBe(31);
+    expect(waitsToday(waits, SEASON)).toBe(33);
     expect(waitsToday(waits, undefined)).toBe(16);
     expect(waitsToday(undefined, SEASON)).toBe(0);
   });

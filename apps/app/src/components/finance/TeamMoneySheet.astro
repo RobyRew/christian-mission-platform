@@ -1,0 +1,283 @@
+---
+/**
+ * The money of one team, beside the table of the season (docs/slices/P1-22.md, 3.6 "A team's money"): the cash as on
+ * paper. What was handed over and by whom, what was paid from it, and under the line what the leader gives back or what
+ * is owed to them. While cash is not confirmed or an expense is not decided there is no verdict: the line says "If
+ * confirmed" and its sum is quiet (`balancesOf`). From the season's last day on, a line of four steps says how far the
+ * team is from being closed and who does the next one. Under the sum stands what a reviewer looks at: an expense without
+ * a receipt, and a correction.
+ *
+ * The strip at its foot and the sheets it opens are ./TeamMoneyStrip.astro and ./TeamMoneyAsks.astro. No script.
+ */
+import type { ExpenseRow as Expense } from '@platform/season/finance/expenses';
+import { balancesOf, isHeld } from '@platform/season/finance/reconciliation';
+import type { Currency } from '@platform/season/finance/money';
+import { type Locale, plural, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { withQuery } from '../staff/paths.ts';
+import { momentDay, whenText } from './closing/words.ts';
+import ClosingSteps from './closing/ClosingSteps.astro';
+import { expensePath, EXPENSES_PATH, moneyTeamPath } from './paths.ts';
+import type { SeasonMoney, TeamMoney } from './season.ts';
+import Sum from './Sum.astro';
+import { dayHeading, dayShort, expenseName, moneyText, personText } from './words.ts';
+import './money.css';
+
+interface Props {
+  money: SeasonMoney;
+  team: TeamMoney;
+  url: URL;
+  locale: Locale;
+}
+
+const { money, team, url, locale } = Astro.props;
+const t = translator(locale);
+const { part, cash, expenses } = team;
+const { ledger } = part;
+const { names, season } = money;
+const held = ledger.reconciliation;
+const given = (person: string | null, unnamed = t('finance.team.leader')): string =>
+  (person === null ? undefined : names.get(person)?.givenName) ?? unnamed;
+/** Whoever handed the cash over is of the office, and a stranger to a reader who does not see their name. */
+const hander = (person: string): string => given(person, t('finance.person.unknown'));
+/** Whoever carries the cash: the one it was handed to last, else the team's leader. */
+const carrier = given(
+  cash.filter((each) => each.voidedAt === null).at(-1)?.leader ?? part.leaders[0]?.id ?? null,
+);
+const inSeason = (path: string, more: Readonly<Record<string, string>> = {}): string =>
+  withQuery(path, url, { season: season.id, ...more });
+
+/** The expenses of a currency paid one way, that are not rejected: how many, how much, and how many wait. */
+const paidBy = (way: 'advance' | 'own', currency: Currency) => {
+  const own = expenses.filter(
+    (each: Expense) =>
+      each.current.paidFrom === way &&
+      each.current.money.currency === currency &&
+      each.state !== 'rejected',
+  );
+  return {
+    count: own.length,
+    minor: own.reduce((sum, each) => sum + each.current.money.amountMinor, 0),
+    waiting: own.filter((each) => each.state !== 'accepted').length,
+  };
+};
+const sums = balancesOf(ledger).map(({ currency, balance, waiting }) => {
+  const handed = cash.filter((each) => each.currency === currency);
+  const amount = { amountMinor: Math.abs(balance), currency };
+  const name = carrier;
+  const when = waiting === null ? undefined : whenText(t, waiting);
+  return {
+    currency,
+    handed,
+    advance: paidBy('advance', currency),
+    own: paidBy('own', currency),
+    amount,
+    /** Nothing waits, so it is what is given back or owed. */
+    verdict: when === undefined,
+    words:
+      balance > 0
+        ? when === undefined
+          ? t('finance.team.gives', { name })
+          : t('finance.team.givesIf', { when, name })
+        : balance < 0
+          ? when === undefined
+            ? t('finance.team.owes', { name })
+            : t('finance.team.owesIf', { when, name })
+          : when === undefined
+            ? t('finance.team.even')
+            : t('finance.team.evenIf', { when }),
+    even: balance === 0,
+    inPlan: team.balances.get(currency),
+  };
+});
+const several = sums.length > 1;
+const canHand = money.ways.cash && !isHeld(held) && part.leaders.length > 0;
+
+const LOOKED = 6;
+const look = expenses.filter(
+  (each) =>
+    each.state !== 'rejected' && (each.current.document === 'none' || each.corrects !== null),
+);
+const about = (each: Expense): string =>
+  [
+    each.corrects !== null ? t('finance.team.corrects') : t('finance.team.noReceipt'),
+    ...(each.current.note === null ? [] : [t('finance.team.quote', { note: each.current.note })]),
+  ].join(' ');
+---
+
+{(money.over || held !== null) && (
+  <ClosingSteps
+    part={part}
+    names={names}
+    canReview={team.canReview}
+    canClose={team.canClose}
+    locale={locale}
+  />
+)}
+{held?.state === 'returned' && held.note !== null && (
+  <p class="mo-note">
+    <Icon name="undo" size={18} />
+    <span>
+      {t('finance.team.returned', {
+        name: personText(t, names, held.returnedBy),
+        note: held.note,
+      })}
+    </span>
+  </p>
+)}
+{sums.length === 0 && <p class="mo-quiet">{t('finance.team.empty')}</p>}
+{sums.map((sum) => (
+  <section class="mo-paper" aria-label={several ? sum.currency : t('finance.reconcile.ledger')}>
+    <ul>
+      {sum.handed.map((each) => (
+        <li
+          class:list={[
+            each.voidedAt !== null
+              ? 'mo-item--gone'
+              : each.confirmedAt === null && 'mo-item--unsure',
+          ]}
+        >
+          <span class="mo-item-words">
+            <span>
+              {each.confirmedAt === null
+                ? t('finance.team.handedOn', { day: dayHeading(locale, each.handedOn) })
+                : t('finance.team.handed', { name: given(each.leader) })}
+            </span>
+            <small>
+              {each.voidedAt !== null
+                ? t('finance.team.gone')
+                : each.confirmedAt === null
+                  ? t('finance.team.by', { name: hander(each.handedBy) })
+                  : t('finance.team.byConfirmed', {
+                      name: hander(each.handedBy),
+                      day: momentDay(locale, each.confirmedAt),
+                    })}
+              {each.note !== null && <span>{t('finance.team.quote', { note: each.note })}</span>}
+            </small>
+            {money.ways.cash && each.confirmedAt === null && each.voidedAt === null && (
+              <a
+                class="mo-plain"
+                href={`${inSeason(moneyTeamPath(part.team.id), { do: 'void', cash: each.id })}`}
+              >
+                {t('finance.team.takeBack')}
+              </a>
+            )}
+          </span>
+          <span class="mo-item-sum">
+            {moneyText(locale, { amountMinor: each.amountMinor, currency: each.currency })}
+          </span>
+        </li>
+      ))}
+      {sum.advance.count > 0 && (
+        <li>
+          <span class="mo-item-words">
+            <a href={inSeason(EXPENSES_PATH, { team: part.team.id, state: 'all' })}>
+              {t(plural(locale, 'finance.team.paid', sum.advance.count), {
+                count: String(sum.advance.count),
+              })}
+            </a>
+            <small>
+              {sum.advance.waiting === 0
+                ? t('finance.team.allAccepted')
+                : t(plural(locale, 'finance.team.undecided', sum.advance.waiting), {
+                    count: String(sum.advance.waiting),
+                  })}
+            </small>
+          </span>
+          <span class="mo-item-sum">
+            {moneyText(locale, { amountMinor: -sum.advance.minor, currency: sum.currency })}
+          </span>
+        </li>
+      )}
+      {sum.own.count > 0 && (
+        <li>
+          <span class="mo-item-words">
+            <a href={inSeason(EXPENSES_PATH, { team: part.team.id, state: 'all' })}>
+              {t(plural(locale, 'finance.team.own', sum.own.count), {
+                count: String(sum.own.count),
+              })}
+            </a>
+            <small>
+              {sum.own.waiting === 0
+                ? t('finance.team.allAccepted')
+                : t(plural(locale, 'finance.team.undecided', sum.own.waiting), {
+                    count: String(sum.own.waiting),
+                  })}
+            </small>
+          </span>
+          <span class="mo-item-sum">
+            {moneyText(locale, { amountMinor: -sum.own.minor, currency: sum.currency })}
+          </span>
+        </li>
+      )}
+    </ul>
+    <p class:list={['mo-verdict', !sum.verdict && 'mo-verdict--if']}>
+      <span class="mo-item-words">
+        <strong>{sum.words}</strong>
+        {sum.inPlan !== undefined && (
+          <small>{t('finance.team.today', { amount: moneyText(locale, sum.inPlan) })}</small>
+        )}
+      </span>
+      {!sum.even && (
+        <span class="mo-verdict-sum">
+          <Sum money={sum.amount} locale={locale} />
+        </span>
+      )}
+    </p>
+  </section>
+))}
+{held?.state === 'closed' &&
+  sums.some((sum) => sum.verdict && !sum.even) &&
+  (held.cashReceivedBy !== null && held.cashReceivedOn !== null ? (
+    <p class="mo-note">
+      <Icon name="check" size={18} />
+      <span>
+        {t('finance.team.received', {
+          name: personText(t, names, held.cashReceivedBy),
+          day: dayHeading(locale, held.cashReceivedOn),
+        })}
+      </span>
+    </p>
+  ) : (
+    ledger.reconciliation?.figures.some((line) => line.balance > 0) === true && (
+      <p class="mo-note">
+        <Icon name="info" size={18} />
+        <span>{t('finance.team.receivedUnknown')}</span>
+      </p>
+    )
+  ))}
+{canHand && (
+  <a class="mo-plain mo-add" href={inSeason(moneyTeamPath(part.team.id), { do: 'hand' })}>
+    <Icon name="plus" size={18} />
+    {t('finance.team.hand')}
+  </a>
+)}
+{look.length > 0 && (
+  <section class="mo-look" aria-labelledby="mo-look">
+    <h3 id="mo-look">
+      {t(plural(locale, 'finance.team.look', look.length), { count: String(look.length) })}
+    </h3>
+    <ul>
+      {look.slice(0, LOOKED).map((each) => (
+        <li>
+          <span class="mo-item-words">
+            <a href={inSeason(expensePath(each.id), { team: part.team.id, state: 'all' })}>
+              {expenseName(t, locale, money.categories, each.current)}
+            </a>
+            <small>{about(each)}</small>
+          </span>
+          <span class="mo-item-sum">
+            {moneyText(locale, each.current.money)}
+            <small>{dayShort(locale, each.current.spentOn)}</small>
+          </span>
+        </li>
+      ))}
+    </ul>
+    {look.length > LOOKED && (
+      <a class="mo-plain" href={inSeason(EXPENSES_PATH, { team: part.team.id, state: 'all' })}>
+        {t('finance.team.seeAll')}
+      </a>
+    )}
+  </section>
+)}

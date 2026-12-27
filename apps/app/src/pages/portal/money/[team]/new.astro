@@ -29,6 +29,7 @@ import { SYNC_PATH } from '../../../../components/sync/paths.ts';
 import SyncFields from '../../../../components/sync/SyncFields.astro';
 import { expenseLabel } from '../../../../components/sync/words.ts';
 import ExpenseFields from '../../../../components/finance/ExpenseFields.astro';
+import { leaderBack } from '../../../../components/finance/leader.ts';
 import Lines from '../../../../components/finance/Lines.astro';
 import ReceiptRead from '../../../../components/finance/ReceiptRead.astro';
 import ReceiptStart from '../../../../components/finance/ReceiptStart.astro';
@@ -104,6 +105,7 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
 if (missing) Astro.response.status = 404;
 else if (refusal !== undefined) Astro.response.status = refusal.status;
 
+const back = page === undefined ? undefined : await leaderBack(Astro, actor, page.team, t);
 const original = page?.original;
 const originalCategory =
   original === undefined
@@ -132,7 +134,7 @@ const starting =
     documentTitle={
       page === undefined ? undefined : `${t('portal.page.newExpense')} · ${page.team.name}`
     }
-    names={page === undefined ? undefined : { '/portal/money/[team]': page.team.name }}
+    back={back}
   >
     {missing ? (
       <Empty title={t('finance.refused.not_found')} icon="users" />

@@ -1,0 +1,48 @@
+---
+/**
+ * The three languages at the end of a row (docs/slices/P1-23.md, picture 34): those a material is there in, and in amber
+ * with a dashed line each one it is missing in, which leads to the strip that adds it. The languages that are there are
+ * read as one sentence, and each missing one as what a press on it does.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { textIn } from '../staff/words.ts';
+import { languagesIn, type ListAddresses } from './list.ts';
+import type { Material } from './office.ts';
+
+interface Props {
+  material: Material;
+  locale: Locale;
+  to: ListAddresses;
+}
+
+const { material, locale, to } = Astro.props;
+const t = translator(locale);
+const title = textIn(material.title, locale);
+---
+
+<span class="ma-langs">
+  {material.languages.length > 0 && (
+    <span class="pn-hidden">
+      {t('materials.in', { languages: languagesIn(t, locale, material.languages) })}
+    </span>
+  )}
+  {(['en', 'ro', 'es'] as const).map((language) =>
+    material.languages.includes(language) ? (
+      <span class="ma-lang" aria-hidden="true">
+        {language.toUpperCase()}
+      </span>
+    ) : (
+      <a
+        class="ma-lang ma-lang--missing"
+        href={to.add({ to: material.id, locale: language })}
+        aria-label={`${language.toUpperCase()}: ${t('materials.addIn', {
+          title,
+          language: t(`resources.public.language.${language}`),
+        })}`}
+      >
+        {language.toUpperCase()}
+      </a>
+    ),
+  )}
+</span>

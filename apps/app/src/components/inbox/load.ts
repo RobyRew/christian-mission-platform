@@ -1,14 +1,15 @@
 /**
- * What the inbox's pages read (docs/slices/P1-09.md, rulings 24 to 28), each in one transaction: the list
- * with its count and the people it names, a message with its thread, the people it may be given to and the
- * route it came by, and the routes with the addressees they may have.
+ * What the inbox's pages read (docs/slices/P1-09.md, rulings 24 to 28; docs/slices/P1-23.md, section 10), each in one
+ * transaction: the list with its numbers and the people it names; a message with its thread, the people it may be given
+ * to and the route it came by, with the list beside it or without; and the routes with the addressees they may have.
  *
  * Every read of a message leaves an entry of access, so a page is drawn from one call of these functions.
  */
 import {
   assignablePeople,
+  countMessages,
   INBOX_PAGE_SIZE,
-  type InboxFilter,
+  type InboxCounts,
   type InboxRow,
   inboxPeople,
   listMessages,
@@ -23,7 +24,7 @@ import type pg from 'pg';
 
 import { asStaff, asStaffHolding } from '../../staff.ts';
 
-import { filterOf } from './filter.ts';
+import { filterOf, type ListView } from './filter.ts';
 
 /** The permission of every read and change of the inbox and of its routes. */
 const PERMISSION: PermissionKey = 'inbox.manage';
@@ -73,60 +74,88 @@ function peopleOf(rows: readonly Named[]): InboxPerson[] {
   }));
 }
 
-function namesOf(people: readonly InboxPerson[]): ReadonlyMap<string, string> {
-  return new Map(people.map((each) => [each.person, each.name]));
-}
-
-/** What the list draws. */
-export interface InboxList {
-  filter: InboxFilter;
-  /** The number of the page drawn, from 1. */
-  page: number;
-  rows: readonly InboxRow[];
-  /** How many messages match the filter in all, and the pages they fill. */
-  total: number;
-  pages: number;
-  people: readonly InboxPerson[];
-  /** The people's names, by id. */
+/** The people of the inbox by id: whoever a page names and is not here holds the inbox no more. */
+export interface InboxNames {
+  /** Their whole names. */
   names: ReadonlyMap<string, string>;
+  /** What a row of the list calls them: the given name, and the whole name where two people share one. */
+  shorts: ReadonlyMap<string, string>;
 }
 
-/** The page of the list the address names, its count and its people (ruling 25). */
-export async function loadInbox(client: pg.PoolClient, url: URL): Promise<InboxList> {
-  const people = peopleOf(await inboxPeople(client));
-  const names = namesOf(people);
-  const filter = filterOf(url, new Set(names.keys()));
-  const { rows, total } = await listMessages(client, filter);
+async function readNames(client: pg.PoolClient): Promise<InboxNames> {
+  const rows = await inboxPeople(client);
+  const given = rows.map((row) => row.givenName);
   return {
-    filter,
-    page: filter.page ?? 1,
-    rows,
-    total,
-    pages: Math.ceil(total / INBOX_PAGE_SIZE),
-    people,
-    names,
+    names: new Map(peopleOf(rows).map((each) => [each.person, each.name])),
+    shorts: new Map(
+      rows.map((row) => [
+        row.person,
+        given.filter((name) => name === row.givenName).length > 1
+          ? `${row.givenName} ${row.familyName}`.trim()
+          : row.givenName,
+      ]),
+    ),
   };
 }
 
-/** What the page of a message draws. */
-export interface MessagePage {
+/** What the list draws. */
+export interface InboxList extends InboxNames {
+  view: ListView;
+  rows: readonly InboxRow[];
+  /** How many messages the chip holds in all, and the pages they fill. */
+  total: number;
+  pages: number;
+  counts: InboxCounts;
+}
+
+async function listOf(
+  client: pg.PoolClient,
+  view: ListView,
+  people: InboxNames,
+): Promise<InboxList> {
+  const { rows, total } = await listMessages(client, filterOf(view));
+  return {
+    ...people,
+    view,
+    rows,
+    total,
+    pages: Math.ceil(total / INBOX_PAGE_SIZE),
+    counts: await countMessages(client),
+  };
+}
+
+/** The page of the list the address names, its numbers and its people. */
+export async function loadInbox(client: pg.PoolClient, view: ListView): Promise<InboxList> {
+  return listOf(client, view, await readNames(client));
+}
+
+/** What an open message draws. */
+export interface MessagePage extends InboxNames {
   message: MessageDetail;
-  /** The people of the inbox by id: whoever the page names and is not here holds the inbox no more. */
-  names: ReadonlyMap<string, string>;
   /** The people the message may be given to (decision 5). */
   assignable: readonly InboxPerson[];
   /** The route the message came by, when the list of routes holds it. */
   route: Route | undefined;
 }
 
-/** The message with this id, or `null` when the context does not see it (ruling 26). */
-export async function loadMessage(client: pg.PoolClient, id: string): Promise<MessagePage | null> {
+/**
+ * The message with this id, `null` when the context does not see it (ruling 26), and beside it the list of `view`; no
+ * list without one. The people are read once for both.
+ */
+export async function loadMessage(
+  client: pg.PoolClient,
+  id: string,
+  view?: ListView,
+): Promise<{ page: MessagePage; list: InboxList | undefined } | null> {
   const message = await readMessage(client, id);
   if (message === null) return null;
-  const names = namesOf(peopleOf(await inboxPeople(client)));
+  const people = await readNames(client);
   const assignable = peopleOf(await assignablePeople(client, id));
   const route = (await listRoutes(client)).find((each) => each.key === message.route);
-  return { message, names, assignable, route };
+  return {
+    page: { ...people, message, assignable, route },
+    list: view === undefined ? undefined : await listOf(client, view, people),
+  };
 }
 
 /** What the page of the routes draws. */

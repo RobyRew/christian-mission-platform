@@ -1,0 +1,107 @@
+---
+/**
+ * What was sent (docs/slices/P1-22.md, 3.7; docs/slices/P1-23.md, section 10), for the season in the frame or for every
+ * one: first what waits, the drafts and what leaves on another day, then what left, by email, in the app or by itself,
+ * the newest first. A row says the message, whom it is for and how it goes, and its day. A draft leads to the page it is
+ * written on, every other row to what became of it. It is drawn with the sheet of the inbox's list, a view of the same
+ * place.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import { countText, nameIn } from '../applications/words.ts';
+import { rowTime } from '../messages/words.ts';
+import { textIn } from '../staff/words.ts';
+import { listPath, rowPath, type SentItem, type SentScreenList } from './screen.ts';
+import { campaignTitle, itemText, shortMoment } from './words.ts';
+import '../panel/person-row.css';
+import '../inbox/messages.css';
+import './sent.css';
+
+interface Props {
+  list: SentScreenList;
+  /** The id of the open message. */
+  current?: string | undefined;
+  locale: Locale;
+}
+
+const { list, current, locale } = Astro.props;
+const { every, others, names } = list;
+const t = translator(locale);
+const url = Astro.url;
+/** The most of what left that is drawn unasked; the rest is one press away. */
+const DRAWN = 25;
+const whole = url.searchParams.get('all') === 'yes';
+const open = list.sent.findIndex((item) => item.id === current);
+const sent = whole || open >= DRAWN ? list.sent : list.sent.slice(0, DRAWN);
+const groups = [
+  { id: 'waiting', name: t('message.list.waiting'), items: list.waiting, all: 0 },
+  {
+    id: 'sent',
+    name: t('panel.tab.sent'),
+    items: sent,
+    all: sent.length < list.sent.length ? list.sent.length : 0,
+  },
+].filter((group) => group.items.length > 0);
+const chips = [
+  { every: false, label: t('survey.list.this') },
+  { every: true, label: t('panel.tab.everySeason') },
+].map((chip) => ({
+  value: chip.every ? 'every' : 'this',
+  label: chip.label,
+  href: listPath({ ...list, every: chip.every }, url),
+  checked: chip.every === every,
+}));
+const titleOf = (item: SentItem): string =>
+  item.way === 'email' ? campaignTitle(t, item.campaign) : textIn(item.announcement.title, locale);
+/** The day at the end of a row: of one that waits for its day, that day. */
+const endOf = (item: SentItem): string =>
+  item.way === 'email' && item.campaign.state === 'scheduled' && item.campaign.scheduledAt !== null
+    ? shortMoment(locale, item.campaign.scheduledAt, item.campaign.timeZone)
+    : rowTime(locale, item.at);
+const seasonOf = (item: SentItem): string => {
+  const name = item.way === 'email' ? item.campaign.seasonName : item.announcement.seasonName;
+  return name === null ? '' : nameIn(name, locale);
+};
+---
+
+<div class="in-list">
+  {(every || others) && (
+    <div class="in-chips">
+      <ChoiceChips name="messages" legend={t('campaign.field.season')} options={chips} />
+    </div>
+  )}
+  {groups.map((group) => (
+    <section class="in-group" aria-labelledby={`group-${group.id}`}>
+      <div class="cm-row">
+        <h2 id={`group-${group.id}`}>{group.name}</h2>
+        {group.all > 0 && (
+          <a class="cm-link" href={listPath(list, url, { all: 'yes' })}>
+            {t('message.list.all', { count: countText(locale, group.all) })}
+          </a>
+        )}
+      </div>
+      <ul role="list">
+        {group.items.map((item) => (
+          <li class:list={['pk-person', 'in-row', item.id === current && 'pk-person--current']}>
+            <a
+              class="pk-person-main"
+              href={rowPath(item, url)}
+              aria-current={item.id === current ? 'page' : undefined}
+            >
+              <span class="pk-person-text">
+                <span class="in-row-who">
+                  <span class="pk-person-name">{titleOf(item)}</span>
+                  <span class="cm-end">{endOf(item)}</span>
+                </span>
+                <span class="in-row-text">{itemText(t, locale, item, names)}</span>
+                {every && seasonOf(item) !== '' && <span class="in-row-by">{seasonOf(item)}</span>}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+  <slot />
+</div>

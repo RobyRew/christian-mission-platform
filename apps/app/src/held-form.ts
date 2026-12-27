@@ -25,6 +25,7 @@ import { createLogger } from '@platform/core/log';
 import { keepHeldForm, takeHeldForm } from '@platform/db/held-forms';
 import type { APIContext } from 'astro';
 
+import { EXPORT_FIELDS } from './components/finance/closing/paths.ts';
 import { failureFields } from './database.ts';
 import { readForm } from './staff.ts';
 
@@ -46,7 +47,8 @@ export const HELD_FORMS: Readonly<Record<string, readonly string[]>> = {
   '/admin/requests/[request]': [],
   '/admin/people/[person]/erase': [],
   '/admin/lifecycle/seasons/[season]': [],
-  '/admin/money/export/packs': [],
+  // The sheet of the export (components/finance/closing/sheet.ts), whose way back opens it with what was chosen.
+  '/admin/money/export/packs': EXPORT_FIELDS,
 };
 
 /** What a page draws its form with. */

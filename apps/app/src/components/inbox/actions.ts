@@ -1,8 +1,9 @@
 /**
- * The posts of a message's page (docs/slices/P1-09.md, decisions 16 and 17, rulings 26 and 27), each a form
- * with `action` and the message's version (`expected`): `status` with the status it moves to, `assign` with
- * a person or nobody, `spam` with `yes` or `no`, and `reply` with the text. A post is read before a
- * connection is taken; `performMessageAction` then acts inside the page's transaction through
+ * The posts of a message's page (docs/slices/P1-09.md, decisions 16 and 17, rulings 26 and 27; docs/slices/P1-22.md,
+ * 3.7), each a form with `action` and the message's version (`expected`): `status` with the status it moves to,
+ * `assign` with a person or nobody, `spam` with `yes` or `no`, `reply` with the text, `reply-close` with the text of an
+ * answer that ends the conversation, and `close`, the button beside a field that may hold a text not sent. A post is
+ * read before a connection is taken; `performMessageAction` then acts inside the page's transaction through
  * `@platform/contact/inbox`, which refuses with an `InboxError` (./refusal.ts).
  */
 import {
@@ -38,12 +39,19 @@ export type MessageAction =
   | { action: 'status'; expected: number; status: Status }
   | { action: 'assign'; expected: number; assignee: string | null }
   | { action: 'spam'; expected: number; spam: boolean }
-  | { action: 'reply'; expected: number; body: string };
+  | { action: 'reply'; expected: number; body: string }
+  | { action: 'reply-close'; expected: number; body: string };
+
+/** Whether a post sends an answer, whose text the page keeps when it is refused. */
+export function isReply(action: string | null | undefined): boolean {
+  return action === 'reply' || action === 'reply-close';
+}
 
 /**
- * The action a form posts. Throws `UnknownAction` for a post that names none of the four, or a spam mark
+ * The action a form posts. Throws `UnknownAction` for a post that names none of them, or a spam mark
  * that is neither `yes` nor `no`, which no form of the page sends; `transition` for a text that is no
- * status, as the store refuses one; and `FieldFaults` for an assignment without its field.
+ * status, as the store refuses one; and `FieldFaults` for an assignment without its field and for a message closed
+ * with an answer in the field, which would be lost.
  */
 export function parseMessageAction(form: URLSearchParams): MessageAction {
   const expected = versionOf(form) ?? 0;
@@ -68,18 +76,53 @@ export function parseMessageAction(form: URLSearchParams): MessageAction {
       return { action: 'spam', expected, spam: spam === 'yes' };
     }
     case 'reply':
-      return { action: 'reply', expected, body: form.get('body') ?? '' };
+    case 'reply-close':
+      return {
+        action: form.get('action') === 'reply' ? 'reply' : 'reply-close',
+        expected,
+        body: form.get('body') ?? '',
+      };
+    case 'close':
+      if ((form.get('body') ?? '').trim() !== '') {
+        throw new FieldFaults(new Map([['body', 'unsentClose']]));
+      }
+      return { action: 'status', expected, status: 'closed' };
     default:
       throw new UnknownAction();
   }
 }
 
-/** Runs one action on the message `id`, inside the page's transaction. */
+/**
+ * The name of whoever answers and of the organisation, the lines the page draws under the answer. A comma ends the first,
+ * since the HTML part of an email writes the lines of one paragraph one after the other.
+ */
+export function signatureOf(
+  name: { given: string; family: string } | undefined,
+  settings: Pick<AppSettings, 'organisation'>,
+): string[] {
+  const whole = name === undefined ? '' : `${name.given} ${name.family}`.trim();
+  return whole === '' ? [settings.organisation] : [`${whole},`, settings.organisation];
+}
+
+/**
+ * An answer with its signature, the last of the eight paragraphs an email of an answer takes, so seven are left for the
+ * text; a blank one stays blank, for the store to refuse.
+ */
+export function signed(body: string, signature: readonly string[]): string {
+  return body.trim() === '' ? '' : `${body.trimEnd()}\n\n${signature.join('\n')}`;
+}
+
+/** Runs one action on the message `id`, inside the page's transaction: an answer and the end of it are one. */
 export async function performMessageAction(
   client: Queryable,
-  options: { id: string; action: MessageAction; settings: AppSettings },
+  options: {
+    id: string;
+    action: MessageAction;
+    settings: AppSettings;
+    signature: readonly string[];
+  },
 ): Promise<void> {
-  const { id, action, settings } = options;
+  const { id, action, settings, signature } = options;
   const { expected } = action;
   switch (action.action) {
     case 'status':
@@ -92,7 +135,13 @@ export async function performMessageAction(
       await markSpam(client, { id, spam: action.spam, expected });
       return;
     case 'reply':
-      await reply(client, { id, body: action.body, expected }, templateSettings(settings));
+    case 'reply-close': {
+      const body = signed(action.body, signature);
+      const { version } = await reply(client, { id, body, expected }, templateSettings(settings));
+      if (action.action === 'reply-close') {
+        await setStatus(client, { id, status: 'closed', expected: version });
+      }
       return;
+    }
   }
 }

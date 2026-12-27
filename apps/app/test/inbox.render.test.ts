@@ -1,7 +1,9 @@
-// docs/slices/P1-09.md, part 2: acceptance test 25 and rulings 25 to 28, drawn with the container API:
-// `/admin/inbox`, `/admin/inbox/[id]` and `/admin/inbox/routes`, with stand-ins of the functions of
-// packages/contact (`listMessages`, `readMessage`, the four changes, `inboxPeople`, `assignablePeople`,
-// `listRoutes`, `saveRoute`, `removeRoute`, `routeRoles`) and of the transaction under a context. What each
+// docs/slices/P1-09.md, part 2: acceptance test 25 and rulings 25 to 28, and the inbox of docs/slices/P1-23.md
+// (sections 4 and 10) and docs/slices/P1-22.md (3.7), drawn with the container API: `/messages` for whoever answers,
+// `/messages/[id]`, `/admin/inbox/[id]`, where its forms post, and `/admin/inbox/routes`, with stand-ins of the functions
+// of packages/contact (`listMessages`, `countMessages`, `readMessage`, the four changes, `inboxPeople`,
+// `assignablePeople`, `listRoutes`, `saveRoute`, `removeRoute`, `routeRoles`), of the places of the teams and of the
+// transaction under a context. "For me", the other half of `/messages`, is read in messages.render.test.ts. What each
 // page asks the store for, what it draws of the answer, and the status of each refusal are read here; the
 // same pages over HTTP, with the database's row security, its records and the outbox, are read in
 // inbox.integration.test.ts.
@@ -22,6 +24,7 @@ import { ORGANISATION } from '@platform/core/access/scopes';
 import {
   assign,
   assignablePeople,
+  countMessages,
   InboxError,
   type InboxErrorReason,
   type InboxFilter,
@@ -46,14 +49,22 @@ import {
   saveRoute,
 } from '@platform/contact/routes';
 import { withContext } from '@platform/db/context';
+import { charCount } from '@platform/forms/text';
 import { translator } from '@platform/i18n';
+import { TeamError } from '@platform/season/teams/errors';
 
+import { DONE_LINE } from '../src/components/panel/record.ts';
+import { performLocationAction } from '../src/components/teams/actions.ts';
+import { loadLocations } from '../src/components/teams/load.ts';
 import { type Access, guard, type Outcome, type Session } from '../src/guard.ts';
 import type { AppServices } from '../src/middleware.ts';
-import MessagePage from '../src/pages/admin/inbox/[id].astro';
-import InboxPage from '../src/pages/admin/inbox/index.astro';
+import PostPage from '../src/pages/admin/inbox/[id].astro';
+import OldInboxPage from '../src/pages/admin/inbox/index.astro';
 import RoutesPage from '../src/pages/admin/inbox/routes.astro';
+import MessagePage from '../src/pages/messages/[id].astro';
+import InboxPage from '../src/pages/messages/index.astro';
 import type * as WaitingModule from '../src/panel/waiting.ts';
+import type { PortalPerson } from '../src/portal/person.ts';
 import { routeOf } from '../src/routes.ts';
 import { loadSettings } from '../src/settings.ts';
 import { ownScripts } from './support/scripts.ts';
@@ -80,6 +91,31 @@ vi.mock('../src/panel/waiting.ts', async (importOriginal) => {
   return { ...original, readWaits: () => Promise.resolve(undefined) };
 });
 
+// Whoever answers signs with their name, which the frame reads of the session's person.
+vi.mock('../src/portal/person.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return {
+    ...actual,
+    portalPerson: (locals: App.Locals): Promise<PortalPerson> =>
+      Promise.resolve({
+        name: { given: 'Ines', family: 'Example' },
+        roles: locals.access.actor,
+        team: false,
+        leads: [],
+      }),
+  };
+});
+
+vi.mock('../src/components/teams/load.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, loadLocations: vi.fn() };
+});
+
+vi.mock('../src/components/teams/actions.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, performLocationAction: vi.fn() };
+});
+
 vi.mock('@platform/db/context', async (importOriginal) => {
   const actual: object = await importOriginal();
   return { ...actual, withContext: vi.fn() };
@@ -90,6 +126,7 @@ vi.mock('@platform/contact/inbox', async (importOriginal) => {
   return {
     ...actual,
     listMessages: vi.fn(),
+    countMessages: vi.fn(),
     readMessage: vi.fn(),
     setStatus: vi.fn(),
     assign: vi.fn(),
@@ -112,7 +149,10 @@ vi.mock('@platform/contact/routes', async (importOriginal) => {
 });
 
 const APP_ORIGIN = 'https://app.example.org';
-const LIST = '/admin/inbox';
+/** The place Messages, which is the inbox for whoever answers it. */
+const LIST = '/messages';
+/** Where the inbox stood before, and where its forms post. */
+const POSTS = '/admin/inbox';
 const ROUTES_PATH = '/admin/inbox/routes';
 const REPLY_TO = 'replies@example.org';
 
@@ -182,6 +222,9 @@ const PEOPLE = [
 const MESSAGE = '5eed010e-0000-4000-8000-000000000001';
 const VERSION = 7;
 const PATH = `${LIST}/${MESSAGE}`;
+const POST_PATH = `${POSTS}/${MESSAGE}`;
+/** What the server writes under an answer: the name of whoever sent it, and the organisation's. */
+const SIGNATURE = '\n\nInes Example,\nExample Mission';
 const SENDER = 'nora.example@example.org';
 const BODY = 'Hello from an example. How do I begin?';
 const WRITTEN = new Date('2026-11-20T09:12:00.000Z');
@@ -199,6 +242,8 @@ function row(overrides: Partial<InboxRow> = {}): InboxRow {
     spam: false,
     createdAt: WRITTEN,
     replies: 0,
+    toAnswer: true,
+    answeredBy: null,
     version: VERSION,
     ...overrides,
   };
@@ -322,7 +367,9 @@ beforeEach(() => {
     return work(standIn.client);
   }) as unknown as typeof withContext);
   vi.mocked(listMessages).mockResolvedValue({ rows: [row()], total: 1 });
+  vi.mocked(countMessages).mockResolvedValue({ toAnswer: 1, mine: 0, lastReply: null });
   vi.mocked(readMessage).mockResolvedValue(detail());
+  vi.mocked(loadLocations).mockResolvedValue([]);
   vi.mocked(inboxPeople).mockResolvedValue(PEOPLE);
   vi.mocked(assignablePeople).mockResolvedValue(PEOPLE.slice(0, 2));
   vi.mocked(setStatus).mockResolvedValue(detail({ version: VERSION + 1 }));
@@ -363,6 +410,8 @@ interface Drawn {
 }
 
 interface Asked {
+  /** The parameter of the address as Astro reads it, where the path is not to be cut for it. */
+  id?: string;
   actor?: Actor;
   body?: URLSearchParams;
   contentType?: string;
@@ -395,7 +444,10 @@ async function draw(page: typeof InboxPage, path: string, asked: Asked = {}): Pr
   const container = await AstroContainer.create();
   const response = await container.renderToResponse(page, {
     request: new Request(url, init),
-    params: page === MessagePage ? { id: url.pathname.slice(LIST.length + 1) } : {},
+    params:
+      page === MessagePage || page === PostPage
+        ? { id: asked.id ?? url.pathname.slice(url.pathname.lastIndexOf('/') + 1) }
+        : {},
     locals,
     partial: false,
   });
@@ -413,8 +465,11 @@ function drawList(query = '', asked: Asked = {}): Promise<Drawn> {
   return draw(InboxPage, `${LIST}${query}`, asked);
 }
 
+/** The page of a message, or what its address of the forms draws for a post. */
 function drawMessage(asked: Asked = {}, path = PATH): Promise<Drawn> {
-  return draw(MessagePage, path, asked);
+  return asked.body === undefined
+    ? draw(MessagePage, path, asked)
+    : draw(PostPage, path.replace(LIST, POSTS), asked);
 }
 
 function drawRoutes(asked: Asked = {}, query = ''): Promise<Drawn> {
@@ -567,9 +622,20 @@ function offered(forms: readonly Form[], name: string): string[] {
   return [...new Set(values)];
 }
 
-/** The forms of the page that post `action`. */
+/** What the orange buttons of a form post as `action`. */
+function orangeOf(form: Form): string[] {
+  return form.controls
+    .filter(({ name, attributes }) => {
+      return name === 'action' && (attributes.get('class') ?? '').includes('primary');
+    })
+    .map(({ value }) => value);
+}
+
+/** The forms of the page that post `action`, in a field or by one of their buttons. */
 function formsFor(drawn: Drawn, action: string): Form[] {
-  return formsOf(drawn.main).filter((form) => isPost(form) && valueOf(form, 'action') === action);
+  return formsOf(drawn.main).filter(
+    (form) => isPost(form) && offered([form], 'action').includes(action),
+  );
 }
 
 function only<T>(found: readonly T[], what: string): T {
@@ -651,6 +717,13 @@ function roleText(markup: string, role: string): string {
     .trim();
 }
 
+/** What the page says was just done: the line the heading of the message names, which is read right after it. */
+function doneOf(markup: string): string {
+  const said = textOfId(markup, DONE_LINE);
+  if (said !== '') expect(markup).toMatch(new RegExp(`<h2\\b[^>]*aria-describedby="${DONE_LINE}"`));
+  return said;
+}
+
 /** The text of the element whose id is `id`. */
 function textOfId(markup: string, id: string): string {
   const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -719,10 +792,11 @@ function expectActed(actor: Actor, conditions: readonly string[]): void {
 // 25. The three routes of the manifest
 // ---------------------------------------------------------------------------------------------------------
 
-describe('25. the three routes and their guards', () => {
+describe('25. the routes of the inbox and their guards', () => {
   const ROWS: readonly [string, readonly string[], readonly string[]][] = [
-    [LIST, ['GET'], ['addressed_to_actor']],
-    [`${LIST}/[id]`, ['GET', 'POST'], ['addressed_to_actor']],
+    [`${LIST}/[id]`, ['GET'], ['addressed_to_actor']],
+    [POSTS, ['GET'], ['addressed_to_actor']],
+    [`${POSTS}/[id]`, ['GET', 'POST'], ['addressed_to_actor']],
     [ROUTES_PATH, ['GET', 'POST'], []],
   ];
 
@@ -801,7 +875,7 @@ describe('25. the three routes and their guards', () => {
 // 25. The list
 // ---------------------------------------------------------------------------------------------------------
 
-/** The chips of the state over the list, each with where it leads and whether it is the state shown. */
+/** The chips over the list, each with where it leads and whether it is the one shown. */
 function chipsOf(drawn: Drawn): (Link & { current: boolean })[] {
   const nav = /<div class="in-chips"[^>]*>([\s\S]*?)<\/nav>/i.exec(drawn.main)?.[1] ?? '';
   return [...nav.matchAll(new RegExp(`<a\\b${ATTRIBUTES}>`, 'gi'))].map((match, index) => {
@@ -811,33 +885,31 @@ function chipsOf(drawn: Drawn): (Link & { current: boolean })[] {
   });
 }
 
-/**
- * The filters in the panel's toolbar (docs/panel.md): their form, and whether the toolbar draws its link to
- * every message beside them, which says on a phone, without opening the sheet, that a filter is on.
- */
-function filtersOf(drawn: Drawn): { open: boolean; form: Form } {
-  const found = formsOf(drawn.main).filter((form) => controlsNamed(form, 'kind').length > 0);
-  const actions = /<div class="pk-toolbar-actions">([\s\S]*?)<\/div>/i.exec(drawn.main)?.[1] ?? '';
-  const open = linksOf(actions).some(
-    ({ url }) =>
-      url.pathname === LIST &&
-      ['status', 'kind', 'assignee', 'spam', 'page'].every((name) => !url.searchParams.has(name)),
-  );
-  return { open, form: only(found, 'filter forms') };
+/** The list without its chips, whose words and links would repeat those of every row, and without what stands beside. */
+function listOf(drawn: Drawn): string {
+  const from = drawn.main.indexOf('<div class="in-list"');
+  return from < 0
+    ? ''
+    : drawn.main
+        .slice(from)
+        .replace(/<div class="in-none"[\s\S]*$/, ' ')
+        .replace(/<div class="in-chips"[\s\S]*?<\/nav>/gi, ' ');
 }
 
-/** The list without its filters and chips, whose words and links would repeat those of every row. */
-function listOf(drawn: Drawn): string {
-  return drawn.main
-    .replace(/^[\s\S]*?<div class="pn-page">/, '')
-    .replace(/<div class="pk-filters"[\s\S]*?<\/form>/gi, ' ')
-    .replace(/<div class="in-chips"[\s\S]*?<\/nav>/gi, ' ');
+/** The headings of the list with the ids of the messages under each. */
+function groupsOf(drawn: Drawn): [string, string[]][] {
+  return [...listOf(drawn).matchAll(/<section class="in-group"[^>]*>([\s\S]*?)<\/section>/g)].map(
+    ([, group = '']) => [
+      textOf(/<h2\b[^>]*>([\s\S]*?)<\/h2>/.exec(group)?.[1] ?? ''),
+      messagesOf(group),
+    ],
+  );
 }
 
 /** The messages a list links to, in their order, each once. */
 function messagesOf(markup: string): string[] {
   const ids = linksOf(markup).flatMap(({ url }) => {
-    const id = /^\/admin\/inbox\/([0-9a-f]{8}-[0-9a-f-]{27})$/.exec(url.pathname)?.[1];
+    const id = /^\/messages\/([0-9a-f]{8}-[0-9a-f-]{27})$/.exec(url.pathname)?.[1];
     return id === undefined ? [] : [id];
   });
   return [...new Set(ids)];
@@ -868,54 +940,101 @@ describe('25. the list, as the store gives it', () => {
     expect(ownScripts(drawn.body)).toEqual([]);
   });
 
-  test('25. a row says who wrote, what, to whom, its assignee, its replies and its time in the organisation’s zone', async () => {
-    vi.mocked(listMessages).mockResolvedValue({
-      rows: [row({ assignee: MARA, replies: 37 })],
-      total: 1,
-    });
-    const drawn = await drawList();
-    expect(messagesOf(drawn.main)).toEqual([MESSAGE]);
-    const text = textOf(listOf(drawn));
-    expect(text).toContain('Nora Sample');
-    expect(text).toContain(BODY);
-    expect(text).toContain(t('roles.role.coordinator'));
-    expect(text).toContain('Mara Example');
-    expect(text).toMatch(/\b37\b/);
-    // 09:12 in UTC is 11:12 in Bucharest, the zone of the organisation; the year is written in another one.
-    expect(text).toMatch(/20 Nov(?: 2026)?, 11:12/);
-    expect(text).not.toContain('UTC');
-  });
-
-  test('25. a row addressed to a person names them, and says whatever else differs', async () => {
+  test('25. a row says who wrote and what, and who has it or who answered it', async () => {
     const textWith = async (overrides: Partial<InboxRow>): Promise<string> => {
       vi.mocked(listMessages).mockResolvedValue({ rows: [row(overrides)], total: 1 });
-      return textOf(listOf(await drawList()));
+      const drawn = await drawList();
+      expect(messagesOf(listOf(drawn))).toEqual([MESSAGE]);
+      return textOf(listOf(drawn));
     };
-    expect(await textWith({ addressedRole: null, addressedPerson: TESS })).toContain(
-      'Tess Example',
-    );
-    // Two rows alike but for one thing are drawn in other words.
-    const kinds = [await textWith({ kind: 'message' }), await textWith({ kind: 'location' })];
-    expect(new Set(kinds).size, 'the kind').toBe(2);
-    const statuses: string[] = [];
-    for (const status of ['new', 'open', 'closed'] as const) {
-      statuses.push(await textWith({ status }));
-    }
-    expect(new Set(statuses).size, 'the status').toBe(3);
+    const free = await textWith({});
+    expect(free).toContain('Nora Sample');
+    expect(free).toContain(BODY);
+    expect(free, 'nobody has it').not.toMatch(/\bhas it\b|You have it/);
+    expect(await textWith({ assignee: MARA })).toContain('Mara has it');
+    expect(await textWith({ assignee: DIRECTOR.person })).toContain('You have it');
+    const answered = { status: 'open', toAnswer: false, replies: 1, assignee: MARA } as const;
+    // Who answered is said, and no longer who has it.
+    const byDan = await textWith({ ...answered, answeredBy: DAN });
+    expect(byDan).toContain('Dan answered');
+    expect(byDan).not.toContain('Mara');
+    expect(await textWith({ ...answered, answeredBy: DIRECTOR.person })).toContain('You answered');
+    // Two people of one given name are told apart by the whole one.
+    vi.mocked(inboxPeople).mockResolvedValue([
+      ...PEOPLE,
+      { person: GONE, givenName: 'Mara', familyName: 'Other' },
+    ]);
+    expect(await textWith({ assignee: MARA })).toContain('Mara Example has it');
+  });
+
+  test('25. a row says when in the organisation’s zone: the hour today, then yesterday, the weekday, the day', async () => {
+    const at = async (now: string): Promise<string> => {
+      vi.useFakeTimers({ now: new Date(now), toFake: ['Date'] });
+      try {
+        const text = /<time\b[^>]*>([\s\S]*?)<\/time>/.exec(listOf(await drawList()))?.[1];
+        return textOf(text ?? '');
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+    // 09:12 in UTC is 11:12 in Bucharest.
+    expect(await at('2026-11-20T15:00:00Z')).toBe('11:12');
+    // 22:30 in UTC is the next day there.
+    expect(await at('2026-11-20T22:30:00Z')).toBe('Yesterday');
+    expect(await at('2026-11-23T09:00:00Z')).toBe('Friday');
+    expect(await at('2026-12-20T09:00:00Z')).toBe('20 November');
+    expect(await at('2027-02-20T09:00:00Z')).toBe('20 November 2026');
+  });
+
+  test('P1-23, 10. what is to be answered stands first under its own heading, then what was answered and what was not', async () => {
+    const ids = [1, 2, 3, 4].map((n) => `5eed010e-0000-4000-8000-00000000000${String(n)}`);
+    const [first = '', second = '', third = '', fourth = ''] = ids;
+    vi.mocked(countMessages).mockResolvedValue({ toAnswer: 1234, mine: 7, lastReply: null });
+    vi.mocked(listMessages).mockResolvedValue({
+      rows: [
+        row({ id: first }),
+        row({ id: second }),
+        row({ id: third, toAnswer: false, replies: 1, answeredBy: DAN }),
+        row({ id: fourth, toAnswer: false, status: 'closed' }),
+      ],
+      total: 4,
+    });
+    expect(groupsOf(await drawList())).toEqual([
+      ['To answer 1,234', [first, second]],
+      ['Answered', [third]],
+      ['Not answered', [fourth]],
+    ]);
+    // The number is that of the chip, written as the page's language writes it.
+    expect(groupsOf(await drawList('?assignee=me'))[0]?.[0]).toBe('To answer 7');
+    expect(groupsOf(await drawList('?lang=ro'))[0]?.[0]).toBe('De răspuns 1.234');
+    // Spam has no heading of its own: its chip says it.
+    expect(groupsOf(await drawList('?spam=yes'))).toEqual([['', ids]]);
+  });
+
+  test('P1-22, 3.7. an offer of a place says so, and a message its first words', async () => {
+    vi.mocked(listMessages).mockResolvedValue({
+      rows: [row({ kind: 'location', excerpt: 'Example Village' })],
+      total: 1,
+    });
+    expect(textOf(listOf(await drawList()))).toContain('Offers a place in Example Village');
   });
 
   test('25. a person who no longer holds the inbox is named in words, never by an id', async () => {
     const texts: string[] = [];
     for (const person of [GONE, GONE_TOO]) {
       vi.mocked(listMessages).mockResolvedValue({
-        rows: [row({ addressedRole: null, addressedPerson: person, assignee: person })],
-        total: 1,
+        rows: [
+          row({ addressedRole: null, addressedPerson: person, assignee: person }),
+          row({ toAnswer: false, answeredBy: person }),
+        ],
+        total: 2,
       });
       const drawn = await drawList();
       expect(drawn.status).toBe(200);
       const text = textOf(listOf(drawn));
       expect(text).not.toContain(person);
       expect(text).not.toMatch(/\b(undefined|null)\b/);
+      expect(text).toMatch(/Answered$/);
       texts.push(text);
     }
     expect(texts[0]).toBe(texts[1]);
@@ -934,15 +1053,43 @@ describe('25. the list, as the store gives it', () => {
   test('25. keeps the order the store gives, each row leading to its message', async () => {
     const ids = [3, 1, 2].map((n) => `5eed010e-0000-4000-8000-00000000000${String(n)}`);
     vi.mocked(listMessages).mockResolvedValue({ rows: ids.map((id) => row({ id })), total: 3 });
-    expect(messagesOf((await drawList()).main)).toEqual(ids);
+    const drawn = await drawList();
+    expect(messagesOf(listOf(drawn))).toEqual(ids);
+    // One list of rows at every width, and no table that turns into cards.
+    expect(drawn.main).not.toMatch(/<table\b/);
+    expect(listOf(drawn).match(/<li class="pk-person/g)).toHaveLength(ids.length);
   });
 
-  test('25. the link to the routes is drawn for those who hold the permission plainly only', async () => {
-    const leads = async (actor: Actor): Promise<boolean> =>
-      linksOf((await drawList('', { actor })).main).some(({ url }) => url.pathname === ROUTES_PATH);
-    expect(await leads(DIRECTOR)).toBe(true);
-    expect(await leads(TREASURER)).toBe(false);
-    expect(await leads(BOTH)).toBe(false);
+  test('P1-22, 3.7. the page of the routes is reached from Settings, and no more from the list', async () => {
+    for (const actor of [DIRECTOR, TREASURER]) {
+      const { main } = await drawList('', { actor });
+      expect(linksOf(main).some(({ url }) => url.pathname === ROUTES_PATH)).toBe(false);
+    }
+  });
+
+  test('P1-22, 3.7. no message is opened by itself: how many wait stands beside the list, with the first a press away', async () => {
+    vi.mocked(countMessages).mockResolvedValue({ toAnswer: 3, mine: 0, lastReply: null });
+    const { main } = await drawList();
+    expect(readMessage).not.toHaveBeenCalled();
+    const none = main.slice(main.indexOf('<div class="in-none"'));
+    expect(textOf(none)).toContain('3 messages wait for an answer');
+    expect(linksOf(none).map(({ url, text }) => [url.pathname, text])).toEqual([
+      [PATH, t('inbox.none.open')],
+    ]);
+    // Nothing waits: it says so, and when the last answer went out.
+    vi.mocked(countMessages).mockResolvedValue({
+      toAnswer: 0,
+      mine: 0,
+      lastReply: new Date('2026-11-22T14:35:00.000Z'),
+    });
+    vi.mocked(listMessages).mockResolvedValue({
+      rows: [row({ toAnswer: false, answeredBy: DAN })],
+      total: 1,
+    });
+    const quiet = (await drawList()).main;
+    const said = quiet.slice(quiet.indexOf('<div class="in-none"'));
+    expect(textOf(said)).toContain('No message waits The last one was answered on 22 November');
+    expect(linksOf(said)).toEqual([]);
   });
 
   test('25. a Treasurer reads under addressed_to_actor, and so does one who coordinates a season too', async () => {
@@ -955,85 +1102,57 @@ describe('25. the list, as the store gives it', () => {
   });
 });
 
-describe('25. the filters are in the address', () => {
-  test('25. chips lead to each status and to spam, and a GET form offers the kinds, me, nobody and the people', async () => {
+describe('P1-23, 10. the chips are in the address', () => {
+  test('P1-23, 10. Everything, Yours, Closed and Spam, each a link, and no form of filters', async () => {
+    vi.mocked(countMessages).mockResolvedValue({ toAnswer: 5, mine: 2, lastReply: null });
     const drawn = await drawList();
     const chips = chipsOf(drawn);
-    expect(chips.map(({ url }) => [url.pathname, url.search])).toEqual([
-      [LIST, ''],
-      [LIST, '?status=new'],
-      [LIST, '?status=open'],
-      [LIST, '?status=closed'],
-      [LIST, '?spam=yes'],
+    expect(chips.map(({ url, text }) => [url.pathname, url.search, text])).toEqual([
+      [LIST, '', 'Everything'],
+      [LIST, '?assignee=me', 'Yours 2'],
+      [LIST, '?status=closed', 'Closed'],
+      [LIST, '?spam=yes', 'Spam'],
     ]);
-    expect(chips.map((chip) => chip.current)).toEqual([true, false, false, false, false]);
-    const { open, form } = filtersOf(drawn);
-    expect(open, 'no link to every message while no filter is on').toBe(false);
-    expect((form.attributes.get('method') ?? 'get').toLowerCase()).toBe('get');
-    expect(new URL(form.attributes.get('action') ?? '', `${APP_ORIGIN}${LIST}`).pathname).toBe(
-      LIST,
-    );
-    expect(offered([form], 'kind')).toEqual(expect.arrayContaining(['message', 'location']));
-    expect(offered([form], 'assignee')).toEqual(
-      expect.arrayContaining(['me', 'none', DAN, MARA, TESS]),
-    );
-    // Nothing is chosen: what the form sends as it is drawn filters by nothing.
-    const sent = bodyOf(form);
-    for (const name of ['status', 'kind', 'assignee', 'spam']) {
-      expect(sent.get(name) ?? '', name).toBe('');
-    }
+    expect(chips.map((chip) => chip.current)).toEqual([true, false, false, false]);
+    expect(formsOf(drawn.main)).toEqual([]);
+    vi.mocked(countMessages).mockResolvedValue({ toAnswer: 5, mine: 0, lastReply: null });
+    expect(chipsOf(await drawList())[1]?.text, 'none is yours').toBe('Yours');
   });
 
-  test('25. each filter of the address is asked of the store, the form draws it chosen, and the toolbar links to every message', async () => {
-    const cases: [Record<string, string>, InboxFilter][] = [
-      [{ status: 'new' }, { status: 'new' }],
-      [{ status: 'open' }, { status: 'open' }],
-      [{ status: 'closed' }, { status: 'closed' }],
-      [{ kind: 'message' }, { kind: 'message' }],
-      [{ kind: 'location' }, { kind: 'location' }],
-      [{ assignee: 'me' }, { assignee: 'me' }],
-      [{ assignee: 'none' }, { assignee: 'none' }],
-      [{ assignee: MARA }, { assignee: MARA }],
-      [{ spam: 'yes' }, { spam: true }],
-      [
-        { status: 'open', kind: 'location', assignee: DAN },
-        { status: 'open', kind: 'location', assignee: DAN },
-      ],
+  test('P1-23, 10. each asks the store for its messages, is marked, and starts at the first page', async () => {
+    const cases: [string, InboxFilter, string][] = [
+      ['', {}, 'Everything'],
+      ['?assignee=me', { assignee: 'me' }, 'Yours'],
+      ['?status=closed', { status: 'closed' }, 'Closed'],
+      ['?spam=yes', { spam: true }, 'Spam'],
+      ['?spam=yes&page=3', { spam: true, page: 3 }, 'Spam'],
     ];
-    for (const [given, asked] of cases) {
+    for (const [query, asked, words] of cases) {
       vi.mocked(listMessages).mockClear();
-      const query = new URLSearchParams(given).toString();
-      const drawn = await drawList(`?${query}`);
+      const drawn = await drawList(query);
       expect(filterAsked(), query).toEqual(asked);
-      const { open, form } = filtersOf(drawn);
-      expect(open, query).toBe(true);
-      // The form sends the state the chips chose with what it asks itself.
-      const sent = bodyOf(form);
-      for (const [name, value] of Object.entries(given)) {
-        expect(sent.get(name), `${query}: ${name}`).toBe(value);
-      }
       const chips = chipsOf(drawn);
       const current = only(
         chips.filter((chip) => chip.current),
-        'chips of the state shown',
+        'chips shown',
       );
-      expect(current.url.searchParams.get('status') ?? undefined, query).toBe(given['status']);
-      expect(current.url.searchParams.get('spam') ?? undefined, query).toBe(given['spam']);
-      // Every chip keeps the kind and the assignee, and starts at the first page.
-      for (const { url } of chips) {
-        expect(url.searchParams.get('kind') ?? undefined, url.search).toBe(given['kind']);
-        expect(url.searchParams.get('assignee') ?? undefined, url.search).toBe(given['assignee']);
-        expect(url.searchParams.has('page'), url.search).toBe(false);
-      }
+      expect(current.text, query).toBe(words);
+      for (const { url } of chips) expect(url.searchParams.has('page'), url.search).toBe(false);
+      // Each row keeps the list it stands in, so that its message opens beside the same one.
+      const [link] = linksOf(listOf(drawn));
+      expect(link?.url.search, query).toBe(query);
     }
   });
 
   test('25. a value that names nothing is read as absent', async () => {
     const cases = [
       'status=NEW',
+      'status=new',
       'status=spam',
-      'kind=proposal',
+      'kind=location',
       'assignee=nobody',
+      'assignee=none',
+      `assignee=${MARA}`,
       'assignee=1%27%20or%20true',
       `assignee=${GONE}`,
       'spam=no',
@@ -1051,84 +1170,73 @@ describe('25. the filters are in the address', () => {
       const drawn = await drawList(`?${query}`);
       expect(drawn.status, query).toBe(200);
       expect(filterAsked(), query).toEqual({});
-      expect(filtersOf(drawn).open, query).toBe(false);
-      expect(messagesOf(drawn.main), query).toEqual([MESSAGE]);
+      expect(
+        chipsOf(drawn).map((chip) => chip.current),
+        query,
+      ).toEqual([true, false, false, false]);
+      expect(messagesOf(listOf(drawn)), query).toEqual([MESSAGE]);
     }
     // One good value beside one that names nothing is kept.
     vi.mocked(listMessages).mockClear();
-    await drawList('?status=later&kind=location');
-    expect(filterAsked()).toEqual({ kind: 'location' });
+    await drawList('?status=later&spam=yes');
+    expect(filterAsked()).toEqual({ spam: true });
   });
 
-  /** The pages of the list a drawing links to with the filter `status=open` kept. */
+  /** The pages of the list a drawing links to with the chip Closed kept. */
   function pagesOf(drawn: Drawn): number[] {
     const pages = linksOf(listOf(drawn))
-      .filter(({ url }) => url.pathname === LIST && url.searchParams.get('status') === 'open')
+      .filter(({ url }) => url.pathname === LIST && url.searchParams.get('status') === 'closed')
       .map(({ url }) => Number(url.searchParams.get('page') ?? '1'));
     return [...new Set(pages)].sort((a, b) => a - b);
   }
 
-  test('25. fifty messages a page: the next and the previous one keep the filters', async () => {
+  test('25. fifty messages a page: the next and the previous one keep the chip', async () => {
     const fifty = Array.from({ length: 50 }, (_, index) =>
       row({ id: `5eed010e-0000-4000-8000-${String(index).padStart(12, '0')}` }),
     );
     const at = async (query: string, total: number): Promise<number[]> => {
       vi.mocked(listMessages).mockClear().mockResolvedValue({ rows: fifty, total });
-      return pagesOf(await drawList(`?status=open${query}`));
+      return pagesOf(await drawList(`?status=closed${query}`));
     };
     expect(await at('', 50), 'one full page').toEqual([]);
     expect(await at('', 51), 'the first of two').toEqual([2]);
     expect(await at('&page=2', 101), 'the second of three').toEqual([1, 3]);
-    expect(filterAsked()).toEqual({ status: 'open', page: 2 });
+    expect(filterAsked()).toEqual({ status: 'closed', page: 2 });
     expect(await at('&page=2', 100), 'the last of two').toEqual([1]);
   });
 
-  test('25. a page opened in a language keeps it in the form and the links it draws', async () => {
+  test('25. a page opened in a language keeps it in the links it draws', async () => {
     vi.mocked(listMessages).mockResolvedValue({ rows: [row()], total: 120 });
-    const drawn = await drawList('?lang=ro&status=open');
-    expect(bodyOf(filtersOf(drawn).form).get('lang')).toBe('ro');
+    const drawn = await drawList('?lang=ro&status=closed');
     const inside = linksOf(drawn.main).filter(({ url }) => url.pathname.startsWith(LIST));
-    expect(inside.length).toBeGreaterThan(1);
+    expect(inside.length).toBeGreaterThan(5);
     for (const { url } of inside) expect(url.searchParams.get('lang'), url.href).toBe('ro');
   });
 
-  test("25. the caption writes its numbers as the page's language does", async () => {
-    vi.mocked(listMessages).mockResolvedValue({ rows: [row()], total: 1234 });
-    const english = await drawList('?page=21');
-    expect(textOf(english.main)).toContain('Messages 1,001 to 1,001 of 1,234');
-    const romanian = await drawList('?page=21&lang=ro');
-    expect(textOf(romanian.main)).toContain('Mesajele de la 1.001 la 1.001 din 1.234');
-  });
-
-  test('25. two empty states: nothing yet, and nothing that matches with a link that drops the filters', async () => {
-    const drops = (drawn: Drawn): Link[] =>
-      linksOf(listOf(drawn)).filter(
-        ({ url }) =>
-          url.pathname === LIST &&
-          ['status', 'kind', 'assignee', 'spam', 'page'].every(
-            (name) => !url.searchParams.has(name),
-          ),
-      );
+  test('25. an empty list says what its chip would hold, and a page beyond the last leads to the first', async () => {
     vi.mocked(listMessages).mockResolvedValue({ rows: [], total: 0 });
-    const nothing = await drawList();
-    const unmatched = await drawList('?status=closed');
-    expect([nothing.status, unmatched.status]).toEqual([200, 200]);
-    const yet = without(listOf(nothing), listOf(unmatched));
-    const matches = without(listOf(unmatched), listOf(nothing));
-    expect(yet.length, 'what only the empty inbox says').toBeGreaterThan(0);
-    expect(matches.length, 'what only the empty filter says').toBeGreaterThan(0);
-    expect(drops(nothing)).toEqual([]);
-    expect(drops(unmatched).length).toBeGreaterThan(0);
+    vi.mocked(countMessages).mockResolvedValue({ toAnswer: 0, mine: 0, lastReply: null });
+    const said: string[] = [];
+    for (const query of ['', '?assignee=me', '?status=closed', '?spam=yes']) {
+      const drawn = await drawList(query);
+      expect(drawn.status, query).toBe(200);
+      const sentence = only(sentencesOf(listOf(drawn)), 'sentences of an empty list');
+      expect(linksOf(listOf(drawn)), query).toEqual([]);
+      said.push(sentence);
+    }
+    expect(new Set(said).size).toBe(4);
 
-    // A page beyond the last is the second state, with or without a filter on.
+    // Beyond the last page there is another sentence, and the first page of the same chip.
     vi.mocked(listMessages).mockResolvedValue({ rows: [], total: 3 });
-    for (const query of ['?page=9', '?status=new&page=9']) {
+    for (const [query, first] of [
+      ['?page=9', ''],
+      ['?spam=yes&page=9', '?spam=yes'],
+    ] as const) {
       const beyond = await drawList(query);
       expect(beyond.status, query).toBe(200);
-      expect(sentencesOf(listOf(beyond)), query).toEqual(expect.arrayContaining(matches));
-      for (const sentence of yet)
-        expect(sentencesOf(listOf(beyond)), query).not.toContain(sentence);
-      expect(drops(beyond).length, query).toBeGreaterThan(0);
+      expect(sentencesOf(listOf(beyond)), query).toEqual([t('inbox.empty.beyond')]);
+      const link = linksOf(listOf(beyond)).find(({ text }) => text === t('inbox.empty.first'));
+      expect(link?.url.search, query).toBe(first);
     }
   });
 });
@@ -1137,12 +1245,60 @@ describe('25. the filters are in the address', () => {
 // 26. A message
 // ---------------------------------------------------------------------------------------------------------
 
+describe('P1-23, 4. the addresses the inbox had', () => {
+  test('P1-23, 4. lead to the new ones in one step, with the list, the language and the season, and read nothing', async () => {
+    const list = await draw(OldInboxPage, `${POSTS}?assignee=me&page=2&lang=ro`);
+    expect(redirectOf(list).pathname).toBe(LIST);
+    expect([...redirectOf(list).searchParams].sort()).toEqual([
+      ['assignee', 'me'],
+      ['lang', 'ro'],
+      ['page', '2'],
+    ]);
+    const message = await draw(PostPage, `${POST_PATH}?spam=yes&lang=es&done=spam`);
+    expect(redirectOf(message).pathname).toBe(PATH);
+    expect(redirectOf(message).searchParams.get('spam')).toBe('yes');
+    expect(redirectOf(message).searchParams.get('lang')).toBe('es');
+    expect(contexts).toEqual([]);
+    expect(listMessages).not.toHaveBeenCalled();
+    expect(readMessage).not.toHaveBeenCalled();
+  });
+
+  test('P1-23, 4. what is no id of a message is answered 404 there, and is written into no address', async () => {
+    for (const typed of [
+      'nothing',
+      '../../me',
+      'a?b=c#d',
+      'back\\slash',
+      'line\nbreak',
+      '//elsewhere',
+    ]) {
+      const drawn = await draw(PostPage, `${POSTS}/${encodeURIComponent(typed)}`, {
+        id: typed,
+      });
+      expect(drawn.status, typed).toBe(404);
+      expect(drawn.seeOther, typed).toBeUndefined();
+      expect(textOf(drawn.main), typed).toContain(t('inbox.notFound.title'));
+    }
+    expect(readMessage).not.toHaveBeenCalled();
+  });
+});
+
+/** Whom the list of people marks as the one who has the message. */
+function hasIt(form: Form): string[] {
+  return controlsNamed(form, 'assignee')
+    .filter(({ attributes }) => attributes.get('aria-current') === 'true')
+    .map(({ value }) => value);
+}
+
 describe('26. a message', () => {
   test('26. opening one reads it once and changes nothing', async () => {
     const drawn = await drawMessage();
     expect(drawn.status).toBe(200);
     expect(drawn.headers.get('cache-control')).toContain('no-store');
     expect(vi.mocked(readMessage).mock.calls.map(([, id]) => id)).toEqual([MESSAGE]);
+    // The list beside it is one reading more, in the same transaction.
+    expect(filterAsked()).toEqual({});
+    expect(contexts).toHaveLength(1);
     expect(changes()).toEqual([]);
     expectActed(DIRECTOR, []);
     expect(drawn.seeOther).toBeUndefined();
@@ -1175,7 +1331,39 @@ describe('26. a message', () => {
     }
   });
 
-  test('26. a proposal of one text shows it once, under the words of the public form (0080)', async () => {
+  test('P1-23, 10. it stands beside its list, whose open row is marked, with its place in it and the ones around it', async () => {
+    const ids = [1, 2, 3].map((n) => `5eed010e-0000-4000-8000-00000000000${String(n)}`);
+    const [before = '', here = '', after = ''] = ids;
+    vi.mocked(listMessages).mockResolvedValue({
+      rows: ids.map((id) => row({ id, status: 'closed', toAnswer: false })),
+      total: 53,
+    });
+    vi.mocked(readMessage).mockResolvedValue(detail({ id: here, status: 'closed' }));
+    const drawn = await drawMessage({}, `${LIST}/${here}?status=closed&page=2`);
+    expect(filterAsked()).toEqual({ status: 'closed', page: 2 });
+    expect(messagesOf(listOf(drawn)).slice(0, 3)).toEqual(ids);
+    const current = [...drawn.main.matchAll(/<a\b[^>]*aria-current="page"[^>]*>/g)].filter(
+      ([tag]) => tag.includes('pk-person-main'),
+    );
+    expect(current.map(([tag]) => tag.includes(here))).toEqual([true]);
+    // The 52nd of 53, since a page holds fifty.
+    expect(textOf(drawn.main)).toContain('52 of 53');
+    const around = linksOf(drawn.main).filter(({ url }) =>
+      [`${LIST}/${before}`, `${LIST}/${after}`].includes(url.pathname),
+    );
+    expect(around.length).toBeGreaterThanOrEqual(4);
+    // The way back is the same list, and so is where a form leads after its post.
+    const back = linksOf(drawn.main).filter(
+      ({ url }) => url.pathname === LIST && url.search !== '',
+    );
+    expect(back.map(({ url }) => url.search)).toContain('?status=closed&page=2');
+    const { action = '' } = Object.fromEntries(
+      only(formsFor(drawn, 'spam'), 'forms of the spam mark').attributes,
+    );
+    expect(action).toBe(`${POSTS}/${here}?status=closed&page=2`);
+  });
+
+  test('26. a proposal of one text shows it once, as the words of whoever offers', async () => {
     const proposal = {
       phone: null,
       country: 'ES',
@@ -1187,16 +1375,16 @@ describe('26. a message', () => {
       reason: null,
     };
     vi.mocked(readMessage).mockResolvedValue(
-      detail({ kind: 'location', route: 'location', body: null, excerpt: 'Example', proposal }),
+      detail({ kind: 'location', route: 'location', body: null, proposal }),
     );
     const text = textOf((await drawMessage()).main);
-    expect(text.indexOf(proposal.aim)).toBeGreaterThan(text.indexOf(t('proposal.label.about')));
-    expect(text).toContain(t('proposal.label.about'));
+    // Once in the page, and once in the note of the sheet that adds the place.
+    expect(text.split(proposal.aim)).toHaveLength(3);
     expect(text).not.toContain(t('proposal.label.aim'));
     expect(text).not.toContain(t('proposal.label.reason'));
   });
 
-  test('26. a proposal shows each of its fields, its place, site, aim and reason under the labels of the public form', async () => {
+  test('26. a proposal shows the place, where it is and what it has, and two texts each under the label of the public form', async () => {
     const proposal = {
       phone: '+34 600 000 000',
       country: 'ES',
@@ -1208,18 +1396,15 @@ describe('26. a message', () => {
       reason: 'Nothing happens there in the summer, for example.',
     };
     vi.mocked(readMessage).mockResolvedValue(
-      detail({ kind: 'location', route: 'location', body: null, excerpt: 'Example', proposal }),
+      detail({ kind: 'location', route: 'location', body: null, proposal }),
     );
     const drawn = await drawMessage();
     const text = textOf(drawn.main);
-    expect(text).toContain(proposal.phone);
-    // The ruling names the labels of the place, the site, the aim and the reason.
+    expect(text).toContain(`${SENDER}, ${proposal.phone}`);
+    expect(text).toContain(`${t('proposal.site.yard')} in Example Village`);
+    expect(text).toContain('Example Region, Spain');
+    expect(text).toContain(proposal.siteDetail);
     for (const [value, label] of [
-      ['Spain', t('proposal.label.country')],
-      [proposal.region, t('proposal.label.region')],
-      [proposal.place, t('proposal.label.place')],
-      [t('proposal.site.yard'), t('proposal.label.site')],
-      [proposal.siteDetail, t('proposal.label.siteDetail')],
       [proposal.aim, t('proposal.label.aim')],
       [proposal.reason, t('proposal.label.reason')],
     ] as const) {
@@ -1233,7 +1418,7 @@ describe('26. a message', () => {
 
   test('36. the route the visitor chose is named beside the addressee', async () => {
     const routeLabel = t('inbox.message.route');
-    const addressed = `${t('inbox.list.addressed')} Dan Example`;
+    const addressed = `${t('inbox.message.addressed')} Dan Example`;
     for (const [route, name] of [
       ['director', 'Write to the director'],
       // A built-in route without a label has the words of the contact form.
@@ -1248,7 +1433,7 @@ describe('26. a message', () => {
     }
   });
 
-  test("39. the title of the document and the panel's heading name the kind of the message and not its sender, whom the line under it names", async () => {
+  test("39. the title of the document names the kind of the message and not its sender, whom the page's own heading names", async () => {
     const proposal = {
       phone: null,
       country: 'ES',
@@ -1259,10 +1444,13 @@ describe('26. a message', () => {
       aim: 'A week of games and songs for an example village.',
       reason: 'Nothing happens there in the summer, for example.',
     };
-    for (const message of [
-      detail(),
-      detail({ kind: 'location', route: 'location', body: null, proposal }),
-    ]) {
+    for (const [message, name] of [
+      [detail(), 'Nora Sample'],
+      [
+        detail({ kind: 'location', route: 'location', body: null, proposal }),
+        'Offers a place in Example Village',
+      ],
+    ] as const) {
       vi.mocked(readMessage).mockResolvedValue(message);
       const drawn = await drawMessage();
       const head = decoded(/<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(drawn.body)?.[1] ?? '');
@@ -1271,11 +1459,13 @@ describe('26. a message', () => {
       for (const word of [...message.name.split(' '), message.email]) {
         expect(head, `${word} in the head of a ${message.kind}`).not.toContain(word);
       }
-      // The panel writes its one title as the document's title and the page's `h1` (docs/panel.md).
       const heading = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(drawn.main)?.[1] ?? '';
-      expect(textOf(heading)).toBe(t(`inbox.kind.${message.kind}`));
-      const line = /<p class="in-title"[^>]*>([\s\S]*?)<\/p>/i.exec(drawn.main)?.[1] ?? '';
-      expect(textOf(line)).toContain(message.name);
+      expect(textOf(heading)).toBe(t('panel.place.messages'));
+      const names = [...drawn.main.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)].map((each) =>
+        textOf(each[1] ?? ''),
+      );
+      expect(names).toContain(name);
+      expect(textOf(drawn.main)).toContain(message.name);
     }
   });
 
@@ -1312,35 +1502,37 @@ describe('26. a message', () => {
       );
       return textOf((await drawMessage()).main);
     };
-    const known = await textBy(DAN);
     const former = await textBy(GONE);
     expect(await textBy(GONE_TOO)).toBe(former);
     expect(former).not.toContain(GONE);
-    // The two drawings differ where the name stood, and words stand there.
-    const at = known.indexOf('Dan Example');
-    expect(at).toBeGreaterThanOrEqual(0);
-    const after = known.slice(at + 'Dan Example'.length);
-    expect(former.startsWith(known.slice(0, at))).toBe(true);
-    expect(former.endsWith(after)).toBe(true);
-    expect(former.slice(at, former.length - after.length)).toMatch(/\p{L}{3}/u);
+    expect(former).toContain(`${t('inbox.person.former')} answered`);
+    // The control: who holds it still is named, where these words stood.
+    expect((await textBy(DAN)).replace('DE Dan Example', t('inbox.person.former'))).toBe(former);
   });
 
-  test('26. a message assigned to a former member of staff says so in a sentence of its own', async () => {
+  test('P1-22, 3.7. who has a message stands at the end of its name, a former member of staff in words', async () => {
     for (const [assignee, words] of [
-      [GONE, t('inbox.message.assignedFormer')],
-      [MARA, 'Assigned to Mara Example.'],
-      [null, t('inbox.message.unassigned')],
+      [GONE, t('inbox.person.former')],
+      [MARA, 'Mara'],
+      [DIRECTOR.person, 'Yours'],
+      [null, 'Nobody has it'],
     ] as const) {
       vi.mocked(readMessage).mockResolvedValue(detail({ status: 'open', assignee }));
-      const text = textOf((await drawMessage()).main);
-      expect(text, words).toContain(words);
-      expect(text, words).not.toContain(t('inbox.person.former'));
+      const { main } = await drawMessage();
+      const button = /<button\b[^>]*popovertarget="assign-assignee"[^>]*>([\s\S]*?)<\/button>/.exec(
+        main,
+      );
+      expect(textOf(button?.[1] ?? ''), words).toMatch(
+        new RegExp(`^\\w* ?${t('inbox.has.label')}: ${words}$`),
+      );
+      expect(textOf(main)).not.toContain(GONE);
     }
   });
 
   test('26. the status form offers the moves of decision 16 and no other', async () => {
     const moves: [MessageDetail, string[]][] = [
-      [detail({ status: 'new' }), ['closed', 'open']],
+      // Opened means answered or taken: nobody marks a new message as open by hand (P1-22, 3.7).
+      [detail({ status: 'new' }), ['closed']],
       [detail({ status: 'open' }), ['closed']],
       [detail({ status: 'closed' }), ['open']],
       // Marked spam it is closed, and the mark is lifted before it is reopened.
@@ -1355,17 +1547,22 @@ describe('26. a message', () => {
     }
   });
 
-  test('26. the assign form offers those the message is open to, and nobody', async () => {
+  test('26. the assign form offers those the message is open to, the reader first, and nobody, each in one press', async () => {
+    vi.mocked(assignablePeople).mockResolvedValue([
+      ...PEOPLE.slice(0, 2),
+      { person: DIRECTOR.person, givenName: 'Ines', familyName: 'Example' },
+    ]);
     vi.mocked(readMessage).mockResolvedValue(detail({ assignee: MARA }));
     const form = only(formsFor(await drawMessage(), 'assign'), 'forms that assign');
     expect(vi.mocked(assignablePeople).mock.calls.map(([, id]) => id)).toEqual([MESSAGE]);
     expect(valueOf(form, 'expected')).toBe(String(VERSION));
-    expect(valueOf(form, 'assignee'), 'the present assignee is chosen').toBe(MARA);
-    const values = offered([form], 'assignee');
-    expect(values).toEqual(expect.arrayContaining([DAN, MARA]));
-    expect(values, 'a person of the inbox who cannot read this message').not.toContain(TESS);
-    expect(values, 'one more value, for nobody').toHaveLength(3);
-    expect(form.markup).toContain('Dan Example');
+    const choices = controlsNamed(form, 'assignee');
+    // Who holds the inbox and cannot read this message (Tess) is not among them.
+    expect(choices.map(({ value }) => value)).toEqual([DIRECTOR.person, DAN, MARA, 'none']);
+    expect(choices.map(({ type }) => type)).toEqual(['submit', 'submit', 'submit', 'submit']);
+    expect(hasIt(form), 'the present one is marked').toEqual([MARA]);
+    expect(textOf(form.markup)).toContain('Dan Example');
+    expect(textOf(form.markup)).toMatch(/\bYou\b/);
   });
 
   test('26. the spam form sets the mark, or lifts it', async () => {
@@ -1373,7 +1570,7 @@ describe('26. a message', () => {
     expect(offered([unmarked], 'spam')).toContain('yes');
     expect(valueOf(unmarked, 'expected')).toBe(String(VERSION));
     vi.mocked(readMessage).mockResolvedValue(spam());
-    // The mark is lifted in the card, and on a phone in the bar over the tabs.
+    // The mark is lifted behind the three dots, and where the answer would be written.
     const marked = formsFor(await drawMessage(), 'spam');
     expect(marked).toHaveLength(2);
     for (const form of marked) {
@@ -1382,7 +1579,7 @@ describe('26. a message', () => {
     }
   });
 
-  test('26. the reply form names the address and the language; closed or spam, a sentence stands in its place', async () => {
+  test('26. the reply form names the sender and the language; closed or spam, a sentence stands in its place', async () => {
     const texts: Record<string, string> = {};
     for (const status of ['new', 'open'] as const) {
       vi.mocked(readMessage).mockResolvedValue(detail({ status }));
@@ -1390,9 +1587,8 @@ describe('26. a message', () => {
       const form = only(formsFor(drawn, 'reply'), `reply forms of a message that is ${status}`);
       expect(valueOf(form, 'expected')).toBe(String(VERSION));
       expect(only(controlsNamed(form, 'body'), 'fields for the text').tag).toBe('textarea');
-      // Read in the form alone: the facts of the message name the address and the language as well.
-      expect(textOf(form.markup)).toContain(SENDER);
-      expect(textOf(form.markup)).toContain('Romanian');
+      // Read in the form alone: the facts of the message name the language as well.
+      expect(textOf(form.markup)).toContain('To Nora Sample, by email, in Romanian');
       texts[status] = drawn.main;
     }
     const answered = texts['open'] ?? '';
@@ -1408,13 +1604,37 @@ describe('26. a message', () => {
     expect(said[0], 'reopen it, or lift the mark').not.toEqual(said[1]);
   });
 
+  test('P1-22, 3.7. the strip offers Send and Send and close, and after an answer Send and Close, one of them orange', async () => {
+    const buttonsOf = async (message: MessageDetail) => {
+      vi.mocked(readMessage).mockResolvedValue(message);
+      const drawn = await drawMessage();
+      expect(drawn.main.match(/pk-button--primary/g), 'one orange button').toHaveLength(1);
+      const form = only(formsFor(drawn, 'reply'), 'reply forms');
+      return [
+        ...form.markup.matchAll(new RegExp(`<button\\b${ATTRIBUTES}>([\\s\\S]*?)</button>`, 'g')),
+      ].map(([, attributes = '', words = '']) => [
+        attributesOf(attributes).get('value'),
+        textOf(words),
+        attributes.includes('pk-button--primary'),
+      ]);
+    };
+    expect(await buttonsOf(detail())).toEqual([
+      ['reply', 'Send', false],
+      ['reply-close', 'Send and close', true],
+    ]);
+    expect(await buttonsOf(detail({ status: 'open', replies: [replyOf()] }))).toEqual([
+      ['reply', 'Send', false],
+      ['close', 'Close', true],
+    ]);
+  });
+
   test('27. an id out of form and a message out of reach are the same 404, with nothing to post', async () => {
     const wrong = await drawMessage({}, `${LIST}/not-an-id`);
     vi.mocked(readMessage).mockResolvedValue(null);
     const hidden = await drawMessage({ actor: TREASURER });
     expect([wrong.status, hidden.status]).toEqual([404, 404]);
     // The page under the title: on a phone the search stands beside a treasurer's title, who has no Menu.
-    const pageOf = ({ main }: Drawn) => textOf(main.slice(main.indexOf('class="pn-page"')));
+    const pageOf = ({ main }: Drawn) => textOf(/class="pk-empty"[\s\S]*/.exec(main)?.[0] ?? '');
     expect(pageOf(hidden)).toBe(pageOf(wrong));
     expect(pageOf(hidden)).not.toBe('');
     expect(formsOf(hidden.main).filter(isPost)).toEqual([]);
@@ -1439,9 +1659,10 @@ async function act(
   if (form === undefined) throw new Error(`No form of the message posts ${action}`);
   contexts = [];
   const target = new URL(form.attributes.get('action') ?? '', `${APP_ORIGIN}${path}`);
-  expect(target.pathname).toBe(PATH);
+  expect(target.pathname).toBe(POST_PATH);
+  vi.mocked(listMessages).mockClear();
   const drawn = await drawMessage(
-    { ...asked, body: bodyOf(form, changed) },
+    { ...asked, body: bodyOf(form, { action, ...changed }) },
     `${target.pathname}${target.search}`,
   );
   return { before, drawn, form };
@@ -1484,7 +1705,7 @@ describe('27. an action done', () => {
       action: 'reply',
       changed: { body: 'An example answer.' },
       change: reply,
-      input: { id: MESSAGE, body: 'An example answer.', expected: VERSION },
+      input: { id: MESSAGE, body: `An example answer.${SIGNATURE}`, expected: VERSION },
     },
   ];
 
@@ -1501,6 +1722,65 @@ describe('27. an action done', () => {
       expectActed(DIRECTOR, []);
     },
   );
+
+  test('P1-22, 3.7. Send and close answers and closes in one transaction, the end against the version of the answer', async () => {
+    const { drawn } = await act('reply-close', { body: 'An example answer.' });
+    expect(redirectOf(drawn).searchParams.get('done')).toBe('reply-close');
+    expect(vi.mocked(reply).mock.calls.map(([, input]) => input)).toEqual([
+      { id: MESSAGE, body: `An example answer.${SIGNATURE}`, expected: VERSION },
+    ]);
+    expect(vi.mocked(setStatus).mock.calls.map(([, input]) => input)).toEqual([
+      { id: MESSAGE, status: 'closed', expected: VERSION + 1 },
+    ]);
+    expect(contexts).toHaveLength(1);
+  });
+
+  test('P1-22, 3.7. Close beside the answer ends the conversation, and is refused over a text that was not sent', async () => {
+    const before = detail({ status: 'open', replies: [replyOf()] });
+    const { drawn } = await act('close', { body: '  \n ' }, { before });
+    expect(redirectOf(drawn).searchParams.get('done')).toBe('status');
+    expect(vi.mocked(setStatus).mock.calls.map(([, input]) => input)).toEqual([
+      { id: MESSAGE, status: 'closed', expected: VERSION },
+    ]);
+
+    vi.mocked(setStatus).mockClear();
+    vi.mocked(readMessage).mockResolvedValue(before);
+    const typed = await act('close', { body: 'One thing more.' }, { before });
+    expect(typed.drawn.status).toBe(422);
+    expect(typed.drawn.seeOther).toBeUndefined();
+    expect(changes()).toEqual([]);
+    const again = only(formsFor(typed.drawn, 'reply'), 'reply forms');
+    expect(valueOf(again, 'body')).toBe('One thing more.');
+    expect(saidBeside(typed.drawn.main, again, (name) => name === 'body')).toContain(
+      t('inbox.fault.unsentClose'),
+    );
+    // Close is refused until the field is empty, so over a text the orange button is Send; over none it is Close.
+    expect(orangeOf(again)).toEqual(['reply']);
+    const empty = await drawMessage();
+    expect(orangeOf(only(formsFor(empty, 'reply'), 'reply forms'))).toEqual(['close']);
+  });
+
+  test('P1-22, 3.7. after an answer the message is open with the answer under it, in the list it was opened from', async () => {
+    const { drawn } = await act(
+      'reply',
+      { body: 'An example answer.' },
+      { query: '?assignee=me&page=2' },
+    );
+    const to = redirectOf(drawn);
+    expect(to.pathname).toBe(PATH);
+    expect(Object.fromEntries(to.searchParams)).toEqual({
+      assignee: 'me',
+      page: '2',
+      done: 'reply',
+    });
+    vi.mocked(readMessage).mockResolvedValue(
+      detail({ status: 'open', replies: [replyOf({ author: DIRECTOR.person })] }),
+    );
+    const { main } = await drawMessage({}, `${to.pathname}${to.search}`);
+    expect(doneOf(main)).toBe('Your answer is on its way to Nora Sample.');
+    expect(textOf(main)).toContain('You answered');
+    expect(textOf(main)).toContain('An example answer of the staff.');
+  });
 
   test('27. nobody is given as no assignee', async () => {
     const before = detail({ assignee: MARA });
@@ -1521,12 +1801,18 @@ describe('27. an action done', () => {
 
   test('36. a reply at its limit is read in any script, past the size of the other staff forms', async () => {
     // A letter of the Gothic script is four bytes, and twelve characters of a form's body.
-    const longest = '\u{10330}'.repeat(REPLY_LONGEST);
+    // The signature is part of the answer, and the field takes what is left of the limit.
+    const longest = '\u{10330}'.repeat(REPLY_LONGEST - SIGNATURE.length);
     expect(new URLSearchParams({ body: longest }).toString().length).toBeGreaterThan(65_536);
-    const { drawn } = await act('reply', { body: longest });
+    const { drawn, form } = await act('reply', { body: longest });
+    expect(controlsNamed(form, 'body')[0]?.attributes.get('maxlength')).toBe(
+      String(REPLY_LONGEST - SIGNATURE.length),
+    );
     expect(drawn.status).toBe(200);
     expect(redirectOf(drawn).searchParams.get('done')).toBe('reply');
-    expect(vi.mocked(reply).mock.calls.map(([, input]) => input.body === longest)).toEqual([true]);
+    expect(vi.mocked(reply).mock.calls.map(([, input]) => charCount(input.body))).toEqual([
+      REPLY_LONGEST,
+    ]);
   });
 
   test('32. a reply goes out with the settings of app: the organisation and MAIL_REPLY_TO', async () => {
@@ -1551,16 +1837,35 @@ describe('27. an action done', () => {
     expect(to.searchParams.get('done')).toBe('status');
   });
 
-  test('27. the message says each action done in its status region; an unknown one says nothing', async () => {
-    const said = new Set<string>();
-    for (const action of ['status', 'assign', 'spam', 'reply']) {
-      const words = roleText((await drawMessage({}, `${PATH}?done=${action}`)).main, 'status');
-      expect(words, action).not.toBe('');
-      said.add(words);
-    }
-    expect(said.size).toBe(4);
-    for (const done of ['nothing', '%3Cb%3E']) {
-      expect(roleText((await drawMessage({}, `${PATH}?done=${done}`)).main, 'status')).toBe('');
+  test('27. the message says each action done under its heading, in the words of what it is now; an unknown one says nothing', async () => {
+    const saidOf = async (done: string, message: MessageDetail): Promise<string> => {
+      vi.mocked(readMessage).mockResolvedValue(message);
+      return doneOf((await drawMessage({}, `${PATH}?done=${done}`)).main);
+    };
+    const replies = [replyOf(), replyOf({ author: DIRECTOR.person })];
+    expect(await saidOf('status', detail({ status: 'closed' }))).toBe('The message is closed.');
+    expect(await saidOf('status', detail({ status: 'open' }))).toBe('The message is open again.');
+    expect(await saidOf('assign', detail({ assignee: MARA }))).toBe(
+      'Mara Example has this message.',
+    );
+    expect(await saidOf('assign', detail({ assignee: DIRECTOR.person }))).toBe(
+      'You have this message.',
+    );
+    expect(await saidOf('assign', detail())).toBe('Nobody has this message.');
+    expect(await saidOf('spam', spam())).toBe('The message is marked as spam.');
+    expect(await saidOf('spam', detail())).toBe('The message is no longer marked as spam.');
+    expect(await saidOf('reply', detail({ status: 'open', replies }))).toBe(
+      'Your answer is on its way to Nora Sample.',
+    );
+    expect(await saidOf('reply-close', detail({ status: 'closed', replies }))).toBe(
+      'Your answer is on its way to Nora Sample. The message is closed.',
+    );
+    // The last answer is somebody else's: the address of an answer, kept or sent on, claims none for the reader.
+    const theirs = detail({ status: 'closed', replies: [...replies, replyOf({ author: MARA })] });
+    expect(await saidOf('reply', theirs)).toBe('');
+    expect(await saidOf('reply-close', theirs)).toBe('');
+    for (const done of ['nothing', '%3Cb%3E', 'reply', 'place']) {
+      expect(await saidOf(done, detail()), done).toBe('');
     }
   });
 });
@@ -1571,7 +1876,13 @@ describe('27. an action refused', () => {
 
   /** The change each action makes, refused for `reason`. */
   function refuse(action: string, reason: InboxErrorReason): void {
-    const change = { status: setStatus, assign, spam: markSpam, reply }[action];
+    const change = {
+      status: setStatus,
+      assign,
+      spam: markSpam,
+      reply,
+      'reply-close': reply,
+    }[action];
     if (change === undefined) throw new Error(`No change is made by ${action}`);
     vi.mocked(change).mockRejectedValue(new InboxError(reason));
   }
@@ -1588,6 +1899,8 @@ describe('27. an action refused', () => {
     ['reply', { body: TYPED }, 'closed', 409],
     ['reply', { body: TYPED }, 'stale', 409],
     ['reply', { body: TYPED }, 'body', 422],
+    ['reply-close', { body: TYPED }, 'stale', 409],
+    ['reply-close', { body: TYPED }, 'body', 422],
   ];
 
   test.each(REFUSED)('27. %s (%o) refused as %s is %i, with a sentence', async (...refusal) => {
@@ -1605,6 +1918,17 @@ describe('27. an action refused', () => {
     const { drawn } = await act('status', { status: 'open' });
     expect(drawn.status).toBe(404);
     expect(textOf(drawn.main)).toBe(textOf(wrong.main));
+  });
+
+  test('P1-22, 3.7. an answer whose end is refused is not sent, and its text is kept', async () => {
+    refuse('status', 'stale');
+    const { drawn } = await act('reply-close', { body: TYPED });
+    expect(drawn.status).toBe(409);
+    expect(drawn.seeOther).toBeUndefined();
+    // One transaction holds both, and its fault rolls the answer back.
+    expect(contexts.filter(({ actor }) => actor?.purpose === 'inbox.manage')).toHaveLength(2);
+    expect(roleText(drawn.main, 'alert')).toBe(t('inbox.refused.replyStale'));
+    expect(valueOf(only(formsFor(drawn, 'reply'), 'reply forms'), 'body')).toBe(TYPED);
   });
 
   test('40. a reply to a message gone meanwhile is the same 404, without the text typed', async () => {
@@ -1648,7 +1972,7 @@ describe('27. an action refused', () => {
     const { drawn } = await act('assign', { assignee: DAN });
     expect(drawn.status).toBe(409);
     const again = only(formsFor(drawn, 'assign'), 'forms that assign');
-    expect(valueOf(again, 'assignee')).toBe(MARA);
+    expect(hasIt(again)).toEqual([MARA]);
     expect(valueOf(again, 'expected')).toBe(String(VERSION + 1));
   });
 
@@ -1685,16 +2009,13 @@ describe('27. an action refused', () => {
     expect(said.filter((words) => !hints.includes(words))).not.toEqual([]);
   });
 
-  test('27. assignee: the fault is beside the select', async () => {
+  test('27. assignee: the fault is said over the message, since the list of people is closed', async () => {
     refuse('assign', 'assignee');
-    const { before, drawn, form } = await act('assign', { assignee: TESS });
+    const { drawn } = await act('assign', { assignee: TESS });
     expect(drawn.status).toBe(422);
-    const again = only(formsFor(drawn, 'assign'), 'forms that assign');
-    const field = only(controlsNamed(again, 'assignee'), 'fields for the assignee');
-    expect(field.attributes.get('aria-invalid')).toBe('true');
-    const hints = saidBeside(before.main, form, (name) => name === 'assignee');
-    const said = saidBeside(drawn.main, again, (name) => name === 'assignee');
-    expect(said.filter((words) => !hints.includes(words))).not.toEqual([]);
+    expect(roleText(drawn.main, 'alert')).toBe(
+      `${t('inbox.refused.invalid')} ${t('inbox.has.label')}: ${t('inbox.fault.assignee')}`,
+    );
   });
 
   test('27. a reply to a message closed or marked spam meanwhile still shows the text typed', async () => {
@@ -1752,7 +2073,7 @@ describe('27. an action refused', () => {
 
     // A second press gives the store the version of the first, which it refuses as stale.
     vi.mocked(reply).mockRejectedValue(new InboxError('stale'));
-    const pressed = await drawMessage({ body: bodyOf(again) });
+    const pressed = await drawMessage({ body: bodyOf(again, { action: 'reply' }) });
     expect(vi.mocked(reply).mock.calls.map(([, input]) => input.expected)).toEqual([
       VERSION,
       VERSION,
@@ -1775,6 +2096,121 @@ describe('27. an action refused', () => {
     });
     expect(typed.status).toBe(415);
     expect(changes()).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// P1-22, 3.7. An offer of a place
+// ---------------------------------------------------------------------------------------------------------
+
+describe('P1-22, 3.7. an offer of a place', () => {
+  const offer = (overrides: Partial<MessageDetail> = {}): MessageDetail =>
+    detail({
+      kind: 'location',
+      route: 'location',
+      body: null,
+      proposal: {
+        phone: '+34 600 000 000',
+        country: 'ES',
+        region: 'Example Region',
+        place: 'Example Village',
+        site: 'school',
+        siteDetail: null,
+        aim: 'Forty children and an empty yard, for example.',
+        reason: null,
+      },
+      ...overrides,
+    });
+  const NAME = `${t('proposal.site.school')} in Example Village`;
+  const known = (name: string): Awaited<ReturnType<typeof loadLocations>>[number] => ({
+    id: GONE_TOO,
+    name,
+    place: null,
+    note: null,
+    archived: false,
+    version: 1,
+    teams: 0,
+  });
+
+  beforeEach(() => {
+    vi.mocked(readMessage).mockResolvedValue(offer());
+    vi.mocked(performLocationAction).mockResolvedValue('location.add');
+  });
+
+  test('P1-22, 3.7. has Add this place, whose sheet is filled in from it and names no sender', async () => {
+    const drawn = await drawMessage();
+    const form = only(formsFor(drawn, 'place'), 'forms that add a place');
+    expect(Object.fromEntries(bodyOf(form))).toEqual({
+      action: 'place',
+      name: NAME,
+      place: 'Example Village, Example Region',
+      note: 'Forty children and an empty yard, for example.',
+    });
+    for (const word of ['Nora', SENDER, '600 000']) expect(form.markup).not.toContain(word);
+    // The control: a message that offers nothing has none.
+    vi.mocked(readMessage).mockResolvedValue(detail());
+    expect(formsFor(await drawMessage(), 'place')).toEqual([]);
+  });
+
+  test('P1-22, 3.7. is added for whoever keeps the places, under their permission, and by nobody else', async () => {
+    const { drawn } = await act('place', { name: 'Example School' });
+    expect(redirectOf(drawn).searchParams.get('done')).toBe('place');
+    expect(contexts.map(({ actor }) => actor?.purpose)).toEqual(['teams.manage']);
+    const posted = vi.mocked(performLocationAction).mock.calls.map(([, form]) => [...form]);
+    expect(posted).toEqual([
+      [
+        ['action', 'location.add'],
+        ['name', 'Example School'],
+        ['place', 'Example Village, Example Region'],
+        ['note', 'Forty children and an empty yard, for example.'],
+      ],
+    ]);
+    expect(changes()).toEqual([]);
+
+    // A treasurer answers what is addressed to them and keeps no places: no button, and a post is none of the page's.
+    vi.mocked(performLocationAction).mockClear();
+    const treasurer = await drawMessage({ actor: TREASURER });
+    expect(formsFor(treasurer, 'place')).toEqual([]);
+    expect(textOf(treasurer.main)).not.toContain(t('inbox.offer.add'));
+    const forced = await drawMessage({
+      actor: TREASURER,
+      body: new URLSearchParams({ action: 'place', name: 'Example School' }),
+    });
+    expect(forced.status).toBe(400);
+    expect(performLocationAction).not.toHaveBeenCalled();
+  });
+
+  test('P1-22, 3.7. a place the list has by that name leads to it, whatever its accents and capitals', async () => {
+    vi.mocked(loadLocations).mockResolvedValue([known(NAME.toUpperCase().replace('A', 'Á'))]);
+    const drawn = await drawMessage();
+    expect(formsFor(drawn, 'place')).toEqual([]);
+    const link = linksOf(drawn.main).find(({ text }) => text === t('inbox.offer.known'));
+    expect(`${link?.url.pathname ?? ''}${link?.url.hash ?? ''}`).toBe(
+      `/admin/locations#location-${GONE_TOO}`,
+    );
+  });
+
+  test('P1-22, 3.7. a refused place is drawn in its sheet again, with what was typed and the fault beside its field', async () => {
+    vi.mocked(performLocationAction).mockRejectedValue(new TeamError('taken', ['name']));
+    const { drawn } = await act('place', { name: 'Example School', note: 'Typed <b>again</b>' });
+    expect(drawn.status).toBe(409);
+    const form = only(formsFor(drawn, 'place'), 'forms that add a place');
+    expect(valueOf(form, 'name')).toBe('Example School');
+    expect(valueOf(form, 'note')).toBe('Typed <b>again</b>');
+    expect(controlsNamed(form, 'name')[0]?.attributes.get('aria-invalid')).toBe('true');
+    expect(saidBeside(drawn.main, form, (name) => name === 'name')).toEqual([
+      t('inbox.place.taken'),
+    ]);
+    expectNoTypedElement(drawn.main);
+  });
+
+  test('P1-22, 3.7. the page of the message stands when the places cannot be read', async () => {
+    vi.mocked(loadLocations).mockRejectedValue(Object.assign(new Error('gone'), { code: '08006' }));
+    const { result, lines } = await logged(() => drawMessage());
+    expect(result.status).toBe(200);
+    expect(textOf(result.main)).toContain(NAME);
+    expect(formsFor(result, 'place')).toEqual([]);
+    expect(lines).toContain('08006');
   });
 });
 

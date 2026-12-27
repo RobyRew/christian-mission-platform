@@ -225,7 +225,40 @@ describe('performReconciliationAction acts under expenses.review / reconciliatio
   test('close is made under reconciliation.close', async () => {
     expect(await act(persona('director'), 'reconcile.close')).toBe('reconcile.close');
     expect(purposes).toEqual(['reconciliation.close']);
-    expect(closeReconciliation).toHaveBeenCalledWith(CLIENT, { team: TEAM, expected: 4 });
+    expect(closeReconciliation).toHaveBeenCalledWith(CLIENT, {
+      team: TEAM,
+      expected: 4,
+      cash: null,
+    });
+  });
+
+  // Migration 0097: the sheet that closes a team which gives cash back asks both, or neither where none comes back.
+  test('close passes who received the cash that came back, and when, and refuses the half of it', async () => {
+    const close = (fields: Record<string, string>): Promise<string> =>
+      performReconciliationAction(
+        POOL,
+        persona('director'),
+        TEAM,
+        SEASON,
+        new URLSearchParams({ action: 'reconcile.close', expected: '4', ...fields }),
+      );
+    const receiver = '5eed0304-0000-4000-8000-0000000000e1';
+    await close({ receivedBy: receiver, receivedOn: '2027-08-20' });
+    expect(closeReconciliation).toHaveBeenLastCalledWith(CLIENT, {
+      team: TEAM,
+      expected: 4,
+      cash: { by: receiver, on: '2027-08-20' },
+    });
+    vi.mocked(closeReconciliation).mockClear();
+    for (const [fields, wanted] of [
+      [{ receivedBy: '', receivedOn: '' }, ['receivedBy', 'receivedOn']],
+      [{ receivedBy: receiver, receivedOn: '' }, ['receivedOn']],
+      [{ receivedBy: 'nobody', receivedOn: '2027-08-20' }, ['receivedBy']],
+      [{ receivedOn: '2027-02-30', receivedBy: receiver }, ['receivedOn']],
+    ] as const) {
+      expect(await refusalOf(close(fields))).toEqual({ code: 'invalid', fields: wanted });
+    }
+    expect(closeReconciliation).not.toHaveBeenCalled();
   });
 
   test('send back is made under expenses.review for one who holds it plainly, else under reconciliation.close', async () => {
@@ -275,6 +308,8 @@ describe('reconciliationChoices draws review/close/return only in the right stat
               returnedAt: null,
               closedBy: null,
               closedAt: null,
+              cashReceivedBy: null,
+              cashReceivedOn: null,
               note: null,
               version: 1,
             },

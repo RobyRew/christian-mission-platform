@@ -1,90 +1,30 @@
 ---
 /**
- * A leader's money (docs/slices/P3-01.md; FIN-02, FIN-03, FIN-05; the slice's choice 11), in the portal,
- * behind `money.view` in any place: with one team, that team's money itself, as nobody has to choose from a
- * list of one (the team's own address leads here then, with the line of what was confirmed there); with several, one row for each, the season and the cash in hand beside its name. The teams are
- * the ones the reader's own roles name. Someone who reaches every team's money and leads none is pointed to
- * the control panel. No script.
+ * The address a leader's money had (docs/slices/P3-01.md; docs/slices/P1-23.md, section 4), behind the guard it had:
+ * `money.view` in any place. It leads on to Money, which draws the leader's own page. Whoever leads a team and works in the
+ * office too has the season's money there, so for them the page of their own team stands here, under "Also here", and with
+ * several teams the list of them.
  */
-import { cashOf } from '@platform/season/finance/summary';
-
-import Action from '../../../components/panel/Action.astro';
-import Empty from '../../../components/panel/Empty.astro';
-import List from '../../../components/panel/List.astro';
-import ListRow from '../../../components/panel/ListRow.astro';
-import {
-  leaderRequest,
-  loadPortalTeams,
-  loadTeamMoneyPage,
-  type TeamMoneyPage,
-} from '../../../components/finance/load.ts';
-import Lines from '../../../components/finance/Lines.astro';
-import { MONEY_PATH, teamMoneyPath } from '../../../components/finance/paths.ts';
-import TeamMoney from '../../../components/finance/TeamMoney.astro';
-import { moniesText } from '../../../components/finance/words.ts';
-import { failure } from '../../../components/staff/refusal.ts';
+import { MONEY_PATH } from '../../../components/finance/paths.ts';
+import { type LeaderScreen, readLeaderScreen } from '../../../components/finance/leader.ts';
+import LeaderMoneyScreen from '../../../components/finance/LeaderMoneyScreen.astro';
+import { leaderRequest } from '../../../components/finance/load.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
-import { nameIn } from '../../../components/teams/words.ts';
-import Portal from '../../../layouts/Portal.astro';
-import '../../../components/finance/finance.css';
+import { opensPanel } from '../../../portal/nav.ts';
 
 export const prerender = false;
 
-const { actor, person, locale, t } = await leaderRequest(Astro);
+const { locals, url } = Astro;
+const { actor } = await leaderRequest(Astro);
 
-let teams: TeamMoneyPage[] | undefined;
-try {
-  const pool = Astro.locals.services().pool;
-  teams = [];
-  for (const { team } of await loadPortalTeams(pool, actor)) {
-    teams.push(await loadTeamMoneyPage(pool, actor, team.id));
-  }
-} catch (error) {
-  failure(error, 'money page failed', { requestId: Astro.locals.requestId, page: 'portal.money' });
-  teams = undefined;
-  Astro.response.status = 500;
+let screen: LeaderScreen | undefined;
+if (opensPanel(actor)) {
+  screen = await readLeaderScreen(Astro, { page: 'portal.money' });
+  if (screen.status !== 200) Astro.response.status = screen.status;
+} else {
+  const done = url.searchParams.get('done');
+  locals.seeOther = withQuery(MONEY_PATH, url, done === null ? {} : { done });
 }
-const only = teams?.length === 1 ? teams[0] : undefined;
-/** The cash in hand of a team, a figure for each currency; nothing below zero is in anyone's hand. */
-const cashText = (page: TeamMoneyPage): string =>
-  moniesText(
-    locale,
-    cashOf(page.advances, page.expenses).map((line) => ({
-      amountMinor: Math.max(0, line.leftMinor),
-      currency: line.currency,
-    })),
-  );
 ---
 
-<Portal
-  title={
-    teams === undefined ? t('error.server.title') : (only?.team.name ?? t('portal.page.money'))
-  }
-  locale={locale}
-  actor={actor}
-  documentTitle={t('portal.page.money')}
->
-  {teams === undefined ? (
-    <Empty title={t('error.server.text')} icon="alert" />
-  ) : only !== undefined ? (
-    <>
-      <Lines url={Astro.url} locale={locale} />
-      <TeamMoney page={only} locale={locale} url={Astro.url} person={person} />
-    </>
-  ) : teams.length === 0 ? (
-    <Empty title={t('finance.portal.none')} text={t('finance.portal.noneText')} icon="tag">
-      <Action href={withQuery(MONEY_PATH, Astro.url)}>{t('panel.page.money')}</Action>
-    </Empty>
-  ) : (
-    <List label={t('finance.cash.title')} id="teams" level={2}>
-      {teams.map((page) => (
-        <ListRow
-          label={page.team.name}
-          description={nameIn(page.season.name, locale)}
-          detail={cashText(page)}
-          href={withQuery(teamMoneyPath(page.team.id), Astro.url)}
-        />
-      ))}
-    </List>
-  )}
-</Portal>
+{screen !== undefined && <LeaderMoneyScreen screen={screen} />}

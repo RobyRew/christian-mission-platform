@@ -16,10 +16,10 @@ import { initialsOf } from '../../portal/person.ts';
 
 import { applicationPath } from '../applications/paths.ts';
 import { countText, nameIn, shortDayText, statusName } from '../applications/words.ts';
-import { campaignPath } from '../campaigns/paths.ts';
+import { draftPath, sentPath } from '../campaigns/paths.ts';
 import { stateText as campaignState } from '../campaigns/words.ts';
-import { teamReconciliationPath } from '../finance/closing/paths.ts';
-import { expensePath } from '../finance/paths.ts';
+import { CONTRIBUTIONS_PATH, OPEN, rowAnchor } from '../finance/contributions/paths.ts';
+import { expensePath, moneyTeamPath } from '../finance/paths.ts';
 import { moneyText, stateText as expenseState } from '../finance/words.ts';
 import { messagePath } from '../inbox/paths.ts';
 import { personPath } from '../people/paths.ts';
@@ -27,7 +27,6 @@ import type { NavContext } from '../../panel/nav.ts';
 import type { FaceIcon, TeamColour } from '../panel/faces.ts';
 import { withQuery } from '../staff/paths.ts';
 import { LOCATIONS_PATH, teamAt } from '../teams/paths.ts';
-import { CONTRIBUTIONS_PATH } from '../trip/paths.ts';
 import { stateText as contributionState } from '../trip/words.ts';
 import type { FoundCommand } from './commands.ts';
 import type { FoundPage } from './pages.ts';
@@ -139,13 +138,18 @@ export function lines(writing: Writing) {
       };
     },
     contribution(found: FoundContribution): Hit {
-      const row = at(CONTRIBUTIONS_PATH, { season: found.season, state: 'all' });
+      // The sheet of the person opens for whoever may change it, over the chip their row stands under.
+      const row = at(CONTRIBUTIONS_PATH, {
+        season: found.season,
+        ...(found.state === 'pending' ? {} : { state: found.state }),
+        [OPEN]: found.application,
+      });
       return {
         key: `contribution ${found.application}`,
         name: named(found.givenName, found.familyName),
         face: { initials: lettersOf(found.givenName, found.familyName) },
         detail: contributionState(t, found.state),
-        href: `${row}#row-${encodeURIComponent(found.application)}`,
+        href: `${row}#${rowAnchor(found.application)}`,
       };
     },
     /** "6 people, led by Iris Example", "4 people, no leader yet"; "6 people" while who is in it is a secret. */
@@ -176,7 +180,7 @@ export function lines(writing: Writing) {
         name: found.name,
         face: { icon: 'money' },
         detail: t('search.teamMoney'),
-        href: at(teamReconciliationPath(found.id)),
+        href: at(moneyTeamPath(found.id)),
       };
     },
     /** The first words of what was written, and the day. */
@@ -200,7 +204,7 @@ export function lines(writing: Writing) {
           campaignState(t, found.state),
           found.sentAt === null ? undefined : shortDayText(locale, found.sentAt),
         ]),
-        href: at(campaignPath(found.id)),
+        href: at(found.state === 'draft' ? draftPath(found.id) : sentPath(found.id)),
       };
     },
     /** "MDL 118.00, Lake, accepted". */

@@ -14,14 +14,8 @@ import type { AccessContext, Actor } from '@platform/core/access/authorize';
 import { actorOf, PERSONAS } from '@platform/core/access/harness';
 import { withContext } from '@platform/db/context';
 import { getAsset } from '@platform/media/assets';
-import { listCategories } from '@platform/season/finance/categories';
-import {
-  listMoneySeasons,
-  listMoneyTeams,
-  type MoneySeason,
-  moneyNames,
-} from '@platform/season/finance/money';
-import { askPack } from '@platform/season/finance/packs';
+import { listMoneySeasons, type MoneySeason } from '@platform/season/finance/money';
+import { askPack, listPacks, packAskers } from '@platform/season/finance/packs';
 import type { LedgerLine, TeamLedger } from '@platform/season/finance/reconciliation';
 import { readReport, recordExport, type ReportData } from '@platform/season/finance/report';
 import type { Figures } from '@platform/season/finance/summary';
@@ -36,7 +30,7 @@ import {
   isFileAsk,
   makeExport,
 } from '../src/components/finance/closing/export.ts';
-import { loadExportForm } from '../src/components/finance/closing/load.ts';
+import { loadPacks } from '../src/components/finance/closing/packs.ts';
 
 vi.mock('@platform/db/context', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -44,11 +38,7 @@ vi.mock('@platform/db/context', async (importOriginal) => {
 });
 vi.mock('@platform/season/finance/money', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, listMoneySeasons: vi.fn(), listMoneyTeams: vi.fn(), moneyNames: vi.fn() };
-});
-vi.mock('@platform/season/finance/categories', async (importOriginal) => {
-  const actual: object = await importOriginal();
-  return { ...actual, listCategories: vi.fn() };
+  return { ...actual, listMoneySeasons: vi.fn() };
 });
 vi.mock('@platform/season/finance/report', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -56,7 +46,7 @@ vi.mock('@platform/season/finance/report', async (importOriginal) => {
 });
 vi.mock('@platform/season/finance/packs', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, askPack: vi.fn() };
+  return { ...actual, askPack: vi.fn(), listPacks: vi.fn(), packAskers: vi.fn() };
 });
 vi.mock('@platform/sheet/pdf', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -125,18 +115,16 @@ beforeEach(() => {
   vi.mocked(listMoneySeasons).mockImplementation((_client, permission) =>
     Promise.resolve(permission === 'exports.money' ? [EXPORTED] : [EXPORTED, VIEWED_ONLY]),
   );
-  vi.mocked(listMoneyTeams).mockReset();
-  vi.mocked(listMoneyTeams).mockResolvedValue([]);
-  vi.mocked(moneyNames).mockReset();
-  vi.mocked(moneyNames).mockResolvedValue(new Map());
-  vi.mocked(listCategories).mockReset();
-  vi.mocked(listCategories).mockResolvedValue([]);
   vi.mocked(readReport).mockReset();
   vi.mocked(readReport).mockImplementation((_client, season) => Promise.resolve(reportOf(season)));
   vi.mocked(recordExport).mockReset();
   vi.mocked(recordExport).mockResolvedValue(undefined);
   vi.mocked(askPack).mockReset();
   vi.mocked(askPack).mockResolvedValue('5eed0304-0000-4000-8000-0000000000f1');
+  vi.mocked(listPacks).mockReset();
+  vi.mocked(listPacks).mockResolvedValue([]);
+  vi.mocked(packAskers).mockReset();
+  vi.mocked(packAskers).mockResolvedValue(new Map());
   vi.mocked(getAsset).mockReset();
   vi.mocked(getAsset).mockResolvedValue(null);
 });
@@ -337,19 +325,19 @@ describe('askPackFor', () => {
   });
 });
 
-// The form of /admin/money/export offered the seasons reached under `money.view`, whose file is answered 404
-// when the reader does not export them.
-describe('loadExportForm', () => {
+// The form of the export offered the seasons reached under `money.view`, whose file is answered 404 when the reader does
+// not export them. Its sheet reads its seasons with the packs (docs/slices/P1-22.md, 3.6 "Export").
+describe('the sheet of the export', () => {
   test('offers the seasons the reader exports, not those they only view', async () => {
-    const page = await loadExportForm(POOL, READER, null);
+    const page = await loadPacks(POOL, READER, null);
     expect(page.seasons.map((season) => season.id)).toEqual([EXPORTED.id]);
     expect(page.season?.id).toBe(EXPORTED.id);
-    expect(listMoneyTeams).toHaveBeenCalledWith(CLIENT, EXPORTED.id);
+    expect(listPacks).toHaveBeenCalledWith(CLIENT, EXPORTED.id);
   });
 
   test('a season the reader only views is not shown when the address names it', async () => {
-    const page = await loadExportForm(POOL, READER, VIEWED_ONLY.id);
+    const page = await loadPacks(POOL, READER, VIEWED_ONLY.id);
     expect(page.season?.id).toBe(EXPORTED.id);
-    expect(listMoneyTeams).not.toHaveBeenCalledWith(CLIENT, VIEWED_ONLY.id);
+    expect(listPacks).not.toHaveBeenCalledWith(CLIENT, VIEWED_ONLY.id);
   });
 });

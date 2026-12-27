@@ -1,8 +1,6 @@
 // The choice of light or dark on the pages of `app` that stand outside the frame of the signed-in person
 // (docs/slices/P1-23.md, section 6): the root element carries it, nothing carries it where nobody chose, and the
 // browser is told the colour of the ground for one set or for both.
-import { readFileSync } from 'node:fs';
-
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { describe, expect, test } from 'vitest';
 
@@ -11,6 +9,7 @@ import type { Appearance } from '@platform/ui/appearance';
 
 import type { EnterDrawn } from '../src/components/apply/one.ts';
 import OneForm from '../src/components/apply/one/OneForm.astro';
+import Mail from '../src/components/campaigns/Mail.astro';
 import CodePage from '../src/components/door/CodePage.astro';
 import Preview from '../src/components/email-templates/Preview.astro';
 import App from '../src/layouts/App.astro';
@@ -125,16 +124,17 @@ describe('an email drawn inside a page', () => {
     expect(/<div class="et-mail"[^>]*>/.exec(markup)?.[0]).toContain('data-theme="light"');
   });
 
-  test.each(['index', 'preview'])(
-    'of a campaign keeps it on the page `%s` of the campaign',
-    (page) => {
-      const source = readFileSync(
-        new URL(`../src/pages/admin/campaigns/[campaign]/${page}.astro`, import.meta.url),
-        'utf8',
-      );
-      const messages = source.match(/<article[^>]*class="cm-message"[^>]*>/g) ?? [];
-      expect(messages).toHaveLength(1);
-      expect(messages[0]).toContain('data-theme="light"');
-    },
-  );
+  test('of a message to many keeps it too, and one read in the app has the colours of the page', async () => {
+    const container = await AstroContainer.create();
+    const card = async (email: boolean): Promise<string> => {
+      const markup = await container.renderToString(Mail, {
+        props: { language: 'en', subject: 'Bring boots', paragraphs: ['The path is wet.'], email },
+        locals: { settings } as never,
+      });
+      return /<article[^>]*class="cm-message"[^>]*>/.exec(markup)?.[0] ?? '';
+    };
+    expect(await card(true)).toContain('data-theme="light"');
+    expect(await card(false)).toContain('<article');
+    expect(await card(false)).not.toContain('data-theme');
+  });
 });

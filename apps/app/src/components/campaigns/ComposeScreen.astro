@@ -1,0 +1,278 @@
+---
+/**
+ * A message to many while it is written (docs/slices/P1-22.md, 3.7; docs/slices/P1-23.md, section 4): to whom, how and
+ * what it says on the left, what a real reader gets beside it, and at the foot what is missing, "Save draft" and the one
+ * orange button with the number of people. The page of a new message and of a draft draw it, and the addresses their forms
+ * are posted to, when a post is refused or asks first.
+ *
+ * It is one form. By email it is a draft from its first post on, and asked about before it is sent (SendSheet.astro). A
+ * message in the app is of a whole season or of some of its teams, is posted to the season's announcements and leaves with
+ * the answer to its question (AppSheet.astro): it has no draft. Which of the two the buttons post follows the choices, by
+ * the style sheet alone. The scripts of compose.ts add what is comfortable: the preview as it is typed, a marker written
+ * where the cursor stands, a name found among many.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import One from '../../layouts/One.astro';
+import Action from '../panel/Action.astro';
+import Beside from '../panel/Beside.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import Empty from '../panel/Empty.astro';
+import QuestionFold from '../panel/QuestionFold.astro';
+import Strip from '../panel/Strip.astro';
+import { withQuery } from '../staff/paths.ts';
+import { languageInText } from '../staff/words.ts';
+import type { AnnouncementQuestion } from './actions.ts';
+import AppSheet from './AppSheet.astro';
+import Lines from './Lines.astro';
+import type { ComposePage } from './load.ts';
+import {
+  announcementsPath,
+  asksSend,
+  campaignPath,
+  CAMPAIGNS_PATH,
+  DRAFT_PATTERN,
+  NEW_MESSAGE_PATH,
+  readerAt,
+  SENT_PATH,
+} from './paths.ts';
+import Reads from './Reads.astro';
+import { readersOf } from './readers.ts';
+import { type Refusal, refusalCode } from './refusal.ts';
+import Says from './Says.astro';
+import SendSheet from './SendSheet.astro';
+import ToWhom from './ToWhom.astro';
+import { counted, doneText, languagesText } from './words.ts';
+import { fallbackOf, writtenIn } from './written.ts';
+import '../staff/editor.css';
+import './campaigns.css';
+import './compose.css';
+
+interface Props {
+  /** The message; nothing when it could not be read. */
+  page: ComposePage | undefined;
+  refusal?: Refusal | undefined;
+  /** What a message in the app asks before it is written, and what was posted. */
+  asked?: { question: AnnouncementQuestion; form: URLSearchParams } | undefined;
+  /** The answer to the question of a send that was refused: its sheet is drawn again. */
+  answer?: URLSearchParams | undefined;
+  /** Where the page is drawn for somebody who writes in the app alone: at the address of the season's announcements. */
+  own?: boolean;
+  actor: Actor;
+  locale: Locale;
+}
+
+const { page, refusal, asked, answer, own = false, actor, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const FORM = 'message';
+const campaign = page?.campaign;
+const written = page?.written;
+const faults = new Set(refusal?.kind === 'refused' ? refusal.fields : []);
+/** A message in the app calls its subject a title: the field is the same one here. */
+for (const fault of [...faults]) faults.add(fault.replace(/^title/, 'subject'));
+const byEmail = page?.ways.includes('email') === true;
+const inApp = page?.ways.includes('app') === true && page.season !== undefined;
+const readers = readersOf(page?.members ?? []);
+const reaches = readers.get.length;
+/** The languages somebody it goes to reads and it has no words in. */
+const full = written === undefined ? [] : writtenIn(written);
+const missing = (page?.previews ?? [])
+  .map((preview) => preview.locale)
+  .filter(
+    (language) =>
+      !full.includes(language) && readers.get.some((member) => member.locale === language),
+  );
+const lost = readers.get.filter((member) => missing.includes(member.locale)).length;
+const step =
+  campaign === undefined || written === undefined
+    ? { title: t('message.unsent') }
+    : full.length === 0
+      ? { title: t('campaign.step.noWords') }
+      : missing.length > 0
+        ? {
+            title: t('message.missing', { languages: languagesText(locale, missing) }),
+            note: counted(t, locale, 'message.missing.readers', lost, {
+              language: languageInText(locale, fallbackOf(written)),
+            }),
+          }
+        : {
+            title: counted(t, locale, 'message.who.people', reaches),
+            note: t('message.way.email'),
+          };
+const done = refusal === undefined ? doneText(t, url.searchParams.get('done')) : undefined;
+/** The question of a send: the address asks it, or its answer was refused for its day. */
+const refusedAt =
+  refusal?.kind === 'refused' && refusal.fields.includes('at')
+    ? (answer?.get('at') ?? '')
+    : undefined;
+const asksIt = campaign !== undefined && refusal === undefined && asksSend(url);
+/** Why it is not asked though the address asks it: the store refuses that send, and its reason stands in the place of it. */
+const unasked = !asksIt
+  ? undefined
+  : page?.secrets.team === true
+    ? 'secret_team'
+    : full.length === 0
+      ? 'incomplete'
+      : reaches === 0
+        ? 'no_audience'
+        : undefined;
+const told: Refusal | undefined =
+  unasked === undefined ? refusal : { kind: 'refused', code: unasked, fields: [], status: 409 };
+const sends =
+  campaign !== undefined && (refusedAt !== undefined || (asksIt && unasked === undefined));
+const post = withQuery(campaign === undefined ? CAMPAIGNS_PATH : campaignPath(campaign.id), url);
+const appPost =
+  page?.season === undefined ? undefined : withQuery(announcementsPath(page.season.id), url);
+const sendWords =
+  campaign === undefined || reaches === 0 || reaches > 999
+    ? t('campaign.button.send')
+    : counted(t, locale, 'message.sendTo', reaches);
+/** The control a refusal's field stands for. */
+const fieldId = (field: string): string | undefined => {
+  const name = field.replace(/^title/, 'subject');
+  if (/^(?:subject|body)$/.test(name)) return `${name}.${written?.language ?? locale}`;
+  if (/^(?:subject|body)\.(?:en|ro|es)$/.test(name)) return name;
+  if (['roles', 'regions', 'seasons', 'people'].includes(name)) return 'statuses';
+  if (name === 'region') return (page?.within.length ?? 0) > 0 ? name : undefined;
+  return ['whom', 'teams', 'statuses'].includes(name) ? name : undefined;
+};
+const unread =
+  refusal?.kind === 'refused' && refusalCode(refusal) === 'not_found'
+    ? t('campaign.refused.not_found')
+    : t('error.server.text');
+---
+
+<One
+  title={page === undefined ? t('error.server.title') : t('app.make.message')}
+  locale={locale}
+  actor={actor}
+  place={campaign === undefined ? NEW_MESSAGE_PATH : DRAFT_PATTERN}
+  back={own ? undefined : { label: t('panel.place.messages'), href: withQuery(SENT_PATH, url) }}
+>
+  {page === undefined || written === undefined ? (
+    <Empty title={unread} icon="alert" />
+  ) : !byEmail && !inApp ? (
+    <>
+      <Empty title={t('campaign.refused.archived')} icon="archive" />
+      <slot />
+    </>
+  ) : (
+    <div class="cm-compose">
+      <Beside listName={t('app.make.message')} sheetName={t('message.reads.any')}>
+        {done !== undefined && <DoneLine slot="done" done={done} />}
+        <form
+          slot="list"
+          id={FORM}
+          class="cm-write"
+          method="post"
+          action={byEmail ? post : appPost}
+          data-message
+        >
+          <button
+            type="submit"
+            class="pn-hidden"
+            formmethod="dialog"
+            formnovalidate
+            tabindex="-1"
+            aria-hidden="true"
+          />
+          {campaign !== undefined && (
+            <input type="hidden" name="expected" value={String(campaign.version)} />
+          )}
+          <input type="hidden" name="season" value={written.season ?? ''} />
+          <input type="hidden" name="reader" value={String(readerAt(url))} />
+          <Lines refusal={told} fieldId={fieldId} locale={locale} />
+          <ToWhom page={page} faults={faults} locale={locale} />
+          <section class="cm-part" aria-labelledby="how">
+            <h2 class="cm-h" id="how">
+              {t('message.how')}
+            </h2>
+            {byEmail && inApp ? (
+              <>
+                <div class="cm-how">
+                  <ChoiceChips
+                    type="checkbox"
+                    name="how"
+                    legend={t('message.how')}
+                    legendHidden
+                    options={(['email', 'app'] as const).map((way) => ({
+                      value: way,
+                      label: t(`message.how.${way}`),
+                      checked: written.ways.includes(way),
+                    }))}
+                  />
+                </div>
+                <p class="cm-note cm-how-email">{t('message.how.email')}</p>
+              </>
+            ) : (
+              <p class="cm-note">{t(byEmail ? 'message.how.email' : 'message.how.app')}</p>
+            )}
+            {!byEmail && <input type="checkbox" name="how" value="app" checked hidden />}
+          </section>
+          <Says page={page} faults={faults} locale={locale} />
+        </form>
+        {campaign !== undefined && (
+          <div slot="list" class="cm-remove">
+            <QuestionFold
+              opens={t('campaign.button.remove')}
+              id="remove-draft"
+              title={t('message.ask.remove', { title: campaign.name })}
+              lines={[t('panel.question.final')]}
+              does={t('campaign.button.remove')}
+              kind="danger"
+              action={post}
+              fields={[
+                ['action', 'remove'],
+                ['expected', String(campaign.version)],
+              ]}
+              locale={locale}
+            />
+          </div>
+        )}
+        <Reads page={page} form={FORM} locale={locale} />
+        <slot />
+        <Strip slot="strip" title={step.title} note={step.note}>
+          {byEmail && (
+            <span slot="wait" class="cm-by-email">
+              <Action form={FORM} name="action" value="save">
+                {t('message.save')}
+              </Action>
+            </span>
+          )}
+          <Fragment slot="accept">
+            {byEmail && (
+              <span class="cm-by-email" data-plain={t('campaign.button.send')}>
+                <Action kind="primary" form={FORM} name="action" value="save.send">
+                  {sendWords}
+                </Action>
+              </span>
+            )}
+            {inApp && (
+              <span class="cm-by-app">
+                <Action kind="primary" form={FORM} formaction={appPost} name="action" value="write">
+                  {t('campaign.button.send')}
+                </Action>
+              </span>
+            )}
+          </Fragment>
+        </Strip>
+      </Beside>
+      {sends && <SendSheet page={page} at={refusedAt} locale={locale} />}
+      {asked !== undefined && page.season !== undefined && (
+        <AppSheet
+          asked={asked.question}
+          season={page.season.id}
+          form={asked.form}
+          locale={locale}
+        />
+      )}
+    </div>
+  )}
+</One>
+
+<script>
+  import './compose.ts';
+</script>

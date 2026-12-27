@@ -1,0 +1,110 @@
+---
+/**
+ * "Waiting for you" on the leader's money (docs/slices/P1-22.md, 3.13; docs/slices/P1-23.md, section 4): cash handed to
+ * them, which they count and confirm where it is said, the questions about their expenses, and what they did not send.
+ * The first cash has the page's orange button; the rest are rows that lead to the expense, at most as many as one screen
+ * of the list of expenses, then a link to all of them. No script.
+ */
+import type { Advance } from '@platform/season/finance/advances';
+import type { ExpenseRow } from '@platform/season/finance/expenses';
+import { type Locale, translator } from '@platform/i18n';
+import LineMark from '@platform/ui/components/LineMark.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Action from '../panel/Action.astro';
+import Section from '../panel/Section.astro';
+import { withQuery } from '../staff/paths.ts';
+import type { LeaderMoney } from './leader.ts';
+import { amountText } from './leader-words.ts';
+import { teamExpensePath, teamMoneyPath } from './paths.ts';
+import { dayHeading, expenseName } from './words.ts';
+
+const MOST_WAITING = 12;
+
+interface Props {
+  page: LeaderMoney;
+  waits: { cash: Advance[]; questions: ExpenseRow[]; drafts: ExpenseRow[] };
+  /** Today, `YYYY-MM-DD`. */
+  today: string;
+  /** Whether every expense that waits is listed. */
+  every: boolean;
+  /** The page with everything on it. */
+  all: string;
+  url: URL;
+  locale: Locale;
+}
+
+const { page, waits, today, every, all, url, locale } = Astro.props;
+const t = translator(locale);
+const { team, names, categories, questions } = page;
+const given = (id: string): string => names.get(id)?.givenName ?? t('finance.person.unknown');
+const nameOf = ({ current }: ExpenseRow): string => expenseName(t, locale, categories, current);
+const rows = [
+  ...waits.questions.map((row) => {
+    const asked = questions.get(row.id);
+    return asked === undefined
+      ? { row, title: t('finance.state.queried'), about: nameOf(row) }
+      : {
+          row,
+          title: t('finance.team.quote', { note: asked.text }),
+          about: t('finance.hold.about', { name: given(asked.by), expense: nameOf(row) }),
+        };
+  }),
+  ...waits.drafts.map((row) => ({
+    row,
+    title: t('finance.hold.toSend', { expense: nameOf(row) }),
+    about: amountText(locale, row.current.money),
+  })),
+];
+const shown = every ? rows : rows.slice(0, MOST_WAITING);
+---
+
+<Section title={t('finance.portal.waiting')} id="waiting">
+  <ul class="lm-waits">
+    {waits.cash.map(({ id, handedBy, handedOn, amountMinor, currency }, index) => (
+      <li class="lm-cash">
+        <LineMark state="missing" small />
+        <span class="lm-cash-words">
+          <strong id={`cash-${id}`}>
+            {t('finance.hold.gave', {
+              name: given(handedBy),
+              amount: amountText(locale, { amountMinor, currency }),
+            })}
+          </strong>
+          <span>
+            {t(handedOn === today ? 'finance.hold.countToday' : 'finance.hold.countOn', {
+              day: dayHeading(locale, handedOn),
+            })}
+          </span>
+        </span>
+        <form method="post" action={withQuery(teamMoneyPath(team.id), url)}>
+          <input type="hidden" name="advance" value={id} />
+          <Action
+            kind={index === 0 ? 'primary' : 'secondary'}
+            name="action"
+            value="advance.confirm"
+            describedby={`cash-${id}`}
+          >
+            {t('finance.advance.confirm')}
+          </Action>
+        </form>
+      </li>
+    ))}
+    {shown.map(({ row, title, about }) => (
+      <li>
+        <a class="fi-days-row" href={withQuery(teamExpensePath(team.id, row.id), url)}>
+          <span class="fi-days-text">
+            <span class="lm-wait-title">{title}</span>
+            <span class="fi-days-sub">{about}</span>
+          </span>
+          <Icon name="chevronRight" size={16} class="fi-days-chevron" />
+        </a>
+      </li>
+    ))}
+  </ul>
+  {shown.length < rows.length && (
+    <a class="lm-link" href={`${all}#waiting`}>
+      {t('finance.hold.all', { count: String(rows.length) })}
+    </a>
+  )}
+</Section>

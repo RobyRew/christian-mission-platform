@@ -58,23 +58,27 @@ async function inEach<T>(
 
 export interface ResourcesPage {
   seasons: PortalSeason[];
-  /** The season shown: the one the address names, else the first that is not archived, else the first. */
+  /** The season shown: the one the address names, by its slug or its id, else the first that is not archived, else the first. */
   season: PortalSeason | undefined;
   resources: PortalResource[];
   setlist: PortalSetlistEntry[];
+}
+
+/** The season a reader's page opens with: the first that is not archived, else the first. */
+function standing(seasons: readonly PortalSeason[]): PortalSeason | undefined {
+  return seasons.find((candidate) => candidate.state !== 'archived') ?? seasons[0];
 }
 
 /** The seasons the reader may open and, for the one shown, its resources and set list. */
 export async function loadResources(
   pool: pg.Pool,
   actor: Actor,
-  slug: string | null,
+  asked: string | null,
 ): Promise<ResourcesPage> {
   const seasons = joinSeasons(...(await inEach(pool, actor, portalSeasons)));
   const season =
-    seasons.find((candidate) => candidate.slug === slug) ??
-    seasons.find((candidate) => candidate.state !== 'archived') ??
-    seasons[0];
+    seasons.find((candidate) => candidate.slug === asked || candidate.id === asked) ??
+    standing(seasons);
   if (season === undefined) return { seasons, season, resources: [], setlist: [] };
   const resources = joinResources(
     ...(await inEach(pool, actor, (client) => portalResources(client, season.id))),
@@ -100,4 +104,14 @@ export async function loadResource(
 /** The resources marked "available offline" that the reader may open: what their device keeps. */
 export async function loadOffline(pool: pg.Pool, actor: Actor): Promise<PortalResource[]> {
   return joinResources(...(await inEach(pool, actor, offlineResources)));
+}
+
+/** The songs of the season a reader's page opens with, in their order, for the list their device keeps. */
+export async function loadOfflineSetlist(
+  pool: pg.Pool,
+  actor: Actor,
+): Promise<PortalSetlistEntry[]> {
+  const season = standing(joinSeasons(...(await inEach(pool, actor, portalSeasons))));
+  if (season === undefined) return [];
+  return joinSetlists(...(await inEach(pool, actor, (client) => portalSetlist(client, season.id))));
 }

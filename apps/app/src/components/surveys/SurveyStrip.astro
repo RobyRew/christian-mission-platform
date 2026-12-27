@@ -1,0 +1,91 @@
+---
+/**
+ * The strip of a survey (docs/slices/P1-22.md, 3.7): the step it stands at, what is missing or what was done last, and
+ * its one orange button. A draft is sent; one that takes answers reminds those who have not answered and were written to,
+ * stands still for twenty hours after the last reminder, and is closed once everybody answered; one whose last day has
+ * passed is closed, or its day moved. Sending and closing ask first.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+
+import { countText } from '../applications/words.ts';
+import Action from '../panel/Action.astro';
+import Strip from '../panel/Strip.astro';
+import type { SurveyPage } from './load.ts';
+import { surveyPost } from './paths.ts';
+import { postPath, rowPath } from './screen.ts';
+import { missingText, nextReminder, remindedText, takesAnswers } from './words.ts';
+
+interface Props {
+  page: SurveyPage;
+  locale: Locale;
+  now: Date;
+}
+
+const { page, locale, now } = Astro.props;
+const { survey, asks, unsupported, audience, respondents } = page;
+const t = translator(locale);
+const url = Astro.url;
+const draft = survey.state === 'draft';
+const takes = takesAnswers(survey);
+/** Those a reminder writes to: they have not answered, and the survey reached them by email. */
+const reached = respondents.filter(
+  (person) => person.state !== 'sent' && person.invitedAt !== null,
+).length;
+const waits = nextReminder(survey, now) !== undefined;
+const act = draft
+  ? {
+      does: 'open',
+      words:
+        audience.length === 0
+          ? t('survey.own.send')
+          : t(plural(locale, 'survey.button.send', audience.length), {
+              count: countText(locale, audience.length),
+            }),
+    }
+  : takes && reached > 0
+    ? {
+        does: 'remind',
+        words: t(plural(locale, 'survey.button.remindAll', reached), {
+          count: countText(locale, reached),
+        }),
+      }
+    : { does: 'close', words: t('survey.button.closeNow') };
+const note = draft
+  ? missingText(t, {
+      definition: asks?.definition,
+      unsupported,
+      survey,
+      people: audience.length,
+    })
+  : takes && reached > 0
+    ? remindedText(t, locale, survey, now)
+    : undefined;
+---
+
+<Strip
+  title={t(draft ? 'survey.step.questions' : 'survey.step.answers')}
+  note={note}
+  action={postPath(surveyPost(survey.id), url)}
+  fields={[['expected', String(survey.version)]]}
+>
+  {draft ? (
+    asks !== null && (
+      <Action slot="wait" href={rowPath(survey.id, url, { see: locale })}>
+        {t('survey.button.see')}
+      </Action>
+    )
+  ) : (
+    <Action slot="wait" href={rowPath(survey.id, url, { change: 'day' })}>
+      {t('survey.button.move')}
+    </Action>
+  )}
+  {act.does === 'remind' && waits ? (
+    <button slot="accept" type="button" class="se-button pk-button pk-button--secondary" disabled>
+      <span>{act.words}</span>
+    </button>
+  ) : (
+    <Action slot="accept" kind="primary" name="action" value={`survey.${act.does}`}>
+      {act.words}
+    </Action>
+  )}
+</Strip>

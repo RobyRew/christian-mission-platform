@@ -1,0 +1,79 @@
+---
+/**
+ * A survey that takes answers (docs/slices/P1-22.md, 3.7): how many answered, in words and as a bar, who has not and how
+ * far each of them is, the way to everybody it was sent to, and the way to what was said so far. What was said is read when it is asked for, since that
+ * reading is recorded.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { countText } from '../applications/words.ts';
+import type { SurveyPage } from './load.ts';
+import { ANSWERS_ANCHOR } from './paths.ts';
+import { rowPath } from './screen.ts';
+import SurveyShare from './SurveyShare.astro';
+import { personText } from './words.ts';
+
+interface Props {
+  page: SurveyPage;
+  locale: Locale;
+}
+
+/** How many of those who have not answered stand on the page; the rest are one press away, with everybody else. */
+const SHOWN = 12;
+
+const { page, locale } = Astro.props;
+const { survey, respondents, results } = page;
+const t = translator(locale);
+const url = Astro.url;
+const waiting = respondents.filter((person) => person.state !== 'sent');
+const everybody = rowPath(survey.id, url, { asked: 'all' });
+---
+
+<section class="sv-stack" id={ANSWERS_ANCHOR} aria-label={t('survey.step.answers')}>
+  <SurveyShare
+    survey={survey}
+    all={waiting.length > 0 ? undefined : { href: everybody, count: respondents.length }}
+    locale={locale}
+  />
+  {waiting.length > 0 && (
+    <section class="sv-part" aria-labelledby="survey-waiting">
+      <div class="sv-head">
+        <h3 class="sv-h" id="survey-waiting">
+          {t(plural(locale, 'survey.open.notYet', waiting.length), {
+            count: countText(locale, waiting.length),
+          })}
+        </h3>
+        <a class="sv-more" href={everybody}>
+          {t('survey.button.all', { count: countText(locale, respondents.length) })}
+        </a>
+      </div>
+      <ul class="sv-lines" role="list">
+        {waiting.slice(0, SHOWN).map((person) => (
+          <li>
+            <span>
+              <strong>{`${person.givenName} ${person.familyName}`}</strong>
+              <small>{personText(t, locale, survey, person)}</small>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+  {survey.sent > 0 && results === undefined && (
+    <ul class="sv-lines sv-apart" role="list">
+      <li>
+        <a href={`${rowPath(survey.id, url, { said: 'yes' })}#said`}>
+          <span>
+            <strong>
+              {t(plural(locale, 'survey.open.said', survey.sent), {
+                count: countText(locale, survey.sent),
+              })}
+            </strong>
+          </span>
+          <Icon name="chevronRight" size={18} />
+        </a>
+      </li>
+    </ul>
+  )}
+</section>

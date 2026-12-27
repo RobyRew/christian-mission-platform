@@ -32,6 +32,7 @@ import { savedLocale } from './applicant.ts';
 import { withSessionFactor } from './components/portal/load.ts';
 import { DOOR_PATH } from './components/door/paths.ts';
 import { rolesToOpen } from './components/portal/waiting.ts';
+import { ofMoney } from './components/finance/paths.ts';
 import { inOffice } from './components/staff/paths.ts';
 import { appPool, failureFields } from './database.ts';
 import { eventActivation } from './activation.ts';
@@ -383,7 +384,11 @@ const guarded = defineMiddleware(async (context, next) => {
     // Who is refused is named in the frame, with the sign-out. An address that names nothing is answered
     // without reading a session, as before.
     const session = refused.error === 'not-found' ? undefined : await loaders.session();
-    if (refused.error === 'forbidden' && session !== undefined && inOffice(pattern)) {
+    if (
+      refused.error === 'forbidden' &&
+      session !== undefined &&
+      (inOffice(pattern) || ofMoney(pattern))
+    ) {
       if (await roleWaits(session, loaders, entry, context.params)) refused.roleWaits = true;
     }
     context.locals.access = {
@@ -394,6 +399,12 @@ const guarded = defineMiddleware(async (context, next) => {
     };
     if (session !== undefined) {
       await keepLocale(context, () => loaders.person(session.sub));
+      // A leader without the second step has the page in its place (src/components/finance/SecondStep.astro), whose frame
+      // is theirs: it is given the person, and still no actor and no decision.
+      const lacksStep = refused.error === 'second-factor' || refused.roleWaits === true;
+      if (lacksStep && ofMoney(pattern)) {
+        context.locals.access.person = await loaders.person(session.sub).catch(() => undefined);
+      }
     }
     // With the query of the address asked for, whose `?lang=` the page is drawn in.
     return next(`${REFUSED_PATH}${context.url.search}`);

@@ -1,0 +1,429 @@
+---
+/**
+ * Materials for the office (docs/slices/P1-23.md, section 4 and picture 34): the songs of the season in the order they are
+ * sung, moved by hand, beside the lessons, the documents and the games; which language each has nothing in; what is
+ * published; and what phones keep. "All years" is the same list of every material, by its kind. A new file goes into the
+ * strip at the top.
+ *
+ * It is drawn at `/materials`, and again by each address a form of it posts to when the post is refused, with the status
+ * of the refusal and what was typed. Every form works without a script.
+ */
+import { fallbackLang } from '@platform/content/values';
+import type { Actor } from '@platform/core/access/authorize';
+import { type Locale, translator } from '@platform/i18n';
+import { acceptAttribute } from '@platform/media/kinds';
+import { RESOURCE_KINDS, type ResourceKind } from '@platform/resources/input';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import FileField from '@platform/ui/components/FileField.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import One from '../../layouts/One.astro';
+import Action from '../panel/Action.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import DragArea from '../panel/DragArea.astro';
+import Empty from '../panel/Empty.astro';
+import Question from '../panel/Question.astro';
+import type { Kept } from '../panel/question.ts';
+import { secretQuestion, type SecretWords } from '../panel/secret-words.ts';
+import { textIn } from '../staff/words.ts';
+import type { AddFault } from './add.ts';
+import AddStrip from './AddStrip.astro';
+import { addressesOf, counted, doneOf, DOCUMENTS, KIND_WORDS, keptOf, rowLine } from './list.ts';
+import MaterialRow from './MaterialRow.astro';
+import { type Material, type OfficeMaterials, ofSeason } from './office.ts';
+import RefusalLine from './RefusalLine.astro';
+import type { Refusal } from './refusal.ts';
+import SongRow from './SongRow.astro';
+import { stripOf, viewOf } from './view.ts';
+import './materials.css';
+
+interface Props {
+  /** Left out when it could not be read. */
+  office?: OfficeMaterials | undefined;
+  actor: Actor;
+  locale: Locale;
+  refusal?: Refusal | undefined;
+  /** The strip of a refused post, or of one that asks. */
+  strip?:
+    | { values: Readonly<Record<string, string>>; fault?: AddFault | undefined; link: boolean }
+    | undefined;
+  /** The question about a secret name in a new title, with the fields it posts again. */
+  question?:
+    | {
+        words: SecretWords;
+        fields: readonly Kept[];
+        /** The strip asked it: the answer is posted in the form the strip has. */
+        strip: boolean;
+        /** A file was sent, which a browser does not give twice. */
+        file: boolean;
+      }
+    | undefined;
+}
+
+const { office, actor, locale, refusal, strip, question } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const season = office?.season;
+/** Without a season there is one list. */
+const asked = viewOf(url.searchParams);
+const view = { ...asked, all: asked.all || season === undefined };
+const to = addressesOf(actor, url, view);
+
+const shown =
+  office === undefined
+    ? []
+    : view.all
+      ? office.everything.filter(
+          (each) =>
+            (view.kind === undefined || each.kind === view.kind) &&
+            (view.published === undefined || (each.publishedAt !== null) === view.published),
+        )
+      : ofSeason(office);
+const bare = office !== undefined && office.everything.length === 0;
+const stripAsked = stripOf(url.searchParams);
+const add = {
+  ...stripAsked,
+  open: stripAsked.open || strip !== undefined || (bare && refusal === undefined),
+  link: strip?.link ?? stripAsked.link,
+};
+
+const byId = new Map(office?.everything.map((each) => [each.id, each]));
+const setlist = (office?.setlist ?? []).flatMap((entry) => {
+  const song = byId.get(entry.resource);
+  return song === undefined ? [] : [{ song, position: entry.position }];
+});
+const inList = new Set(setlist.map(({ song }) => song.id));
+const songsLeft = (office?.everything ?? []).filter(
+  (each) => each.kind === 'song' && !inList.has(each.id),
+);
+
+const of = (...kinds: readonly ResourceKind[]): Material[] =>
+  shown.filter((each) => kinds.includes(each.kind));
+/** The lists beside the songs. The lessons are always there; the others when they hold something. */
+const lists = [
+  { name: t(KIND_WORDS.lesson), materials: of('lesson'), numbered: true },
+  { name: t('materials.documents'), materials: of(...DOCUMENTS), numbered: false },
+  { name: t(KIND_WORDS.game), materials: of('game'), numbered: false },
+].filter(({ materials, numbered }) => numbered || materials.length > 0);
+/** How many of a list are drawn before the rest is folded. */
+const FIRST = 5;
+const kept = keptOf(t, locale, shown);
+
+/** The kinds the organisation has something of, which are the chips of the list of every year. */
+const kinds = RESOURCE_KINDS.filter((kind) =>
+  office?.everything.some((each) => each.kind === kind),
+);
+const unpublished = office?.everything.some((each) => each.publishedAt === null) === true;
+const everyLine = (each: Material): string | undefined =>
+  each.publishedAt === null
+    ? undefined
+    : each.seasons.length === 0
+      ? t('panel.tab.everySeason')
+      : each.seasons.map((tag) => textIn(tag.name, locale)).join(', ');
+const movesOf = (list: readonly Material[], at: number): ('up' | 'down')[] =>
+  view.published !== undefined
+    ? []
+    : [...(at > 0 ? (['up'] as const) : []), ...(at < list.length - 1 ? (['down'] as const) : [])];
+
+const done =
+  office === undefined || refusal !== undefined || strip !== undefined
+    ? undefined
+    : doneOf(t, locale, url, office, to);
+const secret = question === undefined ? undefined : secretQuestion(t, locale, question.words);
+const number = (count: number): string => new Intl.NumberFormat(locale).format(count);
+---
+
+<One
+  title={refusal?.kind === 'failed' ? t('error.server.title') : t('panel.tab.materials')}
+  locale={locale}
+  actor={actor}
+  place={to.home.list}
+>
+  {office !== undefined && !bare && (
+    <Fragment slot="actions">
+      {season !== undefined && (
+        <a
+          class="se-button pk-button pk-button--labelled ma-soft"
+          href={to.view({ all: !view.all })}
+        >
+          <Icon name={view.all ? 'calendar' : 'archive'} size={18} />
+          <span>{t(view.all ? 'materials.thisSeason' : 'materials.allYears')}</span>
+        </a>
+      )}
+      <a
+        class="se-button pk-button pk-button--primary rw-btn--primary ma-open"
+        href={to.add()}
+        hidden={add.open}
+        data-strip-open
+      >
+        <Icon name="plus" size={18} />
+        <span>{t('materials.add')}</span>
+      </a>
+    </Fragment>
+  )}
+  {office === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <div class="ma">
+      {done !== undefined && <DoneLine done={done.done} then={done.then} undo={done.undo} />}
+      <RefusalLine refusal={refusal} locale={locale} />
+      <AddStrip
+        asked={add}
+        materials={shown}
+        season={view.all ? undefined : season?.id}
+        locale={locale}
+        to={to}
+        closes={!bare}
+        values={strip?.values}
+        fault={strip?.fault}
+      />
+      {bare ? (
+        <Empty title={t('materials.empty')} text={t('materials.emptyText')} icon="book" />
+      ) : view.all ? (
+        <>
+          <ChoiceChips
+            name="kind"
+            legend={t('resources.admin.field.kind')}
+            options={[
+              {
+                value: '',
+                href: to.view({ all: true }),
+                label: t('resources.portal.all'),
+                checked: view.kind === undefined && view.published === undefined,
+              },
+              ...kinds.map((kind) => ({
+                value: kind,
+                href: to.view({ all: true, kind }),
+                label: t(KIND_WORDS[kind]),
+                checked: view.kind === kind,
+              })),
+              ...(unpublished
+                ? [
+                    {
+                      value: 'no',
+                      href: to.view({ all: true, published: false }),
+                      label: t('materials.unpublished'),
+                      checked: view.published === false,
+                    },
+                  ]
+                : []),
+            ]}
+          />
+          {shown.length === 0 ? (
+            <Empty title={t('materials.nothing')} icon="filter">
+              <Action href={to.view({ all: true })}>{t('materials.showAll')}</Action>
+            </Empty>
+          ) : (
+            <div class="ma-every">
+              {RESOURCE_KINDS.map((kind) => ({ kind, list: of(kind) }))
+                .filter(({ list }) => list.length > 0)
+                .map(({ kind, list }) => (
+                  <section class="ma-list" aria-labelledby={`materials-${kind}`}>
+                    <header>
+                      <h2 id={`materials-${kind}`}>
+                        {t(KIND_WORDS[kind])} <span class="ma-count">{number(list.length)}</span>
+                      </h2>
+                    </header>
+                    <ul>
+                      {list.map((material, at) => (
+                        <MaterialRow
+                          material={material}
+                          locale={locale}
+                          to={to}
+                          line={everyLine(material)}
+                          moves={movesOf(list, at)}
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <div class="ma-season">
+          <section class="ma-songs" aria-labelledby="materials-songs">
+            <header>
+              <h2 id="materials-songs">
+                {season !== undefined && (
+                  <span class="ma-printed">{textIn(season.name, locale)}</span>
+                )}{' '}
+                {t('materials.songs')}{' '}
+                {setlist.length > 0 && <span class="ma-count">{number(setlist.length)}</span>}
+              </h2>
+              {setlist.length > 0 && (
+                <button type="button" class="ma-plain" data-print hidden>
+                  {t('materials.print')}
+                </button>
+              )}
+            </header>
+            {setlist.length === 0 ? (
+              <p class="ma-none">{t('materials.noSongs')}</p>
+            ) : (
+              <DragArea locale={locale} field="resource">
+                <ol>
+                  {setlist.map(({ song, position }) => (
+                    <SongRow
+                      song={song}
+                      season={season?.id ?? ''}
+                      position={position}
+                      last={position === setlist.length}
+                      locale={locale}
+                      to={to}
+                    />
+                  ))}
+                </ol>
+              </DragArea>
+            )}
+            {songsLeft.length > 0 && (
+              <details class="ma-more" open={setlist.length === 0}>
+                <summary>
+                  {counted(t, locale, 'materials.notInList', songsLeft.length)}
+                  <Icon name="chevronDown" size={16} />
+                </summary>
+                <ul>
+                  {songsLeft.map((song) => (
+                    <li class="ma-row">
+                      <span class="ma-text">
+                        <a
+                          class="ma-name"
+                          id={`material-${song.id}`}
+                          href={to.of(song.id)}
+                          lang={fallbackLang(song.title, locale)}
+                        >
+                          {textIn(song.title, locale)}
+                        </a>
+                        <span class="ma-line">{rowLine(t, locale, song)}</span>
+                      </span>
+                      <form method="post" action={to.setlist} class="ma-publish">
+                        <input type="hidden" name="action" value="add" />
+                        <input type="hidden" name="season" value={season?.id} />
+                        <input type="hidden" name="resource" value={song.id} />
+                        <button
+                          type="submit"
+                          class="se-button pk-button ma-soft"
+                          aria-describedby={`material-${song.id}`}
+                        >
+                          <span>{t('materials.putIn')}</span>
+                        </button>
+                      </form>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </section>
+          <div class="ma-beside">
+            {lists.map(({ name, materials, numbered }, at) => (
+              <section class="ma-list" aria-labelledby={`materials-list-${String(at)}`}>
+                <header>
+                  <h2 id={`materials-list-${String(at)}`}>
+                    {name}{' '}
+                    {materials.length > 0 && (
+                      <span class="ma-count">{number(materials.length)}</span>
+                    )}
+                  </h2>
+                  {materials.length > 0 && (
+                    <span class="ma-phones" aria-hidden="true">
+                      {t('materials.phones')}
+                    </span>
+                  )}
+                </header>
+                {materials.length === 0 ? (
+                  <p class="ma-none">{t('materials.noLessons')}</p>
+                ) : (
+                  <ul>
+                    {materials
+                      .slice(0, materials.length === FIRST + 1 ? FIRST + 1 : FIRST)
+                      .map((material, index) => (
+                        <MaterialRow
+                          material={material}
+                          locale={locale}
+                          to={to}
+                          number={numbered ? index + 1 : undefined}
+                          keeps
+                        />
+                      ))}
+                  </ul>
+                )}
+                {materials.length > FIRST + 1 && (
+                  <details class="ma-more">
+                    <summary>
+                      {counted(t, locale, 'materials.more', materials.length - FIRST)}
+                      <Icon name="chevronDown" size={16} />
+                    </summary>
+                    <ul>
+                      {materials.slice(FIRST).map((material, index) => (
+                        <MaterialRow
+                          material={material}
+                          locale={locale}
+                          to={to}
+                          number={numbered ? FIRST + index + 1 : undefined}
+                          keeps
+                        />
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </section>
+            ))}
+            {kept !== undefined && (
+              <p class="ma-kept">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="26"
+                  height="26"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="7" y="3" width="10" height="18" rx="2.4"></rect>
+                  <path d="M11 18h2"></path>
+                </svg>
+                <span>
+                  <strong>{kept.size}</strong>
+                  <span class="ma-line">{kept.of}</span>
+                </span>
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )}
+  {question !== undefined && secret !== undefined && (
+    <Question
+      title={secret.title}
+      lines={secret.lines}
+      does={t('secretWords.save')}
+      keeps={t('secretWords.change')}
+      action={to.addNew}
+      fields={question.fields}
+      enctype={question.strip ? 'multipart/form-data' : undefined}
+      locale={locale}
+    >
+      {question.file && (
+        <FileField
+          id="material-again"
+          name="file"
+          words={t('materials.fault.again')}
+          accept={acceptAttribute(['pdf'])}
+          quiet
+        />
+      )}
+    </Question>
+  )}
+</One>
+
+<script>
+  // Printing is the browser's own; without a script the button is not drawn.
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-print]')) {
+    button.hidden = false;
+    button.addEventListener('click', () => {
+      window.print();
+    });
+  }
+</script>

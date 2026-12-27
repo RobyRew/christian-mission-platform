@@ -1,0 +1,440 @@
+---
+/**
+ * One material for the office (docs/slices/P1-08.md, part 2, rulings 17 to 24; docs/slices/P2-05.md; docs/slices/P1-23.md,
+ * section 4), at `/materials/<id>`. On the left what it is made of, a row for each language: its files, and for a song its
+ * words, its recording and its video. On the right what the office decides: whether it is published, who opens it, whether
+ * phones keep it and its seasons, each at one press.
+ *
+ * It is drawn again by each address a form of it posts to, `/admin/resources/<id>` and `/admin/resources/<id>/song`, when
+ * the post is refused or asks a question, with what was typed (`post`). Every form works without a script.
+ *
+ * One button is primary: "Publish", on a material that would be taken (ruling 30). Where a publication would be refused, a
+ * line says what it needs.
+ */
+import { fallbackLang } from '@platform/content/values';
+import type { Actor } from '@platform/core/access/authorize';
+import { translator, type Locale } from '@platform/i18n';
+import { ACCESS_LEVELS, RESOURCE_LOCALES } from '@platform/resources/input';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import One from '../../layouts/One.astro';
+import Action from '../panel/Action.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import Empty from '../panel/Empty.astro';
+import Question from '../panel/Question.astro';
+import { keptFields } from '../panel/question.ts';
+import QuestionFold from '../panel/QuestionFold.astro';
+import SecretQuestion from '../panel/SecretQuestion.astro';
+import { LEVEL_WORDS } from '../portal-resources/words.ts';
+import { postedValues } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import { doneLine, errorLine, languageLabel, textIn } from '../staff/words.ts';
+import FileRows from './FileRows.astro';
+import { NO_FAULTS, textValues } from './form.ts';
+import { counted } from './list.ts';
+import { draftsOnly } from './office.ts';
+import { resourcePath, songPath } from './paths.ts';
+import { materialsHome, READ, readsMaterial } from './reach.ts';
+import { dayOf, type RecordPost, type RecordRead } from './record.ts';
+import RecordRow from './RecordRow.astro';
+import { faultsOfRefusal } from './refusal.ts';
+import RefusalLine from './RefusalLine.astro';
+import SongRows from './SongRows.astro';
+import TextFields from './TextFields.astro';
+import { ERROR_SOURCES, textFieldId } from './words.ts';
+import '../staff/editor.css';
+import './materials.css';
+import './record.css';
+
+interface Props {
+  read: RecordRead;
+  actor: Actor;
+  locale: Locale;
+  post?: RecordPost | undefined;
+}
+
+const { read, actor, locale, post = {} } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const home = materialsHome(actor);
+const pattern = `${home.list}/[resource]`;
+const refusal = read.refusal ?? post.refusal;
+const { refused, typed, asked } = post;
+
+const record = read.record ?? undefined;
+const resource = record?.resource;
+const song = record?.song;
+const title =
+  refusal?.kind === 'failed'
+    ? t('error.server.title')
+    : resource === undefined
+      ? t('panel.tab.materials')
+      : textIn(resource.title, locale);
+const self = resource === undefined ? '' : withQuery(resourcePath(resource.id), url);
+const here = resource === undefined ? '' : withQuery(home.of(resource.id), url);
+const expected = String(resource?.version ?? '');
+
+const faults = faultsOfRefusal(refusal);
+const refusedAction = refused?.get('action') ?? undefined;
+const posted = refused === undefined ? {} : postedValues(refused);
+const refusedLink =
+  refusedAction === 'link.set' ? { locale: posted['locale'], url: posted['url'] } : undefined;
+
+/** The control a fault of the refusal leads to: the field it names, or the part it is about. */
+function fieldId(name: string): string | undefined {
+  if (name === 'seasons') return 'material-seasons';
+  if (name === 'access') return 'material-who';
+  if (name === 'items') return 'material-files';
+  if (name === 'video') return 'song-video';
+  if (name === 'lyrics' || name === 'chords') return `song-${posted['locale'] ?? 'en'}-${name}`;
+  if (name === 'url') {
+    const language = RESOURCE_LOCALES.find((known) => known === refusedLink?.locale);
+    if (language === undefined) return undefined;
+    // Beside a PDF no link form is drawn: the fault leads to the row that holds the PDF.
+    const held = resource?.items.find((item) => item.locale === language)?.file ?? null;
+    return held === null ? `item-${language}-url` : `item-${language}`;
+  }
+  return textFieldId(name);
+}
+
+const published = resource?.publishedAt ?? null;
+const opens = (resource?.items.length ?? 0) > 0 || (song?.lyrics.length ?? 0) > 0;
+const drafts = resource !== undefined && draftsOnly(resource);
+const publishable = resource !== undefined && published === null && opens && !drafts;
+const line =
+  published !== null
+    ? t('materials.since', { day: dayOf(locale, published) })
+    : !opens
+      ? t(song === undefined ? 'materials.needsFile' : 'materials.needsWords')
+      : drafts
+        ? t('materials.row.draft')
+        : t('materials.done.unseen');
+
+/** The seasons a press puts it in or takes it out of: its own and those not over; the others are folded. */
+const tagged = new Set(resource?.seasons.map((season) => season.id));
+const seasons = record?.seasons ?? [];
+const near = seasons.filter((season) => tagged.has(season.id) || season.state !== 'archived');
+const past = seasons.filter((season) => !near.includes(season));
+const withOrWithout = (id: string): string[] =>
+  tagged.has(id) ? [...tagged].filter((each) => each !== id) : [...tagged, id];
+
+const textsOpen =
+  typed !== undefined || refusedAction === 'save' || url.searchParams.get('open') === 'texts';
+const description = resource?.description ?? null;
+
+/** What the address says was done. A publication, or its end, is said while it still holds. */
+const doing = url.searchParams.get('done');
+const drawn = post.refusal === undefined && asked === undefined && typed === undefined;
+const done =
+  resource === undefined || !drawn
+    ? undefined
+    : doing === 'publish' && published !== null
+      ? {
+          done: t('materials.done.publish', { title }),
+          undo: {
+            action: self,
+            fields: [
+              ['action', 'unpublish'],
+              ['expected', expected],
+            ] as const,
+          },
+        }
+      : doing === 'unpublish' && published === null
+        ? { done: t('materials.done.unpublish', { title }) }
+        : doing === 'create'
+          ? { done: t('materials.done.add', { title }), then: t('materials.done.unseen') }
+          : doing === null || doing === 'publish' || doing === 'unpublish'
+            ? undefined
+            : { done: doneLine(t, 'resources.admin', doing) };
+const error = errorLine(t, 'resources.admin', ERROR_SOURCES, url.searchParams.get('error'));
+---
+
+<One
+  title={title}
+  locale={locale}
+  actor={actor}
+  place={pattern}
+  names={resource === undefined ? {} : { [pattern]: title }}
+  titleLang={resource === undefined ? undefined : fallbackLang(resource.title, locale)}
+>
+  {resource !== undefined && readsMaterial(actor, resource) && (
+    <Action slot="actions" href={withQuery(home.of(resource.id), url, { [READ]: '1' })}>
+      {t('record.read')}
+    </Action>
+  )}
+  {refusal?.kind === 'failed' ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : resource === undefined ? (
+    <Empty
+      title={t(
+        refusal?.kind === 'not_allowed'
+          ? 'resources.admin.refused.not_allowed'
+          : 'materials.missingPage',
+      )}
+      icon="book"
+    >
+      <Action href={withQuery(home.list, url)}>{t('materials.back')}</Action>
+    </Empty>
+  ) : (
+    <div class="ma mt">
+      {done?.done !== undefined && (
+        <DoneLine
+          done={done.done}
+          then={'then' in done ? done.then : undefined}
+          undo={'undo' in done ? done.undo : undefined}
+        />
+      )}
+      {error !== undefined && drawn && (
+        <div class="se-alert" role="alert">
+          <p>{error}</p>
+        </div>
+      )}
+      <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} />
+      {description !== null && (
+        <p class="mt-about" lang={fallbackLang(description, locale)}>
+          {textIn(description, locale)}
+        </p>
+      )}
+      <div class="mt-sides">
+        <section class="mt-state" aria-labelledby="publication-heading">
+          <span class:list={['mt-lamp', published !== null && 'mt-lamp--on']} aria-hidden="true">
+            {published !== null && <Icon name="check" size={16} />}
+          </span>
+          <div class="mt-says">
+            <h2 id="publication-heading">
+              {t(published === null ? 'materials.notYet' : 'resources.admin.state.published')}
+            </h2>
+            <p class="ma-line">{line}</p>
+          </div>
+          {(publishable || published !== null) && (
+            <form method="post" action={self}>
+              <input
+                type="hidden"
+                name="action"
+                value={published === null ? 'publish' : 'unpublish'}
+              />
+              <input type="hidden" name="expected" value={expected} />
+              {published === null ? (
+                <Action kind="primary">{t('resources.admin.button.publish')}</Action>
+              ) : (
+                <button type="submit" class="se-button pk-button ma-soft">
+                  <span>{t('resources.admin.button.unpublish')}</span>
+                </button>
+              )}
+            </form>
+          )}
+        </section>
+
+        <div class="mt-made">
+          {song !== undefined && (
+            <SongRows
+              resource={resource}
+              song={song}
+              refused={refusedAction}
+              posted={posted}
+              faults={faults}
+              locale={locale}
+            />
+          )}
+          <section class="mt-part" id="material-files" aria-labelledby="files-title">
+            <h2 id="files-title">{t('materials.files')}</h2>
+            <FileRows
+              resource={resource}
+              refused={refusedLink}
+              faults={faults}
+              locale={locale}
+              action={self}
+            />
+          </section>
+          <section class="mt-part" aria-labelledby="texts-title">
+            <ul class="mt-rows">
+              <RecordRow
+                id="texts"
+                name={t('materials.details')}
+                does={t('materials.change')}
+                open={textsOpen}
+              >
+                <Fragment slot="line">{t(`resources.admin.kind.${resource.kind}`)}</Fragment>
+                <form method="post" action={self} class="mt-form mt-form--long">
+                  <input type="hidden" name="action" value="save" />
+                  <input type="hidden" name="expected" value={typed?.get('expected') ?? expected} />
+                  <TextFields
+                    values={
+                      typed !== undefined
+                        ? postedValues(typed)
+                        : refusedAction === 'save'
+                          ? posted
+                          : textValues(resource)
+                    }
+                    faults={refusedAction === 'save' ? faults : NO_FAULTS}
+                    locale={locale}
+                  />
+                  <Action>{t('materials.save')}</Action>
+                </form>
+              </RecordRow>
+            </ul>
+          </section>
+        </div>
+
+        <div class="mt-decided">
+          <form method="post" action={self} class="mt-part" aria-labelledby="material-who">
+            <input type="hidden" name="action" value="access" />
+            <input type="hidden" name="expected" value={expected} />
+            {resource.offline && <input type="hidden" name="offline" value="yes" />}
+            <h2 id="material-who">{t('materials.who')}</h2>
+            <div class="mt-chips">
+              {ACCESS_LEVELS.map((level) => (
+                <button
+                  type={level === resource.access ? 'button' : 'submit'}
+                  class="mt-chip"
+                  name="level"
+                  value={level}
+                  aria-pressed={level === resource.access ? 'true' : 'false'}
+                >
+                  {level === resource.access && <Icon name="check" size={16} />}
+                  <span>{t(LEVEL_WORDS[level])}</span>
+                </button>
+              ))}
+            </div>
+          </form>
+
+          <form method="post" action={self} class="mt-part">
+            <input type="hidden" name="action" value="access" />
+            <input type="hidden" name="expected" value={expected} />
+            <input type="hidden" name="level" value={resource.access} />
+            {!resource.offline && <input type="hidden" name="offline" value="yes" />}
+            <button
+              type="submit"
+              class="mt-keep"
+              aria-pressed={resource.offline ? 'true' : 'false'}
+              aria-describedby="kept-note"
+            >
+              <span class="ma-box">{resource.offline && <Icon name="check" size={16} />}</span>
+              <span>{t('materials.kept')}</span>
+            </button>
+            <p class="mt-keep-note" id="kept-note">
+              {t('materials.keptNote')}
+            </p>
+          </form>
+
+          {seasons.length > 0 && (
+            <section class="mt-part" aria-labelledby="material-seasons">
+              <h2 id="material-seasons">{t('resources.admin.field.seasons')}</h2>
+              <div class="mt-chips">
+                <form method="post" action={self}>
+                  <input type="hidden" name="action" value="seasons" />
+                  <input type="hidden" name="expected" value={expected} />
+                  <button
+                    type={tagged.size === 0 ? 'button' : 'submit'}
+                    class="mt-chip"
+                    aria-pressed={tagged.size === 0 ? 'true' : 'false'}
+                  >
+                    {tagged.size === 0 && <Icon name="check" size={16} />}
+                    <span>{t('materials.everySeason')}</span>
+                  </button>
+                </form>
+                {near.map((season) => (
+                  <form method="post" action={self}>
+                    <input type="hidden" name="action" value="seasons" />
+                    <input type="hidden" name="expected" value={expected} />
+                    {withOrWithout(season.id).map((id) => (
+                      <input type="hidden" name="seasons" value={id} />
+                    ))}
+                    <button
+                      type="submit"
+                      class="mt-chip"
+                      aria-pressed={tagged.has(season.id) ? 'true' : 'false'}
+                    >
+                      {tagged.has(season.id) && <Icon name="check" size={16} />}
+                      <span>{textIn(season.name, locale)}</span>
+                      {season.state === 'draft' && (
+                        <span class="mt-chip-note">{t('season.state.draft')}</span>
+                      )}
+                    </button>
+                  </form>
+                ))}
+              </div>
+              {past.length > 0 && (
+                <details class="ma-more">
+                  <summary>
+                    {counted(t, locale, 'materials.more', past.length)}
+                    <Icon name="chevronDown" size={16} />
+                  </summary>
+                  <div class="mt-chips">
+                    {past.map((season) => (
+                      <form method="post" action={self}>
+                        <input type="hidden" name="action" value="seasons" />
+                        <input type="hidden" name="expected" value={expected} />
+                        {withOrWithout(season.id).map((id) => (
+                          <input type="hidden" name="seasons" value={id} />
+                        ))}
+                        <button type="submit" class="mt-chip" aria-pressed="false">
+                          <span>{textIn(season.name, locale)}</span>
+                        </button>
+                      </form>
+                    ))}
+                  </div>
+                </details>
+              )}
+            </section>
+          )}
+
+          {published === null && (
+            <QuestionFold
+              id="material-delete"
+              opens={t('resources.admin.button.delete')}
+              title={t('resources.admin.confirm.delete', { name: title })}
+              lines={[t('materials.allGone')]}
+              does={t('resources.admin.button.delete')}
+              kind="danger"
+              action={self}
+              fields={[
+                ['action', 'delete'],
+                ['expected', expected],
+              ]}
+              locale={locale}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  )}
+  {resource !== undefined && asked?.confirm === 'save' && typed !== undefined && (
+    <SecretQuestion
+      words={asked.secrets}
+      action={self}
+      fields={keptFields(typed)}
+      locale={locale}
+    />
+  )}
+  {resource !== undefined && asked !== undefined && asked.confirm !== 'save' && (
+    <Question
+      title={
+        asked.confirm === 'delete'
+          ? t('resources.admin.confirm.delete', { name: title })
+          : asked.confirm === 'item.remove'
+            ? t('resources.admin.confirm.removePdf', {
+                language: languageLabel(t, 'resources.admin', asked.locale),
+              })
+            : t('resources.admin.confirm.removeAudio')
+      }
+      lines={[t(asked.confirm === 'delete' ? 'materials.allGone' : 'materials.fileGone')]}
+      does={t(
+        asked.confirm === 'delete'
+          ? 'resources.admin.button.delete'
+          : asked.confirm === 'audio.remove'
+            ? 'resources.admin.button.removeAudio'
+            : 'resources.admin.button.removePdf',
+      )}
+      kind="danger"
+      back={here}
+      action={asked.confirm === 'audio.remove' ? withQuery(songPath(resource.id), url) : self}
+      fields={[
+        ['action', asked.confirm],
+        ['expected', expected],
+        ...(asked.confirm === 'item.remove' ? [['locale', asked.locale] as const] : []),
+      ]}
+      locale={locale}
+    />
+  )}
+</One>

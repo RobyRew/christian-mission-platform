@@ -1,0 +1,410 @@
+---
+/**
+ * The plan of a season, in place of its table (docs/slices/P1-22.md, 3.6; the drawing season-plan): the sum of each team,
+ * of the pot and of the season, beside what is spent of it, and under them the sum of each kind of expense. One form and
+ * one Save, whose rules are `savePlan` of @platform/season/finance/budget: all of it is written or none of it.
+ *
+ * The large number is what is not given to a team yet, and "Left" is each sum less what is spent of it: both as the
+ * fields hold them, as they were read or as they were typed. A script counts them on while somebody types. When the teams
+ * are given more than the season has, the server asks for the reason in a field of its own, and the form stands as it was
+ * typed. A team that is closed keeps its sum, which nobody changes.
+ *
+ * A save that is refused because somebody else changed a sum meanwhile (`stale`) draws the form as it was typed, each
+ * such sum with what it is now, and at the versions of now: the next save is made by somebody who was told. After any
+ * other refusal the versions stay those that were read, so what somebody else changed is not written over unsaid.
+ *
+ * Whoever sets the plan and sees no money of the season (./reach.ts) has it without what is spent and what is left, and
+ * the plan of a season that is not `open` is read and has no field.
+ */
+import { allocationField, lineField } from '@platform/season/finance/budget';
+import { BASE_CURRENCY, CURRENCIES, type Currency } from '@platform/season/finance/money';
+import { categoryName } from '@platform/season/finance/categories';
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import Strip from '../panel/Strip.astro';
+import { teamColour } from '../panel/faces.ts';
+import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import { hundredths } from './count-plan.ts';
+import { closingAt } from './next.ts';
+import { type SeasonSpending, seasonSpending } from './overview.ts';
+import { BUDGET_PATH, MONEY_PATH } from './paths.ts';
+import { kindsInUse, type PlanMoney, type TeamPart } from './season.ts';
+import Sum from './Sum.astro';
+import { amountField, bigSize, moneyShort } from './words.ts';
+import '../panel/face.css';
+import './finance.css';
+import './money.css';
+
+interface Props {
+  money: PlanMoney;
+  typed?: Values | undefined;
+  faults: ReadonlySet<string>;
+  /** Somebody else changed a sum between the reading and the save that was refused. */
+  stale?: boolean | undefined;
+  /** Whoever sees no money of the season: nothing is said of what was spent, and Cancel reads the plan again. */
+  alone?: boolean | undefined;
+  /** The teams were given more than the season has: the reason is asked. */
+  asksReason: boolean;
+  url: URL;
+  locale: Locale;
+}
+
+const { money, typed, faults, stale = false, alone = false, asksReason, url, locale } = Astro.props;
+const t = translator(locale);
+const { budget, season, open } = money;
+const plan = budget.budget;
+const currency: Currency = plan?.currency ?? BASE_CURRENCY;
+const FORM = 'plan';
+const address = withQuery(BUDGET_PATH, url, { season: season.id });
+const back = withQuery(alone ? BUDGET_PATH : MONEY_PATH, url, { season: season.id });
+/** A sum as a field holds it, in the reader's decimal mark. */
+const written = (minor: number | undefined): string =>
+  minor === undefined ? '' : amountField(locale, (minor / 100).toFixed(2)).replace(/[.,]00$/, '');
+const valueOf = (field: string, minor: number | undefined): string =>
+  typed?.[field] ?? written(minor);
+/** The version a sum was read at, as the form says it beside the field (`<field>-at`). */
+const readAt = (field: string, version: number | undefined): string =>
+  (stale ? undefined : typed?.[`${field}-at`]) ?? (version === undefined ? '' : String(version));
+/** What a sum is now, when somebody else set it to something else than what was typed. */
+const changedTo = (
+  field: string,
+  set: { amountMinor: number; version: number } | undefined,
+): number | undefined =>
+  !stale ||
+  typed === undefined ||
+  set === undefined ||
+  typed[`${field}-at`] === String(set.version) ||
+  hundredths(valueOf(field, set.amountMinor)) === set.amountMinor
+    ? undefined
+    : set.amountMinor;
+const nowId = (field: string): string => `now-${field}`;
+
+const spentOf = (sum: SeasonSpending): number =>
+  sum.acceptedMinor + sum.submittedMinor + sum.queriedMinor;
+/** What stays of the sum a field holds; nothing while it holds none, or what is spent is not known. */
+const leftOf = (field: string, minor: number | undefined, spent: number | undefined) => {
+  const written = valueOf(field, minor);
+  const planned = written.trim() === '' ? undefined : hundredths(written);
+  return planned === undefined || spent === undefined ? undefined : planned - spent;
+};
+const sumOrNone = (minor: number | undefined): string =>
+  minor === undefined ? '—' : moneyShort(locale, { amountMinor: minor, currency });
+const parts = [...money.teams, money.pot];
+const rows = parts.map((part: TeamPart) => {
+  const id = part.team?.id ?? null;
+  const set = budget.allocations.find((each) => each.team === id);
+  const spending = seasonSpending([part.figures], currency);
+  /** Nothing is said while an expense has no figure in the plan's currency: less than was spent would stand there. */
+  const spent = spending.uncounted > 0 ? undefined : spentOf(spending);
+  return {
+    field: allocationField(id),
+    name: part.team?.name ?? t('finance.pot'),
+    colour: part.team === null ? undefined : teamColour(part.order),
+    leader: part.team === null ? t('finance.plan.potFor') : part.leaders[0]?.givenName,
+    set,
+    closed: !open || closingAt(part) === 4,
+    now: changedTo(allocationField(id), set),
+    spent,
+    left: leftOf(allocationField(id), set?.amountMinor, spent),
+  };
+});
+/** What the closed teams keep, which no field of the form holds. */
+const kept = rows.reduce((sum, row) => sum + (row.closed ? (row.set?.amountMinor ?? 0) : 0), 0);
+const spentAll = spentOf(
+  seasonSpending(
+    parts.map((part) => part.figures),
+    currency,
+  ),
+);
+/** An amount that is none counts as it was read: the large number goes by what may be saved. */
+const inField = (field: string, minor: number | undefined): number =>
+  hundredths(valueOf(field, minor)) ?? minor ?? 0;
+/** What no team was given, as the fields hold it: as it was read, or as it was typed. */
+const unshared = rows
+  .filter((row) => !row.closed)
+  .reduce(
+    (rest, row) => rest - inField(row.field, row.set?.amountMinor),
+    inField('total', plan?.totalMinor) - kept,
+  );
+const kinds = kindsInUse(money).map((category) => {
+  const field = lineField(category.id);
+  const set = budget.lines.find((line) => line.category === category.id);
+  return {
+    field,
+    name: categoryName(category, locale),
+    set,
+    now: changedTo(field, set),
+    spent: money.spending
+      .filter((each) => each.category === category.id && each.currency === currency)
+      .reduce((sum, each) => sum + each.acceptedMinor + each.submittedMinor + each.queriedMinor, 0),
+  };
+});
+const total = plan === null ? undefined : { amountMinor: plan.totalMinor, version: plan.version };
+const totalNow = changedTo('total', total);
+/** The currency may change only while nothing is given out in it (`budget_currency` of 0048). */
+const fixed = budget.allocations.length > 0 || budget.lines.length > 0;
+const faultId = 'plan-fault';
+const amountAt = (field: string, now?: number) => ({
+  inputmode: 'decimal' as const,
+  autocomplete: 'off' as const,
+  maxlength: '18',
+  'aria-invalid': faults.has(field) ? ('true' as const) : undefined,
+  'aria-describedby': faults.has(field) ? faultId : now === undefined ? undefined : nowId(field),
+});
+const badAmount = [...faults].some(
+  (field) => field === 'total' || field.startsWith('team-') || field.startsWith('kind-'),
+);
+---
+
+<form id={FORM} class="mo-plan" method="post" action={address} data-plan data-kept={String(kept)}>
+  <input type="hidden" name="season" value={season.id} />
+  <input type="hidden" name="total-at" value={readAt('total', total?.version)} />
+  <p class:list={['mo-big', bigSize(locale, { amountMinor: Math.abs(unshared), currency })]}>
+    <b data-plan-rest data-over={t('finance.plan.over')} data-under={t('finance.plan.unshared')}>
+      <Sum
+        money={{ amountMinor: Math.abs(unshared), currency }}
+        locale={locale}
+        cents={unshared % 100 !== 0}
+      />
+    </b>{' '}
+    <span data-plan-words>{t(unshared < 0 ? 'finance.plan.over' : 'finance.plan.unshared')}</span>
+  </p>
+  {badAmount && (
+    <p class="mo-fault" id={faultId} role="alert">
+      {t('finance.fault.amount')}
+    </p>
+  )}
+  <table class="mo-plan-table">
+    <caption class="pn-hidden">{t('finance.money.teams')}</caption>
+    <colgroup>
+      <col />
+      <col class="mo-col-planned" />
+      {!alone && <col span="2" class="mo-col-sum" />}
+    </colgroup>
+    <thead>
+      <tr>
+        <th scope="col">{t('finance.plan.team')}</th>
+        <th scope="col">{t('finance.plan.planned')}</th>
+        {!alone && (
+          <>
+            <th scope="col">{t('finance.plan.spent')}</th>
+            <th scope="col">{t('finance.money.leftHead')}</th>
+          </>
+        )}
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((row) => (
+        <tr>
+          <th scope="row" data-team={row.colour}>
+            <span class:list={[row.colour !== undefined && 'pk-team']}>{row.name}</span>
+            {row.leader !== undefined && <small>{row.leader}</small>}
+          </th>
+          <td>
+            {row.closed ? (
+              <span>{sumOrNone(row.set?.amountMinor)}</span>
+            ) : (
+              <>
+                <input
+                  type="text"
+                  name={row.field}
+                  aria-label={t('finance.plan.sumOf', { name: row.name })}
+                  value={valueOf(row.field, row.set?.amountMinor)}
+                  data-plan-sum
+                  {...amountAt(row.field, row.now)}
+                />
+                <input
+                  type="hidden"
+                  name={`${row.field}-at`}
+                  value={readAt(row.field, row.set?.version)}
+                />
+                {row.now !== undefined && (
+                  <small id={nowId(row.field)}>
+                    {t('finance.plan.now', { sum: sumOrNone(row.now) })}
+                  </small>
+                )}
+              </>
+            )}
+          </td>
+          {!alone && (
+            <>
+              <td data-label={t('finance.plan.spent')}>{sumOrNone(row.spent)}</td>
+              <td data-label={t('finance.money.leftHead')} data-plan-spent={row.spent}>
+                <b>{sumOrNone(row.left)}</b>
+              </td>
+            </>
+          )}
+        </tr>
+      ))}
+    </tbody>
+    <tfoot>
+      <tr>
+        <th scope="row">
+          {open ? (
+            <label for="plan-total">{t('finance.plan.season')}</label>
+          ) : (
+            t('finance.plan.season')
+          )}
+        </th>
+        <td>
+          {open ? (
+            <input
+              type="text"
+              id="plan-total"
+              name="total"
+              required
+              value={valueOf('total', plan?.totalMinor)}
+              data-plan-total
+              {...amountAt('total', totalNow)}
+            />
+          ) : (
+            <span>{sumOrNone(plan?.totalMinor)}</span>
+          )}
+          {totalNow !== undefined && (
+            <small id={nowId('total')}>{t('finance.plan.now', { sum: sumOrNone(totalNow) })}</small>
+          )}
+        </td>
+        {!alone && (
+          <>
+            <td data-label={t('finance.plan.spent')}>
+              {moneyShort(locale, { amountMinor: spentAll, currency })}
+            </td>
+            <td data-label={t('finance.money.leftHead')} data-plan-spent={spentAll}>
+              <b>{sumOrNone(leftOf('total', plan?.totalMinor, spentAll))}</b>
+            </td>
+          </>
+        )}
+      </tr>
+    </tfoot>
+  </table>
+  {/* The server asks for it: more was given to the teams than the season has. */}
+  {asksReason && (
+    <div class="mo-plan-reason">
+      <label for="plan-reason">{t('finance.plan.reason')}</label>
+      <input
+        id="plan-reason"
+        name="reason"
+        required
+        autofocus
+        maxlength="500"
+        autocomplete="off"
+        value={typed?.['reason'] ?? plan?.reason ?? ''}
+        aria-invalid={faults.has('reason') ? 'true' : undefined}
+      />
+    </div>
+  )}
+  {kinds.length > 0 && (
+    <table class="mo-plan-table mo-plan-table--kinds">
+      <caption>{t('finance.money.kindsName')}</caption>
+      <colgroup>
+        <col />
+        <col class="mo-col-planned" />
+        {!alone && <col span="2" class="mo-col-sum" />}
+      </colgroup>
+      <thead class="pn-hidden">
+        <tr>
+          <th scope="col">{t('finance.field.category')}</th>
+          <th scope="col">{t('finance.plan.planned')}</th>
+          {!alone && (
+            <>
+              <th scope="col">{t('finance.plan.spent')}</th>
+              <th scope="col">{t('finance.money.leftHead')}</th>
+            </>
+          )}
+        </tr>
+      </thead>
+      <tbody>
+        {kinds.map((kind) => (
+          <tr>
+            <th scope="row">{kind.name}</th>
+            <td>
+              {open ? (
+                <>
+                  <input
+                    type="text"
+                    name={kind.field}
+                    aria-label={t('finance.plan.sumOf', { name: kind.name })}
+                    value={valueOf(kind.field, kind.set?.amountMinor)}
+                    {...amountAt(kind.field, kind.now)}
+                  />
+                  <input
+                    type="hidden"
+                    name={`${kind.field}-at`}
+                    value={readAt(kind.field, kind.set?.version)}
+                  />
+                  {kind.now !== undefined && (
+                    <small id={nowId(kind.field)}>
+                      {t('finance.plan.now', { sum: sumOrNone(kind.now) })}
+                    </small>
+                  )}
+                </>
+              ) : (
+                <span>{sumOrNone(kind.set?.amountMinor)}</span>
+              )}
+            </td>
+            {!alone && (
+              <>
+                <td data-label={t('finance.plan.spent')}>
+                  {moneyShort(locale, { amountMinor: kind.spent, currency })}
+                </td>
+                <td data-label={t('finance.money.leftHead')} data-plan-spent={kind.spent}>
+                  <b>{sumOrNone(leftOf(kind.field, kind.set?.amountMinor, kind.spent))}</b>
+                </td>
+              </>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )}
+  {open && (
+    <div class="mo-plan-more">
+      {fixed ? (
+        <input type="hidden" name="currency" value={currency} />
+      ) : (
+        <p>
+          <label for="plan-currency">{t('finance.field.currency')}</label>
+          <span class="fi-menu">
+            <select id="plan-currency" name="currency">
+              {CURRENCIES.map((code) => (
+                <option value={code} selected={(typed?.['currency'] ?? currency) === code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+          </span>
+        </p>
+      )}
+      <p>
+        <label for="plan-note">{t('finance.field.note')}</label>
+        <input
+          id="plan-note"
+          name="note"
+          maxlength="500"
+          autocomplete="off"
+          value={typed?.['note'] ?? plan?.note ?? ''}
+          aria-invalid={faults.has('note') ? 'true' : undefined}
+        />
+      </p>
+    </div>
+  )}
+</form>
+{open && (
+  <div class="pk-foot mo-plan-foot">
+    <Strip title={t('finance.money.changePlan')} spoken>
+      <Action slot="wait" kind="quiet" href={back}>
+        {t('finance.expense.cancel')}
+      </Action>
+      <Action slot="accept" kind="primary" form={FORM} name="action" value="plan.set">
+        {t('finance.plan.save')}
+      </Action>
+    </Strip>
+  </div>
+)}
+<script>
+  import { countPlan } from './count-plan.ts';
+
+  countPlan();
+</script>

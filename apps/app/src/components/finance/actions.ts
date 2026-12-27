@@ -4,7 +4,7 @@
  * shows after it. A post that names no action of its page is `UnknownAction` (400).
  */
 import { confirmAdvance, recordAdvance, voidAdvance } from '@platform/season/finance/advances';
-import { setAllocation, setBudget, setBudgetLine } from '@platform/season/finance/budget';
+import { type PlanSum, savePlan } from '@platform/season/finance/budget';
 import {
   addCategory,
   changeCategory,
@@ -81,55 +81,78 @@ function expenseInput(form: URLSearchParams): Record<ExpenseField, unknown> {
   return input;
 }
 
+/** The version a sum of the plan was read at: none for one that was not set. */
+function readAt(form: URLSearchParams, field: string): number | null {
+  return versionOf(new URLSearchParams({ expected: form.get(`${field}-at`) ?? '' }));
+}
+
 /**
- * A post of the budget's page for the season `season`, under `budgets.set`: `budget.set` (currency, total,
- * note, reason), `line.set` (a category and an amount, empty to remove the line) and `allocation.set` (a team
- * or the pot, an amount, a note, a reason), each against the version read.
+ * The post of the plan of the season `season`, under `budgets.set`: `plan.set` holds the season's sum, its currency and
+ * note, the sum of each team and of the pot, and the line of each kind of expense, all in one form (PlanForm.astro). A
+ * sum that was read at a version names it beside itself (`<field>-at`). Every amount that is none is named at once.
  */
-export async function performBudgetAction(
+export async function performPlanAction(
   client: Queryable,
   season: string,
   form: URLSearchParams,
 ): Promise<string> {
-  switch (form.get('action')) {
-    case 'budget.set': {
-      const currency =
-        form.get('currency') === null ? BASE_CURRENCY : readCurrency(form.get('currency'));
-      await setBudget(client, {
-        season,
-        currency,
-        totalMinor: readMinor(form.get('total'), 'total'),
-        note: readText(form.get('note'), 'note', 500, { lines: true }),
-        reason: readText(form.get('reason'), 'reason', 500, { lines: true }),
-        expected: versionOf(form),
-      });
-      return 'budget.set';
+  if (form.get('action') !== 'plan.set') throw new UnknownAction();
+  const faults: string[] = [];
+  const attempt = <T>(read: () => T): T | undefined => {
+    try {
+      return read();
+    } catch (error) {
+      if (!(error instanceof FinanceError)) throw error;
+      faults.push(...(error.fields ?? []));
+      return undefined;
     }
-    case 'line.set': {
-      const written = (form.get('amount') ?? '').trim();
-      await setBudgetLine(client, {
-        season,
-        category: readId(form.get('category')),
-        amountMinor: written === '' ? null : readMinor(written, 'amount'),
-        expected: versionOf(form),
-      });
-      return 'line.set';
-    }
-    case 'allocation.set': {
-      const team = form.get('team');
-      await setAllocation(client, {
-        season,
-        team: team === POT_FIELD ? null : readId(team),
-        amountMinor: readMinor(form.get('amount'), 'amount'),
-        note: readText(form.get('note'), 'note', 500, { lines: true }),
-        reason: readText(form.get('reason'), 'reason', 500, { lines: true }),
-        expected: versionOf(form),
-      });
-      return 'allocation.set';
-    }
-    default:
-      throw new UnknownAction();
+  };
+  /** The sums of the fields that begin with `prefix`, each with what it is for. */
+  const sums = (prefix: 'team' | 'kind'): { of: string; sum: PlanSum }[] =>
+    [...new Set(form.keys())].flatMap((field) => {
+      if (!field.startsWith(`${prefix}-`) || field.endsWith('-at')) return [];
+      const written = (form.get(field) ?? '').trim();
+      const amountMinor = written === '' ? null : attempt(() => readMinor(written, field));
+      return amountMinor === undefined
+        ? []
+        : [
+            {
+              of: field.slice(prefix.length + 1),
+              sum: { amountMinor, expected: readAt(form, field) },
+            },
+          ];
+    });
+  const totalMinor = attempt(() => readMinor(form.get('total'), 'total'));
+  const currency = attempt(() =>
+    form.get('currency') === null ? BASE_CURRENCY : readCurrency(form.get('currency')),
+  );
+  const note = attempt(() => readText(form.get('note'), 'note', 500, { lines: true }));
+  const reason = attempt(() => readText(form.get('reason'), 'reason', 500, { lines: true }));
+  const allocations = sums('team').map(({ of, sum }) => ({
+    ...sum,
+    team: of === POT_FIELD ? null : readId(of),
+  }));
+  const lines = sums('kind').map(({ of, sum }) => ({ ...sum, category: readId(of) }));
+  if (
+    faults.length > 0 ||
+    totalMinor === undefined ||
+    currency === undefined ||
+    note === undefined ||
+    reason === undefined
+  ) {
+    throw new FinanceError('invalid', faults);
   }
+  await savePlan(client, {
+    season,
+    currency,
+    totalMinor,
+    note,
+    reason,
+    expected: readAt(form, 'total'),
+    allocations,
+    lines,
+  });
+  return 'plan.set';
 }
 
 /**

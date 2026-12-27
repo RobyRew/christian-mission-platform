@@ -1,0 +1,27 @@
+---
+/**
+ * The subscribers (docs/slices/P1-23.md, section 4; docs/slices/P2-08.md, COM-04), a page of Messages behind
+ * `newsletter.manage` for the organisation. The address the newsletter had leads here, and its form is still posted there.
+ */
+import type { Subscribers } from '@platform/email/campaigns/newsletter';
+
+import { loadSubscribers } from '../../components/campaigns/load.ts';
+import { refusalOf } from '../../components/campaigns/refusal.ts';
+import SubscribersScreen from '../../components/campaigns/SubscribersScreen.astro';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const { locals } = Astro;
+
+let subscribers: Subscribers | undefined;
+try {
+  subscribers = await loadSubscribers(locals.services().pool, actor);
+} catch (error) {
+  const where = { requestId: locals.requestId, page: 'subscribers' };
+  Astro.response.status = refusalOf(error, where).status;
+}
+---
+
+<SubscribersScreen subscribers={subscribers} actor={actor} locale={locale} />

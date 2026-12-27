@@ -1,146 +1,47 @@
 ---
 /**
- * A person's notifications (COM-09; docs/slices/P2-12.md), behind the session guard, in the portal. The
- * newest fifty in three groups (today, this week, earlier), each row the words of what it is about, its kind and
- * how long ago (components/notifications/words.ts), bold and with a dot while it is not read, and a link that
- * marks it read and opens it (`/notifications/[notification]`). "Mark all as read" posts and comes back with
- * `?done=read`: it stands in the head on a wide screen, and on a phone, whose top bar has no room for its words
- * beside the link back, at the end of the first group's label. Read and changed in the person's own context
- * (components/notifications); a post the page does not take is drawn again with its status and a sentence,
- * any other failure is logged by its name and code and answered 500. No script.
+ * The address a person's notifications had before "For me" of Messages (docs/slices/P1-23.md, section 4), behind the
+ * session guard. Opened, it leads there in one step: to `/messages/for-me` for whoever has the inbox at `/messages`, and
+ * to `/messages` for everybody else. The post that marks every notification read stays here and comes back to the list
+ * with `?done=read`; a post it does not take draws the list again with its status and a sentence.
  */
 import { applicantRequest, asOwn } from '../../applicant.ts';
+import { FOR_ME_PATH, MESSAGES_PATH } from '../../components/messages/paths.ts';
+import { inboxActor } from '../../components/messages/who.ts';
 import { listAction } from '../../components/notifications/actions.ts';
-import {
-  type ListPage,
-  loadList,
-  NOTIFICATION_SETTINGS_PATH,
-  NOTIFICATIONS_LIST_PATH,
-  openPath,
-} from '../../components/notifications/load.ts';
-import {
-  GROUP_WORDS,
-  groupOf,
-  GROUPS,
-  KIND_ICONS,
-  rowWords,
-} from '../../components/notifications/words.ts';
-import Action from '../../components/panel/Action.astro';
-import Empty from '../../components/panel/Empty.astro';
-import ListRow from '../../components/panel/ListRow.astro';
-import Notice from '../../components/panel/Notice.astro';
-import '../../components/notifications/notifications.css';
-import '../../components/portal/person.css';
+import { type ForMe, readForMe } from '../../components/notifications/forMe.ts';
+import ForMeScreen from '../../components/notifications/ForMeScreen.astro';
+import { keptParameters } from '../../components/notifications/load.ts';
 import { UnknownAction } from '../../components/staff/form.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
-import Portal from '../../layouts/Portal.astro';
 import { readForm } from '../../staff.ts';
 
 export const prerender = false;
 
-const { person, locale, t } = await applicantRequest(Astro);
-const where = { requestId: Astro.locals.requestId, page: 'notifications' };
+const { locals, url } = Astro;
+const list = (await inboxActor(locals)) === undefined ? MESSAGES_PATH : FOR_ME_PATH;
 
-let refused: 400 | 413 | 415 | 500 | undefined;
+let told: ForMe | undefined;
+let refused = false;
 if (Astro.request.method === 'POST') {
+  const { person } = await applicantRequest(Astro);
   try {
     const form = await readForm(Astro.request);
     if (person === undefined) throw new UnknownAction();
-    const { pool } = Astro.locals.services();
+    const { pool } = locals.services();
     const done = await asOwn(pool, person, (client) => listAction(client, form));
-    Astro.locals.seeOther = withQuery(NOTIFICATIONS_LIST_PATH, Astro.url, { done });
+    locals.seeOther = withQuery(list, url, { done });
   } catch (error) {
-    refused = formRefusalOf(error)?.status ?? failure(error, 'notifications failed', where).status;
+    const where = { requestId: locals.requestId, page: 'notifications' };
+    const { status } = formRefusalOf(error) ?? failure(error, 'notifications failed', where);
+    told = await readForMe(Astro);
+    refused = !told.failed;
+    Astro.response.status = told.failed ? 500 : status;
   }
+} else {
+  locals.seeOther = withQuery(list, url, keptParameters(url));
 }
-
-let page: ListPage = { rows: [], subjects: new Map() };
-if (Astro.locals.seeOther === undefined && refused !== 500 && person !== undefined) {
-  try {
-    const { pool } = Astro.locals.services();
-    page = await asOwn(pool, person, loadList);
-  } catch (error) {
-    refused = failure(error, 'notifications failed', where).status;
-  }
-}
-if (refused !== undefined) Astro.response.status = refused;
-
-const now = new Date();
-const { rows, subjects } = page;
-const groups = GROUPS.map((group) => ({
-  group,
-  rows: rows
-    .filter((row) => groupOf(row.createdAt, now) === group)
-    .map((row) => ({
-      row,
-      words: rowWords(t, locale, row, subjects.get(row.subjectId ?? ''), now),
-    })),
-})).filter((each) => each.rows.length > 0);
-const unread = refused !== 500 && rows.some((row) => row.readAt === null);
-const self = withQuery(NOTIFICATIONS_LIST_PATH, Astro.url);
-const read = Astro.url.searchParams.get('done') === 'read' && refused === undefined;
-const title = refused === 500 ? t('error.server.title') : t('notifications.title');
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Portal title={title} locale={locale}>
-    <Fragment slot="actions">
-      {unread && (
-        <form method="post" action={self} class="nt-read-all nt-read-all--head">
-          <input type="hidden" name="action" value="read-all" />
-          <Action kind="quiet">{t('notifications.readAll')}</Action>
-        </form>
-      )}
-      <Action kind="quiet" icon="sliders" href={withQuery(NOTIFICATION_SETTINGS_PATH, Astro.url)}>
-        {t('notifications.settings.title')}
-      </Action>
-    </Fragment>
-    {refused === 500 ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <>
-        {read && <Notice tone="done">{t('notifications.readAll.done')}</Notice>}
-        {refused !== undefined && (
-          <Notice tone="refused" role="alert">
-            {t('notifications.refused')}
-          </Notice>
-        )}
-        {rows.length === 0 ? (
-          <Empty
-            title={t('notifications.empty')}
-            text={t('notifications.empty.text')}
-            icon="bell"
-          />
-        ) : (
-          groups.map((each, index) => (
-            <div class="pk-list-group nt-group">
-              <div class="nt-group-head">
-                <h2 class="pk-list-label" id={`group-${each.group}`}>
-                  {t(GROUP_WORDS[each.group])}
-                </h2>
-                {unread && index === 0 && (
-                  <form method="post" action={self} class="nt-read-all nt-read-all--list">
-                    <input type="hidden" name="action" value="read-all" />
-                    <Action kind="quiet">{t('notifications.readAll')}</Action>
-                  </form>
-                )}
-              </div>
-              <ul class="pk-list" aria-labelledby={`group-${each.group}`}>
-                {each.rows.map(({ row, words }) => (
-                  <ListRow
-                    label={words.label}
-                    href={withQuery(openPath(row.id), Astro.url)}
-                    description={words.description}
-                    icon={KIND_ICONS[row.kind]}
-                    unread={row.readAt === null}
-                  />
-                ))}
-              </ul>
-            </div>
-          ))
-        )}
-      </>
-    )}
-  </Portal>
-)}
+{told !== undefined && <ForMeScreen told={told} apart={list === FOR_ME_PATH} refused={refused} />}

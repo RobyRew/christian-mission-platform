@@ -1,6 +1,8 @@
-// Hardening P1-18 (docs/hardening.md, "the pages moved into the panel"): the inbox table and the resource
-// table draw as cards below 1024 px (64rem) and as tables from it. A style sheet is read as text and its
-// media blocks are taken apart, since the test runner draws no layout.
+// Hardening P1-18 (docs/hardening.md, "the pages moved into the panel"): a table of the panel draws as cards on a phone.
+// The inbox and the materials had tables with a width of their own, 64rem; both are lists of rows at every width since
+// docs/slices/P1-23.md, section 10, which inbox.render.test.ts and resource-editor.render.test.ts hold. The rule every
+// table shares is left. A style sheet is read as text and its media blocks are taken apart, since the test runner draws
+// no layout.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -45,45 +47,26 @@ function sheet(path: string): string {
   return readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 }
 
-const TABLES = [
-  { name: 'the inbox', css: '../src/components/inbox/inbox.css', scope: '.in-list .pk-table' },
-  {
-    name: 'the resources',
-    css: '../src/components/resource-editor/editor.css',
-    scope: '.re-table .pk-table',
-  },
-] as const;
-
-describe.each(TABLES)('the table of $name', ({ css, scope }) => {
-  const { media, outside } = partsOf(sheet(css));
-  /** Whether the block hides the head of `table`, and so turns its rows into cards. */
-  const hides = (body: string, table: string): boolean =>
+describe('the tables of the panel', () => {
+  const { media, outside } = partsOf(sheet('../src/layouts/panel.css'));
+  /** Whether the block hides the head of a table, and so turns its rows into cards. */
+  const hides = (body: string): boolean =>
     [...body.matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(
       ([, selectors = '', rules = '']) =>
-        selectors.split(',').some((each) => each.trim() === `${table} thead`) &&
+        selectors.split(',').some((each) => each.trim() === '.pk-table thead') &&
         /display:\s*none/.test(rules),
     );
-  const cards = media.filter((block) => hides(block.body, scope));
 
-  test('turns into cards below 64rem, and at no other width', () => {
-    // Below 48rem by the rule of every table of the panel, from there to 64rem by the list's own.
-    const shared = partsOf(sheet('../src/layouts/panel.css')).media.filter((block) =>
-      hides(block.body, '.pk-table'),
-    );
-    expect(shared.map((block) => block.query)).toEqual(['(max-width: 47.999rem)']);
-    expect(cards.map((block) => block.query)).toEqual(['(48rem <= width < 64rem)']);
+  test('turn into cards below 48rem, and at no other width', () => {
+    expect(media.filter((block) => hides(block.body)).map((block) => block.query)).toEqual([
+      '(max-width: 47.999rem)',
+    ]);
   });
 
-  test('keeps the head of the table outside any width below that, and outside the media blocks', () => {
+  test('keep their head at every other width', () => {
     expect(outside).not.toMatch(/thead\s*\{\s*display:\s*none/);
-    for (const block of media.filter((each) => !cards.includes(each))) {
+    for (const block of media.filter((each) => !hides(each.body))) {
       expect(block.body, block.query).not.toMatch(/thead\s*\{\s*display:\s*none/);
     }
-  });
-
-  test('leaves the table as a table from 64rem', () => {
-    const wide = media.filter((block) => block.query === '(width >= 64rem)');
-    expect(wide.length).toBeGreaterThan(0);
-    for (const block of wide) expect(block.body).not.toMatch(/display:\s*block/);
   });
 });

@@ -1,0 +1,25 @@
+---
+/**
+ * A thin line that says how much of a whole a sum is, beside the sum itself (docs/slices/P1-23.md, picture 32): in the
+ * colour of a team, or quiet. Drawing alone. Its width is an attribute, as the parts of the budget have theirs.
+ */
+import type { TeamColour } from '../panel/faces.ts';
+import '../panel/face.css';
+import './money.css';
+
+interface Props {
+  /** From nought to one; past the ends it is the end. */
+  share: number;
+  team?: TeamColour | undefined;
+  /** Without the ground of the whole behind it. */
+  bare?: boolean;
+}
+
+const { share, team, bare = false } = Astro.props;
+const width = Math.max(0, Math.min(1, Number.isFinite(share) ? share : 0)) * 100;
+---
+
+<svg class:list={['mo-line', bare && 'mo-line--bare']} data-team={team} aria-hidden="true">
+  <rect class="mo-line-whole" width="100%" height="100%"></rect>
+  {width > 0 && <rect class="mo-line-part" width={`${width.toFixed(1)}%`} height="100%"></rect>}
+</svg>

@@ -1,0 +1,386 @@
+/*
+ * The money of a team as its leader reads it (docs/slices/P1-22.md, 3.13; the drawings of the trip): the large sum and
+ * the paper under it, what waits, the expenses by day, and beside them a receipt to add. The papers, the rows and the
+ * verdict are those of ./money.css, the days those of ./finance.css; here stands what differs on a page of one's own.
+ */
+
+.lm {
+  container: lm / inline-size;
+}
+
+.lm-columns,
+.lm-main,
+.lm-side,
+.lm-close,
+.lm-teams {
+  display: flex;
+  flex-direction: column;
+  gap: 2.25rem;
+  min-width: 0;
+}
+
+.lm-side {
+  gap: 1.75rem;
+}
+
+.lm-close {
+  gap: 1.5rem;
+  scroll-margin-block-start: 6rem;
+}
+
+@container lm (min-width: 42rem) {
+  .lm-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(15rem, 34cqi, 22rem);
+    gap: 2.5rem 3rem;
+    align-items: start;
+  }
+
+  .lm-main {
+    gap: 2.75rem;
+  }
+}
+
+/* The teams of earlier years stand under the money of this one, as far from it as its own sections are apart. */
+.pn-page > .lm--under {
+  margin-block-start: 1.25rem;
+}
+
+.pn .lm :is(p, h2, h3) {
+  margin: 0;
+}
+
+.pn .lm-under {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.pt .pn-head:has(+ .pn-page > .lm-under) {
+  margin-block-end: 0;
+}
+
+/* ---- What the leader holds, and the paper under it ------------------------------------------------------- */
+
+.lm-paper {
+  container: lm-paper / inline-size;
+}
+
+.pn .lm .lm-hold {
+  display: flex;
+  flex-direction: column;
+  margin-block-end: 1rem;
+  font-size: var(--mp-text-body);
+  font-weight: 400;
+  letter-spacing: normal;
+}
+
+.lm-hold > span:first-child {
+  color: var(--ink-2);
+}
+
+.lm-hold > .lm-amount {
+  font-size: min(clamp(2.5rem, 1.75rem + 5cqi, 3.5rem), 15cqi);
+  font-weight: var(--mp-weight-display);
+  letter-spacing: var(--mp-tracking-countdown);
+  line-height: 1.1;
+}
+
+/* A sum longer than the whole line, at a large text size on a small phone, breaks instead of widening the page. */
+.lm .mo-item-sum {
+  overflow-wrap: anywhere;
+}
+
+/* The currency of a sum too long for its line goes under its number. */
+.lm-amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.lm-amount small {
+  margin-inline-start: 0.12em;
+  font-size: max(0.4em, 0.8125rem);
+  font-weight: 590;
+  letter-spacing: normal;
+}
+
+.lm-paper ul {
+  gap: 1.25rem;
+}
+
+.lm-paper li .mo-item-words > :first-child {
+  font-weight: 400;
+}
+
+.lm-paper .mo-item-words small {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+/* As high as a finger wants it; the lines around it stay where they are. */
+.pn .lm .lm-count {
+  display: inline-block;
+  margin-block: -0.625rem;
+  padding-block: 0.625rem;
+  text-decoration-line: underline;
+  text-decoration-color: var(--mp-control-line);
+  text-decoration-thickness: 0.0625rem;
+  text-underline-offset: 0.25rem;
+}
+
+.pn .mo .lm-paper .mo-verdict {
+  margin-block-start: 1.125rem;
+  font-size: var(--mp-text-body);
+  letter-spacing: normal;
+}
+
+/* The words keep one line where there is room for them, and the sum goes under them at the end of the line. */
+.lm-paper .mo-verdict .mo-item-words {
+  flex: 1 1 auto;
+}
+
+.lm-paper .mo-verdict strong,
+.lm-paper .mo-verdict--if .mo-item-words > strong {
+  color: var(--ink);
+  font-size: min(1.25rem, 10cqi);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+}
+
+.lm-paper .mo-verdict-sum,
+.lm-paper .mo-verdict--if .mo-verdict-sum {
+  font-size: min(clamp(2rem, 1.25rem + 4.5cqi, 2.75rem), 12cqi);
+  font-weight: var(--mp-weight-display);
+  letter-spacing: var(--mp-tracking-title);
+  line-height: 1.1;
+}
+
+/* A sum of a million and more keeps the size of the others where it has the room, and gives way on a phone. */
+.lm-hold > .lm-amount--long {
+  font-size: min(clamp(2.5rem, 1.75rem + 5cqi, 3.5rem), 10cqi);
+}
+
+.mo-verdict-sum > .lm-amount--long {
+  font-size: min(1em, 9cqi);
+}
+
+/* Something waits: the sum is as large and lighter, since it is one to look forward to and none to count on. */
+.lm-paper .mo-verdict--if .mo-verdict-sum {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
+.lm-paper > .mo-note {
+  margin-block-start: 0.75rem;
+}
+
+.lm-returned {
+  color: var(--ink);
+}
+
+/* ---- What waits, and the expenses ------------------------------------------------------------------------ */
+
+.pn .lm-waits {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+  list-style: none;
+}
+
+.lm-waits > li + li {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.lm-wait-title {
+  overflow-wrap: anywhere;
+}
+
+.lm-cash {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.875rem 1rem;
+  padding: 1rem;
+}
+
+.lm-cash-words {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.lm-cash-words strong {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.lm-cash-words > span {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.lm-cash > form {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.lm-cash .pk-button {
+  width: 100%;
+}
+
+/* Text at twice the size on a phone: the mark says nothing the words do not, and the amount needs its place. */
+@container lm (max-width: 14rem) {
+  .lm-cash {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lm-cash > .mp-mark {
+    display: none;
+  }
+}
+
+@container lm (min-width: 30rem) {
+  .lm-cash {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .lm-cash > form {
+    grid-column: auto;
+  }
+
+  .lm-cash .pk-button {
+    width: auto;
+  }
+}
+
+/*
+ * The words of a row keep the width of a short name. Where the amount does not fit beside that, in the narrow column at a
+ * tablet or at a large text size, it goes under them, at the end of the line as in the paper above.
+ */
+.lm .fi-days-row:has(> .fi-days-amount) {
+  flex-wrap: wrap;
+}
+
+.lm .fi-days-row:has(> .fi-days-amount) > .fi-days-text {
+  flex-basis: 6rem;
+}
+
+.lm .fi-days-row > .fi-days-amount {
+  max-width: 100%;
+  margin-inline-start: auto;
+  font-size: min(1em, 8.5cqi);
+}
+
+.lm .fi-days-sub {
+  overflow-wrap: anywhere;
+}
+
+.pn .lm-days .fi-days-head {
+  padding-block: 0.875rem 0.125rem;
+  background: none;
+}
+
+.lm-days > div + div {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.lm .lm-asks {
+  color: var(--rw-warn);
+  font-weight: 590;
+}
+
+.lm-days .mo-item--gone .mo-item-sum {
+  color: var(--ink-3);
+  font-weight: 400;
+  text-decoration: line-through;
+}
+
+.pn .lm-link {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  text-decoration-line: underline;
+  text-decoration-color: var(--mp-control-line);
+  text-decoration-thickness: 0.0625rem;
+  text-underline-offset: 0.25rem;
+}
+
+/* ---- Beside them ----------------------------------------------------------------------------------------- */
+
+.lm-take {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+/* The one button of the receipt (../portal/ReceiptCamera.astro) stands here beside the styles of the large tile of a new
+   expense, which Today does not load: what they say of the tile is taken back. */
+.lm-take .fi-pick--button .fi-pick-tile {
+  flex-direction: row;
+}
+
+.lm-take .fi-pick--button .fi-pick-icon {
+  width: auto;
+  height: auto;
+  background: none;
+  color: inherit;
+}
+
+.lm-take .pe-drop:not(.pe-drop--quiet) .fi-pick-tile {
+  border-color: transparent;
+}
+
+.lm-take .fi-pick--button strong {
+  font-size: inherit;
+  letter-spacing: inherit;
+}
+
+.lm-fact {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.75rem 1rem;
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+}
+
+.lm-fact small {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+/* ---- Without the second step ----------------------------------------------------------------------------- */
+
+.lm-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.25rem;
+  max-width: 34rem;
+}
+
+.lm-step > p {
+  font-size: 1.25rem;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+/* ---- The end of it --------------------------------------------------------------------------------------- */
+
+@container lm (max-width: 30rem) {
+  .lm-act .pk-button,
+  .lm-step > .pk-button {
+    width: 100%;
+  }
+}
+
+/* Nobody enters an expense while the sum is held, so the page has no button that would be refused. */
+.sh:has(.lm--held) .pt-receipt {
+  display: none;
+}

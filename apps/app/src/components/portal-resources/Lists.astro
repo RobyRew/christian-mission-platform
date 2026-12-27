@@ -1,0 +1,111 @@
+---
+/**
+ * The materials of a page as its lists (docs/slices/P1-23.md, picture 34): the songs of the season in the order they are
+ * sung, then the others by kind. A song of the list is not named a second time. At a desk the songs stand beside the
+ * rest. Every row is drawn, those a search does not find hidden, so that the script can search as one types; a list
+ * without a row in sight goes with its heading.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { ResourceKind } from '@platform/resources/input';
+import type { PortalResource, PortalSetlistEntry } from '@platform/resources/portal';
+
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import { KIND_WORDS } from '../resource-editor/list.ts';
+import { textIn } from '../staff/words.ts';
+import { found } from './filter.ts';
+import ResourceRow from './ResourceRow.astro';
+
+interface Props {
+  resources: readonly PortalResource[];
+  setlist: readonly PortalSetlistEntry[];
+  locale: Locale;
+  /** The address of the place without a search and a kind, for a search that finds nothing. */
+  everything: string;
+  search?: string;
+  /** Something of the place is kept on phones: each row says what it is without a signal. */
+  keeps?: boolean;
+  /** The page is the one a device keeps. */
+  offline?: boolean;
+}
+
+const {
+  resources,
+  setlist,
+  locale,
+  everything,
+  search = '',
+  keeps = false,
+  offline = false,
+} = Astro.props;
+const t = translator(locale);
+const byId = new Map(resources.map((resource) => [resource.id, resource]));
+const songs = setlist.flatMap((entry) => {
+  const resource = byId.get(entry.resource);
+  return resource === undefined ? [] : [{ resource, number: entry.position }];
+});
+const inList = new Set(songs.map(({ resource }) => resource.id));
+
+/** The rest by kind, in the order of the kinds. */
+const kinds: { kind: ResourceKind; rows: PortalResource[] }[] = [];
+for (const resource of resources) {
+  if (inList.has(resource.id)) continue;
+  const last = kinds.at(-1);
+  if (last?.kind === resource.kind) last.rows.push(resource);
+  else kinds.push({ kind: resource.kind, rows: [resource] });
+}
+const missed = (resource: PortalResource): boolean =>
+  !found(textIn(resource.title, locale), search);
+---
+
+<div class:list={['rd-lists', offline && 'rd-lists--kept']} data-resources>
+  {songs.length > 0 && (
+    <section class="rd-list" aria-labelledby="setlist">
+      <h2 id="setlist">{t('materials.songs')}</h2>
+      <ol aria-labelledby="setlist">
+        {songs.map(({ resource, number }) => (
+          <ResourceRow
+            resource={resource}
+            locale={locale}
+            number={number}
+            keeps={keeps}
+            offline={offline}
+            hidden={missed(resource)}
+          />
+        ))}
+      </ol>
+    </section>
+  )}
+  {kinds.length > 0 && (
+    <div class="rd-kinds">
+      {kinds.map(({ kind, rows }) => (
+        <section class="rd-list" aria-labelledby={`kind-${kind}`}>
+          <h2 id={`kind-${kind}`}>{t(KIND_WORDS[kind])}</h2>
+          <ul aria-labelledby={`kind-${kind}`}>
+            {rows.map((resource) => (
+              <ResourceRow
+                resource={resource}
+                locale={locale}
+                keeps={keeps}
+                offline={offline}
+                hidden={missed(resource)}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )}
+  <div role="status" class="rd-none">
+    <div data-none hidden={!resources.every(missed)}>
+      <Empty title={t('resources.portal.notFound')} icon="search">
+        <Action href={everything}>{t('materials.showAll')}</Action>
+      </Empty>
+    </div>
+  </div>
+  {offline && (
+    <div class="rd-none" data-nothing hidden>
+      <Empty title={t('resources.saved.nothing')} icon="book" />
+    </div>
+  )}
+</div>

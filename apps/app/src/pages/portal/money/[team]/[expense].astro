@@ -14,6 +14,7 @@ import Action from '../../../../components/panel/Action.astro';
 import Empty from '../../../../components/panel/Empty.astro';
 import { performExpenseAction, revisionOpen } from '../../../../components/finance/actions.ts';
 import ExpenseView from '../../../../components/finance/ExpenseView.astro';
+import { leaderBack } from '../../../../components/finance/leader.ts';
 import Lines from '../../../../components/finance/Lines.astro';
 import Conversion from '../../../../components/finance/rates/Conversion.astro';
 import { loadExpenseConversion } from '../../../../components/finance/rates/load.ts';
@@ -75,6 +76,7 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
 }
 if (missing) Astro.response.status = 404;
 else if (refusal !== undefined) Astro.response.status = refusal.status;
+const back = page === undefined ? undefined : await leaderBack(Astro, actor, page.team, t);
 /** The form of a revision is open in place of the expense; its way out stands at the title. */
 const editing = revisionOpen(
   page?.choices.revise === true,
@@ -110,7 +112,7 @@ if (page !== undefined) {
     locale={locale}
     actor={actor}
     documentTitle={t('portal.page.expense')}
-    names={page === undefined ? undefined : { '/portal/money/[team]': page.team.name }}
+    back={back}
   >
     {editing && (
       <Fragment slot="actions">
@@ -129,7 +131,6 @@ if (page !== undefined) {
         <ExpenseView
           page={page}
           locale={locale}
-          place="portal"
           reader={person}
           action={self}
           editHref={withQuery(teamExpensePath(team, id), Astro.url, { edit: 'yes' })}

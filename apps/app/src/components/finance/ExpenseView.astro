@@ -1,37 +1,30 @@
 ---
 /**
- * One expense as its page draws it (docs/slices/P3-01.md; FIN-05, FIN-06, FIN-09, FIN-10), in the control
- * panel and in the portal alike. First what waits for the reader: the question a reviewer asked and its
- * answer. Then the expense: its amount, its state and its proof, the receipt beside it. Then what may be done
- * to it (send a draft, change it, enter a correcting entry), and, folded, its history of revisions and events.
+ * One expense of a team as its leader reads it in their own pages (docs/slices/P3-01.md; FIN-05, FIN-06, FIN-09, FIN-10).
+ * First what waits for the reader: the question a reviewer asked and its answer. Then the expense: its amount, its state
+ * and its proof. Then what may be done to it (send a draft, change it, enter a correcting entry), and, folded, its
+ * history. The office reads an expense beside its list (./expenses/ExpenseSheet.astro), of the same parts.
  *
- * - On the panel the receipt is as large as the window allows beside the facts, and the facts say whose
- *   expense it is; on a phone it stands right under the amount, before the rest, so that nobody decides on what
- *   they have not seen (`deciding`: the review, where every expense is submitted and none says so). In the portal, where it is the reader's own team's, the receipt is a thumbnail at the
- *   amount's side and the author is named only when it is someone else.
+ * - The receipt is a thumbnail at the amount's side, and the author is named only when it is someone else.
  * - The form of a revision opens at `editHref` in place of the page (`editing`, which the page asks of
  *   `revisionOpen`, as it draws the way out at its title), and a refused one is drawn again with what was typed.
  * - A photograph is added by its author while the expense is revised, posted as multipart to `receiptAction`
  *   as soon as it is chosen (docs/slices/P3-02.md, components/finance/PhotoPick.astro, the only script).
  */
-import { categoryName, offeredCategories } from '@platform/season/finance/categories';
-import { EXPENSE_LIMITS, isFlagged } from '@platform/season/finance/expenses';
-import { amountInput } from '@platform/season/finance/money';
+import { categoryName } from '@platform/season/finance/categories';
 import { RECEIPT_PHOTOS_MOST } from '@platform/season/finance/receipts';
 import { type Locale, translator } from '@platform/i18n';
-import Icon from '@robyrew/ui/components/Icon.astro';
 
 import Action from '../panel/Action.astro';
 import Badge from '../panel/Badge.astro';
-import FormRow from '../panel/FormRow.astro';
 import List from '../panel/List.astro';
 import ListRow from '../panel/ListRow.astro';
-import SaveBar from '../panel/SaveBar.astro';
 import When from '../staff/When.astro';
 
 import AddPhoto from './AddPhoto.astro';
-import ExpenseFields from './ExpenseFields.astro';
-import Fold from './Fold.astro';
+import History from './expenses/History.astro';
+import ReviseForm from './expenses/ReviseForm.astro';
+import Said from './expenses/Said.astro';
 import type { ExpensePage } from './load.ts';
 import ReceiptPhoto from './ReceiptPhoto.astro';
 import { faultsOf, type Refusal } from './refusal.ts';
@@ -39,9 +32,6 @@ import {
   dayHeading,
   dayText,
   documentText,
-  eventText,
-  factsText,
-  faultText,
   moneyLarge,
   moneyText,
   paidText,
@@ -53,18 +43,14 @@ import {
 interface Props {
   page: ExpensePage;
   locale: Locale;
-  /** Where the page stands: the panel names the team and the author, the portal is the team's own. */
-  place: 'panel' | 'portal';
-  /** The reader, whose own name is not told to them; none on the panel. */
+  /** The reader, whose own name is not told to them. */
   reader?: string | undefined;
   /** Where the forms post. */
   action: string;
-  /** The page with the form of a revision open, and the page without it. */
+  /** The page with the form of a revision open. */
   editHref: string;
   /** Whether the form of a revision is open. */
   editing?: boolean;
-  /** Whether the reader decides on it: the review's page. */
-  deciding?: boolean;
   /** Where a correcting entry of this expense is entered. */
   correctHref: string;
   /** Where the original of a correcting entry, or a correcting entry, is read: by its id. */
@@ -80,12 +66,10 @@ interface Props {
 const {
   page,
   locale,
-  place,
   reader,
   action,
   editHref,
   editing = false,
-  deciding = false,
   correctHref,
   hrefOf,
   receiptHref,
@@ -95,147 +79,35 @@ const {
 } = Astro.props;
 const t = translator(locale);
 const { expense, names, choices } = page;
-const panel = place === 'panel';
 const current = expense.current;
 const category = page.categories.find((each) => each.id === current.category);
-const teamName =
-  expense.team === null
-    ? t('finance.pot')
-    : (page.teams.find((team) => team.id === expense.team)?.name ?? t('finance.team.unknown'));
-const SAID = {
-  queried: 'finance.expense.queryBy',
-  rejected: 'finance.expense.rejectedBy',
-} as const;
-const latest = [...expense.events].reverse();
-const lastOf = (kind: 'queried' | 'rejected' | 'answered') =>
-  latest.find((event) => event.kind === kind);
-/** The answer the reviewer has not decided on yet. */
-const answer = expense.state === 'submitted' ? lastOf('answered') : undefined;
-/** What a reviewer said that the reader needs before anything else: a question, or why it was rejected. */
-const told =
-  expense.state === 'rejected'
-    ? { kind: 'rejected' as const, event: lastOf('rejected') }
-    : expense.state === 'queried' || answer !== undefined
-      ? { kind: 'queried' as const, event: lastOf('queried') }
-      : undefined;
-const said =
-  told?.event === undefined
-    ? undefined
-    : { kind: told.kind, person: told.event.person, note: told.event.note };
 const { photos, capture } = page.receipts;
 const [firstPhoto, ...morePhotos] = photos;
 const code = capture?.code ?? null;
-const faults = faultsOf(refusal);
-const postedAction = posted?.['action'];
-const revising = postedAction === 'expense.revise' || postedAction === 'expense.revise_submit';
 const adds = choices.revise && photos.length < RECEIPT_PHOTOS_MOST;
-/** What the expense was, on one line under its amount. */
-const about = factsText([
-  ...(panel ? [teamName] : []),
-  // Without a shop the category is the page's title already (`expenseName`).
-  ...(category === undefined || current.merchant === null ? [] : [categoryName(category, locale)]),
-  dayHeading(locale, current.spentOn),
-]);
-const values: Record<string, string> =
-  revising && posted !== undefined
-    ? { ...posted }
-    : {
-        amount: amountInput(current.money.amountMinor),
-        currency: current.money.currency,
-        spentOn: current.spentOn,
-        category: current.category,
-        merchant: current.merchant ?? '',
-        document: current.document,
-        paidFrom: current.paidFrom,
-        note: current.note ?? '',
-      };
-type Entry =
-  | { at: Date; kind: 'revision'; revision: (typeof expense.revisions)[number] }
-  | { at: Date; kind: 'event'; event: (typeof expense.events)[number] };
-const history: Entry[] = [
-  ...expense.revisions.map((revision) => ({
-    at: revision.writtenAt,
-    kind: 'revision' as const,
-    revision,
-  })),
-  ...expense.events.map((event) => ({ at: event.at, kind: 'event' as const, event })),
-].sort((one, other) => one.at.getTime() - other.at.getTime());
+const day = dayHeading(locale, current.spentOn);
+/** What the expense was, under its amount. Without a shop the category is the page's title already (`expenseName`). */
+const about =
+  category === undefined || current.merchant === null
+    ? day
+    : `${categoryName(category, locale)}, ${day}`;
 ---
 
 {editing ? (
-  <form method="post" action={action} class="fi-form" id="expense-revise">
-    <input type="hidden" name="number" value={String(current.number + 1)} />
-    {expense.corrects !== null && <input type="hidden" name="correction" value="yes" />}
-    <ExpenseFields
-      prefix="revise"
-      locale={locale}
-      categories={offeredCategories(page.categories, current.category)}
-      values={values}
-      faults={revising ? faults : new Set()}
-      correction={expense.corrects === null ? undefined : current.money.currency}
-    />
-    <SaveBar>
-      <Action
-        kind="primary"
-        name="action"
-        value={choices.submit ? 'expense.revise_submit' : 'expense.revise'}
-        icon={choices.submit ? 'send' : 'check'}
-      >
-        {choices.submit ? t('finance.expense.submitNew') : t('finance.expense.saveChanges')}
-      </Action>
-      {choices.submit && (
-        <Action kind="quiet" name="action" value="expense.revise">
-          {t('finance.expense.saveDraft')}
-        </Action>
-      )}
-    </SaveBar>
-  </form>
+  <ReviseForm page={page} action={action} locale={locale} refusal={refusal} posted={posted} bar />
 ) : (
   <>
-    {said !== undefined && (
-      <section class="pk-card fi-question" aria-labelledby="expense-said">
-        <h2 class="fi-question-by" id="expense-said">
-          {t(SAID[said.kind], { name: personText(t, names, said.person) })}
-        </h2>
-        <p class="fi-text fi-question-text">{said.note ?? ''}</p>
-        {answer !== undefined && (
-          <div class="fi-question-answer">
-            <p class="fi-question-by">
-              {t('finance.expense.answerBy', { name: personText(t, names, answer.person) })}
-            </p>
-            <p class="fi-text">{answer.note ?? ''}</p>
-          </div>
-        )}
-        {choices.answer && (
-          <form method="post" action={action} class="fi-answer" id="expense-answer">
-            <input type="hidden" name="expected" value={String(expense.version)} />
-            <FormRow
-              label={t('finance.field.answer')}
-              for="expense-answer-text"
-              fault={faultText(t, faults, 'answer')}
-              faultId="expense-answer-fault"
-            >
-              <textarea
-                id="expense-answer-text"
-                name="answer"
-                rows="3"
-                required
-                maxlength={String(EXPENSE_LIMITS.note)}
-                aria-describedby={faults.has('answer') ? 'expense-answer-fault' : undefined}
-                aria-invalid={faults.has('answer') ? 'true' : undefined}
-              >{postedAction === 'expense.answer' ? (posted?.['answer'] ?? '') : ''}</textarea>
-            </FormRow>
-            <div class="fi-main-action">
-              <Action kind="primary" name="action" value="expense.answer" icon="send">
-                {t('finance.expense.answer')}
-              </Action>
-            </div>
-          </form>
-        )}
-      </section>
-    )}
+    <Said
+      expense={expense}
+      names={names}
+      locale={locale}
+      action={choices.answer ? action : undefined}
+      typed={posted?.['action'] === 'expense.answer' ? posted['answer'] : undefined}
+      faults={faultsOf(refusal)}
+      bar
+    />
 
-    <div class:list={['fi-expense', panel && 'fi-expense--wide']}>
+    <div class="fi-expense">
       <section class="pk-card fi-expense-facts" aria-labelledby="expense-facts">
         <div class="fi-expense-head">
           <div class="fi-expense-main">
@@ -243,74 +115,32 @@ const history: Entry[] = [
               {moneyLarge(locale, current.money)}
             </h2>
             <p class="fi-expense-about">{about}</p>
-            {!deciding && (
-              <Badge tone={stateTone(expense.state)}>{stateText(t, expense.state)}</Badge>
-            )}
+            <Badge tone={stateTone(expense.state)}>{stateText(t, expense.state)}</Badge>
           </div>
-          {!panel &&
-            (firstPhoto !== undefined ? (
-              <ReceiptPhoto
-                photo={firstPhoto}
-                href={receiptHref(firstPhoto.id)}
-                size="thumb"
-                locale={locale}
-              />
-            ) : (
-              adds && <AddPhoto locale={locale} action={receiptAction} another={false} />
-            ))}
-        </div>
-      </section>
-
-      {panel && (
-        <section class="pk-card fi-receipt" aria-label={t('finance.receipt.photos')}>
-          {firstPhoto === undefined ? (
-            <div class="fi-receipt-none">
-              <Icon name="image" size={28} />
-              <p>{t('finance.receipt.none')}</p>
-            </div>
-          ) : (
+          {firstPhoto !== undefined ? (
             <ReceiptPhoto
               photo={firstPhoto}
               href={receiptHref(firstPhoto.id)}
-              size="large"
+              size="thumb"
               locale={locale}
             />
+          ) : (
+            adds && <AddPhoto locale={locale} action={receiptAction} another={false} />
           )}
-          {(morePhotos.length > 0 || adds) && (
-            <div class="fi-photos">
-              {morePhotos.map((photo) => (
-                <ReceiptPhoto
-                  photo={photo}
-                  href={receiptHref(photo.id)}
-                  size="small"
-                  locale={locale}
-                />
-              ))}
-              {adds && (
-                <AddPhoto locale={locale} action={receiptAction} another={photos.length > 0} />
-              )}
-            </div>
-          )}
-        </section>
-      )}
+        </div>
+      </section>
 
       <div class="pk-card fi-expense-rest">
         <dl class="fi-lines">
           <div>
             <dt>{t('finance.field.document')}</dt>
-            <dd>
-              {isFlagged(expense) && panel ? (
-                <Badge tone="warn">{documentText(t, current.document)}</Badge>
-              ) : (
-                documentText(t, current.document)
-              )}
-            </dd>
+            <dd>{documentText(t, current.document)}</dd>
           </div>
           <div>
             <dt>{t('finance.field.paidFrom')}</dt>
             <dd>{paidText(t, current.paidFrom)}</dd>
           </div>
-          {(panel || expense.author !== reader) && (
+          {expense.author !== reader && (
             <div>
               <dt>{t('finance.field.author')}</dt>
               <dd>
@@ -325,10 +155,10 @@ const history: Entry[] = [
             <div>
               <dt>{t('finance.receipt.codeRead')}</dt>
               <dd>
-                {factsText([
-                  moneyText(locale, { amountMinor: code.amountMinor, currency: code.currency }),
-                  dayText(locale, code.spentOn),
-                ])}
+                {`${moneyText(locale, {
+                  amountMinor: code.amountMinor,
+                  currency: code.currency,
+                })}, ${dayText(locale, code.spentOn)}`}
                 <span class="fi-sub">
                   <a href={code.link} target="_blank" rel="noopener noreferrer">
                     {t('finance.receipt.official')}
@@ -344,15 +174,12 @@ const history: Entry[] = [
             {current.note}
           </p>
         )}
-        {panel && capture !== null && code === null && capture.codeText !== null && (
-          <p class="fi-note fi-text">{t('finance.receipt.codeText', { code: capture.codeText })}</p>
-        )}
         {expense.corrects !== null && (
           <p class="fi-note">
             <a href={hrefOf(expense.corrects)}>{t('finance.expense.correctsLink')}</a>
           </p>
         )}
-        {!panel && firstPhoto !== undefined && (morePhotos.length > 0 || adds) && (
+        {firstPhoto !== undefined && (morePhotos.length > 0 || adds) && (
           <div class="fi-photos">
             {morePhotos.map((photo) => (
               <ReceiptPhoto
@@ -406,48 +233,6 @@ const history: Entry[] = [
       </List>
     )}
 
-    <Fold title={t('finance.expense.history')} id="expense-history" detail={String(history.length)}>
-      <ol class="fi-history">
-        {history.map((entry) =>
-          entry.kind === 'revision' ? (
-            <li>
-              <strong>
-                {entry.revision.number === 1
-                  ? t('finance.history.entered', {
-                      name: personText(t, names, entry.revision.writtenBy),
-                    })
-                  : t('finance.history.revised', {
-                      name: personText(t, names, entry.revision.writtenBy),
-                      number: String(entry.revision.number),
-                    })}
-              </strong>
-              <span class="fi-sub">
-                {factsText([
-                  moneyText(locale, entry.revision.money),
-                  dayText(locale, entry.revision.spentOn),
-                  documentText(t, entry.revision.document),
-                ])}
-              </span>
-              <span class="fi-sub">
-                <When at={entry.at} locale={locale} />
-              </span>
-            </li>
-          ) : (
-            <li>
-              <strong>
-                {factsText([
-                  eventText(t, entry.event.kind),
-                  personText(t, names, entry.event.person),
-                ])}
-              </strong>
-              {entry.event.note !== null && <p class="fi-text">{entry.event.note}</p>}
-              <span class="fi-sub">
-                <When at={entry.at} locale={locale} />
-              </span>
-            </li>
-          ),
-        )}
-      </ol>
-    </Fold>
+    <History expense={expense} names={names} locale={locale} />
   </>
 )}

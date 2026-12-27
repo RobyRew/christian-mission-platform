@@ -1,83 +1,126 @@
 ---
 /**
- * What a leader returns or is owed, in one currency (docs/slices/P3-04.md; FIN-11), in the portal: the answer
- * in words and in large type, never as a sum with a minus sign, and under it the sum it comes from. While
- * something of the team still waits, the answer counts it and says on what it rests ("If confirmed, you
- * return"), and the sum names the cash not confirmed and the expenses not accepted. `note` says what the
- * figures count, and the default slot is where the reconciliation stands, at the answer's side.
+ * What a leader gives back or is owed, in one currency (docs/slices/P3-04.md; docs/slices/P1-22.md, 3.13; FIN-11), as on
+ * paper: the cash handed to them, what was paid from it and what was paid with their own money, and under the line the
+ * sum in words and in large type, never with a minus sign. While something of the team still waits, the line is dashed
+ * and the words say on what the sum rests ("If confirmed, you give back"). The figure is the database's (`balancesOf`).
  */
+import type { MoneyPerson } from '@platform/season/finance/money';
 import type { TeamBalance } from '@platform/season/finance/reconciliation';
-import { type Locale, translator } from '@platform/i18n';
+import { type Locale, type MessageKey, plural, translator } from '@platform/i18n';
 
-import { moneyLarge, moneyText } from '../words.ts';
-
-import { waitingParts, whenText } from './words.ts';
+import HandedRows from '../HandedRows.astro';
+import type { Paid, Paper } from '../leader.ts';
+import { amountText, rowAmount } from '../leader-words.ts';
+import LeaderSum from '../LeaderSum.astro';
+import { whenText } from './words.ts';
 
 interface Props {
   balance: TeamBalance;
+  /** Whether the team is closed: what was to be given back was given back. */
+  closed: boolean;
+  /** The rows of the currency; none where everything in it was paid otherwise. */
+  paper: Paper | undefined;
+  names: ReadonlyMap<string, MoneyPerson>;
+  person: string | undefined;
+  /** Today, `YYYY-MM-DD`. */
+  today: string;
+  bare: boolean;
+  /** Where the expenses are listed. */
+  href: string;
   locale: Locale;
-  /** What the figures count. */
-  note?: string | undefined;
 }
 
-const { balance, locale, note } = Astro.props;
+const { balance, closed, paper, names, person, today, bare, href, locale } = Astro.props;
 const { line, waiting } = balance;
+const { currency } = line;
 const t = translator(locale);
-const money = (amountMinor: number): string =>
-  moneyText(locale, { amountMinor, currency: line.currency });
-const id = `balance-${line.currency}`;
+const id = `balance-${currency}`;
 const returns = balance.balance > 0;
-const answer =
+const words: MessageKey =
   waiting === null
-    ? t(returns ? 'finance.reconcile.youReturn' : 'finance.reconcile.youAreOwed')
-    : t(returns ? 'finance.reconcile.youReturnIf' : 'finance.reconcile.youAreOwedIf', {
-        when: whenText(t, waiting),
-      });
-const even =
-  waiting === null
-    ? t('finance.reconcile.even', { currency: line.currency })
-    : t('finance.reconcile.evenIf', { when: whenText(t, waiting), currency: line.currency });
+    ? balance.balance === 0
+      ? 'finance.team.even'
+      : returns
+        ? closed
+          ? 'finance.hold.gaveBack'
+          : 'finance.reconcile.youReturn'
+        : 'finance.reconcile.youAreOwed'
+    : balance.balance === 0
+      ? 'finance.team.evenIf'
+      : returns
+        ? 'finance.reconcile.youReturnIf'
+        : 'finance.reconcile.youAreOwedIf';
+const paidRows = (of: Paid, title: string): { title: string; under: string; amount: string } => ({
+  title,
+  under:
+    of.undecided > 0
+      ? t(plural(locale, 'finance.team.undecided', of.undecided), { count: String(of.undecided) })
+      : t(of.count === 1 ? 'finance.state.accepted' : 'finance.team.allAccepted'),
+  amount: rowAmount(locale, { amountMinor: -of.amountMinor, currency }, bare),
+});
+const counted = (of: Paid, key: Parameters<typeof plural>[1]): string =>
+  t(plural(locale, key, of.count), { count: String(of.count) });
+const paid =
+  paper === undefined
+    ? []
+    : [
+        ...(paper.advance.count === 0
+          ? []
+          : [paidRows(paper.advance, counted(paper.advance, 'finance.team.paid'))]),
+        ...(paper.own.count === 0
+          ? []
+          : [
+              paidRows(
+                paper.own,
+                counted(paper.own, paper.own.yours ? 'finance.hold.paidOwn' : 'finance.team.own'),
+              ),
+            ]),
+      ];
 ---
 
-<section class="pk-card fi-balance" aria-labelledby={id}>
-  <slot />
-  <h2 class="fi-balance-title" id={id}>
-    {balance.balance === 0 ? (
-      even
-    ) : (
+<section class="mo-paper lm-paper" aria-labelledby={id}>
+  {paper !== undefined && (
+    <ul>
+      <HandedRows
+        paper={paper}
+        names={names}
+        person={person}
+        today={today}
+        bare={bare}
+        locale={locale}
+      />
+      {paid.map(({ title, under, amount }) => (
+        <li>
+          <span class="mo-item-words">
+            <a class="lm-count" href={href}>
+              {title}
+            </a>
+            <small>{under}</small>
+          </span>
+          <span class="mo-item-sum">{amount}</span>
+        </li>
+      ))}
+    </ul>
+  )}
+  <h2 class:list={['mo-verdict', waiting !== null && 'mo-verdict--if']} id={id}>
+    <span class="mo-item-words">
+      <strong>{t(words, waiting === null ? {} : { when: whenText(t, waiting) })}</strong>
+    </span>
+    {balance.balance !== 0 && (
       <>
-        <span>{answer}</span>{' '}
-        <strong>
-          {moneyLarge(locale, {
-            amountMinor: Math.abs(balance.balance),
-            currency: line.currency,
-          })}
-        </strong>
+        {' '}
+        <span class="mo-verdict-sum">
+          <LeaderSum money={{ amountMinor: Math.abs(balance.balance), currency }} locale={locale} />
+        </span>
       </>
     )}
   </h2>
-  <dl class="fi-lines">
-    <div>
-      <dt>{t('finance.reconcile.received')}</dt>
-      <dd>{money(line.handed)}</dd>
-    </div>
-    <div>
-      <dt>{t('finance.reconcile.fromAdvance')}</dt>
-      <dd>{money(line.advance)}</dd>
-    </div>
-    <div>
-      <dt>{t('finance.reconcile.fromOwn')}</dt>
-      <dd>{money(line.own)}</dd>
-    </div>
-    {waitingParts(t, locale, balance).map((part) => (
-      <div>
-        <dt>{part.label}</dt>
-        <dd>{part.amount}</dd>
-      </div>
-    ))}
-  </dl>
   {line.other !== 0 && (
-    <p class="fi-note">{t('finance.reconcile.other', { amount: money(line.other) })}</p>
+    <p class="mo-note">
+      {t('finance.reconcile.other', {
+        amount: amountText(locale, { amountMinor: line.other, currency }),
+      })}
+    </p>
   )}
-  {note !== undefined && <p class="fi-note">{note}</p>}
 </section>

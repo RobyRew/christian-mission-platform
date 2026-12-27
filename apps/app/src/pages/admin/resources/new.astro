@@ -1,111 +1,180 @@
 ---
 /**
- * A new resource (docs/slices/P1-08.md, part 2, rulings 19 and 21), behind `content.manage` for the
- * organisation: its kind, its title and its description. `POST` checks the fields with the store's schema,
- * creates the resource unpublished and last in its kind (`createResource`), and sends the browser to its
- * page with `?done=create`; a post the schema or the store refuses draws the form again with each field's
- * fault and the values posted. Words that name a village still a secret are asked about first
- * (docs/slices/P1-24.md, rule 6). No script.
+ * Where a new material is posted (docs/slices/P1-08.md, part 2, rulings 19 and 21; docs/slices/P1-23.md, section 4 and
+ * picture 34), behind `content.manage` for the organisation. A new material begins with its file or its link in the strip
+ * of the list, and this address leads there in one step.
  *
- * Drawn in the control panel (docs/slices/P1-18.md): the form is one card of the kit under the title, its
- * one button the screen's primary.
+ * Two forms post here. The strip's (`multipart/form-data`) carries the file, where it goes and its language
+ * (components/resource-editor/add.ts): 303 to the list with `?done=add`, or for a song that came with its title alone to
+ * its page, where its words are written. A form of the kind, the title and the description
+ * (`application/x-www-form-urlencoded`), checked with the store's schema, creates the material without a file: 303 to its
+ * page with `?done=create`. Either is refused by drawing the list with the strip open, what was typed in it and what is
+ * wrong under the name; a title with a secret name is asked about first (docs/slices/P1-24.md, rule 6).
+ *
+ * A body is capped before a byte of it is read and counted while it is, and a person sends at most thirty files in ten
+ * minutes (src/upload.ts).
  */
 import { createResource } from '@platform/resources/store';
 
-import { materialSecrets } from '../../../components/resource-editor/actions.ts';
-import { PERMISSION } from '../../../components/resource-editor/change.ts';
-import { inputFaults, inputOf } from '../../../components/resource-editor/form.ts';
-import { resourcePath } from '../../../components/resource-editor/paths.ts';
-import RefusalLine from '../../../components/resource-editor/RefusalLine.astro';
-import {
-  faultsOfRefusal,
-  type Refusal,
-  refusalOf,
-} from '../../../components/resource-editor/refusal.ts';
-import TextFields from '../../../components/resource-editor/TextFields.astro';
-import { textFieldId } from '../../../components/resource-editor/words.ts';
-import Action from '../../../components/panel/Action.astro';
-import Card from '../../../components/panel/Card.astro';
-import Empty from '../../../components/panel/Empty.astro';
 import { answerOf, keptFields } from '../../../components/panel/question.ts';
 import type { SecretWords } from '../../../components/panel/secret-words.ts';
-import SecretQuestion from '../../../components/panel/SecretQuestion.astro';
+import { materialSecrets } from '../../../components/resource-editor/actions.ts';
+import {
+  type AddFault,
+  addMaterial,
+  AddRefusal,
+  newTarget,
+} from '../../../components/resource-editor/add.ts';
+import { PERMISSION } from '../../../components/resource-editor/change.ts';
+import { inputFaults, inputOf } from '../../../components/resource-editor/form.ts';
+import { type OfficeMaterials, readOffice } from '../../../components/resource-editor/office.ts';
+import { STRIP_ID } from '../../../components/resource-editor/list.ts';
+import OfficeList from '../../../components/resource-editor/OfficeList.astro';
+import { leadsOn, listFrom, materialsHome } from '../../../components/resource-editor/reach.ts';
+import { type Refusal, refusalOf } from '../../../components/resource-editor/refusal.ts';
+import { viewOf, viewParameters } from '../../../components/resource-editor/view.ts';
 import { FieldFaults, postedValues, type Values } from '../../../components/staff/form.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
-import Panel from '../../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../../staff.ts';
-import '../../../components/staff/editor.css';
-import '../../../components/makers/makers.css';
-import '../../../components/resource-editor/editor.css';
+import {
+  mediaTypeOf,
+  PDF_UPLOAD_MAX_BYTES,
+  readUploadForm,
+  takeUpload,
+  UploadRefusal,
+} from '../../../upload.ts';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
+/** The route's pattern, the only name of the route a log line carries. */
+const ROUTE = '/admin/resources/new';
+
+const { actor, locale } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'resource.new' };
+const home = materialsHome(actor);
+const kept = viewParameters(Astro.url, viewOf(Astro.url.searchParams));
 
 let refusal: Refusal | undefined;
-let values: Values = {};
-/** The question about a secret name, with the fields it posts again. */
-let question: { words: SecretWords; form: URLSearchParams } | undefined;
-if (Astro.request.method === 'POST') {
-  let form: URLSearchParams | undefined;
+/** What was typed, when the strip is drawn again. */
+let values: Values | undefined;
+let fault: AddFault | undefined;
+let status: number | undefined;
+let question:
+  { words: SecretWords; form: URLSearchParams; strip: boolean; file: boolean } | undefined;
+
+/** The fields of the strip without its file, which no page can give back to a browser. */
+const textsOf = (form: FormData): URLSearchParams =>
+  new URLSearchParams(
+    [...form].flatMap(([name, value]) => (typeof value === 'string' ? [[name, value]] : [])),
+  );
+
+if (Astro.request.method === 'POST' && mediaTypeOf(Astro.request) === 'multipart/form-data') {
+  const limited = takeUpload(actor.person);
+  if (limited !== null) return limited;
+  let typed = new URLSearchParams();
   try {
-    form = await readForm(Astro.request);
-    const input = inputOf(form);
-    const faults = inputFaults(input);
-    if (faults.size > 0) throw new FieldFaults(faults);
-    const { pool } = Astro.locals.services();
-    const answer = answerOf(form);
-    // "Change it" does nothing but draw the form as it was typed.
-    if (answer === 'no') {
-      values = postedValues(form);
-    } else {
-      const outcome = await asStaff(pool, actor, PERMISSION, async (client) => {
-        const words = answer === 'yes' ? undefined : await materialSecrets(client, input);
-        return words === undefined ? { id: (await createResource(client, input)).id } : { words };
+    const form = await readUploadForm(Astro.request, PDF_UPLOAD_MAX_BYTES);
+    typed = textsOf(form);
+    const outcome = await addMaterial({
+      pool: Astro.locals.services().pool,
+      actor,
+      form,
+      route: ROUTE,
+      requestId: Astro.locals.requestId,
+    });
+    if ('added' in outcome) {
+      Astro.locals.seeOther = withQuery(home.list, Astro.url, {
+        ...kept,
+        done: 'add',
+        row: outcome.added,
       });
+    } else if ('song' in outcome) {
+      const row = `song-${outcome.locale}`;
+      const page = withQuery(home.of(outcome.song), Astro.url, { done: 'create', open: row });
+      Astro.locals.seeOther = `${page}#${row}`;
+    } else {
+      values = postedValues(typed);
       if ('words' in outcome) {
-        question = { words: outcome.words, form };
-        values = postedValues(form);
-      } else {
-        Astro.locals.seeOther = withQuery(resourcePath(outcome.id), Astro.url, { done: 'create' });
+        question = { words: outcome.words, form: typed, strip: true, file: outcome.file };
       }
     }
   } catch (error) {
-    refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'resource.new' });
-    Astro.response.status = refusal.status;
-    if (refusal.kind === 'invalid' && form !== undefined) values = postedValues(form);
+    if (error instanceof AddRefusal) {
+      fault = error.fault;
+      status = error.status;
+    } else if (error instanceof UploadRefusal && error.status === 413) {
+      fault = 'size';
+      status = 413;
+    } else if (error instanceof UploadRefusal) {
+      refusal = { kind: 'form', status: error.status };
+    } else {
+      refusal = refusalOf(error, where);
+    }
+    values = postedValues(typed);
   }
+} else if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    const input = inputOf(form);
+    values = {
+      to: newTarget(input.kind),
+      title: input.title.en,
+      ...(form.has('url') ? { url: form.get('url') ?? '' } : {}),
+    };
+    const faults = inputFaults(input);
+    if (faults.size > 0) throw new FieldFaults(faults);
+    const answer = answerOf(form);
+    // "Change it" does nothing but draw the strip as it was typed.
+    if (answer !== 'no') {
+      const outcome = await asStaff(
+        Astro.locals.services().pool,
+        actor,
+        PERMISSION,
+        async (client) => {
+          const words = answer === 'yes' ? undefined : await materialSecrets(client, input);
+          return words === undefined ? { id: (await createResource(client, input)).id } : { words };
+        },
+      );
+      if ('words' in outcome) question = { words: outcome.words, form, strip: false, file: false };
+      else {
+        Astro.locals.seeOther = withQuery(home.of(outcome.id), Astro.url, { done: 'create' });
+      }
+    }
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+} else {
+  Astro.locals.seeOther = leadsOn(actor, Astro.url)
+    ? `${listFrom(Astro.url, { add: '1' })}#${STRIP_ID}`
+    : `${withQuery(home.list, Astro.url, { add: '1' })}#${STRIP_ID}`;
 }
+
+let office: OfficeMaterials | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  const read = await readOffice(Astro, actor, values?.['season'] ?? undefined);
+  if ('office' in read) office = read.office;
+  else refusal = read.refusal;
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+else if (status !== undefined) Astro.response.status = status;
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <Panel
-    title={refusal?.kind === 'failed' ? t('error.server.title') : t('resources.admin.new.title')}
-    help={t('resources.admin.new.intro')}
+  <OfficeList
+    office={office}
+    refusal={refusal}
+    actor={actor}
     locale={locale}
-  >
-    {refusal?.kind === 'failed' ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <div class="se-page">
-        <RefusalLine refusal={refusal} locale={locale} fieldId={textFieldId} />
-        {question !== undefined && (
-          <SecretQuestion
-            words={question.words}
-            action={withQuery(Astro.url.pathname, Astro.url)}
-            fields={keptFields(question.form)}
-            locale={locale}
-          />
-        )}
-        <Card>
-          <form method="post" action={withQuery(Astro.url.pathname, Astro.url)} class="se-form">
-            <TextFields values={values} faults={faultsOfRefusal(refusal)} locale={locale} />
-            <div class="mk-actions">
-              <Action kind="primary">{t('resources.admin.button.create')}</Action>
-            </div>
-          </form>
-        </Card>
-      </div>
-    )}
-  </Panel>
+    strip={values === undefined ? undefined : { values, fault, link: values['url'] !== undefined }}
+    question={
+      question === undefined
+        ? undefined
+        : {
+            words: question.words,
+            fields: keptFields(question.form),
+            strip: question.strip,
+            file: question.file,
+          }
+    }
+  />
 )}

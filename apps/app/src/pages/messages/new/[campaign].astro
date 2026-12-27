@@ -1,0 +1,46 @@
+---
+/**
+ * A draft of a message by email (docs/slices/P1-23.md, section 4; docs/slices/P1-22.md, 3.7), behind `campaigns.send` held
+ * anywhere, by the sender's reach: the same page a new one is written on. `?ask=send` lays the question of a send over it.
+ * One that left, or waits for its day, is not written any more: its address leads on to what became of it. The readers it
+ * is shown for are a recorded read. Its forms are posted to `/admin/campaigns/<id>`.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import ComposeScreen from '../../../components/campaigns/ComposeScreen.astro';
+import type { ComposePage } from '../../../components/campaigns/load.ts';
+import NoMessage from '../../../components/campaigns/NoMessage.astro';
+import { sentPath } from '../../../components/campaigns/paths.ts';
+import { refusalOf } from '../../../components/campaigns/refusal.ts';
+import { readCompose } from '../../../components/campaigns/screen.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const { locals, url } = Astro;
+const id = normalId(Astro.params['campaign'] ?? '');
+
+let page: ComposePage | undefined;
+let failed = false;
+if (id === undefined) {
+  Astro.response.status = 404;
+} else {
+  try {
+    page = await readCompose(locals, actor, { url, locale, id });
+    if (page.campaign?.state !== 'draft') locals.seeOther = withQuery(sentPath(id), url);
+  } catch (error) {
+    const refusal = refusalOf(error, { requestId: locals.requestId, page: 'draft' });
+    failed = refusal.status !== 404;
+    Astro.response.status = refusal.status;
+  }
+}
+---
+
+{locals.seeOther === undefined &&
+  (page === undefined ? (
+    <NoMessage failed={failed} actor={actor} locale={locale} />
+  ) : (
+    <ComposeScreen page={page} actor={actor} locale={locale} />
+  ))}

@@ -47,7 +47,7 @@ describe('the card of the Receipt button', () => {
 
   test('of several teams leads to the list of them, since a receipt belongs to one', async () => {
     const html = await drawn({ teams: ['team-a', 'team-b'] });
-    expect(html).toContain('href="/portal/money?lang=en"');
+    expect(html).toContain('href="/money?lang=en"');
     expect(html).not.toContain('type="file"');
     expect(html).not.toContain('team-a');
   });

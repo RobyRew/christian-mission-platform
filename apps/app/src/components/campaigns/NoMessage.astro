@@ -1,0 +1,36 @@
+---
+/**
+ * The place of a message that is not there, or not the reader's to open, and of one that could not be read: the list is one
+ * press away.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import { type Locale, translator } from '@platform/i18n';
+
+import One from '../../layouts/One.astro';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import { withQuery } from '../staff/paths.ts';
+import { SENT_PATH } from './paths.ts';
+
+interface Props {
+  /** It could not be read; else it is not there. */
+  failed: boolean;
+  actor: Actor;
+  locale: Locale;
+}
+
+const { failed, actor, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<One
+  title={failed ? t('error.server.title') : t('panel.place.messages')}
+  documentTitle={failed ? undefined : t('panel.tab.sent')}
+  locale={locale}
+  actor={actor}
+  place={SENT_PATH}
+>
+  <Empty title={t(failed ? 'error.server.text' : 'campaign.refused.not_found')} icon="message">
+    {!failed && <Action href={withQuery(SENT_PATH, Astro.url)}>{t('panel.tab.sent')}</Action>}
+  </Empty>
+</One>

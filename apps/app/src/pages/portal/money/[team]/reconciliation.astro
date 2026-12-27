@@ -1,174 +1,53 @@
 ---
 /**
- * A team's reconciliation in the portal (docs/slices/P3-04.md; FIN-11), behind `money.view` for the team the
- * address names: drawn for a phone first. For each currency what the leader returns or is owed, in words, and
- * the sum it comes from (components/finance/closing/OwnBalance.astro), on the condition it has while something waits;
- * then what still waits, by who has to act on it, with the way there, or for a leader of the team the confirmation in
- * its place, which posts here in their own context
- * (components/finance/closing/actions.ts) and comes back with `?done=reconcile.confirm`. A team out of reach
- * is 404. No script.
+ * Where a leader confirms the sum that closes their team (docs/slices/P3-04.md; FIN-11), behind `money.view` for the team
+ * the address names, in their own context (../../../../components/finance/closing/actions.ts). The sum stands on the
+ * team's money (docs/slices/P1-23.md, section 4): a read leads on to it there, and so does the post, with
+ * `?done=reconcile.confirm`; a refused post draws that page again with its status. A team out of reach is 404.
  */
 import { normalId } from '@platform/core/access/scopes';
-import { balancesOf, isHeld } from '@platform/season/finance/reconciliation';
-import type { MessageKey } from '@platform/i18n';
 
-import Action from '../../../../components/panel/Action.astro';
-import Badge from '../../../../components/panel/Badge.astro';
-import Card from '../../../../components/panel/Card.astro';
-import Empty from '../../../../components/panel/Empty.astro';
 import { performConfirm } from '../../../../components/finance/closing/actions.ts';
 import {
-  loadPortalReconciliation,
-  type PortalReconciliationPage,
-} from '../../../../components/finance/closing/load.ts';
-import OwnBalance from '../../../../components/finance/closing/OwnBalance.astro';
-import { portalReconciliationPath } from '../../../../components/finance/closing/paths.ts';
-import Steps from '../../../../components/finance/closing/Steps.astro';
-import {
-  reconciliationStateText,
-  reconciliationTone,
-} from '../../../../components/finance/closing/words.ts';
-import Lines from '../../../../components/finance/Lines.astro';
+  leaderHome,
+  type LeaderScreen,
+  readLeaderScreen,
+} from '../../../../components/finance/leader.ts';
+import LeaderMoneyScreen from '../../../../components/finance/LeaderMoneyScreen.astro';
 import { leaderRequest } from '../../../../components/finance/load.ts';
-import { teamMoneyPath } from '../../../../components/finance/paths.ts';
 import { type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
-import Portal from '../../../../layouts/Portal.astro';
 import { readForm } from '../../../../staff.ts';
-import '../../../../components/finance/finance.css';
 
 export const prerender = false;
 
-const { actor, person, locale, t } = await leaderRequest(Astro);
+const { actor, person } = await leaderRequest(Astro);
 const team = normalId(Astro.params['team'] ?? '');
 // The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
 if (team === undefined) throw new Error('A reconciliation was reached without a team id');
-const where = { requestId: Astro.locals.requestId, page: 'portal.money.reconciliation' };
-const pool = Astro.locals.services().pool;
-const self = withQuery(portalReconciliationPath(team), Astro.url);
+const { locals, url } = Astro;
+const page = 'portal.money.reconciliation';
 
 let refusal: Refusal | undefined;
+let done = url.searchParams.get('done');
 if (Astro.request.method === 'POST') {
   try {
     const body = await readForm(Astro.request);
     if (person === undefined) throw new Error('A leader posted without a person');
-    const done = await performConfirm(pool, person, team, body);
-    Astro.locals.seeOther = withQuery(portalReconciliationPath(team), Astro.url, { done });
+    done = await performConfirm(locals.services().pool, person, team, body);
   } catch (error) {
-    refusal = refusalOf(error, where);
+    refusal = refusalOf(error, { requestId: locals.requestId, page });
   }
 }
 
-let page: PortalReconciliationPage | undefined;
-let missing = false;
-if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
-  try {
-    page = await loadPortalReconciliation(pool, actor, team);
-  } catch (error) {
-    const read = refusalOf(error, where);
-    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
-    else refusal = read;
-  }
+let screen: LeaderScreen | undefined;
+if (refusal === undefined) {
+  const home = await leaderHome(locals, actor, team);
+  locals.seeOther = `${withQuery(home, url, done === null ? {} : { done })}#close`;
+} else {
+  screen = await readLeaderScreen(Astro, { team, refusal, page });
+  if (screen.status !== 200) Astro.response.status = screen.status;
 }
-if (missing) Astro.response.status = 404;
-else if (refusal !== undefined) Astro.response.status = refusal.status;
-const held = page?.ledger.reconciliation ?? null;
-const balances = page === undefined ? [] : balancesOf(page.ledger);
-/** Something may still change the figures: an expense nobody decided, or cash nobody confirmed. */
-const waits = page !== undefined && page.ledger.pending > 0 && !isHeld(held);
-const countOf = (state: 'draft' | 'queried' | 'submitted'): number =>
-  (page?.figures.spending ?? [])
-    .filter((part) => part.state === state)
-    .reduce((sum, part) => sum + part.count, 0);
-/** What still waits, first what a leader does, then what the reviewer does. */
-const everything: { words: MessageKey; count: number; leaders: boolean }[] = [
-  { words: 'finance.reconcile.wait.draft', count: countOf('draft'), leaders: true },
-  { words: 'finance.reconcile.wait.queried', count: countOf('queried'), leaders: true },
-  { words: 'finance.reconcile.wait.cash', count: page?.figures.unconfirmed ?? 0, leaders: true },
-  { words: 'finance.reconcile.wait.submitted', count: countOf('submitted'), leaders: false },
-];
-const waiting = everything.filter((each) => each.count > 0);
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Portal
-    title={t('portal.page.reconciliation')}
-    locale={locale}
-    actor={actor}
-    help={t('finance.reconcile.portalIntro')}
-    names={page === undefined ? undefined : { '/portal/money/[team]': page.team.name }}
-  >
-    {missing ? (
-      <Empty title={t('finance.refused.not_found')} icon="users" />
-    ) : page === undefined ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
-        {balances.length === 0 ? (
-          <Empty title={t('finance.reconcile.empty')} icon="swap" />
-        ) : (
-          balances.map((balance, index) => (
-            <OwnBalance
-              balance={balance}
-              locale={locale}
-              note={
-                waits || index < balances.length - 1
-                  ? undefined
-                  : isHeld(held)
-                    ? t('finance.reconcile.heldNote')
-                    : t('finance.reconcile.liveNote')
-              }
-            >
-              {index === 0 && !waits && (
-                <Badge tone={reconciliationTone(page?.ledger)}>
-                  {reconciliationStateText(t, page?.ledger)}
-                </Badge>
-              )}
-            </OwnBalance>
-          ))
-        )}
-        <Steps reconciliation={held} names={page.names} locale={locale} />
-
-        {waits && (
-          <Card title={t('finance.reconcile.waiting')} id="waiting">
-            <dl class="fi-lines">
-              {waiting.map((each) => (
-                <div>
-                  <dt>{t(each.words)}</dt>
-                  <dd>{String(each.count)}</dd>
-                </div>
-              ))}
-            </dl>
-            <p class="fi-note">{t('finance.reconcile.portalLater')}</p>
-            {waiting.some((each) => each.leaders) && (
-              <div class="fi-main-action">
-                <Action
-                  kind="primary"
-                  icon="list"
-                  href={withQuery(teamMoneyPath(page.team.id), Astro.url)}
-                >
-                  {t('finance.reconcile.portalToMoney')}
-                </Action>
-              </div>
-            )}
-          </Card>
-        )}
-
-        {page.canConfirm && (
-          <form method="post" action={self} class="fi-confirm">
-            {held !== null && <input type="hidden" name="expected" value={String(held.version)} />}
-            <p class="fi-note" id="reconcile-confirm-note">
-              {t('finance.reconcile.confirmText')}
-            </p>
-            <div class="fi-main-action">
-              <Action kind="primary" icon="check" describedby="reconcile-confirm-note">
-                {t('finance.reconcile.confirm')}
-              </Action>
-            </div>
-          </form>
-        )}
-      </>
-    )}
-  </Portal>
-)}
+{screen !== undefined && <LeaderMoneyScreen screen={screen} />}

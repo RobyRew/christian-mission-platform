@@ -1,0 +1,452 @@
+---
+/**
+ * The money of a season as one page (docs/slices/P1-23.md, section 4 and picture 32; docs/slices/P1-22.md, 3.6): what is
+ * left as one sentence, the four parts of the budget, a row for each team with what it has left and who does what next,
+ * where the money went and what came in, and at the foot the rates and the kinds of expense.
+ *
+ * After the season's last day a line says how many teams are closed; once nothing waits, whoever closes the season has
+ * the button for it, and afterwards the line says who closed it. The sums are in the budget's currency; an expense or
+ * cash without a rate is counted nowhere, and a line says so.
+ */
+import { authorize, isPlain } from '@platform/core/access/authorize';
+import { categoryName } from '@platform/season/finance/categories';
+import { incomeOf } from '@platform/season/finance/reconciliation';
+import { BASE_CURRENCY, type Currency, isCurrency } from '@platform/season/finance/money';
+import { unratedOf } from '@platform/season/finance/summary';
+import { type Locale, plural, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { countText } from '../applications/words.ts';
+import Action from '../panel/Action.astro';
+import Face from '../panel/Face.astro';
+import { teamColour } from '../panel/faces.ts';
+import { sees } from '../../panel/nav.ts';
+import { withQuery } from '../staff/paths.ts';
+import { utcText } from '../staff/words.ts';
+import { teamsPath } from '../teams/paths.ts';
+import { CONTRIBUTIONS_PATH } from './contributions/paths.ts';
+import Line from './Line.astro';
+import { closingAt, nextOf } from './next.ts';
+import { nextLine } from './next-words.ts';
+import { budgetParts, leftIn, sameShare, seasonSpending } from './overview.ts';
+import Parts from './Parts.astro';
+import {
+  BUDGET_PATH,
+  CATEGORIES_PATH,
+  expensePath,
+  EXPENSES_PATH,
+  MONEY_PATH,
+  moneyTeamPath,
+} from './paths.ts';
+import { RATES_PATH } from './rates/paths.ts';
+import { rateLine } from './rates/line.ts';
+import { seesSeasonMoney } from './reach.ts';
+import { kindsInUse, type SeasonMoney, type TeamPart } from './season.ts';
+import Sum from './Sum.astro';
+import { bigSize, moneyShort, moniesText, personText } from './words.ts';
+import './money.css';
+
+interface Props {
+  money: SeasonMoney;
+  /** The reader's own initials, for what they have to do. */
+  initials: string;
+  /** The team whose money, or whose receipt, stands beside the table. */
+  current?: string | undefined;
+  /** It is the receipt: the row is marked only where the receipt has room beside the table, and leads elsewhere. */
+  shown?: boolean;
+  url: URL;
+  locale: Locale;
+}
+
+const { money, initials, current, shown = false, url, locale } = Astro.props;
+const t = translator(locale);
+const { actor } = Astro.locals.access;
+if (actor === undefined) throw new Error('Money was drawn without an actor');
+/** Who sees one team alone is told nothing of the season's plan; one who sets it all the same has it at its own address. */
+const seesPlan = seesSeasonMoney(actor, money.season.id);
+const plansAlone =
+  !seesPlan && money.open && isPlain(authorize(actor, 'budgets.set', { season: money.season.id }));
+const { budget, teams, pot, ways, closing, season } = money;
+const reader = { person: actor.person, ...ways };
+const plan = budget.budget;
+const currency: Currency = plan?.currency ?? BASE_CURRENCY;
+const inSeason = (path: string, more: Readonly<Record<string, string>> = {}): string =>
+  withQuery(path, url, { season: season.id, ...more });
+/** Whether every sum of a group is whole: it is then written without cents. */
+const whole = (sums: readonly number[]): boolean => sums.every((sum) => sum % 100 === 0);
+
+const figures = [...teams, pot].map((part) => part.figures);
+const spending = seasonSpending(figures, currency);
+const parts =
+  plan === null ? undefined : budgetParts(plan.totalMinor, spending, money.carried.minor);
+const left = parts?.leftMinor ?? 0;
+const partCents =
+  parts !== undefined &&
+  !whole([parts.acceptedMinor, parts.reviewMinor, parts.carriedMinor, parts.restMinor]);
+const unrated = figures.reduce((sum, each) => sum + unratedOf(each), 0);
+
+/** The pot is a row when it holds a sum or an expense. */
+const withPot =
+  pot.figures.allocationMinor !== null || pot.figures.spending.length > 0 ? [pot] : [];
+const same = sameShare(teams.map((part) => part.figures));
+const lefts = [...teams, ...withPot].map((part) => leftIn(part.figures, currency) ?? 0);
+const teamCents = !whole(lefts);
+const opensTeams = sees(actor, '/admin/seasons/[season]/teams', { season: season.id });
+const rowOf = (part: TeamPart) => {
+  const next = nextOf(part, reader, money.over);
+  const line = nextLine(t, locale, money.names, next);
+  const share = part.figures.allocationMinor;
+  const sum = leftIn(part.figures, currency);
+  const [waiting] = part.queue;
+  const id = part.team?.id;
+  const ofTeam = { team: id ?? 'pot' };
+  /** The step that is the reader's leads to where it is done; everything else is read here. */
+  const where = (): string | undefined => {
+    if (next.step === 'leader')
+      return opensTeams ? withQuery(teamsPath(season.id), url) : undefined;
+    if (!('mine' in next) || !next.mine) return undefined;
+    switch (next.step) {
+      case 'review':
+        return waiting && inSeason(expensePath(waiting.id), { state: 'submitted', ...ofTeam });
+      case 'answer':
+        return inSeason(EXPENSES_PATH, { state: 'queried', ...ofTeam });
+      case 'send':
+        return inSeason(EXPENSES_PATH, { state: 'draft', ...ofTeam });
+      case 'hand':
+        return id && inSeason(moneyTeamPath(id), { do: 'hand' });
+      case 'read':
+      case 'close':
+        return id && inSeason(moneyTeamPath(id));
+    }
+  };
+  return {
+    id,
+    name: part.team?.name ?? t('finance.pot'),
+    colour: part.team === null ? undefined : teamColour(part.order),
+    share,
+    sum,
+    next,
+    line,
+    href: where(),
+  };
+};
+const rows = [...teams, ...withPot].map(rowOf);
+
+/** Where it went: the kinds with something accepted or sent, the most first. */
+const went = money.spending
+  .filter((each) => each.currency === currency)
+  .map((each) => {
+    const category = money.categories.find(({ id }) => id === each.category);
+    return {
+      id: each.category,
+      name: category === undefined ? '—' : categoryName(category, locale),
+      minor: each.acceptedMinor + each.submittedMinor + each.queriedMinor,
+    };
+  })
+  .filter((each) => each.minor > 0)
+  .sort((one, other) => other.minor - one.minor);
+const most = went[0]?.minor ?? 0;
+const wentCents = !whole(went.map((each) => each.minor));
+
+/** What came in: the contributions that were paid, and what is still to come, by currency. */
+const paid = incomeOf(money.income).flatMap((each) =>
+  isCurrency(each.currency) ? [{ currency: each.currency, amountMinor: each.amountMinor }] : [],
+);
+const countOf = (state: string): number =>
+  money.income.filter((each) => each.state === state).reduce((sum, each) => sum + each.count, 0);
+const [paidPeople, toPay] = [countOf('paid'), countOf('pending')];
+const due = money.income.flatMap((each) =>
+  each.state === 'pending' && isCurrency(each.currency) && each.amountMinor !== null
+    ? [{ currency: each.currency, amountMinor: each.amountMinor }]
+    : [],
+);
+const cameMost = Math.max(0, ...[...paid, ...due].map((each) => each.amountMinor));
+const cameCents = !whole([...paid, ...due].map((each) => each.amountMinor));
+const opensContributions = sees(actor, CONTRIBUTIONS_PATH, {});
+
+const rates = rateLine(t, locale, currency, money.rates);
+const kinds = kindsInUse(money).length;
+const counted = teams.filter(
+  (part) => (part.ledger?.live.length ?? 0) > 0 || (part.ledger?.reconciliation ?? null) !== null,
+);
+const closed = counted.filter((part) => closingAt(part) === 4).length;
+const mayClose = ways.close && money.over && closing.pending === 0;
+---
+
+{!seesPlan ? (
+  plansAlone && (
+    <p class="mo-big">
+      <a class="mo-plain" href={inSeason(BUDGET_PATH)}>
+        {t('finance.money.changePlan')}
+      </a>
+    </p>
+  )
+) : plan === null ? (
+  <div class="mo-big mo-big--none">
+    <h2>{t('finance.budget.none')}</h2>
+    {ways.plan && (
+      <Action kind="primary" href={inSeason(MONEY_PATH, { edit: 'plan' })} icon="plus">
+        {t('finance.money.makePlan')}
+      </Action>
+    )}
+  </div>
+) : (
+  <p class:list={['mo-big', bigSize(locale, { amountMinor: Math.abs(left), currency })]}>
+    <b>
+      <Sum
+        money={{ amountMinor: Math.abs(left), currency }}
+        locale={locale}
+        cents={!whole([left])}
+      />
+    </b>{' '}
+    <span>
+      {t(left < 0 ? 'finance.money.over' : 'finance.money.left', {
+        total: moneyShort(locale, { amountMinor: plan.totalMinor, currency }),
+      })}
+    </span>
+    {ways.plan && (
+      <a class="mo-plain" href={inSeason(MONEY_PATH, { edit: 'plan' })}>
+        {t('finance.money.changePlan')}
+      </a>
+    )}
+  </p>
+)}
+{parts !== undefined && (
+  <Parts parts={parts} currency={currency} locale={locale} t={t} cents={partCents} />
+)}
+{(unrated > 0 || money.carried.unrated.length > 0) && plan !== null && (
+  <div class="mo-said">
+    {unrated > 0 && (
+      <p>
+        {t(plural(locale, 'finance.money.unrated', unrated), { count: countText(locale, unrated) })}
+      </p>
+    )}
+    {money.carried.unrated.length > 0 && (
+      <p>
+        {t('finance.money.carriedUnrated', { amounts: moniesText(locale, money.carried.unrated) })}
+      </p>
+    )}
+  </div>
+)}
+{closing.closedAt !== null ? (
+  <div class="mo-closing">
+    <p>
+      <Icon name="lock" size={18} />
+      {t('finance.reconcile.closedBy', {
+        name: personText(t, money.names, closing.closedBy),
+        at: utcText(locale, closing.closedAt),
+      })}
+    </p>
+    {closing.note !== null && <p class="mo-quiet">{closing.note}</p>}
+  </div>
+) : (
+  money.over &&
+  counted.length > 0 && (
+    <div class="mo-closing">
+      <p>
+        {t(plural(locale, 'finance.money.closed', counted.length), {
+          closed: countText(locale, closed),
+          all: countText(locale, counted.length),
+        })}
+      </p>
+      {mayClose && (
+        <Action kind="primary" href={inSeason(MONEY_PATH, { do: 'close' })} icon="lock">
+          {t('finance.money.closeSeason')}
+        </Action>
+      )}
+    </div>
+  )
+)}
+
+<section class="mo-teams" id="teams" aria-labelledby="mo-teams-title">
+  <div class="mo-teams-head">
+    <h2 id="mo-teams-title">{t('finance.money.teams')}</h2>
+    {rows.length > 0 && (
+      <>
+        <span aria-hidden="true">
+          {same === undefined
+            ? t('finance.money.leftHead')
+            : t('finance.money.leftOf', {
+                total: moneyShort(locale, { amountMinor: same, currency }),
+              })}
+        </span>
+        <span aria-hidden="true">{t('finance.money.next')}</span>
+      </>
+    )}
+  </div>
+  {rows.length === 0 ? (
+    <p class="mo-quiet">{t('finance.reconcile.noTeams')}</p>
+  ) : (
+    <ul>
+      {rows.map((row) => (
+        <li
+          class:list={[
+            'mo-team',
+            row.id !== undefined &&
+              row.id === current &&
+              (shown ? 'mo-team--shown' : 'mo-team--on'),
+          ]}
+          data-team={row.colour}
+        >
+          {row.id === undefined ? (
+            <a class="mo-team-name" href={inSeason(EXPENSES_PATH, { team: 'pot', state: 'all' })}>
+              {row.name}
+            </a>
+          ) : (
+            <a
+              class="mo-team-name pk-team"
+              href={inSeason(moneyTeamPath(row.id))}
+              aria-current={row.id === current && !shown ? 'true' : undefined}
+            >
+              {row.name}
+            </a>
+          )}
+          <span class="mo-team-line">
+            {row.share !== null && row.share > 0 && row.sum !== undefined && (
+              <Line share={row.sum / row.share} team={row.colour} />
+            )}
+          </span>
+          <span class="mo-team-left">
+            {row.share === null ? (
+              <span class="mo-quiet">{t('finance.money.noShare')}</span>
+            ) : row.sum === undefined ? (
+              <span class="mo-quiet">{t('finance.money.noRate')}</span>
+            ) : (
+              <>
+                <b class:list={[row.sum < 0 && 'mo-over']}>
+                  <Sum
+                    money={{ amountMinor: row.sum, currency }}
+                    locale={locale}
+                    cents={teamCents}
+                  />
+                </b>
+                <small class:list={[same !== undefined && 'mo-of']}>
+                  {t('finance.money.of', {
+                    total: moneyShort(locale, { amountMinor: row.share, currency }),
+                  })}
+                </small>
+              </>
+            )}
+          </span>
+          <span
+            class:list={[
+              'mo-next',
+              row.line.mine && 'mo-next--mine',
+              row.line.warns && 'mo-next--warns',
+            ]}
+          >
+            {row.line.face.kind === 'person' && (
+              <Face initials={row.line.face.initials} team={row.colour} small />
+            )}
+            {row.line.face.kind === 'reader' && (
+              <span class="mo-reader">
+                <Face initials={initials} icon={initials === '' ? 'users' : undefined} small />
+              </span>
+            )}
+            {row.line.face.kind === 'missing' && <Face icon="plus" none small />}
+            {row.href === undefined ? (
+              <span>{row.line.text}</span>
+            ) : (
+              <a href={row.href}>{row.line.text}</a>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )}
+</section>
+
+{(went.length > 0 || paid.length > 0 || toPay > 0) && (
+  <div class="mo-two">
+    {went.length > 0 && (
+      <section aria-labelledby="mo-went">
+        <h2 id="mo-went">{t('finance.money.went')}</h2>
+        <ul>
+          {went.map((each) => (
+            <li>
+              <a href={inSeason(EXPENSES_PATH, { category: each.id, state: 'all' })}>{each.name}</a>
+              <Line share={each.minor / most} bare />
+              <b>
+                <Sum
+                  money={{ amountMinor: each.minor, currency }}
+                  locale={locale}
+                  cents={wentCents}
+                />
+              </b>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+    {(paid.length > 0 || toPay > 0) && (
+      <section aria-labelledby="mo-came">
+        <h2 id="mo-came">{t('finance.money.came')}</h2>
+        <ul>
+          {paid.map((each, index) => (
+            <li>
+              <span>
+                {index === 0
+                  ? t(plural(locale, 'finance.money.paid', paidPeople), {
+                      count: countText(locale, paidPeople),
+                    })
+                  : t('panel.page.contributions')}
+              </span>
+              <Line share={each.amountMinor / cameMost} bare />
+              <b>
+                <Sum money={each} locale={locale} cents={cameCents} />
+              </b>
+            </li>
+          ))}
+          {toPay > 0 && (
+            <li>
+              {opensContributions ? (
+                <a href={inSeason(CONTRIBUTIONS_PATH)}>
+                  {t(plural(locale, 'finance.money.toPay', toPay), {
+                    count: countText(locale, toPay),
+                  })}
+                </a>
+              ) : (
+                <span>
+                  {t(plural(locale, 'finance.money.toPay', toPay), {
+                    count: countText(locale, toPay),
+                  })}
+                </span>
+              )}
+              {due.length === 1 && due[0] !== undefined ? (
+                <Fragment>
+                  <Line share={due[0].amountMinor / cameMost} bare />
+                  <span class="mo-quiet">
+                    <Sum money={due[0]} locale={locale} cents={cameCents} />
+                  </span>
+                </Fragment>
+              ) : (
+                <span class="mo-quiet mo-span">
+                  {due.length > 1 ? moniesText(locale, due) : ''}
+                </span>
+              )}
+            </li>
+          )}
+        </ul>
+      </section>
+    )}
+  </div>
+)}
+
+{(sees(actor, RATES_PATH, {}) || sees(actor, CATEGORIES_PATH, {})) && (
+  <p class="mo-foot">
+    {sees(actor, RATES_PATH, {}) && (
+      <span>
+        <a href={withQuery(RATES_PATH, url)}>{t('finance.money.rates')}</a>
+        <small>{rates ?? t('finance.money.noRates')}</small>
+      </span>
+    )}
+    {sees(actor, CATEGORIES_PATH, {}) && (
+      <span>
+        <a href={inSeason(CATEGORIES_PATH)}>{t('finance.money.kindsName')}</a>
+        <small>
+          {t(plural(locale, 'finance.money.kinds', kinds), { count: countText(locale, kinds) })}
+        </small>
+      </span>
+    )}
+  </p>
+)}

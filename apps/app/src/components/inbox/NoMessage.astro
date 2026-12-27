@@ -1,0 +1,43 @@
+---
+/**
+ * The page of a message that is not there for the reader, or could not be read (docs/slices/P1-09.md, rulings 26 and
+ * 27): one sentence and the way to the inbox. A text that was typed and not sent stands under a failure, to be copied.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Panel from '../../layouts/Panel.astro';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import { withQuery } from '../staff/paths.ts';
+import { INBOX_PATH } from './paths.ts';
+import Unsent from './Unsent.astro';
+import '../staff/editor.css';
+import './messages.css';
+
+interface Props {
+  failed: boolean;
+  /** The text of an answer that was not sent. */
+  typed?: string | undefined;
+  locale: Locale;
+}
+
+const { failed, typed, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<Panel
+  title={t(failed ? 'error.server.title' : 'inbox.notFound.title')}
+  locale={locale}
+  place="/messages/[id]"
+>
+  {failed ? (
+    <>
+      <Empty title={t('error.server.text')} icon="alert" />
+      {typed !== undefined && typed !== '' && <Unsent text={typed} locale={locale} />}
+    </>
+  ) : (
+    <Empty title={t('inbox.notFound.title')} text={t('inbox.notFound.text')} icon="message">
+      <Action href={withQuery(INBOX_PATH, Astro.url)}>{t('inbox.back')}</Action>
+    </Empty>
+  )}
+</Panel>

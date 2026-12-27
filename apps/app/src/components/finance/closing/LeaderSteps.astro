@@ -1,0 +1,84 @@
+---
+/**
+ * How far the team is from being closed, as its leader reads it (docs/slices/P1-22.md, 3.13; the dated line of
+ * packages/ui): everything decided, their own confirmation, the Treasurer's review, and the cash back with the close. A
+ * step behind has its day, and the one that waits is the one of now. The office reads the same four in ./ClosingSteps.astro.
+ */
+import { balancesOf } from '@platform/season/finance/reconciliation';
+import type { Step } from '@platform/ui/dated-line';
+import DatedLine from '@platform/ui/components/DatedLine.astro';
+import { type Locale, plural, translator } from '@platform/i18n';
+
+import type { LeaderMoney } from '../leader.ts';
+import { closingAt } from '../next.ts';
+import { momentDay } from './words.ts';
+
+interface Props {
+  page: LeaderMoney;
+  person: string | undefined;
+  locale: Locale;
+}
+
+const { page, person, locale } = Astro.props;
+const t = translator(locale);
+const { ledger, names } = page;
+const held = ledger.reconciliation;
+const at = closingAt({ ledger });
+const given = (id: string | null | undefined): string =>
+  (id === null || id === undefined ? undefined : names.get(id)?.givenName) ??
+  t('finance.person.unknown');
+const leader = [...names.values()].find(({ leads }) => leads === page.team.id);
+const leads = person !== undefined && names.get(person)?.leads === page.team.id;
+const day = (moment: Date | null | undefined): string | undefined =>
+  moment === null || moment === undefined ? undefined : momentDay(locale, moment);
+
+/** The last thing that was decided: an expense, or cash confirmed or taken back. */
+const decided = [
+  ...page.expenses.map(({ updatedAt }) => updatedAt),
+  ...page.advances.map(({ confirmedAt, voidedAt }) => voidedAt ?? confirmedAt),
+]
+  .filter((moment) => moment !== null)
+  .sort((one, other) => one.getTime() - other.getTime())
+  .at(-1);
+const undecided =
+  page.figures.unconfirmed === ledger.pending
+    ? t('finance.step.cash')
+    : t(plural(locale, 'finance.step.undecided', ledger.pending), {
+        count: String(ledger.pending),
+      });
+const back = balancesOf(ledger).some(({ balance }) => balance > 0);
+const words: Omit<Step, 'state'>[] = [
+  at > 0 ? { name: t('finance.step.decided'), when: day(decided) } : { name: undecided },
+  at > 1
+    ? {
+        name:
+          held?.confirmedBy === person
+            ? t('finance.hold.step.confirmed')
+            : t('finance.step.confirmed', { name: given(held?.confirmedBy) }),
+        when: day(held?.confirmedAt),
+      }
+    : {
+        name: leads
+          ? t('finance.hold.step.confirm')
+          : leader === undefined
+            ? t('finance.step.leaderConfirms')
+            : t('finance.step.confirms', { name: leader.givenName }),
+      },
+  at > 2
+    ? {
+        name: t('finance.step.reviewed', { name: given(held?.reviewedBy) }),
+        when: day(held?.reviewedAt),
+      }
+    : { name: t('finance.hold.step.reviews') },
+  {
+    name: t(back ? 'finance.hold.step.back' : 'finance.hold.step.close'),
+    ...(at > 3 ? { when: day(held?.closedAt) } : {}),
+  },
+];
+const steps: Step[] = words.map((step, index) => ({
+  ...step,
+  state: index < at ? 'done' : index === at ? 'now' : 'next',
+}));
+---
+
+<DatedLine label={t('finance.step.name')} t={t} steps={steps} class="lm-steps" />

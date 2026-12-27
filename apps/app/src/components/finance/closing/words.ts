@@ -17,7 +17,7 @@ import type { PackState } from '@platform/season/finance/packs';
 import type { Locale, MessageKey, Translate } from '@platform/i18n';
 
 import { sourceText } from '../rates/words.ts';
-import { moneyText } from '../words.ts';
+import { dayHeading, daysNow, moneyText } from '../words.ts';
 
 const STATE_WORDS: Readonly<Record<ReconciliationState, MessageKey>> = {
   confirmed: 'finance.reconcile.state.confirmed',
@@ -179,4 +179,9 @@ export function packTone(state: PackState): 'info' | 'ok' | 'danger' {
   if (state === 'ready') return 'ok';
   if (state === 'failed') return 'danger';
   return 'info';
+}
+
+/** The day of a moment, in the organisation's time: "10 August". */
+export function momentDay(locale: Locale, at: Date): string {
+  return dayHeading(locale, daysNow(at).today);
 }

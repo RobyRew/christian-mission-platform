@@ -1,18 +1,18 @@
-// Hardening P1-18 (docs/hardening.md, "the pages moved into the panel"): the inbox toolbar offers the link to
-// every message while a filter is on, or on an empty page beyond the last, and not otherwise. The page is
-// drawn with the container API and a stand-in of the list of messages; every value is invented.
+// Hardening P1-18 (docs/hardening.md, "the pages moved into the panel"): whatever the inbox shows, one press leads back
+// to every message. Its toolbar had a link for it while a filter was on; the chips of docs/slices/P1-23.md, section 10,
+// begin with it, and an empty page beyond the last has the way to the first. The page is drawn with the container API and a stand-in of the list of messages; every value is invented.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import type { Actor } from '@platform/core/access/authorize';
 import { actorOf, PERSONAS } from '@platform/core/access/harness';
-import { inboxPeople, type InboxRow, listMessages } from '@platform/contact/inbox';
+import { countMessages, inboxPeople, type InboxRow, listMessages } from '@platform/contact/inbox';
 import { withContext } from '@platform/db/context';
 import { translator } from '@platform/i18n';
 
 import type { Access, Session } from '../src/guard.ts';
 import type { AppServices } from '../src/middleware.ts';
-import InboxPage from '../src/pages/admin/inbox/index.astro';
+import InboxPage from '../src/pages/messages/index.astro';
 import { loadSettings } from '../src/settings.ts';
 
 const standIn = vi.hoisted(() => {
@@ -36,11 +36,11 @@ vi.mock('@platform/db/context', async (importOriginal) => {
 
 vi.mock('@platform/contact/inbox', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, listMessages: vi.fn(), inboxPeople: vi.fn() };
+  return { ...actual, listMessages: vi.fn(), countMessages: vi.fn(), inboxPeople: vi.fn() };
 });
 
 const APP_ORIGIN = 'https://app.example.org';
-const LIST = '/admin/inbox';
+const LIST = '/messages';
 
 const FULL: Readonly<Record<string, string>> = {
   APP_ORIGIN,
@@ -92,6 +92,8 @@ function row(): InboxRow {
     spam: false,
     createdAt: new Date('2026-11-20T09:12:00.000Z'),
     replies: 0,
+    toAnswer: true,
+    answeredBy: null,
     version: 1,
   };
 }
@@ -108,6 +110,7 @@ beforeEach(() => {
     return work(standIn.client);
   }) as unknown as typeof withContext);
   vi.mocked(inboxPeople).mockResolvedValue([]);
+  vi.mocked(countMessages).mockResolvedValue({ toAnswer: 1, mine: 0, lastReply: null });
   vi.mocked(listMessages).mockResolvedValue({ rows: [row()], total: 1 });
 });
 
@@ -140,24 +143,21 @@ async function linksTo(query: string, words: string): Promise<string[]> {
   return hrefs;
 }
 
-describe('the inbox toolbar and the link to every message', () => {
-  const all = t('inbox.filter.clear');
+describe('the way back to every message', () => {
+  const all = t('inbox.chip.all');
 
-  test('is offered while a filter is on, and leads to the list without it', async () => {
-    for (const query of ['?status=new', '?kind=location', '?assignee=me', '?spam=yes']) {
+  test('is the chip Everything, which leads to the list without what is chosen, whatever is', async () => {
+    for (const query of ['', '?status=closed', '?assignee=me', '?spam=yes', '?spam=yes&page=2']) {
       expect(await linksTo(query, all), query).toEqual([LIST]);
     }
   });
 
-  test('is offered on an empty page beyond the last, with no filter on', async () => {
+  test('is on an empty page beyond the last the first page too, and is not offered by one that holds messages', async () => {
+    const first = t('inbox.empty.first');
+    expect(await linksTo('?page=2', first), 'a second page with rows').toEqual([]);
     vi.mocked(listMessages).mockResolvedValue({ rows: [], total: 1 });
-    expect(await linksTo('?page=3', all)).toEqual([LIST]);
-  });
-
-  test('is not offered by an unfiltered list, a page beyond the first that holds messages, or an inbox with nothing yet', async () => {
-    expect(await linksTo('', all)).toEqual([]);
-    expect(await linksTo('?page=2', all), 'a second page with rows').toEqual([]);
+    expect(await linksTo('?page=3', first)).toEqual([LIST]);
     vi.mocked(listMessages).mockResolvedValue({ rows: [], total: 0 });
-    expect(await linksTo('', all), 'an inbox with nothing yet').toEqual([]);
+    expect(await linksTo('', first), 'an inbox with nothing yet').toEqual([]);
   });
 });

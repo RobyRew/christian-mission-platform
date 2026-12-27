@@ -1,0 +1,51 @@
+---
+/**
+ * The expenses of a season, a view of Money (docs/slices/P1-22.md, 3.6; docs/slices/P1-23.md, section 4; FIN-08, FIN-12), behind
+ * `money.view` in any place: the database gives the rows of the seasons and teams the reader reaches, and whoever
+ * reviews finds first what waits for them. The address holds the season, the chip and the filters (ADM-07); the first
+ * expense of the list is drawn beside it where there is room.
+ *
+ * `?export=1` opens the sheet of the export over the page, for whoever exports money.
+ */
+import ExportSheet from '../../../components/finance/closing/ExportSheet.astro';
+import { exportOpen, loadExportSheet } from '../../../components/finance/closing/sheet.ts';
+import ExpensesScreen from '../../../components/finance/expenses/ExpensesScreen.astro';
+import NoExpenses from '../../../components/finance/expenses/NoExpenses.astro';
+import { readExpenses } from '../../../components/finance/expenses/screen.ts';
+import { EXPENSES_PATH } from '../../../components/finance/paths.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const { pool } = Astro.locals.services();
+const where = { requestId: Astro.locals.requestId, page: 'money.expenses' };
+const read = await readExpenses({ pool, actor, url: Astro.url, t, locale, where });
+if (read.kind === 'failed' || read.kind === 'drawn') Astro.response.status = read.status;
+const sheet =
+  read.kind === 'drawn' && exportOpen(actor, Astro.url)
+    ? await loadExportSheet(
+        pool,
+        actor,
+        read.screen.list?.board.season.id ?? null,
+        Astro.url.searchParams,
+        where,
+      )
+    : undefined;
+---
+
+{read.kind === 'drawn' ? (
+  <ExpensesScreen screen={read.screen} actor={actor}>
+    {sheet !== undefined && (
+      <ExportSheet
+        sheet={sheet}
+        back={withQuery(EXPENSES_PATH, Astro.url, read.screen.query)}
+        url={Astro.url}
+        locale={locale}
+      />
+    )}
+  </ExpensesScreen>
+) : (
+  <NoExpenses kind={read.kind} locale={locale} />
+)}

@@ -1,0 +1,869 @@
+/*
+ * Materials for the office (docs/slices/P1-23.md, picture 34): the strip that takes a new file, the songs of the season
+ * beside the lessons and the documents, the languages at the end of a row, and the page of one material. The parts follow
+ * the width of their own column (`ma` as a container). Tokens of packages/ui only; no rule needs a script.
+ */
+
+.ma {
+  container: ma / inline-size;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.pn .ma p {
+  margin: 0;
+}
+
+.pn .pk-button.ma-soft {
+  border-color: transparent;
+  background: var(--mp-press);
+}
+
+/* Beside the person's picture there is less room than its words take at twice the size of the text. */
+.pn .pn-actions .ma-soft {
+  white-space: normal;
+}
+
+.pn .ma-open[hidden] {
+  display: none;
+}
+
+/* A word to press, without a box. */
+.pn .ma-plain {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--mp-target);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--mp-text-small);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pn .ma-plain[hidden] {
+  display: none;
+}
+
+.ma-line {
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* ---- The strip ------------------------------------------------------------------------------------------ */
+
+.ma-add {
+  display: grid;
+  grid-template: 'what other picks' auto 'title title title' auto / minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0 1rem;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0.75rem 0.5rem 0.75rem 1rem;
+  border: 0.125rem dashed var(--mp-control-line);
+  border-radius: 1.375rem;
+  background: var(--mp-well);
+}
+
+.ma-add[hidden] {
+  display: none;
+}
+
+.ma-add[data-over] {
+  border-color: var(--ink);
+  background: var(--mp-brand-soft);
+}
+
+/* The file's tile, its name, and what was understood of it under the name. The field itself lies over all three. */
+.ma-what {
+  position: relative;
+  display: grid;
+  grid-area: what;
+  grid-template: 'tile name' auto 'tile line' auto / 2.625rem minmax(0, 1fr);
+  align-content: center;
+  column-gap: 1rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  border-radius: 0.875rem;
+}
+
+.pn .ma-what :is(.mp-file, .mp-file-tile) {
+  display: contents;
+}
+
+.pn .ma-what .mp-file-tile > .rw-icon,
+.ma-tile {
+  box-sizing: border-box;
+  display: grid;
+  grid-area: tile;
+  place-items: center;
+  align-self: center;
+  width: 2.625rem;
+  height: 2.625rem;
+  border-radius: 0.8125rem;
+  background: var(--panel);
+  box-shadow: var(--mp-shadow);
+  color: var(--ink-2);
+}
+
+.pn .ma-what .mp-file-tile > .rw-icon {
+  padding: 0.625rem;
+}
+
+.pn .ma-what :is(.mp-file-words, .mp-file-chosen) {
+  grid-area: name;
+  align-self: center;
+  font-size: 1rem;
+  text-align: start;
+}
+
+.pn .ma-what .mp-file-chosen {
+  font-weight: var(--mp-weight-heading);
+}
+
+.pn .ma-what .mp-file[data-chosen] .mp-file-words {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.pn .ma-what .mp-file:not([data-live]) input {
+  grid-area: line;
+}
+
+.ma-what > .ma-line {
+  grid-area: line;
+}
+
+.ma-what > .ma-line:empty {
+  display: none;
+}
+
+.ma-line--fault {
+  color: var(--rw-danger);
+  font-weight: 590;
+}
+
+.ma-what:has(input[type='file']:focus-visible) {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.25rem;
+}
+
+.ma-address {
+  grid-area: name;
+  min-width: 0;
+}
+
+.pn .ma-add input:not([type='file'], [type='hidden']) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mp-target);
+  margin: 0;
+  padding: 0 0.875rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.pn .ma-add input[aria-invalid='true'] {
+  border-color: var(--rw-danger);
+}
+
+.ma-picks {
+  display: flex;
+  grid-area: picks;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+/* A choice drawn as the soft button it is in the picture; the browser's own list opens from it. */
+.ma-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.pn .ma-add .ma-pick select:not([multiple], [size]) {
+  box-sizing: border-box;
+  field-sizing: content;
+  min-width: 0;
+  max-width: 14rem;
+  min-height: var(--mp-target);
+  margin: 0;
+  padding: 0 2.375rem 0 1.125rem;
+  border: 0;
+  border-radius: 9999rem;
+  background: var(--mp-press);
+  box-shadow: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+
+.ma-pick > .rw-icon {
+  position: absolute;
+  inset-inline-end: 1rem;
+  pointer-events: none;
+}
+
+.pn .ma-picks > .pk-button {
+  padding-inline: 1.875rem;
+}
+
+.ma-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  margin-inline-start: -0.25rem;
+  border-radius: 9999rem;
+  color: var(--ink);
+}
+
+.ma-other {
+  grid-area: other;
+}
+
+.ma-title {
+  display: flex;
+  grid-area: title;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding-inline-start: 3.625rem;
+}
+
+.pn .ma .ma-title {
+  margin-block-start: 0.5rem;
+}
+
+.pn .ma-title input {
+  flex: 1 1 0;
+  max-width: 28rem;
+}
+
+.ma-title label {
+  flex: none;
+  font-size: var(--mp-text-small);
+  font-weight: 600;
+}
+
+/*
+ * A material that is there has its title, a file that is chosen needs no other way in, and the title waits for the file
+ * whose name gives it. A new song may come without one, so it is asked for its title at once.
+ */
+.ma-add:has(select[name='to'] option[data-title]:checked) .ma-title,
+.ma-add:has(.mp-file[data-live]:not([data-chosen])):not(:has(option[value='new.song']:checked))
+  .ma-title:has(input:placeholder-shown:not([aria-invalid])),
+.pn .ma-add:has(.mp-file[data-chosen]) .ma-other {
+  display: none;
+}
+
+@container ma (width < 60rem) {
+  .ma-add {
+    grid-template: 'what other' auto 'title title' auto 'picks picks' auto / minmax(0, 1fr) auto;
+    padding: 0.875rem;
+  }
+
+  .ma-title {
+    padding-inline-start: 0;
+  }
+
+  .ma-picks {
+    margin-block-start: 0.5rem;
+  }
+
+  .ma-picks > .pk-button {
+    margin-inline-start: auto;
+  }
+}
+
+@container ma (width < 34rem) {
+  .ma-add {
+    position: relative;
+    grid-template: 'what' auto 'other' auto 'title' auto 'picks' auto / minmax(0, 1fr);
+  }
+
+  .ma-what {
+    padding-inline-end: 2.5rem;
+  }
+
+  /* Side by side while both are read whole, one under the other for a long title. */
+  .ma-pick {
+    flex: 1 1 auto;
+    max-width: 100%;
+  }
+
+  .pn .ma-add .ma-pick select:not([multiple], [size]) {
+    width: 100%;
+    max-width: none;
+  }
+
+  .pn .ma-picks > .pk-button {
+    flex: 1 1 100%;
+  }
+
+  .ma-close {
+    position: absolute;
+    inset-block-start: 0.875rem;
+    inset-inline-end: 0.5rem;
+  }
+
+  .ma-title {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.25rem;
+  }
+
+  .pn .ma-title input {
+    flex: none;
+    max-width: none;
+  }
+}
+
+/* ---- Two columns of lists ------------------------------------------------------------------------------- */
+
+.ma-season,
+.ma-every {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.75rem 2.75rem;
+  min-width: 0;
+}
+
+@container ma (width >= 52rem) {
+  .ma-season,
+  .ma-every:has(> :nth-child(2)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ma-every:not(:has(> :nth-child(2))) {
+    max-width: 44rem;
+  }
+}
+
+.ma-songs,
+.ma-list {
+  min-width: 0;
+}
+
+.ma-beside {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.ma :is(.ma-songs, .ma-list) > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: var(--mp-target);
+}
+
+.pn .ma h2 {
+  margin: 0;
+  font-size: 1.1875rem;
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: 1.3;
+}
+
+/* After a space, so that the number is read as a word of its own and goes to the next line where there is no room. */
+.ma-count {
+  margin-inline-start: 0.25rem;
+  color: var(--ink-3);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+.ma-phones {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  text-align: end;
+}
+
+.pn .ma .ma-none {
+  padding-block: 0.75rem;
+  color: var(--ink-3);
+}
+
+.ma :is(ol, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- One row -------------------------------------------------------------------------------------------- */
+
+.ma-row {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  box-sizing: border-box;
+  min-height: 3.6875rem;
+  padding-block: 0.375rem;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+  line-height: 1.35;
+}
+
+.ma :is(ol, ul) > .ma-row:last-child {
+  border-block-end-color: transparent;
+}
+
+/* The next rows are under the button that folds them. */
+.ma-list > ul:has(+ .ma-more) > .ma-row:last-child {
+  border-block-end-color: var(--hair-soft);
+}
+
+.ma-song {
+  min-height: 3.4375rem;
+  margin-inline: -0.625rem;
+  padding-block: 0.25rem;
+  padding-inline: 0 0.625rem;
+}
+
+.ma-song > .pk-grip {
+  width: 2rem;
+  margin-inline-end: -0.375rem;
+  color: var(--mp-control-line);
+}
+
+.ma-number {
+  flex: none;
+  min-width: 0.875rem;
+  color: var(--ink-3);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 680;
+}
+
+.ma-song > .ma-number {
+  min-width: 1.375rem;
+  margin-inline-end: 0.125rem;
+  text-align: end;
+}
+
+.ma-text {
+  display: grid;
+  flex: 1 1 0;
+  row-gap: 0.125rem;
+  min-width: 0;
+}
+
+.pn .ma-name {
+  justify-self: start;
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 640;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+/* The whole of the title's side is pressed. */
+.ma-row {
+  position: relative;
+}
+
+.ma-name::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 2.5rem 9rem;
+}
+
+.ma-row:not(.ma-song) .ma-name::after {
+  inset-inline-start: 0;
+}
+
+.ma-row > :not(.ma-text, .ma-number) {
+  position: relative;
+}
+
+.ma-row .ma-line {
+  display: -webkit-box;
+  font-size: 0.8125rem;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.ma-publish {
+  flex: none;
+  margin: 0;
+}
+
+.pn .ma-publish .pk-button {
+  position: relative;
+  min-height: 2.5rem;
+  padding-inline: 1rem;
+  font-size: var(--mp-text-small);
+}
+
+/* Drawn lower than a target is, and pressed in the height of one. */
+.ma-publish .pk-button::after {
+  content: '';
+  position: absolute;
+  inset: -0.1875rem 0;
+}
+
+@media (hover: hover) {
+  .pn .ma-row:hover .ma-name,
+  .pn .ma-plain:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+/* The languages: quiet when there, amber with a dashed line when missing. */
+.ma-langs {
+  display: flex;
+  flex: none;
+  gap: 0.125rem;
+}
+
+.ma-lang {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  min-width: 2rem;
+  height: 1.5rem;
+  border-radius: 0.5rem;
+  color: var(--ink-3);
+  font-size: 0.78125rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pn .ma-lang--missing {
+  border: 0.09375rem dashed var(--rw-warn);
+  background: var(--mp-warn-soft);
+  color: var(--rw-warn);
+  font-weight: 680;
+}
+
+.ma-lang--missing::after {
+  content: '';
+  position: absolute;
+  /* From inside its border, so that the two together are as tall as a finger needs. */
+  inset: -0.8125rem -0.125rem;
+}
+
+/* A box to press, under "On phones". */
+.ma-keep {
+  flex: none;
+  width: 3.875rem;
+  margin: 0;
+}
+
+.ma-keep button {
+  display: grid;
+  place-items: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0.875rem;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ma-box {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 0.09375rem solid var(--mp-control-line);
+  border-radius: 0.4375rem;
+  background: var(--panel);
+}
+
+[aria-pressed='true'] > .ma-box {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--panel);
+}
+
+.ma-box .rw-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  stroke-width: 3;
+}
+
+.ma-dots {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9999rem;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  :is(.ma-dots, .ma-keep button, .ma-close):hover {
+    background: var(--mp-press);
+  }
+}
+
+.ma-menu .pn-menu-row {
+  justify-content: flex-start;
+}
+
+.ma-menu .pn-menu-row > .rw-icon {
+  flex: none;
+}
+
+/* A song over a place of the list: the place opens as the dashed row of the picture. */
+.ma-song[data-drop][data-over='takes'] {
+  border-radius: 0.875rem;
+  outline: 0.125rem dashed var(--ink-3);
+  outline-offset: -0.125rem;
+  background: var(--mp-well);
+  box-shadow: none;
+}
+
+.ma-song[data-drop][data-over='refuses'] {
+  background: none;
+}
+
+/* A narrow column gives the title the line, and the languages stand under it. */
+@container ma (width < 34rem) {
+  .ma-row {
+    flex-wrap: wrap;
+    row-gap: 0.125rem;
+    padding-block: 0.625rem;
+  }
+
+  .ma-text {
+    flex-basis: calc(100% - 9rem);
+  }
+
+  .ma-row > .ma-langs {
+    order: 3;
+    flex: 1 0 calc(100% - 9rem);
+    margin-block-start: 0.25rem;
+  }
+
+  .ma-row > .ma-number ~ .ma-langs {
+    margin-inline-start: 1.5rem;
+  }
+
+  .ma-song > .ma-number ~ .ma-langs {
+    flex-basis: calc(100% - 13rem);
+    margin-inline-start: 4.375rem;
+  }
+
+  /* The letters begin where the title does; a language that is missing has its box there. */
+  .ma-row > .ma-langs > .ma-lang:not(.ma-lang--missing):nth-child(1 of .ma-lang) {
+    justify-items: start;
+    min-width: 1.5rem;
+  }
+
+  .ma-row > .ma-publish {
+    order: 4;
+  }
+
+  .ma-name::after {
+    inset-inline-end: 4rem;
+  }
+
+  .ma-row:has(> .ma-langs) .ma-name::after {
+    inset-block-end: 2.25rem;
+  }
+}
+
+/*
+ * A phone with its text at twice the size: the title has the whole line, and what stood beside it stands under it, so no
+ * word is broken letter by letter and nothing is wider than the screen.
+ */
+@container ma (width < 14rem) {
+  .ma-add {
+    padding-inline: 0.5rem;
+  }
+
+  /* The way out stands beside the tile alone, so the words under it have the whole width. */
+  .ma-what {
+    grid-template: 'tile' auto 'name' auto 'line' auto / minmax(0, 1fr);
+    justify-items: start;
+    row-gap: 0.25rem;
+    padding-inline-end: 0;
+  }
+
+  .ma-address {
+    justify-self: stretch;
+  }
+
+  .pn .ma-what :is(.mp-file-words, .mp-file-chosen) {
+    text-align: start;
+  }
+
+  .ma :is(.ma-songs, .ma-list) > header {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .ma-row > .ma-text {
+    flex: 1 1 calc(100% - 2.5rem);
+  }
+
+  .ma-song > .ma-text {
+    flex-basis: calc(100% - 5rem);
+  }
+
+  .ma-row > .ma-langs,
+  .ma-row > .ma-number ~ .ma-langs {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    margin-inline-start: 0;
+  }
+
+  .ma-song > .ma-number ~ .ma-langs,
+  .ma-song > .ma-publish {
+    margin-inline-start: 0.625rem;
+  }
+
+  .ma-row > :is(.ma-keep, .ma-dots, .ma-publish) {
+    order: 4;
+    width: auto;
+  }
+
+  .ma-row > .ma-keep button {
+    margin: 0;
+  }
+
+  .ma-row .ma-name::after,
+  .ma-row:has(> .ma-langs) .ma-name::after {
+    inset-block-end: 50%;
+    inset-inline-end: 0;
+  }
+}
+
+/* ---- What is folded, and what phones keep --------------------------------------------------------------- */
+
+.ma-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--mp-target);
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ma-more > summary > .rw-icon {
+  transition: transform var(--rw-dur-1) var(--rw-ease);
+}
+
+.ma-more[open] > summary > .rw-icon {
+  transform: rotate(180deg);
+}
+
+.pn .ma .ma-kept {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  margin-block-start: auto;
+  padding: 0.75rem 1.125rem 0.75rem 1rem;
+  border-radius: 1.125rem;
+  background: var(--mp-well);
+}
+
+.ma-kept > svg {
+  flex: none;
+}
+
+.ma-kept > span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.ma-kept strong {
+  font-weight: 640;
+}
+
+.ma-printed {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ma-more > summary > .rw-icon {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ma-lang--missing,
+  .ma-add,
+  .ma-box {
+    border-color: CanvasText;
+  }
+
+  [aria-pressed='true'] > .ma-box {
+    background: Highlight;
+  }
+}
+
+/* ---- The list on paper: the season, and its songs in their order ---------------------------------------- */
+
+@media print {
+  body:has(.ma-songs) :not(:has(.ma-songs), .ma-songs, .ma-songs *, head, head *) {
+    display: none;
+  }
+
+  body:has(.ma-songs) :has(.ma-songs) {
+    display: block;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    container: none;
+  }
+
+  .ma-songs :is(.pk-grip, .ma-langs, .ma-publish, .ma-more, .ma-line, .ma-plain, .ma-menu) {
+    display: none;
+  }
+
+  .ma-printed {
+    display: block;
+  }
+}

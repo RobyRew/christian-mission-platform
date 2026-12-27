@@ -202,6 +202,7 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     // docs/slices/P1-23.md, section 9: the answers of a field that completes, posted as the words of the search are.
     { path: '/admin/complete/people', methods: { POST: 'permission' }, page: false },
     { path: '/admin/complete/places', methods: { POST: 'permission' }, page: false },
+    { path: '/admin/complete/shops', methods: { POST: 'permission' }, page: false },
     // docs/slices/P1-01.md, part 2: the season editor and the regions (ruling 24).
     { path: '/admin/seasons', methods: { GET: 'permission' }, page: true },
     { path: '/admin/seasons/new', methods: { GET: 'permission', POST: 'permission' }, page: true },
@@ -290,6 +291,10 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/admin/inbox', methods: { GET: 'permission' }, page: true },
     { path: '/admin/inbox/[id]', methods: { GET: 'permission', POST: 'permission' }, page: true },
     { path: '/admin/inbox/routes', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    // docs/slices/P1-23.md, section 4: Messages opens the inbox or "For me", which asks for the inbox's guard itself.
+    { path: '/messages', methods: { GET: 'session' }, page: true },
+    { path: '/messages/for-me', methods: { GET: 'session' }, page: true },
+    { path: '/messages/[id]', methods: { GET: 'permission' }, page: true },
     // docs/slices/P1-12.md, part 3: applying, a person's own applications, and the page of a refusal.
     // docs/slices/P1-19.md, rule 7: what an applicant's pass opens (applicant-pass.test.ts), and the picture.
     { path: '/apply', methods: { GET: 'applicant' }, page: true },
@@ -550,6 +555,10 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/chat', methods: { GET: 'permission' }, page: true },
     { path: '/admin/chat', methods: { GET: 'permission', POST: 'permission' }, page: true },
     { path: '/hooks/chat/ticket', methods: { POST: 'webhook' }, page: false },
+    // docs/slices/P1-23.md, section 4: Materials for whoever reads them and whoever changes them; the readers' addresses of
+    // before lead on, and the copies a device keeps, the files and the recording stay under them.
+    { path: '/materials', methods: { GET: 'permission' }, page: true },
+    { path: '/materials/[resource]', methods: { GET: 'permission' }, page: true },
     { path: '/portal/resources', methods: { GET: 'permission' }, page: true },
     { path: '/portal/resources/offline', methods: { GET: 'permission' }, page: true },
     { path: '/portal/resources/[resource]', methods: { GET: 'permission' }, page: true },
@@ -575,6 +584,9 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/admin/system', methods: { GET: 'permission', POST: 'permission' }, page: true },
     // docs/slices/P3-07.md ("Routes and guards"): the surveys, one survey, its questions, results,
     // respondents, one respondent's answers and the file; a person's surveys in the portal.
+    // Under `/messages` they are read (docs/slices/P1-23.md, section 4); the others lead there and take the posts.
+    { path: '/messages/surveys', methods: { GET: 'permission' }, page: true },
+    { path: '/messages/surveys/[survey]', methods: { GET: 'permission' }, page: true },
     { path: '/admin/surveys', methods: { GET: 'permission', POST: 'permission' }, page: true },
     {
       path: '/admin/surveys/[survey]',
@@ -598,6 +610,12 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/surveys/[survey]', methods: { GET: 'session', POST: 'session' }, page: true },
     // docs/slices/P2-08.md ("Routes and guards"): the campaigns, one campaign, its preview, a season's
     // announcements, the newsletter, and the page of an unsubscribe link.
+    // They are read under `/messages` (docs/slices/P1-23.md, section 4); the others lead there and take the posts.
+    { path: '/messages/sent', methods: { GET: 'permission' }, page: true },
+    { path: '/messages/sent/[campaign]', methods: { GET: 'permission' }, page: true },
+    { path: '/messages/new', methods: { GET: 'permission' }, page: true },
+    { path: '/messages/new/[campaign]', methods: { GET: 'permission' }, page: true },
+    { path: '/messages/subscribers', methods: { GET: 'permission' }, page: true },
     { path: '/admin/campaigns', methods: { GET: 'permission', POST: 'permission' }, page: true },
     {
       path: '/admin/campaigns/[campaign]',
@@ -606,7 +624,7 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     },
     {
       path: '/admin/campaigns/[campaign]/preview',
-      methods: { GET: 'permission', POST: 'permission' },
+      methods: { GET: 'permission' },
       page: true,
     },
     {
@@ -640,6 +658,8 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       methods: { GET: 'permission', POST: 'permission' },
       page: true,
     },
+    // Since docs/slices/P1-23.md a view of Money, which posts at the address before it.
+    { path: '/money/contributions', methods: { GET: 'permission' }, page: true },
     { path: '/admin/seasons/[season]/tshirts', methods: { GET: 'permission' }, page: true },
     { path: '/admin/seasons/[season]/tshirts/file', methods: { GET: 'permission' }, page: false },
     { path: '/travel', methods: { GET: 'session' }, page: true },
@@ -701,6 +721,13 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     },
     // docs/slices/P3-01.md ("Routes and guards"): the money of a season in the panel, a leader's teams and
     // one team's money, new expense and expense in the portal.
+    // Since docs/slices/P1-23.md, section 4, Money is read at its short addresses; what is under /admin/money leads on to
+    // them and takes the posts.
+    { path: '/money', methods: { GET: 'permission' }, page: true },
+    { path: '/money/teams/[team]', methods: { GET: 'permission' }, page: true },
+    { path: '/money/expenses', methods: { GET: 'permission' }, page: true },
+    { path: '/money/expenses/new', methods: { GET: 'permission' }, page: true },
+    { path: '/money/expenses/[expense]', methods: { GET: 'permission' }, page: true },
     { path: '/admin/money', methods: { GET: 'permission' }, page: true },
     { path: '/admin/money/budget', methods: { GET: 'permission', POST: 'permission' }, page: true },
     {
@@ -937,6 +964,7 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       ['/admin/resources/[resource]/audio', 'POST', 'content.manage', []],
       ['/admin/resources/setlists', 'GET', 'content.manage', []],
       ['/admin/resources/setlists', 'POST', 'content.manage', []],
+      ['/messages/[id]', 'GET', 'inbox.manage', ['addressed_to_actor']],
       ['/admin/inbox', 'GET', 'inbox.manage', ['addressed_to_actor']],
       ['/admin/inbox/[id]', 'GET', 'inbox.manage', ['addressed_to_actor']],
       ['/admin/inbox/[id]', 'POST', 'inbox.manage', ['addressed_to_actor']],

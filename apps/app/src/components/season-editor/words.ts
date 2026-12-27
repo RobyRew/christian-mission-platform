@@ -11,6 +11,7 @@ import type { Locale, Translate } from '@platform/i18n';
 
 import { pagePath } from '../page-editor/paths.ts';
 import { pageName } from '../page-editor/words.ts';
+import { materialPath } from '../portal-resources/paths.ts';
 import { resourcePath } from '../resource-editor/paths.ts';
 import { isMessageKey, languageLabel } from '../staff/words.ts';
 
@@ -122,9 +123,10 @@ function mendPath(
     return opens('/admin/pages/[key]', { key: item.page }) ? pagePath(item.page) : undefined;
   }
   if (item.resource !== undefined) {
-    return opens('/admin/resources/[resource]', { resource: item.resource })
-      ? resourcePath(item.resource)
-      : undefined;
+    if (!opens('/admin/resources/[resource]', { resource: item.resource })) return undefined;
+    return opens('/materials/[resource]', { resource: item.resource })
+      ? materialPath(item.resource)
+      : resourcePath(item.resource);
   }
   if (season === undefined) return undefined;
   if (item.code.startsWith('form_')) {

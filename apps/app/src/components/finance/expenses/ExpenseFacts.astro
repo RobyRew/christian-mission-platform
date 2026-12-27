@@ -1,0 +1,179 @@
+---
+/**
+ * The facts of the open expense, a line each beside its receipt (docs/slices/P1-23.md, the picture 32-money): the sum as it
+ * was paid and what it comes to in the season's currency, whose it is, what for and how it was paid, what they wrote,
+ * and whether the code on the receipt says the same. What is folded under them is its history and its rates.
+ */
+import { categoryName } from '@platform/season/finance/categories';
+import { isFlagged } from '@platform/season/finance/expenses';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Face from '../../panel/Face.astro';
+import { teamColour } from '../../panel/faces.ts';
+import PersonList from '../../panel/PersonList.astro';
+import PersonRow from '../../panel/PersonRow.astro';
+import { initialsOf } from '../../../portal/person.ts';
+import Conversion from '../rates/Conversion.astro';
+import {
+  dayHeading,
+  documentText,
+  moneyLarge,
+  moneyText,
+  personText,
+  stateText,
+} from '../words.ts';
+import History from './History.astro';
+import type { OpenedExpense } from './load.ts';
+import { decidedLine, paidLine } from './words.ts';
+
+interface Props {
+  opened: OpenedExpense;
+  /** The place of its team among the teams of the season, which its colour follows. */
+  order?: number | undefined;
+  /** Where another expense opens, and this one, whose rates are asked by a form of the address. */
+  hrefOf: (expense: string) => string;
+  path: string;
+  url: URL;
+  locale: Locale;
+}
+
+const { opened, order, hrefOf, path, url, locale } = Astro.props;
+const t = translator(locale);
+const { expense, names, conversion } = opened;
+const { current } = expense;
+const author = names.get(expense.author);
+const category = opened.categories.find((each) => each.id === current.category);
+const team =
+  expense.team === null
+    ? t('finance.pot')
+    : (opened.teams.find((each) => each.id === expense.team)?.name ?? t('finance.team.unknown'));
+const stored = conversion?.stored;
+/** What it comes to in the base currency, when it was paid in another. */
+const base =
+  stored === undefined || stored.baseMinor === null || stored.base === current.money.currency
+    ? undefined
+    : moneyText(locale, { amountMinor: stored.baseMinor, currency: stored.base });
+const { capture } = opened.receipts;
+const code = capture?.code ?? null;
+const same =
+  code !== null &&
+  code.amountMinor === current.money.amountMinor &&
+  code.currency === current.money.currency &&
+  code.spentOn === current.spentOn;
+const decided = decidedLine(t, locale, expense, names);
+---
+
+<div class="ex-facts">
+  <p class="ex-amount">
+    <b>{moneyLarge(locale, current.money)}</b>
+    {base !== undefined && <span>{base}</span>}
+  </p>
+  <p>
+    <Face
+      small
+      initials={
+        author === undefined
+          ? '?'
+          : initialsOf({ given: author.givenName, family: author.familyName })
+      }
+      team={order === undefined ? undefined : teamColour(order)}
+    />
+    <span>
+      <b>{personText(t, names, expense.author)}</b>,{' '}
+      <span
+        class:list={[order !== undefined && 'pk-team']}
+        data-team={order === undefined ? undefined : teamColour(order)}
+      >
+        {team}
+      </span>
+    </span>
+  </p>
+  {category !== undefined && current.merchant !== null && (
+    <p>
+      <Icon name="tag" size={17} />
+      <span>{categoryName(category, locale)}</span>
+    </p>
+  )}
+  <p>
+    <Icon name="calendar" size={17} />
+    <span>{paidLine(t, locale, current.paidFrom, current.spentOn)}</span>
+  </p>
+  <p class:list={[isFlagged(expense) && 'ex-warn']}>
+    <Icon name={isFlagged(expense) ? 'alert' : 'fileText'} size={17} />
+    <span>{documentText(t, current.document)}</span>
+  </p>
+  {current.note !== null && (
+    <p>
+      <Icon name="message" size={17} />
+      <span class="ex-note">
+        <span class="pn-hidden">{t('finance.field.note')}: </span>
+        {t('finance.open.quoted', { text: current.note })}
+      </span>
+    </p>
+  )}
+  {code !== null && (
+    <p class={same ? 'ex-ok' : 'ex-warn'}>
+      <Icon name={same ? 'checkCircle' : 'alert'} size={17} />
+      <span>
+        {same
+          ? t('finance.open.code.same')
+          : t('finance.open.code.other', {
+              amount: moneyText(locale, {
+                amountMinor: code.amountMinor,
+                currency: code.currency,
+              }),
+              day: dayHeading(locale, code.spentOn),
+            })}{' '}
+        <a href={code.link} target="_blank" rel="noopener noreferrer">
+          {t('finance.receipt.official')}
+        </a>
+      </span>
+    </p>
+  )}
+  {code === null && capture !== null && capture.codeText !== null && (
+    <p>
+      <Icon name="info" size={17} />
+      <span class="ex-note">{t('finance.receipt.codeText', { code: capture.codeText })}</span>
+    </p>
+  )}
+  {decided !== undefined && (
+    <p class={expense.state === 'accepted' ? 'ex-ok' : 'ex-warn'}>
+      <Icon name={expense.state === 'accepted' ? 'check' : 'xCircle'} size={17} />
+      <span>{decided}</span>
+    </p>
+  )}
+  {expense.state === 'draft' && (
+    <p>
+      <Icon name="pencil" size={17} />
+      <span>{t('finance.expense.draftText')}</span>
+    </p>
+  )}
+  {expense.corrects !== null && (
+    <p>
+      <Icon name="swap" size={17} />
+      <a href={hrefOf(expense.corrects)}>{t('finance.open.corrects')}</a>
+    </p>
+  )}
+</div>
+
+{expense.corrections.length > 0 && (
+  <PersonList title={t('finance.expense.corrections')} id="expense-corrections" level={3}>
+    {expense.corrections.map((correction) => (
+      <PersonRow
+        name={dayHeading(locale, correction.current.spentOn)}
+        detail={stateText(t, correction.state)}
+        end={moneyText(locale, correction.current.money)}
+        weight="figure"
+        href={hrefOf(correction.id)}
+      />
+    ))}
+  </PersonList>
+)}
+
+<div class="ex-folds">
+  <History expense={expense} names={names} locale={locale} />
+  {conversion !== undefined && (
+    <Conversion conversion={conversion} expense={expense} locale={locale} path={path} url={url} />
+  )}
+</div>

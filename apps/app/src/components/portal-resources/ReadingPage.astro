@@ -1,0 +1,56 @@
+---
+/**
+ * One material as whoever goes reads it, at `/materials/<id>` (docs/slices/P2-05.md; POR-02, POR-03; docs/slices/P1-23.md,
+ * section 4): one a context of the reader opens in the portal of some season, else the page says that there is none. What
+ * is in it is drawn by ./Material.astro, the same for the copy a device keeps; under the title it says whether this phone
+ * has it, or that it needs a connection.
+ *
+ * What it draws is read by ./reading.ts.
+ */
+import { fallbackLang } from '@platform/content/values';
+import { translator } from '@platform/i18n';
+
+import One from '../../layouts/One.astro';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import { withQuery } from '../staff/paths.ts';
+import { textIn } from '../staff/words.ts';
+import Material from './Material.astro';
+import { MATERIALS_PATH } from './paths.ts';
+import { type OneReading, readersPlace } from './reading.ts';
+
+interface Props {
+  reading: OneReading;
+}
+
+const { actor, locale, found } = Astro.props.reading;
+const t = translator(locale);
+const resource = found?.resource;
+const title =
+  found === undefined
+    ? t('error.server.title')
+    : resource === undefined
+      ? t('materials.missingPage')
+      : textIn(resource.title, locale);
+const list = withQuery(MATERIALS_PATH, Astro.url);
+---
+
+<One
+  title={title}
+  locale={locale}
+  actor={actor}
+  width="column"
+  place={readersPlace(actor, '/portal/resources/[resource]')}
+  back={{ label: t('portal.page.resources'), href: list }}
+  titleLang={resource === undefined ? undefined : fallbackLang(resource.title, locale)}
+>
+  {found === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : found === null ? (
+    <Empty title={t('resources.portal.missingText')} icon="book">
+      <Action href={list}>{t('materials.back')}</Action>
+    </Empty>
+  ) : (
+    <Material resource={found.resource} song={found.song} locale={locale} />
+  )}
+</One>

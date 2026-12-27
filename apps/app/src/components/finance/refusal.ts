@@ -61,3 +61,21 @@ export function refusalCode(refusal: Refusal): FinanceErrorCode | 'form' | 'fail
 export function faultsOf(refusal: Refusal | undefined): ReadonlySet<string> {
   return new Set(refusal?.kind === 'refused' ? refusal.fields : []);
 }
+
+/** Whether a save of the plan was refused for what somebody else set between its reading and it. */
+export function changedMeanwhile(refusal: Refusal | undefined): boolean {
+  return refusal?.kind === 'refused' && (refusal.code === 'stale' || refusal.code === 'taken');
+}
+
+/** Whether the plan asks why the teams were given more than the season has: it was refused for that, or was told. */
+export function asksReason(
+  faults: ReadonlySet<string>,
+  posted: Readonly<Record<string, string>> | undefined,
+): boolean {
+  return faults.has('reason') || (posted?.['reason'] ?? '') !== '';
+}
+
+/** A refusal of the plan for the line over its form, which marks the fields itself: a team's sum has no name in words. */
+export function withoutFields(refusal: Refusal | undefined): Refusal | undefined {
+  return refusal?.kind === 'refused' ? { ...refusal, fields: [] } : refusal;
+}

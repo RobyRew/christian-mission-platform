@@ -3,7 +3,7 @@
  * organisation.
  *
  * `GET` answers the recording of the song of the address from the private store, whole or by the range the
- * browser asks for, so that staff listen to it on the song's page; a resource without one, or a file missing
+ * browser asks for, so that staff listen to it on the material's page; a resource without one, or a file missing
  * from the store, is 404 without a body.
  *
  * `POST` is its upload: `multipart/form-data` with the file in `file` and the resource's version in
@@ -13,7 +13,7 @@
  * form. Then the resource is read at `expected`, the file stored as audio (`acceptUpload` with the kind
  * `audio`, decided from its first bytes) and set as the song's recording by `setAudio`, which deletes the
  * recording it replaced. A file stored for a song it could not then be written to is deleted again. Every
- * other outcome is a redirect to the song's page: `?done=audio`, or `?error=audio.<code>` with `audio_type`,
+ * other outcome is a redirect to the material's page: `?done=audio`, or `?error=audio.<code>` with `audio_type`,
  * `audio_stale`, `audio_not_found` or `audio_failed`.
  *
  * The functions of `@platform/media` and `setAudio` begin their own transactions, so each runs on a connection
@@ -34,7 +34,7 @@ import { getResource } from '@platform/resources/store';
 
 import { bare, fileAnswer } from '../../../../components/portal-resources/serve.ts';
 import { outsideTransaction, PERMISSION } from '../../../../components/resource-editor/change.ts';
-import { songPath } from '../../../../components/resource-editor/paths.ts';
+import { materialsHome } from '../../../../components/resource-editor/reach.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import { failureFields } from '../../../../database.ts';
 import { asStaff, seeOther } from '../../../../staff.ts';
@@ -186,7 +186,10 @@ export const POST = (async (context) => {
         ...failureFields(error),
       });
     }
-    return redirect(context, withQuery(songPath(id), context.url, { error: `audio.${code}` }));
+    return redirect(
+      context,
+      withQuery(materialsHome(actor).of(id), context.url, { error: `audio.${code}` }),
+    );
   }
-  return redirect(context, withQuery(songPath(id), context.url, { done: 'audio' }));
+  return redirect(context, withQuery(materialsHome(actor).of(id), context.url, { done: 'audio' }));
 }) satisfies APIRoute;

@@ -1,0 +1,172 @@
+---
+/**
+ * The addresses the site writes to when a season is announced, when its registration opens and when an event is open to
+ * everybody (docs/slices/P2-08.md; docs/slices/P1-22.md, 3.7), a page of Messages. How many they are, how many left, and
+ * the list: those who confirmed, and those who have not yet and get nothing. The field on the site promises that nothing
+ * else is sent to them, so nothing is written to all of them from here. One is taken off at their request, and asked first.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import type { Subscriber, Subscribers } from '@platform/email/campaigns/newsletter';
+import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import One from '../../layouts/One.astro';
+import { countText } from '../applications/words.ts';
+import { dayOf } from '../audit/words.ts';
+import NewMessage from '../messages/NewMessage.astro';
+import Action from '../panel/Action.astro';
+import Cell from '../panel/Cell.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import Empty from '../panel/Empty.astro';
+import Question from '../panel/Question.astro';
+import Row from '../panel/Row.astro';
+import Table from '../panel/Table.astro';
+import { shortDay } from '../portal/words.ts';
+import { withQuery } from '../staff/paths.ts';
+import Lines from './Lines.astro';
+import { NEWSLETTER_PATH, SUBSCRIBERS_PATH } from './paths.ts';
+import type { Refusal } from './refusal.ts';
+import { counted, doneText } from './words.ts';
+import '../staff/editor.css';
+import './campaigns.css';
+import './sent.css';
+
+interface Props {
+  /** The subscribers; nothing when they could not be read. */
+  subscribers: Subscribers | undefined;
+  refusal?: Refusal | undefined;
+  /** The subscriber somebody is asked about before they are taken off. */
+  asked?: Subscriber | undefined;
+  actor: Actor;
+  locale: Locale;
+}
+
+const { subscribers, refusal, asked, actor, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const live = subscribers?.live ?? [];
+const confirmed = live.filter((each) => each.confirmedAt !== null);
+const waiting = live.filter((each) => each.confirmedAt === null);
+/** Before anybody confirmed, those who have not are what there is to see. */
+const showsWaiting =
+  waiting.length > 0 && (url.searchParams.get('show') === 'waiting' || confirmed.length === 0);
+const shown = showsWaiting ? waiting : confirmed;
+const chips = [
+  { value: 'confirmed', name: t('newsletter.confirmed'), count: confirmed.length, waits: false },
+  { value: 'waiting', name: t('newsletter.unconfirmed'), count: waiting.length, waits: true },
+].map((chip) => ({
+  value: chip.value,
+  label: `${chip.name} ${countText(locale, chip.count)}`,
+  href: withQuery(SUBSCRIBERS_PATH, url, chip.waits ? { show: 'waiting' } : {}),
+  checked: chip.waits === showsWaiting,
+}));
+const post = withQuery(NEWSLETTER_PATH, url);
+const left = subscribers?.left ?? 0;
+const done = refusal === undefined ? doneText(t, url.searchParams.get('done')) : undefined;
+const thisYear = dayOf(new Date()).slice(0, 4);
+const since = (at: Date): string => {
+  const day = dayOf(at);
+  return day.startsWith(thisYear)
+    ? shortDay(day, locale)
+    : `${shortDay(day, locale)} ${day.slice(0, 4)}`;
+};
+---
+
+<One
+  title={subscribers === undefined ? t('error.server.title') : t('panel.place.messages')}
+  documentTitle={t('panel.tab.subscribers')}
+  locale={locale}
+  actor={actor}
+  place={SUBSCRIBERS_PATH}
+>
+  {subscribers !== undefined && <NewMessage slot="actions" actor={actor} locale={locale} />}
+  {subscribers === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <div class="cm-subscribers">
+      {done !== undefined && <DoneLine done={done} />}
+      <Lines refusal={refusal} locale={locale} />
+      {live.length === 0 ? (
+        <Empty
+          title={t('newsletter.page.empty')}
+          text={t('newsletter.page.emptyText')}
+          icon="bell"
+        />
+      ) : (
+        <>
+          <header>
+            <h2 class="cm-big">{counted(t, locale, 'newsletter.heard', confirmed.length)}</h2>
+            <p class="cm-note">
+              {t('newsletter.page.intro')}
+              {left > 0 && ` ${counted(t, locale, 'newsletter.left', left)}`}
+            </p>
+          </header>
+          {waiting.length > 0 && (
+            <ChoiceChips
+              name="subscribers"
+              legend={t('panel.tab.subscribers')}
+              options={chips}
+              wrap
+            />
+          )}
+          <Table
+            caption={t('panel.tab.subscribers')}
+            captionHidden
+            columns={[
+              { label: t('newsletter.field.address') },
+              { label: t('newsletter.field.language') },
+              { label: t('newsletter.field.since') },
+              { label: t('newsletter.field.source') },
+              { label: t('newsletter.button.remove'), hidden: true },
+            ]}
+          >
+            {shown.map((subscriber) => (
+              <Row>
+                <Cell label={t('newsletter.field.address')} head id={`subscriber-${subscriber.id}`}>
+                  {subscriber.email}
+                </Cell>
+                <Cell label={t('newsletter.field.language')} phone="sub">
+                  {t(`season.language.${subscriber.locale}`)}
+                </Cell>
+                <Cell label={t('newsletter.field.since')} phone="sub">
+                  {since(subscriber.confirmedAt ?? subscriber.createdAt)}
+                </Cell>
+                <Cell label={t('newsletter.field.source')} phone="sub">
+                  {t(`newsletter.source.${subscriber.source}`)}
+                </Cell>
+                <Cell label={t('newsletter.button.remove')} actions>
+                  <form method="post" action={post}>
+                    <input type="hidden" name="id" value={subscriber.id} />
+                    <Action
+                      kind="quiet"
+                      name="action"
+                      value="remove"
+                      describedby={`subscriber-${subscriber.id}`}
+                    >
+                      {t('newsletter.button.remove')}
+                    </Action>
+                  </form>
+                </Cell>
+              </Row>
+            ))}
+          </Table>
+        </>
+      )}
+      {asked !== undefined && (
+        <Question
+          title={t('newsletter.ask.remove', { address: asked.email })}
+          lines={[t('newsletter.ask.removeText')]}
+          does={t('newsletter.button.remove')}
+          kind="danger"
+          back={withQuery(SUBSCRIBERS_PATH, url)}
+          action={post}
+          fields={[
+            ['action', 'remove'],
+            ['id', asked.id],
+          ]}
+          locale={locale}
+        />
+      )}
+    </div>
+  )}
+</One>

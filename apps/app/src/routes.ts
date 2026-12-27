@@ -262,6 +262,7 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   // docs/slices/P1-23.md, section 9: the answers of a field that completes, each under the guard of the list it is of.
   '/admin/complete/people': { methods: { POST: anywhere('applications.read') } },
   '/admin/complete/places': { methods: { POST: anywhere('teams.manage') } },
+  '/admin/complete/shops': { methods: { POST: anywhere('expenses.enter') } },
   // docs/slices/P1-13.md, part 2 (the route table of "Routes and guards"): what staff do with applications.
   // Each asks its permission in any place; the database gives the rows by the reader's own reach.
   // docs/slices/P1-23.md, section 4: the list is at its short address. The one before leads on to it behind the same
@@ -388,7 +389,23 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/admin/resources/[resource]/song': { methods: { GET: CONTENT, POST: CONTENT }, page: true },
   '/admin/resources/[resource]/audio': { methods: { GET: CONTENT, POST: CONTENT } },
   '/admin/resources/setlists': { methods: { GET: CONTENT, POST: CONTENT }, page: true },
-  // docs/slices/P1-09.md, part 2: the inbox, a message of it, and the routes a visitor chooses among.
+  // docs/slices/P1-23.md, section 4: Messages, at one address for everybody. A session opens it; the page draws the inbox
+  // for whoever passes the guard of `/admin/inbox`, asked in the page, and "For me" for the others.
+  '/messages': { methods: { GET: SESSION }, page: true },
+  '/messages/for-me': { methods: { GET: SESSION }, page: true },
+  // The surveys, a view of it: docs/slices/P3-07.md, whose posts keep the addresses under `/admin/surveys`.
+  '/messages/surveys': { methods: { GET: anywhere('surveys.manage') }, page: true },
+  '/messages/surveys/[survey]': { methods: { GET: anywhere('surveys.manage') }, page: true },
+  // What was sent, one message of it, a new one and a draft, and the subscribers: docs/slices/P2-08.md, whose posts keep
+  // the addresses under `/admin/campaigns`, `/admin/newsletter` and the season's `announcements`.
+  '/messages/sent': { methods: { GET: anywhere('campaigns.send') }, page: true },
+  '/messages/sent/[campaign]': { methods: { GET: anywhere('campaigns.send') }, page: true },
+  '/messages/new': { methods: { GET: anywhere('campaigns.send') }, page: true },
+  '/messages/new/[campaign]': { methods: { GET: anywhere('campaigns.send') }, page: true },
+  '/messages/subscribers': { methods: { GET: NEWSLETTER }, page: true },
+  '/messages/[id]': { methods: { GET: INBOX }, page: true },
+  // docs/slices/P1-09.md, part 2: the inbox, a message of it, and the routes a visitor chooses among. The first two lead
+  // on to the addresses above behind the guard they had; the posts of a message keep theirs.
   '/admin/inbox': { methods: { GET: INBOX }, page: true },
   '/admin/inbox/[id]': { methods: { GET: INBOX, POST: INBOX }, page: true },
   '/admin/inbox/routes': { methods: { GET: INBOX_KEEPERS, POST: INBOX_KEEPERS }, page: true },
@@ -589,7 +606,8 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   // docs/slices/P2-08.md ("Routes and guards"): the campaigns, one campaign and its preview, each under
   // `campaigns.send` held anywhere, the database giving the rows by the reader's reach; a season's
   // announcements; the newsletter's subscribers; and the page of an unsubscribe link, whose post a mail program
-  // sends without `Origin` (RFC 8058): the guard of a webhook, the link's token being its key.
+  // sends without `Origin` (RFC 8058): the guard of a webhook, the link's token being its key. The pages of the first
+  // four are read under `/messages`, to which their old addresses lead behind the guard they had.
   '/admin/campaigns': {
     methods: { GET: anywhere('campaigns.send'), POST: anywhere('campaigns.send') },
     page: true,
@@ -599,7 +617,7 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     page: true,
   },
   '/admin/campaigns/[campaign]/preview': {
-    methods: { GET: anywhere('campaigns.send'), POST: anywhere('campaigns.send') },
+    methods: { GET: anywhere('campaigns.send') },
     page: true,
   },
   '/admin/seasons/[season]/announcements': {
@@ -639,6 +657,12 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     page: true,
   },
   '/admin/travel': { methods: { GET: anywhere('applications.read') }, page: true },
+  // docs/slices/P1-23.md, section 4: the contributions are a view of Money. The address they had leads on behind the same
+  // guard, and takes what is posted: marked paid, taken back, set, reminded.
+  '/money/contributions': {
+    methods: { GET: anywhere('applications.read_contribution') },
+    page: true,
+  },
   '/admin/contributions': {
     methods: {
       GET: anywhere('applications.read_contribution'),
@@ -672,6 +696,10 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     },
     page: true,
   },
+  // docs/slices/P1-23.md, section 4: Materials, at one address for everybody who reads them, by the guard the readers'
+  // page has. The page draws the office's screen for whoever passes the guard of `/admin/resources`, asked in the page.
+  '/materials': { methods: { GET: anywhere('portal.read') }, page: true },
+  '/materials/[resource]': { methods: { GET: anywhere('portal.read') }, page: true },
   // docs/slices/P2-05.md ("Routes and guards"): the resources of the portal. An address names a resource and
   // no season, so each asks `portal.read` in any place; the database gives what the reader's contexts open.
   '/portal/resources': { methods: { GET: anywhere('portal.read') }, page: true },
@@ -776,10 +804,11 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     methods: { GET: SEASONS_OF_SEASON, POST: SEASONS_OF_SEASON },
     page: true,
   },
-  // docs/slices/P3-07.md ("Routes and guards"): the surveys, one survey, its questions, results, respondents,
-  // one respondent's answers and the file, each under `surveys.manage` held anywhere, the database giving the
-  // rows by the reader's reach (the file with a recent sign-in, as an export of personal data); a person's
-  // surveys in the portal under the session, the database giving their own rows alone.
+  // docs/slices/P3-07.md ("Routes and guards"): the posts of the surveys, of one survey and of its questions, and the
+  // file, each under `surveys.manage` held anywhere, the database giving the rows by the reader's reach (the file with a
+  // recent sign-in, as an export of personal data). At a `GET` these six lead on to the two pages under
+  // `/messages/surveys` (docs/slices/P1-23.md, section 4), after the same guard. A person's surveys stand under the
+  // session, the database giving their own rows alone.
   '/admin/surveys': {
     methods: { GET: anywhere('surveys.manage'), POST: anywhere('surveys.manage') },
     page: true,
@@ -809,6 +838,10 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   // docs/slices/P3-01.md ("Routes and guards"): the money of a season in the panel, each page asking its
   // permission in any place while the database gives the rows by the reader's reach; a leader's teams in the
   // portal, and one team's money, new expense and expense under the permission for the team the address names.
+  '/money': { methods: { GET: anywhere('money.view') }, page: true },
+  '/money/teams/[team]': { methods: { GET: anywhere('money.view') }, page: true },
+  // The addresses the overview had before (docs/slices/P1-23.md, section 4): each leads on behind the guard it had, and
+  // takes its posts as before.
   '/admin/money': { methods: { GET: anywhere('money.view') }, page: true },
   '/admin/money/budget': {
     methods: { GET: anywhere('budgets.set'), POST: anywhere('budgets.set') },
@@ -818,6 +851,11 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     methods: { GET: anywhere('money.view'), POST: anywhere('advances.record') },
     page: true,
   },
+  // docs/slices/P1-23.md, section 4: the expenses, a new one and one opened beside the list. Their forms are posted at
+  // the addresses they had, which lead on with a `GET`.
+  '/money/expenses': { methods: { GET: anywhere('money.view') }, page: true },
+  '/money/expenses/new': { methods: { GET: anywhere('expenses.enter') }, page: true },
+  '/money/expenses/[expense]': { methods: { GET: anywhere('money.view') }, page: true },
   '/admin/money/expenses': { methods: { GET: anywhere('money.view') }, page: true },
   '/admin/money/expenses/new': {
     methods: { GET: anywhere('expenses.enter'), POST: anywhere('expenses.enter') },

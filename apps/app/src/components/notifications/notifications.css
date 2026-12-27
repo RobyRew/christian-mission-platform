@@ -1,46 +1,75 @@
 /*
- * What the platform told a person (docs/slices/P2-12.md): the list, and the button that marks all of it read. Tokens of
- * packages/ui only; the rows are the kit's (`pk-row`). No rule needs a script.
+ * "For me" of Messages (docs/slices/P1-23.md, sections 4 and 10): the groups and their rows, which are the kit's
+ * (../panel/person-row.css) with the mark of what was not read. Tokens of packages/ui only; no rule needs a script.
  */
-.nt-read-all {
-  margin: 0;
-}
-
-/* The name of a group, and beside the first one, on a phone, the button that marks every row as read. */
-.nt-group-head {
+.nt {
+  container: nt / inline-size;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0 0.5rem;
+  flex-direction: column;
+  gap: 1.75rem;
+  min-width: 0;
 }
 
-.nt-read-all--list {
-  margin-block: -0.75rem -0.375rem;
-  margin-inline-start: auto;
+.nt ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.nt-read-all--head {
-  display: none;
+.pn .nt h2 {
+  margin: 0 0 0.25rem;
+  font-size: var(--mp-text-body);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-unit);
+  line-height: var(--mp-leading-sub);
 }
 
-@media (min-width: 48rem) {
-  .nt-read-all--head {
-    display: block;
-  }
-
-  .nt-read-all--list {
-    display: none;
-  }
-}
-
-/* The dot of a row not read stands in the row's own margin, so that read and unread rows start at one line. */
-.nt-group .pk-row--unread {
+.nt-row {
   position: relative;
 }
 
-.nt-group .pk-row--unread::before {
+.nt-row .pk-person-name {
+  font-weight: 500;
+}
+
+.nt-row--new .pk-person-name {
+  font-weight: var(--mp-weight-heading);
+}
+
+/* The dot of what was not read lies on the drawing's edge, so that read and unread rows begin at one line. */
+.nt-row--new .pk-face {
+  position: relative;
+}
+
+.nt-row--new .pk-face::after {
+  content: '';
   position: absolute;
-  inset-block-start: calc(50% - 0.25rem);
-  inset-inline-start: 0.25rem;
+  inset-block-start: -0.0625rem;
+  inset-inline-end: -0.0625rem;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 0.125rem solid var(--ground);
+  border-radius: 9999rem;
+  background: var(--ink);
+}
+
+/* Text at twice its size on a phone: the time goes under the words, so that no word breaks beside it. */
+@container nt (max-width: 14rem) {
+  .nt-row .pk-person-main {
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 0;
+  }
+
+  .nt-row .pk-person-end {
+    flex-basis: 100%;
+    box-sizing: border-box;
+    padding-inline-start: 2.8125rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .nt-row--new .pk-face::after {
+    background: CanvasText;
+  }
 }

@@ -1,0 +1,119 @@
+---
+/**
+ * "For me" (COM-09; docs/slices/P1-23.md, sections 4 and 10): what the platform told this person, the newest first, in
+ * three groups, today, this week and earlier. A row says what it is about, its kind and when it came; what was not read
+ * before is bold behind a dot. It leads to what it speaks of (`/notifications/<id>`, which marks it read and leads on).
+ * What a person is told, and where, is chosen under You, where the button leads. No script.
+ */
+import One from '../../layouts/One.astro';
+import { portalActor } from '../../portal/actor.ts';
+import { hasMenu, opensPanel } from '../../portal/nav.ts';
+import { portalPerson } from '../../portal/person.ts';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import Face from '../panel/Face.astro';
+import Notice from '../panel/Notice.astro';
+import { withQuery } from '../staff/paths.ts';
+import { fullText } from '../staff/words.ts';
+import type { ForMe } from './forMe.ts';
+import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_LIST_PATH, openPath } from './load.ts';
+import { GROUP_WORDS, groupOf, GROUPS, KIND_ICONS, rowWords } from './words.ts';
+import '../panel/person-row.css';
+import './notifications.css';
+
+interface Props {
+  told: ForMe;
+  /** Whoever has the inbox finds it beside the views of Messages, so its own name is the heading, not the place's. */
+  apart?: boolean;
+  /** A post the page did not take: its line. */
+  refused?: boolean;
+}
+
+const { told, apart = false, refused = false } = Astro.props;
+const { locale, t, page, failed } = told;
+const { rows, subjects } = page;
+const now = new Date();
+const groups = GROUPS.map((group) => ({
+  group,
+  rows: rows
+    .filter((row) => groupOf(row.createdAt, now) === group)
+    .map((row) => ({
+      row,
+      words: rowWords(t, locale, row, subjects.get(row.subjectId ?? ''), now),
+    })),
+})).filter((each) => each.rows.length > 0);
+/** So is it for whoever applied and waits, who has no menu and no views to say it (`alone` of src/shell/frame.ts). */
+const { locals } = Astro;
+const actor = locals.access.actor ?? (await portalActor(locals));
+const office = actor?.secondFactor === true && opensPanel(actor);
+const ownName = apart || (!office && !hasMenu(await portalPerson(locals)));
+const read = Astro.url.searchParams.get('done') === 'read' && !refused;
+---
+
+<One
+  title={t(failed ? 'error.server.title' : ownName ? 'app.view.forMe' : 'panel.place.messages')}
+  documentTitle={failed ? undefined : t('app.view.forMe')}
+  locale={locale}
+  place={NOTIFICATIONS_LIST_PATH}
+  width="column"
+>
+  <Action
+    slot="actions"
+    kind="quiet"
+    icon="sliders"
+    href={withQuery(NOTIFICATION_SETTINGS_PATH, Astro.url)}
+  >
+    {t('notifications.title')}
+  </Action>
+  {failed ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <div class="nt">
+      {read && <Notice tone="done">{t('notifications.readAll.done')}</Notice>}
+      {refused && (
+        <Notice tone="refused" role="alert">
+          {t('notifications.refused')}
+        </Notice>
+      )}
+      {rows.length === 0 && (
+        <Empty
+          title={t('notifications.empty')}
+          text={t('notifications.empty.text')}
+          icon="message"
+        />
+      )}
+      {groups.map((each) => (
+        <section aria-labelledby={`group-${each.group}`}>
+          <h2 id={`group-${each.group}`}>{t(GROUP_WORDS[each.group])}</h2>
+          <ul role="list">
+            {each.rows.map(({ row, words }) => (
+              <li class:list={['pk-person', 'nt-row', row.readAt === null && 'nt-row--new']}>
+                <a class="pk-person-main" href={withQuery(openPath(row.id), Astro.url)}>
+                  <Face icon={KIND_ICONS[row.kind]} />
+                  <span class="pk-person-text">
+                    <span class="pk-person-name">
+                      {row.readAt === null && (
+                        <span class="pn-hidden">{`${t('panel.unread')}: `}</span>
+                      )}
+                      {words.label}
+                    </span>
+                    {words.line !== undefined && <span class="pk-person-detail">{words.line}</span>}
+                  </span>
+                  {words.time !== undefined && (
+                    <time
+                      class="pk-person-end"
+                      datetime={row.createdAt.toISOString()}
+                      title={fullText(locale, row.createdAt)}
+                    >
+                      {words.time}
+                    </time>
+                  )}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )}
+</One>

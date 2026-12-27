@@ -1,0 +1,91 @@
+---
+/**
+ * What a reviewer said of an expense that its reader needs before anything else (docs/slices/P3-04.md; FIN-09): a question
+ * with its answer, or why it was rejected. Its author answers here; with `bar` left out the button stands in the page's
+ * strip and names this form.
+ */
+import { EXPENSE_LIMITS, type ExpenseDetail } from '@platform/season/finance/expenses';
+import type { MoneyPerson } from '@platform/season/finance/money';
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../../panel/Action.astro';
+import FormRow from '../../panel/FormRow.astro';
+import { faultText, personText } from '../words.ts';
+import { ANSWER_FORM } from './forms.ts';
+
+interface Props {
+  expense: ExpenseDetail;
+  names: ReadonlyMap<string, MoneyPerson>;
+  locale: Locale;
+  /** Where its author answers; none for whoever may not. */
+  action?: string | undefined;
+  /** What was typed, when the answer was refused, and the fields at fault. */
+  typed?: string | undefined;
+  faults: ReadonlySet<string>;
+  /** Whether the form has its own button. */
+  bar?: boolean;
+  level?: 2 | 3;
+}
+
+const { expense, names, locale, action, typed, faults, bar = false, level = 2 } = Astro.props;
+const t = translator(locale);
+const Heading = `h${String(level)}` as 'h2' | 'h3';
+const latest = [...expense.events].reverse();
+const lastOf = (kind: 'queried' | 'rejected' | 'answered') =>
+  latest.find((event) => event.kind === kind);
+/** The answer the reviewer has not decided on yet. */
+const answer = expense.state === 'submitted' ? lastOf('answered') : undefined;
+const said =
+  expense.state === 'rejected'
+    ? lastOf('rejected')
+    : expense.state === 'queried' || answer !== undefined
+      ? lastOf('queried')
+      : undefined;
+---
+
+{said !== undefined && (
+  <section class="pk-card fi-question" aria-labelledby="expense-said">
+    <Heading class="fi-question-by" id="expense-said">
+      {t(said.kind === 'rejected' ? 'finance.expense.rejectedBy' : 'finance.expense.queryBy', {
+        name: personText(t, names, said.person),
+      })}
+    </Heading>
+    <p class="fi-text fi-question-text">{said.note ?? ''}</p>
+    {answer !== undefined && (
+      <div class="fi-question-answer">
+        <p class="fi-question-by">
+          {t('finance.expense.answerBy', { name: personText(t, names, answer.person) })}
+        </p>
+        <p class="fi-text">{answer.note ?? ''}</p>
+      </div>
+    )}
+    {action !== undefined && (
+      <form method="post" action={action} class="fi-answer" id={ANSWER_FORM}>
+        <input type="hidden" name="expected" value={String(expense.version)} />
+        <FormRow
+          label={t('finance.field.answer')}
+          for="expense-answer-text"
+          fault={faultText(t, faults, 'answer')}
+          faultId="expense-answer-fault"
+        >
+          <textarea
+            id="expense-answer-text"
+            name="answer"
+            rows="3"
+            required
+            maxlength={String(EXPENSE_LIMITS.note)}
+            aria-describedby={faults.has('answer') ? 'expense-answer-fault' : undefined}
+            aria-invalid={faults.has('answer') ? 'true' : undefined}
+          >{typed ?? ''}</textarea>
+        </FormRow>
+        {bar && (
+          <div class="fi-main-action">
+            <Action kind="primary" name="action" value="expense.answer" icon="send">
+              {t('finance.expense.answer')}
+            </Action>
+          </div>
+        )}
+      </form>
+    )}
+  </section>
+)}

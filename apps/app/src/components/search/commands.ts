@@ -35,6 +35,8 @@ interface Command {
   at?: string;
   /** Who may do it, when reading the page is less: the post of the page, or another page under the same guard. */
   asks?: 'post' | (string & {});
+  /** Where the page posts, when it is not its own address: the address it had before keeps the posts. */
+  postsTo?: string;
   /** It changes the season in the frame alone, which takes no change once it is archived. */
   ofSeason?: true;
 }
@@ -68,8 +70,9 @@ export const COMMANDS = [
     label: 'search.do.paid',
     words: 'search.do.paid.words',
     icon: 'money',
-    page: '/admin/contributions',
+    page: '/money/contributions',
     asks: 'post',
+    postsTo: '/admin/contributions',
     ofSeason: true,
   },
   {
@@ -77,16 +80,13 @@ export const COMMANDS = [
     about: 'search.do.write.about',
     words: 'search.do.write.words',
     icon: 'message',
-    page: '/admin/campaigns',
-    query: { add: 'campaign' },
-    at: 'campaign-new',
-    asks: 'post',
+    page: '/messages/new',
   },
   {
     label: 'panel.page.newExpense',
     words: 'search.do.new.words',
     icon: 'plus',
-    page: '/admin/money/expenses/new',
+    page: '/money/expenses/new',
   },
   {
     label: 'panel.page.newEvent',
@@ -98,16 +98,20 @@ export const COMMANDS = [
     label: 'survey.list.new',
     words: 'search.do.new.words',
     icon: 'plus',
-    page: '/admin/surveys',
+    page: '/messages/surveys',
     query: { add: 'survey' },
     at: 'survey-new',
     asks: 'post',
+    postsTo: '/admin/surveys',
   },
   {
-    label: 'panel.page.newResource',
+    label: 'app.make.material',
     words: 'search.do.new.words',
     icon: 'plus',
-    page: '/admin/resources/new',
+    page: '/materials',
+    query: { add: '1' },
+    at: 'material-new',
+    asks: '/admin/resources/new',
   },
   {
     label: 'panel.page.newTestimonial',
@@ -176,11 +180,11 @@ function posts(context: NavContext, pattern: string, params: Params): boolean {
 
 /** The address a thing is done at, when it opens for the person. */
 function wayTo(context: NavContext, command: Command): string | undefined {
-  const { page, query = {}, at, asks } = command;
+  const { page, query = {}, at, asks, postsTo = page } = command;
   const anchor = at === undefined ? '' : `#${at}`;
   if (page === OWN) return `${withQuery(ME_PATH, context.url)}${anchor}`;
   const params = context.season === undefined ? {} : { season: context.season.id };
-  if (asks === 'post' && !posts(context, page, params)) return undefined;
+  if (asks === 'post' && !posts(context, postsTo, params)) return undefined;
   if (asks !== undefined && asks !== 'post' && !sees(context.actor, asks, params)) return undefined;
   const link = linkTo(context, page);
   if (link === undefined) return undefined;

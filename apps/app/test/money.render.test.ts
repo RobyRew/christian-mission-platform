@@ -6,9 +6,7 @@ import { describe, expect, test } from 'vitest';
 
 import { translator } from '@platform/i18n';
 
-import Ledger from '../src/components/finance/closing/Ledger.astro';
 import OwnBalance from '../src/components/finance/closing/OwnBalance.astro';
-import QueuePlace from '../src/components/finance/closing/QueuePlace.astro';
 import ExpenseFields from '../src/components/finance/ExpenseFields.astro';
 import Lines from '../src/components/finance/Lines.astro';
 import { photoOf } from '../src/components/finance/receipts.ts';
@@ -171,97 +169,66 @@ describe('a leader reads what they return or are owed in words', () => {
     other: 0,
     balance: -125_050,
   };
-  const balance = (values: Record<string, unknown>) =>
-    draw(OwnBalance, { balance: { currency: 'MDL', line, waiting: null, ...values } }).then(said);
-
-  test('without a minus sign', async () => {
-    const owed = await balance({ balance: -125_050 });
-    expect(owed).toMatch(/^You are owed MDL 1,250\.50 /);
-    expect(owed).not.toMatch(/[-−]/);
-    expect(await balance({ balance: 5_000 })).toMatch(/^You return MDL 50\.00 /);
-  });
-
-  test('and while something waits only on the condition it has, with what is not counted yet', async () => {
-    const both = await balance({ balance: 549_800, waiting: { cash: 800_000, expenses: 125_150 } });
-    expect(both).toMatch(/^If confirmed and accepted, you return MDL 5,498\.00 /);
-    expect(both).toContain('Handed, not yet confirmed MDL 8,000.00');
-    expect(both).toContain('Spent, not yet accepted MDL 1,251.50');
-    const cash = await balance({ balance: 674_950, waiting: { cash: 800_000, expenses: 0 } });
-    expect(cash).toMatch(/^If confirmed, you return MDL 6,749\.50 /);
-    expect(cash).not.toContain(t('finance.reconcile.notAccepted'));
-    const spent = await balance({ balance: -250_200, waiting: { cash: 0, expenses: 125_150 } });
-    expect(spent).toMatch(/^If accepted, you are owed MDL 2,502\.00 /);
-    const other = await balance({ balance: -125_050, waiting: { cash: 0, expenses: 0 } });
-    expect(other).toMatch(/^So far, you are owed MDL 1,250\.50 /);
-  });
-});
-
-describe('a team’s ledger in the panel', () => {
-  const line = {
+  const paid = { count: 0, amountMinor: 0, drafts: 0, undecided: 0, yours: true };
+  const paper = {
     currency: 'MDL',
-    handed: 0,
-    advance: 125_050,
-    own: 0,
-    other: 0,
-    balance: -125_050,
+    handings: [],
+    advance: { ...paid, count: 3, amountMinor: 125_050 },
+    own: { ...paid, count: 1, amountMinor: 2000 },
+    cash: { handedMinor: 0, leftMinor: -125_050 },
+    waitingMinor: 0,
   };
-  const ledger = (values: Record<string, unknown>) =>
-    draw(Ledger, {
-      ledger: {
-        team: 'team',
-        live: [line],
-        pending: 0,
-        waiting: [],
-        reconciliation: null,
-        ...values,
-      },
+  const balance = (values: Record<string, unknown>, more: Record<string, unknown> = {}) =>
+    draw(OwnBalance, {
+      balance: { currency: 'MDL', line, waiting: null, ...values },
+      paper: undefined,
       names: new Map(),
-      caption: 'Cash and expenses',
+      person: undefined,
+      today: '2027-08-17',
+      bare: true,
+      href: '/money?all=yes#expenses',
+      ...more,
     }).then(said);
 
-  test('names who is owed only once nothing waits', async () => {
-    expect(await ledger({})).toMatch(/Owed to the leader: MDL 1,250\.50 .*-MDL 1,250\.50/);
-
-    const waits = await ledger({
-      pending: 5,
-      waiting: [{ currency: 'MDL', cash: 800_000, expenses: 125_150 }],
-    });
-    expect(waits).toContain('Handed, not yet confirmed: MDL 8,000.00');
-    expect(waits).toContain('Spent, not yet accepted: MDL 1,251.50');
-    expect(waits).toContain('If confirmed and accepted: MDL 5,498.00 to return');
-    expect(waits).not.toMatch(/Owed to the leader|-MDL/);
+  test('without a minus sign', async () => {
+    expect(await balance({ balance: -125_050 })).toBe('You are owed 1,250.50 MDL');
+    expect(await balance({ balance: 5_000 })).toBe('You give back 50.00 MDL');
+    expect(await balance({ balance: 0 })).toBe(t('finance.team.even'));
   });
 
-  test('has a line for a currency in which cash only waits', async () => {
-    const waits = await ledger({
-      live: [],
-      pending: 1,
-      waiting: [{ currency: 'EUR', cash: 10_000, expenses: 0 }],
-    });
-    expect(waits).toContain(
-      'EUR Handed, not yet confirmed: €100.00 If confirmed: €100.00 to return',
+  test('and while something waits only on the condition it has', async () => {
+    const both = await balance({ balance: 549_800, waiting: { cash: 800_000, expenses: 125_150 } });
+    expect(both).toBe('If confirmed and accepted, you give back 5,498.00 MDL');
+    const cash = await balance({ balance: 674_950, waiting: { cash: 800_000, expenses: 0 } });
+    expect(cash).toBe('If confirmed, you give back 6,749.50 MDL');
+    const spent = await balance({ balance: -250_200, waiting: { cash: 0, expenses: 125_150 } });
+    expect(spent).toBe('If accepted, you are owed 2,502.00 MDL');
+    const other = await balance({ balance: -125_050, waiting: { cash: 0, expenses: 0 } });
+    expect(other).toBe('So far, you are owed 1,250.50 MDL');
+  });
+
+  test('with what was paid under it, whose own money it was, and how much of it is decided', async () => {
+    const mine = await balance({ balance: -125_050 }, { paper });
+    expect(mine).toContain('3 expenses paid from it All accepted −1,250.50');
+    expect(mine).toContain('1 paid with your own money Accepted −20.00');
+    const theirs = await balance(
+      { balance: -125_050 },
+      {
+        paper: {
+          ...paper,
+          advance: { ...paper.advance, undecided: 2 },
+          own: { ...paper.own, yours: false },
+        },
+      },
     );
-    expect(waits).not.toContain('No cash handed');
+    expect(theirs).toContain('3 expenses paid from it 2 not decided yet −1,250.50');
+    expect(theirs).toContain('1 expense paid with own money Accepted −20.00');
   });
-});
 
-test('the place in a queue stands between the ways to the one before it and the one after it', async () => {
-  const nextHref = '/admin/money/review/second';
-  const markup = await draw(QueuePlace, {
-    place: { number: 1, total: 3, previousHref: '/admin/money/review/third' },
-    nextHref,
-    label: 'Review queue',
+  test('and names what the balance leaves out, paid neither from the cash nor with their own money', async () => {
+    const other = await balance({ balance: 5_000, line: { ...line, other: 3000 } });
+    expect(other).toContain('30.00 MDL');
   });
-  expect(markup).toMatch(/<nav[^>]*aria-label="Review queue"/);
-  expect(said(markup)).toBe('Previous 1 of 3 Next');
-  expect([...markup.matchAll(/href="([^"]*)"/g)].map((found) => found[1])).toEqual([
-    '/admin/money/review/third',
-    nextHref,
-  ]);
-  // One that has left the queue has no place in it, and only the way onwards.
-  const left = await draw(QueuePlace, { nextHref, label: 'Review queue' });
-  expect(said(left)).toBe('Next');
-  expect(left).toContain(`href="${nextHref}"`);
 });
 
 describe('the lines and the words around an expense', () => {

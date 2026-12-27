@@ -1,0 +1,316 @@
+---
+/**
+ * The open expense beside a list (docs/slices/P1-22.md, 3.6; docs/slices/P1-23.md, section 10; the picture 32-money): its
+ * receipt on the well, its facts beside it, and at the foot what its reader may do: Reject, Ask and Accept for whoever
+ * reviews it; the answer to a question, the sending and the change of it for its author. It is one, whatever list
+ * stands beside it: the expenses of the season, or what waits on Today.
+ *
+ * - `first`: nothing was pressed yet, and the list's first expense is drawn beside it where there is room for the two. A
+ *   phone shows the list alone.
+ * - Ask and Reject open a sheet over the page with the words they need; each is sent with the version that was read.
+ * - An answer has no way back: what is accepted is changed by a correcting entry (FIN-10), which the line of what was
+ *   done offers to whoever may enter one.
+ */
+import { EXPENSE_LIMITS } from '@platform/season/finance/expenses';
+import { RECEIPT_PHOTOS_MOST } from '@platform/season/finance/receipts';
+import { translator } from '@platform/i18n';
+
+import Action from '../../panel/Action.astro';
+import Beside from '../../panel/Beside.astro';
+import DoneLine from '../../panel/DoneLine.astro';
+import Empty from '../../panel/Empty.astro';
+import FormRow from '../../panel/FormRow.astro';
+import Notice from '../../panel/Notice.astro';
+import Question from '../../panel/Question.astro';
+import Strip from '../../panel/Strip.astro';
+import { withQuery } from '../../staff/paths.ts';
+import { reviewPath } from '../closing/paths.ts';
+import { expensePost, expenseReceiptsPath, NEW_EXPENSE_PATH, receiptPath } from '../paths.ts';
+import type { ExpensesHome } from '../reach.ts';
+import { faultsOf } from '../refusal.ts';
+import { dayHeading, expenseName, moneyText, personText } from '../words.ts';
+import ExpenseFacts from './ExpenseFacts.astro';
+import { ANSWER_FORM, REVISE_FORM } from './forms.ts';
+import ReceiptPane from './ReceiptPane.astro';
+import ReviseForm from './ReviseForm.astro';
+import Said from './Said.astro';
+import type { ExpenseScreen } from './screen.ts';
+import { dayOfTime } from './words.ts';
+import '../finance.css';
+import './expenses.css';
+
+interface Props {
+  screen: ExpenseScreen;
+  /** Where the reader has the expenses. */
+  home: ExpensesHome;
+  listName: string;
+  /** Where the cross and the way back lead, by the name of the place. */
+  back: { href: string; label: string };
+}
+
+const { screen, home, listName, back } = Astro.props;
+const { opened, first, around, reviews, asks, editing, said, posted, refusal, query, url, locale } =
+  screen;
+const t = translator(locale);
+const faults = faultsOf(refusal);
+const hrefOf = (expense: string): string => withQuery(home.of(expense), url, query);
+const name =
+  opened === undefined ? '' : expenseName(t, locale, opened.categories, opened.expense.current);
+const id = opened?.expense.id ?? '';
+const choices = opened?.choices;
+const self = hrefOf(id);
+const review = withQuery(reviewPath(id), url, query);
+const post = withQuery(expensePost(id), url, query);
+const edit = withQuery(home.of(id), url, { ...query, edit: 'yes' });
+const version = String(opened?.expense.version ?? '');
+const author = opened === undefined ? '' : personText(t, opened.names, opened.expense.author);
+const given = opened?.names.get(opened.expense.author)?.givenName ?? author;
+const correct = withQuery(NEW_EXPENSE_PATH, url, { corrects: said?.correct ?? id });
+/** What may be done to it that waits for nobody: its author changes it, and one that is accepted is corrected. */
+const tool =
+  editing || choices === undefined
+    ? undefined
+    : choices.revise && !choices.submit
+      ? { href: edit, label: t('finance.expense.edit') }
+      : choices.correct
+        ? { href: correct, label: t('finance.open.correct') }
+        : undefined;
+/** The one sheet that is open: what was asked by the address, or what was refused and is drawn again. */
+const asking = opened !== undefined && reviews && asks !== undefined ? asks : undefined;
+const double = opened?.double;
+const record = first || opened === undefined ? undefined : opened;
+/** The ones beside it, in the head of the record below 80 rem; at a desk they stand over the receipt (ReceiptPane). */
+const neighbour = (expense: string | undefined): string | undefined => expense && hrefOf(expense);
+---
+
+<Beside
+  listName={listName}
+  record={
+    record && {
+      name,
+      back,
+      place:
+        around === undefined || around.total < 2
+          ? undefined
+          : { at: around.at, total: around.total },
+      previous: neighbour(around?.previous),
+      next: neighbour(around?.next),
+    }
+  }
+  sheetName={opened === undefined ? t('panel.page.expense') : name}
+>
+  <Fragment slot="list">
+    <slot name="list" />
+  </Fragment>
+  {tool !== undefined && (
+    <Fragment slot="tools">
+      <Action href={tool.href} icon="pencil" labelled>
+        {tool.label}
+      </Action>
+    </Fragment>
+  )}
+
+  {opened === undefined ? (
+    <div class="ex-first ex-first--none">
+      <Empty {...screen.empty} />
+    </div>
+  ) : (
+    <div class:list={['ex-open', first && 'ex-first', record !== undefined && 'ex-open--record']}>
+      {first && (
+        <div class="ex-head">
+          <h2>{name}</h2>
+          {tool !== undefined && (
+            <Action kind="quiet" href={tool.href} icon="pencil">
+              {tool.label}
+            </Action>
+          )}
+        </div>
+      )}
+      {double !== undefined && !editing && (
+        <Notice>
+          <p>
+            {double.acceptedOn === null
+              ? t('finance.open.double.sent', {
+                  day: dayHeading(locale, dayOfTime(double.sentOn)),
+                })
+              : t('finance.open.double.accepted', {
+                  day: dayHeading(locale, dayOfTime(double.acceptedOn)),
+                })}
+          </p>
+        </Notice>
+      )}
+      <div class="ex-pair">
+        <ReceiptPane
+          photos={opened.receipts.photos}
+          receiptHref={(receipt) => withQuery(receiptPath(receipt), url)}
+          around={around}
+          hrefOf={hrefOf}
+          deciding={reviews}
+          double={editing ? undefined : double}
+          sentOn={opened.expense.createdAt}
+          addTo={
+            choices?.revise === true && opened.receipts.photos.length < RECEIPT_PHOTOS_MOST
+              ? withQuery(expenseReceiptsPath(id), url)
+              : undefined
+          }
+          locale={locale}
+        />
+        <div class="ex-side">
+          {editing ? (
+            <ReviseForm
+              page={opened}
+              action={post}
+              locale={locale}
+              refusal={refusal}
+              posted={posted}
+            />
+          ) : (
+            <>
+              <Said
+                expense={opened.expense}
+                names={opened.names}
+                locale={locale}
+                action={choices?.answer === true ? post : undefined}
+                typed={posted?.['action'] === 'expense.answer' ? posted['answer'] : undefined}
+                faults={faults}
+                level={3}
+              />
+              <ExpenseFacts
+                opened={opened}
+                order={
+                  opened.expense.team === null ? undefined : screen.orders.get(opened.expense.team)
+                }
+                hrefOf={hrefOf}
+                path={home.of(id)}
+                url={url}
+                locale={locale}
+              />
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )}
+
+  {said !== undefined && (
+    <DoneLine slot="done" done={said.done} tone={said.tone}>
+      {said.correct !== undefined && (
+        <Action kind="quiet" href={correct}>
+          {t('finance.open.correct')}
+        </Action>
+      )}
+    </DoneLine>
+  )}
+
+  {editing && opened !== undefined ? (
+    <Strip slot="strip" title={t('finance.expense.edit')} spoken>
+      <Action slot="wait" kind="secondary" href={self}>
+        {t('finance.expense.cancel')}
+      </Action>
+      {choices?.submit === true && (
+        <Action slot="wait" form={REVISE_FORM} name="action" value="expense.revise">
+          {t('finance.expense.saveDraft')}
+        </Action>
+      )}
+      <Action
+        slot="accept"
+        kind="primary"
+        form={REVISE_FORM}
+        name="action"
+        value={choices?.submit === true ? 'expense.revise_submit' : 'expense.revise'}
+      >
+        {choices?.submit === true
+          ? t('finance.expense.submitNew')
+          : t('finance.expense.saveChanges')}
+      </Action>
+    </Strip>
+  ) : reviews && opened !== undefined ? (
+    <Strip
+      slot="strip"
+      title={moneyText(locale, opened.expense.current.money)}
+      action={review}
+      fields={[['expected', version]]}
+    >
+      <Action
+        slot="refuse"
+        kind="danger"
+        href={withQuery(home.of(id), url, { ...query, ask: 'reject' })}
+      >
+        {t('finance.review.reject')}
+      </Action>
+      <Action slot="wait" href={withQuery(home.of(id), url, { ...query, ask: 'question' })}>
+        {t('finance.review.query')}
+      </Action>
+      <Action
+        slot="accept"
+        kind={double === undefined ? 'primary' : 'secondary'}
+        name="decision"
+        value="accepted"
+      >
+        {t('finance.review.accept')}
+      </Action>
+    </Strip>
+  ) : choices?.answer === true ? (
+    <Strip slot="strip" title={t('finance.field.answer')} spoken>
+      <Action slot="accept" kind="primary" form={ANSWER_FORM} name="action" value="expense.answer">
+        {t('finance.expense.answer')}
+      </Action>
+    </Strip>
+  ) : choices?.submit === true ? (
+    <Strip
+      slot="strip"
+      title={t('finance.state.draft')}
+      spoken
+      action={post}
+      fields={[['expected', version]]}
+    >
+      <Action slot="wait" href={edit}>
+        {t('finance.expense.edit')}
+      </Action>
+      <Action slot="accept" kind="primary" name="action" value="expense.submit">
+        {t('finance.expense.submit')}
+      </Action>
+    </Strip>
+  ) : null}
+
+  {asking !== undefined && (
+    <Question
+      slot="question"
+      title={
+        asking === 'question'
+          ? t('finance.ask.title', { name: given })
+          : t('finance.reject.title', { expense: name })
+      }
+      does={asking === 'question' ? t('finance.ask.send') : t('finance.review.reject')}
+      kind={asking === 'question' ? 'primary' : 'danger'}
+      back={self}
+      action={review}
+      fields={[
+        ['expected', version],
+        ['decision', asking === 'question' ? 'queried' : 'rejected'],
+      ]}
+      locale={locale}
+    >
+      <FormRow
+        label={asking === 'question' ? t('finance.ask.field') : t('finance.reject.field')}
+        for="review-note"
+        fault={
+          faults.has('note')
+            ? t(asking === 'question' ? 'finance.ask.fault' : 'finance.reject.fault')
+            : undefined
+        }
+        faultId="review-note-fault"
+      >
+        <textarea
+          id="review-note"
+          name="note"
+          rows="4"
+          required
+          maxlength={String(EXPENSE_LIMITS.note)}
+          aria-describedby={faults.has('note') ? 'review-note-fault' : undefined}
+          aria-invalid={faults.has('note') ? 'true' : undefined}
+        >{posted?.['note'] ?? ''}</textarea>
+      </FormRow>
+    </Question>
+  )}
+</Beside>

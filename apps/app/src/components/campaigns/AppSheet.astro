@@ -1,0 +1,69 @@
+---
+/**
+ * The question before a message is written in the app (docs/slices/P2-08.md, choice 6; docs/slices/P1-22.md, 3.0): how many
+ * read it, whether it goes by email too and to how many, what is not translated, and the names in it that are still a
+ * secret. It carries everything that was typed, so "Not yet" draws the page as it was, and the newest message its season
+ * had by then, so that a second press writes nothing (`after`).
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { countText } from '../applications/words.ts';
+import { keptFields } from '../panel/question.ts';
+import Question from '../panel/Question.astro';
+import { secretLines } from '../panel/secret-words.ts';
+import { withQuery } from '../staff/paths.ts';
+import { languageInText } from '../staff/words.ts';
+import type { AnnouncementQuestion } from './actions.ts';
+import { announcementsPath } from './paths.ts';
+import { counted, languagesText } from './words.ts';
+
+interface Props {
+  asked: AnnouncementQuestion;
+  season: string;
+  /** What was posted. */
+  form: URLSearchParams;
+  locale: Locale;
+}
+
+const { asked, season, form, locale } = Astro.props;
+const t = translator(locale);
+const { reach } = asked;
+const readers = reach.email + reach.unreachable;
+const lines = [
+  ...secretLines(t, locale, asked.secrets),
+  t('message.ask.app'),
+  ...(asked.missing.length === 0
+    ? []
+    : [
+        t('message.missing', { languages: languagesText(locale, asked.missing) }) +
+          '. ' +
+          t('message.missing.note', { language: languageInText(locale, 'en') }) +
+          '.',
+      ]),
+  ...(!asked.email
+    ? []
+    : reach.email === 0
+      ? [t('panel.question.nobody')]
+      : [
+          // The email of a message to teams goes to those who have opened theirs, and how many that is is nobody's to
+          // know: a sentence and no number, for every message of a team.
+          asked.teams
+            ? t('message.ask.opened')
+            : counted(t, locale, 'message.ask.email', reach.email),
+          ...(reach.unreachable === 0
+            ? []
+            : [t('panel.question.unreached', { who: countText(locale, reach.unreachable) })]),
+        ]),
+  ...(asked.teams ? [t('message.ask.unopened')] : []),
+];
+---
+
+<Question
+  title={counted(t, locale, 'message.ask', readers)}
+  lines={lines}
+  does={readers > 999 ? t('campaign.button.send') : counted(t, locale, 'message.sendTo', readers)}
+  keeps={asked.secrets.length > 0 ? t('secretWords.change') : t('campaign.send.no')}
+  action={withQuery(announcementsPath(season), Astro.url)}
+  fields={[...keptFields(form, ['after']), ['after', reach.after]]}
+  locale={locale}
+/>

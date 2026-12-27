@@ -1,14 +1,12 @@
 ---
 /**
- * `/portal/resources/[resource]/offline` (docs/slices/P2-05.md, choice 8; OFF-02), behind `portal.read` in
- * any place: the copy of one resource that a device keeps for reading without a connection. Its title, its
- * description, a song's recording and lyrics with the chords, its PDFs and its links; a link and a video say
- * that they need a connection. A resource a context of the reader does not open is 404. `?v=` names the
+ * `/portal/resources/[resource]/offline` (docs/slices/P2-05.md, choice 8; OFF-02), behind `portal.read` in any place: the
+ * copy of one material that a device keeps for reading without a connection, drawn as its page is
+ * (components/portal-resources/Material.astro). A material a context of the reader does not open is 404. `?v=` names the
  * version the copy was made of, for the service worker, and is not read.
  *
- * Drawn in the portal's own frame without what is the person's (`offline` of Portal.astro): no handle, no count, no
- * language switch, so that the copy names no one (choice 8). The one script is the player's, which only keeps it
- * in sight while it plays.
+ * Drawn in the app's own frame without what is the person's (`offline` of One.astro): no name, no count, no season, so
+ * that the copy names no one (choice 8).
  */
 import { fallbackLang } from '@platform/content/values';
 import { normalId } from '@platform/core/access/scopes';
@@ -16,19 +14,14 @@ import type { PortalResource } from '@platform/resources/portal';
 import type { Song } from '@platform/resources/song';
 
 import { applicantRequest } from '../../../../applicant.ts';
-import Card from '../../../../components/panel/Card.astro';
 import Empty from '../../../../components/panel/Empty.astro';
-import List from '../../../../components/panel/List.astro';
-import ListRow from '../../../../components/panel/ListRow.astro';
 import { loadResource } from '../../../../components/portal-resources/load.ts';
-import { portalAudioPath, portalFilePath } from '../../../../components/portal-resources/paths.ts';
-import Player from '../../../../components/portal-resources/Player.astro';
-import SongText from '../../../../components/portal-resources/SongText.astro';
-import { itemText, paragraphsOf } from '../../../../components/portal-resources/words.ts';
+import Material from '../../../../components/portal-resources/Material.astro';
+import { MATERIALS_PATH } from '../../../../components/portal-resources/paths.ts';
+import { readersPlace } from '../../../../components/portal-resources/reading.ts';
 import { failure } from '../../../../components/staff/refusal.ts';
 import { textIn } from '../../../../components/staff/words.ts';
-import Portal from '../../../../layouts/Portal.astro';
-import '../../../../components/portal-resources/reading.css';
+import One from '../../../../layouts/One.astro';
 
 export const prerender = false;
 
@@ -51,69 +44,30 @@ if (id !== undefined) {
   }
 }
 if (found === null) Astro.response.status = 404;
-const resource = found?.resource;
-const song = found?.song ?? null;
-const audio = song?.audio ?? null;
 const title =
   found === undefined
     ? t('error.server.title')
-    : resource === undefined
-      ? t('resources.portal.missing')
-      : textIn(resource.title, locale);
+    : found === null
+      ? t('materials.missingPage')
+      : textIn(found.resource.title, locale);
 ---
 
-<Portal
+<One
   title={title}
   locale={locale}
   actor={actor}
-  titleLang={resource === undefined ? undefined : fallbackLang(resource.title, locale)}
+  width="column"
+  place={readersPlace(actor, '/portal/resources/[resource]') ?? `${MATERIALS_PATH}/[resource]`}
+  back={{ label: t('portal.page.resources'), href: MATERIALS_PATH }}
+  titleLang={found ? fallbackLang(found.resource.title, locale) : undefined}
   offline
 >
-  {resource === undefined ? (
+  {!found ? (
     <Empty
       title={t(found === undefined ? 'error.server.text' : 'resources.portal.missingText')}
       icon={found === undefined ? 'alert' : 'book'}
     />
   ) : (
-    <>
-      <Player
-        audio={
-          audio !== null && audio.state === 'ready'
-            ? portalAudioPath(resource.id, audio.asset)
-            : undefined
-        }
-        video={song?.video}
-        locale={locale}
-        offline
-      />
-      {resource.description !== null && (
-        <div class="rd-text" lang={fallbackLang(resource.description, locale)}>
-          {paragraphsOf(textIn(resource.description, locale)).map((paragraph) => (
-            <p>{paragraph}</p>
-          ))}
-        </div>
-      )}
-      {song !== null && song.lyrics.length > 0 && (
-        <Card>
-          <SongText lyrics={song.lyrics} locale={locale} id="lyrics" />
-        </Card>
-      )}
-      {resource.items.length > 0 && (
-        <List label={t('resources.portal.files')} id="files" level={2}>
-          {resource.items.map((item) => (
-            <ListRow
-              label={itemText(t, item, locale)}
-              href={
-                item.type === 'pdf'
-                  ? portalFilePath(resource.id, item.locale, item.asset)
-                  : item.href
-              }
-              description={item.type === 'pdf' ? undefined : t('resources.offline.online')}
-              icon={item.type === 'pdf' ? 'download' : 'external'}
-            />
-          ))}
-        </List>
-      )}
-    </>
+    <Material resource={found.resource} song={found.song} locale={locale} offline />
   )}
-</Portal>
+</One>

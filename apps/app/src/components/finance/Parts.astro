@@ -1,0 +1,68 @@
+---
+/**
+ * What became of a season's budget as one bar of four parts, and their key (docs/slices/P1-23.md, picture 32): spent
+ * and accepted, to review, with the leaders, not handed out. The key says each part with its sum; the bar is drawing
+ * alone, and a screen reader passes it by. A part that is something is at least as wide as a finger can see, and one
+ * that is nothing is left out of the bar and stays in the key. Widths are attributes of the drawing: the policy of the
+ * pages lets no element carry a style.
+ */
+import type { Currency } from '@platform/season/finance/money';
+import type { Locale, Translate } from '@platform/i18n';
+
+import type { BudgetParts } from './overview.ts';
+import Sum from './Sum.astro';
+import './money.css';
+
+interface Props {
+  parts: BudgetParts;
+  currency: Currency;
+  locale: Locale;
+  t: Translate;
+  /** Whether the sums are written with their cents. */
+  cents: boolean;
+}
+
+const { parts, currency, locale, t, cents } = Astro.props;
+const four = [
+  { name: 'accepted', minor: parts.acceptedMinor, words: t('finance.money.part.accepted') },
+  { name: 'review', minor: parts.reviewMinor, words: t('finance.money.part.review') },
+  { name: 'carried', minor: parts.carriedMinor, words: t('finance.money.part.carried') },
+  { name: 'rest', minor: parts.restMinor, words: t('finance.money.part.rest') },
+];
+const drawn = four.filter((part) => part.minor > 0);
+/** The least share of the bar a part takes, in hundredths: a sum of sixty in twelve thousand is seen on a phone too. */
+const LEAST = 2.4;
+const whole = drawn.reduce((sum, part) => sum + part.minor, 0);
+const wanted = drawn.map((part) => Math.max(LEAST, (part.minor / whole) * 100));
+const all = wanted.reduce((sum, share) => sum + share, 0);
+const shares = wanted.map((share) => (share / all) * 100);
+const bars = drawn.map((part, index) => ({
+  name: part.name,
+  x: shares.slice(0, index).reduce((sum, share) => sum + share, 0),
+  width: shares[index] ?? 0,
+}));
+---
+
+{bars.length > 0 && (
+  <svg class="mo-parts" aria-hidden="true">
+    {bars.map((bar) => (
+      <svg
+        class={`mo-part--${bar.name}`}
+        x={`${bar.x.toFixed(2)}%`}
+        width={`${bar.width.toFixed(2)}%`}
+      >
+        <rect width="100%" height="100%" />
+      </svg>
+    ))}
+  </svg>
+)}
+<ul class="mo-key">
+  {four.map((part) => (
+    <li class={`mo-part--${part.name}`}>
+      <b>
+        <Sum money={{ amountMinor: part.minor, currency }} locale={locale} cents={cents} />
+      </b>
+      <span>{part.words}</span>
+    </li>
+  ))}
+</ul>

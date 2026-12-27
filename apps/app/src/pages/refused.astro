@@ -11,12 +11,17 @@
  * to; the step-up, which comes back to the address asked for; and the same address again while the provider does not
  * answer. Quietly under the card stand who is signed in and the sign-out. Nothing of the address asked for is written
  * on the page but in a link back to it.
+ *
+ * A leader who lacks the second step has Money in its place instead, in the frame of the app, with one sentence and that
+ * way on (../components/finance/SecondStep.astro).
  */
 import { IDENTITY_PATHS } from '@platform/core/identity';
 import { translator } from '@platform/i18n';
 
 import Door from '../components/door/Door.astro';
 import { DOOR_PATH } from '../components/door/paths.ts';
+import { ofMoney } from '../components/finance/paths.ts';
+import SecondStep from '../components/finance/SecondStep.astro';
 import { stepUpAddress } from '../components/roles/paths.ts';
 import {
   ACCOUNT_PATH,
@@ -24,6 +29,8 @@ import {
   SECOND_FACTOR_PATH,
 } from '../components/second-factor/words.ts';
 import { withQuery } from '../components/staff/paths.ts';
+import { opensPanel } from '../portal/nav.ts';
+import { portalPerson } from '../portal/person.ts';
 import { isOwnPath, staffLocale } from '../staff.ts';
 
 export const prerender = false;
@@ -38,6 +45,13 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 // The path is the one asked for, which the framework keeps beside the rewritten one and ends with a slash;
 // the parameters are those the middleware hands over with the rewrite.
 const asked = `${Astro.originPathname.replace(/(?<=.)\/$/, '')}${Astro.url.search}`;
+
+// The office has its own words for a role that waits: Money is a leader's page only for whoever has no part in it.
+const lacksStep = refused.error === 'second-factor' || refused.roleWaits === true;
+const who =
+  lacksStep && ofMoney(Astro.originPathname) ? await portalPerson(Astro.locals) : undefined;
+const leads = who?.roles !== undefined && who.leads.length > 0 && !opensPanel(who.roles);
+const step = withQuery(SECOND_FACTOR_PATH, Astro.url, { [RETURN_PARAMETER]: asked });
 
 const words = {
   'not-found': {
@@ -58,10 +72,7 @@ const words = {
   'role-waits': {
     title: t('refusedPage.roleWaits.title'),
     lines: [t('refusedPage.roleWaits.text')],
-    link: {
-      href: withQuery(SECOND_FACTOR_PATH, Astro.url, { [RETURN_PARAMETER]: asked }),
-      text: t('refusedPage.secondFactor.link'),
-    },
+    link: { href: step, text: t('refusedPage.secondFactor.link') },
   },
   'second-factor': {
     title: t('refusedPage.secondFactor.title'),
@@ -84,22 +95,26 @@ const words = {
 }[refused.roleWaits === true ? 'role-waits' : refused.error];
 ---
 
-<Door title={words.title} locale={locale}>
-  <h1>{words.title}</h1>
-  {words.lines.map((line) => (
-    <p class="door-text">{line}</p>
-  ))}
-  <a class="door-act" href={words.link.href}>
-    {words.link.text}
-  </a>
-  {handle !== undefined && (
-    <div slot="under" class="door-under">
-      <span>@{handle}</span>
-      <form method="post" action={IDENTITY_PATHS.signOut}>
-        <button type="submit" class="door-link">
-          {t('account.signOut')}
-        </button>
-      </form>
-    </div>
-  )}
-</Door>
+{leads ? (
+  <SecondStep locale={locale} href={step} />
+) : (
+  <Door title={words.title} locale={locale}>
+    <h1>{words.title}</h1>
+    {words.lines.map((line) => (
+      <p class="door-text">{line}</p>
+    ))}
+    <a class="door-act" href={words.link.href}>
+      {words.link.text}
+    </a>
+    {handle !== undefined && (
+      <div slot="under" class="door-under">
+        <span>@{handle}</span>
+        <form method="post" action={IDENTITY_PATHS.signOut}>
+          <button type="submit" class="door-link">
+            {t('account.signOut')}
+          </button>
+        </form>
+      </div>
+    )}
+  </Door>
+)}

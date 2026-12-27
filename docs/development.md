@@ -855,20 +855,17 @@ Part 1 is the tables, the store, publishing, the public read and the list; part 
   unpublished planning document tagged with the featured season, a published game tagged with the archived
   one, a published game without a tag, and the published support letter of the featured season, in English
   and Romanian; their items are links on `example.org`, and no file.
-- **The administration** (`apps/app/src/pages/admin/resources/**`, with
-  `apps/app/src/components/resource-editor/`), behind `content.manage` for the organisation, without a
-  script. `index.astro` lists the resources by kind and position under filters kept in the address
-  (`?season=<id>` or `none`, `?kind=`, `?published=yes|no`, read by `filter.ts`; a value that names nothing
-  counts as absent) and posts `move`, whose buttons are drawn only while neither the season nor the
-  published filter is on, since the neighbour might not be on the page. `new.astro` creates a resource.
-  `[resource]/index.astro` draws a form per action, each with `action` and `expected`: `save`, `seasons`,
-  `link.set`, `item.remove`, `publish`, `unpublish` and `delete`. An action done answers 303 with
-  `?done=<action>`; a refused one draws the page again with its status and the sentence of its code
-  (`refusal.ts`). The removal of a PDF and the deletion ask first: their first post changes nothing, and
-  the same action with `confirm=yes` acts. `form.ts` reads the fields and finds their faults with the
-  schemas of `@platform/resources/input`; `actions.ts` parses a post, then runs it: the texts, the seasons
-  and a move in one transaction (`asStaff`), everything that moves a file through `change.ts` on a connection
-  outside one, which logs the ids of the PDFs a change left public.
+- **The administration** is what the office is drawn at the place Materials (`apps/app/src/pages/materials/`, with
+  `apps/app/src/components/resource-editor/`; [panel.md](panel.md), "Materials"), behind `content.manage` for the
+  organisation. Its posts are at `apps/app/src/pages/admin/resources/**`, whose GETs lead on to the place. `index.astro`
+  posts `move`, `new.astro` takes the strip that adds a material (`add.ts`: a file or a link, a new material or the one
+  that misses it) and `setlists.astro` the order of the songs. `[resource]/index.astro` takes `action` and `expected`:
+  `save`, `seasons`, `access`, `link.set`, `item.remove`, `publish`, `unpublish` and `delete`. An action done answers 303
+  with `?done=<action>`; a refused one draws the page again with its status and the sentence of its code
+  (`refusal.ts`). The removal of a PDF and the deletion ask first: without `confirm=yes` their post changes nothing.
+  `form.ts` reads the fields and finds their faults with the schemas of `@platform/resources/input`; `actions.ts` parses a
+  post, then runs it: the texts, the seasons and a move in one transaction (`asStaff`), everything that moves a file
+  through `change.ts` on a connection outside one, which logs the ids of the PDFs a change left public.
 - **The upload** (`[resource]/upload.ts`) takes a PDF for one language (`file`, `locale`, `expected`), capped
   at `PDF_UPLOAD_MAX_BYTES` before a byte is read and counted against the person's 30 uploads in ten
   minutes; it stores the file, sets the item, and comes back with `?done=upload` or `?error=upload.<code>`.
@@ -953,19 +950,20 @@ functions; part 2 is the inbox's screens in `app`.
   Each change carries the version read and writes one `recordChange`; each list and detail writes one
   `recordAccess`. A refusal is an `InboxError` with its reason (`not_found`, `stale`, `transition`, `spam`,
   `closed`, `assignee`, `body`).
-- **The inbox** in `app` ([slices/P1-09.md](slices/P1-09.md), rulings 24 to 34) is three pages of
-  `apps/app/src/pages/admin/inbox/` with their parts in `src/components/inbox/`, behind `inbox.manage` for the
-  organisation. None loads a script, and each is reached by its address or by the link of an alert.
-  - `/admin/inbox` lists 50 messages a page, with the filters in the address (`status`, `kind`, `assignee`,
-    `spam=yes`, `page`; `filter.ts`). A value that names nothing is read as absent.
-  - `/admin/inbox/<id>` shows what was sent, the thread, the reply form and the forms `status`, `assign` and
-    `spam` (`actions.ts`). The list and this page act through `asInbox` of `load.ts`: `asStaffHolding` with
-    `addressed_to_actor`. An address that names no id, no message, or one not addressed to the reader is the
-    same 404.
+- **The inbox** in `app` ([slices/P1-09.md](slices/P1-09.md), rulings 24 to 34; its addresses and its look are of
+  [slices/P1-23.md](slices/P1-23.md), sections 4 and 10, and [panel.md](panel.md), "Messages") has its parts in
+  `apps/app/src/components/inbox/`, behind `inbox.manage` for the organisation. Nothing in it needs a script.
+  - `/messages` lists 50 messages a page for whoever passes that guard, with its chip and its page in the address
+    (`assignee=me`, `status=closed`, `spam=yes`, `page`; `filter.ts`). A value that names nothing is read as absent.
+    `/admin/inbox` leads there.
+  - `/messages/<id>` shows what was sent, the thread, the reply form and the forms `status`, `assign`, `spam` and
+    `place`, which post to `/admin/inbox/<id>` (`actions.ts`, `places.ts`). The list and the message act through
+    `asInbox` of `load.ts`: `asStaffHolding` with `addressed_to_actor`; the place is added under `teams.manage`. An
+    address that names no id, no message, or one not addressed to the reader is the same 404.
   - `/admin/inbox/routes` keeps the routes (`route-actions.ts`: `add`, `save`, `remove`, the last after a
-    question) through `asStaff`, for those who hold the permission plainly; the list links to it for them only.
+    question) through `asStaff`, for those who hold the permission plainly.
 
-  Each form posts `action` and the version read (`expected`) to its own page and comes back with
+  Each form posts `action` and the version read (`expected`) and comes back to the message, or to the routes, with
   `?done=<action>`. A refusal draws the page again with its status (`refusal.ts`): 422 beside a field, 409 for
   what the message or the route no longer allows, 403, 404. The text of a refused reply is kept on the page, a
   stale one and a failure of the outbox (500) included. It is not kept with the 404 of a message that has left

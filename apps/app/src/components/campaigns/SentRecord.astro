@@ -1,0 +1,332 @@
+---
+/**
+ * One message that left, or waits for its day (docs/slices/P1-22.md, 3.7), beside the list: when, by whom and how; how
+ * many of how many it was sent to; whose address sent it back and who was left out, each with the reason and the way to
+ * the person; and what it said, in each language it was written in. The names and the addresses are read, and recorded, for
+ * this one message (`readResults`). A row that carries neither is one the database tells this reader of by its number
+ * alone (`campaign_results`, 0099): it is counted, and the list of all is drawn only when it can name all of them. One in
+ * the app names no number: who has read it is asked of nobody.
+ *
+ * "Use it again" begins a new message with these words. One that waits for its day is taken back to a draft here, and one
+ * of the app is taken away; both posts go to the addresses they had.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import { type Locale, plural, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import One from '../../layouts/One.astro';
+import { sees } from '../../panel/nav.ts';
+import { countText, nameIn } from '../applications/words.ts';
+import NewMessage from '../messages/NewMessage.astro';
+import Action from '../panel/Action.astro';
+import Beside from '../panel/Beside.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import PersonRow from '../panel/PersonRow.astro';
+import QuestionFold from '../panel/QuestionFold.astro';
+import Strip from '../panel/Strip.astro';
+import { personPath } from '../people/paths.ts';
+import { withQuery } from '../staff/paths.ts';
+import Lines from './Lines.astro';
+import Mail from './Mail.astro';
+import {
+  announcementsPath,
+  campaignPath,
+  FROM_PARAMETER,
+  LANGUAGE_FIELD,
+  NEW_MESSAGE_PATH,
+  SENT_PATH,
+} from './paths.ts';
+import type { Refusal } from './refusal.ts';
+import { listPath, rowPath, type SentScreen } from './screen.ts';
+import SentList from './SentList.astro';
+import {
+  audienceText,
+  campaignTitle,
+  counted,
+  doneText,
+  fullName,
+  itemText,
+  momentText,
+  resultText,
+  scrolls,
+  teamsText,
+} from './words.ts';
+import '../inbox/messages.css';
+import './campaigns.css';
+import './sent.css';
+
+interface Props {
+  screen: SentScreen;
+  refusal?: Refusal | undefined;
+  actor: Actor;
+  locale: Locale;
+}
+
+const { screen, refusal, actor, locale } = Astro.props;
+const { message, list } = screen;
+const t = translator(locale);
+const url = Astro.url;
+const campaign = message.way === 'email' ? message.campaign : undefined;
+const announcement = message.way === 'app' ? message.announcement : undefined;
+const id = campaign?.id ?? announcement?.id ?? '';
+const name =
+  campaign === undefined ? nameIn(announcement?.title ?? {}, locale) : campaignTitle(t, campaign);
+const waits = campaign?.state === 'scheduled';
+/** What the site sends by itself: a notice to the subscribers has no words of its own to begin another with. */
+const itself = campaign !== undefined && campaign.kind !== 'campaign';
+const at = waits
+  ? campaign.scheduledAt
+  : campaign === undefined
+    ? announcement?.createdAt
+    : (campaign.sentAt ?? campaign.startedAt);
+const way = t(
+  itself
+    ? 'message.way.itself'
+    : announcement === undefined
+      ? 'message.way.email'
+      : announcement.emailed
+        ? 'message.way.both'
+        : 'message.way.app',
+);
+const when =
+  at === null || at === undefined ? '' : momentText(locale, at, campaign?.timeZone ?? null);
+const upper = (words: string): string => words.charAt(0).toLocaleUpperCase(locale) + words.slice(1);
+/** One that waits says its day in the strip, where it is taken back. */
+const about = upper(
+  waits && campaign !== undefined
+    ? itemText(t, locale, { way: 'email', id, at: campaign.updatedAt, waits, campaign }, list.names)
+    : message.sender === null
+      ? t('message.sent.whenAlone', { when, way })
+      : t('message.sent.when', { when, who: message.sender, way }),
+);
+
+const results = message.way === 'email' ? message.results : [];
+const of = (outcomes: readonly string[]) =>
+  results.filter((each) => outcomes.includes(each.outcome));
+const returned = of(['returned']);
+const left = of(['skipped', 'failed']);
+const onTheWay = of(['waiting']);
+const sent = of(['sent', 'returned']);
+const people = sees(actor, '/everyone/[person]', {});
+const personLink = (person: string | null): string | undefined =>
+  people && person !== null ? withQuery(personPath(person), url) : undefined;
+/** Somebody of a list: a subscriber, and whoever is no longer here, is known by their address alone. */
+const nameOf = (each: (typeof results)[number]): string => {
+  const known = fullName(each);
+  return known === '' ? (each.email ?? '') : known;
+};
+const named = (rows: typeof results): typeof results => rows.filter((each) => nameOf(each) !== '');
+const listed = named(results).length === results.length;
+const goes = results.length - left.length;
+
+const shown =
+  message.messages.find((each) => each.locale === screen.language) ??
+  message.messages.find((each) => each.locale === locale) ??
+  message.messages[0];
+const languages = message.messages.map((each) => ({
+  value: each.locale,
+  label: t(`season.language.${each.locale}`),
+  href: `${rowPath({ id }, url, { [LANGUAGE_FIELD]: each.locale })}#said`,
+  checked: each.locale === shown?.locale,
+}));
+const season = campaign?.seasonName ?? announcement?.seasonName;
+const facts = [
+  {
+    name: t('message.whom'),
+    value: itself
+      ? t('panel.tab.subscribers')
+      : campaign !== undefined
+        ? audienceText(t, locale, campaign, list.names)
+        : announcement !== undefined && announcement.teams.length > 0
+          ? teamsText(t, locale, announcement.teams, list.names.teams)
+          : t('message.whom.season'),
+  },
+  ...(season === null || season === undefined
+    ? []
+    : [{ name: t('campaign.field.season'), value: nameIn(season, locale) }]),
+];
+const done = refusal === undefined ? doneText(t, url.searchParams.get('done')) : undefined;
+const rows = [...list.waiting, ...list.sent];
+const place = rows.findIndex((item) => item.id === id);
+const beside = (step: number): string | undefined => {
+  const other = place < 0 ? undefined : rows[place + step];
+  return other === undefined ? undefined : rowPath(other, url);
+};
+const removes = message.way === 'app' && !message.archived;
+---
+
+<One
+  title={t('panel.place.messages')}
+  documentTitle={name}
+  locale={locale}
+  actor={actor}
+  place={SENT_PATH}
+>
+  <NewMessage slot="actions" actor={actor} locale={locale} />
+  <div class="in-beside cm-record">
+    <Beside
+      listName={t('panel.tab.sent')}
+      record={{
+        name,
+        about,
+        back: { href: listPath(list, url), label: t('panel.tab.sent') },
+        place: place < 0 ? undefined : { at: place + 1, total: rows.length },
+        previous: beside(-1),
+        next: beside(1),
+      }}
+    >
+      <SentList slot="list" list={list} current={id} locale={locale} />
+      <div slot="tools" class="in-rare">
+        <button
+          type="button"
+          class="in-dots"
+          popovertarget="message-menu"
+          aria-label={t('panel.page.more')}
+        >
+          <Icon name="more" size={18} />
+        </button>
+        <div
+          class="pn-menu pk-options in-menu"
+          id="message-menu"
+          popover="auto"
+          aria-label={t('panel.page.more')}
+        >
+          {removes && announcement !== undefined && (
+            <QuestionFold
+              opens={t('announcement.button.remove')}
+              id="remove-message"
+              title={t('message.ask.remove', { title: name })}
+              lines={[t('announcement.ask.removeText')]}
+              does={t('announcement.button.remove')}
+              kind="danger"
+              action={withQuery(announcementsPath(announcement.season), url)}
+              fields={[
+                ['action', 'remove'],
+                ['id', announcement.id],
+              ]}
+              locale={locale}
+            />
+          )}
+          <dl class="in-facts">
+            {facts.map((fact) => (
+              <div>
+                <dt>{fact.name}</dt>
+                <dd>{fact.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </div>
+      {done !== undefined && <DoneLine slot="done" done={done} />}
+      <Lines refusal={refusal} locale={locale} />
+      {message.way === 'email' && results.length > 0 && (
+        <section class="cm-part cm-counted">
+          <h3 class="cm-big">
+            {waits
+              ? counted(t, locale, 'message.sent.goes', goes)
+              : t(plural(locale, 'message.sent.to', results.length), {
+                  count: countText(locale, sent.length),
+                  all: countText(locale, results.length),
+                })}
+          </h3>
+          {!waits && onTheWay.length > 0 && (
+            <p class="cm-note">{counted(t, locale, 'message.sent.way', onTheWay.length)}</p>
+          )}
+          {listed && (
+            <details class="cm-all">
+              <summary>
+                <span class="cm-link">
+                  {t('message.sent.see', { count: countText(locale, results.length) })}
+                </span>
+              </summary>
+              <ul class="cm-names" role="list" tabindex={scrolls(results)}>
+                {results.map((each) => (
+                  <li>
+                    <span>{nameOf(each)}</span>
+                    {!(waits && each.outcome === 'waiting') ? (
+                      <span class="cm-note">{resultText(t, each)}</span>
+                    ) : (
+                      each.email !== null && <span class="cm-note">{each.email}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
+      {returned.length > 0 && (
+        <section class="cm-part" aria-labelledby="back">
+          <h3 class="cm-h" id="back">
+            {counted(t, locale, 'message.sent.back', returned.length)}
+          </h3>
+          {named(returned).length > 0 && (
+            <ul class="cm-rows" role="list">
+              {named(returned).map((each) => (
+                <PersonRow
+                  name={nameOf(each)}
+                  detail={each.email ?? undefined}
+                  href={personLink(each.person)}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {left.length > 0 && (
+        <section class="cm-part" aria-labelledby="left">
+          <h3 class="cm-h" id="left">
+            {counted(t, locale, 'message.sent.left', left.length)}
+          </h3>
+          {named(left).length > 0 && (
+            <ul class="cm-rows" role="list">
+              {named(left).map((each) => (
+                <PersonRow
+                  name={nameOf(each)}
+                  detail={resultText(t, each)}
+                  href={personLink(each.person)}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {shown !== undefined && (
+        <section class="cm-part" id="said" aria-labelledby="said-title">
+          <div class="cm-row">
+            <h3 class="cm-h" id="said-title">
+              {t(waits ? 'message.says' : 'message.sent.said')}
+            </h3>
+            {!itself && sees(actor, NEW_MESSAGE_PATH, {}) && (
+              <a class="cm-link" href={withQuery(NEW_MESSAGE_PATH, url, { [FROM_PARAMETER]: id })}>
+                {t('message.sent.again')}
+              </a>
+            )}
+          </div>
+          {languages.length > 1 && (
+            <ChoiceChips name="said" legend={t('campaign.field.locale')} options={languages} wrap />
+          )}
+          <Mail
+            language={shown.locale}
+            subject={shown.subject}
+            paragraphs={shown.paragraphs}
+            email={message.way === 'email'}
+          />
+        </section>
+      )}
+      {waits && (
+        <Strip
+          slot="strip"
+          title={t('message.sent.leaves', { when })}
+          action={withQuery(campaignPath(campaign.id), url)}
+          fields={[['expected', String(campaign.version)]]}
+        >
+          <Action slot="accept" name="action" value="unschedule">
+            {t('campaign.button.unschedule')}
+          </Action>
+        </Strip>
+      )}
+    </Beside>
+  </div>
+</One>

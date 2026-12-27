@@ -1,10 +1,12 @@
 /**
  * Two rules of P4-06 that live in the app (docs/hardening.md, "The rules their builders named", P4-06):
- * `decidesInQueue` of the closing's loader (apps/app/src/components/finance/closing/load.ts), asked of the
- * seeded database as `app_rw` for the actors of the access harness, and `actOnSeason` of the lifecycle's
+ * who has the answers of the review on an expense, which its page asks of `loadWaiting`
+ * (apps/app/src/components/finance/expenses/load.ts) since the queue has no page of its own (docs/slices/P1-23.md), asked of
+ * the seeded database as `app_rw` for the actors of the access harness, and `actOnSeason` of the lifecycle's
  * actions (apps/app/src/components/lifecycle/actions.ts), asked of a pool that only counts the connections
  * asked of it, so that a refusal before the store shows as none. Names are invented.
  */
+import type { Actor } from '@platform/core/access/authorize';
 import { actorOf, PERSONAS } from '@platform/core/access/harness';
 import { LifecycleError } from '@platform/db/lifecycle/errors';
 import type pg from 'pg';
@@ -16,7 +18,7 @@ import {
   type MigratedDatabase,
   migratedDatabase,
 } from '../../../packages/db/test/support/database.ts';
-import { decidesInQueue } from '../src/components/finance/closing/load.ts';
+import { loadWaiting } from '../src/components/finance/expenses/load.ts';
 import { actOnSeason } from '../src/components/lifecycle/actions.ts';
 import { UnknownAction } from '../src/components/staff/form.ts';
 
@@ -32,16 +34,29 @@ function personaActor(name: string) {
   return actor;
 }
 
-async function expenseWhere(condition: string): Promise<{ id: string; author: string }> {
+interface Found {
+  id: string;
+  author: string;
+  season: string;
+}
+
+async function expenseWhere(condition: string): Promise<Found> {
   return withClient(database.urls.admin, async (client) => {
-    const { rows } = await client.query<{ id: string; author: string }>(
-      `select id::text as id, author_id::text as author from expense where ${condition}
-        order by id limit 1`,
+    const { rows } = await client.query<Found>(
+      `select id::text as id, author_id::text as author, season_id::text as season
+         from expense where ${condition} order by id limit 1`,
     );
     const [row] = rows;
     if (row === undefined) throw new Error(`The seed holds no expense where ${condition}`);
     return row;
   });
+}
+
+/** Whether `expense` waits for the answer of `actor`: only then has its page the three answers. */
+async function decides(actor: Actor, expense: Found): Promise<boolean> {
+  const where = { requestId: 'example-request', page: 'example' };
+  const waiting = await loadWaiting(pool, actor, expense.season, where);
+  return waiting?.has(expense.id) === true;
 }
 
 beforeAll(async () => {
@@ -55,31 +70,31 @@ afterAll(async () => {
   await database.drop();
 }, LONG_TIMEOUT);
 
-describe('decidesInQueue is true only for a submitted expense the reader may review and did not write', () => {
+describe('only a submitted expense that the reader may review and did not write waits for their answer', () => {
   test('the reviewers of the organisation are given true for a submitted expense of someone else', async () => {
     const submitted = await expenseWhere(`state = 'submitted'`);
     for (const reviewer of ['system admin', 'treasurer of the organisation']) {
-      expect(await decidesInQueue(pool, personaActor(reviewer), submitted.id)).toBe(true);
+      expect(await decides(personaActor(reviewer), submitted)).toBe(true);
     }
   });
 
   test('the same reviewers are given false for an expense that is not submitted', async () => {
     for (const state of ['accepted', 'draft', 'queried', 'rejected']) {
       const expense = await expenseWhere(`state = '${state}'`);
-      expect(await decidesInQueue(pool, personaActor('system admin'), expense.id)).toBe(false);
+      expect(await decides(personaActor('system admin'), expense)).toBe(false);
     }
   });
 
   test('a reviewer is given false for the expense they wrote themselves', async () => {
     const submitted = await expenseWhere(`state = 'submitted'`);
     const author = { ...personaActor('system admin'), person: submitted.author };
-    expect(await decidesInQueue(pool, author, submitted.id)).toBe(false);
+    expect(await decides(author, submitted)).toBe(false);
   });
 
   test('a reader who holds the review nowhere is given false for a submitted expense', async () => {
     const submitted = await expenseWhere(`state = 'submitted'`);
     for (const reader of ['director', 'missionary of season A']) {
-      expect(await decidesInQueue(pool, personaActor(reader), submitted.id)).toBe(false);
+      expect(await decides(personaActor(reader), submitted)).toBe(false);
     }
   });
 });

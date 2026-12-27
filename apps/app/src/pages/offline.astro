@@ -6,7 +6,8 @@
  * with it. It names no one, offers no language switch (a link would need the network), and leads back to
  * the start of the app. The worker keeps it in each language, and as it answers with it writes the list of what
  * works without a connection (docs/slices/P3-06.md; components/sync/KeptList.astro): the pages of the kept copy of
- * /portal/sync, and the resources, whose row stands here (docs/slices/P2-05.md, choice 8). No script.
+ * /portal/sync, and the materials, whose row stands here (docs/slices/P2-05.md, choice 8): the device holds them under
+ * `READING_LIST`, and the row leads to their place, which the worker answers with that list. No script.
  */
 import { LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
@@ -14,6 +15,7 @@ import Button from '@platform/ui/components/Button.astro';
 import Message from '../components/application/Message.astro';
 import { DOOR_PATH } from '../components/door/paths.ts';
 import ListRow from '../components/panel/ListRow.astro';
+import { MATERIALS_PATH } from '../components/portal-resources/paths.ts';
 import KeptList from '../components/sync/KeptList.astro';
 import App from '../layouts/App.astro';
 import { READING_LIST } from '../portal/worker.ts';
@@ -40,7 +42,7 @@ const title = t('portal.offline.title');
     </Message>
     <KeptList locale={locale} />
     <template data-kept-row={READING_LIST}>
-      <ListRow label={t('resources.offline.title')} href={READING_LIST} icon="book" />
+      <ListRow label={t('resources.offline.title')} href={MATERIALS_PATH} icon="book" />
     </template>
   </div>
 </App>

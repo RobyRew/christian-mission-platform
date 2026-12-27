@@ -121,16 +121,9 @@ describe('the app draws one menu for one person, whatever the page', () => {
   const tabsOf = (markup: string) => linksOf(markup, '<nav class="pn-tabbar');
   const sideOf = (markup: string) => linksOf(markup, '<nav class="pn-nav"');
 
-  const MESSAGES = '/notifications';
-  const BAR_OF_A_LEADER = ['/', '/portal/team', '/portal/money', '/portal/resources', MESSAGES];
-  const SIDE_OF_A_LEADER = [
-    '/',
-    MESSAGES,
-    '/trip',
-    '/portal/team',
-    '/portal/money',
-    '/portal/resources',
-  ];
+  const MESSAGES = '/messages';
+  const BAR_OF_A_LEADER = ['/', '/portal/team', '/money', '/materials', MESSAGES];
+  const SIDE_OF_A_LEADER = ['/', MESSAGES, '/trip', '/portal/team', '/money', '/materials'];
 
   test('a leader is drawn the same places on every page, My trip in the side bar alone', async () => {
     reads(LEADER);
@@ -146,7 +139,7 @@ describe('the app draws one menu for one person, whatever the page', () => {
   test('a missionary has My trip in the bar, and neither a page called More nor Menu', async () => {
     reads(MISSIONARY);
     const home = await draw('/home');
-    expect(tabsOf(home)).toEqual(['/', '/trip', '/portal/team', '/portal/resources', MESSAGES]);
+    expect(tabsOf(home)).toEqual(['/', '/trip', '/portal/team', '/materials', MESSAGES]);
     expect(home).not.toContain('href="/more');
     expect(home).not.toContain('popovertarget="sh-menu"');
   });
@@ -306,7 +299,7 @@ describe('the app draws one menu for one person, whatever the page', () => {
     const dimmed = [...kept.matchAll(/class="pn-tab sh-dimmed" href="([^"]*)"/g)].map(
       ([, to]) => to,
     );
-    expect(dimmed).toEqual(BAR_OF_A_LEADER.filter((href) => href !== '/portal/resources'));
+    expect(dimmed).toEqual(BAR_OF_A_LEADER.filter((href) => href !== '/materials'));
     // The control: the same page in the ordinary frame has the name and the season, and dims nothing.
     const page = await draw(`/portal/resources/${ID}`);
     expect(page).toContain('Nadia Example');

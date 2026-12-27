@@ -1,0 +1,70 @@
+---
+/**
+ * Money, the overview of a season (docs/slices/P1-23.md, section 4 and picture 32; FIN-01, FIN-02), behind `money.view` in
+ * any place: the database gives the rows of the seasons and teams the reader reaches. The season is the one in the
+ * frame. The address says what stands with the table: the plan in its place (`?edit=plan`), the question that closes
+ * the season (`?do=close`), the receipt beside it (`?receipt=`) or the sheet of the export (`?export=1`).
+ *
+ * Whoever leads a team and has no part in the office reads the money of that team at this address instead
+ * (../../components/finance/LeaderMoneyScreen.astro): one guard, two drawings, as at /messages.
+ *
+ * Nothing is posted here: the plan and the close go to the addresses they had, and lead back.
+ */
+import ExportSheet from '../../components/finance/closing/ExportSheet.astro';
+import { EXPORT_PARAMETER, EXPORT_PATH } from '../../components/finance/closing/paths.ts';
+import { loadExportSheet } from '../../components/finance/closing/sheet.ts';
+import { type LeaderScreen, readLeaderScreen } from '../../components/finance/leader.ts';
+import LeaderMoneyScreen from '../../components/finance/LeaderMoneyScreen.astro';
+import MoneyScreen from '../../components/finance/MoneyScreen.astro';
+import { MONEY_PATH } from '../../components/finance/paths.ts';
+import { modeOf, type MoneyDrawn, readSeasonScreen } from '../../components/finance/screen.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { sees } from '../../panel/nav.ts';
+import { opensPanel } from '../../portal/nav.ts';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const { pool } = Astro.locals.services();
+const { url } = Astro;
+const where = { requestId: Astro.locals.requestId, page: 'money' };
+
+let led: LeaderScreen | undefined;
+let drawn: MoneyDrawn | undefined;
+if (opensPanel(actor)) {
+  drawn = await readSeasonScreen({ pool, actor, url, where }, modeOf(url));
+} else {
+  led = await readLeaderScreen(Astro, { page: where.page });
+}
+const status = (led ?? drawn)?.status ?? 200;
+if (status !== 200) Astro.response.status = status;
+const season = drawn?.money?.season.id;
+const exporting =
+  season !== undefined &&
+  url.searchParams.get(EXPORT_PARAMETER) === '1' &&
+  sees(actor, EXPORT_PATH, {})
+    ? await loadExportSheet(pool, actor, season, url.searchParams, where)
+    : undefined;
+---
+
+{led !== undefined && <LeaderMoneyScreen screen={led} />}
+{drawn !== undefined && (
+  <MoneyScreen
+    money={drawn.money}
+    mode={drawn.mode}
+    receipt={drawn.receipt}
+    refusal={drawn.refusal}
+    posted={drawn.posted}
+    locale={locale}
+  >
+    {exporting !== undefined && season !== undefined && (
+      <ExportSheet
+        sheet={exporting}
+        back={withQuery(MONEY_PATH, url, { season })}
+        url={url}
+        locale={locale}
+      />
+    )}
+  </MoneyScreen>
+)}

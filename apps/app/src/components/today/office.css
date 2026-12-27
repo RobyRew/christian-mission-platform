@@ -222,8 +222,11 @@
   font-weight: 650;
 }
 
-/* A row has one link, the button, and the whole of the row takes the press; a name that is a link stands over it. */
-.of-rows:not(.of-rows--compact) .pk-person-action .pk-button::after {
+/*
+ * A row has one link, the button, and the whole of the row takes the press; a name that is a link stands over it. A
+ * button that posts is pressed alone.
+ */
+.of-rows:not(.of-rows--compact) .pk-person-action a.pk-button::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -252,6 +255,10 @@
   text-decoration-line: underline;
   text-decoration-color: var(--mp-control-line);
   text-underline-offset: 0.25rem;
+}
+
+.of-all a + a {
+  margin-inline-start: 1.5rem;
 }
 
 /* A narrow row: how long it waits goes under the words, and the button keeps its place at the end. */

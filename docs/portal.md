@@ -96,8 +96,9 @@ holds each of its sections (`YOU_SECTIONS` of `components/you/paths.ts`), in a q
 rows that fold on a phone, with the sign-out under them. `/more`, `/account`, `/account/data`, `/account/sessions`,
 `/settings/notifications` and `/notifications/settings` lead there, each after its own guard, and still take their
 posts, which lead back to the section with `?done=`. What is a step of its own stays a page under it: the second
-sign-in step and the question before an erasure. Whoever has no menu has no Messages either: the section Notifications
-leads them to the list of what they were told.
+sign-in step and the question before an erasure. What a person was told is "For me", the page `/messages` opens for
+whoever does not answer the inbox (`docs/panel.md`, "Messages"); `/notifications` leads there. Whoever has no menu has
+no Messages in it either: the section Notifications leads them to the same page.
 
 What a person chose on a device is a cookie of its own, read by the frame: `appearance` for light and dark, and `keys=off`
 once the keys of one letter are turned off (`components/you/keys.ts`; WCAG 2.1.4). The frame writes the second as
@@ -119,8 +120,14 @@ first.
   - `portal-offline-1`: `/offline` and its style sheets (OFF-01), answered to a navigation the network
     cannot answer.
   - `portal-reading-1` (P2-05, OFF-02): the list `/portal/resources/offline` and what it names (the copy of
-    each resource the person may read, its PDFs and recordings, their style sheets), read again at most every
-    15 minutes while the portal is used online.
+    each resource the person may read, its PDFs and recordings, their style sheets). The worker reads it on the first
+    visit, as soon as it is active, then at most every 15 minutes while the app is used online, or after a minute when
+    something was missing. `/materials` and `/materials/[resource]` are answered from it without a connection, without
+    the rows the device does not hold. "Saved on this phone: 5 of 6" is counted by the page from the cache itself
+    (`components/portal-resources/saved.ts`), and is not drawn before it was counted. A material that is not marked
+    for phones is in neither the list nor the count (`kept.ts`). Each kept copy carries in a header (`x-drawn-as`) the
+    language, the theme and the style sheets of the list it was read for, and is read again when the list has others. The
+    pages are told of the end of a reading also when it broke off, since "Save the rest" waits for that word.
   - `portal-writing-1` (P3-06, OFF-03): the pages written in without a connection, from the list
     `/portal/sync` names: My trip of each season the person uses, under `/checklists/[season]`, the expense form of
     each team they enter for (`/portal/money/[team]/offline`) and their own tasks (`/portal/tasks/offline`). These copies
@@ -133,12 +140,15 @@ first.
     browser has one, and with "Send now"; the server remembers each key 30 days (`sync_write`), and a write
     the rules refused is listed on `/portal/sync` and, for seven days while it is to be put right, on `/home`.
   - A sign-out forgets the reading and writing caches and the queue; nothing else behind the session is
-    stored.
+    stored. A reading under way at that moment puts nothing back. A session that ended elsewhere empties both caches
+    when a reading is answered with the sign-in, also half way, or when the door is next opened with its sign-in on it;
+    what waits in the queue stays.
   - The page of a person's team is in none of them. A post to `/portal/team` makes both lists due again, so that pages
     kept while the team was a secret are read anew at the next page opened online.
   - "Empty this phone" of the person's own settings (`components/you/device.ts`) lets go of both caches but for the mark
     of whose device it is, and writes the moment of each as one far ahead, so that the worker does not fill them again
-    until "Keep them again" takes the moment away. The queue stays: what waits there is written nowhere else.
+    until "Keep them again" or "Save the rest" takes the moment away; the worker asks for that moment before each thing
+    it puts in, so a reading under way stops there. The queue stays: what waits there is written nowhere else.
   - The mark: the worker writes one mark under the title of a page of the portal, only when there is something to say,
     and keeps it nowhere. On a page answered from a cache it says "Offline", or "Offline, 2 to send"; on a page of the
     network, "1 not sent". A press opens `/portal/sync`, where the page itself has it without a way to itself. A page
@@ -207,6 +217,25 @@ first.
   tick is posted to `/checklists/[season]`, the confirmation to `/checklists/rules`, the travel to `/travel/[season]`, and
   each comes back to its part. The day of "Accepted" is that of the application's own event. A season that is not the
   person's is a 404 in the words of one that does not exist.
+- Money of whoever leads a team (`components/finance/LeaderMoneyScreen.astro`, read by `readLeaderScreen` of `leader.ts`)
+  is drawn at `/money`, which is the season's money for the office: the page chooses by `opensPanel`. The leader of
+  several teams has the list of them there and each at `/money/teams/[team]`, which leads the leader of one team to
+  `/money`. The guard of `/portal/money` and of its pages is asked first and unchanged; a read of the first two leads to
+  the address above, and the posts stay there. Whoever also works in the office reads the money of their own team at
+  `/portal/money`, since `/money` is the season's for them, and with several each at `/portal/money/[team]`
+  (`leaderHome`). The teams of earlier years stand under either; in an archived season nothing waits for anybody, and a
+  team whose money is closed has that word in place of an amount.
+- That page has one main thing, `LeaderSum.astro`: cash that waits for a yes, with "I have it"; else what the leader holds,
+  with Receipt; and once the season's last day is over and the team has cash or an expense, or a reconciliation exists,
+  what they give back or are owed, with the steps of the closing as a dated line (`closing/OwnBalance.astro`): the same
+  moment from which the office's column Next waits for them (`next.ts`). Receipt of the phone's bar is the orange thing of
+  the page while nothing else asks for the leader, quiet beside "I have it" and "Confirm the sum", and hidden here once
+  the sum is confirmed, since no expense is entered then. Under it are the expenses by day (`ExpenseDays.astro`) and the cash
+  received (`HandedRows.astro`); what is not settled is said in words under the name, and only a question for the reader has
+  the colour of a warning.
+- A leader without the second step gets the refusal of the guard, a 403, drawn as Money with one sentence and one button
+  (`SecondStep.astro`, in `pages/refused.astro`). The middleware gives that page the person and nothing else, neither an
+  actor nor a decision, and for an address of Money alone (`ofMoney` of `components/finance/paths.ts`).
 - What was sent is one page in every state (`components/application/StatusView.astro`), at `/apply/[season]` for a session
   and for the code of an email alike. Its title is the state, its sentences are functions of `state.ts` (`titleText`,
   `leadText`, `stepsText`), and what it reads is `load.ts`. It reads nothing sealed: `readOwnApplication` gets no ring; of
@@ -235,6 +264,12 @@ first.
 - What a season leaves behind is `AfterCamp.astro` with `loadAfter`: the person's words (`VoiceCard.astro`, at `#voice`),
   the team's thank-you, the day of looking back and the way to the site's pictures. `/portal/testimonials` leads on to it,
   `/portal/seasons` and its pages to My trip, `/surveys` to Today; a survey keeps its own address.
+- A survey (`/surveys/[survey]`) is one form with two buttons, "Save draft" and "Send". Its questions are drawn with the
+  controls of the application's form (`components/surveys/AnswerFields.astro`), its notes for the days of the mission
+  under them (`Days.astro`), and before them while the camp runs. A refused post names each fault at its head as a link to
+  the question. What was sent, or can no longer be, is read there; what somebody was writing when the survey closed is
+  drawn once more, as not sent. `?done=` says what the state of the answers bears out and nothing else. The page names no
+  team, no village and no leader.
 
 ## 5. One whole example
 

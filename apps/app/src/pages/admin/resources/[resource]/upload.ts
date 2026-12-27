@@ -14,7 +14,7 @@
  * is deleted again, so that no upload is kept that nothing names (P1-01 ruling 38); a deletion that fails
  * is logged. A file above `MAX_PDF_BYTES` within the cap is 413, as the cap would have answered.
  *
- * Every other outcome is a redirect to the resource's page, which an endpoint cannot draw (P1-01 ruling 36):
+ * Every other outcome is a redirect to the material's page, which an endpoint cannot draw (P1-01 ruling 36):
  * `?done=upload`, or `?error=upload.<code>` with `type`, `stale`, `not_found` or `failed`; a language out of
  * the three is `not_found`. A failure that is no refusal is logged by its name and code under the route's
  * pattern and answered `failed`. Every redirect keeps `?lang` of the request.
@@ -26,7 +26,6 @@ import type { APIContext, APIRoute } from 'astro';
 import type { Actor } from '@platform/core/access/authorize';
 import { normalId } from '@platform/core/access/scopes';
 import { createLogger } from '@platform/core/log';
-import { deleteAsset } from '@platform/media/assets';
 import { UploadError } from '@platform/media/errors';
 import { ResourceError } from '@platform/resources/errors';
 import { isResourceLocale } from '@platform/resources/input';
@@ -34,16 +33,14 @@ import { setItem } from '@platform/resources/publish';
 import { getResource } from '@platform/resources/store';
 
 import { changeFiles, PERMISSION } from '../../../../components/resource-editor/change.ts';
-import { resourcePath } from '../../../../components/resource-editor/paths.ts';
+import { materialsHome } from '../../../../components/resource-editor/reach.ts';
+import { withStoredPdf } from '../../../../components/resource-editor/stored.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import { failureFields } from '../../../../database.ts';
 import { asStaff, seeOther } from '../../../../staff.ts';
-import { appStores } from '../../../../stores.ts';
 import {
-  acceptPdf,
   capUpload,
   mediaTypeOf,
-  onConnection,
   PDF_UPLOAD_MAX_BYTES,
   plainRefusal,
   readUploadForm,
@@ -79,8 +76,8 @@ function codeOf(error: unknown): UploadErrorCode {
 
 /**
  * Stores the file and sets it as the item of its language: the resource read at `expected` first, so that
- * nothing is stored for a post that cannot be written; then the PDF stored; then `setItem` against
- * `expected`. The PDF is deleted again when that fails; `deleteAsset` keeps one a row names after all.
+ * nothing is stored for a post that cannot be written; then the PDF stored (`withStoredPdf`, which deletes it again
+ * when what follows fails); then `setItem` against `expected`.
  */
 async function store(context: APIContext, actor: Actor, id: string, form: FormData): Promise<void> {
   const expected = uploadVersion(form);
@@ -97,27 +94,11 @@ async function store(context: APIContext, actor: Actor, id: string, form: FormDa
     if (resource === null) throw new ResourceError('not_found');
     if (resource.version !== expected) throw new ResourceError('stale');
   });
-  const stores = appStores();
-  const stored = await onConnection(pool, (client) =>
-    acceptPdf({ client, stores, file, name: file.name, uploadedBy: actor.person }),
+  await withStoredPdf({ pool, actor, file, route: ROUTE, requestId }, (asset) =>
+    changeFiles(pool, { actor, resource: id, requestId }, (outside) =>
+      setItem({ ...outside, id, expected, locale, value: { asset } }),
+    ),
   );
-  try {
-    await changeFiles(pool, { actor, resource: id, requestId }, (outside) =>
-      setItem({ ...outside, id, expected, locale, value: { asset: stored.id } }),
-    );
-  } catch (error) {
-    await onConnection(pool, (client) => deleteAsset({ client, stores, id: stored.id })).catch(
-      (deletion: unknown) => {
-        log.warn('upload not deleted', {
-          route: ROUTE,
-          requestId,
-          asset: stored.id,
-          ...failureFields(deletion),
-        });
-      },
-    );
-    throw error;
-  }
 }
 
 export const POST = (async (context) => {
@@ -154,7 +135,10 @@ export const POST = (async (context) => {
         ...failureFields(error),
       });
     }
-    return redirect(context, withQuery(resourcePath(id), context.url, { error: `upload.${code}` }));
+    return redirect(
+      context,
+      withQuery(materialsHome(actor).of(id), context.url, { error: `upload.${code}` }),
+    );
   }
-  return redirect(context, withQuery(resourcePath(id), context.url, { done: 'upload' }));
+  return redirect(context, withQuery(materialsHome(actor).of(id), context.url, { done: 'upload' }));
 }) satisfies APIRoute;

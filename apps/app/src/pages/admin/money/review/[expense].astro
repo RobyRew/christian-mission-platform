@@ -1,213 +1,92 @@
 ---
 /**
- * One expense of the review queue and its decision (docs/slices/P3-04.md; FIN-09), behind `expenses.review`
- * in any place, also held under `entered_by_treasurer`. The expense, its receipt beside its facts and its history
- * are drawn as its own page draws them (components/finance/ExpenseView.astro, with none of the author's
- * forms); for a reader who decides on it now, the three decisions stay in sight in one bar: accept, ask a
- * question, reject, the last two with a note. A decision posts here (components/finance/closing/actions.ts)
- * and leads to the expense that waits after it for the reader, or back to the queue, with `?done=` and the expense
- * it was about (`?of=`), which the line names, as it stands over another one; a refused one draws the page again with
- * its status and what was typed. The head says the expense's place in the queue, between the ways to the one before
- * it and the one after it (components/finance/closing/QueuePlace.astro); on one decided meanwhile, the way onwards
- * alone. The queue is the season's, or the one of the team the address names (`?team=`), as the list was narrowed to
- * it; with none left there a decision leads back to the whole list. One out of reach is 404. No script.
+ * Where the decision on an expense is posted (docs/slices/P3-04.md; FIN-09), under `expenses.review` in any place, also held
+ * under `entered_by_treasurer`: accept, ask a question, reject, the last two with a note
+ * (components/finance/closing/actions.ts). It leads to the one that waits next in the order the reader has before them,
+ * round to those they passed over, with `?done=` and the expense it was about (`?of=`); with none left, to the empty list,
+ * or, from Today, to the expense that was answered. A refused one draws the page of the expense again with its status and what
+ * was typed, and says who was faster when somebody was.
+ *
+ * It was the page of the review before `/money/expenses` (docs/slices/P1-23.md, section 4), and as such leads on; for whoever
+ * reviews and sees no money it is the page of the expense still (./index.astro).
  */
 import { normalId } from '@platform/core/access/scopes';
-import { EXPENSE_LIMITS, POT } from '@platform/season/finance/expenses';
 
-import Action from '../../../../components/panel/Action.astro';
-import Empty from '../../../../components/panel/Empty.astro';
-import Notice from '../../../../components/panel/Notice.astro';
-import SaveBar from '../../../../components/panel/SaveBar.astro';
 import { performReviewDecision } from '../../../../components/finance/closing/actions.ts';
+import { REVIEW_PATH } from '../../../../components/finance/closing/paths.ts';
+import { CHIP_STATE, kept } from '../../../../components/finance/expenses/board.ts';
+import ExpensesScreen from '../../../../components/finance/expenses/ExpensesScreen.astro';
+import { leadOn } from '../../../../components/finance/expenses/lead.ts';
+import NoExpenses from '../../../../components/finance/expenses/NoExpenses.astro';
 import {
-  decidedText,
-  loadReviewExpense,
-  nextWaiting,
-  type ReviewExpensePage,
-} from '../../../../components/finance/closing/load.ts';
-import { REVIEW_PATH, reviewPath } from '../../../../components/finance/closing/paths.ts';
-import QueuePlace from '../../../../components/finance/closing/QueuePlace.astro';
-import ExpenseView from '../../../../components/finance/ExpenseView.astro';
-import Lines from '../../../../components/finance/Lines.astro';
-import {
-  DECIDED_PARAMETER,
-  expensePath,
-  expenseReceiptsPath,
-  NEW_EXPENSE_PATH,
-  receiptPath,
-} from '../../../../components/finance/paths.ts';
-import { faultsOf, type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
-import { expenseName } from '../../../../components/finance/words.ts';
+  nextOf,
+  pressedTwice,
+  type Read,
+  readExpenseScreen,
+} from '../../../../components/finance/expenses/screen.ts';
+import { DECIDED_PARAMETER } from '../../../../components/finance/paths.ts';
+import { expensesHome } from '../../../../components/finance/reach.ts';
+import { refusalOf } from '../../../../components/finance/refusal.ts';
 import { postedValues, type Values } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
-import Panel from '../../../../layouts/Panel.astro';
+import { isFromToday } from '../../../../components/today/from.ts';
 import { asStaffHolding, readForm, staffRequest } from '../../../../staff.ts';
-import '../../../../components/finance/finance.css';
 
 export const prerender = false;
 
 const { actor, locale, t } = staffRequest(Astro);
 const id = normalId(Astro.params['expense'] ?? '') ?? '';
+const url = Astro.url;
 const where = { requestId: Astro.locals.requestId, page: 'money.review.expense' };
-const asked = Astro.url.searchParams.get('team')?.toLowerCase();
-const team = asked === POT ? POT : normalId(asked ?? '');
-/** Kept by every address that stays in the queue, so that its place is counted in the list it was opened from. */
-const narrowed: Record<string, string> = team === undefined ? {} : { team };
-const self = withQuery(reviewPath(id), Astro.url, narrowed);
-const pool = Astro.locals.services().pool;
+const query = kept(url);
+const home = expensesHome(actor);
 
-let refusal: Refusal | undefined;
-let posted: Values | undefined;
+/** Where a decision leads: to the next one, or to what stands there when none is left. */
+function after(next: string | undefined, done: string): string {
+  const said = { done, [DECIDED_PARAMETER]: id };
+  if (next !== undefined) return withQuery(home.of(next), url, { ...query, ...said });
+  if (isFromToday(url)) return withQuery(home.of(id), url, { ...query, ...said });
+  return withQuery(home.list, url, {
+    ...(query['season'] === undefined ? {} : { season: query['season'] }),
+    state: CHIP_STATE.review,
+    ...said,
+  });
+}
+
+let read: Read | undefined;
+const { pool } = Astro.locals.services();
+const asked = { pool, actor, url, t, locale, where };
 if (Astro.request.method === 'POST') {
-  let form: URLSearchParams | undefined;
+  let posted: Values | undefined;
+  // Which one is next is read before the answer, while this one still stands in the list.
+  const next = await nextOf(asked, id);
   try {
-    const body = await readForm(Astro.request);
-    form = body;
+    const form = await readForm(Astro.request);
+    posted = postedValues(form);
     const done = await asStaffHolding(
       pool,
       actor,
       'expenses.review',
       ['entered_by_treasurer'],
-      (client) => performReviewDecision(client, id, body),
+      (client) => performReviewDecision(client, id, form),
     );
-    const next = await nextWaiting(pool, actor, id, team);
-    Astro.locals.seeOther =
-      next === undefined
-        ? withQuery(REVIEW_PATH, Astro.url, { done, [DECIDED_PARAMETER]: id })
-        : withQuery(reviewPath(next), Astro.url, { ...narrowed, done, [DECIDED_PARAMETER]: id });
+    Astro.locals.seeOther = after(next, done);
   } catch (error) {
-    refusal = refusalOf(error, where);
-    if (form !== undefined) posted = postedValues(form);
+    const refused = { refusal: refusalOf(error, where), posted };
+    if (await pressedTwice(asked, id, refused)) {
+      Astro.locals.seeOther = after(next, `review.${posted?.['decision'] ?? ''}`);
+    } else {
+      read = await readExpenseScreen(asked, id, refused);
+    }
   }
-}
-
-let page: ReviewExpensePage | undefined;
-let missing = false;
-if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
-  try {
-    page = await loadReviewExpense(pool, actor, id, team);
-  } catch (error) {
-    const read = refusalOf(error, where);
-    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
-    else refusal = read;
-  }
-}
-if (missing) Astro.response.status = 404;
-else if (refusal !== undefined) Astro.response.status = refusal.status;
-const title =
-  page === undefined
-    ? t('panel.page.reviewExpense')
-    : expenseName(t, locale, page.categories, page.expense.current);
-const decided =
-  page === undefined
-    ? undefined
-    : await decidedText(pool, actor, t, locale, Astro.url.searchParams.get(DECIDED_PARAMETER));
-const faults = faultsOf(refusal);
-const place = page?.place;
-const next = page?.next;
+} else if (home.list === REVIEW_PATH) read = await readExpenseScreen(asked, id);
+else Astro.locals.seeOther = leadOn(home.of(id), url);
+if (read?.kind === 'missing') Astro.response.status = 404;
+else if (read !== undefined && read.kind !== 'none') Astro.response.status = read.status;
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Panel
-    title={title}
-    locale={locale}
-    names={{ '/admin/money/review/[expense]': title }}
-    documentTitle={t('panel.page.reviewExpense')}
-  >
-    {next !== undefined && (
-      <Fragment slot="actions">
-        <QueuePlace
-          place={
-            place && {
-              number: place.number,
-              total: place.total,
-              previousHref: withQuery(reviewPath(place.previous), Astro.url, narrowed),
-            }
-          }
-          nextHref={withQuery(reviewPath(next), Astro.url, narrowed)}
-          label={t('panel.page.review')}
-          locale={locale}
-        />
-      </Fragment>
-    )}
-    {missing ? (
-      <Empty title={t('finance.refused.not_found')} icon="list" />
-    ) : page === undefined ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} decided={decided} />
-        {!page.reviews && (
-          <Notice tone="info">
-            <p>{t('finance.review.notYours')}</p>
-            <p>
-              <a
-                href={withQuery(REVIEW_PATH, Astro.url, {
-                  season: page.expense.season,
-                  ...narrowed,
-                })}
-              >
-                {t('finance.review.back')}
-              </a>
-            </p>
-          </Notice>
-        )}
-        {/* The form holds the whole expense, so that its bar stays in sight while any of it is read. */}
-        <form method="post" action={self} class="fi-form">
-          <ExpenseView
-            page={page}
-            locale={locale}
-            place="panel"
-            deciding={page.reviews}
-            action={withQuery(expensePath(page.expense.id), Astro.url)}
-            editHref={withQuery(expensePath(page.expense.id), Astro.url)}
-            correctHref={withQuery(NEW_EXPENSE_PATH, Astro.url, { corrects: page.expense.id })}
-            hrefOf={(expense) => withQuery(expensePath(expense), Astro.url)}
-            receiptHref={(receipt) => withQuery(receiptPath(receipt), Astro.url)}
-            receiptAction={withQuery(expenseReceiptsPath(page.expense.id), Astro.url)}
-          />
-          {page.reviews && (
-            <SaveBar class="fi-decide">
-              <input type="hidden" name="expected" value={String(page.expense.version)} />
-              <div class="fi-decide-note">
-                <label for="review-note">
-                  {t('finance.review.note')}
-                  <span class="fi-decide-when" id="review-note-hint">
-                    {t('finance.review.noteWhen')}
-                  </span>
-                </label>
-                <textarea
-                  id="review-note"
-                  name="note"
-                  rows="1"
-                  maxlength={String(EXPENSE_LIMITS.note)}
-                  aria-describedby={
-                    faults.has('note') ? 'review-note-hint review-note-fault' : 'review-note-hint'
-                  }
-                  aria-invalid={faults.has('note') ? 'true' : undefined}
-                >{posted?.['note'] ?? ''}</textarea>
-                {faults.has('note') && (
-                  <p class="pk-frow-fault" id="review-note-fault">
-                    {t('finance.review.noteFault')}
-                  </p>
-                )}
-              </div>
-              <div class="fi-decide-buttons">
-                <Action kind="primary" name="decision" value="accepted" icon="check">
-                  {t('finance.review.accept')}
-                </Action>
-                <Action kind="secondary" name="decision" value="queried" icon="helpCircle">
-                  {t('finance.review.query')}
-                </Action>
-                <Action kind="danger" name="decision" value="rejected" icon="xCircle">
-                  {t('finance.review.reject')}
-                </Action>
-              </div>
-            </SaveBar>
-          )}
-        </form>
-      </>
-    )}
-  </Panel>
+{read?.kind === 'drawn' ? (
+  <ExpensesScreen screen={read.screen} actor={actor} />
+) : (
+  read !== undefined && <NoExpenses kind={read.kind} locale={locale} />
 )}

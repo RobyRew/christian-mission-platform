@@ -1,0 +1,103 @@
+---
+/**
+ * The people of one chip (docs/slices/P1-22.md, 3.6), in the rows of People: who, from where, and by what their
+ * contribution stands. Of whoever still has to pay: when they were reminded, the sum, the box and Mark paid. Of the
+ * others: who marked it and when. The name opens the sheet of the person, and so does the row.
+ *
+ * A row the reader may not change has neither box, button nor sheet: their own, which another marks, and one of a place
+ * their role does not reach.
+ */
+import type { ContributionRow } from '@platform/apply/trip/contributions';
+import { type Locale, translator } from '@platform/i18n';
+import Tick from '@platform/ui/components/Tick.astro';
+
+import { initialsOf } from '../../../portal/person.ts';
+import { owes } from '../../applications/people.ts';
+import { plainMoneyText } from '../../trip/words.ts';
+import Action from '../../panel/Action.astro';
+import Face from '../../panel/Face.astro';
+import { itemOf } from './items.ts';
+import type { Changes } from './load.ts';
+import { rowAnchor } from './paths.ts';
+import { markedText, nameOf, remindedText } from './words.ts';
+import './contributions.css';
+
+interface Props {
+  rows: readonly ContributionRow[];
+  /** The name of the region of each row. */
+  regionOf: (row: ContributionRow) => string;
+  reminded: ReadonlyMap<string, Date>;
+  /** Which of them the reader marks and changes. */
+  changes: Changes;
+  /** The address of a person's sheet. */
+  openAt: (application: string) => string;
+  /** The ids of the forms of the boxes and of the buttons, for whoever still has to pay. */
+  forms?: { ticked: string; one: string } | undefined;
+  /** The applications drawn ticked, as under a question and after one that was not answered. */
+  ticked?: readonly string[];
+  locale: Locale;
+}
+
+const { rows, regionOf, reminded, changes, openAt, forms, ticked = [], locale } = Astro.props;
+const t = translator(locale);
+const now = new Date();
+---
+
+<ul class="co-rows" role="list">
+  {rows.map((row) => {
+    const name = nameOf(row);
+    const id = rowAnchor(row.application);
+    const href = changes(row) ? openAt(row.application) : undefined;
+    /** The forms of its box and its button. */
+    const marks = href === undefined ? undefined : forms;
+    const said = owes(row)
+      ? remindedText(t, locale, reminded.get(row.application), now)
+      : markedText(t, locale, row);
+    return (
+      <li class="co-row" id={id} data-pick-row={marks === undefined ? undefined : ''}>
+        {marks !== undefined && (
+          <Tick
+            id={`${id}-tick`}
+            name="item"
+            value={itemOf(row)}
+            form={marks.ticked}
+            label={t('applications.select.row', { name })}
+            labelHidden
+            checked={ticked.includes(row.application)}
+          />
+        )}
+        <Face initials={initialsOf({ given: row.givenName, family: row.familyName })} />
+        <p class="co-name" id={`${id}-name`}>
+          {href === undefined ? <b>{name}</b> : <a href={href}>{name}</a>}
+        </p>
+        <p class="co-facts">
+          <span class="co-region">{regionOf(row)}</span>
+          <span class="co-said">{said}</span>
+          {row.expected !== null && row.expected.amountMinor > 0 && (
+            <b
+              class="co-amount"
+              data-amount={String(row.expected.amountMinor)}
+              data-currency={row.expected.currency}
+            >
+              {plainMoneyText(locale, row.expected)}
+            </b>
+          )}
+        </p>
+        {marks !== undefined && (
+          <div class="co-act">
+            <Action form={marks.one} name="item" value={itemOf(row)} describedby={`${id}-name`}>
+              {t('trip.contribution.markPaid')}
+            </Action>
+          </div>
+        )}
+        {marks === undefined && href !== undefined && row.state === 'pending' && (
+          <div class="co-act">
+            <Action href={href} describedby={`${id}-name`}>
+              {t('contributions.write')}
+            </Action>
+          </div>
+        )}
+      </li>
+    );
+  })}
+</ul>

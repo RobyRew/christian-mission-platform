@@ -1,0 +1,71 @@
+---
+/**
+ * Everybody a survey was sent to (docs/slices/P1-22.md, 3.7): first who has not answered, with how far each is, then who
+ * did, with the day. The row of one who did opens what they said; of the others nothing is read, so theirs leads nowhere. The
+ * team stands at the end of the row; of one that is still a secret it says no more than that they are in one.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { Respondent } from '@platform/season/surveys/results';
+
+import Sheet from '../applications/Sheet.astro';
+import { countText } from '../applications/words.ts';
+import PersonList from '../panel/PersonList.astro';
+import PersonRow from '../panel/PersonRow.astro';
+import type { SurveyPage } from './load.ts';
+import { rowPath } from './screen.ts';
+import { personText, teamText } from './words.ts';
+
+interface Props {
+  page: SurveyPage;
+  locale: Locale;
+}
+
+const { page, locale } = Astro.props;
+const { survey, respondents } = page;
+const t = translator(locale);
+const url = Astro.url;
+const groups: { id: string; name: string; people: Respondent[] }[] = [
+  {
+    id: 'people-not',
+    name: t('survey.people.not'),
+    people: respondents.filter((person) => person.state !== 'sent'),
+  },
+  {
+    id: 'people-sent',
+    name: t('survey.people.sent'),
+    people: respondents.filter((person) => person.state === 'sent'),
+  },
+].filter((group) => group.people.length > 0);
+---
+
+<Sheet
+  id="survey-sheet"
+  title={t('survey.people.title')}
+  open
+  back={rowPath(survey.id, url, page.results === undefined ? {} : { said: 'yes' })}
+  wide
+  locale={locale}
+>
+  <div class="sv-stack">
+    {groups.map((group) => (
+      <PersonList
+        title={`${group.name}, ${countText(locale, group.people.length)}`}
+        id={group.id}
+        level={3}
+      >
+        {group.people.map((person) => (
+          <PersonRow
+            name={`${person.givenName} ${person.familyName}`}
+            detail={personText(t, locale, survey, person)}
+            end={teamText(t, person)}
+            href={
+              person.state === 'sent'
+                ? rowPath(survey.id, url, { answer: person.assignment })
+                : undefined
+            }
+          />
+        ))}
+      </PersonList>
+    ))}
+  </div>
+</Sheet>

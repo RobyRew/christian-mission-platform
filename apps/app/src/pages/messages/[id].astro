@@ -1,0 +1,40 @@
+---
+/**
+ * A message or an offer of a place (docs/slices/P1-23.md, section 4; docs/slices/P1-09.md, decisions 5, 16 and 17),
+ * behind `inbox.manage` for the organisation, held plainly or for the messages addressed to the reader. An address that
+ * names no id, no message, or a message not addressed to the reader is one and the same 404. Opening a message is
+ * recorded and changes nothing of it. Its forms post to `/admin/inbox/<id>`, which comes back here with `?done=`.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import MessageScreen from '../../components/inbox/MessageScreen.astro';
+import NoMessage from '../../components/inbox/NoMessage.astro';
+import { refusalOf } from '../../components/inbox/refusal.ts';
+import { type MessageScreen as Screen, readMessageScreen } from '../../components/inbox/screen.ts';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const { locals, url } = Astro;
+const id = normalId(Astro.params['id'] ?? '');
+
+let screen: Screen | null = null;
+let failed = false;
+if (id !== undefined) {
+  try {
+    screen = await readMessageScreen(locals, actor, id, { url, locale, t });
+  } catch (error) {
+    failed = true;
+    const where = { requestId: locals.requestId, page: 'inbox.message' };
+    Astro.response.status = refusalOf(error, where).status;
+  }
+}
+if (screen === null && !failed) Astro.response.status = 404;
+---
+
+{screen === null ? (
+  <NoMessage failed={failed} locale={locale} />
+) : (
+  <MessageScreen screen={screen} locale={locale} />
+)}

@@ -1,0 +1,292 @@
+---
+/**
+ * The sheets of a team's money (docs/slices/P1-22.md, 3.6 and question 6): cash handed to a leader, cash recorded by
+ * mistake taken back, a sum sent back with the reason, and the close of the team, which asks who received the cash that
+ * came back and on which day (0097_cash_returned.sql). Each is one question over the page, drawn by the server when the
+ * address names it (`?do=`) or when its post was refused, with what was typed in it; it posts to the address the act
+ * always had. Nothing is asked of whoever may not do it.
+ */
+import { CURRENCIES } from '@platform/season/finance/money';
+import { balancesOf, RECONCILIATION_NOTE_MOST } from '@platform/season/finance/reconciliation';
+import { type Locale, translator } from '@platform/i18n';
+
+import FormGroup from '../panel/FormGroup.astro';
+import FormRow from '../panel/FormRow.astro';
+import Question from '../panel/Question.astro';
+import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import { teamReconciliationPath } from './closing/paths.ts';
+import { ADVANCES_PATH, moneyTeamPath } from './paths.ts';
+import type { SeasonMoney, TeamMoney } from './season.ts';
+import type { TeamAsk } from './team-asks.ts';
+import { dayHeading, faultText, moneyText } from './words.ts';
+import './finance.css';
+
+interface Props {
+  ask: TeamAsk;
+  money: SeasonMoney;
+  team: TeamMoney;
+  /** What the refused post held, and the fields at fault. */
+  typed?: Values | undefined;
+  faults: ReadonlySet<string>;
+  url: URL;
+  locale: Locale;
+}
+
+const { ask, money, team, typed, faults, url, locale } = Astro.props;
+const t = translator(locale);
+const { part } = team;
+const { reconciliation: held } = part.ledger;
+const season = money.season.id;
+const back = withQuery(moneyTeamPath(part.team.id), url, { season });
+const reconcile = withQuery(teamReconciliationPath(part.team.id), url, { season });
+const advances = withQuery(ADVANCES_PATH, url, { season });
+const version: readonly [string, string][] =
+  held === null
+    ? []
+    : [
+        ['expected', String(held.version)],
+        ['season', season],
+      ];
+const giver = (held === null ? undefined : money.names.get(held.confirmedBy)) ?? part.leaders[0];
+const name = giver?.givenName ?? t('finance.team.leader');
+const gives = balancesOf(part.ledger)
+  .filter((each) => each.balance > 0)
+  .map((each) => moneyText(locale, { amountMinor: each.balance, currency: each.currency }));
+const reader = Astro.locals.access.actor?.person;
+/** Who is chosen as it opens: whoever was, else the reader when the cash may have come to them, else the only one. */
+const receiver =
+  typed === undefined
+    ? (team.receivers.find((each) => each.id === reader)?.id ??
+      (team.receivers.length === 1 ? team.receivers[0]?.id : undefined))
+    : team.receivers.find((each) => each.id === typed['receivedBy'])?.id;
+const taken = ask.do === 'void' ? team.cash.find((each) => each.id === ask.cash) : undefined;
+const carriers = part.leaders;
+/** With one leader there is nothing to choose. */
+const only = carriers.length === 1 ? carriers[0] : undefined;
+const fault = (field: string): string | undefined => faultText(t, faults, field);
+const said = (field: string): string | undefined =>
+  faults.has(field) ? `ask-${field}-fault` : undefined;
+---
+
+{ask.do === 'hand' && (
+  <Question
+    title={t('finance.sheet.hand', { team: part.team.name })}
+    does={t('finance.sheet.handDoes')}
+    back={back}
+    action={advances}
+    fields={[
+      ['action', 'advance.record'],
+      ...(only === undefined
+        ? []
+        : [['recipient', `${part.team.id}:${only.id}`] satisfies [string, string]]),
+    ]}
+    locale={locale}
+  >
+    <FormGroup>
+      {only === undefined && (
+        <FormRow
+          label={t('finance.field.leader')}
+          for="ask-leader"
+          fault={fault('leader')}
+          faultId="ask-leader-fault"
+        >
+          <span class="fi-menu">
+            <select id="ask-leader" name="recipient" required aria-describedby={said('leader')}>
+              {carriers.map((leader) => (
+                <option
+                  value={`${part.team.id}:${leader.id}`}
+                  selected={typed?.['recipient'] === `${part.team.id}:${leader.id}`}
+                >
+                  {`${leader.givenName} ${leader.familyName}`}
+                </option>
+              ))}
+            </select>
+          </span>
+        </FormRow>
+      )}
+      <FormRow
+        label={t('finance.field.amount')}
+        for="ask-amount"
+        fault={fault('amount')}
+        faultId="ask-amount-fault"
+      >
+        <span class="mo-money-field">
+          <input
+            id="ask-amount"
+            name="amount"
+            inputmode="decimal"
+            autocomplete="off"
+            maxlength="18"
+            required
+            value={typed?.['amount'] ?? ''}
+            aria-describedby={said('amount')}
+            aria-invalid={faults.has('amount') ? 'true' : undefined}
+          />
+          <span class="fi-menu">
+            <select name="currency" aria-label={t('finance.field.currency')}>
+              {CURRENCIES.map((code) => (
+                <option value={code} selected={(typed?.['currency'] ?? 'MDL') === code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+          </span>
+        </span>
+      </FormRow>
+      <FormRow
+        label={t('finance.sheet.day')}
+        for="ask-handedOn"
+        fault={fault('handedOn')}
+        faultId="ask-handedOn-fault"
+      >
+        <input
+          id="ask-handedOn"
+          name="handedOn"
+          type="date"
+          required
+          value={typed?.['handedOn'] ?? money.today}
+          aria-describedby={said('handedOn')}
+          aria-invalid={faults.has('handedOn') ? 'true' : undefined}
+        />
+      </FormRow>
+      <FormRow
+        label={t('finance.field.note')}
+        for="ask-note"
+        fault={fault('note')}
+        faultId="ask-note-fault"
+      >
+        <input
+          id="ask-note"
+          name="note"
+          maxlength="500"
+          autocomplete="off"
+          value={typed?.['note'] ?? ''}
+          aria-describedby={said('note')}
+        />
+      </FormRow>
+    </FormGroup>
+  </Question>
+)}
+{taken !== undefined && taken.confirmedAt === null && taken.voidedAt === null && (
+  <Question
+    title={t('finance.sheet.void', {
+      amount: moneyText(locale, { amountMinor: taken.amountMinor, currency: taken.currency }),
+    })}
+    lines={[
+      t('finance.sheet.voidText', {
+        name: money.names.get(taken.leader)?.givenName ?? t('finance.team.leader'),
+        day: dayHeading(locale, taken.handedOn),
+      }),
+    ]}
+    does={t('finance.team.takeBack')}
+    kind="danger"
+    back={back}
+    action={advances}
+    fields={[
+      ['action', 'advance.void'],
+      ['team', part.team.id],
+      ['advance', taken.id],
+      ['expected', String(taken.version)],
+    ]}
+    locale={locale}
+  />
+)}
+{ask.do === 'return' && team.canReturn && (
+  <Question
+    title={t('finance.sheet.return', { name })}
+    lines={[t('finance.sheet.returnText', { name })]}
+    does={t('finance.reconcile.return')}
+    kind="danger"
+    back={back}
+    action={reconcile}
+    fields={[['action', 'reconcile.return'], ...version]}
+    locale={locale}
+  >
+    <FormGroup>
+      <FormRow
+        label={t('finance.reconcile.returnNote')}
+        for="ask-note"
+        fault={faults.has('note') ? t('finance.reconcile.returnFault') : undefined}
+        faultId="ask-note-fault"
+      >
+        <textarea
+          id="ask-note"
+          name="note"
+          rows="3"
+          required
+          maxlength={String(RECONCILIATION_NOTE_MOST)}
+          aria-describedby={said('note')}
+          aria-invalid={faults.has('note') ? 'true' : undefined}
+        >{typed?.['note'] ?? ''}</textarea>
+      </FormRow>
+    </FormGroup>
+  </Question>
+)}
+{ask.do === 'close' && team.canClose && (
+  <Question
+    title={t('finance.sheet.close', { team: part.team.name })}
+    lines={[
+      ...(gives.length === 0
+        ? []
+        : [t('finance.sheet.closeCash', { name, amount: gives.join(', ') })]),
+      t('finance.sheet.closeText', { team: part.team.name }),
+    ]}
+    does={t('finance.reconcile.closeYes')}
+    icon="lock"
+    back={back}
+    action={reconcile}
+    fields={[['action', 'reconcile.close'], ...version]}
+    locale={locale}
+  >
+    {gives.length > 0 && (
+      <FormGroup>
+        <FormRow
+          label={t('finance.field.receivedBy')}
+          for="ask-receivedBy"
+          fault={fault('receivedBy')}
+          faultId="ask-receivedBy-fault"
+          note={team.receivers.length === 0 ? t('finance.sheet.nobody') : undefined}
+          noteId="ask-receivedBy-note"
+        >
+          <span class="fi-menu">
+            <select
+              id="ask-receivedBy"
+              name="receivedBy"
+              required
+              aria-describedby={
+                said('receivedBy') ??
+                (team.receivers.length === 0 ? 'ask-receivedBy-note' : undefined)
+              }
+              aria-invalid={faults.has('receivedBy') ? 'true' : undefined}
+            >
+              {receiver === undefined && <option value="">{t('finance.choose')}</option>}
+              {team.receivers.map((each) => (
+                <option value={each.id} selected={each.id === receiver}>
+                  {`${each.givenName} ${each.familyName}`}
+                </option>
+              ))}
+            </select>
+          </span>
+        </FormRow>
+        <FormRow
+          label={t('finance.sheet.day')}
+          for="ask-receivedOn"
+          fault={fault('receivedOn')}
+          faultId="ask-receivedOn-fault"
+        >
+          <input
+            id="ask-receivedOn"
+            name="receivedOn"
+            type="date"
+            required
+            max={money.today}
+            value={typed?.['receivedOn'] ?? money.today}
+            aria-describedby={said('receivedOn')}
+            aria-invalid={faults.has('receivedOn') ? 'true' : undefined}
+          />
+        </FormRow>
+      </FormGroup>
+    )}
+  </Question>
+)}

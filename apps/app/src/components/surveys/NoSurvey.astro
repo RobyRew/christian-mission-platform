@@ -1,0 +1,34 @@
+---
+/**
+ * The page of a survey that is not there for the reader, or could not be read (docs/slices/P3-07.md): one sentence and
+ * the way to the surveys. Answers that are not there are said to be so.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Panel from '../../layouts/Panel.astro';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import { withQuery } from '../staff/paths.ts';
+import { SURVEY_PATTERN, SURVEYS_PATH } from './paths.ts';
+
+interface Props {
+  failed: boolean;
+  /** The address asked for one person's answers. */
+  answers?: boolean;
+  locale: Locale;
+}
+
+const { failed, answers = false, locale } = Astro.props;
+const t = translator(locale);
+const missing = t(answers ? 'survey.response.missing' : 'survey.page.missing');
+---
+
+<Panel title={failed ? t('error.server.title') : missing} locale={locale} place={SURVEY_PATTERN}>
+  {failed ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <Empty title={missing} icon="poll">
+      <Action href={withQuery(SURVEYS_PATH, Astro.url)}>{t('survey.list.title')}</Action>
+    </Empty>
+  )}
+</Panel>

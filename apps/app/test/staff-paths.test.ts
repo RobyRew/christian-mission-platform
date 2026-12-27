@@ -22,20 +22,20 @@ const at = (address: string): URL => new URL(address, 'https://app.example.org')
 
 describe('the season of the frame in a link', () => {
   test('stays from a page of the organisation to another of the office', () => {
-    for (const from of ['/', '/admin', '/admin/inbox', '/admin/people/one', '/admin/seasons/new']) {
+    for (const from of ['/', '/admin', '/messages', '/admin/people/one', '/admin/seasons/new']) {
       const url = at(`${from}?season=${SEASON}`);
       expect(seasonCarried(url), from).toBe(SEASON);
-      for (const to of ['/', '/admin/inbox/one', '/admin/requests', '/admin/seasons/new']) {
+      for (const to of ['/', '/messages/one', '/admin/requests', '/admin/seasons/new']) {
         expect(withQuery(to, url), `${from} to ${to}`).toBe(`${to}?season=${SEASON}`);
       }
     }
   });
 
   test('is said once, before the language, and by the link itself when it names one', () => {
-    const url = at(`/admin/inbox?season=${SEASON}&done=sent&lang=ro`);
+    const url = at(`/messages?season=${SEASON}&done=sent&lang=ro`);
     expect(withQuery('/admin/people', url)).toBe(`/admin/people?season=${SEASON}&lang=ro`);
-    expect(withQuery('/admin/inbox', url, { status: 'new' })).toBe(
-      `/admin/inbox?status=new&season=${SEASON}&lang=ro`,
+    expect(withQuery('/messages', url, { show: 'spam' })).toBe(
+      `/messages?show=spam&season=${SEASON}&lang=ro`,
     );
     expect(withQuery('/admin/money', url, { season: 'other' })).toBe(
       '/admin/money?season=other&lang=ro',

@@ -1,31 +1,27 @@
 ---
 /**
- * `/portal/resources/offline` (docs/slices/P2-05.md, choice 8; OFF-02), behind `portal.read` in any place:
- * the resources marked "available offline" that the reader may open, each a link to the copy a device keeps,
- * with its files and its recording. The service worker reads this page to know what to keep: every address
- * it keeps is named by a `data-keep` attribute, the page itself included, and it shows this page when the
- * resources are opened without a connection.
+ * `/portal/resources/offline` (docs/slices/P2-05.md, choice 8; OFF-02), behind `portal.read` in any place: the materials
+ * marked "available offline" that the reader may open, the songs of their season first and in their order. The service
+ * worker reads this page to know what to keep: every address it keeps is named by a `data-keep` attribute, the page
+ * itself included. Without a connection it answers `/materials` with it, without the rows of what the device does not
+ * hold and with what was searched (src/portal/worker.ts, `onlySaved`), so the page is the place itself, with its search.
  *
- * Drawn in the portal's own frame without what is the person's (`offline` of Portal.astro): no handle, no count, no
- * language switch, so that the copy a device keeps names no one (choice 8). No script.
+ * Drawn in the app's own frame without what is the person's (`offline` of One.astro): no name, no count, no season, so
+ * that the copy a device keeps names no one (choice 8).
  */
-import { fallbackLang } from '@platform/content/values';
-import type { PortalResource } from '@platform/resources/portal';
+import type { PortalResource, PortalSetlistEntry } from '@platform/resources/portal';
 
 import { applicantRequest } from '../../../applicant.ts';
 import Empty from '../../../components/panel/Empty.astro';
-import List from '../../../components/panel/List.astro';
-import ListRow from '../../../components/panel/ListRow.astro';
-import { loadOffline } from '../../../components/portal-resources/load.ts';
-import {
-  OFFLINE_INDEX_PATH,
-  offlineCopyPath,
-  portalAudioPath,
-  portalFilePath,
-} from '../../../components/portal-resources/paths.ts';
+import Find from '../../../components/portal-resources/Find.astro';
+import { keptAddresses } from '../../../components/portal-resources/kept.ts';
+import Lists from '../../../components/portal-resources/Lists.astro';
+import { loadOffline, loadOfflineSetlist } from '../../../components/portal-resources/load.ts';
+import { MATERIALS_PATH, OFFLINE_INDEX_PATH } from '../../../components/portal-resources/paths.ts';
+import { readersPlace } from '../../../components/portal-resources/reading.ts';
 import { failure } from '../../../components/staff/refusal.ts';
-import { textIn } from '../../../components/staff/words.ts';
-import Portal from '../../../layouts/Portal.astro';
+import One from '../../../layouts/One.astro';
+import '../../../components/portal-resources/reading.css';
 
 export const prerender = false;
 
@@ -33,9 +29,13 @@ const { locale, t } = await applicantRequest(Astro);
 const { actor } = Astro.locals.access;
 if (actor === undefined) throw new Error('The offline list was reached without an actor');
 
-let resources: PortalResource[] | undefined;
+let kept: { resources: PortalResource[]; setlist: PortalSetlistEntry[] } | undefined;
 try {
-  resources = await loadOffline(Astro.locals.services().pool, actor);
+  const { pool } = Astro.locals.services();
+  kept = {
+    resources: await loadOffline(pool, actor),
+    setlist: await loadOfflineSetlist(pool, actor),
+  };
 } catch (error) {
   failure(error, 'offline list failed', {
     requestId: Astro.locals.requestId,
@@ -43,45 +43,42 @@ try {
   });
   Astro.response.status = 500;
 }
-const title = t('resources.offline.title');
-/** What a device keeps: this page, the copy of each resource, its recording and its PDFs. */
-const keep = [
-  OFFLINE_INDEX_PATH,
-  ...(resources ?? []).flatMap((resource) => [
-    offlineCopyPath(resource.id, resource.version),
-    ...(resource.song?.audio ? [portalAudioPath(resource.id, resource.song.audio)] : []),
-    ...resource.items.flatMap((item) =>
-      item.type === 'pdf' ? [portalFilePath(resource.id, item.locale, item.asset)] : [],
-    ),
-  ]),
-];
+/** What a device keeps: this page, and what belongs to each material. */
+const keep = [OFFLINE_INDEX_PATH, ...(kept?.resources ?? []).flatMap(keptAddresses)];
 ---
 
-<Portal title={title} locale={locale} actor={actor} offline>
-  {resources === undefined ? (
+<One
+  title={t('portal.page.resources')}
+  locale={locale}
+  actor={actor}
+  place={readersPlace(actor, '/portal/resources') ?? MATERIALS_PATH}
+  offline
+>
+  {kept === undefined ? (
     <Empty title={t('error.server.text')} icon="alert" />
   ) : (
-    <>
-      {resources.length === 0 ? (
-        <Empty title={t('resources.offline.empty')} icon="download" />
+    <div class="rd">
+      {kept.resources.length === 0 ? (
+        <Empty title={t('resources.offline.empty')} icon="book" />
       ) : (
-        <List footer={t('resources.offline.intro')}>
-          {resources.map((resource) => (
-            <ListRow
-              label={textIn(resource.title, locale)}
-              lang={fallbackLang(resource.title, locale)}
-              description={t(`resources.admin.kind.${resource.kind}`)}
-              href={offlineCopyPath(resource.id, resource.version)}
-              icon={resource.kind === 'song' ? 'music' : 'fileText'}
-            />
-          ))}
-        </List>
+        <>
+          <div class="rd-find">
+            <Find locale={locale} />
+          </div>
+          <Lists
+            resources={kept.resources}
+            setlist={kept.setlist}
+            locale={locale}
+            everything={MATERIALS_PATH}
+            offline
+          />
+        </>
       )}
       <div hidden>
         {keep.map((path) => (
           <span data-keep={path} />
         ))}
       </div>
-    </>
+    </div>
   )}
-</Portal>
+</One>

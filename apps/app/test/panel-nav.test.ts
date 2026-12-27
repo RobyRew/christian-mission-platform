@@ -50,13 +50,19 @@ import { ledTeams, type PortalPerson } from '../src/portal/person.ts';
 import { ROUTES } from '../src/routes.ts';
 import { ME_PATH, PLACE, VIEWS } from '../src/shell/places.ts';
 
+/** The addresses of Messages, which open the inbox or "For me" (src/pages/messages): each of these has its entry. */
+const SHARED: readonly string[] = ['/messages', '/messages/for-me'];
+
 /**
- * The page routes of the office: those under /admin, and those of People and of All people, which have their short
- * address (docs/slices/P1-23.md, section 4).
+ * The page routes of the office: those under /admin, and those of People, of All people, of Money, of Materials and of a
+ * message, which have their short address (docs/slices/P1-23.md, section 4).
  */
 const ADMIN_PAGES = Object.entries(ROUTES)
   .filter(
-    ([pattern, entry]) => entry.page === true && /^\/(admin|people|everyone)(\/|$)/.test(pattern),
+    ([pattern, entry]) =>
+      entry.page === true &&
+      /^\/(admin|people|everyone|messages|money|materials)(\/|$)/.test(pattern) &&
+      !SHARED.includes(pattern),
   )
   .map(([pattern]) => pattern);
 
@@ -225,7 +231,8 @@ describe('the manifest of the panel and the routes', () => {
         page.section !== undefined,
         page.menu === true,
         page.field === true,
-        page.leadsOn === true,
+        // An address of before may stand in its place for whoever is not let in at the new one.
+        page.leadsOn === true && page.place === undefined,
       ].filter(Boolean).length;
       expect(homes, pattern).toBeLessThanOrEqual(1);
       // A page straight under Today or under Settings is reached from the frame, so it says from where.
@@ -272,6 +279,12 @@ describe('the manifest of the panel and the routes', () => {
 function pageAt(actor: Actor, href: string): string {
   const { pathname } = new URL(href, 'https://app.example.org');
   if (pathname === '/') return homeOf(actor);
+  // Messages opens the inbox for whoever answers it, and "For me" for everybody else (src/pages/messages/index.astro).
+  if (pathname === '/messages' && !opensInApp(actor, '/admin/inbox')) return '/notifications';
+  // Money opens the season's money for the office, and the money of their team for a leader (src/pages/money/index.astro).
+  if (pathname === '/money' && !isOffice(actor)) return '/portal/money';
+  // Materials is one address for whoever changes them and whoever reads them (src/pages/materials).
+  if (pathname === '/materials' && !isOffice(actor)) return '/portal/resources';
   const office = placeOfPath(pathname);
   if (office !== undefined) return office.pattern;
   const own = Object.keys(PORTAL_PAGES)
@@ -400,6 +413,64 @@ describe('every page is reached from the menu', () => {
     expect(lost).toEqual([]);
   }, 60_000);
 
+  test('the expenses at the address of the review, by whoever reviews and is let in to no page of Money', () => {
+    const review = '/admin/money/review';
+    const alone: string[] = [];
+    for (const { name, actor, found } of walks) {
+      if (!isOffice(actor) || !sees(actor, review, {})) continue;
+      const elsewhere = sees(actor, '/money/expenses', {});
+      expect(found.has(review), name).toBe(!elsewhere);
+      if (elsewhere) continue;
+      alone.push(name);
+      const money = placesOf(at(actor, review)).find(({ place }) => place === 'money');
+      expect(money, name).toMatchObject({ pattern: review, current: true });
+    }
+    expect(alone).toContain('stand-in treasurer/expenses.review (org)');
+  });
+
+  test('the plan at the address of the budget, by whoever sets it and is let in to no page of Money', () => {
+    const budget = '/admin/money/budget';
+    const alone: string[] = [];
+    for (const { name, actor, found } of walks) {
+      if (!isOffice(actor) || !sees(actor, budget, {})) continue;
+      const elsewhere = sees(actor, '/money', {});
+      expect(found.has(budget), name).toBe(!elsewhere);
+      if (elsewhere) continue;
+      alone.push(name);
+      const money = placesOf(at(actor, budget)).find(({ place }) => place === 'money');
+      expect(money, name).toMatchObject({ pattern: budget, current: true });
+      expect(money?.href, name).toBe(`${budget}?season=${PLACES.seasonA}`);
+    }
+    expect(alone).toContain('stand-in coordinator/budgets.set (season)');
+  });
+
+  test('both, and the contributions beside them, by whoever was handed more than one', () => {
+    const scope = { type: 'season', id: PLACES.seasonA } as const;
+    const holds = (...permissions: string[]): Actor => ({
+      ...holder('coordinator', scope),
+      assignments: permissions.flatMap(
+        (permission) => holder('coordinator', scope, permission).assignments,
+      ),
+    });
+    const [budget, review, came] = [
+      '/admin/money/budget',
+      '/admin/money/review',
+      '/money/contributions',
+    ];
+    const linked = (actor: Actor, pattern: string): string[] =>
+      [...tabsUnderTitle(at(actor, pattern)), ...alsoHere(at(actor, pattern))]
+        .filter((link) => !link.current && [budget, review, came].includes(link.pattern))
+        .map((link) => link.pattern);
+    const two = holds('budgets.set', 'expenses.review');
+    expect(linked(two, budget)).toEqual([review]);
+    expect(linked(two, review)).toEqual([budget]);
+    const three = holds('budgets.set', 'expenses.review', 'applications.read_contribution');
+    expect(linked(three, budget)).toEqual([came, review]);
+    expect(linked(three, came)).toEqual([budget, review]);
+    // Whoever sees the money has the pages themselves, and no link to an address of before.
+    expect(linked(COORDINATOR_A, '/money')).toEqual([came]);
+  });
+
   test('by each person, whoever works in the office too, the pages that are their own', () => {
     const lost: string[] = [];
     let pages = 0;
@@ -444,9 +515,18 @@ describe('every page is reached from the menu', () => {
   test('the season shown unasked is said only to the pages that show one season', () => {
     const context = at(ADMIN, PANEL_HOME);
     const href = (place: string) => placesOf(context).find((link) => link.place === place)?.href;
-    expect(href('money')).toBe(`/admin/money?season=${PLACES.seasonA}`);
+    expect(href('money')).toBe(`/money?season=${PLACES.seasonA}`);
     expect(href('teams')).toBe('/teams');
-    expect(href('messages')).toBe('/admin/inbox');
+    expect(href('messages')).toBe('/messages');
+  });
+
+  test('a short address that is written out is no message: /messages/for-me is "For me"', () => {
+    expect(placeOfPath('/messages')?.pattern).toBe('/admin/inbox');
+    expect(placeOfPath('/messages/for-me')?.pattern).toBe('/notifications');
+    expect(placeOfPath(`/messages/${RECORD}`)).toEqual({
+      pattern: '/messages/[id]',
+      params: { id: RECORD },
+    });
   });
 
   test('a page a button of its parent opens is not said again, but to whoever does not see the parent', () => {
@@ -525,8 +605,15 @@ describe('the places by role', () => {
   test('Messages holds what the platform tells the person, the chat, and the office’s for whoever may', () => {
     const views = (name: string, page: string) =>
       tabsUnderTitle(inApp(persona(name), page)).map((link) => link.label);
-    expect(views('director', '/admin/inbox')).toEqual(['Inbox', 'For me', 'Chat', 'Sent']);
-    expect(alsoHere(inApp(persona('director'), '/admin/inbox'))[0]?.label).toBe('Surveys');
+    const director = inApp(persona('director'), '/admin/inbox');
+    // The four of docs/slices/P1-23.md, section 4; "For me" of whoever has the inbox stands in "Also here".
+    expect(views('director', '/admin/inbox')).toEqual(['Inbox', 'Chat', 'Sent', 'Surveys']);
+    expect(alsoHere(director)[0]).toMatchObject({ label: 'For me', href: '/messages/for-me' });
+    expect(tabsUnderTitle(director)[0]?.href).toBe('/messages');
+    // The control: for whoever has no inbox "For me" is the first view, at the address of the place.
+    expect(
+      tabsUnderTitle(inApp(persona('missionary of season A'), '/notifications'))[0],
+    ).toMatchObject({ label: 'For me', href: '/messages', current: true });
     expect(views('coordinator of season A', '/notifications')).toEqual([
       'For me',
       'Chat',
@@ -548,11 +635,11 @@ describe('the places by role', () => {
 
   test('a Treasurer has no Settings: the rates stand under Money, in "Also here"', () => {
     expect(placesFor(TREASURER)).not.toContain('settings');
-    const context = at(TREASURER, '/admin/money');
+    const context = at(TREASURER, '/money');
     expect(alsoHere(context).map((link) => link.pattern)).toContain('/admin/money/rates');
     expect(currentPlace(at(TREASURER, '/admin/money/rates'))).toBe('money');
     // The same page for a System Admin, who has Settings, is one of its lists.
-    expect(alsoHere(at(ADMIN, '/admin/money')).map((link) => link.pattern)).not.toContain(
+    expect(alsoHere(at(ADMIN, '/money')).map((link) => link.pattern)).not.toContain(
       '/admin/money/rates',
     );
     expect(currentPlace(at(ADMIN, '/admin/money/rates'))).toBe('settings');
@@ -568,7 +655,7 @@ describe('the places by role', () => {
     expect(placesFor(entering)).toContain('money');
     expect(placesFor(entering)).not.toContain('people');
     expect(placesOf(at(entering, PANEL_HOME)).at(-1)?.href.split('?')[0]).toBe(
-      '/admin/money/expenses/new',
+      '/money/expenses/new',
     );
   });
 
@@ -670,7 +757,7 @@ describe('Settings', () => {
 describe('the title of a page', () => {
   test('a tab of a place has the place’s name, the calendar its own', () => {
     expect(headingOf(at(ADMIN, '/people/figures'), 'Figures', undefined)).toBe('People');
-    expect(headingOf(at(ADMIN, '/admin/money/expenses'), 'Expenses', undefined)).toBe('Money');
+    expect(headingOf(at(ADMIN, '/money/expenses'), 'Expenses', undefined)).toBe('Money');
     expect(headingOf(at(ADMIN, '/admin/events'), 'Events', undefined)).toBe(
       t('panel.tab.calendar'),
     );
@@ -714,12 +801,12 @@ describe('the way back', () => {
 
   test('a stand-in for expenses.enter is not led to the pages of money they do not see', () => {
     const entering = holder('treasurer', { type: 'season', id: PLACES.seasonA }, 'expenses.enter');
-    const context = at(entering, '/admin/money/expenses/new');
+    const context = at(entering, '/money/expenses/new');
     // Money is closed to them, and the form is the page their menu opens under that name: nothing is above it.
-    expect(sees(entering, '/admin/money', {})).toBe(false);
+    expect(sees(entering, '/money', {})).toBe(false);
     expect(backOf(context, {}, undefined)).toBeUndefined();
-    const director = at(persona('director'), '/admin/money/expenses/new');
-    expect(backOf(director, {}, undefined)?.href).toMatch(/^\/admin\/money\/expenses\?/);
+    const director = at(persona('director'), '/money/expenses/new');
+    expect(backOf(director, {}, undefined)?.href).toMatch(/^\/money\/expenses\?/);
   });
 
   test('the stand-in, opened from the page of the person’s own settings, leads back to it', () => {

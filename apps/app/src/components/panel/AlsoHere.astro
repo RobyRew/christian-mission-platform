@@ -9,21 +9,31 @@ import { translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import type { NavLink } from '../../panel/nav.ts';
+import { countText } from '../applications/words.ts';
 import { ALSO_ID } from '../shell/ids.ts';
 import { drawnLocale } from './locale.ts';
 
 interface Props {
-  links: readonly NavLink[];
+  /** Each with what is not read in it, where that is known ("For me" of Messages): said by the pages one is not on. */
+  links: readonly (NavLink & { unread?: number })[];
 }
 
 const { links } = Astro.props;
-const t = translator(drawnLocale(Astro));
+const locale = drawnLocale(Astro);
+const t = translator(locale);
+const unread = links.reduce((sum, link) => sum + (link.current ? 0 : (link.unread ?? 0)), 0);
 ---
 
 {links.length > 0 && (
   <div class="sh-also">
     <button type="button" class="sh-also-button" popovertarget={ALSO_ID}>
       {t('panel.also')}
+      {unread > 0 && (
+        <>
+          <b aria-hidden="true">{countText(locale, unread)}</b>
+          <span class="pn-hidden">{t('app.unread', { count: countText(locale, unread) })}</span>
+        </>
+      )}
       <Icon name="chevronDown" size={16} />
     </button>
     <nav class="sh-also-list" id={ALSO_ID} popover="auto" aria-labelledby="sh-also-name">
@@ -33,6 +43,14 @@ const t = translator(drawnLocale(Astro));
           <li>
             <a href={link.href} aria-current={link.current ? 'page' : undefined}>
               {link.label}
+              {!link.current && link.unread !== undefined && link.unread > 0 && (
+                <>
+                  <b aria-hidden="true">{countText(locale, link.unread)}</b>
+                  <span class="pn-hidden">
+                    {t('app.unread', { count: countText(locale, link.unread) })}
+                  </span>
+                </>
+              )}
             </a>
           </li>
         ))}

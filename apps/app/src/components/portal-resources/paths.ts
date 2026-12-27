@@ -8,14 +8,22 @@ import type { ResourceLocale } from '@platform/resources/input';
 
 export const PORTAL_RESOURCES_PATH = '/portal/resources';
 
-/** The list of what a device keeps for reading offline, drawn without the portal's frame. */
+/** The place itself (docs/slices/P1-23.md, section 4), at one address for whoever reads and whoever changes them. */
+export const MATERIALS_PATH = '/materials';
+
+/** The page of one material. */
+export function materialPath(id: string): string {
+  return `${MATERIALS_PATH}/${id}`;
+}
+
+/** The list of what a device keeps for reading offline, which names no one. */
 export const OFFLINE_INDEX_PATH = '/portal/resources/offline';
 
 export function portalResourcePath(id: string): string {
   return `${PORTAL_RESOURCES_PATH}/${id}`;
 }
 
-/** The copy of a resource a device keeps, drawn without the portal's frame. */
+/** The copy of a resource a device keeps, which names no one. */
 export function offlineCopyPath(id: string, version: number): string {
   return `${portalResourcePath(id)}/offline?v=${String(version)}`;
 }

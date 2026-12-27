@@ -1,0 +1,516 @@
+/*
+ * Contributions, a view of Money (docs/slices/P1-23.md; the figures of the picture 32-money, the rows of 03-people): no
+ * box round a figure or a row, a hairline between two rows. What a row shows goes by the room the list has, in the size
+ * of its text, and not by the screen: beside the menu, and with text at twice its size, a wide screen leaves it that of
+ * a phone. The chips and the soft buttons are those of People (../../applications/people.css). Tokens of packages/ui
+ * only.
+ */
+
+.co {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+  container: co / inline-size;
+}
+
+.co p {
+  margin: 0;
+}
+
+/* ---- What is still to come, and what came ---------------------------------------------------------------------- */
+
+.co-sums {
+  display: grid;
+  gap: 1.25rem 2.5rem;
+  margin: 0 0 0.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.co-sums li {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.co-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-sub);
+}
+
+.co-figure b {
+  color: var(--ink);
+  font-size: 3.625rem;
+  font-weight: var(--mp-weight-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+}
+
+.co-came {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.co-bar {
+  display: block;
+  width: 100%;
+  height: 1.625rem;
+  overflow: hidden;
+  border-radius: 0.6875rem;
+}
+
+.co-bar-whole {
+  fill: var(--mp-press);
+}
+
+/* The line round what came is the gap between the two parts: the others of its sides lie outside the bar. */
+.co-bar-came {
+  fill: var(--ink);
+  stroke: var(--panel);
+  stroke-width: 0.1875rem;
+}
+
+/* Several currencies stand side by side, each with a figure of its own. */
+.co-sums--several {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+
+.co-sums--several .co-figure {
+  font-size: 1rem;
+}
+
+.co-sums--several .co-figure b {
+  font-size: 2.25rem;
+  letter-spacing: -0.035em;
+}
+
+.co-sums--several .co-bar {
+  height: 1rem;
+  border-radius: 0.5rem;
+}
+
+@container co (max-width: 35.999rem) {
+  .co-figure {
+    font-size: 1rem;
+  }
+
+  .co-figure b {
+    font-size: 2.5rem;
+  }
+
+  .co-sums--several .co-figure b {
+    font-size: 2rem;
+  }
+
+  .co-bar,
+  .co-sums--several .co-bar {
+    height: 0.875rem;
+    border-radius: 0.4375rem;
+  }
+}
+
+/* The filter at the end of the chips, as over the expenses; the chips move by themselves on a phone. */
+.co-chips {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.co-chips .ap-chips {
+  min-width: 0;
+}
+
+.pn .co-filter {
+  flex: none;
+  min-width: var(--mp-target);
+  padding-inline: 0.75rem;
+}
+
+/* ---- The rows -------------------------------------------------------------------------------------------------- */
+
+.co-rows {
+  display: grid;
+  /*
+   * The box, the face, who, from where, what is said of them, the sum, and the button as wide as its words. The room
+   * at the end of a row is taken from its first column and its last.
+   */
+  grid-template-columns:
+    2rem 2.125rem minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(5.5rem, auto)
+    auto;
+  column-gap: 0.8125rem;
+  margin: 0;
+  margin-inline: -0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+/* Nobody can be ticked: the face begins where the title does. */
+.co-rows:not(:has(.mp-tick)) {
+  grid-template-columns:
+    2.875rem minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.6fr) minmax(5.5rem, auto)
+    auto;
+}
+
+.co-rows:not(:has(.co-act)) {
+  grid-template-columns: 2.875rem minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.6fr) minmax(
+      5.5rem,
+      auto
+    );
+}
+
+.co-row {
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 3.75rem;
+  padding-block: 0.375rem;
+  padding-inline: 0.75rem;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+  font-size: 0.9375rem;
+  scroll-margin-block: 6rem;
+}
+
+.co-row > .mp-tick {
+  grid-column: 1;
+  margin-inline: -0.75rem;
+}
+
+.co-row > .pk-face {
+  grid-column: 2;
+}
+
+.co-row > .co-act {
+  grid-column: 7;
+  justify-self: end;
+}
+
+.co-rows:not(:has(.mp-tick)) > .co-row > .pk-face {
+  grid-column: 1;
+}
+
+.co-rows:not(:has(.mp-tick)) > .co-row > .co-act {
+  grid-column: 6;
+}
+
+.co-row:has(> .mp-tick input:checked) {
+  border-color: var(--panel);
+}
+
+.co-name {
+  min-width: 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.co-name :is(a, b) {
+  color: var(--ink);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+/* The whole row opens the person's sheet; what is pressed in it lies over that. */
+.co-name a::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.co-row > :is(.mp-tick, .co-act) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Three columns of the row, and on a phone one line under the name. */
+.co-facts {
+  display: contents;
+}
+
+.co-region,
+.co-said {
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  overflow-wrap: anywhere;
+}
+
+.co-said {
+  color: var(--ink-3);
+}
+
+.co-amount {
+  grid-column: 6;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.co-rows:not(:has(.mp-tick)) .co-amount {
+  grid-column: 5;
+}
+
+@media (hover: hover) {
+  .co-row:has(.co-name a):not(:has(input:checked)):hover {
+    background: var(--mp-press);
+  }
+}
+
+.co-row:target {
+  background: var(--mp-press);
+}
+
+/* While somebody is ticked the bar marks them, and the buttons of the rows would mark one alone. */
+.pk-hold:has([data-pick-row] input[type='checkbox']:checked) .co-act {
+  visibility: hidden;
+}
+
+/* The room of a phone: two lines and the button, each row with columns of its own. */
+@container co (max-width: 47.999rem) {
+  .co-rows.co-rows {
+    display: block;
+  }
+
+  .co-row {
+    grid-template-columns: 2.125rem minmax(0, 1fr) auto;
+    column-gap: 0.8125rem;
+    min-height: 4.125rem;
+  }
+
+  .co-rows:has(.mp-tick) > .co-row {
+    grid-template-columns: 1.25rem 2.125rem minmax(0, 1fr) auto;
+  }
+
+  .co-row > .co-name {
+    grid-column: -3;
+    grid-row: 1;
+    align-self: end;
+  }
+
+  .co-facts {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: -3;
+    grid-row: 2;
+    align-self: start;
+    gap: 0 0.5rem;
+    font-size: var(--mp-text-small);
+  }
+
+  .co-amount {
+    order: -1;
+    text-align: start;
+  }
+
+  .co-region {
+    display: none;
+  }
+
+  .co-row > :is(.mp-tick, .pk-face, .co-act),
+  .co-rows:not(:has(.mp-tick)) > .co-row > :is(.pk-face, .co-act) {
+    grid-row: 1 / 3;
+  }
+
+  .co-row > .co-act,
+  .co-rows:not(:has(.mp-tick)) > .co-row > .co-act {
+    grid-column: -2;
+  }
+}
+
+/* A phone with a box and a button in the row: the name has the width of the picture too. */
+@container co (max-width: 25.999rem) {
+  .co-rows:has(.mp-tick) > .co-row {
+    grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  }
+
+  .co-rows:has(.mp-tick) > .co-row > .pk-face {
+    display: none;
+  }
+
+  .co-act .pk-button {
+    padding-inline: 0.875rem;
+    font-size: var(--mp-text-small);
+  }
+}
+
+/* Text at twice its size: the button goes under the words. */
+@container co (max-width: 16rem) {
+  .co-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .co-rows:has(.mp-tick) > .co-row {
+    grid-template-columns: 1.25rem minmax(0, 1fr);
+  }
+
+  .co-rows > .co-row > .pk-face {
+    display: none;
+  }
+
+  .co-row > :is(.co-name, .co-facts) {
+    grid-column: -2;
+  }
+
+  .co-rows > .co-row > .co-act.co-act {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: start;
+  }
+}
+
+.ap-foot.co-foot {
+  display: none;
+  margin-block-start: -0.75rem;
+}
+
+@media (max-width: 47.999rem) {
+  .co-chips .ap-chips {
+    margin-inline-end: 0;
+    padding-inline-end: 0;
+  }
+
+  .ap-foot.co-foot {
+    display: flex;
+  }
+}
+
+/* ---- What the ticked rows come to ------------------------------------------------------------------------------ */
+
+.co-ticked-sum {
+  margin-inline-end: 0.25rem;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.co-ticked-sum:empty {
+  display: none;
+}
+
+/* The bar at the foot of a phone: the sum ends the line of the number, and the buttons share the next one. */
+@media (max-width: 63.999rem) {
+  .pk-hold-do:has(> .co-ticked-sum) {
+    display: contents;
+  }
+
+  .co-ticked-sum ~ .pk-button {
+    flex: 1 1 auto;
+  }
+}
+
+/*
+ * That bar is higher than the tab bar it stands in the place of, most where its buttons take a line each: the end of the
+ * page, and what the keyboard reaches, come out over it.
+ */
+@media (max-width: 63.999rem) {
+  .co:has([data-pick-row] input[type='checkbox']:checked)::after {
+    height: 1.5rem;
+    content: '';
+  }
+
+  html:has(.co [data-pick-row] input[type='checkbox']:checked) {
+    scroll-padding-block-end: calc(9rem + env(safe-area-inset-bottom));
+  }
+
+  @container co (max-width: 21.999rem) {
+    .co:has([data-pick-row] input[type='checkbox']:checked)::after {
+      height: 8rem;
+    }
+  }
+}
+
+@media (max-width: 23.999rem) {
+  html:has(.co [data-pick-row] input[type='checkbox']:checked) {
+    scroll-padding-block-end: calc(14.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* ---- Of whom no sum is asked ----------------------------------------------------------------------------------- */
+
+.co-wish > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 3.5rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.co-wish > summary::-webkit-details-marker {
+  display: none;
+}
+
+.co-wish h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+}
+
+.co-count {
+  color: var(--ink-3);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.co-chevron {
+  flex: none;
+  color: var(--ink-3);
+  transition: rotate var(--rw-dur-1) var(--rw-ease);
+}
+
+.co-wish[open] > summary .co-chevron {
+  rotate: 90deg;
+}
+
+/* ---- The sheet of one person ----------------------------------------------------------------------------------- */
+
+.co-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.co-pair > input {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.co-pair > select {
+  flex: 0 1 6.5rem;
+}
+
+/* At fault: the panel's rule for it weighs less than the one that draws a field, so it reaches the list alone. */
+.pn .pk-frow--fault .co-pair > input {
+  border-width: 0.125rem;
+  border-color: var(--rw-danger);
+}
+
+.co-fault {
+  margin: 0;
+  color: var(--rw-danger);
+  font-size: var(--mp-text-small);
+  font-weight: 600;
+}
+
+@media (forced-colors: active) {
+  .co-bar {
+    border: 0.0625rem solid CanvasText;
+  }
+
+  .co-bar-came {
+    fill: Highlight;
+    stroke: Canvas;
+  }
+}

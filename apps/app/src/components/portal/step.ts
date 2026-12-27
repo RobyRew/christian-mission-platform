@@ -10,7 +10,7 @@ import type { MessageKey } from '@platform/i18n';
 
 import type { OwnRole } from '../../activation.ts';
 import { DOOR_PATH } from '../door/paths.ts';
-import { PORTAL_MONEY_PATH } from '../finance/paths.ts';
+import { MONEY_PATH } from '../finance/paths.ts';
 
 /** What the step opens, as the home page writes it, and its address. */
 export interface StepOpens {
@@ -27,7 +27,7 @@ export function begunRoles(roles: readonly OwnRole[]): OwnRole[] {
 function opensFrom(scopes: readonly string[]): StepOpens | undefined {
   if (scopes.length === 0) return undefined;
   return scopes.every((scope) => scope === 'team')
-    ? { path: PORTAL_MONEY_PATH, text: 'portal.waiting.step.money' }
+    ? { path: MONEY_PATH, text: 'portal.waiting.step.money' }
     : { path: DOOR_PATH, text: 'portal.waiting.step.panel' };
 }
 

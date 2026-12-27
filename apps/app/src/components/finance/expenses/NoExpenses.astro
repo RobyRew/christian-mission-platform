@@ -1,0 +1,33 @@
+---
+/** The page of the expenses with nothing to draw: no season within reach, no such expense, or a reading that failed. */
+import { type Locale, translator } from '@platform/i18n';
+
+import Panel from '../../../layouts/Panel.astro';
+import Empty from '../../panel/Empty.astro';
+import { staffRequest } from '../../../staff.ts';
+import { expensesHome } from '../reach.ts';
+
+interface Props {
+  kind: 'none' | 'missing' | 'failed';
+  locale: Locale;
+}
+
+const { kind, locale } = Astro.props;
+const t = translator(locale);
+const { actor } = staffRequest(Astro);
+const TITLES = {
+  none: 'finance.empty.seasons',
+  missing: 'finance.refused.not_found',
+  failed: 'error.server.text',
+} as const;
+const ICONS = { none: 'calendar', missing: 'list', failed: 'alert' } as const;
+---
+
+<Panel
+  title={t('panel.place.money')}
+  documentTitle={t('panel.page.expenses')}
+  locale={locale}
+  place={expensesHome(actor).list}
+>
+  <Empty title={t(TITLES[kind])} icon={ICONS[kind]} />
+</Panel>

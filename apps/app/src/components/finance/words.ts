@@ -90,6 +90,22 @@ export function moneyText(locale: Locale, money: Money): string {
   }).format(money.amountMinor / 10 ** MINOR_DIGITS);
 }
 
+/** An amount in a line of words: "$12,400", and its cents only when it has some. */
+export function moneyShort(locale: Locale, money: Money): string {
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: money.currency,
+    minimumFractionDigits: money.amountMinor % 10 ** MINOR_DIGITS === 0 ? 0 : MINOR_DIGITS,
+    maximumFractionDigits: MINOR_DIGITS,
+  }).format(money.amountMinor / 10 ** MINOR_DIGITS);
+}
+
+/** The class of the large number of Money for a sum too long for its full size on a phone (money.css). */
+export function bigSize(locale: Locale, money: Money): string | undefined {
+  const { length } = moneyShort(locale, money);
+  return length > 14 ? 'mo-big--longest' : length > 10 ? 'mo-big--long' : undefined;
+}
+
 /**
  * An amount in large type. With the text at twice its size it is wider than a phone, so it may take a second
  * line between its currency and its figure, and nowhere else: a minus sign stays with what it belongs to.
@@ -243,6 +259,9 @@ const FIELDS: Readonly<Record<string, MessageKey>> = {
   rate: 'finance.rates.field.rate',
   photo: 'finance.field.photo',
   code: 'finance.field.code',
+  // The sheet that closes a team (0097).
+  receivedBy: 'finance.field.receivedBy',
+  receivedOn: 'finance.field.receivedOn',
 };
 
 /** The fields of a refusal with their words, the unknown ones left out. */
@@ -282,6 +301,8 @@ const FAULTS: Readonly<Record<string, MessageKey>> = {
   nameEn: 'finance.fault.name',
   nameRo: 'finance.fault.name',
   nameEs: 'finance.fault.name',
+  receivedBy: 'finance.fault.receivedBy',
+  receivedOn: 'finance.fault.receivedOn',
 };
 
 /** The fault of `field` when the refusal names it; nothing otherwise. */
@@ -296,9 +317,7 @@ export function faultText(
 
 /** What each action did, as the line `?done=` shows. */
 const DONE: Readonly<Record<string, MessageKey>> = {
-  'budget.set': 'finance.done.budget',
-  'line.set': 'finance.done.line',
-  'allocation.set': 'finance.done.allocation',
+  'plan.set': 'finance.done.plan',
   'advance.record': 'finance.done.advance',
   'advance.void': 'finance.done.void',
   'advance.confirm': 'finance.done.confirm',

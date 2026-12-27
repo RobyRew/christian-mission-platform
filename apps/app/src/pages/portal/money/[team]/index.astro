@@ -1,97 +1,60 @@
 ---
 /**
- * The money of one team (docs/slices/P3-01.md; FIN-02, FIN-03, FIN-05, FIN-09), in the portal, behind
- * `money.view` for the team the address names: a leader's own team, drawn for a phone first by
- * components/finance/TeamMoney.astro. The reader confirms here the cash that was handed to them
- * (`advance.confirm`, in their own context). A team out of reach is 404. No script.
- *
- * A leader of this one team is led to /portal/money, which draws the same: two addresses of one page made the
- * link back lead to the page it stood on.
+ * Where a leader confirms the cash that was handed to them (docs/slices/P3-01.md; FIN-03), behind `money.view` for the
+ * team the address names, in their own context (`advance.confirm`). A read leads on to where the team's money stands for
+ * the reader (../../../../components/finance/leader.ts, `leaderHome`), and so does the post, with `?done=`; a refused post
+ * draws the page again with its status. Whoever works in the office too and leads several teams reads the money of each
+ * here; with one team it stands at /portal/money, and this address leads there. A team out of reach is 404.
  */
 import { normalId } from '@platform/core/access/scopes';
 
 import { asOwn } from '../../../../applicant.ts';
-import Empty from '../../../../components/panel/Empty.astro';
 import { performTeamAction } from '../../../../components/finance/actions.ts';
-import Lines from '../../../../components/finance/Lines.astro';
 import {
-  leaderRequest,
-  loadPortalTeams,
-  loadTeamMoneyPage,
-  type TeamMoneyPage,
-} from '../../../../components/finance/load.ts';
-import { PORTAL_MONEY_PATH, teamMoneyPath } from '../../../../components/finance/paths.ts';
-import TeamMoney from '../../../../components/finance/TeamMoney.astro';
+  leaderHome,
+  type LeaderScreen,
+  readLeaderScreen,
+} from '../../../../components/finance/leader.ts';
+import LeaderMoneyScreen from '../../../../components/finance/LeaderMoneyScreen.astro';
+import { leaderRequest } from '../../../../components/finance/load.ts';
+import { teamMoneyPath } from '../../../../components/finance/paths.ts';
 import { type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
-import Portal from '../../../../layouts/Portal.astro';
 import { readForm } from '../../../../staff.ts';
-import '../../../../components/finance/finance.css';
 
 export const prerender = false;
 
-const { actor, person, locale, t } = await leaderRequest(Astro);
+const { actor, person } = await leaderRequest(Astro);
 const team = normalId(Astro.params['team'] ?? '');
 // The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
 if (team === undefined) throw new Error('A team page of money was reached without a team id');
-const where = { requestId: Astro.locals.requestId, page: 'portal.money.team' };
-const pool = Astro.locals.services().pool;
+const { locals, url } = Astro;
+const page = 'portal.money.team';
+const home = await leaderHome(locals, actor, team);
 
 let refusal: Refusal | undefined;
+let done = url.searchParams.get('done');
+let leads = home !== teamMoneyPath(team);
 if (Astro.request.method === 'POST') {
   try {
     const body = await readForm(Astro.request);
     if (person === undefined) throw new Error('A leader posted without a person');
-    const done = await asOwn(pool, person, (client) => performTeamAction(client, body));
-    Astro.locals.seeOther = withQuery(teamMoneyPath(team), Astro.url, { done });
+    const { pool } = locals.services();
+    done = await asOwn(pool, person, (client) => performTeamAction(client, body));
+    leads = true;
   } catch (error) {
-    refusal = refusalOf(error, where);
+    refusal = refusalOf(error, { requestId: locals.requestId, page });
+    leads = false;
   }
 }
 
-let page: TeamMoneyPage | undefined;
-let missing = false;
-if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
-  try {
-    page = await loadTeamMoneyPage(pool, actor, team);
-    if (refusal === undefined) {
-      const [only, another] = await loadPortalTeams(pool, actor);
-      if (only?.team.id === team && another === undefined) {
-        const done = Astro.url.searchParams.get('done');
-        Astro.locals.seeOther = withQuery(
-          PORTAL_MONEY_PATH,
-          Astro.url,
-          done === null ? {} : { done },
-        );
-      }
-    }
-  } catch (error) {
-    const read = refusalOf(error, where);
-    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
-    else refusal = read;
-  }
+let screen: LeaderScreen | undefined;
+if (leads) {
+  locals.seeOther = withQuery(home, url, done === null ? {} : { done });
+} else {
+  screen = await readLeaderScreen(Astro, { team, refusal, page });
+  if (screen.status !== 200) Astro.response.status = screen.status;
 }
-if (missing) Astro.response.status = 404;
-else if (refusal !== undefined) Astro.response.status = refusal.status;
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Portal
-    title={page?.team.name ?? t('portal.page.teamMoney')}
-    locale={locale}
-    actor={actor}
-    documentTitle={t('portal.page.teamMoney')}
-    names={page === undefined ? undefined : { '/portal/money/[team]': page.team.name }}
-  >
-    {missing ? (
-      <Empty title={t('finance.refused.not_found')} icon="users" />
-    ) : page === undefined ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
-        <TeamMoney page={page} locale={locale} url={Astro.url} person={person} />
-      </>
-    )}
-  </Portal>
-)}
+{screen !== undefined && <LeaderMoneyScreen screen={screen} />}

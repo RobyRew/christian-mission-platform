@@ -1,0 +1,106 @@
+---
+/**
+ * The question before a message goes out by email (docs/slices/P1-22.md, 3.0 and 3.7): how many people get it, what is
+ * missing and who gets another language for it, who does not get it, the names in it that are still a secret, and when: now
+ * or on another day, in the zone of its season. The number stands in the form too, and nothing is sent when it is another
+ * one by then (actions.ts).
+ */
+import { type Locale, LOCALES, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import { whoText } from '../panel/question.ts';
+import Question from '../panel/Question.astro';
+import { secretLines } from '../panel/secret-words.ts';
+import { DEFAULT_TIME_ZONE } from '../season-editor/values.ts';
+import { withQuery } from '../staff/paths.ts';
+import { languageInText } from '../staff/words.ts';
+import type { ComposePage } from './load.ts';
+import { campaignPath, draftPath } from './paths.ts';
+import { readersOf } from './readers.ts';
+import { counted, fullName, leftOutLines } from './words.ts';
+import { fallbackOf, writtenIn } from './written.ts';
+
+interface Props {
+  page: ComposePage;
+  /** The day and the hour a refused answer held. */
+  at?: string | undefined;
+  locale: Locale;
+}
+
+const { page, at, locale } = Astro.props;
+const { campaign, written, members, secrets } = page;
+const t = translator(locale);
+const url = Astro.url;
+const readers = readersOf(members);
+const reaches = readers.get.length;
+const full = writtenIn(written);
+const fallback = languageInText(locale, fallbackOf(written));
+const lines = [
+  ...secretLines(t, locale, secrets.names),
+  t('message.ask.each'),
+  ...LOCALES.filter((language) => !full.includes(language)).flatMap((language) => {
+    const names = readers.get.filter((member) => member.locale === language).map(fullName);
+    return names.length === 0
+      ? []
+      : [
+          counted(t, locale, 'message.ask.missing', names.length, {
+            missing: languageInText(locale, language),
+            who: whoText(locale, names),
+            language: fallback,
+          }),
+        ];
+  }),
+  ...leftOutLines(t, locale, readers),
+  t('panel.question.sent'),
+];
+const later = at !== undefined;
+const zone = campaign?.timeZone ?? DEFAULT_TIME_ZONE;
+---
+
+{campaign !== undefined && (
+  <Question
+    title={counted(t, locale, 'message.ask', reaches)}
+    lines={lines}
+    does={reaches > 999 ? t('campaign.button.send') : counted(t, locale, 'message.sendTo', reaches)}
+    keeps={t(secrets.names.length > 0 ? 'secretWords.change' : 'campaign.send.no')}
+    back={withQuery(draftPath(campaign.id), url)}
+    action={withQuery(campaignPath(campaign.id), url)}
+    fields={[
+      ['action', 'schedule'],
+      ['expected', String(campaign.version)],
+      ['reaches', String(reaches)],
+    ]}
+    locale={locale}
+  >
+    <div class="cm-when">
+      <ChoiceChips
+        type="radio"
+        name="when"
+        legend={t('campaign.list.when')}
+        options={[
+          { value: 'now', label: t('message.ask.now'), checked: !later },
+          { value: 'later', label: t('message.ask.later'), checked: later },
+        ]}
+      />
+      <div class="cm-field cm-later">
+        <label for="at">{t('campaign.field.at')}</label>
+        <input
+          id="at"
+          name="at"
+          type="datetime-local"
+          value={at}
+          aria-invalid={later ? 'true' : undefined}
+          aria-describedby={later ? 'at-fault at-zone' : 'at-zone'}
+        />
+        {later && (
+          <p class="se-fault" id="at-fault">
+            {t('campaign.fault.at')}
+          </p>
+        )}
+        <p class="cm-note" id="at-zone">
+          {t('campaign.send.zone', { zone })}
+        </p>
+      </div>
+    </div>
+  </Question>
+)}

@@ -1,0 +1,27 @@
+---
+/** "Publish" on the row of a material that can be: one press, answered with the list and its Undo. */
+import { type Locale, translator } from '@platform/i18n';
+
+import type { ListAddresses } from './list.ts';
+import type { Material } from './office.ts';
+
+interface Props {
+  material: Material;
+  locale: Locale;
+  to: ListAddresses;
+}
+
+const { material, locale, to } = Astro.props;
+---
+
+<form method="post" action={to.post(material.id)} class="ma-publish">
+  <input type="hidden" name="action" value="publish" />
+  <input type="hidden" name="expected" value={String(material.version)} />
+  <button
+    type="submit"
+    class="se-button pk-button ma-soft"
+    aria-describedby={`material-${material.id}`}
+  >
+    <span>{translator(locale)('resources.admin.button.publish')}</span>
+  </button>
+</form>

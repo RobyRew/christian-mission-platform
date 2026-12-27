@@ -86,12 +86,12 @@ export interface Asking {
 const OPENS = {
   applications: '/people/[application]',
   directory: '/everyone/[person]',
-  contributions: '/admin/contributions',
+  contributions: '/money/contributions',
   teams: '/admin/seasons/[season]/teams',
-  teamMoney: '/admin/money/reconciliation/[team]',
-  expenses: '/admin/money/expenses/[expense]',
-  inbox: '/admin/inbox/[id]',
-  campaigns: '/admin/campaigns/[campaign]',
+  teamMoney: '/money/teams/[team]',
+  expenses: '/money/expenses/[expense]',
+  inbox: '/messages/[id]',
+  campaigns: '/messages/sent/[campaign]',
   locations: '/admin/locations',
 } as const;
 

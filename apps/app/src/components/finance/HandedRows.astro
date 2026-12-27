@@ -1,0 +1,63 @@
+---
+/**
+ * The rows of cash handed over, as the leader reads them, at the top of each paper of theirs (./TeamMoney.astro,
+ * ./closing/OwnBalance.astro): whoever it came from and on which days. Cash nobody confirmed is quieter, and what was
+ * recorded by mistake is struck out and in no sum.
+ */
+import type { MoneyPerson } from '@platform/season/finance/money';
+import { type Locale, translator } from '@platform/i18n';
+
+import type { Handing, Paper } from './leader.ts';
+import { listed, rowAmount } from './leader-words.ts';
+import { dayHeading } from './words.ts';
+
+interface Props {
+  paper: Paper;
+  names: ReadonlyMap<string, MoneyPerson>;
+  /** The reader, to whom cash of theirs was "handed to you". */
+  person: string | undefined;
+  /** Today, `YYYY-MM-DD`. */
+  today: string;
+  /** Whether the page says once which currency every amount of it is in. */
+  bare: boolean;
+  locale: Locale;
+}
+
+const { paper, names, person, today, bare, locale } = Astro.props;
+const t = translator(locale);
+const given = (id: string): string => names.get(id)?.givenName ?? t('finance.person.unknown');
+const what = ({ leader, state, days }: Handing): string => {
+  const [day = today] = days;
+  if (leader !== person && state !== 'mistake') {
+    return t('finance.team.handed', { name: given(leader) });
+  }
+  if (state === 'has') return t('finance.hold.handed');
+  return day === today
+    ? t('finance.hold.handedToday')
+    : t('finance.team.handedOn', { day: dayHeading(locale, day) });
+};
+const how = ({ hander, state, days }: Handing): string => {
+  const name = given(hander);
+  if (state === 'mistake') return t('finance.team.gone');
+  if (state === 'waits') return t('finance.team.by', { name });
+  const written = days.map((day) => dayHeading(locale, day));
+  return t('finance.hold.by', { name, days: listed(locale, written) });
+};
+---
+
+{paper.handings.map((each) => (
+  <li
+    class:list={[
+      each.state === 'waits' && 'mo-item--unsure',
+      each.state === 'mistake' && 'mo-item--gone',
+    ]}
+  >
+    <span class="mo-item-words">
+      <span>{what(each)}</span>
+      <small>{how(each)}</small>
+    </span>
+    <span class="mo-item-sum">
+      {rowAmount(locale, { amountMinor: each.amountMinor, currency: paper.currency }, bare)}
+    </span>
+  </li>
+))}

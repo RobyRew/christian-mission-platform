@@ -1,0 +1,39 @@
+---
+/**
+ * Messages (docs/slices/P1-23.md, section 4), one address for everybody behind the session alone: the inbox for whoever
+ * answers it, asked here as the guard of the inbox asks (components/messages/who.ts), and "For me", what the platform
+ * told this person, for everybody else. Each has its own reading and its own drawing; no field and no post is taken
+ * here.
+ */
+import { applicantRequest } from '../../applicant.ts';
+import { loadInbox, asInbox, type InboxList } from '../../components/inbox/load.ts';
+import { viewOf } from '../../components/inbox/filter.ts';
+import InboxScreen from '../../components/inbox/InboxScreen.astro';
+import { refusalOf } from '../../components/inbox/refusal.ts';
+import { inboxActor } from '../../components/messages/who.ts';
+import { type ForMe, readForMe } from '../../components/notifications/forMe.ts';
+import ForMeScreen from '../../components/notifications/ForMeScreen.astro';
+
+export const prerender = false;
+
+const { locals, url } = Astro;
+const actor = await inboxActor(locals);
+
+let list: InboxList | undefined;
+let told: ForMe | undefined;
+if (actor === undefined) {
+  told = await readForMe(Astro);
+  if (told.failed) Astro.response.status = 500;
+} else {
+  try {
+    list = await asInbox(locals.services().pool, actor, (client) => loadInbox(client, viewOf(url)));
+  } catch (error) {
+    const where = { requestId: locals.requestId, page: 'inbox.list' };
+    Astro.response.status = refusalOf(error, where).status;
+  }
+}
+// The guard of the session leaves no saved language on the request, as a guard of the panel does, so it is read here.
+const locale = told?.locale ?? (await applicantRequest(Astro)).locale;
+---
+
+{told === undefined ? <InboxScreen list={list} locale={locale} /> : <ForMeScreen told={told} />}

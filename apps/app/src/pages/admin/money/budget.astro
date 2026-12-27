@@ -1,489 +1,76 @@
 ---
 /**
- * The budget of a season, its lines per category and its allocations (docs/slices/P3-01.md; FIN-01, FIN-02),
- * behind `budgets.set` in any place: the database gives and takes the rows of the seasons the reader reaches.
- * The address chooses the season. Three kinds of form post here: `budget.set`, `line.set` and
- * `allocation.set` (components/finance/actions.ts), each against the version read; allocations that pass the
- * budget need a reason. After a post the browser comes back with `?done=`; a refused one draws the page again
- * with its status and what was typed. An archived season's budget is read only. No script.
+ * The address the budget had (docs/slices/P1-23.md, section 4), behind `budgets.set` in any place. It leads on to the plan
+ * of the season in Money, and keeps the post of that plan (FIN-01, FIN-02): one form, one transaction, whose rules are
+ * `savePlan` of @platform/season/finance/budget. A saved plan leads back to Money; a refused one draws it again with its
+ * status and what was typed, and asks the reason when the teams were given more than the season has.
+ *
+ * Whoever sets the plan and sees no money of the season is let in to no page of Money: for them the plan is drawn here,
+ * read by the permission that sets it (components/finance/reach.ts), and a saved one leads back here.
  */
-import { categoryName } from '@platform/season/finance/categories';
-import { amountInput, CURRENCIES } from '@platform/season/finance/money';
-
-import Action from '../../../components/panel/Action.astro';
-import Card from '../../../components/panel/Card.astro';
-import Cell from '../../../components/panel/Cell.astro';
-import Empty from '../../../components/panel/Empty.astro';
-import FormGroup from '../../../components/panel/FormGroup.astro';
-import FormRow from '../../../components/panel/FormRow.astro';
-import Notice from '../../../components/panel/Notice.astro';
-import Row from '../../../components/panel/Row.astro';
-import SeasonPick from '../../../components/panel/SeasonPick.astro';
-import Section from '../../../components/panel/Section.astro';
-import Table from '../../../components/panel/Table.astro';
-import { performBudgetAction, POT_FIELD } from '../../../components/finance/actions.ts';
-import Lines from '../../../components/finance/Lines.astro';
-import { type BudgetPage, loadBudgetPage } from '../../../components/finance/load.ts';
-import { BUDGET_PATH, CATEGORIES_PATH } from '../../../components/finance/paths.ts';
-import { faultsOf, type Refusal, refusalOf } from '../../../components/finance/refusal.ts';
-import { faultText, moneyText, personText } from '../../../components/finance/words.ts';
-import { postedValues, type Values } from '../../../components/staff/form.ts';
+import { performPlanAction } from '../../../components/finance/actions.ts';
+import { moneyFrom } from '../../../components/finance/lead.ts';
+import MoneyScreen from '../../../components/finance/MoneyScreen.astro';
+import PlanScreen from '../../../components/finance/PlanScreen.astro';
+import { planHome } from '../../../components/finance/reach.ts';
+import { refusalOf } from '../../../components/finance/refusal.ts';
+import {
+  type MoneyDrawn,
+  type PlanDrawn,
+  plansInMoney,
+  readPlanScreen,
+  readSeasonScreen,
+} from '../../../components/finance/screen.ts';
+import { postedValues } from '../../../components/staff/form.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
-import { utcText } from '../../../components/staff/words.ts';
-import Panel from '../../../layouts/Panel.astro';
-import { panelPageOf } from '../../../panel/nav.ts';
 import { asStaff, readForm, staffRequest } from '../../../staff.ts';
-import '../../../components/finance/finance.css';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
+const { actor, locale } = staffRequest(Astro);
+const { pool } = Astro.locals.services();
+const { url } = Astro;
 const where = { requestId: Astro.locals.requestId, page: 'money.budget' };
-const asked = Astro.url.searchParams.get('season');
-const view = (extra: Record<string, string> = {}): string =>
-  withQuery(BUDGET_PATH, Astro.url, { ...(asked === null ? {} : { season: asked }), ...extra });
+const asked = { pool, actor, url, where };
 
-let refusal: Refusal | undefined;
-let posted: Values | undefined;
+let drawn: MoneyDrawn | undefined;
+let alone: PlanDrawn | undefined;
 if (Astro.request.method === 'POST') {
   let form: URLSearchParams | undefined;
   try {
     const body = await readForm(Astro.request);
     form = body;
     const season = body.get('season') ?? '';
-    const { pool } = Astro.locals.services();
     const done = await asStaff(pool, actor, 'budgets.set', (client) =>
-      performBudgetAction(client, season, body),
+      performPlanAction(client, season, body),
     );
-    const anchor = body.get('anchor') ?? 'budget';
-    Astro.locals.seeOther = `${withQuery(BUDGET_PATH, Astro.url, { season, done })}#${encodeURIComponent(anchor)}`;
+    Astro.locals.seeOther = withQuery(planHome(actor, season), url, { season, done });
   } catch (error) {
-    refusal = refusalOf(error, where);
-    if (form !== undefined) posted = postedValues(form);
+    const season = form?.get('season') ?? url.searchParams.get('season');
+    const refused = {
+      refusal: refusalOf(error, where),
+      posted: form === undefined ? undefined : postedValues(form),
+    };
+    if (await plansInMoney(asked, season)) {
+      drawn = await readSeasonScreen(asked, 'plan', season, refused);
+    } else alone = await readPlanScreen(asked, season, refused);
   }
-}
-
-let page: BudgetPage | undefined;
-if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
-  try {
-    page = await loadBudgetPage(Astro.locals.services().pool, actor, posted?.['season'] ?? asked);
-  } catch (error) {
-    refusal = refusalOf(error, where);
-  }
-}
-if (refusal !== undefined) Astro.response.status = refusal.status;
-
-const season = page?.season;
-const budget = page?.view?.budget ?? null;
-const faults = faultsOf(refusal);
-/** What a form drew again after a refusal holds: what was typed, for the form that was posted. */
-const again = (anchor: string): Values | undefined =>
-  posted?.['anchor'] === anchor ? posted : undefined;
-const faultFor = (anchor: string, field: string): string | undefined =>
-  again(anchor) === undefined ? undefined : faultText(t, faults, field);
-const budgetValues = again('budget');
-const teamRows =
-  page === undefined
-    ? []
-    : [
-        ...page.teams.map((team) => ({ key: team.id, name: team.name })),
-        { key: POT_FIELD, name: t('finance.pot') },
-      ];
-const allocationOf = (key: string) =>
-  page?.view?.allocations.find((each) =>
-    key === POT_FIELD ? each.team === null : each.team === key,
-  );
-const lineOf = (category: string) => page?.view?.lines.find((each) => each.category === category);
-const action = view();
+} else if (await plansInMoney(asked, url.searchParams.get('season'))) {
+  Astro.locals.seeOther = moneyFrom(url, { edit: 'plan' });
+} else alone = await readPlanScreen(asked);
+const status = (drawn ?? alone)?.status ?? 200;
+if (status !== 200) Astro.response.status = status;
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Panel title={t('panel.page.budget')} locale={locale}>
-    {season !== undefined && (
-      <Fragment slot="actions">
-        <Action
-          kind="secondary"
-          icon={panelPageOf(CATEGORIES_PATH)?.icon}
-          labelled
-          href={withQuery(CATEGORIES_PATH, Astro.url, { season: season.id })}
-        >
-          {t('panel.page.categories')}
-        </Action>
-      </Fragment>
-    )}
-    {page === undefined ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : season === undefined ? (
-      <Empty title={t('finance.empty.seasons')} icon="calendar" />
-    ) : (
-      <>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
-        <SeasonPick seasons={page.seasons} season={season} url={Astro.url} locale={locale} />
-        {!page.open && (
-          <Notice>
-            <p>{t('finance.archived')}</p>
-          </Notice>
-        )}
-
-        <Card
-          title={t('finance.budget.title')}
-          id="budget"
-          description={
-            budget === null
-              ? t('finance.budget.noneText')
-              : t('finance.budget.setBy', {
-                  name: personText(t, page.names, budget.setBy),
-                  at: utcText(locale, budget.setAt),
-                })
-          }
-        >
-          {page.open ? (
-            <form method="post" action={action} class="fi-form">
-              <input type="hidden" name="season" value={season.id} />
-              <input type="hidden" name="anchor" value="budget" />
-              {budget !== null && (
-                <input type="hidden" name="expected" value={String(budget.version)} />
-              )}
-              <FormGroup>
-                <FormRow
-                  label={t('finance.field.total')}
-                  for="budget-total"
-                  hint={t('finance.hint.total')}
-                  hintId="budget-total-hint"
-                  fault={faultFor('budget', 'total')}
-                  faultId="budget-total-fault"
-                >
-                  <input
-                    id="budget-total"
-                    name="total"
-                    inputmode="decimal"
-                    maxlength="18"
-                    required
-                    value={
-                      budgetValues?.['total'] ??
-                      (budget === null ? '' : amountInput(budget.totalMinor))
-                    }
-                    aria-describedby="budget-total-hint"
-                  />
-                </FormRow>
-                <FormRow
-                  label={t('finance.field.currency')}
-                  for="budget-currency"
-                  note={t('finance.hint.baseCurrency')}
-                  noteId="budget-currency-hint"
-                  fault={faultFor('budget', 'currency')}
-                  faultId="budget-currency-fault"
-                >
-                  <span class="fi-menu">
-                    <select
-                      id="budget-currency"
-                      name="currency"
-                      aria-describedby="budget-currency-hint"
-                    >
-                      {CURRENCIES.map((code) => (
-                        <option
-                          value={code}
-                          selected={
-                            (budgetValues?.['currency'] ?? budget?.currency ?? 'USD') === code
-                          }
-                        >
-                          {code}
-                        </option>
-                      ))}
-                    </select>
-                  </span>
-                </FormRow>
-                <FormRow
-                  label={t('finance.field.budgetNote')}
-                  for="budget-note"
-                  fault={faultFor('budget', 'note')}
-                  faultId="budget-note-fault"
-                >
-                  <textarea
-                    id="budget-note"
-                    name="note"
-                    rows="2"
-                    maxlength="500"
-                  >{budgetValues?.['note'] ?? budget?.note ?? ''}</textarea>
-                </FormRow>
-                <FormRow
-                  label={t('finance.field.reason')}
-                  for="budget-reason"
-                  hint={t('finance.hint.budgetReason')}
-                  hintId="budget-reason-hint"
-                  fault={faultFor('budget', 'reason')}
-                  faultId="budget-reason-fault"
-                >
-                  <textarea
-                    id="budget-reason"
-                    name="reason"
-                    rows="2"
-                    maxlength="500"
-                    aria-describedby="budget-reason-hint"
-                  >{budgetValues?.['reason'] ?? budget?.reason ?? ''}</textarea>
-                </FormRow>
-                <Fragment slot="actions">
-                  <Action kind="primary" name="action" value="budget.set" icon="check">
-                    {t('finance.budget.save')}
-                  </Action>
-                </Fragment>
-              </FormGroup>
-            </form>
-          ) : budget === null ? (
-            <p class="fi-note">{t('finance.budget.none')}</p>
-          ) : (
-            <p>
-              {moneyText(locale, { amountMinor: budget.totalMinor, currency: budget.currency })}
-            </p>
-          )}
-        </Card>
-
-        {budget !== null && page.view !== undefined && (
-          <Section
-            title={t('finance.allocations.title')}
-            id="allocations"
-            description={t('finance.allocations.text', {
-              allocated: moneyText(locale, {
-                amountMinor: page.view.allocatedMinor,
-                currency: budget.currency,
-              }),
-              total: moneyText(locale, {
-                amountMinor: budget.totalMinor,
-                currency: budget.currency,
-              }),
-            })}
-          >
-            <Table
-              caption={t('finance.allocations.title')}
-              captionHidden
-              columns={[
-                { label: t('finance.col.team') },
-                { label: t('finance.col.allocation'), numeric: true },
-                { label: t('finance.col.setBy') },
-                ...(page.open ? [{ label: t('finance.col.change'), hidden: true }] : []),
-              ]}
-            >
-              {teamRows.map((row) => {
-                const allocation = allocationOf(row.key);
-                const anchor = `allocation-${row.key}`;
-                const typed = again(anchor);
-                return (
-                  <Row>
-                    <Cell label={t('finance.col.team')} head id={anchor}>
-                      {row.name}
-                      {allocation !== undefined && allocation.note !== null && (
-                        <span class="fi-sub">{allocation.note}</span>
-                      )}
-                      {allocation !== undefined && allocation.reason !== null && (
-                        <span class="fi-sub">
-                          {t('finance.allocations.reasonGiven', { reason: allocation.reason })}
-                        </span>
-                      )}
-                    </Cell>
-                    <Cell label={t('finance.col.allocation')} numeric>
-                      {allocation === undefined
-                        ? '—'
-                        : moneyText(locale, {
-                            amountMinor: allocation.amountMinor,
-                            currency: allocation.currency,
-                          })}
-                    </Cell>
-                    <Cell label={t('finance.col.setBy')}>
-                      {allocation === undefined ? (
-                        <span class="fi-sub">{t('finance.notSet')}</span>
-                      ) : (
-                        <>
-                          {personText(t, page.names, allocation.setBy)}
-                          <span class="fi-sub">{utcText(locale, allocation.setAt)}</span>
-                        </>
-                      )}
-                    </Cell>
-                    {page.open && (
-                      <Cell label={t('finance.col.change')} actions>
-                        <details class="fi-change" open={typed !== undefined}>
-                          <summary>{t('finance.col.change')}</summary>
-                          <form
-                            method="post"
-                            action={action}
-                            class="fi-inline"
-                            aria-labelledby={anchor}
-                          >
-                            <input type="hidden" name="season" value={season.id} />
-                            <input type="hidden" name="anchor" value={anchor} />
-                            <input type="hidden" name="team" value={row.key} />
-                            {allocation !== undefined && (
-                              <input
-                                type="hidden"
-                                name="expected"
-                                value={String(allocation.version)}
-                              />
-                            )}
-                            <div class="fi-field">
-                              <label for={`${anchor}-amount`}>
-                                {t('finance.field.amountIn', { currency: budget.currency })}
-                              </label>
-                              <input
-                                id={`${anchor}-amount`}
-                                name="amount"
-                                inputmode="decimal"
-                                maxlength="18"
-                                required
-                                value={
-                                  typed?.['amount'] ??
-                                  (allocation === undefined
-                                    ? ''
-                                    : amountInput(allocation.amountMinor))
-                                }
-                                aria-invalid={
-                                  typed !== undefined && faults.has('amount') ? 'true' : undefined
-                                }
-                              />
-                            </div>
-                            <div class="fi-field">
-                              <label for={`${anchor}-note`}>
-                                {t('finance.field.allocationNote')}
-                              </label>
-                              <input
-                                id={`${anchor}-note`}
-                                name="note"
-                                maxlength="500"
-                                value={typed?.['note'] ?? allocation?.note ?? ''}
-                              />
-                            </div>
-                            <div class="fi-field">
-                              <label for={`${anchor}-reason`}>
-                                {t('finance.field.reasonOver')}
-                              </label>
-                              <input
-                                id={`${anchor}-reason`}
-                                name="reason"
-                                maxlength="500"
-                                value={typed?.['reason'] ?? ''}
-                                aria-invalid={
-                                  typed !== undefined && faults.has('reason') ? 'true' : undefined
-                                }
-                              />
-                            </div>
-                            <div class="fi-buttons">
-                              <Action
-                                name="action"
-                                value="allocation.set"
-                                icon="check"
-                                describedby={anchor}
-                              >
-                                {t('finance.allocations.save')}
-                              </Action>
-                            </div>
-                          </form>
-                        </details>
-                      </Cell>
-                    )}
-                  </Row>
-                );
-              })}
-            </Table>
-            <p class="fi-note">{t('finance.allocations.audited')}</p>
-          </Section>
-        )}
-
-        {budget !== null && page.view !== undefined && (
-          <Section
-            title={t('finance.lines.title')}
-            id="lines"
-            description={t('finance.lines.text', {
-              lined: moneyText(locale, {
-                amountMinor: page.view.linedMinor,
-                currency: budget.currency,
-              }),
-            })}
-          >
-            <Table
-              caption={t('finance.lines.title')}
-              captionHidden
-              columns={[
-                { label: t('finance.col.category') },
-                { label: t('finance.col.line'), numeric: true },
-                ...(page.open ? [{ label: t('finance.col.change'), hidden: true }] : []),
-              ]}
-            >
-              {page.categories
-                .filter((category) => !category.archived || lineOf(category.id) !== undefined)
-                .map((category) => {
-                  const line = lineOf(category.id);
-                  const anchor = `line-${category.id}`;
-                  const typed = again(anchor);
-                  return (
-                    <Row>
-                      <Cell label={t('finance.col.category')} head id={anchor}>
-                        {categoryName(category, locale)}
-                        {category.hidden && (
-                          <span class="fi-sub">{t('finance.categories.hiddenHere')}</span>
-                        )}
-                      </Cell>
-                      <Cell label={t('finance.col.line')} numeric>
-                        {line === undefined
-                          ? '—'
-                          : moneyText(locale, {
-                              amountMinor: line.amountMinor,
-                              currency: budget.currency,
-                            })}
-                      </Cell>
-                      {page.open && (
-                        <Cell label={t('finance.col.change')} actions>
-                          <details class="fi-change" open={typed !== undefined}>
-                            <summary>{t('finance.col.change')}</summary>
-                            <form
-                              method="post"
-                              action={action}
-                              class="fi-inline"
-                              aria-labelledby={anchor}
-                            >
-                              <input type="hidden" name="season" value={season.id} />
-                              <input type="hidden" name="anchor" value={anchor} />
-                              <input type="hidden" name="category" value={category.id} />
-                              {line !== undefined && (
-                                <input type="hidden" name="expected" value={String(line.version)} />
-                              )}
-                              <div class="fi-field">
-                                <label for={`${anchor}-amount`}>
-                                  {t('finance.field.amountIn', { currency: budget.currency })}
-                                </label>
-                                <input
-                                  id={`${anchor}-amount`}
-                                  name="amount"
-                                  inputmode="decimal"
-                                  maxlength="18"
-                                  value={
-                                    typed?.['amount'] ??
-                                    (line === undefined ? '' : amountInput(line.amountMinor))
-                                  }
-                                  aria-invalid={
-                                    typed !== undefined && faults.has('amount') ? 'true' : undefined
-                                  }
-                                />
-                              </div>
-                              <div class="fi-buttons">
-                                <Action
-                                  name="action"
-                                  value="line.set"
-                                  icon="check"
-                                  describedby={anchor}
-                                >
-                                  {t('finance.lines.save')}
-                                </Action>
-                              </div>
-                            </form>
-                          </details>
-                        </Cell>
-                      )}
-                    </Row>
-                  );
-                })}
-            </Table>
-            <p class="fi-note">{t('finance.lines.hint')}</p>
-          </Section>
-        )}
-      </>
-    )}
-  </Panel>
+{drawn !== undefined && (
+  <MoneyScreen
+    money={drawn.money}
+    mode={drawn.mode}
+    refusal={drawn.refusal}
+    posted={drawn.posted}
+    locale={locale}
+  />
+)}
+{alone !== undefined && (
+  <PlanScreen plan={alone.plan} refusal={alone.refusal} posted={alone.posted} locale={locale} />
 )}

@@ -1,8 +1,10 @@
 ---
 /**
- * The reply to a message (docs/slices/P1-09.md, decision 17, rulings 26, 27 and 30): the address and the
- * language it goes out in, the text, and the page's one primary button. For a message that is closed or
- * marked spam, a sentence says what to do first.
+ * The answer to a message (docs/slices/P1-09.md, decision 17, rulings 26, 27 and 30; docs/slices/P1-22.md, 3.7; the
+ * picture 31-messages): to whom it goes, the text, the two lines the server writes under it, and in the same frame its
+ * buttons: Send, and Send and close as the one orange button of the page. Once a message was answered the orange one is
+ * Close, and Send writes again; over a text kept in the field the orange one is Send, since Close is refused until the
+ * field is empty. For a message that is closed or marked spam a sentence says so, with the way back.
  *
  * After a failure the form carries the version the post carried, not the one read since: a failure can come
  * after the reply was stored (an answer lost on the way), and the same text sent again is then refused as
@@ -11,14 +13,13 @@
  * The text of a refused reply is kept. Where the message as it is now takes no reply (it was closed or
  * marked spam meanwhile), it stands in a field that belongs to no form (./Unsent.astro).
  */
-import type { MessageDetail } from '@platform/contact/inbox';
+import { type MessageDetail, REPLY_LONGEST } from '@platform/contact/inbox';
 import { type Locale, translator } from '@platform/i18n';
 
-import Card from '../panel/Card.astro';
-import Field from '../staff/Field.astro';
+import Action from '../panel/Action.astro';
 import type { Faults } from '../staff/form.ts';
-import { languageLabel } from '../staff/words.ts';
-
+import { faultText, languageInText } from '../staff/words.ts';
+import { signed } from './actions.ts';
 import { REPLY_ID } from './fields.ts';
 import Unsent from './Unsent.astro';
 
@@ -26,6 +27,8 @@ interface Props {
   message: MessageDetail;
   /** The address the form posts to. */
   action: string;
+  /** The lines the server writes under the answer. */
+  signature: readonly string[];
   /** The text of a refused reply. */
   typed: string | undefined;
   /** The version a reply that failed was posted with. */
@@ -34,45 +37,93 @@ interface Props {
   locale: Locale;
 }
 
-const { message, action, typed, posted, faults, locale } = Astro.props;
+const { message, action, signature, typed, posted, faults, locale } = Astro.props;
 const t = translator(locale);
 const open = !message.spam && message.status !== 'closed';
+const answered = message.replies.length > 0;
+/** An answered message with a text that was not sent. */
+const unsent = answered && typed !== undefined && typed !== '';
+const fault = faults.get('body');
+/** The text and its signature are one, which the store takes up to its limit. */
+const longest = REPLY_LONGEST - ([...signed('.', signature)].length - 1);
 ---
 
-<Card title={t('inbox.reply.title')} id="reply">
-  {open ? (
-    <form method="post" action={action} class="se-form in-reply" aria-labelledby="reply">
-      <input type="hidden" name="action" value="reply" />
-      <input type="hidden" name="expected" value={String(posted ?? message.version)} />
-      <p class="in-break">
-        {t('inbox.reply.to', {
-          email: message.email,
-          language: languageLabel(t, 'inbox', message.locale),
-        })}
+{open ? (
+  <form
+    method="post"
+    action={action}
+    class:list={['in-answer', answered && 'in-answer--again']}
+    aria-labelledby="answer"
+  >
+    <input type="hidden" name="expected" value={String(posted ?? message.version)} />
+    <p class="in-answer-to" id="answer">
+      {message.locale === locale
+        ? t('inbox.answer.to', { name: message.name })
+        : t('inbox.answer.toIn', {
+            name: message.name,
+            language: languageInText(locale, message.locale),
+          })}
+    </p>
+    <label class="pn-hidden" for={REPLY_ID}>
+      {t('inbox.reply.body')}
+    </label>
+    <textarea
+      id={REPLY_ID}
+      name="body"
+      lang={message.locale}
+      maxlength={longest}
+      required={!answered}
+      aria-invalid={fault === undefined ? undefined : 'true'}
+      aria-describedby={
+        fault === undefined ? 'answer-signature' : `${REPLY_ID}-fault answer-signature`
+      }
+      set:text={typed ?? ''}
+    />
+    <p class="in-signature" id="answer-signature">
+      {signature.map((line) => (
+        <span>{line}</span>
+      ))}
+    </p>
+    {fault !== undefined && (
+      <p id={`${REPLY_ID}-fault`} class="se-fault">
+        {faultText(t, 'inbox', fault)}
       </p>
-      <Field
-        prefix="inbox"
-        id={REPLY_ID}
-        name="body"
-        type="textarea"
-        label={t('inbox.reply.body')}
-        value={typed ?? ''}
-        lang={message.locale}
-        locale={locale}
-        hint={t('inbox.reply.hint')}
-        fault={faults.get('body')}
-        required
-      />
-      <div class="se-actions">
-        <button type="submit" class="se-button rw-btn--primary">
+    )}
+    <div class="in-answer-tools">
+      {unsent ? (
+        <Action name="action" value="close">
+          {t('inbox.button.close')}
+        </Action>
+      ) : (
+        <Action name="action" value="reply">
           {t('inbox.button.reply')}
-        </button>
-      </div>
-    </form>
-  ) : (
-    <>
+        </Action>
+      )}
+      {unsent ? (
+        <Action kind="primary" icon="send" name="action" value="reply">
+          {t('inbox.button.reply')}
+        </Action>
+      ) : answered ? (
+        <Action kind="primary" name="action" value="close">
+          {t('inbox.button.close')}
+        </Action>
+      ) : (
+        <Action kind="primary" icon="send" name="action" value="reply-close">
+          {t('inbox.button.replyClose')}
+        </Action>
+      )}
+    </div>
+  </form>
+) : (
+  <>
+    <form method="post" action={action} class="in-ended">
+      <input type="hidden" name="expected" value={String(message.version)} />
+      <input type="hidden" name="action" value={message.spam ? 'spam' : 'status'} />
       <p>{message.spam ? t('inbox.reply.spam') : t('inbox.reply.closed')}</p>
-      {typed !== undefined && typed !== '' && <Unsent text={typed} locale={locale} />}
-    </>
-  )}
-</Card>
+      <Action name={message.spam ? 'spam' : 'status'} value={message.spam ? 'no' : 'open'}>
+        {t(message.spam ? 'inbox.button.notSpam' : 'inbox.button.reopen')}
+      </Action>
+    </form>
+    {typed !== undefined && typed !== '' && <Unsent text={typed} locale={locale} />}
+  </>
+)}

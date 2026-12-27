@@ -21,6 +21,7 @@ import { teamNewExpensePath } from '../../components/finance/paths.ts';
 import Empty from '../../components/panel/Empty.astro';
 import List from '../../components/panel/List.astro';
 import ListRow from '../../components/panel/ListRow.astro';
+import { MATERIALS_PATH } from '../../components/portal-resources/paths.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
 import { whenText } from '../../components/staff/words.ts';
@@ -105,7 +106,8 @@ const rows =
         ...pages,
         {
           keep: READING_LIST,
-          href: READING_LIST,
+          // The device holds them under the list it reads; the row leads to their place, which that list is drawn for.
+          href: MATERIALS_PATH,
           label: t('resources.offline.title'),
           description: undefined,
           icon: 'book' as const,

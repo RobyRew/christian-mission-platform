@@ -1,7 +1,8 @@
 /**
- * Acceptance test 25 and rulings 25 to 28 of docs/slices/P1-09.md (part 2): the inbox, a message of it and
- * the routes, over HTTP against the built service, on a migrated and seeded database of the file's own. What
- * the rendering tests (inbox.render.test.ts) read with stand-ins of the store is read here with the
+ * Acceptance test 25 and rulings 25 to 28 of docs/slices/P1-09.md (part 2) under the addresses and the chips of
+ * docs/slices/P1-23.md (sections 4 and 10): the inbox at `/messages`, a message of it, whose forms post to
+ * `/admin/inbox/<id>`, and the routes, over HTTP against the built service, on a migrated and seeded database of the
+ * file's own. What the rendering tests (inbox.render.test.ts) read with stand-ins of the store is read here with the
  * database: whose messages a person is shown, the records of reads and changes, the version of a message,
  * and the email of a reply.
  *
@@ -62,7 +63,9 @@ const REPLY_TO = 'replies@example.org';
 const BROWSER_LANGUAGE = 'en-GB,en;q=0.9';
 const t = translator('en');
 
-const LIST = '/admin/inbox';
+const LIST = '/messages';
+/** Where the inbox stood before, which leads on, and where the forms of a message post. */
+const POSTS = '/admin/inbox';
 const ROUTES_PATH = '/admin/inbox/routes';
 
 // ---------------------------------------------------------------------------------------------------------
@@ -478,10 +481,21 @@ function valueOf(form: Form, name: string): string | undefined {
   return named(form, name)[0]?.value;
 }
 
+/** The forms that post `action`, in a field of theirs or by one of their buttons, each as that button sends it. */
+function posting(markup: string, action: string): Form[] {
+  return formsOf(markup)
+    .filter((form) => named(form, 'action').some((control) => control.value === action))
+    .map((form) => ({ ...form, action }));
+}
+
+/** What the page says was just done: the line the heading of the message names. */
+function doneOf(markup: string): string {
+  return textOfId(markup, 'done-line');
+}
+
 /** Every value the forms that post `action` let a person send as `name`. */
 function offered(markup: string, action: string, name: string): string[] {
-  const values = formsOf(markup)
-    .filter((form) => form.action === action)
+  const values = posting(markup, action)
     .flatMap((form) => named(form, name))
     .flatMap((control) => (control.tag === 'select' ? control.options : [control.value]));
   return [...new Set(values)];
@@ -494,7 +508,8 @@ function bodyOf(form: Form, changes: Record<string, string | null> = {}): URLSea
     const name = control.attributes.get('name');
     if (name === undefined || control.attributes.has('disabled')) continue;
     const type = control.attributes.get('type') ?? (control.tag === 'button' ? 'submit' : 'text');
-    if (type === 'submit') continue;
+    // The button named `action` is the one pressed: the form was found by what one of them says.
+    if (type === 'submit' && !(name === 'action' && control.value === form.action)) continue;
     if ((type === 'checkbox' || type === 'radio') && !control.attributes.has('checked')) continue;
     body.append(name, control.value);
   }
@@ -545,7 +560,7 @@ function linksOf(markup: string): URL[] {
 /** The messages a list links to, in their order, each once. */
 function messagesOf(answer: Answer): string[] {
   const ids = linksOf(answer.body).flatMap((url) => {
-    const id = /^\/admin\/inbox\/([0-9a-f]{8}-[0-9a-f-]{27})$/.exec(url.pathname)?.[1];
+    const id = /^\/messages\/([0-9a-f]{8}-[0-9a-f-]{27})$/.exec(url.pathname)?.[1];
     return id === undefined ? [] : [id];
   });
   return [...new Set(ids)];
@@ -791,7 +806,7 @@ async function recorded<T>(
 async function formOf(who: Account, id: string, action: string): Promise<Form> {
   const answer = await view(who, `${LIST}/${id}`);
   expect(answer.status, `the read of ${id} as ${who}`).toBe(200);
-  const [form] = formsOf(answer.body).filter((each) => each.action === action);
+  const [form] = posting(answer.body, action);
   if (form === undefined) throw new Error(`No form of the message posts ${action}`);
   return form;
 }
@@ -803,7 +818,7 @@ async function act(
   action: string,
   changes: Record<string, string>,
 ): Promise<Answer> {
-  return post(who, `${LIST}/${id}`, bodyOf(await formOf(who, id, action), changes));
+  return post(who, `${POSTS}/${id}`, bodyOf(await formOf(who, id, action), changes));
 }
 
 /** Checks the 303 of an action done on a message: back to it, with `?done=`. */
@@ -832,7 +847,7 @@ const PILAR = seededMessage('Pilar');
 // 25. Who is let in
 // ---------------------------------------------------------------------------------------------------------
 
-describe('25. the guard of the three routes, end to end', () => {
+describe('25. the guards of the inbox, end to end', () => {
   const add = new URLSearchParams({
     action: 'remove',
     key: TREASURY,
@@ -850,16 +865,44 @@ describe('25. the guard of the three routes, end to end', () => {
     }
   });
 
-  test('25. a Coordinator of one season alone, and an account without a role, are refused all three', async () => {
+  test('P1-23, 4. the old addresses lead a Director on in one step, with what the address says', async () => {
+    for (const [path, to] of [
+      [`${POSTS}?spam=yes`, `${LIST}?spam=yes`],
+      [`${POSTS}/${NORA}?assignee=me`, `${LIST}/${NORA}?assignee=me`],
+    ] as const) {
+      const answer = await view('dan', path);
+      expect(answer.status, path).toBe(303);
+      const target = new URL(headerOf(answer, 'location'), app.origin);
+      expect(`${target.pathname}${target.search}`).toBe(to);
+    }
+  });
+
+  test('P1-23, 4. the place itself is "For me" for whoever does not answer the inbox, and reads no message', async () => {
+    const { changes, reads } = await recorded(async () => {
+      // Noa is a Director whose account has no second factor.
+      for (const who of ['sam', 'ola', 'noa'] as const) {
+        const answer = await view(who, LIST);
+        expect(answer.status, who).toBe(200);
+        const title = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(answer.body)?.[1] ?? '';
+        expect(textOf(title), who).toContain(t('app.view.forMe'));
+        expect(messagesOf(answer), who).toEqual([]);
+        expect(answer.body, who).not.toContain('Nora');
+      }
+    });
+    expect(changes).toEqual([]);
+    expect(reads).toEqual([]);
+  });
+
+  test('25. a Coordinator of one season alone, and an account without a role, are refused a message and the routes', async () => {
     const { changes, reads } = await recorded(async () => {
       for (const who of ['sam', 'ola'] as const) {
-        for (const path of [LIST, `${LIST}/${NORA}`, ROUTES_PATH]) {
+        for (const path of [POSTS, `${POSTS}/${NORA}`, `${LIST}/${NORA}`, ROUTES_PATH]) {
           const answer = await view(who, path);
           expect(answer.status, `GET ${path} as ${who}`).toBe(403);
           expect(answer.body, `GET ${path} as ${who}`).toContain('forbidden');
           expect(answer.body).not.toContain('Nora');
         }
-        for (const path of [`${LIST}/${NORA}`, ROUTES_PATH]) {
+        for (const path of [`${POSTS}/${NORA}`, ROUTES_PATH]) {
           expect((await post(who, path, add)).status, `POST ${path} as ${who}`).toBe(403);
         }
       }
@@ -869,7 +912,7 @@ describe('25. the guard of the three routes, end to end', () => {
   });
 
   test('25. a Director without a second factor is told so', async () => {
-    for (const path of [LIST, `${LIST}/${NORA}`, ROUTES_PATH]) {
+    for (const path of [POSTS, `${LIST}/${NORA}`, ROUTES_PATH]) {
       const answer = await view('noa', path);
       expect(answer.status, path).toBe(403);
       expect(answer.body, path).toContain('second-factor');
@@ -887,7 +930,7 @@ describe('25. the guard of the three routes, end to end', () => {
     }
     const written = await send(app, {
       method: 'POST',
-      path: `${LIST}/${NORA}`,
+      path: `${POSTS}/${NORA}`,
       headers: { origin: app.origin, 'content-type': 'application/x-www-form-urlencoded' },
       body: 'action=status&status=closed&expected=1',
     });
@@ -909,11 +952,11 @@ describe('25. the guard of the three routes, end to end', () => {
 // ---------------------------------------------------------------------------------------------------------
 
 describe('25. the list, over the database', () => {
-  test('25. a Director sees every message but the spam, and under its filter the spam alone', async () => {
+  test('25. a Director sees every message but the spam, and under its chip the spam alone', async () => {
     const all = messagesOf(await view('dan', LIST));
     expect(all).toEqual(expect.arrayContaining([NORA, RADU, PILAR]));
     expect(all).not.toContain(OFFERS);
-    // The newest of the seed first.
+    // What waits for an answer first, the newest of it before the older; then what was answered.
     expect(all.filter((id) => [NORA, RADU, PILAR].includes(id))).toEqual([PILAR, NORA, RADU]);
     const marked = messagesOf(await view('dan', `${LIST}?spam=yes`));
     expect(marked).toContain(OFFERS);
@@ -922,7 +965,7 @@ describe('25. the list, over the database', () => {
 
   test('25. the address of a sender is on no list', async () => {
     const id = await write({ email: 'hidden.example@example.org', name: 'Hidden Example' });
-    for (const query of ['', '?spam=yes', '?kind=location']) {
+    for (const query of ['', '?spam=yes', '?assignee=me']) {
       const { body } = await view('dan', `${LIST}${query}`);
       for (const { email } of SEED_CONTACT_MESSAGES)
         expect(decoded(body), query).not.toContain(email);
@@ -945,7 +988,7 @@ describe('25. the list, over the database', () => {
     expect(messagesOf(await view('dan', LIST))).toEqual(
       expect.arrayContaining([toRole, toTess, toUma, toTeam]),
     );
-    // Neither does a filter.
+    // Neither does a chip.
     expect(messagesOf(await view('tess', `${LIST}?spam=yes`))).not.toContain(OFFERS);
   });
 
@@ -990,7 +1033,7 @@ describe('25. the list, over the database', () => {
     const { result, changes } = await recorded(() =>
       post(
         'tess',
-        `${LIST}/${NORA}`,
+        `${POSTS}/${NORA}`,
         new URLSearchParams({ action: 'status', status: 'closed', expected: '1' }),
       ),
     );
@@ -1000,38 +1043,39 @@ describe('25. the list, over the database', () => {
     expect((await stateOf(NORA)).status).toBe('new');
   });
 
-  test('25. the filters of the address narrow the list, alone and together', async () => {
-    const open = await write({ name: 'Olga Example' });
+  test('P1-23, 10. the chips narrow the list, and a value that names nothing is read as absent', async () => {
+    const own = await write({ name: 'Olga Example' });
     await admin(
       `update contact_message set status = 'open', assignee = $2, version = version + 1
         where id = $1`,
-      [open, DAN],
+      [own, DAN],
     );
     const given = await write({ name: 'Greta Example' });
     await admin('update contact_message set assignee = $2, version = version + 1 where id = $1', [
       given,
       MARA,
     ]);
-    const place = await write({ place: 'Example Hill' });
-    const mine = [open, given, place, NORA, RADU, PILAR];
-    const shown = async (query: string): Promise<string[]> => {
+    const closed = await write({ name: 'Cora Example' });
+    await admin(
+      `update contact_message set status = 'closed', version = version + 1 where id = $1`,
+      [closed],
+    );
+    const known = [own, given, closed, NORA, RADU, PILAR];
+    const expectShown = async (query: string, ...ids: string[]): Promise<void> => {
       const answer = await view('dan', `${LIST}?${query}`);
       expect(answer.status, query).toBe(200);
-      return messagesOf(answer).filter((id) => mine.includes(id));
+      const found = messagesOf(answer);
+      expect(
+        known.filter((id) => found.includes(id)),
+        query,
+      ).toEqual(known.filter((id) => ids.includes(id)));
     };
-    const sorted = (...ids: string[]): string[] => mine.filter((id) => ids.includes(id));
-    const expectShown = async (query: string, ...ids: string[]): Promise<void> => {
-      const found = await shown(query);
-      expect(sorted(...found), query).toEqual(sorted(...ids));
-    };
-    await expectShown('status=open', open, RADU);
-    await expectShown('kind=location', place, PILAR);
-    await expectShown('assignee=me', open, RADU);
-    await expectShown(`assignee=${MARA}`, given);
-    await expectShown('assignee=none', place, NORA, PILAR);
-    await expectShown('status=new&kind=message&assignee=none', NORA);
-    // A value that names nothing is read as absent.
-    await expectShown('status=later&kind=letter&assignee=everyone&spam=perhaps&page=zero', ...mine);
+    await expectShown('assignee=me', own, RADU);
+    await expectShown('status=closed', closed);
+    // The filters the inbox had beside the chips narrow nothing.
+    await expectShown('status=open&kind=location', ...known);
+    await expectShown(`assignee=${MARA}`, ...known);
+    await expectShown('status=later&assignee=everyone&spam=perhaps&page=zero', ...known);
   });
 
   test('25. fifty a page, the newest first; a page beyond the last is empty with a way back', async () => {
@@ -1043,13 +1087,12 @@ describe('25. the list, over the database', () => {
       expect(answer.status, query).toBe(200);
       return answer;
     };
-    const first = await uma('?status=new');
+    const first = await uma('');
     const shown = messagesOf(first);
     expect(shown).toHaveLength(50);
     expect(shown.filter((id) => ids.includes(id))).toEqual(ids.slice(0, shown.length));
     const next = linksOf(first.body).find((url) => url.searchParams.get('page') === '2');
     expect(next?.pathname).toBe(LIST);
-    expect(next?.searchParams.get('status')).toBe('new');
     const second = messagesOf(await uma(next?.search ?? ''));
     expect(second).toContain(ids[50]);
     expect(second.filter((id) => shown.includes(id))).toEqual([]);
@@ -1066,7 +1109,8 @@ describe('25. the list, over the database', () => {
   test('25. one list is one record of a read, with its filter and the rows it gave', async () => {
     for (const [query, filter] of [
       ['', { spam: false }],
-      ['?status=open&kind=message', { spam: false, status: 'open', kind: 'message' }],
+      ['?assignee=me', { spam: false, assignee: 'me' }],
+      ['?status=closed', { spam: false, status: 'closed' }],
       ['?spam=yes', { spam: true }],
     ] as const) {
       const { result, changes, reads } = await recorded(() => view('dan', `${LIST}${query}`));
@@ -1087,17 +1131,24 @@ describe('25. the list, over the database', () => {
 // ---------------------------------------------------------------------------------------------------------
 
 describe('26. a message, over the database', () => {
-  test('26. opening one is one record of a read, and changes nothing of it', async () => {
+  test('26. opening one is a record of its read and one of the list beside it, and changes nothing of it', async () => {
     const id = await write();
     const before = await stateOf(id);
     const { result, changes, reads } = await recorded(() => view('dan', `${LIST}/${id}`));
     expect(result.status).toBe(200);
-    expect(only(reads, 'records of the message')).toEqual({
-      actor_person: DAN,
-      kind: 'read',
-      filter: { id },
-      row_count: 1,
-    });
+    expect(reads).toHaveLength(2);
+    expect(
+      only(
+        reads.filter((read) => 'id' in read.filter),
+        'records of the message',
+      ),
+    ).toEqual({ actor_person: DAN, kind: 'read', filter: { id }, row_count: 1 });
+    expect(
+      only(
+        reads.filter((read) => !('id' in read.filter)),
+        'records of the list',
+      ),
+    ).toMatchObject({ actor_person: DAN, kind: 'read', filter: { spam: false } });
     expect(changes).toEqual([]);
     expect(await stateOf(id)).toEqual(before);
   });
@@ -1114,20 +1165,26 @@ describe('26. a message, over the database', () => {
     expect(main).not.toMatch(/<img\b/i);
   });
 
-  test("39. the title of the document and the panel's heading name the kind alone, and the line under it the sender", async () => {
-    for (const [written, kind] of [
-      [{ name: 'Titus Example' }, 'message'],
-      [{ name: 'Titus Example', route: 'location', place: 'Example Village' }, 'location'],
+  test("39. the title of the document names the kind alone, the page's heading the place, and the record's its sender", async () => {
+    for (const [written, kind, name] of [
+      [{ name: 'Titus Example' }, 'message', 'Titus Example'],
+      [
+        { name: 'Titus Example', route: 'location', place: 'Example Village' },
+        'location',
+        'Offers a place in Example Village',
+      ],
     ] as const) {
       const { body } = await view('dan', `${LIST}/${await write(written)}`);
       const title = textOf(/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(body)?.[1] ?? '');
       expect(title).toContain(t(`inbox.kind.${kind}`));
       expect(title).not.toContain('Titus');
-      // The panel writes its one title as the document's title and the page's `h1` (docs/panel.md).
       const heading = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(mainOf(body))?.[1] ?? '';
-      expect(textOf(heading)).toBe(t(`inbox.kind.${kind}`));
-      const line = /<p class="in-title"[^>]*>([\s\S]*?)<\/p>/i.exec(mainOf(body))?.[1] ?? '';
-      expect(textOf(line)).toContain('Titus Example');
+      expect(textOf(heading)).toBe(t('panel.place.messages'));
+      const records = [...mainOf(body).matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)].map((each) =>
+        textOf(each[1] ?? ''),
+      );
+      expect(records).toContain(name);
+      expect(textOf(mainOf(body))).toContain('Titus Example');
     }
   });
 
@@ -1195,7 +1252,7 @@ describe('27. each action is a 303 and one entry of the trail', () => {
   ): Promise<void> {
     const form = await formOf('dan', id, action);
     const { result, changes } = await recorded(() =>
-      post('dan', `${LIST}/${id}`, bodyOf(form, changed)),
+      post('dan', `${POSTS}/${id}`, bodyOf(form, changed)),
     );
     expectDone(result, id, action);
     const change = only(changes, `entries of ${action}`);
@@ -1208,32 +1265,25 @@ describe('27. each action is a 303 and one entry of the trail', () => {
     expect(change.fields).toEqual(entry.fields);
     const after = await view('dan', headerOf(result, 'location'));
     expect(after.status).toBe(200);
-    expect(roleText(after.body, 'status'), `what is said after ${action}`).not.toBe('');
+    expect(doneOf(after.body), `what is said after ${action}`).not.toBe('');
   }
 
-  test('27. status, assign and spam, one after the other on one message', async () => {
+  test('27. assign, spam and status, one after the other on one message', async () => {
     const id = await write();
-    await expectOneChange(
-      id,
-      'status',
-      { status: 'open' },
-      { action: 'contact_message.status', fields: ['status'] },
-    );
-    expect(await stateOf(id)).toMatchObject({ status: 'open', version: 2 });
     await expectOneChange(
       id,
       'assign',
       { assignee: MARA },
       { action: 'contact_message.assign', fields: ['assignee'] },
     );
-    expect(await stateOf(id)).toMatchObject({ assignee: MARA, version: 3 });
+    expect(await stateOf(id)).toMatchObject({ assignee: MARA, version: 2 });
     await expectOneChange(
       id,
       'spam',
       { spam: 'yes' },
       { action: 'contact_message.spam', fields: ['spam_at', 'spam_by', 'status'] },
     );
-    expect(await stateOf(id)).toMatchObject({ status: 'closed', spam_by: DAN, version: 4 });
+    expect(await stateOf(id)).toMatchObject({ status: 'closed', spam_by: DAN, version: 3 });
     expect(messagesOf(await view('dan', LIST))).not.toContain(id);
     expect(messagesOf(await view('dan', `${LIST}?spam=yes`))).toContain(id);
     const marked = await view('dan', `${LIST}/${id}`);
@@ -1245,7 +1295,19 @@ describe('27. each action is a 303 and one entry of the trail', () => {
       { spam: 'no' },
       { action: 'contact_message.spam', fields: ['spam_at', 'spam_by'] },
     );
-    expect(await stateOf(id)).toMatchObject({ status: 'closed', spam_at: null, version: 5 });
+    expect(await stateOf(id)).toMatchObject({ status: 'closed', spam_at: null, version: 4 });
+    for (const [status, version] of [
+      ['open', 5],
+      ['closed', 6],
+    ] as const) {
+      await expectOneChange(
+        id,
+        'status',
+        { status },
+        { action: 'contact_message.status', fields: ['status'] },
+      );
+      expect(await stateOf(id)).toMatchObject({ status, version });
+    }
   });
 
   test('27. a message is given to nobody again', async () => {
@@ -1264,7 +1326,7 @@ describe('27. each action is a 303 and one entry of the trail', () => {
     const id = await write({ route: TREASURY });
     const form = await formOf('theo', id, 'status');
     const { result, changes } = await recorded(() =>
-      post('theo', `${LIST}/${id}`, bodyOf(form, { status: 'closed' })),
+      post('theo', `${POSTS}/${id}`, bodyOf(form, { status: 'closed' })),
     );
     expectDone(result, id, 'status');
     expect(only(changes, 'entries').actor_person).toBe(THEO);
@@ -1280,7 +1342,7 @@ describe('27. an action refused changes nothing and records nothing', () => {
     who: Account = 'dan',
   ): Promise<Answer> {
     const before = await stateOf(id);
-    const { result, changes } = await recorded(() => post(who, `${LIST}/${id}`, body));
+    const { result, changes } = await recorded(() => post(who, `${POSTS}/${id}`, body));
     expect(result.status, textOf(mainOf(result.body)).slice(0, 400)).toBe(status);
     expect(headerOf(result, 'location')).toBe('');
     expect(changes).toEqual([]);
@@ -1291,9 +1353,9 @@ describe('27. an action refused changes nothing and records nothing', () => {
   test('27. stale: 409, with the message as it is now', async () => {
     const id = await write();
     const read = await formOf('dan', id, 'status');
-    expectDone(await act('dan', id, 'status', { status: 'open' }), id, 'status');
+    expectDone(await act('dan', id, 'assign', { assignee: MARA }), id, 'assign');
     const answer = await expectRefused(id, bodyOf(read, { status: 'closed' }), 409);
-    const [again] = formsOf(answer.body).filter((form) => form.action === 'status');
+    const [again] = posting(answer.body, 'status');
     expect(again === undefined ? undefined : valueOf(again, 'expected')).toBe('2');
     expect(offered(answer.body, 'status', 'status')).toEqual(['closed']);
   });
@@ -1312,14 +1374,12 @@ describe('27. an action refused changes nothing and records nothing', () => {
     );
   });
 
-  test('27. a person the message is not open to is 422 beside the select', async () => {
+  test('27. a person the message is not open to is 422, said over the message', async () => {
     const id = await write();
     const form = await formOf('dan', id, 'assign');
     for (const person of [TESS, SAM, randomUUID(), 'everyone']) {
       const answer = await expectRefused(id, bodyOf(form, { assignee: person }), 422);
-      const [again] = formsOf(answer.body).filter((each) => each.action === 'assign');
-      if (again === undefined) throw new Error('The form is not drawn again');
-      expectFault(answer.body, named(again, 'assignee')[0], `the assignee after ${person}`);
+      expect(roleText(mainOf(answer.body), 'alert'), person).toContain(t('inbox.fault.assignee'));
     }
   });
 
@@ -1332,6 +1392,8 @@ describe('27. an action refused changes nothing and records nothing', () => {
 
 describe('27. a reply', () => {
   const ANSWER = 'Dragă Vera,\n\nAcesta este un exemplu de răspuns: 1 < 2 & gata.';
+  /** What the server writes under Dan's answers. */
+  const SIGNATURE = '\n\nDan Example,\nExample Mission';
 
   /** An address of its own, so that the emails queued to it are one message's. */
   function address(): string {
@@ -1344,7 +1406,7 @@ describe('27. a reply', () => {
     const form = await formOf('dan', id, 'reply');
     // A browser sends the line breaks of a text area as CR LF.
     const body = bodyOf(form, { body: ANSWER.replaceAll('\n', '\r\n') });
-    const { result, changes } = await recorded(() => post('dan', `${LIST}/${id}`, body));
+    const { result, changes } = await recorded(() => post('dan', `${POSTS}/${id}`, body));
     expectDone(result, id, 'reply');
 
     const queued = only(await emailsTo(email), 'emails to the visitor');
@@ -1357,9 +1419,12 @@ describe('27. a reply', () => {
       queued_by_person: DAN,
     });
     expect(queued.body_text).toContain('Acesta este un exemplu de răspuns: 1 < 2 & gata.');
+    expect(queued.body_text).toContain(SIGNATURE);
     expect(queued.body_text).not.toContain(VISITOR_WORDS);
 
-    expect(await repliesTo(id)).toEqual([{ author: DAN, body: ANSWER, outbox_id: queued.id }]);
+    expect(await repliesTo(id)).toEqual([
+      { author: DAN, body: `${ANSWER}${SIGNATURE}`, outbox_id: queued.id },
+    ]);
     expect(await stateOf(id)).toMatchObject({ status: 'open', version: 2 });
     const change = only(changes, 'entries of the reply');
     expect(change).toMatchObject({
@@ -1372,7 +1437,7 @@ describe('27. a reply', () => {
     expect(thread).toContain('Acesta este un exemplu de răspuns: 1 < 2 & gata.');
 
     // The same form sent a second time is stale: one email, one reply.
-    expect((await post('dan', `${LIST}/${id}`, body)).status).toBe(409);
+    expect((await post('dan', `${POSTS}/${id}`, body)).status).toBe(409);
     expect(await emailsTo(email)).toHaveLength(1);
     expect(await repliesTo(id)).toHaveLength(1);
   });
@@ -1388,6 +1453,42 @@ describe('27. a reply', () => {
     });
   });
 
+  test('P1-22, 3.7. Send and close sends the answer and closes the message in one transaction', async () => {
+    const email = address();
+    const id = await write({ email });
+    const form = await formOf('dan', id, 'reply-close');
+    const { result, changes } = await recorded(() =>
+      post('dan', `${POSTS}/${id}`, bodyOf(form, { body: ANSWER })),
+    );
+    expectDone(result, id, 'reply-close');
+    expect(await stateOf(id)).toMatchObject({ status: 'closed', version: 3 });
+    expect(changes.map(({ action }) => action).sort()).toEqual([
+      'contact_message.status',
+      'contact_reply.create',
+    ]);
+    expect(await emailsTo(email)).toHaveLength(1);
+    expect(doneOf((await view('dan', headerOf(result, 'location'))).body)).toContain(
+      'The message is closed.',
+    );
+  });
+
+  test('P1-22, 3.7. a row says who answered, and stands under what was answered', async () => {
+    const id = await write({ email: address(), name: 'Rita Example' });
+    expectDone(await act('dan', id, 'assign', { assignee: DAN }), id, 'assign');
+    expectDone(await act('dan', id, 'reply', { body: 'An example answer.' }), id, 'reply');
+    const groups = [
+      ...mainOf((await view('dan', `${LIST}?assignee=me`)).body).matchAll(
+        /<section class="in-group"[^>]*>([\s\S]*?)<\/section>/g,
+      ),
+    ].map((group) => textOf(group[1] ?? ''));
+    const holding = only(
+      groups.filter((group) => group.includes('Rita Example')),
+      'groups with the message',
+    );
+    expect(holding).toMatch(/^Answered/);
+    expect(holding).toContain('You answered');
+  });
+
   /** Posts a reply that is refused: the status, the text typed on the page, no email and no reply. */
   async function expectNotSent(
     id: string,
@@ -1397,7 +1498,7 @@ describe('27. a reply', () => {
   ): Promise<Answer> {
     const before = { state: await stateOf(id), replies: await repliesTo(id) };
     const emails = await emailsTo(email);
-    const { result, changes } = await recorded(() => post('dan', `${LIST}/${id}`, body));
+    const { result, changes } = await recorded(() => post('dan', `${POSTS}/${id}`, body));
     expect(result.status, textOf(mainOf(result.body)).slice(0, 400)).toBe(status);
     expect(textOf(mainOf(result.body)), 'the text typed is kept').toContain(
       (body.get('body') ?? '').trim().replace(/\s+/g, ' '),
@@ -1416,14 +1517,11 @@ describe('27. a reply', () => {
     const answer = await expectNotSent(id, email, bodyOf(form, { body: ANSWER }), 409);
     expect(textOf(mainOf(answer.body))).toContain('The first example answer.');
     expect(roleText(mainOf(answer.body), 'alert')).toBe(t('inbox.refused.replyStale'));
-    const again = only(
-      formsOf(answer.body).filter((each) => each.action === 'reply'),
-      'reply forms',
-    );
+    const again = only(posting(answer.body, 'reply'), 'reply forms');
     expect(valueOf(again, 'body')).toBe(ANSWER);
     expect(valueOf(again, 'expected')).toBe('2');
     // Sent again from there, it goes.
-    expectDone(await post('dan', `${LIST}/${id}`, bodyOf(again)), id, 'reply');
+    expectDone(await post('dan', `${POSTS}/${id}`, bodyOf(again)), id, 'reply');
     expect(await emailsTo(email)).toHaveLength(2);
   });
 
@@ -1434,8 +1532,10 @@ describe('27. a reply', () => {
     const long = Array.from({ length: 7 }, () => '\u{10330}'.repeat(900)).join('\n\n');
     const body = bodyOf(await formOf('dan', id, 'reply'), { body: long });
     expect(body.toString().length).toBeGreaterThan(65_536);
-    expectDone(await post('dan', `${LIST}/${id}`, body), id, 'reply');
-    expect((await repliesTo(id)).map((stored) => stored.body === long)).toEqual([true]);
+    expectDone(await post('dan', `${POSTS}/${id}`, body), id, 'reply');
+    expect((await repliesTo(id)).map((stored) => stored.body === `${long}${SIGNATURE}`)).toEqual([
+      true,
+    ]);
     expect(await emailsTo(email)).toHaveLength(1);
   });
 
@@ -1443,13 +1543,13 @@ describe('27. a reply', () => {
     const email = address();
     const id = await write({ email });
     const form = await formOf('dan', id, 'reply');
-    const nine = Array.from({ length: 9 }, (_, index) => `Part ${String(index + 1)}.`).join('\n\n');
-    for (const typed of [nine, 'x'.repeat(1001), '   ']) {
+    // An email of an answer takes eight paragraphs, and the signature is the last of them.
+    const eight = Array.from({ length: 8 }, (_, index) => `Part ${String(index + 1)}.`).join(
+      '\n\n',
+    );
+    for (const typed of [eight, 'x'.repeat(1001), '   ']) {
       const answer = await expectNotSent(id, email, bodyOf(form, { body: typed }), 422);
-      const again = only(
-        formsOf(answer.body).filter((each) => each.action === 'reply'),
-        'reply forms',
-      );
+      const again = only(posting(answer.body, 'reply'), 'reply forms');
       expect(valueOf(again, 'body')).toBe(typed);
       expectFault(answer.body, named(again, 'body')[0], 'the text of the reply');
     }
@@ -1494,7 +1594,7 @@ describe('27. a reply', () => {
     expect(lines).not.toContain(email);
     expect(lines).not.toContain('exemplu de răspuns');
     // The same form is taken once the outbox takes it: nothing of the first attempt stayed.
-    expectDone(await post('dan', `${LIST}/${id}`, bodyOf(form, { body: ANSWER })), id, 'reply');
+    expectDone(await post('dan', `${POSTS}/${id}`, bodyOf(form, { body: ANSWER })), id, 'reply');
   });
 });
 

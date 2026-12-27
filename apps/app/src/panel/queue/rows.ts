@@ -16,15 +16,12 @@ import type { Currency, Money } from '@platform/season/finance/money';
 import {
   CASH_TO_CONFIRM,
   CONSENT_MISSING,
-  EXPENSES_TO_REVIEW,
   type Name,
-  NEW_MESSAGES,
   NOT_PUBLISHED,
   OPEN_REQUESTS,
   type Queryable,
   TASKS_LATE,
   TESTIMONIALS_TO_READ,
-  TO_COME,
   TO_DECIDE,
   travelMissing,
 } from './counts.ts';
@@ -51,26 +48,6 @@ export interface ApplicationRow extends Named {
   id: string;
   age: number | null;
   returning: boolean;
-  sentOn: Date;
-}
-
-export interface ExpenseRow extends Money {
-  id: string;
-  merchant: string | null;
-  category: Name;
-  /** None for the season's own pot. */
-  team: string | null;
-}
-
-export interface MessageRow {
-  id: string;
-  name: string;
-  kind: 'message' | 'location';
-  /** The subject its writer chose: its key, and its name where somebody gave it one. */
-  route: string;
-  label: Name | null;
-  /** The place offered, for a location. */
-  place: string | null;
   sentOn: Date;
 }
 
@@ -158,44 +135,6 @@ export function applicationRows(
       where place <= ${bound.bind(SHOWN)} or id = ${bound.bind(open?.toLowerCase() ?? null)}
       order by place`,
     bound.values,
-  );
-}
-
-export async function expenseRows(client: Queryable, season: string): Promise<ExpenseRow[]> {
-  const rows = await rowsOf<
-    Omit<ExpenseRow, 'amountMinor'> & { amountMinor: string; currency: Currency }
-  >(
-    client,
-    `select e.id::text as id, r.merchant, k.name as category, g.name as team, r.currency,
-            r.amount_minor::text as "amountMinor"
-       from expense e
-       join lateral (
-         select x.merchant, x.category_id, x.amount_minor, x.currency from expense_revision x
-          where x.expense_id = e.id order by x.number desc limit 1
-       ) r on true
-       join expense_category k on k.id = r.category_id
-       left join lateral (
-         select max(y.at) as at from expense_event y
-          where y.expense_id = e.id and y.kind in ('submitted', 'answered')
-       ) v on true
-       left join money_teams($1) g on g.id = e.team_id
-      where e.season_id = $1 and ${EXPENSES_TO_REVIEW}
-      order by coalesce(v.at, e.updated_at), e.id limit $2`,
-    [season, SHOWN],
-  );
-  return rows.map((row) => ({ ...row, amountMinor: Number(row.amountMinor) }));
-}
-
-export function messageRows(client: Queryable): Promise<MessageRow[]> {
-  return rowsOf<MessageRow>(
-    client,
-    `select m.id::text as id, m.name, m.kind, m.route, r.label, p.place, m.created_at as "sentOn"
-       from contact_message m
-       join contact_route r on r.key = m.route
-       left join location_proposal p on p.message_id = m.id
-      where ${NEW_MESSAGES}
-      order by m.created_at, m.id limit $1`,
-    [SHOWN],
   );
 }
 
@@ -288,24 +227,6 @@ export async function openingRow(client: Queryable, season: string): Promise<Ope
     [season],
   );
   return row ?? { startsOn: null, begun: false };
-}
-
-/** The people who owe a contribution, by name; the page of the contributions has the amounts. */
-export async function contributionRow(client: Queryable, season: string): Promise<PeopleRow> {
-  const people = await rowsOf<Named & { id: string }>(
-    client,
-    `select c.application::text as id, c.given_name as "givenName", c.family_name as "familyName"
-       from contribution_list($1) c
-      where ${TO_COME}
-      order by fold_text(c.given_name), fold_text(c.family_name), c.application`,
-    [season],
-  );
-  // When they were asked is read by whoever may read the reminders, which setting a contribution does not give.
-  return {
-    people: people.slice(0, SHOWN),
-    applications: people.map(({ id }) => id).slice(0, EXPORT_IDS),
-    askedOn: null,
-  };
 }
 
 export async function cashRow(client: Queryable, season: string): Promise<CashRow> {

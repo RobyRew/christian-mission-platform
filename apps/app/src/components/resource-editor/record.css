@@ -1,0 +1,408 @@
+/*
+ * The page of one material for the office: whether it is published, what it is made of, a row for each language with its
+ * forms under it, and what the office decides; the first and the last stand on the right where there is room. Imported
+ * after ./materials.css, whose names of a row it shares. Tokens of packages/ui only; no rule needs a script.
+ */
+
+.mt-sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.75rem 3.5rem;
+  min-width: 0;
+}
+
+@container ma (width >= 52rem) {
+  .mt-sides {
+    grid-template: 'made state' auto 'made decided' 1fr / minmax(0, 1fr) minmax(0, 23rem);
+    align-items: start;
+  }
+
+  .mt-made {
+    grid-area: made;
+  }
+
+  .mt-state {
+    grid-area: state;
+  }
+
+  .mt-decided {
+    grid-area: decided;
+  }
+}
+
+.mt-made,
+.mt-decided {
+  display: grid;
+  gap: 1.75rem;
+  min-width: 0;
+}
+
+.mt-part {
+  min-width: 0;
+  margin: 0;
+}
+
+.pn .mt .mt-about {
+  max-width: 40rem;
+  margin-block-end: 1.5rem;
+  color: var(--ink-2);
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* ---- What it is made of --------------------------------------------------------------------------------- */
+
+/*
+ * The name and what is there lie over the closed row, whose word stands at its end: a link opens beside a `summary` and
+ * not in it.
+ */
+.mt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-block-end: 0.0625rem solid var(--hair-soft);
+}
+
+.mt-rows > .mt-row:last-child {
+  border-block-end-color: transparent;
+}
+
+.mt-row > * {
+  grid-area: 1 / 1;
+}
+
+.mt-text {
+  position: relative;
+  z-index: 1;
+  align-self: start;
+  align-content: center;
+  justify-self: start;
+  box-sizing: border-box;
+  max-width: calc(100% - 9.5rem);
+  min-height: 3.6875rem;
+  pointer-events: none;
+}
+
+.pn .mt-text .ma-name {
+  margin: 0;
+  line-height: 1.35;
+}
+
+/* Its box is as high as a target, since what overflows is cut: the link in it is pressed in that height. */
+.mt-text .ma-line {
+  margin-block: -0.875rem;
+  padding-block: 0.875rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pn .mt-text .ma-line a {
+  position: relative;
+  color: inherit;
+  font-weight: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--mp-control-line);
+  text-underline-offset: 0.2em;
+  pointer-events: auto;
+}
+
+/* The link is pressed in the whole of its line. */
+.mt-text a::after {
+  content: '';
+  position: absolute;
+  inset: -0.875rem 0;
+}
+
+.mt-row > details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 3.6875rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.mt-row > details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pn .mt-row > details > summary:focus-visible {
+  outline: none;
+}
+
+.mt-does {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 5.5rem;
+  min-height: 2.5rem;
+  padding-inline: 1rem;
+  border-radius: 9999rem;
+  background: var(--mp-press);
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mt-does--missing {
+  border: 0.09375rem dashed var(--rw-warn);
+  background: var(--mp-warn-soft);
+  color: var(--rw-warn);
+}
+
+summary:focus-visible > .mt-does {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+.mt-forms {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  margin-block: 0.25rem 1rem;
+  padding: 1rem;
+  border-radius: 1.125rem;
+  background: var(--mp-well);
+}
+
+.mt-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.mt-form > :is(.se-field, .mp-file) {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.mt-form--long {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+}
+
+.mt-form--long > * {
+  min-width: 0;
+}
+
+.mt-form--long > :not(.pk-button) {
+  justify-self: stretch;
+}
+
+.pn .mt-form--long textarea[name='lyrics'] {
+  min-height: 14rem;
+}
+
+.pn .mt-form--long textarea[name='chords'] {
+  min-height: 8rem;
+  font-family: ui-monospace, monospace;
+}
+
+.pn .mt-forms .pk-button:not(.rw-btn--primary, .pk-button--quiet, .pk-button--danger) {
+  border-color: transparent;
+  background: var(--mp-press);
+}
+
+.mt-audio {
+  display: block;
+  width: 100%;
+  margin-block: 0.5rem 0.25rem;
+}
+
+/* ---- What the office decides ---------------------------------------------------------------------------- */
+
+.mt-state {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem 0.875rem;
+  padding: 1.125rem;
+  border-radius: 1.375rem;
+  background: var(--panel);
+  box-shadow: var(--mp-shadow);
+}
+
+.mt-lamp {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0.125rem solid var(--mp-control-line);
+  border-radius: 9999rem;
+}
+
+.mt-lamp--on {
+  border-color: transparent;
+  background: var(--rw-ok);
+  color: var(--panel);
+}
+
+.mt-says {
+  display: grid;
+  row-gap: 0.125rem;
+  min-width: 0;
+}
+
+.mt-state > form {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.mt-state .pk-button {
+  width: 100%;
+}
+
+.mt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-start: 0.625rem;
+}
+
+.mt-chips form {
+  min-width: 0;
+  margin: 0;
+}
+
+.pn .mt-chip {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+  min-height: var(--mp-target);
+  margin: 0;
+  padding: 0.375rem 1rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 9999rem;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  line-height: 1.25;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.mt-chip > .rw-icon {
+  flex: none;
+}
+
+/* What is said of a season beside its name: it is a draft, so nobody sees what belongs to it alone. */
+.mt-chip-note {
+  flex: none;
+  font-weight: 400;
+}
+
+.pn .mt-chip[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.pn .mt-keep {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--mp-target);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.pn .mt .mt-keep-note {
+  margin: -0.5rem 0 0;
+  padding-inline-start: 2rem;
+  pointer-events: none;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+/* A word to press, on the line of the headings above it. */
+.pn .mt-decided > .pk-ask > .pk-button {
+  padding-inline: 0;
+}
+
+@media (hover: hover) {
+  .mt-row > details > summary:hover > .mt-does:not(.mt-does--missing),
+  .pn .mt-chip:not([aria-pressed='true']):hover {
+    background: var(--ground-2);
+  }
+}
+
+@container ma (width < 30rem) {
+  .mt-form > .pk-button {
+    flex: 1 1 100%;
+  }
+
+  .mt-text {
+    max-width: calc(100% - 8.5rem);
+  }
+
+  .mt-does {
+    padding-inline: 0.75rem;
+  }
+}
+
+/* A phone with its text at twice the size: the word to press stands under the name, and the lamp above what it says. */
+@container ma (width < 14rem) {
+  .mt-row {
+    row-gap: 0.25rem;
+  }
+
+  .mt-row > details {
+    grid-row: 2;
+  }
+
+  .mt-text {
+    max-width: 100%;
+    min-height: 0;
+    margin-block-start: 0.75rem;
+  }
+
+  .mt-row > details > summary {
+    justify-content: flex-start;
+    min-height: var(--mp-target);
+    margin-block-end: 0.5rem;
+  }
+
+  .mt-forms {
+    padding: 0.75rem;
+  }
+
+  .mt-form--long {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mt-state {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pn .mt .mt-keep-note {
+    margin-block-start: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .mt-chip[aria-pressed='true'] {
+    border-width: 0.1875rem;
+  }
+}

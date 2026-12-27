@@ -1,0 +1,109 @@
+---
+/**
+ * The surveys with none open (docs/slices/P1-23.md, sections 4 and 10), a view of Messages: the list, and beside it at a
+ * desk the survey that takes answers, with how many came and the way to it. None is opened by itself: who was asked and
+ * what they said are read, and recorded, when somebody opens a survey. The address the surveys had before draws the same
+ * page when a new one is refused.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Panel from '../../layouts/Panel.astro';
+import { countText } from '../applications/words.ts';
+import Action from '../panel/Action.astro';
+import Beside from '../panel/Beside.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import Empty from '../panel/Empty.astro';
+import { shortDay } from '../portal/words.ts';
+import NewSurvey from './NewSurvey.astro';
+import NewSurveyLink from './NewSurveyLink.astro';
+import { NEW_SURVEY, SURVEYS_PATH } from './paths.ts';
+import type { Refusal } from './refusal.ts';
+import { listPath, rowPath, type SurveyList as List } from './screen.ts';
+import SurveyList from './SurveyList.astro';
+import { doneText, takesAnswers } from './words.ts';
+import '../staff/editor.css';
+import '../inbox/messages.css';
+import './surveys.css';
+
+interface Props {
+  /** The list; nothing when it could not be read. */
+  list: List | undefined;
+  /** What a refused post held, and why it was refused. */
+  posted?: Readonly<Record<string, string>> | undefined;
+  refusal?: Refusal | undefined;
+  locale: Locale;
+}
+
+const { list, posted, refusal, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const adds = refusal !== undefined || url.searchParams.get('add') === NEW_SURVEY.add;
+const done =
+  refusal === undefined ? doneText(t, url.searchParams.get('done'), ['remove']) : undefined;
+/** The survey that takes answers; with several, the one that ends first. */
+const [open] = (list?.rows ?? [])
+  .filter(takesAnswers)
+  .sort((one, other) => (one.closesOn ?? '').localeCompare(other.closesOn ?? ''));
+---
+
+<Panel
+  title={list === undefined ? t('error.server.title') : t('panel.place.messages')}
+  documentTitle={t('survey.list.title')}
+  locale={locale}
+  place={SURVEYS_PATH}
+>
+  {list !== undefined && <NewSurveyLink slot="actions" list={list} locale={locale} />}
+  {list === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <div class="in-beside sv-beside">
+      <Beside listName={t('survey.list.title')} sheetName={t('survey.step.answers')}>
+        <SurveyList slot="list" list={list} locale={locale}>
+          {list.rows.length === 0 && (
+            <div class="in-empty">
+              <p>{t('survey.list.empty')}</p>
+            </div>
+          )}
+        </SurveyList>
+        {done !== undefined && <DoneLine slot="done" done={done} />}
+        <div class="in-none">
+          <span class="in-none-icon">
+            <Icon name="poll" size={28} />
+          </span>
+          <p class="in-none-title">
+            {open !== undefined
+              ? (open.title[locale] ?? open.title.en)
+              : t(list.rows.length === 0 ? 'survey.list.empty' : 'survey.none.title')}
+          </p>
+          {open !== undefined ? (
+            <>
+              <p>
+                {t('survey.none.open', {
+                  sent: countText(locale, open.sent),
+                  people: countText(locale, open.people),
+                  day: open.closesOn === null ? '' : shortDay(open.closesOn, locale),
+                })}
+              </p>
+              <Action kind="primary" href={rowPath(open.id, url)}>
+                {t('survey.list.open')}
+              </Action>
+            </>
+          ) : (
+            list.makes.length > 0 && (
+              <Action
+                kind="primary"
+                href={`${listPath(list, url, { add: NEW_SURVEY.add })}#${NEW_SURVEY.at}`}
+              >
+                {t('survey.list.new')}
+              </Action>
+            )
+          )}
+        </div>
+      </Beside>
+      {adds && list.makes.length > 0 && (
+        <NewSurvey list={list} posted={posted} refusal={refusal} locale={locale} />
+      )}
+    </div>
+  )}
+</Panel>

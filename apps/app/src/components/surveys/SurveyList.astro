@@ -1,0 +1,78 @@
+---
+/**
+ * The surveys (docs/slices/P1-22.md, 3.7; docs/slices/P1-23.md, section 10), those of the season in the frame, the
+ * newest first: the name, how many answered or that it is a draft, and at the end the last day. With "Every season" a
+ * row says its season as well; the two chips are drawn only where another season holds a survey. It stands beside an open
+ * survey, whose row is a card, and is the page of a phone. It is drawn with the sheet of the inbox's list, a view of the
+ * same place.
+ */
+import { seasonText } from '@platform/apply/application';
+import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import { listPath, rowPath, type SurveyList } from './screen.ts';
+import { rowEnd, rowText } from './words.ts';
+import '../panel/person-row.css';
+import '../inbox/messages.css';
+import './surveys.css';
+
+interface Props {
+  list: SurveyList;
+  /** The id of the open survey. */
+  current?: string | undefined;
+  locale: Locale;
+}
+
+const { list, current, locale } = Astro.props;
+const { rows, every, others } = list;
+const t = translator(locale);
+const url = Astro.url;
+const chips = [
+  { every: false, label: t('survey.list.this') },
+  { every: true, label: t('panel.tab.everySeason') },
+].map((chip) => ({
+  value: chip.every ? 'every' : 'this',
+  label: chip.label,
+  href: listPath({ ...list, every: chip.every }, url),
+  checked: chip.every === every,
+}));
+---
+
+<div class="in-list">
+  {(every || others) && (
+    <div class="in-chips">
+      <ChoiceChips name="surveys" legend={t('survey.field.season')} options={chips} />
+    </div>
+  )}
+  {rows.length > 0 && (
+    <ul class="sv-rows" role="list" aria-label={t('survey.list.title')}>
+      {rows.map((survey) => {
+        const end = rowEnd(t, locale, survey);
+        return (
+          <li class:list={['pk-person', 'in-row', survey.id === current && 'pk-person--current']}>
+            <a
+              class="pk-person-main"
+              href={rowPath(survey.id, url)}
+              aria-current={survey.id === current ? 'page' : undefined}
+            >
+              <span class="pk-person-text">
+                <span class="in-row-who">
+                  <span
+                    class="pk-person-name"
+                    lang={survey.title[locale] === undefined ? 'en' : undefined}
+                  >
+                    {survey.title[locale] ?? survey.title.en}
+                  </span>
+                  {end !== undefined && <span class="sv-row-end">{end}</span>}
+                </span>
+                <span class="in-row-text">{rowText(t, locale, survey)}</span>
+                {every && <span class="in-row-by">{seasonText(survey.seasonName, locale)}</span>}
+              </span>
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  )}
+  <slot />
+</div>

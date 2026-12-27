@@ -1,0 +1,106 @@
+---
+/**
+ * The sheet a survey is made in (docs/slices/P3-07.md; docs/slices/P1-22.md, 3.7): its name in English, what it starts
+ * from, and its season where the reader may make one in several. It opens over the list with `?add=survey`, posts to the
+ * address the surveys had before, and leads to the draft.
+ */
+import { seasonText } from '@platform/apply/application';
+import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import Sheet from '../applications/Sheet.astro';
+import Action from '../panel/Action.astro';
+import { NEW_SURVEY, SURVEYS_POST } from './paths.ts';
+import { listPath, type SurveyList } from './screen.ts';
+import SurveyRefusal from './RefusalLine.astro';
+import type { Refusal } from './refusal.ts';
+import '../staff/editor.css';
+import './surveys.css';
+
+interface Props {
+  list: SurveyList;
+  /** What a refused post held, and why it was refused. */
+  posted?: Readonly<Record<string, string>> | undefined;
+  refusal?: Refusal | undefined;
+  locale: Locale;
+}
+
+const { list, posted = {}, refusal, locale } = Astro.props;
+const { makes, season } = list;
+const t = translator(locale);
+const url = Astro.url;
+const starter = posted['starter'] ?? 'leader';
+const chosen =
+  makes.find((each) => each.id === posted['season']) ??
+  makes.find((each) => each.id === season?.id) ??
+  makes[0];
+const fault = refusal?.kind === 'refused' && refusal.fields.some((each) => /^title/.test(each));
+---
+
+<Sheet
+  id={NEW_SURVEY.at}
+  title={t('survey.list.new')}
+  open
+  back={listPath(list, url)}
+  locale={locale}
+>
+  <SurveyRefusal locale={locale} refusal={refusal} fieldId={() => 'new-title'} />
+  <form
+    method="post"
+    action={listPath(list, url, {}, SURVEYS_POST)}
+    class="se-page se-form sv-form"
+  >
+    <input type="hidden" name="action" value="survey.create" />
+    <div class="se-field">
+      <label class="se-label" for="new-title">
+        {t('survey.field.title')}
+      </label>
+      <input
+        id="new-title"
+        name="title"
+        required
+        maxlength="120"
+        autocomplete="off"
+        value={posted['title'] ?? ''}
+        aria-describedby="new-title-hint"
+        aria-invalid={fault ? 'true' : undefined}
+      />
+      <p class="se-hint" id="new-title-hint">
+        {t('survey.field.titleHint')}
+      </p>
+    </div>
+    <ChoiceChips
+      type="radio"
+      name="starter"
+      legend={t('survey.field.starter')}
+      describedby="new-starter-hint"
+      options={(['leader', 'blank'] as const).map((value) => ({
+        value,
+        label: t(`survey.starter.${value}`),
+        checked: starter === value,
+      }))}
+    />
+    <p class="se-hint sv-under" id="new-starter-hint">
+      {t('survey.field.starterHint')}
+    </p>
+    {makes.length > 1 ? (
+      <div class="se-field">
+        <label class="se-label" for="new-season">
+          {t('survey.field.season')}
+        </label>
+        <select id="new-season" name="season">
+          {makes.map((each) => (
+            <option value={each.id} selected={each.id === chosen?.id}>
+              {seasonText(each.name, locale)}
+            </option>
+          ))}
+        </select>
+      </div>
+    ) : (
+      <input type="hidden" name="season" value={chosen?.id ?? ''} />
+    )}
+    <div class="sv-form-end">
+      <Action kind="primary">{t('survey.button.create')}</Action>
+    </div>
+  </form>
+</Sheet>

@@ -204,14 +204,21 @@ test.describe('the language and the menus behind the sign-in', { tag: HOME_TAG }
     page,
     request,
   }) => {
-    await asAna(page, request, '/admin/resources?lang=en');
+    const place = '/materials?lang=en';
+    await asAna(page, request, place);
     await page.setViewportSize({ width: 390, height: 844 });
-    const at = page.url();
-    for (const [name, sheet] of [
-      [en['app.menu'], page.getByRole('complementary', { name: en['app.menu'], exact: true })],
-      [en['panel.also'], page.locator('.sh-also-list')],
-      [en['resources.admin.filter.name'], page.locator('.pk-filters[popover]').first()],
+    for (const [name, sheet, path] of [
+      [
+        en['app.menu'],
+        page.getByRole('complementary', { name: en['app.menu'], exact: true }),
+        place,
+      ],
+      [en['panel.also'], page.locator('.sh-also-list'), place],
+      // Materials has chips and no filters (docs/slices/P1-23.md, picture 34): the sheet of filters is the record's.
+      [en['audit.filter.title'], page.locator('.pk-filters[popover]'), '/admin/audit?lang=en'],
     ] as const) {
+      await page.goto(`${APP_ORIGIN}${path}`);
+      const at = page.url();
       await page.getByRole('button', { name, exact: true }).click();
       await expect(sheet).toBeVisible();
       await settled(page);

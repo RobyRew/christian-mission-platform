@@ -1,0 +1,165 @@
+---
+/**
+ * The page of the expenses, whichever address drew it (./screen.ts): a view of Money with its list and the open one, or
+ * Today with what waits there when the expense was opened from Today. The page has its guard and its reading; this
+ * part only draws.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Panel from '../../../layouts/Panel.astro';
+import { placeOf, sees } from '../../../panel/nav.ts';
+import { QUEUE_KINDS } from '../../../panel/queue/queue.ts';
+import { readBeside } from '../../../panel/queue/today.ts';
+import { panelFrame } from '../../../panel/season.ts';
+import '../../applications/people.css';
+import { DOOR_PATH, OFFICE_TODAY } from '../../door/paths.ts';
+import Action from '../../panel/Action.astro';
+import { noteOpened } from '../../search/opened.ts';
+import { withQuery } from '../../staff/paths.ts';
+import { waitingKinds } from '../../today/waiting.ts';
+import WaitingList from '../../today/WaitingList.astro';
+import '../../today/office.css';
+import { EXPORT_PARAMETER, EXPORT_PATH } from '../closing/paths.ts';
+import { EXPENSES_PATH, NEW_EXPENSE_PATH } from '../paths.ts';
+import { expensesHome } from '../reach.ts';
+import ExpenseSheet from './ExpenseSheet.astro';
+import ExpensesList from './ExpensesList.astro';
+import type { ExpenseScreen } from './screen.ts';
+
+interface Props {
+  screen: ExpenseScreen;
+  actor: Actor;
+}
+
+const { screen, actor } = Astro.props;
+const { list, opened, first, query, url, locale } = screen;
+const t = translator(locale);
+const home = expensesHome(actor);
+if (opened !== undefined && !first) {
+  noteOpened(actor.person, { kind: 'expense', id: opened.expense.id });
+}
+const inSeason = query['season'] === undefined ? {} : { season: query['season'] };
+
+/** What waits on Today, for an expense opened from there. */
+async function readWaiting(id: string) {
+  const { season, carried } = await panelFrame(
+    Astro.locals,
+    actor,
+    placeOf('/money/expenses/[expense]', url.pathname, { expense: id }),
+    url,
+  );
+  const queue = await readBeside(
+    Astro.locals.services().pool,
+    actor,
+    season,
+    Astro.locals.requestId,
+    id,
+  );
+  return (
+    queue &&
+    waitingKinds(queue, QUEUE_KINDS, {
+      t,
+      locale,
+      url,
+      season: season === undefined ? undefined : { id: season.id, carried },
+      reminds: false,
+      expenses: home,
+      now: new Date(),
+    })
+  );
+}
+const kinds =
+  list === undefined && opened !== undefined ? await readWaiting(opened.expense.id) : undefined;
+const season = list?.board.season;
+const canEnter = list?.board.canEnter === true;
+/** The sheet of the export is opened over the expenses of Money. */
+const canExport =
+  season !== undefined && home.list === EXPENSES_PATH && sees(actor, EXPORT_PATH, {});
+/** The orange button of the page is the answer; without one to give it is the new expense. */
+const enters = screen.reviews ? 'soft' : 'primary';
+const enterHref = withQuery(
+  NEW_EXPENSE_PATH,
+  url,
+  season === undefined ? {} : { season: season.id },
+);
+const exportHref = withQuery(EXPENSES_PATH, url, { ...query, [EXPORT_PARAMETER]: '1' });
+---
+
+{list !== undefined ? (
+  <Panel
+    title={t('panel.place.money')}
+    documentTitle={first ? t('panel.page.expenses') : t('panel.page.expense')}
+    locale={locale}
+    place={home.list}
+  >
+    {(canExport || canEnter) && (
+      <Fragment slot="actions">
+        {canExport && (
+          <a class="se-button pk-button ap-soft ap-desk" href={exportHref}>
+            <Icon name="download" size={18} />
+            <span>{t('finance.expenses.export')}</span>
+          </a>
+        )}
+        {canEnter &&
+          (enters === 'soft' ? (
+            <a class="se-button pk-button ap-soft" href={enterHref}>
+              <Icon name="plus" size={18} />
+              <span>{t('finance.expenses.new')}</span>
+            </a>
+          ) : (
+            <Action kind="primary" icon="plus" href={enterHref}>
+              {t('finance.expenses.new')}
+            </Action>
+          ))}
+      </Fragment>
+    )}
+    <ExpenseSheet
+      screen={screen}
+      home={home}
+      listName={t('panel.page.expenses')}
+      back={{ href: withQuery(home.list, url, query), label: t('panel.page.expenses') }}
+    >
+      <ExpensesList
+        slot="list"
+        {...list}
+        empty={screen.empty}
+        home={home}
+        current={opened?.expense.id}
+        exportHref={canExport ? exportHref : undefined}
+        url={url}
+        locale={locale}
+      />
+    </ExpenseSheet>
+    <slot />
+  </Panel>
+) : (
+  <Panel
+    title={t('panel.page.overview')}
+    documentTitle={t('panel.page.expense')}
+    locale={locale}
+    place={OFFICE_TODAY}
+  >
+    <ExpenseSheet
+      screen={screen}
+      home={home}
+      listName={t('panel.today.waiting')}
+      back={{ href: withQuery(DOOR_PATH, url, inSeason), label: t('panel.page.overview') }}
+    >
+      <Fragment slot="list">
+        {kinds === undefined ? (
+          <p class="of-failed">{t('panel.today.unread')}</p>
+        ) : (
+          <WaitingList
+            kinds={kinds}
+            label={t('panel.today.waiting')}
+            locale={locale}
+            current={`today-${opened?.expense.id ?? ''}`}
+            compact
+          />
+        )}
+      </Fragment>
+    </ExpenseSheet>
+  </Panel>
+)}

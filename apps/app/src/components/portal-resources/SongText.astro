@@ -35,7 +35,7 @@ const parts = [
     label:
       chorded.length === 1
         ? t('resources.song.chords')
-        : `${t('resources.song.chords')} · ${LOCALE_NAMES[entry.locale]}`,
+        : `${t('resources.song.chords')}, ${LOCALE_NAMES[entry.locale]}`,
     lang: entry.locale,
     text: entry.chords ?? '',
     chords: true,

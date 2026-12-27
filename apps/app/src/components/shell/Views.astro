@@ -7,7 +7,7 @@
  * On a page of the place that is none of its views, one of "Also here", the button has the name of the place: the name
  * of a view would say that it is the one drawn.
  */
-import { type Locale, translator } from '@platform/i18n';
+import { type Locale, plural, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import type { Shell } from '../../shell/frame.ts';
@@ -44,6 +44,16 @@ const current = views.find((view) => view.current);
                   <b aria-hidden="true">{countText(locale, view.unread)}</b>
                   <span class="pn-hidden">
                     {t('app.unread', { count: countText(locale, view.unread) })}
+                  </span>
+                </>
+              )}
+              {view.waits > 0 && (
+                <>
+                  <b aria-hidden="true">{countText(locale, view.waits)}</b>
+                  <span class="pn-hidden">
+                    {t(plural(locale, 'panel.waits', view.waits), {
+                      count: countText(locale, view.waits),
+                    })}
                   </span>
                 </>
               )}

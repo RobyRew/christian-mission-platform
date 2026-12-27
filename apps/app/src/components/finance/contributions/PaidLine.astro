@@ -1,0 +1,85 @@
+---
+/**
+ * The line after a contribution was marked paid, or taken back (docs/slices/P1-22.md, 3.1 "Undo"; docs/slices/P1-23.md,
+ * section 6): who, how much, and for 30 seconds the way back, which posts the version each was marked with. It is said
+ * from the contributions themselves, so an address that is opened later says nothing. The contributions and Today draw
+ * it, each with what it read.
+ */
+import type { ContributionRow } from '@platform/apply/trip/contributions';
+import { type Locale, translator } from '@platform/i18n';
+import { siteDateLocale } from '@platform/i18n/dates';
+
+import { countText } from '../../applications/words.ts';
+import { paidLeft } from '../../applications/paid.ts';
+import { FROM_FIELD } from '../../applications/remind.ts';
+import DoneLine from '../../panel/DoneLine.astro';
+import { itemOf } from './items.ts';
+import type { Changes } from './load.ts';
+import { CHANGED, namedIn, PAID, SAVED, UNPAID } from './paths.ts';
+import { nameOf, paidText } from './words.ts';
+
+interface Props {
+  /** Those the page read, among them whoever the address names. */
+  rows: readonly ContributionRow[];
+  /** Where Undo posts, with the view it leads back to. */
+  action: string;
+  /** The page to lead back to, when it is not the view. */
+  from?: string | undefined;
+  /** Which of them the reader may take back. */
+  changes: Changes;
+  locale: Locale;
+}
+
+const { rows, action, from, changes, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+
+const among = (ids: readonly string[]): ContributionRow[] =>
+  rows.filter(({ application }) => ids.includes(application));
+const marked = among(namedIn(url, PAID)).filter((row) => paidLeft(row) !== undefined);
+const undone = marked.filter(changes);
+const left = Math.min(...undone.map((row) => paidLeft(row) ?? 0));
+const changed = among(namedIn(url, CHANGED));
+const done = url.searchParams.get('done');
+const said =
+  marked.length > 0
+    ? changed.length > 0
+      ? t('contributions.done.some', {
+          count: countText(locale, marked.length),
+          all: countText(locale, marked.length + changed.length),
+        })
+      : paidText(t, locale, marked)
+    : done === UNPAID
+      ? t('applications.undo.done')
+      : done === SAVED
+        ? t('trip.done.contribution')
+        : undefined;
+const others =
+  changed.length === 0
+    ? undefined
+    : t('contributions.done.changed', {
+        names: new Intl.ListFormat(siteDateLocale(locale), { type: 'conjunction' }).format(
+          changed.map(nameOf),
+        ),
+      });
+---
+
+{said !== undefined && (
+  <DoneLine
+    done={said}
+    then={others}
+    undo={
+      undone.length > 0
+        ? {
+            action,
+            fields: [
+              ['action', 'contribution.unpaid'],
+              ...(from === undefined ? [] : [[FROM_FIELD, from] as const]),
+              ...undone.map((row) => ['item', itemOf(row)] as const),
+            ],
+            left,
+          }
+        : undefined
+    }
+  />
+)}

@@ -1,0 +1,71 @@
+---
+/**
+ * The place somebody offers, under their words (docs/slices/P1-22.md, 3.7; the picture 31-messages): what it is and
+ * where, on the well with a house over the sea, and "Add this place" for whoever keeps the places. A place the list has
+ * by that name leads to it instead.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { Proposal } from '@platform/contact/inbox';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import SeasonSea from '../shell/SeasonSea.astro';
+import { withQuery } from '../staff/paths.ts';
+import { LOCATIONS_PATH } from '../teams/paths.ts';
+import { ADD_PLACE_ID } from './fields.ts';
+import type { PlacesOf } from './places.ts';
+import { placeName, whereabouts } from './words.ts';
+
+interface Props {
+  /** The message's id: each offer has waves of its own. */
+  id: string;
+  proposal: Proposal;
+  /** The language the visitor wrote in. */
+  language: Locale;
+  places: PlacesOf | undefined;
+  locale: Locale;
+}
+
+const { id, proposal, language, places, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<section class="in-offer" aria-labelledby="offer">
+  <span class="in-offer-picture" aria-hidden="true">
+    <SeasonSea sea={{ seed: id, colour: 'orange', at: 0.12 }} size="small" />
+    <svg viewBox="0 0 40 30" focusable="false">
+      <path class="in-roof" d="M20 1 38 11.5H2Z"></path>
+      <path class="in-wall" d="M5 11.5h30V28a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2Z"></path>
+      <path class="in-door" d="M17 20h6v10h-6Z"></path>
+    </svg>
+  </span>
+  <div class="in-offer-text">
+    <p class="in-offer-name" id="offer">
+      {placeName(t, proposal)}
+    </p>
+    <p class="in-offer-where">
+      <span lang={proposal.region === null ? undefined : language}>
+        {whereabouts(locale, proposal)}
+      </span>
+      {proposal.siteDetail !== null && <span lang={language}>{proposal.siteDetail}</span>}
+    </p>
+  </div>
+  {places !== undefined &&
+    (places.known === undefined ? (
+      <button
+        type="button"
+        class="se-button pk-button pk-button--secondary"
+        popovertarget={ADD_PLACE_ID}
+      >
+        <Icon name="plus" size={18} />
+        <span>{t('inbox.offer.add')}</span>
+      </button>
+    ) : (
+      <a
+        class="se-button pk-button pk-button--quiet"
+        href={`${withQuery(LOCATIONS_PATH, Astro.url)}#location-${places.known}`}
+      >
+        <Icon name="check" size={18} />
+        <span>{t('inbox.offer.known')}</span>
+      </a>
+    ))}
+</section>

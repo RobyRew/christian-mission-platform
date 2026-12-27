@@ -1,211 +1,138 @@
 ---
 /**
- * A message or a location proposal (docs/slices/P1-09.md, decisions 5, 16 and 17, rulings 24, 26 and 27),
- * behind `inbox.manage` for the organisation, held plainly or for the messages addressed to the reader: what
- * was sent, the thread of replies, the reply, and the forms of the status, the assignee and the spam mark.
- * An address that names no id, no message, or a message not addressed to the reader is one and the same 404.
- * Opening a message changes nothing of it.
+ * Where the forms of a message post (docs/slices/P1-09.md, decisions 5, 16 and 17, rulings 26 and 27), behind
+ * `inbox.manage` for the organisation, held plainly or for the messages addressed to the reader. The page itself is
+ * `/messages/<id>` (docs/slices/P1-23.md, section 4): opened here, the address leads there in one step. What is no id of
+ * a message leads nowhere: it is answered 404 here, so that nothing typed after the address reaches a `Location`.
  *
- * Each form posts `action` here with the message's version (`expected`). After an action the browser is sent
- * back here with `?done=<action>`; a refused one draws the page again with its status and the message as it
- * is now. The text of a refused reply is kept in the page, a failure of the outbox (500) included: the reply
- * and its email are written in one transaction, so neither is left without the other. It is not kept where
- * the message is no longer the reader's to read, the plain 404 (ruling 40), nor for a body that is no form.
- * No script.
+ * Each form posts `action` with the message's version (`expected`). After an action the browser is sent to the page
+ * with `?done=<action>`; a refused one draws the page here with its status and the message as it is now. The text of a
+ * refused reply is kept in the page, a failure of the outbox (500) included: the reply and its email are written in one
+ * transaction, so neither is left without the other. It is not kept where the message is no longer the reader's to
+ * read, the plain 404 (ruling 40), nor for a body that is no form.
  *
- * Drawn in the control panel (docs/slices/P1-18.md). The panel's layout writes one title as both the
- * document's title and the page's `h1`, and the document's title names the kind alone (ruling 39), so the
- * `h1` is the kind and the line under it names the visitor; the state and the assignee are badges beside
- * it, with the address and the phone as text (ruling 26) and the time. Then what was sent, the replies when
- * there are any, and the reply; how the message is handled stands beside them on a wide screen, and on a phone
- * in a bar over the tab bar.
+ * `place` adds the place a message offers to the list of places, for whoever keeps that list, in a transaction of its
+ * own permission; a refused one draws its sheet again with what was typed.
  */
 import { normalId } from '@platform/core/access/scopes';
 
 import {
+  isReply,
   MESSAGE_FORM_MAX_BYTES,
   parseMessageAction,
   performMessageAction,
 } from '../../../components/inbox/actions.ts';
-import { ASSIGNEE_ID, REPLY_ID } from '../../../components/inbox/fields.ts';
-import Handling from '../../../components/inbox/Handling.astro';
-import HandlingBar from '../../../components/inbox/HandlingBar.astro';
-import { asInbox, loadMessage, type MessagePage } from '../../../components/inbox/load.ts';
-import { INBOX_PATH, messagePath } from '../../../components/inbox/paths.ts';
-import { faultsOfRefusal, type Refusal, refusalOf } from '../../../components/inbox/refusal.ts';
-import RefusalLine from '../../../components/inbox/RefusalLine.astro';
-import ReplyForm from '../../../components/inbox/ReplyForm.astro';
-import Sent from '../../../components/inbox/Sent.astro';
-import Thread from '../../../components/inbox/Thread.astro';
-import Unsent from '../../../components/inbox/Unsent.astro';
-import { assignedText } from '../../../components/inbox/words.ts';
-import Action from '../../../components/panel/Action.astro';
-import Badge from '../../../components/panel/Badge.astro';
-import Empty from '../../../components/panel/Empty.astro';
-import { versionOf } from '../../../components/staff/form.ts';
+import { keptOf } from '../../../components/inbox/filter.ts';
+import { asInbox } from '../../../components/inbox/load.ts';
+import MessageScreen from '../../../components/inbox/MessageScreen.astro';
+import NoMessage from '../../../components/inbox/NoMessage.astro';
+import { messagePath } from '../../../components/inbox/paths.ts';
+import { addPlace, keepsPlaces } from '../../../components/inbox/places.ts';
+import { type Refusal, refusalOf } from '../../../components/inbox/refusal.ts';
+import {
+  type MessageScreen as Screen,
+  ownSignature,
+  readMessageScreen,
+} from '../../../components/inbox/screen.ts';
+import {
+  postedValues,
+  UnknownAction,
+  type Values,
+  versionOf,
+} from '../../../components/staff/form.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
-import StatusLine from '../../../components/staff/StatusLine.astro';
-import When from '../../../components/staff/When.astro';
-import Panel from '../../../layouts/Panel.astro';
+import { refusalOf as placeRefusalOf } from '../../../components/teams/refusal.ts';
 import { readForm, staffRequest } from '../../../staff.ts';
-import '../../../components/staff/editor.css';
-import '../../../components/inbox/inbox.css';
 
 export const prerender = false;
 
 const { actor, locale, t } = staffRequest(Astro);
+const { locals, url } = Astro;
 const id = normalId(Astro.params['id'] ?? '');
-const where = { requestId: Astro.locals.requestId, page: 'inbox.message' };
+const where = { requestId: locals.requestId, page: 'inbox.message' };
+const page = (parameters: Record<string, string> = {}): string =>
+  withQuery(messagePath(id ?? ''), url, { ...keptOf(url), ...parameters });
 
 let refusal: Refusal | undefined;
-/** The text of a refused reply, and the assignee of an assignment at fault: a stale one shows the one now. */
+/** The text of a refused reply, and the version it was posted with when the reply failed. */
 let typed: string | undefined;
-let assignee: string | undefined;
-/** The version a reply was posted with, when the reply failed. */
 let posted: number | undefined;
+/** The sheet of the place, refused. */
+let adding: { values: Values; faults: Map<string, string> } | undefined;
 
-if (Astro.request.method === 'POST' && id !== undefined) {
+if (Astro.request.method !== 'POST') {
+  if (id !== undefined) locals.seeOther = page();
+} else if (id !== undefined) {
   let form: URLSearchParams | undefined;
   try {
     form = await readForm(Astro.request, MESSAGE_FORM_MAX_BYTES);
-    const action = parseMessageAction(form);
-    const { settings } = Astro.locals;
-    const { pool } = Astro.locals.services();
-    await asInbox(pool, actor, (client) => performMessageAction(client, { id, action, settings }));
-    Astro.locals.seeOther = withQuery(messagePath(id), Astro.url, { done: action.action });
+    if (form.get('action') === 'place') {
+      if (!keepsPlaces(actor)) throw new UnknownAction();
+      await addPlace(locals.services().pool, actor, form);
+      locals.seeOther = page({ done: 'place' });
+    } else {
+      const action = parseMessageAction(form);
+      const { settings } = locals;
+      const { pool } = locals.services();
+      const signature = isReply(action.action) ? await ownSignature(locals) : [];
+      await asInbox(pool, actor, (client) =>
+        performMessageAction(client, { id, action, settings, signature }),
+      );
+      locals.seeOther = page({ done: action.action });
+    }
   } catch (error) {
     const action = form?.get('action');
-    refusal = refusalOf(error, where, action === 'reply');
-    if (action === 'reply') typed = form?.get('body') ?? '';
-    if (form !== undefined && typed !== undefined && refusal.kind === 'failed') {
-      posted = versionOf(form) ?? undefined;
-    }
-    if (action === 'assign' && refusal.kind === 'invalid') {
-      assignee = form?.get('assignee') ?? undefined;
+    const placed = action === 'place' ? placeRefusalOf(error, where) : undefined;
+    if (form !== undefined && placed?.kind === 'refused') {
+      const words = t(placed.code === 'taken' ? 'inbox.place.taken' : 'teams.fault.invalid');
+      adding = {
+        values: postedValues(form),
+        faults: new Map(placed.fields.map((field) => [field, words])),
+      };
+      Astro.response.status = placed.status;
+    } else {
+      refusal = refusalOf(error, where, isReply(action));
+      // Close is refused with an answer in the field, which stays there.
+      if (isReply(action) || (action === 'close' && refusal.kind === 'invalid')) {
+        typed = form?.get('body') ?? '';
+      }
+      if (form !== undefined && typed !== undefined && refusal.kind === 'failed') {
+        posted = versionOf(form) ?? undefined;
+      }
     }
   }
 }
 
 // The message is read once for a drawing, since a read is recorded: not after an action that was done, nor
 // where there is no message. After a failure it is read only for a reply, whose text the page keeps.
-let page: MessagePage | undefined;
+let screen: Screen | null = null;
 if (
   id !== undefined &&
-  Astro.locals.seeOther === undefined &&
+  locals.seeOther === undefined &&
   refusal?.kind !== 'not_found' &&
   (refusal?.kind !== 'failed' || typed !== undefined)
 ) {
   try {
-    const { pool } = Astro.locals.services();
-    const found = await asInbox(pool, actor, (client) => loadMessage(client, id));
-    if (found === null) refusal = { kind: 'not_found', status: 404 };
-    else page = found;
+    screen = await readMessageScreen(locals, actor, id, { url, locale, t });
+    if (screen === null) refusal = { kind: 'not_found', status: 404 };
   } catch (error) {
     refusal = refusalOf(error, where);
   }
 }
-if (id === undefined) refusal = { kind: 'not_found', status: 404 };
+if (id === undefined && locals.seeOther === undefined) refusal = { kind: 'not_found', status: 404 };
 if (refusal !== undefined) Astro.response.status = refusal.status;
-
-const message = page?.message;
-/** A failed reply under a message that has moved on since: it may be the reply itself that moved it. */
-const unsure = posted !== undefined && message !== undefined && message.version !== posted;
-const self = id === undefined ? INBOX_PATH : withQuery(messagePath(id), Astro.url);
-const faults = faultsOfRefusal(refusal);
-/**
- * The title of the document, and the page's `h1` with it, names the kind alone: a browser keeps titles in
- * its history and its list of tabs, where a visitor's name has no place. The line under it names the
- * visitor.
- */
-const title =
-  message === undefined
-    ? refusal?.kind === 'failed'
-      ? t('error.server.title')
-      : t('inbox.notFound.title')
-    : t(`inbox.kind.${message.kind}`);
-const heading =
-  message === undefined
-    ? title
-    : message.kind === 'location'
-      ? t('inbox.message.titleLocation', { name: message.name })
-      : t('inbox.message.title', { name: message.name });
-/** No route of the service sends a refusal here in the address. */
-const NO_SOURCES: ReadonlySet<string> = new Set();
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Panel title={title} locale={locale}>
-    {page === undefined || message === undefined ? (
-      refusal?.kind === 'failed' ? (
-        <>
-          <Empty title={t('error.server.text')} icon="alert" />
-          {typed !== undefined && typed !== '' && (
-            <div class="se-page">
-              <Unsent text={typed} locale={locale} />
-            </div>
-          )}
-        </>
-      ) : (
-        <Empty title={t('inbox.notFound.title')} text={t('inbox.notFound.text')} icon="message">
-          <Action href={withQuery(INBOX_PATH, Astro.url)}>{t('inbox.back')}</Action>
-        </Empty>
-      )
-    ) : (
-      <div class="in-page">
-        <div class="in-state">
-          <p class="in-title">{heading}</p>
-          <p class="in-tags">
-            <Badge tone={message.status === 'new' ? 'info' : 'neutral'}>
-              {t(`inbox.status.${message.status}`)}
-            </Badge>
-            {message.spam && <Badge tone="warn">{t('inbox.status.spam')}</Badge>}
-          </p>
-          <p class="in-break">{assignedText(t, page.names, message.assignee)}</p>
-          <p class="in-from">
-            <span>{message.email}</span>
-            {message.proposal !== null && message.proposal.phone !== null && (
-              <span>{message.proposal.phone}</span>
-            )}
-            <When at={message.createdAt} locale={locale} />
-          </p>
-        </div>
-        <StatusLine url={Astro.url} locale={locale} prefix="inbox" sources={NO_SOURCES} />
-        <RefusalLine
-          refusal={refusal}
-          unsure={unsure}
-          locale={locale}
-          fieldId={(name: string) => (name === 'body' ? REPLY_ID : ASSIGNEE_ID)}
-          fieldLabel={(name: string) =>
-            name === 'body' ? t('inbox.reply.body') : t('inbox.handle.assignee')
-          }
-        />
-        <div class="in-message">
-          <div class="se-page">
-            <Sent page={page} locale={locale} />
-            <Thread
-              replies={message.replies}
-              names={page.names}
-              language={message.locale}
-              locale={locale}
-            />
-            <ReplyForm
-              message={message}
-              action={self}
-              typed={typed}
-              posted={posted}
-              faults={faults}
-              locale={locale}
-            />
-          </div>
-          <Handling page={page} action={self} faults={faults} posted={assignee} locale={locale} />
-        </div>
-        <HandlingBar
-          message={message}
-          action={self}
-          sheet={!faults.has('assignee')}
-          locale={locale}
-        />
-      </div>
-    )}
-  </Panel>
-)}
+{locals.seeOther === undefined &&
+  (screen === null ? (
+    <NoMessage failed={refusal?.kind === 'failed'} typed={typed} locale={locale} />
+  ) : (
+    <MessageScreen
+      screen={screen}
+      locale={locale}
+      refusal={refusal}
+      typed={typed}
+      posted={posted}
+      adding={adding}
+    />
+  ))}

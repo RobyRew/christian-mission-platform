@@ -1,0 +1,71 @@
+---
+/**
+ * What one person answered (docs/slices/P3-07.md; SUR-01, SUR-03), in a sheet over the survey: every question with its
+ * answer, and their note of each day of the mission. Of somebody who has not sent it, nothing they wrote is read or drawn
+ * (choice 7), and none of it to a reader who was in the same team (P1-24, rule 10). Opening it is recorded as a read.
+ */
+import AnswerList from '@platform/forms/components/AnswerList.astro';
+import { type Locale, translator } from '@platform/i18n';
+import type { RespondentAnswers } from '@platform/season/surveys/results';
+
+import Sheet from '../applications/Sheet.astro';
+import { shortDay } from '../portal/words.ts';
+import { rowPath } from './screen.ts';
+import { personText, teamText } from './words.ts';
+import './answer.css';
+import './surveys.css';
+
+interface Props {
+  of: RespondentAnswers;
+  /** Where the cross leads beside the survey: back to what was said, or to everybody it was sent to. */
+  back: Readonly<Record<string, string>>;
+  locale: Locale;
+}
+
+const { of, back, locale } = Astro.props;
+const { survey, respondent, response, definition } = of;
+const t = translator(locale);
+const notes = Object.entries(response?.days ?? {}).sort(([one], [other]) =>
+  one.localeCompare(other),
+);
+---
+
+<Sheet
+  id="survey-sheet"
+  title={`${respondent.givenName} ${respondent.familyName}`}
+  open
+  back={rowPath(survey.id, Astro.url, back)}
+  wide
+  locale={locale}
+>
+  <div class="sv-stack">
+    <p class="sv-note sv-two">
+      <span>{teamText(t, respondent)}</span>
+      <span>{personText(t, locale, survey, respondent)}</span>
+    </p>
+    {of.own ? (
+      <p>{t('survey.response.own')}</p>
+    ) : response === null || definition === null ? (
+      <p>{t('survey.response.notSent')}</p>
+    ) : (
+      <div class="sv-answers">
+        <AnswerList definition={definition} answers={response.answers} locale={locale} />
+      </div>
+    )}
+    {notes.length > 0 && (
+      <section class="sv-part sv-answers" aria-labelledby="answer-notes">
+        <h3 class="sv-h" id="answer-notes">
+          {t('survey.response.notes')}
+        </h3>
+        <dl>
+          {notes.map(([day, note]) => (
+            <div>
+              <dt>{shortDay(day, locale)}</dt>
+              <dd class="sv-wrote">{note}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    )}
+  </div>
+</Sheet>

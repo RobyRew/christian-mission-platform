@@ -1,7 +1,8 @@
 /**
- * Acceptance tests 28 to 31 of docs/slices/P1-08.md (part 2), with rulings 17 to 23, 27 and 29: the resources
- * of the public site as staff edit them, over HTTP against the built service, on a migrated and seeded
- * database of the file's own and two directories of files of its own.
+ * Acceptance tests 28 to 31 of docs/slices/P1-08.md (part 2), with rulings 17 to 23, 27 and 29: the materials as the
+ * office edits them, over HTTP against the built service, on a migrated and seeded database of the file's own and two
+ * directories of files of its own. They are read at `/materials` and posted to the addresses they had before
+ * (docs/slices/P1-23.md, section 4).
  *
  * The routes are Astro routes and the integration settings compile no `.astro` file, so the file starts the
  * build of `apps/app` (`node .`) and asks it as a browser would. The build must be current: run
@@ -37,7 +38,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { IDENTITY_PATHS } from '../../../packages/core/src/identity.ts';
 import { createPool, withClient } from '../../../packages/db/src/client.ts';
 import { type ActorContext, withContext } from '../../../packages/db/src/context.ts';
-import { SEED_PEOPLE, SEED_RESOURCES, SEED_SEASONS } from '../../../packages/db/src/seed/data.ts';
+import {
+  SEED_PEOPLE,
+  SEED_RESOURCES,
+  SEED_SEASONS,
+  SEED_SETLISTS,
+} from '../../../packages/db/src/seed/data.ts';
 import { seed } from '../../../packages/db/src/seed/seed.ts';
 import {
   type MigratedDatabase,
@@ -102,6 +108,9 @@ const BROWSER_LANGUAGE = 'en-GB,en;q=0.9';
 /** The multipart boundary of every upload this file sends. */
 const BOUNDARY = '----example-boundary-resources';
 
+/** The place of the materials, where everything is read (docs/slices/P1-23.md, section 4). */
+const PLACE = '/materials';
+/** The addresses of before, which take the posts and lead a read on to the place. */
 const LIST = '/admin/resources';
 const NEW = `${LIST}/new`;
 
@@ -572,16 +581,22 @@ let stores: MediaStores;
 let ana: string;
 let sam: string;
 
+/** The page of a material. */
 function pathOf(id: string): string {
+  return `${PLACE}/${id}`;
+}
+
+/** The address the forms of that page post to. */
+function postOf(id: string): string {
   return `${LIST}/${id}`;
 }
 
 function uploadPath(id: string): string {
-  return `${pathOf(id)}/upload`;
+  return `${postOf(id)}/upload`;
 }
 
 function filePath(resource: string, asset: string): string {
-  return `${pathOf(resource)}/files/${asset}`;
+  return `${postOf(resource)}/files/${asset}`;
 }
 
 function view(cookie: string, path: string): Promise<Answer> {
@@ -610,16 +625,20 @@ function post(
   });
 }
 
-/** Reads the page at `path` as Ana and posts the form that holds `where`, with `changes` over its fields. */
+/**
+ * Reads the page at `path` as Ana and posts the form that holds `where`, with `changes` over its fields, by its first
+ * button or the one that holds `press`: `yes` answers the question a form that deletes for good stands in.
+ */
 async function submit(
   path: string,
   where: Readonly<Record<string, string>>,
   changes: Changes = {},
+  press?: string,
 ): Promise<Answer> {
   const page = await view(ana, path);
   expect(page.status, `the read of ${path} before ${JSON.stringify(where)}`).toBe(200);
   const form = formWith(page.text, where);
-  return post(ana, targetOf(form, path), fieldsOf(form, changes));
+  return post(ana, targetOf(form, path), fieldsOf(form, changes, press));
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -821,8 +840,8 @@ function pdfFile(bytes: Buffer = generatedPdf()): UploadFile {
   return { bytes, name: 'example-lesson.pdf', type: 'application/pdf' };
 }
 
-/** A multipart body of fields and one file under `file`. */
-function multipart(fields: readonly [string, string][], file: UploadFile): Buffer {
+/** A multipart body of fields and, when there is one, a file under `file`. */
+function multipart(fields: readonly [string, string][], file?: UploadFile): Buffer {
   const parts = fields.map(([name, value]) =>
     Buffer.from(
       `--${BOUNDARY}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
@@ -831,13 +850,18 @@ function multipart(fields: readonly [string, string][], file: UploadFile): Buffe
   );
   return Buffer.concat([
     ...parts,
-    Buffer.from(
-      `--${BOUNDARY}\r\nContent-Disposition: form-data; name="file"; filename="${file.name}"\r\n` +
-        `Content-Type: ${file.type}\r\n\r\n`,
-      'utf8',
-    ),
-    file.bytes,
-    Buffer.from(`\r\n--${BOUNDARY}--\r\n`, 'utf8'),
+    ...(file === undefined
+      ? []
+      : [
+          Buffer.from(
+            `--${BOUNDARY}\r\nContent-Disposition: form-data; name="file"; filename="${file.name}"\r\n` +
+              `Content-Type: ${file.type}\r\n\r\n`,
+            'utf8',
+          ),
+          file.bytes,
+          Buffer.from('\r\n', 'utf8'),
+        ]),
+    Buffer.from(`--${BOUNDARY}--\r\n`, 'utf8'),
   ]);
 }
 
@@ -857,6 +881,24 @@ function postUpload(
     },
     body,
   });
+}
+
+/**
+ * Adds a material through the strip of the list of every year, opened for a file or for a link, with what is typed into
+ * it over what it proposes.
+ */
+async function add(
+  typed: Readonly<{ to: string; locale: string; title?: string; url?: string; file?: UploadFile }>,
+): Promise<Answer> {
+  const { file, ...words } = typed;
+  const path = `${PLACE}?all=1&add=${file === undefined ? 'link' : '1'}`;
+  const page = await view(ana, path);
+  expect(page.status, `the read of ${path}`).toBe(200);
+  const strip = formsOf(page.text).find((form) =>
+    form.controls.some((control) => control.attributes.get('name') === 'to'),
+  );
+  if (strip === undefined) throw new Error('The list has no strip');
+  return postUpload(ana, targetOf(strip, path), multipart(fieldsOf(strip, words), file));
 }
 
 /** Uploads `file` through the form the page of the resource draws for `locale`, `changes` over its fields. */
@@ -970,36 +1012,71 @@ afterAll(async () => {
 // 31. The list over the store
 // ---------------------------------------------------------------------------------------------------------
 
-/** The ids of the resources the list links to, each once, in the order of the page. */
+/** The ids of the materials the list links to, each once, in the order of the page. */
 function listed(markup: string): string[] {
-  const found = [...markup.matchAll(/href="\/admin\/resources\/([0-9a-f-]{36})(?:\?[^"]*)?"/g)].map(
+  const found = [...markup.matchAll(/href="\/materials\/([0-9a-f-]{36})(?:\?[^"]*)?"/g)].map(
     (match) => match[1] ?? '',
   );
   return [...new Set(found)];
 }
 
-describe('31. the filters of the list are in its address', () => {
-  test('31. the seeded resources under a season, a kind and published; opened again, the same view', async () => {
-    const seeded = (kind: ResourceKind): string[] =>
-      SEED_RESOURCES.filter((resource) => resource.kind === kind).map((resource) => resource.id);
+describe('31. the list is in its address', () => {
+  const seeded = (...kinds: ResourceKind[]): string[] =>
+    SEED_RESOURCES.filter((resource) => kinds.some((kind) => kind === resource.kind)).map(
+      (resource) => resource.id,
+    );
+
+  test('31. the seeded materials of every year under a kind and not published; opened again, the same view', async () => {
     const games = seeded('game');
     expect(games.length, 'the games of the seed').toBeGreaterThan(1);
     for (const [query, expected] of [
-      ['kind=game', games],
-      ['kind=support_letter', seeded('support_letter')],
-      [
-        `season=${OPEN_SEASON}&published=yes`,
-        [...seeded('lesson'), ...seeded('song'), ...seeded('support_letter')],
-      ],
-      [`season=${OPEN_SEASON}&published=no`, seeded('planning')],
-      ['season=none', games.slice(-1)],
-      ['season=not-an-id&kind=game&published=perhaps', games],
+      ['all=1&kind=game', games],
+      ['all=1&kind=support_letter', seeded('support_letter')],
+      ['all=1&published=no', seeded('planning')],
+      ['all=1&kind=game&published=perhaps', games],
     ] as const) {
-      const first = await view(ana, `${LIST}?${query}`);
+      const first = await view(ana, `${PLACE}?${query}`);
       expect(first.status, query).toBe(200);
       expect(headerOf(first, 'cache-control'), query).toContain('no-store');
       expect(listed(first.text), query).toEqual(expected);
-      expect(listed((await view(ana, `${LIST}?${query}`)).text), query).toEqual(expected);
+      expect(listed((await view(ana, `${PLACE}?${query}`)).text), query).toEqual(expected);
+    }
+  });
+
+  test('31. a season: its songs in the order of its list first, then what is tagged with it or with no season', async () => {
+    const { text } = await view(ana, `${PLACE}?season=${OPEN_SEASON}`);
+    const found = listed(text);
+    const sung = SEED_SETLISTS.filter((entry) => entry.seasonId === OPEN_SEASON)
+      .toSorted((one, other) => one.position - other.position)
+      .map((entry) => entry.resourceId);
+    expect(sung.length, 'the songs in the list of the seed').toBeGreaterThan(1);
+    expect(found.slice(0, sung.length)).toEqual(sung);
+    // The first game of the seed belongs to a season that is over, the last to none.
+    const others = seeded('lesson', 'song', 'planning', 'support_letter', 'game').filter(
+      (id) => id !== seeded('game')[0],
+    );
+    expect(found.toSorted()).toEqual(others.toSorted());
+  });
+
+  test('the addresses of before lead on to the place in one step', async () => {
+    const [lesson = ''] = seeded('lesson');
+    for (const [from, to] of [
+      [LIST, PLACE],
+      [`${LIST}?kind=game&lang=ro`, `${PLACE}?all=1&kind=game&lang=ro`],
+      [`${LIST}/setlists?season=${OPEN_SEASON}`, `${PLACE}?season=${OPEN_SEASON}`],
+      [NEW, `${PLACE}?add=1`],
+      [postOf(lesson), pathOf(lesson)],
+      [`${postOf(lesson)}/song`, pathOf(lesson)],
+    ] as const) {
+      const answer = await view(ana, from);
+      expect([302, 303], from).toContain(answer.status);
+      const url = new URL(headerOf(answer, 'location'), app.origin);
+      const wanted = new URL(to, app.origin);
+      expect(url.pathname, from).toBe(wanted.pathname);
+      expect(Object.fromEntries(url.searchParams), from).toEqual(
+        Object.fromEntries(wanted.searchParams),
+      );
+      expect((await view(ana, `${url.pathname}${url.search}`)).status, from).toBe(200);
     }
   });
 });
@@ -1023,7 +1100,7 @@ describe('28. a post without a matching origin is refused by the guard', () => {
           origin,
         ),
         await post(ana, NEW, { kind: 'game', 'title.en': `${TITLE_WORDS} of no one` }, origin),
-        await post(ana, pathOf(resource.id), { action: 'publish', expected }, origin),
+        await post(ana, postOf(resource.id), { action: 'publish', expected }, origin),
         await postUpload(
           ana,
           uploadPath(resource.id),
@@ -1046,7 +1123,7 @@ describe('28. a post without a matching origin is refused by the guard', () => {
     }
     expect(await stateOf()).toEqual(before);
     // The control: the same post from the service's own origin acts.
-    const own = await post(ana, pathOf(resource.id), { action: 'publish', expected });
+    const own = await post(ana, postOf(resource.id), { action: 'publish', expected });
     expectDone(own, pathOf(resource.id), 'publish');
   });
 });
@@ -1057,7 +1134,7 @@ describe('28. an address that names no resource is 404', () => {
     const before = await stateOf();
     for (const id of [NOTHING, 'not-an-id', `${resource.id}0`, 'constructor']) {
       expect((await view(ana, pathOf(id))).status, `GET ${id}`).toBe(404);
-      const posted = await post(ana, pathOf(id), {
+      const posted = await post(ana, postOf(id), {
         action: 'delete',
         expected: '1',
         confirm: 'yes',
@@ -1083,44 +1160,30 @@ describe('28. an address that names no resource is 404', () => {
 });
 
 describe('28. an input past its limits is refused over the store as it is', () => {
-  test('28. a title of 121 characters on the new form is 422 and creates nothing; one of 120 is taken', async () => {
+  test('28. a title of 121 characters in the strip is 422 and creates nothing; one of 120 is taken', async () => {
     const before = await stateOf();
-    const refused = await submit(
-      NEW,
-      { 'title.en': '' },
-      { kind: 'game', 'title.en': 'x'.repeat(121) },
-    );
+    const link = { url: 'https://example.org/example-game' };
+    const game = { to: 'new.game', locale: 'en' };
+    const refused = await add({ ...game, ...link, title: 'x'.repeat(121) });
     expect(refused.status, said(refused.text)).toBe(422);
     expect(refused.text).toContain('x'.repeat(121));
     expect(await stateOf()).toEqual(before);
 
-    const taken = await submit(
-      NEW,
-      { 'title.en': '' },
-      { kind: 'game', 'title.en': 'x'.repeat(120) },
-    );
-    const url = redirectOf(taken);
-    expect(url.searchParams.get('done')).toBe('create');
-    const id = url.pathname.slice(LIST.length + 1);
-    expect(url.pathname).toBe(pathOf(id));
+    const taken = await add({ ...game, ...link, title: 'x'.repeat(120) });
+    const id = expectDone(taken, PLACE, 'add').searchParams.get('row') ?? '';
     const created = await resourceOf(id);
     expect(created).toMatchObject({ kind: 'game', publishedAt: null, description: null });
     expect(created.title).toEqual({ en: 'x'.repeat(120) });
+    expect(created.items).toMatchObject([{ locale: 'en', url: link.url }]);
   });
 
   test('28. a description past 600 characters, a season of no row and an address of http are 422; the resource as it was', async () => {
     const resource = await newResource();
     const path = pathOf(resource.id);
-    const page = await view(ana, path);
-    const box = formWith(page.text, { action: 'seasons' }).controls.find(
-      (control) => control.value === OPEN_SEASON,
-    );
-    const seasons = box?.attributes.get('name') ?? '';
-    expect(seasons, 'the name of the checkboxes').not.toBe('');
     const before = await stateOf();
     const posts: [Record<string, string>, Changes][] = [
       [{ action: 'save' }, { 'description.en': 'x'.repeat(601) }],
-      [{ action: 'seasons' }, { [seasons]: [OPEN_SEASON, NOTHING] }],
+      [{ action: 'seasons', seasons: OPEN_SEASON }, { seasons: [OPEN_SEASON, NOTHING] }],
       [{ action: 'link.set', locale: 'es' }, { url: 'http://example.org/example' }],
     ];
     for (const [where, changes] of posts) {
@@ -1137,7 +1200,7 @@ describe('27. a link posted for a language that holds a PDF', () => {
       const resource = await newResource({ items: { en: { pdf: generatedPdf() } }, published });
       const what = `published: ${String(published)}`;
       const before = await stateOf();
-      const answer = await post(ana, pathOf(resource.id), {
+      const answer = await post(ana, postOf(resource.id), {
         action: 'link.set',
         expected: String(resource.version),
         locale: 'en',
@@ -1160,7 +1223,7 @@ describe('21. stale is 409 with the newer row', () => {
     const before = await stateOf();
     const mine = await post(
       ana,
-      path,
+      postOf(resource.id),
       fieldsOf(formWith(page.text, where), { 'title.en': `${TITLE_WORDS} of mine` }),
     );
     expect(mine.status, said(mine.text)).toBe(409);
@@ -1196,23 +1259,21 @@ describe('19. each action writes its one audit entry, and a refused or asking po
   test('19. from its creation to its deletion, each action of a resource once', async () => {
     let id = '';
     const created = await entriesOf(async () => {
-      const answer = await submit(
-        NEW,
-        { 'title.en': '' },
-        { kind: 'planning', 'title.en': `${TITLE_WORDS} audited` },
-      );
-      id = redirectOf(answer).pathname.slice(LIST.length + 1);
+      const answer = await add({
+        to: 'new.planning',
+        locale: 'en',
+        title: `${TITLE_WORDS} audited`,
+        file: pdfFile(),
+      });
+      id = expectDone(answer, PLACE, 'add').searchParams.get('row') ?? '';
     });
-    expect(created).toEqual([`resource.create ${id}`]);
+    // Made from the list of every year, so with no season; its file is an action of its own.
+    expect(created).toEqual([`resource.create ${id}`, `resource.set_item ${id}`]);
     const path = pathOf(id);
 
-    const seasons =
-      formWith((await view(ana, path)).text, { action: 'seasons' })
-        .controls.find((control) => control.value === OPEN_SEASON)
-        ?.attributes.get('name') ?? '';
     const steps: [string, Record<string, string>, Changes, string][] = [
       ['save', {}, { 'title.en': `${TITLE_WORDS} audited twice` }, 'update'],
-      ['seasons', {}, { [seasons]: [OPEN_SEASON] }, 'set_seasons'],
+      ['seasons', { seasons: OPEN_SEASON }, {}, 'set_seasons'],
       ['link.set', { locale: 'ro' }, { url: 'https://example.org/example' }, 'set_item'],
       ['link.set', { locale: 'es' }, { url: 'https://example.org/example' }, 'set_item'],
       ['item.remove', { locale: 'es' }, {}, 'remove_item'],
@@ -1237,18 +1298,17 @@ describe('19. each action writes its one audit entry, and a refused or asking po
     });
     expect(refused, 'a refused save').toEqual([]);
 
-    let question = '';
     const asked = await entriesOf(async () => {
-      const answer = await submit(path, { action: 'delete' });
+      const { version } = await resourceOf(id);
+      const answer = await post(ana, postOf(id), { action: 'delete', expected: String(version) });
       expect(answer.status, said(answer.text)).toBe(200);
-      question = answer.text;
+      expect(answer.text).toMatch(/<dialog\b[^>]*\sopen[\s>=]/);
     });
-    expect(asked, 'the first post of a deletion').toEqual([]);
+    expect(asked, 'a deletion posted without the answer to its question').toEqual([]);
     expect((await resourceOf(id)).id).toBe(id);
 
     const deleted = await entriesOf(async () => {
-      const form = formWith(question, { action: 'delete', confirm: 'yes' });
-      expectDone(await post(ana, targetOf(form, path), fieldsOf(form)), LIST, 'delete');
+      expectDone(await submit(path, { action: 'delete' }, {}, 'yes'), PLACE, 'delete');
     });
     expect(deleted).toEqual([`resource.delete ${id}`]);
     expect((await view(ana, path)).status).toBe(404);
@@ -1258,7 +1318,7 @@ describe('19. each action writes its one audit entry, and a refused or asking po
     const one = await newResource({ kind: 'song' });
     const two = await newResource({ kind: 'song' });
     expect(two.position).toBe(one.position + 1);
-    const path = `${LIST}?kind=song`;
+    const path = `${PLACE}?all=1&kind=song`;
     const page = await view(ana, path);
     const form = formsOf(page.text).find((each) =>
       holds(each, { action: 'move', id: two.id, direction: 'up' }),
@@ -1272,7 +1332,8 @@ describe('19. each action writes its one audit entry, and a refused or asking po
           ? 'up'
           : undefined,
       );
-      const url = expectDone(await post(ana, targetOf(form, path), fields), LIST, 'move');
+      const url = expectDone(await post(ana, targetOf(form, path), fields), PLACE, 'move');
+      expect(url.searchParams.get('all')).toBe('1');
       expect(url.searchParams.get('kind')).toBe('song');
     });
     expect(added.sort()).toEqual([`resource.move ${one.id}`, `resource.move ${two.id}`].sort());
@@ -1839,11 +1900,13 @@ describe('30. the private file answers only for the PDF of an item of that resou
     const asset = pdfOf(resource, 'en');
     expect((await view(ana, filePath(resource.id, asset))).status).toBe(200);
     const where = { action: 'item.remove', locale: 'en' };
-    const asked = await submit(path, where);
+    const asked = await post(ana, postOf(resource.id), {
+      ...where,
+      expected: String(resource.version),
+    });
     expect(asked.status).toBe(200);
-    expect((await resourceOf(resource.id)).items, 'the first post removed the PDF').toHaveLength(1);
-    const form = formWith(asked.text, { ...where, confirm: 'yes' });
-    expectDone(await post(ana, targetOf(form, path), fieldsOf(form)), path, 'item.remove');
+    expect((await resourceOf(resource.id)).items, 'a post without its answer').toHaveLength(1);
+    expectDone(await submit(path, where, {}, 'yes'), path, 'item.remove');
     expect((await view(ana, filePath(resource.id, asset))).status).toBe(404);
     expect(await assetIds()).not.toContain(asset);
   });
@@ -1911,7 +1974,7 @@ describe('21. publish, unpublish and delete', () => {
       [hidden, 409],
       [empty, 422],
     ] as const) {
-      const answer = await post(ana, pathOf(resource.id), {
+      const answer = await post(ana, postOf(resource.id), {
         action: 'publish',
         expected: String(resource.version),
       });
@@ -1926,7 +1989,7 @@ describe('21. publish, unpublish and delete', () => {
     const path = pathOf(resource.id);
     const id = pdfOf(resource, 'en');
     const before = await stateOf();
-    const refused = await post(ana, path, {
+    const refused = await post(ana, postOf(resource.id), {
       action: 'delete',
       confirm: 'yes',
       expected: String(resource.version),
@@ -1936,11 +1999,14 @@ describe('21. publish, unpublish and delete', () => {
     expect(await stateOf()).toEqual(before);
 
     expectDone(await submit(path, { action: 'unpublish' }), path, 'unpublish');
-    const asked = await submit(path, { action: 'delete' });
+    const { version } = await resourceOf(resource.id);
+    const asked = await post(ana, postOf(resource.id), {
+      action: 'delete',
+      expected: String(version),
+    });
     expect(asked.status).toBe(200);
-    expect(await assetIds(), 'the first post deleted the PDF').toContain(id);
-    const form = formWith(asked.text, { action: 'delete', confirm: 'yes' });
-    expectDone(await post(ana, targetOf(form, path), fieldsOf(form)), LIST, 'delete');
+    expect(await assetIds(), 'a post without its answer deleted the PDF').toContain(id);
+    expectDone(await submit(path, { action: 'delete' }, {}, 'yes'), PLACE, 'delete');
     expect((await view(ana, path)).status).toBe(404);
     expect(await assetIds()).not.toContain(id);
     expect((await filesUnder(privateDir)).filter((file) => file.includes(id))).toEqual([]);

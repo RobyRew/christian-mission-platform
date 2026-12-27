@@ -49,9 +49,6 @@ async function seasonCounts(
 /** The open requests about personal data; nobody answers their own. */
 export const OPEN_REQUESTS = `r.state = 'open' and r.person_id is distinct from ctx_person()`;
 
-/** The messages of the inbox that are new and not marked spam. */
-export const NEW_MESSAGES = `m.status = 'new' and m.spam_at is null`;
-
 /** The submitted expenses the context reviews and the person of the context did not write. */
 export const EXPENSES_TO_REVIEW = `e.state = 'submitted' and e.author_id is distinct from ctx_person()
         and expense_review_reach(e.season_id, e.entered_by_treasurer)`;
@@ -70,9 +67,6 @@ export const NOT_PUBLISHED = 'r.published_at is null';
 
 /** The states of a season whose accepted people are placed in teams. */
 export const PLACING = `s.state in ('registration_open', 'preparation', 'in_mission')`;
-
-/** An accepted person who has an amount to give and has not given it. */
-export const TO_COME = `c.state = 'pending' and coalesce(c.amount_minor, c.cost_minor, 0) > 0`;
 
 /** The applications that wait for an answer, and the minors whose parent has not agreed, as the table narrows to them. */
 export const TO_DECIDE: View = viewOf(new URLSearchParams('status=submitted&status=in_review'));
@@ -147,13 +141,6 @@ export function expensesToReview(client: Queryable): Promise<SeasonCount[]> {
   );
 }
 
-export function newMessages(client: Queryable): Promise<number> {
-  return countOf(
-    client,
-    `select count(*)::integer as count from contact_message m where ${NEW_MESSAGES}`,
-  );
-}
-
 export function cashToConfirm(client: Queryable): Promise<SeasonCount[]> {
   return seasonCounts(
     client,
@@ -207,17 +194,6 @@ export function teamsToOpen(client: Queryable): Promise<SeasonCount[]> {
         and (o.way is null
              or (o.opens_at at time zone s.time_zone)::date
                 > greatest(s.starts_on, (now() at time zone s.time_zone)::date + 1))
-      group by s.id`,
-  );
-}
-
-export function contributionsToCome(client: Queryable): Promise<SeasonCount[]> {
-  return seasonCounts(
-    client,
-    `select s.id::text as season, count(*)::integer as count
-       from season s
-      cross join lateral contribution_list(s.id) c
-      where s.state <> 'archived' and ${TO_COME}
       group by s.id`,
   );
 }

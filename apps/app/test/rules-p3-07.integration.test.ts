@@ -83,6 +83,8 @@ describe('the export route asks a recent sign-in and surveys.manage held anywher
     expect(file.anywhere).toBe(true);
     expect(file.recent).toBe(true);
     for (const path of [
+      '/messages/surveys',
+      '/messages/surveys/[survey]',
       '/admin/surveys/[survey]/results',
       '/admin/surveys/[survey]/responses',
       '/admin/surveys/[survey]/responses/[assignment]',

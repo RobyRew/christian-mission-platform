@@ -78,31 +78,20 @@
   container-type: inline-size;
 }
 
-/* The bar of a decision, with its note, is taller than the one the panel's sheet keeps the focus clear of. */
-html:has(.pn .pk-savebar.fi-decide) {
-  scroll-padding-block-end: 9rem;
-}
-
-@media (18rem < width < 48rem) {
-  html:has(.pn .pk-savebar.fi-decide) {
-    scroll-padding-block-end: calc(18rem + env(safe-area-inset-bottom));
-  }
-}
-
 @media (width < 48rem) {
   /* The two buttons of a form stay on one line, in every language: the words of the quiet one wrap before it does. */
-  .fi-form .pk-savebar:not(.fi-decide) .pk-savebar-actions {
+  .fi-form .pk-savebar .pk-savebar-actions {
     flex-wrap: nowrap;
   }
 
-  .fi-form .pk-savebar:not(.fi-decide) .pk-button--quiet {
+  .fi-form .pk-savebar .pk-button--quiet {
     padding-inline: 0.75rem;
   }
 }
 
 /* With the text at twice its size the two buttons take a line each. */
 @container (width < 16rem) {
-  .fi-form .pk-savebar:not(.fi-decide) .pk-savebar-actions {
+  .fi-form .pk-savebar .pk-savebar-actions {
     flex-wrap: wrap;
   }
 }
@@ -215,89 +204,7 @@ html:has(.pn .pk-savebar.fi-decide) {
   }
 }
 
-/* A second line of a table's cell on a wide screen only, and what a phone says in its place. */
-@media (width < 48rem) {
-  .pk-table .pk-td .pk-td-value > .fi-wide,
-  .pk-table .pk-th > .fi-wide {
-    display: none;
-  }
-}
-
-/*
- * A list of expenses or advances on a phone: the name and the amount on the first line, and under it two lines, what
- * the row belongs to at the start and its state and day at the end (`fi-end`), with no point between two words. The
- * cells keep the order they have in the markup; one of `fi-end--first` stands on the first of the two lines.
- */
-@media (width < 48rem) {
-  .fi-rows
-    .pk-table
-    .pk-td.pk-cell.pk-td--sub:not(.pk-td--empty):not(.pk-td--hide)
-    .pk-td-value::after {
-    content: none;
-  }
-
-  /* A note under the value of a cell is a line of its own. */
-  .fi-rows .pk-table .pk-td--sub .pk-td-value > .fi-sub:not(.fi-wide) {
-    display: block;
-  }
-
-  /* A state keeps its box: drawn inline, one of two words had its edge broken over two lines. */
-  .fi-rows .pk-table .pk-td--sub .pk-td-value > .pk-badge {
-    display: inline-flex;
-  }
-}
-
-@media (18rem < width < 48rem) {
-  .fi-rows .pk-table tbody tr {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) fit-content(50%);
-    column-gap: 0.75rem;
-  }
-
-  /* The box that broke the panel's line under the name: the grid has lines of its own. */
-  .fi-rows .pk-table tbody tr::before {
-    display: none;
-  }
-
-  .fi-rows .pk-table tbody > tr > * {
-    grid-column: 1 / -1;
-  }
-
-  .fi-rows .pk-table tbody > tr > .pk-th {
-    grid-area: 1 / 1;
-  }
-
-  .fi-rows .pk-table tbody > tr > .pk-td--end {
-    grid-area: 1 / 2;
-    justify-content: flex-end;
-    max-width: none;
-    margin-inline-start: 0;
-    text-align: end;
-  }
-
-  .fi-rows .pk-table tbody > tr > .pk-td--sub {
-    grid-column: 1;
-  }
-
-  .fi-rows .pk-table tbody > tr > .pk-td--sub.fi-end {
-    grid-column: 2;
-    text-align: end;
-  }
-
-  .fi-rows .pk-table tbody > tr > .pk-td--sub.fi-end--first {
-    grid-row: 2;
-  }
-}
-
-/* With the text at twice its size each value takes a line of its own. */
-@media (width <= 18rem) {
-  .fi-rows .pk-table tbody > tr > .pk-td--sub {
-    flex: 1 1 100%;
-  }
-}
-
 /* A name nobody chose the length of keeps two lines of a list; the whole of it stands on its own page. */
-.fi-name,
 .fi-days-name {
   display: -webkit-inline-box;
   max-inline-size: 100%;
@@ -309,31 +216,6 @@ html:has(.pn .pk-savebar.fi-decide) {
 }
 
 @media (width >= 48rem) {
-  /* A cell that only a phone draws. */
-  .pk-table .fi-phone {
-    display: none;
-  }
-
-  /* One long name takes no width from the other columns. */
-  .fi-ledger .pk-th .fi-name {
-    max-inline-size: 18rem;
-  }
-
-  .fi-ledger .pk-th + .pk-td {
-    min-inline-size: 11rem;
-  }
-
-  /* Two words of state one under the other start at one edge. */
-  .fi-ledger .pk-td-value:has(> .pk-badge + .pk-badge) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-  }
-
-  .fi-ledger .pk-table .pk-td-value > .pk-badge + .pk-badge {
-    margin-inline-start: 0;
-  }
-
   .pk-table .pk-th > a + .pk-badge {
     margin-inline-start: 0.5rem;
   }
@@ -406,7 +288,6 @@ html:has(.pn .pk-savebar.fi-decide) {
 }
 
 .fi-fold > summary::-webkit-details-marker,
-.fi-more > summary::-webkit-details-marker,
 .fi-change > summary::-webkit-details-marker,
 .fi-start-code > summary::-webkit-details-marker {
   display: none;
@@ -434,7 +315,7 @@ html:has(.pn .pk-savebar.fi-decide) {
 }
 
 .fi-fold[open] > summary .fi-fold-chevron,
-:is(.fi-more, .fi-start-code, .fi-change)[open] > summary .rw-icon:last-child {
+:is(.fi-start-code, .fi-change)[open] > summary .rw-icon:last-child {
   transform: rotate(180deg);
 }
 
@@ -692,6 +573,20 @@ html:has(.pn .pk-savebar.fi-decide) {
   font-size: var(--mp-text-small);
 }
 
+/* Seen without a script alone, which lays the field unseen over its label. */
+.fi-pick input[type='file']::file-selector-button {
+  min-height: var(--mp-target);
+  margin-inline-end: 0.75rem;
+  padding-inline: 1rem;
+  border: 0.0625rem solid var(--ink);
+  border-radius: var(--rw-r-card);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .fi-pick-file {
   position: relative;
   display: inline-flex;
@@ -706,10 +601,19 @@ html:has(.pn .pk-savebar.fi-decide) {
   cursor: pointer;
 }
 
-/* A computer has no camera to open: its one field takes a picture and a PDF alike. */
+.fi-pick-desk {
+  display: none;
+}
+
+/* A computer has no camera to open: its one field takes a picture and a PDF alike, dropped or chosen. */
 @media (hover: hover) and (pointer: fine) {
-  .fi-pick-file {
+  .fi-pick-file,
+  .fi-pick-hand {
     display: none;
+  }
+
+  .fi-pick-desk {
+    display: inline;
   }
 
   .fi-pick-tile:hover {
@@ -1302,31 +1206,6 @@ form[data-sends] :is(.fi-start-send, .fi-add-send) {
   border-start-end-radius: 0;
 }
 
-@media (width < 64rem) {
-  .fi-expense--wide {
-    gap: 0.75rem;
-  }
-
-  /* Whole between the amount and the bar of the decision: the total a receipt ends with is read before it. */
-  .fi-expense--wide .fi-photo--large {
-    height: clamp(13rem, calc(100dvh - 33rem), 44rem);
-  }
-
-  .fi-expense--wide > .pk-card {
-    padding-block: 1rem;
-    border: 0.0625rem solid var(--hair-soft);
-    border-radius: var(--rw-r-card);
-  }
-
-  .fi-expense--wide > .fi-expense-rest {
-    padding-block: 0.25rem 1rem;
-  }
-
-  .fi-expense--wide .fi-lines > div:first-child {
-    border-block-start: 0;
-  }
-}
-
 .fi-expense-head {
   display: flex;
   flex-wrap: wrap;
@@ -1375,114 +1254,6 @@ form[data-sends] :is(.fi-start-send, .fi-add-send) {
   margin: 0;
 }
 
-.fi-receipt {
-  justify-content: flex-start;
-}
-
-.fi-receipt-none {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  min-height: 12rem;
-  border-radius: var(--rw-r-ctl);
-  background: var(--ground);
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
-}
-
-@media (width >= 64rem) {
-  .fi-expense--wide {
-    grid-template:
-      'head receipt' auto
-      'rest receipt' 1fr / minmax(0, 1fr) minmax(0, 1fr);
-    align-items: stretch;
-  }
-
-  .fi-expense--wide > .fi-expense-facts {
-    grid-area: head;
-  }
-
-  .fi-expense--wide > .fi-receipt {
-    grid-area: receipt;
-  }
-
-  .fi-expense--wide > .fi-expense-rest {
-    grid-area: rest;
-  }
-}
-
-/* ---- The decision of a review ---------------------------------------------------------------------------- */
-
-.fi-decide .pk-savebar-actions {
-  align-items: flex-end;
-}
-
-.fi-decide-note {
-  display: flex;
-  flex: 1 1 18rem;
-  flex-direction: column;
-  gap: 0.25rem;
-  min-width: 0;
-}
-
-.fi-decide-note label {
-  padding-inline-start: 0.25rem;
-  font-size: var(--mp-text-small);
-  font-weight: 590;
-}
-
-.fi-decide-when {
-  margin-inline-start: 0.375rem;
-  color: var(--ink-2);
-  font-weight: normal;
-}
-
-.fi-decide-note textarea {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: var(--mp-target);
-  max-height: 10rem;
-  padding: 0.5625rem 0.75rem;
-  border: 0.0625rem solid var(--mp-control-line);
-  border-radius: var(--rw-r-ctl);
-  background: var(--ground);
-  color: var(--ink);
-  font: inherit;
-  resize: vertical;
-  field-sizing: content;
-}
-
-.fi-decide-note textarea[aria-invalid='true'] {
-  border-width: 0.125rem;
-  border-color: var(--rw-danger);
-}
-
-.fi-decide-buttons {
-  display: flex;
-  flex: 0 1 auto;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-@media (width < 48rem) {
-  .fi-decide-buttons {
-    flex: 1 1 100%;
-  }
-
-  .fi-decide-buttons > button {
-    flex: 1 1 auto;
-    padding-inline: 0.75rem;
-  }
-
-  /* Three words stand on one line of a phone; their pictures do not. */
-  .fi-decide-buttons .rw-icon {
-    display: none;
-  }
-}
-
 /* With the text at twice its size a button's words wrap, and it stays inside its bar. */
 :is(.fi-form, .fi-column) .pk-savebar-actions .pk-button {
   max-width: 100%;
@@ -1504,78 +1275,9 @@ form[data-sends] :is(.fi-start-send, .fi-add-send) {
   }
 }
 
-/* ---- The top of a list: the season, its filters, its total ----------------------------------------------- */
-
-.fi-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.75rem;
-}
-
-.fi-top > .pk-pick {
-  align-self: flex-end;
-}
-
-.fi-top > .pk-toolbar {
-  flex: 1 1 auto;
-}
-
-.fi-top > :last-child:is(a) {
-  margin-inline-start: auto;
-}
-
-.fi-more {
-  flex: 0 0 auto;
-}
-
-.fi-more[open] {
-  flex: 1 1 100%;
-  order: 3;
-}
-
-.fi-more > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: var(--mp-target);
-  padding-inline: 0.5rem;
-  border-radius: var(--rw-r-ctl);
-  font-size: var(--mp-text-small);
-  font-weight: 590;
-  list-style: none;
-  cursor: pointer;
-}
-
-.fi-more > .fi-filters {
-  padding-block-start: 0.5rem;
-}
-
 /* A day and a currency's name are read whole. */
-.fi-more .fi-field,
 .fi-fold-body > .fi-filters > .fi-field {
   flex: 1 1 10.5rem;
-}
-
-@media (width >= 48rem) {
-  .fi-top .fi-filters > .fi-field {
-    max-width: 16rem;
-  }
-}
-
-.fi-total {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.5rem;
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
-}
-
-.fi-total strong {
-  color: var(--ink);
-  font-size: var(--mp-text-body);
-  font-variant-numeric: tabular-nums;
 }
 
 /* A change of one row, folded until it is asked for. */
@@ -1598,11 +1300,6 @@ form[data-sends] :is(.fi-start-send, .fi-add-send) {
   text-underline-offset: 0.1875rem;
   list-style: none;
   cursor: pointer;
-}
-
-/* Allocations past the budget: the words say it, the tone repeats it. */
-.fi-stats--over > :nth-child(2) .pk-stat-part {
-  color: var(--rw-warn);
 }
 
 /* ---- A leader's reconciliation ---------------------------------------------------------------------------- */
@@ -1642,7 +1339,7 @@ form[data-sends] :is(.fi-start-send, .fi-add-send) {
   list-style: none;
 }
 
-/* ---- The overview of a season's money (pages/admin/money/index.astro) ------------------------------------- */
+/* ---- The bar of a sum (Bar.astro) ------------------------------------------------------------------------- */
 
 /*
  * The part of a bar that still waits is lighter, by 3:1 or more from the settled part and from the whole; the
@@ -1655,133 +1352,6 @@ form[data-sends] :is(.fi-start-send, .fi-add-send) {
 .fi-bar--over .fi-bar-waiting {
   fill: var(--rw-warn);
   opacity: 0.5;
-}
-
-.fi-spent {
-  gap: 1rem;
-}
-
-.fi-spent .fi-bar {
-  height: 0.625rem;
-}
-
-.fi-spent-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.25rem 1rem;
-}
-
-/* The word of the link stands under the figure, not its padding. */
-.fi-spent-head > .pk-button--quiet {
-  margin-inline: -1rem;
-}
-
-.fi-spent-title {
-  min-width: 0;
-  margin: 0;
-  font-size: min(clamp(1.375rem, 1rem + 1.6vw, 1.875rem), 8vw);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-}
-
-.fi-spent-parts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 2rem;
-  margin: 0;
-}
-
-.fi-spent-parts dt {
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
-}
-
-.fi-spent-parts dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-  font-weight: 590;
-}
-
-/* A name with its "i", and under the figure the sentence the "i" opens. */
-.fi-spent-help {
-  display: flex;
-  align-items: center;
-  gap: 0.125rem;
-}
-
-.fi-spent-parts dd.pk-help-text {
-  font-weight: normal;
-}
-
-/* The colour of its part of the bar, before the name. */
-.fi-spent-part dt::before {
-  content: '';
-  display: inline-block;
-  width: 0.625rem;
-  height: 0.625rem;
-  margin-inline-end: 0.375rem;
-  border-radius: 9999rem;
-  background: var(--ink);
-}
-
-.fi-spent-part--waiting dt::before {
-  background: var(--mp-control-line);
-}
-
-.fi-teams {
-  overflow: hidden;
-  margin: 0;
-  padding: 0;
-  border: 0.0625rem solid var(--hair-soft);
-  border-radius: var(--rw-r-card);
-  background: var(--panel);
-  list-style: none;
-}
-
-.fi-teams > li + li {
-  border-block-start: 0.0625rem solid var(--hair-soft);
-}
-
-.fi-team {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-height: var(--mp-target);
-  padding: 0.75rem 1rem;
-  color: var(--ink);
-  text-decoration: none;
-  transition: background-color var(--rw-dur-1) var(--rw-ease);
-}
-
-.fi-team-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.125rem 1rem;
-}
-
-.fi-team-left {
-  font-variant-numeric: tabular-nums;
-}
-
-.fi-team-text {
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
-  font-variant-numeric: tabular-nums;
-}
-
-.fi-team:focus-visible {
-  outline-offset: -0.125rem;
-}
-
-@media (hover: hover) {
-  .fi-team:hover {
-    background: var(--ground);
-  }
 }
 
 @media (forced-colors: active) {

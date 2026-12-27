@@ -239,6 +239,39 @@ describe('what is drawn at /', () => {
   });
 });
 
+describe('Money without the second step', () => {
+  const leader = (): Actor => {
+    const persona = PERSONAS.find((each) => each.name === 'team leader of team A');
+    const actor = persona === undefined ? undefined : actorOf(persona);
+    if (actor === undefined) throw new Error('The harness has no leader');
+    return { ...actor, person: PERSON, secondFactor: false };
+  };
+
+  test('is refused as before, and its page is given the person and neither an actor nor a decision', async () => {
+    Object.assign(found, { actor: leader(), factor: false });
+    for (const address of ['/money', '/portal/money']) {
+      const { drawn, locals } = await new Browser().ask(address);
+      expect(locals.refused, address).toEqual({ status: 403, error: 'second-factor' });
+      expect(drawn, address).toBe('/refused');
+      expect(locals.access, address).toMatchObject({
+        person: PERSON,
+        actor: undefined,
+        decision: undefined,
+      });
+    }
+  });
+
+  test('is the one place whose refusal is given the person', async () => {
+    const director = PERSONAS.find((each) => each.name === 'director');
+    const actor = director === undefined ? undefined : actorOf(director);
+    if (actor === undefined) throw new Error('The harness has no director');
+    Object.assign(found, { actor: { ...actor, secondFactor: false }, factor: false });
+    const { locals } = await new Browser().ask('/people');
+    expect(locals.refused?.error).toBe('second-factor');
+    expect(locals.access.person).toBeUndefined();
+  });
+});
+
 describe('the addresses the app started at before', () => {
   test('a read leads to / with its parameters, after the guard of the address', async () => {
     const home = await new Browser().ask('/home?done=task.state&lang=en');

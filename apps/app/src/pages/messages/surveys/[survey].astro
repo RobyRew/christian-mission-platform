@@ -1,0 +1,45 @@
+---
+/**
+ * One survey (docs/slices/P1-23.md, section 4; docs/slices/P1-22.md, 3.7; docs/slices/P3-07.md), behind `surveys.manage`
+ * held anywhere; the database gives the row by the reader's reach. An address that names no id, no survey, or the answers
+ * of nobody it was sent to is one and the same 404. What the address may ask beside the survey is in
+ * components/surveys/view.ts; reading who was asked and what they said is recorded each time. Its forms post to
+ * `/admin/surveys/<id>`, and those of its questions to `/questions` under it; both come back here with `?done=`.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import NoSurvey from '../../../components/surveys/NoSurvey.astro';
+import { isMissing, refusalOf } from '../../../components/surveys/refusal.ts';
+import {
+  readSurveyScreen,
+  type SurveyScreen as Screen,
+} from '../../../components/surveys/screen.ts';
+import SurveyScreen from '../../../components/surveys/SurveyScreen.astro';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const { locals, url } = Astro;
+const id = normalId(Astro.params['survey'] ?? '');
+
+let screen: Screen | undefined;
+let failed = false;
+if (id !== undefined) {
+  try {
+    screen = await readSurveyScreen(locals, actor, id, { url, locale });
+  } catch (error) {
+    const refusal = refusalOf(error, { requestId: locals.requestId, page: 'survey' });
+    failed = !isMissing(refusal);
+    Astro.response.status = refusal.status;
+  }
+} else {
+  Astro.response.status = 404;
+}
+---
+
+{screen === undefined ? (
+  <NoSurvey failed={failed} answers={url.searchParams.has('answer')} locale={locale} />
+) : (
+  <SurveyScreen screen={screen} locale={locale} />
+)}

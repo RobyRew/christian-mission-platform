@@ -16,10 +16,12 @@ interface Props {
   /** Where it is read. */
   href: string;
   size: 'large' | 'thumb' | 'small';
+  /** Read by the browser once it is in sight: one a phone does not draw is not sent to it. */
+  lazy?: boolean;
   locale: Locale;
 }
 
-const { photo, href, size, locale } = Astro.props;
+const { photo, href, size, lazy = false, locale } = Astro.props;
 const t = translator(locale);
 const picture = photo.kind === 'image' && photo.ready;
 const Tag = photo.ready ? 'a' : 'span';
@@ -34,7 +36,7 @@ const waits = photo.kind === 'image' && !photo.ready;
   data-alt={waits ? alt : undefined}
 >
   {picture ? (
-    <img src={href} alt={alt} />
+    <img src={href} alt={alt} loading={lazy ? 'lazy' : undefined} />
   ) : (
     <>
       <Icon name={photo.kind === 'pdf' ? 'fileText' : 'image'} size={22} />

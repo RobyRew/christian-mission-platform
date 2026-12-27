@@ -1,0 +1,73 @@
+---
+/**
+ * What the reader does with the sum of a team, at the foot of its money (docs/slices/P1-22.md, 3.6): mark it as
+ * reviewed, close it, or send it back. Reviewing is one press, with a remark for whoever wants to leave one; the other
+ * two ask first (./TeamMoneyAsks.astro). Nobody is given a button for a sum they confirmed themselves
+ * (`reconciliationChoices`), and the database refuses it too.
+ */
+import { RECONCILIATION_NOTE_MOST } from '@platform/season/finance/reconciliation';
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import Strip from '../panel/Strip.astro';
+import { withQuery } from '../staff/paths.ts';
+import { teamReconciliationPath } from './closing/paths.ts';
+import { moneyTeamPath } from './paths.ts';
+import type { SeasonMoney, TeamMoney } from './season.ts';
+import './money.css';
+
+interface Props {
+  money: SeasonMoney;
+  team: TeamMoney;
+  url: URL;
+  locale: Locale;
+}
+
+const { money, team, url, locale } = Astro.props;
+const t = translator(locale);
+const { ledger } = team.part;
+const { id } = team.part.team;
+const season = money.season.id;
+const ask = (which: string): string => withQuery(moneyTeamPath(id), url, { season, do: which });
+---
+
+<Strip
+  title={t(team.canReview ? 'finance.step.review' : 'finance.step.close')}
+  spoken
+  action={team.canReview ? withQuery(teamReconciliationPath(id), url, { season }) : undefined}
+  fields={
+    team.canReview
+      ? [
+          ['expected', String(ledger.reconciliation?.version ?? '')],
+          ['season', season],
+        ]
+      : []
+  }
+>
+  {team.canReview && (
+    <details class="mo-remark">
+      <summary>{t('finance.team.remark')}</summary>
+      <textarea
+        name="note"
+        rows="2"
+        maxlength={String(RECONCILIATION_NOTE_MOST)}
+        aria-label={t('finance.reconcile.reviewNote')}
+      ></textarea>
+    </details>
+  )}
+  {team.canReturn && (
+    <Action slot="refuse" kind="quiet" href={ask('return')}>
+      {t('finance.reconcile.return')}
+    </Action>
+  )}
+  {team.canReview && (
+    <Action slot="accept" kind="primary" name="action" value="reconcile.review">
+      {t('finance.reconcile.review')}
+    </Action>
+  )}
+  {!team.canReview && team.canClose && (
+    <Action slot="accept" kind="primary" href={ask('close')}>
+      {t('finance.team.close')}
+    </Action>
+  )}
+</Strip>

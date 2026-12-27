@@ -1,0 +1,27 @@
+---
+/**
+ * Sent (docs/slices/P1-23.md, sections 4 and 9; docs/slices/P2-08.md, COM-03), a view of Messages behind `campaigns.send`
+ * held anywhere: what the season in the frame was sent and what waits, or every season's with `?seasons=every`. The
+ * database gives the emails by the reader's reach; the messages in the app are read under `announcements.write`, for
+ * whoever holds it. The address the campaigns had leads here.
+ */
+import { refusalOf } from '../../../components/campaigns/refusal.ts';
+import { readSentList, type SentScreenList } from '../../../components/campaigns/screen.ts';
+import SentScreen from '../../../components/campaigns/SentScreen.astro';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const { locals, url } = Astro;
+
+let list: SentScreenList | undefined;
+try {
+  list = await readSentList(locals, actor, url);
+} catch (error) {
+  const where = { requestId: locals.requestId, page: 'sent' };
+  Astro.response.status = refusalOf(error, where).status;
+}
+---
+
+<SentScreen list={list} actor={actor} locale={locale} />

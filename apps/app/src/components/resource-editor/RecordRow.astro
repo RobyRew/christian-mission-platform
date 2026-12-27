@@ -1,0 +1,41 @@
+---
+/**
+ * One thing of a material that is there or missing, and what changes it: "English", its file, "Replace". The words at the
+ * end open the forms under the row, a `details` element, so without a script; the page draws a row open when its post was
+ * refused. The line under the name is the slot `line`, where a file or a link opens.
+ */
+interface Props {
+  id: string;
+  name: string;
+  /** The word at the end: what it does to what is there, or to what is missing. */
+  does: string;
+  /** Nothing is there yet, and its readers miss it. */
+  missing?: boolean;
+  open?: boolean;
+}
+
+const { id, name, does, missing = false, open = false } = Astro.props;
+---
+
+<li class="mt-row" id={id}>
+  <div class="ma-text mt-text">
+    <h3 class="ma-name" id={`${id}-title`}>
+      {name}
+    </h3>
+    <div class="ma-line">
+      <slot name="line" />
+    </div>
+  </div>
+  <details open={open}>
+    <summary>
+      <span class:list={['mt-does', missing && 'mt-does--missing']}>
+        {does}
+        <span class="pn-hidden">{name}</span>
+      </span>
+    </summary>
+    {/* `se-page`: the fields are drawn by the rules every editor of the staff shares (../staff/editor.css). */}
+    <div class="se-page mt-forms">
+      <slot />
+    </div>
+  </details>
+</li>

@@ -1,0 +1,63 @@
+---
+/**
+ * "See it as they do" (docs/slices/P1-22.md, 3.7): the survey as its email's button opens it, its name, its first words,
+ * the days and the questions, in each of the three languages. The fields are the ones people answer in, out of use here.
+ */
+import { type Locale, LOCALE_NAMES, LOCALES, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import Sheet from '../applications/Sheet.astro';
+import AnswerFields from './AnswerFields.astro';
+import type { SurveyPage } from './load.ts';
+import { rowPath } from './screen.ts';
+import './surveys.css';
+
+interface Props {
+  page: SurveyPage;
+  /** The language it is seen in. */
+  seen: Locale;
+  locale: Locale;
+}
+
+const { page, seen, locale } = Astro.props;
+const { survey, asks } = page;
+const t = translator(locale);
+const theirs = translator(seen);
+const url = Astro.url;
+const intro = survey.intro[seen] ?? survey.intro.en ?? '';
+---
+
+<Sheet
+  id="survey-sheet"
+  title={t('survey.button.see')}
+  open
+  back={rowPath(survey.id, url)}
+  wide
+  locale={locale}
+>
+  <div class="sv-stack">
+    <ChoiceChips
+      name="see"
+      legend={t('shell.language')}
+      legendHidden
+      options={LOCALES.map((each) => ({
+        value: each,
+        label: LOCALE_NAMES[each],
+        lang: each,
+        href: rowPath(survey.id, url, { see: each }),
+        checked: each === seen,
+      }))}
+    />
+    <fieldset
+      class="sv-seen"
+      disabled
+      lang={seen}
+      aria-label={survey.title[seen] ?? survey.title.en}
+    >
+      <p class="sv-big">{survey.title[seen] ?? survey.title.en}</p>
+      {intro !== '' && <p class="sv-intro">{intro}</p>}
+      {asks !== null && <AnswerFields definition={asks.definition} locale={seen} />}
+      {survey.dailyNotes && <p class="sv-h">{theirs('survey.own.days')}</p>}
+    </fieldset>
+  </div>
+</Sheet>

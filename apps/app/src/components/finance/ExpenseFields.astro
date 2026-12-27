@@ -25,6 +25,7 @@ import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import { OTHER_DAY, OTHER_DAY_FIELD } from './actions.ts';
+import Complete from '../panel/Complete.astro';
 import Filled from './Filled.astro';
 import {
   amountField,
@@ -47,6 +48,8 @@ interface Props {
   correction?: string | undefined;
   /** The fields filled from a receipt, by name, and how sure each is. */
   notes?: Readonly<Record<string, 'read' | 'unsure'>> | undefined;
+  /** The address the shop completes from (pages/admin/complete/shops.ts); without one it is the plain field. */
+  shops?: string | undefined;
   /** The day as a date alone, for a page a device keeps. */
   plainDay?: boolean;
 }
@@ -59,6 +62,7 @@ const {
   faults,
   correction,
   notes = {},
+  shops,
   plainDay = false,
 } = Astro.props;
 const t = translator(locale);
@@ -78,6 +82,16 @@ const noteOpen = value('note') !== '' || faults.has('note');
 const chosen = value('category');
 // The amount and its currency carry one mark, the less sure of the two.
 const amountState = notes['currency'] === 'unsure' ? 'unsure' : notes['amount'];
+const shop = {
+  id: id('merchant'),
+  class: 'fi-input',
+  name: 'merchant',
+  maxlength: String(EXPENSE_LIMITS.merchant),
+  autocomplete: 'off',
+  value: value('merchant'),
+  'aria-describedby': faultId('merchant'),
+  'aria-invalid': invalid('merchant'),
+} as const;
 ---
 
 <div class="fi-fields">
@@ -240,16 +254,13 @@ const amountState = notes['currency'] === 'unsure' ? 'unsure' : notes['amount'];
         </label>
         <Filled locale={locale} state={notes['merchant']} />
       </div>
-      <input
-        id={id('merchant')}
-        class="fi-input"
-        name="merchant"
-        maxlength={String(EXPENSE_LIMITS.merchant)}
-        autocomplete="off"
-        value={value('merchant')}
-        aria-describedby={faultId('merchant')}
-        aria-invalid={invalid('merchant')}
-      />
+      {shops === undefined ? (
+        <input {...shop} />
+      ) : (
+        <Complete locale={locale} source={shops}>
+          <input {...shop} />
+        </Complete>
+      )}
       {fault('merchant') !== undefined && (
         <p class="pk-frow-fault" id={faultId('merchant')}>
           {fault('merchant')}

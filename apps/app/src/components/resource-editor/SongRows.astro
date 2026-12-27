@@ -1,0 +1,218 @@
+---
+/**
+ * A song's own part of its page (docs/slices/P2-05.md; POR-03): its words and chords, a row for each language, then its
+ * recording, listened to here, and the link of its video. The forms post to `/admin/resources/<id>/song`, the recording to
+ * `/admin/resources/<id>/audio`; the removal of a recording asks first.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { acceptAttribute } from '@platform/media/kinds';
+import { RESOURCE_LOCALES } from '@platform/resources/input';
+import { HREF_MAX, LYRICS_MAX } from '@platform/resources/limits';
+import { sizeLabel } from '@platform/resources/listing';
+import type { Song } from '@platform/resources/song';
+import type { Resource } from '@platform/resources/store';
+import FileField from '@platform/ui/components/FileField.astro';
+
+import Action from '../panel/Action.astro';
+import QuestionFold from '../panel/QuestionFold.astro';
+import Field from '../staff/Field.astro';
+import type { Faults, Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import { languageLabel } from '../staff/words.ts';
+import { audioPath, songPath } from './paths.ts';
+import RecordRow from './RecordRow.astro';
+
+interface Props {
+  resource: Resource;
+  song: Song;
+  /** The action whose post was refused, with what it posted. */
+  refused: string | undefined;
+  posted: Values;
+  faults: Faults;
+  locale: Locale;
+}
+
+const { resource, song, refused, posted, faults, locale } = Astro.props;
+const t = translator(locale);
+const expected = String(resource.version);
+const action = withQuery(songPath(resource.id), Astro.url);
+const recording =
+  song.audio === null ? undefined : `${audioPath(resource.id)}?v=${song.audio.asset}`;
+const videoRefused = refused === 'video.set';
+const wanted = Astro.url.searchParams.get('open');
+
+const words = RESOURCE_LOCALES.map((language) => {
+  const held = song.lyrics.find((entry) => entry.locale === language);
+  const mine = refused === 'lyrics.set' && posted['locale'] === language;
+  const chords = held?.chords ?? '';
+  return {
+    language,
+    id: `song-${language}`,
+    name: languageLabel(t, 'resources.admin', language),
+    held: held !== undefined,
+    /** A song's file in the language says its words too. */
+    missing: held === undefined && !resource.items.some((item) => item.locale === language),
+    line:
+      held === undefined
+        ? t('resources.admin.item.none')
+        : t(chords === '' ? 'materials.wordsOnly' : 'materials.words'),
+    lyrics: mine ? (posted['lyrics'] ?? '') : (held?.lyrics ?? ''),
+    chords: mine ? (posted['chords'] ?? '') : chords,
+    faults: mine ? faults : undefined,
+    open: mine || wanted === `song-${language}`,
+  };
+});
+---
+
+<section class="mt-part" id="song" aria-labelledby="song-words">
+  <h2 id="song-words">{t('materials.words')}</h2>
+  <ul class="mt-rows">
+    {words.map((each) => (
+      <RecordRow
+        id={each.id}
+        name={each.name}
+        does={t(each.held ? 'materials.change' : 'materials.write')}
+        missing={each.missing}
+        open={each.open}
+      >
+        <Fragment slot="line">{each.line}</Fragment>
+        <form method="post" action={action} class="mt-form mt-form--long">
+          <input type="hidden" name="action" value="lyrics.set" />
+          <input type="hidden" name="expected" value={expected} />
+          <input type="hidden" name="locale" value={each.language} />
+          <Field
+            id={`song-${each.language}-lyrics`}
+            name="lyrics"
+            type="textarea"
+            label={t('resources.admin.field.lyrics')}
+            value={each.lyrics}
+            fault={each.faults?.get('lyrics')}
+            locale={locale}
+            prefix="resources.admin"
+            maxlength={LYRICS_MAX}
+            lang={each.language}
+            required
+          />
+          <Field
+            id={`song-${each.language}-chords`}
+            name="chords"
+            type="textarea"
+            label={t('resources.admin.field.chords')}
+            value={each.chords}
+            hint={t('resources.admin.hint.chords')}
+            fault={each.faults?.get('chords')}
+            locale={locale}
+            prefix="resources.admin"
+            maxlength={LYRICS_MAX}
+            lang={each.language}
+          />
+          <Action describedby={`${each.id}-title`}>{t('resources.admin.button.lyrics')}</Action>
+        </form>
+        {each.held && (
+          <form method="post" action={action}>
+            <input type="hidden" name="action" value="lyrics.remove" />
+            <input type="hidden" name="expected" value={expected} />
+            <input type="hidden" name="locale" value={each.language} />
+            <Action kind="quiet" describedby={`${each.id}-title`}>
+              {t('resources.admin.button.removeLyrics')}
+            </Action>
+          </form>
+        )}
+      </RecordRow>
+    ))}
+  </ul>
+</section>
+
+<section class="mt-part" aria-labelledby="song-sound">
+  <h2 id="song-sound">{t('materials.recording')}</h2>
+  {recording !== undefined && (
+    <audio
+      class="mt-audio"
+      controls
+      preload="none"
+      src={recording}
+      aria-label={t('resources.song.recording')}
+    >
+      <a href={recording}>{t('resources.song.listen')}</a>
+    </audio>
+  )}
+  <ul class="mt-rows">
+    <RecordRow
+      id="song-recording"
+      name={t('resources.song.recording')}
+      does={t(song.audio === null ? 'materials.addFile' : 'materials.replace')}
+    >
+      <Fragment slot="line">
+        {song.audio === null
+          ? t('resources.admin.item.none')
+          : sizeLabel(song.audio.byteSize, locale)}
+      </Fragment>
+      <form
+        method="post"
+        action={withQuery(audioPath(resource.id), Astro.url)}
+        enctype="multipart/form-data"
+        class="mt-form"
+      >
+        <input type="hidden" name="expected" value={expected} />
+        <FileField
+          id="song-audio"
+          name="file"
+          words={t('materials.file')}
+          drop={t('materials.drop')}
+          accept={acceptAttribute(['audio'])}
+          note={t('resources.admin.hint.audio')}
+          quiet
+        />
+        <Action describedby="song-recording-title">
+          {t('resources.admin.button.uploadAudio')}
+        </Action>
+      </form>
+      {song.audio !== null && (
+        <QuestionFold
+          id="song-recording-remove"
+          opens={t('resources.admin.button.removeAudio')}
+          title={t('resources.admin.confirm.removeAudio')}
+          lines={[t('materials.fileGone')]}
+          does={t('resources.admin.button.removeAudio')}
+          kind="danger"
+          action={action}
+          fields={[
+            ['action', 'audio.remove'],
+            ['expected', expected],
+          ]}
+          locale={locale}
+        />
+      )}
+    </RecordRow>
+    <RecordRow
+      id="song-film"
+      name={t('resources.admin.field.video')}
+      does={t(song.video === null ? 'materials.addLink' : 'materials.change')}
+      open={videoRefused}
+    >
+      <Fragment slot="line">
+        {song.video === null ? (
+          t('resources.admin.item.none')
+        ) : (
+          <a href={song.video}>{song.video}</a>
+        )}
+      </Fragment>
+      <form method="post" action={action} class="mt-form">
+        <input type="hidden" name="action" value="video.set" />
+        <input type="hidden" name="expected" value={expected} />
+        <Field
+          id="song-video"
+          name="video"
+          label={t('resources.admin.field.videoUrl')}
+          value={videoRefused ? (posted['video'] ?? '') : (song.video ?? '')}
+          hint={t('resources.admin.hint.video')}
+          fault={videoRefused ? faults.get('video') : undefined}
+          locale={locale}
+          prefix="resources.admin"
+          maxlength={HREF_MAX}
+        />
+        <Action describedby="song-film-title">{t('resources.admin.button.video')}</Action>
+      </form>
+    </RecordRow>
+  </ul>
+</section>

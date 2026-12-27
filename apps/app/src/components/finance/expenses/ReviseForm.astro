@@ -1,0 +1,76 @@
+---
+/**
+ * The form of an expense's next revision (docs/slices/P3-01.md; FIN-05): the fields of a new one with what it says now, or
+ * with what was typed when it was refused. With `bar` it has its own buttons; without, they stand in the page's strip
+ * and name this form.
+ */
+import { offeredCategories } from '@platform/season/finance/categories';
+import { amountInput } from '@platform/season/finance/money';
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../../panel/Action.astro';
+import SaveBar from '../../panel/SaveBar.astro';
+import ExpenseFields from '../ExpenseFields.astro';
+import type { ExpensePage } from '../load.ts';
+import { faultsOf, type Refusal } from '../refusal.ts';
+import { REVISE_FORM } from './forms.ts';
+
+interface Props {
+  page: ExpensePage;
+  action: string;
+  locale: Locale;
+  refusal?: Refusal | undefined;
+  posted?: Readonly<Record<string, string>> | undefined;
+  bar?: boolean;
+}
+
+const { page, action, locale, refusal, posted, bar = false } = Astro.props;
+const t = translator(locale);
+const { expense, choices } = page;
+const current = expense.current;
+const did = posted?.['action'];
+const revising = did === 'expense.revise' || did === 'expense.revise_submit';
+const values: Record<string, string> =
+  revising && posted !== undefined
+    ? { ...posted }
+    : {
+        amount: amountInput(current.money.amountMinor),
+        currency: current.money.currency,
+        spentOn: current.spentOn,
+        category: current.category,
+        merchant: current.merchant ?? '',
+        document: current.document,
+        paidFrom: current.paidFrom,
+        note: current.note ?? '',
+      };
+---
+
+<form method="post" action={action} class="fi-form" id={REVISE_FORM}>
+  <input type="hidden" name="number" value={String(current.number + 1)} />
+  {expense.corrects !== null && <input type="hidden" name="correction" value="yes" />}
+  <ExpenseFields
+    prefix="revise"
+    locale={locale}
+    categories={offeredCategories(page.categories, current.category)}
+    values={values}
+    faults={revising ? faultsOf(refusal) : new Set()}
+    correction={expense.corrects === null ? undefined : current.money.currency}
+  />
+  {bar && (
+    <SaveBar>
+      <Action
+        kind="primary"
+        name="action"
+        value={choices.submit ? 'expense.revise_submit' : 'expense.revise'}
+        icon={choices.submit ? 'send' : 'check'}
+      >
+        {choices.submit ? t('finance.expense.submitNew') : t('finance.expense.saveChanges')}
+      </Action>
+      {choices.submit && (
+        <Action kind="quiet" name="action" value="expense.revise">
+          {t('finance.expense.saveDraft')}
+        </Action>
+      )}
+    </SaveBar>
+  )}
+</form>

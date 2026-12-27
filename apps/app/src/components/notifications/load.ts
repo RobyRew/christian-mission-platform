@@ -9,6 +9,7 @@ import { type NotifyKind, WRITTEN_KINDS } from '@platform/email/notify/kinds';
 import { pushPublicKeyOf } from '@platform/email/notify/settings';
 import {
   listNotifications,
+  markSeen,
   mutedKinds,
   type NotificationRow,
   unreadCount,
@@ -27,7 +28,10 @@ import { portalTaskPath } from '../tasks/paths.ts';
 
 import { type Subject, subjectsOf } from './subjects.ts';
 
-/** The list's address. */
+/**
+ * The address the list had before "For me" of Messages (docs/slices/P1-23.md, section 4), which leads on to it; under it
+ * each notification opens, and its post marks every one read. The menu knows the page by this pattern.
+ */
 export const NOTIFICATIONS_LIST_PATH = '/notifications';
 /** The settings' address. */
 export const NOTIFICATION_SETTINGS_PATH = '/notifications/settings';
@@ -93,6 +97,19 @@ export interface ListPage {
 export async function loadList(client: Queryable): Promise<ListPage> {
   const rows = await listNotifications(client);
   return { rows, subjects: await subjectsOf(client, rows) };
+}
+
+/** The list as it is shown, with what was not read before, and marks it read: whoever sees it has read it. */
+export async function loadSeen(client: Queryable): Promise<ListPage> {
+  const page = await loadList(client);
+  if (page.rows.some((row) => row.readAt === null)) await markSeen(client, page.rows);
+  return page;
+}
+
+/** What an address of the list says beside its language: the line after a post. */
+export function keptParameters(url: URL): Record<string, string> {
+  const done = url.searchParams.get('done');
+  return done === 'read' ? { done } : {};
 }
 
 /**

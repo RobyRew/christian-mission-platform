@@ -1,0 +1,88 @@
+---
+/**
+ * The receipt that waits for the reader, beside the money of the season at a desk (docs/slices/P1-23.md, picture 32): the
+ * photograph, its facts and the three answers. The parts are those of an open expense (./expenses), and so is the
+ * decision: it is posted where every decision is, Ask and Reject open the expense with their sheet, and the next one
+ * follows there. A phone has no room beside the table, and a row leads to its receipts.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Action from '../panel/Action.astro';
+import { withQuery } from '../staff/paths.ts';
+import { reviewPath } from './closing/paths.ts';
+import { dayOfTime } from './expenses/words.ts';
+import ExpenseFacts from './expenses/ExpenseFacts.astro';
+import ReceiptPane from './expenses/ReceiptPane.astro';
+import { expensePath, MONEY_PATH, receiptPath } from './paths.ts';
+import { RECEIPT_PARAMETER, type WaitingReceipt } from './receipt.ts';
+import type { SeasonMoney } from './season.ts';
+import { dayHeading, expenseName } from './words.ts';
+import './finance.css';
+import './expenses/expenses.css';
+import './money.css';
+
+interface Props {
+  money: SeasonMoney;
+  receipt: WaitingReceipt;
+  url: URL;
+  locale: Locale;
+}
+
+const { money, receipt, url, locale } = Astro.props;
+const t = translator(locale);
+const { opened, around } = receipt;
+const { expense, double } = opened;
+const season = money.season.id;
+const queue = { season, state: 'submitted' };
+const open = (more: Readonly<Record<string, string>> = {}): string =>
+  withQuery(expensePath(expense.id), url, { ...queue, ...more });
+const order = money.teams.find((part) => part.team?.id === expense.team)?.order;
+---
+
+<aside class="mo-receipt" aria-labelledby="mo-receipt">
+  <h2 class="pn-hidden" id="mo-receipt">
+    {expenseName(t, locale, opened.categories, expense.current)}
+  </h2>
+  <ReceiptPane
+    photos={opened.receipts.photos}
+    receiptHref={(photo) => withQuery(receiptPath(photo), url)}
+    around={around}
+    hrefOf={(id) => withQuery(MONEY_PATH, url, { season, [RECEIPT_PARAMETER]: id })}
+    deciding={false}
+    sentOn={expense.createdAt}
+    locale={locale}
+  />
+  <ExpenseFacts
+    opened={opened}
+    order={order}
+    hrefOf={(id) => withQuery(expensePath(id), url, { season })}
+    path={expensePath(expense.id)}
+    url={url}
+    locale={locale}
+  />
+  {double !== undefined && (
+    <p class="mo-note">
+      <Icon name="alert" size={18} />
+      <a href={open()}>
+        {double.acceptedOn === null
+          ? t('finance.open.double.sent', { day: dayHeading(locale, dayOfTime(double.sentOn)) })
+          : t('finance.open.double.accepted', {
+              day: dayHeading(locale, dayOfTime(double.acceptedOn)),
+            })}
+      </a>
+    </p>
+  )}
+  <form class="mo-answers" method="post" action={withQuery(reviewPath(expense.id), url, queue)}>
+    <input type="hidden" name="expected" value={String(expense.version)} />
+    <Action kind="danger" href={open({ ask: 'reject' })}>
+      {t('finance.review.reject')}
+    </Action>
+    <Action kind="secondary" href={open({ ask: 'question' })}>
+      {t('finance.review.query')}
+    </Action>
+    <Action kind={double === undefined ? 'primary' : 'secondary'} name="decision" value="accepted">
+      {t('finance.review.accept')}
+    </Action>
+  </form>
+</aside>

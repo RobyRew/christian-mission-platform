@@ -1,0 +1,46 @@
+---
+/**
+ * One message that was sent to many, or waits for its day (docs/slices/P1-23.md, section 4), behind `campaigns.send` held
+ * anywhere: an email by its reader's reach, one in the app under `announcements.write`. Whose names and addresses it went
+ * to is a recorded read. A draft is not read here but written: its address leads on to its page.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import NoMessage from '../../../components/campaigns/NoMessage.astro';
+import { draftPath } from '../../../components/campaigns/paths.ts';
+import { refusalOf } from '../../../components/campaigns/refusal.ts';
+import { readSentScreen, type SentScreen } from '../../../components/campaigns/screen.ts';
+import SentRecord from '../../../components/campaigns/SentRecord.astro';
+import { withQuery } from '../../../components/staff/paths.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const { locals, url } = Astro;
+const id = normalId(Astro.params['campaign'] ?? '');
+
+let screen: SentScreen | undefined;
+let failed = false;
+if (id === undefined) {
+  Astro.response.status = 404;
+} else {
+  try {
+    screen = await readSentScreen(locals, actor, id, url);
+    if (screen.message.way === 'email' && screen.message.campaign.state === 'draft') {
+      locals.seeOther = withQuery(draftPath(id), url);
+    }
+  } catch (error) {
+    const refusal = refusalOf(error, { requestId: locals.requestId, page: 'sent message' });
+    failed = refusal.status !== 404;
+    Astro.response.status = refusal.status;
+  }
+}
+---
+
+{locals.seeOther === undefined &&
+  (screen === undefined ? (
+    <NoMessage failed={failed} actor={actor} locale={locale} />
+  ) : (
+    <SentRecord screen={screen} actor={actor} locale={locale} />
+  ))}

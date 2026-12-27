@@ -3,9 +3,11 @@
  * and 33), from the messages `inbox.*`: a person, an addressee, a route, a country, and the sentence of each
  * refusal. A role is named by `roles.role.*`, a site by `proposal.site.*`.
  */
+import type { InboxRow, Proposal } from '@platform/contact/inbox';
 import type { Route } from '@platform/contact/routes';
 import { countryNames, type Locale, type MessageKey, type Translate } from '@platform/i18n';
 
+import { initialsOf } from '../../portal/person.ts';
 import { roleName } from '../roles/words.ts';
 import { isMessageKey, textIn } from '../staff/words.ts';
 
@@ -68,12 +70,52 @@ const CONFLICTS: Readonly<Record<ConflictReason, MessageKey>> = {
   routeBuiltIn: 'inbox.refused.routeBuiltIn',
 };
 
-/** Whom a message is assigned to, as a sentence. */
-export function assignedText(t: Translate, names: Names, assignee: string | null): string {
-  if (assignee === null) return t('inbox.message.unassigned');
-  return isNamed(names, assignee)
-    ? t('inbox.message.assigned', { name: personText(t, names, assignee) })
-    : t('inbox.message.assignedFormer');
+/** The initials of a name written as one text: of its first word and of its last. */
+export function initialsIn(name: string): string {
+  const [given = '', ...rest] = name.trim().split(/\s+/);
+  return initialsOf({ given, family: rest.at(-1) ?? '' });
+}
+
+/** What a row says of a message: the place somebody offers, or the first words of the text. */
+export function rowText(t: Translate, row: Pick<InboxRow, 'kind' | 'excerpt'>): string {
+  return row.kind === 'location'
+    ? t('inbox.offers', { place: row.excerpt })
+    : row.excerpt.replace(/\s+/g, ' ').trim();
+}
+
+/** Who answered a message, or who has it while it waits; nothing for one that waits for anybody. */
+export function byText(
+  t: Translate,
+  shorts: Names,
+  me: string,
+  row: Pick<InboxRow, 'toAnswer' | 'answeredBy' | 'assignee'>,
+): string | undefined {
+  if (row.answeredBy !== null) {
+    if (row.answeredBy === me) return t('inbox.row.youAnswered');
+    return isNamed(shorts, row.answeredBy)
+      ? t('inbox.row.answeredBy', { name: personText(t, shorts, row.answeredBy) })
+      : t('inbox.row.answered');
+  }
+  if (!row.toAnswer || row.assignee === null) return undefined;
+  if (row.assignee === me) return t('inbox.row.mine');
+  return isNamed(shorts, row.assignee)
+    ? t('inbox.row.has', { name: personText(t, shorts, row.assignee) })
+    : undefined;
+}
+
+/** The place somebody offers, as a name: "School in Valle Claro". */
+export function placeName(t: Translate, { site, place }: Pick<Proposal, 'site' | 'place'>): string {
+  return site === 'other'
+    ? t('inbox.offer.other', { place })
+    : t('inbox.offer.in', { site: t(`proposal.site.${site}`), place });
+}
+
+/** Where that place is: its region and its country. */
+export function whereabouts(
+  locale: Locale,
+  { region, country }: Pick<Proposal, 'region' | 'country'>,
+): string {
+  return [...(region === null ? [] : [region]), countryText(locale, country)].join(', ');
 }
 
 /** Whether the stored addressee of a route holds the inbox no more: neither one of its people nor of its roles. */

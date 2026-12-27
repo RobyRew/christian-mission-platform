@@ -6,9 +6,12 @@
  */
 import type { Actor } from '@platform/core/access/authorize';
 import { isPlain, authorize } from '@platform/core/access/authorize';
+import { normalId } from '@platform/core/access/scopes';
 import { FinanceError } from '@platform/season/finance/errors';
 import { type Decision, DECISIONS, reviewExpense } from '@platform/season/finance/expenses';
+import { readDay } from '@platform/season/finance/money';
 import {
+  type CashReceived,
   closeReconciliation,
   closeSeasonMoney,
   confirmReconciliation,
@@ -56,6 +59,27 @@ export async function performReviewDecision(
 }
 
 /**
+ * Who received the cash a team gave back, and on which day, as the sheet that closes the team asks them; nothing for a
+ * team that gives none back, whose sheet has neither field.
+ */
+function cashOf(form: URLSearchParams): CashReceived | null {
+  const [by, on] = [form.get('receivedBy'), form.get('receivedOn')];
+  if (by === null && on === null) return null;
+  const faults: string[] = [];
+  const person = normalId(by ?? '');
+  if (person === undefined) faults.push('receivedBy');
+  let day: string | undefined;
+  try {
+    day = readDay(on, 'receivedOn');
+  } catch (error) {
+    if (!(error instanceof FinanceError)) throw error;
+    faults.push('receivedOn');
+  }
+  if (person === undefined || day === undefined) throw new FinanceError('invalid', faults);
+  return { by: person, on: day };
+}
+
+/**
  * A move of team `team`'s reconciliation from the control panel (FIN-11): `reconcile.review` under
  * `expenses.review`, `reconcile.close` under `reconciliation.close`, `reconcile.return` under the first of
  * the two the reader holds plainly for the season. Gives the action's name.
@@ -75,11 +99,13 @@ export async function performReconciliationAction(
         reviewReconciliation(client, { team, expected, note: form.get('note') }),
       );
       return action;
-    case 'reconcile.close':
+    case 'reconcile.close': {
+      const cash = cashOf(form);
       await asStaff(pool, actor, 'reconciliation.close', (client) =>
-        closeReconciliation(client, { team, expected }),
+        closeReconciliation(client, { team, expected, cash }),
       );
       return action;
+    }
     case 'reconcile.return': {
       const permission = isPlain(authorize(actor, 'expenses.review', { season }))
         ? 'expenses.review'

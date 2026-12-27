@@ -30,9 +30,10 @@ editor ("Asking before it is done").
        until it is merged into another. The first page of a place that opens to a person is the place's for them.
        With `at`, the links lead to a short address that is not the pattern's (a season's tasks, `/calendar/tasks`): the
        guard of the pattern still says who sees them, and a season that does not stand anyway is said as `?season=`.
+       With `stead`, it is the place's page for whoever has none of those before it, and nobody else has a link to it.
      - `section`: a section of Settings (`SECTIONS`), in which every page is a tab. `usedBy` names the place that
        leads to it for whoever has no Settings. A season's own settings are the place Season settings.
-     - `set`: a page of one record, drawn as a tab under its title (`page`, `application`, `campaign`, `survey`).
+     - `set`: a page of one record, drawn as a tab under its title (`page`, `application`).
      - `button: true`: a button of its parent opens it (an export, a new expense). "Also here" says it only to a
        person who may open it and not its parent.
      - `menu: true`: it is opened from the page of the person's own settings, and leads back to it.
@@ -363,8 +364,8 @@ sheet, for any line that names a season: `<WebsiteAsk season={season} shown={sho
 is the season the website shows now. Its route does nothing without the answer, nor when another season than the one the
 sheet named would give way by then (`instead`).
 
-A campaign asks both ways: `?ask=send` for a send at once, `?ask=schedule&at=<moment>` for one at a moment
-(`askQuery` and `askOf` of `components/campaigns/paths.ts`). The answer carries the number of people the question named.
+A message by email asks at `?ask=send` of its draft (`ASK_SEND` and `asksSend` of `components/campaigns/paths.ts`), and its
+sheet takes the moment too: now, or another day. The answer carries the number of people the question named.
 
 The page editor asks before typed text is left (`components/page-editor/Leaving.astro`): save it, let go of it, or keep
 writing. Only a script knows that something was typed, so the sheet waits in a template and the script beside it opens
@@ -408,7 +409,8 @@ with the same address.
 One email that names only what a person still misses, once a day (`docs/slices/P1-22.md`, section 6, item 2). The parts
 are in `components/applications`, the store in `packages/apply/src/staff/remind.ts`, the post at
 `/admin/applications/remind`. It is for whoever holds `campaigns.send` at the person's place. The store also sends one
-of a contribution alone under `contributions.set`; the page of the contributions does not offer it yet.
+of a contribution alone under `contributions.set`: the contributions ask and send it
+(`components/finance/contributions/remind.ts`), and Today does for the rows of that kind.
 
 - A row or a strip of one person: `<Remind application={id} from={here} describedby={…} locale={locale} />`, and
   `parent` for "Send again" beside a parent's consent. It is a link to the same page with the question over it, so that
@@ -440,6 +442,107 @@ not read is not drawn, not counted and not kept in the address (`toldOf`).
 - In an archived season nothing but the export is offered for the ticked rows.
 - The teams beside the ticked rows are `components/teams/MoveTo.astro`, drawn once that file is there (`move-to.ts` says
   what it gets). It stands in the columns the rows keep for it from 80 rem, and is a sheet on anything narrower.
+
+### Messages
+
+`/messages` is one address behind the session alone (`docs/slices/P1-23.md`, sections 4 and 10). The page asks
+`inboxActor` (`components/messages/who.ts`) for what the guard of `/admin/inbox` asks, the roles with the second step:
+whoever passes gets the inbox, everybody else "For me", and no message is read for them. `/messages/<id>` has the inbox's
+guard. The forms of a message post to `/admin/inbox/<id>`, whose GET leads on to `/messages/<id>`.
+
+- A page of the place (Chat, Sent, Surveys) stands under it by its line in `shell/places.ts`. Its button for a message
+  to many people is `components/messages/NewMessage.astro`, drawn for whoever may write one.
+- The list and the open message are drawn by `components/inbox/InboxScreen.astro`, side by side from 80 rem and one at a
+  time on anything narrower. No message opens by itself, because opening one is a read that is recorded.
+- What waits for an answer stands first, under its own heading (`toAnswer` of `packages/contact/src/inbox.ts`): open, no
+  spam, and nothing sent since it came. Today counts and names the same (`panel/queue/messages.ts`), and opens a message
+  in its sheet with the same parts (`?from=today`).
+- An answer ends with the name of whoever sends it and the organisation's (`signatureOf` in `components/inbox/actions.ts`),
+  which is one of the eight paragraphs an email takes. Every form carries the version it was drawn from: one that is
+  stale changes nothing, keeps the typed text and shows the newer answer.
+- An offer of a place fills in the sheet that adds it (`Offer.astro`, `AddPlace.astro`); a place that is there already
+  is said, not added again.
+- "For me" (`components/notifications/ForMeScreen.astro`) marks what it showed as read when it was opened, except for a
+  page the browser fetched ahead (`forMe.ts`). A row about a team says so without its name.
+
+A survey (`/messages/surveys`, `docs/slices/P1-22.md`, 3.7) is one page that follows its state
+(`components/surveys/SurveyScreen.astro`): a draft is changed and sent, one that takes answers counts them and names who
+is missing, a closed one is its results. The list stands beside it as in the inbox.
+
+- `components/surveys/screen.ts` reads both pages. The forms post to `/admin/surveys` and `/admin/surveys/<id>`, which
+  draw the same page when a post is refused, and lead on at a `GET` (`lead.ts`). The line of `?done=` is drawn only when
+  the survey is in a state its act leads to (`doneLines`).
+- What the address asks for lies in one sheet over the page (`view.ts`): `?change=words|who|day`, `?question=`, `?add=`,
+  `?see=`, `?asked=all`, `?answer=`. A draft is saved one part at a time (`survey.save` with `part`).
+- Who was asked and what they said are recorded as reads, so the list opens no survey by itself, and what was said to one
+  that still takes answers is read with `?said=yes` alone (`load.ts`).
+- The questions are the season's, one set for all its surveys (`asking.ts`). Their draft is published when a survey is
+  sent, in the same transaction; the question before it carries the version that was seen, and another one is refused.
+- A team that is a secret is said of a person or of a line of the results without its name (`teamText`, `teamLineText`).
+
+A message to many is written at `/messages/new`, gone on with at `/messages/new/<id>` while it is a draft, and read at
+`/messages/sent/<id>` once it left or waits for its day; `/messages/sent` lists them all (`docs/slices/P1-22.md`, 3.7).
+
+- The form (`components/campaigns/ComposeScreen.astro`) has one choice of to whom, `WHOM` of `written.ts`, which stands
+  for an audience of the store, and one of how. An email posts to `/admin/campaigns`, a message in the app to the
+  `announcements` of its season, by the `formaction` of its button. The addresses under `/admin` draw the same page when a
+  post is refused, and lead on at a `GET` (`lead.ts`).
+- Every button of a draft carries the whole form and saves it first (`DRAFT_ACTIONS` of `actions.ts`): "Another reader",
+  "Send to me first" and "Send" too. A message in the app has no draft: its question carries what was typed.
+- The text of the reader's language is shown with a real reader's name, which is a recorded read. Whoever has no text in
+  their language gets the first the message is written in (`fallbackOf`).
+- In the app a message is for the whole season or for some of its teams (`announcement.teams`, migration 0099). The
+  database gives one of a team to whoever is on it and has opened it, and to nobody before.
+- Whoever sends in regions alone chooses one of theirs (`within` of `ComposePage`), and Sent says the region of such a
+  message in the place of "Whole season".
+- Sent says to how many of how many, whose address sent it back and who was left out and why (`campaign_results`).
+  Opening a message reads those names, so the list opens none by itself. An address is said to whoever reads the
+  applications there (of a subscriber: who keeps the subscribers), and of a message to teams the names of those who have
+  it and of those it waits for only to whoever reads the teams, because they say who has opened theirs. The others read
+  the numbers.
+- The subscribers are at `/messages/subscribers`, with no way to write to them: the field on the site promises that
+  nothing else is sent.
+
+### Money
+
+`/money` is one place with three views, Overview, Expenses and Contributions (`docs/slices/P1-23.md`, section 4), behind
+`money.view` in any place: the database gives the seasons and the teams the reader reaches. The addresses of before keep
+their guards and their posts, and lead on when they are read (`components/finance/lead.ts`).
+
+- The overview and the money of a team are one screen, `components/finance/MoneyScreen.astro`. What it is drawn with is
+  read in `screen.ts` and `season.ts`, also when a refused post draws it again with its status and what was typed.
+- The bar has four parts, in the order money moves: accepted, to review, with the leaders, not handed out
+  (`budgetParts` of `overview.ts`). A sum without a rate is counted in none of them and is written beside them. An
+  expense that is a draft is no part of it: its money is still counted with the leader (`readCarried` of `summary.ts`).
+- Each team has one line of what happens next and by whom (`nextOf` of `next.ts`): what the reader has to do comes before
+  what somebody else has to, and nobody is asked to confirm a sum before the season's last day.
+- "Edit the plan" (`?edit=plan`) puts fields in the table and has one Save, which is one transaction (`savePlan` of
+  `packages/season/src/finance/budget.ts`). Teams that together get more than the season has are saved with a reason. A
+  sum somebody else set meanwhile refuses the whole save: what was typed stays, and "Now" under the field says the other.
+- Whoever sets the plan and sees no money of the season has the plan alone at `/admin/money/budget`
+  (`PlanScreen.astro`), without what is spent and without a link to a page of Money that is closed to them.
+- `/money/teams/<team>` opens beside the table from 80 rem and is a page of its own on anything narrower. `?do=` opens one
+  of its questions: `hand`, `void`, `return`, `close`. While cash is not confirmed or an expense is not decided, the line
+  of the balance says only what it would be. Whoever confirmed the sum gets neither the review nor the close.
+- A team that gives cash back is closed with who received it and on which day (`0097_cash_returned.sql`). The people
+  offered are those who hand cash out in the season, without the leaders of the team and without anybody its cash was
+  handed to; the database asks the same of the one who is written down.
+- `/money/expenses` is one screen, `components/finance/expenses/ExpensesScreen.astro`: the list by team with the open
+  expense beside it from 80 rem, one at a time on anything narrower. `screen.ts` reads it for every address that draws
+  it, `board.ts` has the chips, the teams and the round that Later and the next one follow. With `?from=today` what waits
+  on Today stands beside it, and the round is that one.
+- A decision is posted to `/admin/money/review/<expense>`, what an author does to `/admin/money/expenses/<expense>`. Each
+  answer carries the version it was drawn from; one that came second says who was faster and changes nothing.
+- Whoever reviews and sees no money, a stand-in who was given `expenses.review` alone or a role made for it, has the same
+  screen at `/admin/money/review`, read by the review. `components/finance/reach.ts` says by which permission somebody
+  reads the expenses and at which address they have them; a link to an expense that such a reader may follow is
+  written with its `expensesHome`.
+- `?export=1` opens the one sheet of the export over the list. Without the receipts it leads to the file, with them it asks
+  for a pack, which stands in the sheet once it is asked.
+- `/money/contributions` is behind `applications.read_contribution` (`components/finance/contributions`); its posts stay
+  at `/admin/contributions`, under `contributions.set`. A role of the role editor may hold that in one region, so what a
+  row offers is asked of the row (`changesOf` of `load.ts`), never of the season. What was paid is written down on the
+  day it is marked paid (`0098_contribution_paid.sql`), and `Undo` stands for 30 seconds on the page the press came from.
 
 ### Arrivals and Figures
 
@@ -498,6 +601,33 @@ Whoever reads one team alone is led on to their own.
 - `?add=team` opens the sheet of a new team, with whoever it is made for in `with` and `item`. A place that has a team in
   the season leads to that one.
 - A team's tasks and its cash are read each under its own permission (`loadTeamWork`), and left out where it is not held.
+
+### Materials
+
+`/materials` and `/materials/<id>` are one place behind `portal.read` (`docs/slices/P1-23.md`, section 4 and picture 34).
+Whoever passes the guard of `/admin/resources` (`changesMaterials` of `components/resource-editor/reach.ts`) is drawn the
+office's list and the office's page of a material, everybody else the reading side (`components/portal-resources`). The
+posts keep their addresses under `/admin/resources`, whose GETs lead on. A role that holds `content.manage` alone is not
+let into the place: it has the same screens at those addresses, so a link to a material is written with `materialsHome`.
+
+- The list is the season's (`OfficeList.astro`): the songs of the set list, moved by hand or in words, beside the lessons,
+  the documents and the games, with those of no season. `?all=1` is every year's, by kind, with `kind` and `published=no`.
+- A song may be put in from any year. The people of a season read no song that is of other seasons alone, so putting it in
+  gives it the season too, and Undo takes both back (`components/setlists/actions.ts`). A song whose season is taken off
+  later says "For another season" on its row.
+- A published material has "Read" at the title's end for whoever may open it as its readers do (`readsMaterial` of
+  `reach.ts`): `/materials/<id>?read=1` draws the readers' own part (`OfficeReading.astro`), with the way back to the page
+  it is changed on.
+- The strip (`AddStrip.astro`, `?add=1`, `?add=link`) starts with the file or the address. It goes to a new material or
+  to the one that misses that language (`to`, `locale`). `propose.ts` reads the title and the language out of the file's
+  name, on the server for a title left empty and in the browser for the fields. A new song may come with its title alone:
+  its page opens at its words (`wordsAlone` of `add.ts`). While the strip is open its button is the primary one, and Add
+  at the title's end is not drawn.
+- A row says which languages have nothing (`Languages.astro`), whether the material is published, and has "Publish" only
+  where the store would take it: something to open, and not in draft seasons alone (`publishable` of `office.ts`).
+- What is pressed on a row is answered with the list and, where it can be put back, `Undo` (`doneOf` of `list.ts`), a post
+  like the first with the version it was drawn from. A publication and a place in the list are said while they hold: the
+  address stays in the browser, and an Undo pressed after somebody else took the act back would do the opposite.
 
 Rules the kit keeps, which a page keeps too:
 

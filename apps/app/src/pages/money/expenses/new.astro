@@ -1,0 +1,19 @@
+---
+/**
+ * A new expense (docs/slices/P1-22.md, 3.6; docs/slices/P1-23.md, section 4; FIN-05, FIN-06, FIN-10), behind `expenses.enter` in
+ * any place: the database takes it only for a team or a season the reader reaches. The address chooses the season; the
+ * form is posted at the address it had (../../admin/money/expenses/new.astro).
+ */
+import NewExpense from '../../../components/finance/expenses/NewExpense.astro';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+---
+
+<NewExpense
+  actor={actor}
+  locale={locale}
+  where={{ requestId: Astro.locals.requestId, page: 'money.expense.new' }}
+/>

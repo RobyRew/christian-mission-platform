@@ -88,14 +88,15 @@ export async function asStaff<T>(
 }
 
 /**
- * Runs `work` in one transaction acting for `actor` with `permission` held for the whole organisation,
- * plainly or under the conditions `holds` names (the ones the route's guard holds itself), and commits;
- * whatever `work` throws rolls it back and is thrown on.
+ * Runs `work` in one transaction acting for `actor` with `permission`, plainly or under the conditions `holds`
+ * names (the ones the route's guard holds itself), for the whole organisation where the actor holds it so, and
+ * commits; whatever `work` throws rolls it back and is thrown on.
  *
  * The plain way is taken when the actor has one, since it opens all that a limited one does
- * (docs/slices/P1-09.md, decision 5). A way that reaches a season, a region or a team only is passed over: it
+ * (docs/slices/P1-09.md, decision 5). A way that reaches a season, a region or a team only comes after those: it
  * would come first for someone who also holds the permission for the organisation under a condition, and
- * open nothing of the organisation's. With no such way the context opens nothing.
+ * open nothing of the organisation's. Whoever holds the permission in such a place alone acts there: without it a
+ * reviewer of one season read how many expenses wait and none of them. With no way the context opens nothing.
  */
 export async function asStaffHolding<T>(
   pool: pg.Pool,
@@ -105,11 +106,10 @@ export async function asStaffHolding<T>(
   work: (client: pg.PoolClient) => Promise<T>,
 ): Promise<T> {
   const held: readonly string[] = holds;
-  const context = contextsFor(actor, permission).find(
-    (candidate) =>
-      candidate.permissions.includes(permission) &&
-      candidate.conditions.every((condition) => held.includes(condition)),
+  const ways = contextsFor(actor, permission).filter((way) =>
+    way.conditions.every((condition) => held.includes(condition)),
   );
+  const context = ways.find((way) => way.permissions.includes(permission)) ?? ways[0];
   return withContext<T, pg.PoolClient>(
     pool,
     { actor: context ?? plainContext({ ...actor, assignments: [] }, permission) },

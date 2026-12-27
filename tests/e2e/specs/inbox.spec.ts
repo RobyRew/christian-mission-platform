@@ -49,12 +49,12 @@ import {
   typeInto,
 } from '../support/staff-browser.ts';
 
-// docs/slices/P1-09.md, part 2, acceptance tests 26 and 27, in WebKit on a phone, with script turned off in
-// the browser and every control reached and pressed with the keyboard. 26: a Coordinator of the organisation
-// filters the inbox to new proposals, opens one, assigns it, replies, sees the reply in the thread and the
-// status open, marks another message spam and finds it only under the spam filter; the address holds every
-// view, and the audit trail one entry per action. 27: a Director adds a route to a person, sees it in the
-// choice of the public contact form, and removes it.
+// docs/slices/P1-09.md, part 2, acceptance tests 26 and 27, on the pages of docs/slices/P1-23.md (sections 4 and 10) and
+// docs/slices/P1-22.md (3.7), in WebKit on a phone, with script turned off in the browser and every control reached and
+// pressed with the keyboard. 26: a Coordinator of the organisation opens an offer of a place from the inbox, takes it,
+// answers, sees the answer under it and the row saying who answered, marks another message spam and finds it only under
+// the chip Spam; the address holds every list, and the audit trail one entry per action. 27: a Director adds a route to
+// a person, sees it in the choice of the public contact form, and removes it.
 //
 // The tests after them draw each screen at the review widths of docs/plan/05-design.md §10, in English,
 // Romanian and Spanish, and check the rules of ruling 30 and of §9 that a page can be measured for; with
@@ -99,8 +99,8 @@ function holderOf(role: string): string {
   return found.personId;
 }
 
-const LIST_PATH = '/admin/inbox';
-const ROUTES_PATH = `${LIST_PATH}/routes`;
+const LIST_PATH = '/messages';
+const ROUTES_PATH = '/admin/inbox/routes';
 /** The page with the form for a message, and its list of subjects. */
 const CONTACT_PAGE = `${WEB_HOME_ORIGIN}/about`;
 
@@ -135,7 +135,7 @@ const UNWANTED: GivenMessage = {
   body: 'Order a thousand banners today and receive a thousand more for nothing at all.',
 };
 
-/** The reply test 26 sends, in two paragraphs. */
+/** The answer test 26 sends, in two paragraphs. */
 const REPLY = [
   'Hello Iris, thank you for writing to us.',
   'Which weeks of August is the hall free? We will call you after that.',
@@ -234,68 +234,66 @@ function fill(text: string, values: Record<string, string>): string {
   );
 }
 
-/** The sender of a message, on the list: the link that opens it. */
+/** The row of the list of the message from `name`: the link that opens it. */
 function sender(page: Page, name: string): Locator {
-  return page.getByRole('table').getByRole('link', { name, exact: true });
-}
-
-/** The row of the list of the message from `name`. */
-function row(page: Page, name: string): Locator {
   return page
-    .getByRole('row')
-    .filter({ has: page.getByRole('rowheader').getByRole('link', { name, exact: true }) });
+    .locator('main .in-list a.pk-person-main')
+    .filter({ has: page.locator('.pk-person-name').getByText(name, { exact: true }) });
 }
 
 /** The names of the senders on the list, in its order. */
 function senders(page: Page): Promise<string[]> {
-  return page.getByRole('table').getByRole('rowheader').allInnerTexts();
+  return page.locator('main .in-list .pk-person-name').allTextContents();
+}
+
+/** The part of the list under a heading of its own. */
+function group(page: Page, words: string): Locator {
+  return page.locator('main .in-group').filter({
+    has: page.getByRole('heading', { level: 2, name: new RegExp(`^${words}`, 'u') }),
+  });
+}
+
+/** A chip over the list, by its first word: Yours says how many wait beside it. */
+function chip(page: Page, word: string): Locator {
+  return page
+    .locator('main .in-chips')
+    .getByRole('link', { name: new RegExp(`^${word}(?: [\\d.,]+)?$`, 'u') });
+}
+
+/** Opens a menu or a sheet of the open message by the button that names it, with the keyboard. */
+async function openMenu(
+  page: Page,
+  id: 'assign-assignee' | 'handling' | 'add-place',
+): Promise<Locator> {
+  const menu = page.locator(`#${id}`);
+  await keyTo(page, page.locator(`main [popovertarget="${id}"]`).first());
+  await page.keyboard.press('Space');
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** The way back from a message to the list it was opened from, on a phone. */
+function back(page: Page): Locator {
+  return page.locator('main a.pk-record-back');
 }
 
 /**
- * Opens the filters with the keyboard where they are a sheet: below 768 pixels the panel's toolbar holds
- * them behind its button (docs/panel.md); on a wider screen they are a row of the page, in sight.
+ * Presses a button of an open message with the keyboard and checks that the post is answered 303 and that the message,
+ * open again at `path`, says `words` under its name.
  */
-async function openFilters(page: Page): Promise<void> {
-  const filters = page.locator('form.in-filters');
-  if (await filters.isVisible()) return;
-  await keyTo(page, page.locator('main .pk-toolbar-open'));
-  await page.keyboard.press('Space');
-  await expect(filters).toBeVisible();
-}
-
-/** Opens the sheet of a phone that holds how a message is handled, with the keyboard, unless it is in sight. */
-async function openHandling(page: Page): Promise<void> {
-  const handling = page.locator('#handling');
-  if (await handling.isVisible()) return;
-  await keyTo(page, page.locator('main .in-bar [popovertarget="handling"]'));
-  await page.keyboard.press('Space');
-  await expect(handling).toBeVisible();
-}
-
-/** Presses "Apply filters" with the keyboard and waits for the list it opens; gives the filters on. */
-async function applyFilters(page: Page): Promise<Record<string, string>> {
-  await keyTo(page, page.getByRole('button', { name: en['inbox.button.filter'] }));
-  await Promise.all([page.waitForEvent('load'), page.keyboard.press('Enter')]);
-  await expect(page).toHaveURL((url) => url.pathname === LIST_PATH && url.search !== '');
-  await expectNoScript(page);
-  return Object.fromEntries(
-    [...new URL(page.url()).searchParams].filter(([, value]) => value !== ''),
+async function actOn(
+  page: Page,
+  button: Locator,
+  action: 'assign' | 'reply' | 'spam',
+  path: string,
+  words: string,
+): Promise<void> {
+  expect((await submit(page, button)).status(), action).toBe(303);
+  await expect(page).toHaveURL(
+    (url) => url.pathname === path && url.searchParams.get('done') === action,
   );
-}
-
-/** A chip of the state over the list, by its word. */
-function chip(page: Page, word: string): Locator {
-  return page.locator('main .in-chips').getByRole('link', { name: word, exact: true });
-}
-
-/** A menu of the filters, by its label. */
-function filter(page: Page, label: string): Locator {
-  return page.locator('form.in-filters').getByLabel(label, { exact: true });
-}
-
-/** The state words under the heading of a message. */
-function states(page: Page): Locator {
-  return page.locator('main .in-tags .pk-badge');
+  await expect(page.locator('#done-line')).toHaveText(words);
+  await expectNoScript(page);
 }
 
 /**
@@ -305,7 +303,7 @@ function states(page: Page): Locator {
 async function act(
   page: Page,
   button: Locator,
-  action: 'assign' | 'reply' | 'spam' | 'add' | 'remove',
+  action: 'add' | 'remove',
   path: string,
 ): Promise<void> {
   expect((await submit(page, button)).status(), action).toBe(303);
@@ -357,7 +355,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
   test.describe('with script turned off', () => {
     test.use({ javaScriptEnabled: false });
 
-    test('a Coordinator filters to new proposals, assigns one, replies to it, and marks another message spam', async ({
+    test('a Coordinator takes an offer of a place, answers it, and marks another message spam', async ({
       page,
       blockedRequests,
     }, testInfo) => {
@@ -368,132 +366,136 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       await enrolSam(page);
       await signIn(page, SAM, LIST_PATH);
 
-      // The list, first of the place Messages: the newest first, the proposal unassigned and new, and no sender's address.
+      // The place Messages: what is to be answered first, the newest before the older, and no sender's address.
       await expect(
         page.getByRole('heading', { level: 1, name: en['panel.place.messages'] }),
       ).toBeVisible();
       await expectNoScript(page);
-      expect((await senders(page)).slice(0, 2)).toEqual([UNWANTED.name, PROPOSAL.name]);
-      await expect(page.locator('main')).not.toContainText('@');
-
-      // The chip of the state, then the filters, opened and set with the keyboard: the view they open is in
-      // its address, and holds the new proposals alone, the seed's among them.
-      await follow(page, chip(page, en['inbox.status.new']), LIST_PATH);
-      await openFilters(page);
-      await choose(
-        page,
-        filter(page, en['inbox.filter.kind']),
-        en['inbox.kind.location'],
-        'location',
+      await expect(chip(page, en['inbox.chip.all'])).toHaveAttribute('aria-current', 'true');
+      const waiting = group(page, en['inbox.list.toAnswer']);
+      expect((await waiting.locator('.pk-person-name').allTextContents()).slice(0, 2)).toEqual([
+        UNWANTED.name,
+        PROPOSAL.name,
+      ]);
+      await expect(sender(page, PROPOSAL.name)).toContainText(
+        fill(en['inbox.offers'], { place: 'Example-on-Sea' }),
       );
-      expect(await applyFilters(page)).toEqual({ status: 'new', kind: 'location' });
-      const seeded = SEED_CONTACT_MESSAGES.filter(
-        (message) => message.kind === 'location' && message.status === 'new',
-      ).map((message) => message.name);
-      const proposals = [PROPOSAL.name, ...seeded];
-      expect(await senders(page)).toEqual(proposals);
-      // The address alone draws the same view again, with the filters open and as they were set.
-      await page.goto(page.url());
-      expect(await senders(page)).toEqual(proposals);
-      await expect(chip(page, en['inbox.status.new'])).toHaveAttribute('aria-current', 'true');
-      await expect(filter(page, en['inbox.filter.kind'])).toHaveValue('location');
+      await expect(page.locator('main')).not.toContainText('@');
+      // None is Sam's yet; the chip is in the address.
+      await follow(page, chip(page, en['inbox.chip.mine']), LIST_PATH);
+      expect(new URL(page.url()).search).toBe('?assignee=me');
+      await expect(page.getByText(en['inbox.empty.mine'])).toBeVisible();
+      await follow(page, chip(page, en['inbox.chip.all']), LIST_PATH);
+      expect(new URL(page.url()).search).toBe('');
 
-      // The proposal, with what was sent; opening it changes nothing of it.
+      // The offer, with what was sent; opening it changes nothing of it.
       const path = `${LIST_PATH}/${proposal}`;
       await follow(page, sender(page, PROPOSAL.name), path);
-      // The panel's heading names the kind, as the document's title does; the line under it, the visitor.
       await expect(
-        page.getByRole('heading', { level: 1, name: en['inbox.kind.location'], exact: true }),
+        page.getByRole('heading', {
+          level: 2,
+          name: fill(en['inbox.offers'], { place: 'Example-on-Sea' }),
+          exact: true,
+        }),
       ).toBeVisible();
-      await expect(page.locator('main .in-title')).toHaveText(
-        fill(en['inbox.message.titleLocation'], { name: PROPOSAL.name }),
-      );
+      expect(await page.title()).not.toContain('Iris');
       await expectNoScript(page);
-      await expect(states(page)).toHaveText([en['inbox.status.new']]);
-      const sent = page.getByRole('region', { name: en['inbox.message.sent'] });
+      const sent = page.locator('main .in-record');
+      await expect(sent).toContainText(PROPOSAL.name);
       await expect(sent).toContainText(testAddress(PROPOSAL.local));
-      await expect(sent).toContainText('Example-on-Sea');
+      await expect(sent).toContainText('+44 7700 900123');
+      await expect(sent).toContainText('Example County');
       await expect(sent).toContainText('Our church has a hall and a garden');
-      // No reply yet: the thread is drawn with the first one.
-      const thread = page.getByRole('region', { name: en['inbox.thread.title'], exact: true });
+      // No answer yet: the thread is drawn with the first one.
+      const thread = page.getByRole('list', { name: en['inbox.thread.title'], exact: true });
       await expect(thread).toHaveCount(0);
       expect(await auditOfMessage(proposal)).toEqual([]);
 
-      // Assigned to Sam, in the sheet the bar opens.
-      await openHandling(page);
-      await choose(
+      // The sheet that adds the place is filled in from the offer; "Not now" leaves it.
+      const sheet = await openMenu(page, 'add-place');
+      await expect(sheet.locator('#place-place')).toHaveValue('Example-on-Sea, Example County');
+      await keyTo(page, sheet.getByRole('button', { name: en['panel.question.no'] }));
+      await page.keyboard.press('Enter');
+      await expect(sheet).toBeHidden();
+
+      // Taken by Sam, in one press of the menu.
+      const people = await openMenu(page, 'assign-assignee');
+      await expect(people.getByRole('button')).toContainText([en['inbox.has.me']]);
+      await actOn(
         page,
-        page.getByLabel(en['inbox.handle.assignee'], { exact: true }),
-        SAM_NAME,
-        SAM_PERSON,
-      );
-      await act(
-        page,
-        page.getByRole('button', { name: en['inbox.button.assign'], exact: true }),
+        people.getByRole('button', { name: en['inbox.has.me'], exact: true }),
         'assign',
         path,
+        en['inbox.done.mine'],
       );
-      await expect(
-        page.getByText(fill(en['inbox.message.assigned'], { name: SAM_NAME })),
-      ).toBeVisible();
-      await expect(states(page)).toHaveText([en['inbox.status.new']]);
+      await expect(page.locator('main [popovertarget="assign-assignee"]')).toContainText(
+        en['inbox.has.mine'],
+      );
 
-      // The reply: in the thread with its author and its paragraphs, the field empty again, the status
-      // open; its email queued to the visitor in the visitor's language.
+      // The answer: under the message with its paragraphs, the field empty again, the message still open; its email
+      // queued to the visitor in the visitor's language.
       const text = REPLY.join('\n\n');
-      await typeInto(page, page.getByLabel(en['inbox.reply.body'], { exact: true }), text);
-      const send = page.getByRole('button', { name: en['inbox.button.reply'] });
-      await expect(page.locator('main .rw-btn--primary')).toHaveCount(1);
-      await expect(send).toHaveClass(/rw-btn--primary/u);
-      await act(page, send, 'reply', path);
+      const field = page.getByLabel(en['inbox.reply.body'], { exact: true });
+      await typeInto(page, field, text);
+      const primary = page.locator('main .rw-btn--primary:visible');
+      await expect(primary).toHaveCount(1);
+      await expect(primary).toHaveText(en['inbox.button.replyClose']);
+      await actOn(
+        page,
+        page.getByRole('button', { name: en['inbox.button.reply'], exact: true }),
+        'reply',
+        path,
+        fill(en['inbox.done.reply'], { name: PROPOSAL.name }),
+      );
       const replies = thread.getByRole('listitem');
       await expect(replies).toHaveCount(1);
-      await expect(replies.getByRole('heading', { level: 3 })).toHaveText(SAM_NAME);
+      await expect(replies.getByRole('heading', { level: 3 })).toHaveText(
+        en['inbox.row.youAnswered'],
+      );
       for (const paragraph of REPLY) await expect(replies).toContainText(paragraph);
-      await expect(page.getByLabel(en['inbox.reply.body'], { exact: true })).toHaveValue('');
-      await expect(states(page)).toHaveText([en['inbox.status.open']]);
+      await expect(replies, 'the signature').toContainText(SAM_NAME);
+      await expect(field).toHaveValue('');
+      await expect(primary).toHaveText(en['inbox.button.close']);
       expect(await replyMailOf(proposal)).toEqual([
         { recipient: testAddress(PROPOSAL.local), locale: 'en' },
       ]);
 
-      // Back on the list, which shows it open, assigned and answered once, and no longer among the new.
-      await follow(
-        page,
-        page.getByRole('main').getByRole('link', { name: en['panel.place.messages'], exact: true }),
-        LIST_PATH,
+      // Back on the list, where the row says who answered and stands under what was answered.
+      await follow(page, back(page), LIST_PATH);
+      const answered = group(page, en['inbox.list.answered']).locator('a.pk-person-main');
+      await expect(answered.filter({ hasText: PROPOSAL.name })).toContainText(
+        en['inbox.row.youAnswered'],
       );
-      const answered = row(page, PROPOSAL.name);
-      await expect(answered).toContainText(en['inbox.status.open']);
-      await expect(answered).toContainText(SAM_NAME);
-      await expect(answered).toContainText(`${en['inbox.list.replies']}: 1`);
-      await page.goto(`${APP_ORIGIN}${LIST_PATH}?status=new&kind=location`);
-      expect(await senders(page)).toEqual(seeded);
+      expect(await waiting.locator('.pk-person-name').allTextContents()).not.toContain(
+        PROPOSAL.name,
+      );
 
-      // The other message, marked as spam: closed by the mark, with no reply to send.
-      await follow(page, page.getByRole('link', { name: en['inbox.filter.clear'] }), LIST_PATH);
-      expect(new URL(page.url()).search).toBe('');
+      // The other message, marked as spam behind the three dots: closed by the mark, with no answer to send.
       const other = `${LIST_PATH}/${unwanted}`;
       await follow(page, sender(page, UNWANTED.name), other);
-      await openHandling(page);
-      await act(page, page.getByRole('button', { name: en['inbox.button.spam'] }), 'spam', other);
-      await expect(states(page)).toHaveText([en['inbox.status.closed'], en['inbox.status.spam']]);
-      await expect(page.getByText(en['inbox.reply.spam'])).toBeVisible();
-      await expect(page.getByRole('button', { name: en['inbox.button.reply'] })).toHaveCount(0);
-
-      // It left the list and the closed messages, and the spam filter alone shows it.
-      await follow(
+      const rare = await openMenu(page, 'handling');
+      await actOn(
         page,
-        page.getByRole('main').getByRole('link', { name: en['panel.place.messages'], exact: true }),
-        LIST_PATH,
+        rare.getByRole('button', { name: en['inbox.button.spam'], exact: true }),
+        'spam',
+        other,
+        en['inbox.done.spam'],
       );
+      await expect(page.getByText(en['inbox.reply.spam'], { exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: en['inbox.button.reply'], exact: true }),
+      ).toHaveCount(0);
+
+      // It left the list and the closed messages, and the chip Spam alone shows it.
+      await follow(page, back(page), LIST_PATH);
       await expect(sender(page, PROPOSAL.name)).toHaveCount(1);
       await expect(sender(page, UNWANTED.name)).toHaveCount(0);
-      await page.goto(`${APP_ORIGIN}${LIST_PATH}?status=closed`);
+      await follow(page, chip(page, en['inbox.status.closed']), LIST_PATH);
+      expect(new URL(page.url()).search).toBe('?status=closed');
       await expect(sender(page, UNWANTED.name)).toHaveCount(0);
-      await page.goto(`${APP_ORIGIN}${LIST_PATH}`);
       await follow(page, chip(page, en['inbox.status.spam']), LIST_PATH);
       expect(new URL(page.url()).search).toBe('?spam=yes');
-      await expect(sender(page, UNWANTED.name)).toHaveCount(1);
+      expect(await senders(page)).toContain(UNWANTED.name);
       await expect(sender(page, PROPOSAL.name)).toHaveCount(0);
       await expect(chip(page, en['inbox.status.spam'])).toHaveAttribute('aria-current', 'true');
 
@@ -534,9 +536,8 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       };
       expect(before.en).not.toContain(label.en);
 
-      // From the inbox to its routes.
-      await signIn(page, SAM, LIST_PATH);
-      await follow(page, page.getByRole('link', { name: en['inbox.toRoutes'] }), ROUTES_PATH);
+      // The routes stand in Settings (docs/slices/P1-22.md, 3.7).
+      await signIn(page, SAM, ROUTES_PATH);
       await expectNoScript(page);
       const adding = page.getByRole('region', { name: en['inbox.routes.add'] });
       await openRow(page, adding.locator('> details'));
@@ -654,23 +655,30 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
 
       /**
        * Draws the open page at each review width, with no script, as many primaries as the screen has, every
-       * control at 44 points or more, nothing wider than the screen, nothing in a cell of the list that
-       * reaches into the next cell, no chosen option wider than its select, a control at fault in the danger
-       * colour, and no rule of WCAG 2.2 AA broken at the narrowest and the widest; saves its picture when
-       * asked.
+       * control at 44 points or more on a phone and a tablet and 24 at a desk, nothing wider than the screen, no
+       * chosen option wider than its select, a control at fault in the danger colour, and no rule of WCAG 2.2 AA
+       * broken at the narrowest and the widest; saves its picture when asked.
        */
       async function review(screen: string, primaries: number): Promise<void> {
         await expectNoScript(page);
-        await expect(page.locator('main .rw-btn--primary'), screen).toHaveCount(primaries);
+        // Counted on a phone, where the list stands alone: beside it a desk draws the button to the first that waits.
+        const [[narrow, low]] = WIDTHS;
+        await page.setViewportSize({ width: narrow, height: low });
+        await expect(page.locator('main .rw-btn--primary:visible'), screen).toHaveCount(primaries);
         for (const [width, height] of WIDTHS) {
           const at = `${screen} at ${String(width)}`;
           await page.setViewportSize({ width, height });
-          const measured = await page.evaluate(() => {
+          // The sheet and its list stand side by side from 80 rem, where a pointer does the pressing.
+          const least = width < 1280 ? 43.5 : 24;
+          const measured = await page.evaluate((least) => {
             const controls = document.querySelectorAll(
               // The page's own controls: the panel's frame around it (its trail, its tabs) is the panel's.
               'main .pn-page :is(a, button, summary, select, textarea, .se-check, input:not([type="hidden"], [type="checkbox"]))',
             );
-            const drawn = [...controls].filter((control) => control.getClientRects().length > 0);
+            // Nor is the button that Return presses in a dialog, which nobody sees and no keyboard reaches.
+            const drawn = [...controls].filter(
+              (control) => control.getClientRects().length > 0 && !control.matches('.pn-hidden'),
+            );
             // The words of a select's chosen option, measured in a probe set as the select is.
             const cut = drawn
               .filter((control) => control instanceof HTMLSelectElement)
@@ -691,29 +699,14 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
                   parseFloat(style.paddingInlineEnd);
                 return width > room + 0.5;
               });
-            const cells = [...document.querySelectorAll('main :is(th, td)')];
             return {
               cut: cut.map((select) => select.selectedOptions[0]?.text),
-              wide: cells
-                .filter((cell) => {
-                  const end =
-                    cell.getBoundingClientRect().right -
-                    parseFloat(getComputedStyle(cell).paddingInlineEnd);
-                  return [...cell.querySelectorAll('*')].some(
-                    (element) => element.getBoundingClientRect().right > end + 0.5,
-                  );
-                })
-                .map((cell) => cell.outerHTML.slice(0, 160)),
-              // A table that scrolls inside its card hides its last columns, whatever the page's width.
-              scrolls: [...document.querySelectorAll('main .pk-table-wrap')].map(
-                (wrap) => wrap.scrollWidth - wrap.clientWidth,
-              ),
               overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
               small: drawn
-                .filter((control) => control.getBoundingClientRect().height < 43.5)
+                .filter((control) => control.getBoundingClientRect().height < least)
                 .map((control) => control.outerHTML.slice(0, 160)),
             };
-          });
+          }, least);
           if (shots) {
             await page.screenshot({
               path: `${SHOTS_DIR}${screen}-${lang}-${String(width)}.png`,
@@ -721,12 +714,10 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
             });
           }
           expect.soft(measured.overflow, at).toBeLessThanOrEqual(0);
-          for (const scrolled of measured.scrolls) {
-            expect.soft(scrolled, `the list inside its card of ${at}`).toBeLessThanOrEqual(0);
-          }
           expect.soft(measured.cut, `the options cut by their select of ${at}`).toEqual([]);
-          expect.soft(measured.wide, `the cells whose content is wider of ${at}`).toEqual([]);
-          expect.soft(measured.small, `the controls under 44 points of ${at}`).toEqual([]);
+          expect
+            .soft(measured.small, `the controls under ${String(least)} points of ${at}`)
+            .toEqual([]);
           const rules = await screenRules(page);
           for (const control of rules.invalid) {
             expect
@@ -742,21 +733,27 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       const button = (key: keyof typeof en & `inbox.button.${string}`): Locator =>
         page.getByRole('button', { name: words[key], exact: true });
 
-      // The list: every message, a filter on, a filter nothing matches, and the spam.
+      // The list under each of its chips, one that holds nothing, and a page beyond the last.
       await open(LIST_PATH);
-      await expect(page.getByRole('link', { name: LONG_MESSAGE.name })).toBeVisible();
+      await expect(sender(page, LONG_MESSAGE.name)).toBeVisible();
       await review('list', 0);
-      await open(LIST_PATH, 'status=new&kind=location');
-      await review('list-filtered', 0);
-      await open(LIST_PATH, 'status=closed&kind=location&assignee=me');
-      await expect(page.getByText(words['inbox.empty.filteredText'])).toBeVisible();
+      await open(LIST_PATH, 'status=closed');
+      await review('list-closed', 0);
+      await open(LIST_PATH, 'assignee=me');
+      await expect(page.getByText(words['inbox.empty.mine'])).toBeVisible();
       await review('list-nothing', 0);
       await open(LIST_PATH, 'spam=yes');
       await review('list-spam', 0);
+      await open(LIST_PATH, 'page=9');
+      await expect(page.getByText(words['inbox.empty.beyond'])).toBeVisible();
+      await review('list-beyond', 0);
 
-      // A proposal and a message nobody has answered, and the seed's message with its reply.
+      // An offer and a message nobody has answered, the sheet that adds the place, and the seed's message with its
+      // answer.
       await open(`${LIST_PATH}/${proposal}`);
-      await review('proposal', 1);
+      await review('offer', 1);
+      await openMenu(page, 'add-place');
+      await review('offer-place', 2);
       await open(`${LIST_PATH}/${message}`);
       await review('message', 1);
       await open(`${LIST_PATH}/${seeded('open')}`);
@@ -764,12 +761,10 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
 
       // The assignment done, and a reply refused beside its field with its text kept.
       await open(`${LIST_PATH}/${message}`);
-      await openHandling(page);
-      await page
-        .getByLabel(words['inbox.handle.assignee'], { exact: true })
-        .selectOption(SAM_PERSON);
-      expect((await submit(page, button('inbox.button.assign'))).status()).toBe(303);
-      await expect(page.getByRole('status')).toHaveText(words['inbox.done.assign']);
+      const people = await openMenu(page, 'assign-assignee');
+      const me = people.getByRole('button', { name: words['inbox.has.me'], exact: true });
+      expect((await submit(page, me)).status()).toBe(303);
+      await expect(page.locator('#done-line')).toHaveText(words['inbox.done.mine']);
       await review('assigned', 1);
       const reply = page.getByLabel(words['inbox.reply.body'], { exact: true });
       const long = Array.from({ length: 9 }, (_, each) => `Example ${String(each)}.`).join('\n\n');
@@ -788,6 +783,10 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       expect((await submit(page, button('inbox.button.reply'))).status()).toBe(409);
       await expect(page.getByRole('alert')).toHaveText(words['inbox.refused.replyStale']);
       await expect(reply).toHaveValue(REPLY.join('\n\n'));
+      // Close is refused over a text that was not sent, so the orange button is Send.
+      await expect(page.locator('main .rw-btn--primary:visible')).toHaveText(
+        words['inbox.button.reply'],
+      );
       await review('reply-stale', 1);
 
       // A reply to a message closed meanwhile: the text kept in a field that is read only.
@@ -807,7 +806,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       // The routes: as they are, an addition refused with its faults and its values, one done, and the
       // question before a removal.
       await open(ROUTES_PATH);
-      await review('routes', 1);
+      await review('routes', 0);
       const adding = page.getByRole('region', { name: words['inbox.routes.add'] });
       await openRow(page, adding.locator('> details'));
       await review('routes-adding', 1);
@@ -825,7 +824,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       await adding.locator('#add-position').fill('2');
       expect((await submit(page, button('inbox.button.addRoute'))).status()).toBe(303);
       await expect(page.getByRole('status')).toHaveText(words['inbox.done.add']);
-      await review('routes-added', 1);
+      await review('routes-added', 0);
       const added = page
         .locator('main .mk-part')
         .filter({ has: page.locator(`details[id="route-${ROUTE_KEY}"]`) });
@@ -833,7 +832,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       const remove = added.getByRole('button', { name: words['inbox.button.removeRoute'] });
       expect((await submit(page, remove)).status()).toBe(200);
       await expect(page.getByRole('alert')).toBeVisible();
-      await review('routes-question', 1);
+      await review('routes-question', 0);
 
       // The second page of a longer list, and an inbox that holds nothing: a Treasurer's, to whom nothing
       // is addressed.
@@ -843,7 +842,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       await review('list-second', 0);
       await give('treasurer');
       await open(LIST_PATH);
-      await expect(page.getByText(words['inbox.empty.text'])).toBeVisible();
+      await expect(page.getByText(words['inbox.empty.title'])).toBeVisible();
       await review('list-empty', 0);
       expect(blockedRequests).toEqual([]);
     });

@@ -1,65 +1,64 @@
 ---
 /**
- * A resource as a row of a list (docs/slices/P2-05.md): its picture, or its number in the set list, its title and,
- * at the row's end, a tick that this device keeps it, which says so to a screen reader and under a pointer (an arrow
- * into a tray is what a button to download looks like). Only
- * what is for leaders alone says for whom it is. The search of the page hides the rows it does not find.
+ * A material as a row of a list (docs/slices/P2-05.md; docs/slices/P1-23.md, picture 34): its number in the songs of the
+ * season, its title, and what is in it. At the row's end what it is without a signal: one the office did not mark for
+ * phones needs a connection, and one that is for phones and is not on this one says so, which only the device knows
+ * (./saved.ts). One that is saved says nothing. The search of the page hides the rows it does not find.
+ *
+ * On the page a device keeps (`offline`) a row names the copy it leads to (`data-keeps`), beside its name: the service
+ * worker leaves out those the device does not hold and those a search does not find (src/portal/worker.ts, `onlySaved`).
  */
+import { fallbackLang } from '@platform/content/values';
 import { type Locale, translator } from '@platform/i18n';
-import type { ResourceKind } from '@platform/resources/input';
-import Icon from '@robyrew/ui/components/Icon.astro';
+import type { PortalResource } from '@platform/resources/portal';
 
+import { withQuery } from '../staff/paths.ts';
+import { textIn } from '../staff/words.ts';
 import { folded } from './filter.ts';
+import { materialPath, offlineCopyPath } from './paths.ts';
+import { rowText } from './words.ts';
 
 interface Props {
-  title: string;
-  lang?: string | undefined;
-  href: string;
-  kind: ResourceKind;
+  resource: PortalResource;
   locale: Locale;
-  /** Its place in the set list, in the picture's place. */
+  /** Its place in the songs of the season. */
   number?: number | undefined;
+  /** The page holds something that is kept on phones: the row says what it is without a signal. */
+  keeps?: boolean;
+  /** The page is the one a device keeps. */
   offline?: boolean;
-  leaders?: boolean;
   /** The search of the address did not find it. */
   hidden?: boolean;
 }
 
-const {
-  title,
-  lang,
-  href,
-  kind,
-  locale,
-  number,
-  offline = false,
-  leaders = false,
-  hidden = false,
-} = Astro.props;
+const { resource, locale, number, keeps = false, offline = false, hidden = false } = Astro.props;
 const t = translator(locale);
+const title = textIn(resource.title, locale);
+const line = rowText(t, resource, locale);
 ---
 
-<li class="pk-li" data-name={folded(title)} hidden={hidden}>
-  <a class="pk-row" href={href}>
-    <span class:list={['pk-row-icon', number !== undefined && 'rd-number']}>
-      {number === undefined ? (
-        <Icon name={kind === 'song' ? 'music' : 'fileText'} size={18} />
-      ) : (
-        String(number)
-      )}
-    </span>
-    <span class="pk-row-text">
-      <span class="pk-row-label" lang={lang}>
+<li
+  class="rd-row"
+  data-name={folded(title)}
+  data-keeps={offline ? offlineCopyPath(resource.id, resource.version) : undefined}
+  hidden={hidden}
+>
+  <a class="rd-way" href={withQuery(materialPath(resource.id), Astro.url)}>
+    {number !== undefined && <span class="rd-number">{String(number)}</span>}
+    <span class="rd-what">
+      <span class="rd-name" lang={fallbackLang(resource.title, locale)}>
         {title}
       </span>
-      {leaders && <span class="pk-row-description">{t('resources.level.leaders')}</span>}
+      {line !== undefined && <span class="rd-line">{line}</span>}
+      {keeps && !offline && (
+        <span
+          class="rd-state"
+          data-not-saved={resource.offline ? resource.id : undefined}
+          hidden={resource.offline}
+        >
+          {t(resource.offline ? 'resources.saved.not' : 'resources.offline.online')}
+        </span>
+      )}
     </span>
-    {offline && (
-      <span class="rd-kept" title={t('resources.portal.kept')}>
-        <Icon name="checkCircle" size={16} />
-        <span class="pn-hidden">{t('resources.portal.kept')}</span>
-      </span>
-    )}
-    <Icon name="chevronRight" size={16} class="pk-row-chevron" />
   </a>
 </li>

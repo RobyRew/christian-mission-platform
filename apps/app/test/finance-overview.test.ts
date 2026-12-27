@@ -5,7 +5,13 @@
 import type { Figures } from '@platform/season/finance/summary';
 import { describe, expect, test } from 'vitest';
 
-import { countIn, seasonSpending } from '../src/components/finance/overview.ts';
+import {
+  budgetParts,
+  countIn,
+  leftIn,
+  sameShare,
+  seasonSpending,
+} from '../src/components/finance/overview.ts';
 
 type Spending = Figures['spending'][number];
 
@@ -90,4 +96,52 @@ test('countIn counts the expenses of one state over every part and currency', ()
     part(null, [spending('submitted', 4, 100), spending('accepted', 9, 100)]),
   ];
   expect([countIn(parts, 'submitted'), countIn(parts, 'queried')]).toEqual([7, 0]);
+});
+
+describe('budgetParts', () => {
+  const spent = {
+    acceptedMinor: 701_000,
+    submittedMinor: 5_000,
+    queriedMinor: 1_400,
+    uncounted: 0,
+  };
+
+  test('the four parts make the budget: accepted, to review with a question open or not, with the leaders, the rest', () => {
+    const parts = budgetParts(1_240_000, spent, 214_000);
+    expect(parts).toEqual({
+      leftMinor: 532_600,
+      acceptedMinor: 701_000,
+      reviewMinor: 6_400,
+      carriedMinor: 214_000,
+      restMinor: 318_600,
+    });
+    expect(parts.acceptedMinor + parts.reviewMinor + parts.carriedMinor + parts.restMinor).toBe(
+      1_240_000,
+    );
+  });
+
+  test('the cash the leaders carry is money that is left, and more than is left leaves nothing for the last part', () => {
+    expect(budgetParts(1_240_000, spent, 0).leftMinor).toBe(532_600);
+    expect(budgetParts(710_000, spent, 214_000)).toMatchObject({ leftMinor: 2_600, restMinor: 0 });
+    expect(budgetParts(700_000, spent, 0)).toMatchObject({ leftMinor: -7_400, restMinor: 0 });
+  });
+});
+
+describe('leftIn and sameShare', () => {
+  test('nothing is said to be left without a sum, or while an expense has no rate', () => {
+    const own = { ...part('one', [spending('accepted', 1, 2_000)]), allocationMinor: 50_000 };
+    expect(leftIn(own, 'EUR')).toBe(48_000);
+    expect(leftIn({ ...own, allocationMinor: null }, 'EUR')).toBeUndefined();
+    expect(
+      leftIn({ ...own, spending: [spending('submitted', 1, 2_000, 'EUR', 1)] }, 'EUR'),
+    ).toBeUndefined();
+  });
+
+  test('one sum over the table only when every team that has a sum has the same', () => {
+    const of = (allocationMinor: number | null) => ({ ...part('one', []), allocationMinor });
+    expect(sameShare([of(50_000), of(50_000), of(null)])).toBe(50_000);
+    expect(sameShare([of(50_000), of(40_000)])).toBeUndefined();
+    expect(sameShare([of(50_000), of(null)])).toBeUndefined();
+    expect(sameShare([])).toBeUndefined();
+  });
 });

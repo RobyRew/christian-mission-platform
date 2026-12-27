@@ -1,0 +1,1248 @@
+/*
+ * Money of a season and of a team (docs/slices/P1-23.md, section 4 and picture 32; the drawings of a team's money): the
+ * large number and its bar of four parts, the table of the teams, the two lists, what stands beside them, the plan. The
+ * parts follow the width of their own column (`mo` as a container), which is narrow at a desk with a team open beside it.
+ */
+
+.mo {
+  min-width: 0;
+}
+
+.mo-season {
+  container: mo / inline-size;
+  min-width: 0;
+}
+
+.pn :is(.mo-season, .mo-receipt) p,
+.pn .mo--team :where(.pk-beside-body) p {
+  margin: 0;
+}
+
+.pn .mo-season h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: 1.3;
+}
+
+.mo-sum {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mo-sum small {
+  font-size: 0.62em;
+}
+
+.pn .mo .mo-quiet,
+.mo-quiet {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+/* A link that is a word to press, without a box. */
+.pn .mo-plain {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .pn .mo-plain:hover,
+  .mo a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+/* ---- One sentence and one bar --------------------------------------------------------------------------- */
+
+.mo-big {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+}
+
+/* Under the line that says what was refused, or done. */
+.mo-season > * + :is(.mo-big, .mo-plan) {
+  margin-block-start: 1.25rem;
+}
+
+.mo-big > b {
+  /* Less only where large text meets a narrow column. */
+  font-size: min(clamp(2.75rem, 1.5rem + 9cqi, 3.625rem), 19cqi);
+  font-weight: 780;
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+/* A sum of seven digits and more, or with its cents, still stands on one line of a phone. */
+.mo-big--long > b {
+  font-size: min(3.625rem, 12.5cqi);
+}
+
+.mo-big--longest > b {
+  font-size: min(3.625rem, 9.5cqi);
+}
+
+.mo-big > span {
+  color: var(--ink-2);
+  font-size: 1.1875rem;
+}
+
+.mo-big > .mo-plain {
+  min-height: var(--mp-target);
+  margin-inline-start: auto;
+}
+
+.mo-big--none {
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.pn .mo .mo-big--none h2 {
+  font-size: 1.5rem;
+}
+
+.mo-parts {
+  display: block;
+  width: 100%;
+  height: 1.625rem;
+  margin-block-start: 0.875rem;
+  overflow: hidden;
+  border-radius: 0.6875rem;
+}
+
+/* Each part is a drawing of its own as wide as its share; what it draws leaves the gap between two of them. */
+.mo-parts > svg > rect {
+  x: 0.09375rem;
+  width: calc(100% - 0.1875rem);
+  height: 100%;
+  rx: 0.3125rem;
+}
+
+.mo-parts > svg:first-child > rect {
+  x: 0;
+  width: calc(100% - 0.09375rem);
+}
+
+.mo-parts > svg:last-child > rect {
+  width: calc(100% - 0.09375rem);
+}
+
+.mo-parts > svg:only-child > rect {
+  width: 100%;
+}
+
+.mo-part--accepted {
+  --mo-part: var(--ink);
+}
+
+.mo-part--review {
+  --mo-part: var(--mp-brand);
+}
+
+.mo-part--carried {
+  --mo-part: color-mix(in srgb, var(--ink) 42%, var(--ground));
+}
+
+.mo-part--rest {
+  --mo-part: var(--mp-press);
+}
+
+.mo-parts rect {
+  fill: var(--mo-part);
+}
+
+/* The palest part has a line round it, inside its own edge. */
+.mo-parts > .mo-part--rest > rect {
+  y: 0.03125rem;
+  width: calc(100% - 0.125rem);
+  height: calc(100% - 0.0625rem);
+  rx: 0.65625rem;
+  stroke: var(--hair);
+  stroke-width: 0.0625rem;
+}
+
+/* Two beside each other, and one alone where its sum leaves no room for another. */
+.pn .mo-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  margin: 0.875rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mo-key li {
+  display: grid;
+  flex: 1 1 calc(50% - 0.5rem);
+  grid-template-columns: 0.6875rem 1fr;
+  gap: 0 0.5625rem;
+  align-items: baseline;
+  line-height: 1.3;
+}
+
+.mo-key li::before {
+  content: '';
+  width: 0.6875rem;
+  height: 0.6875rem;
+  border-radius: 0.25rem;
+  background: var(--mo-part);
+}
+
+.mo-key .mo-part--rest::before {
+  box-shadow: inset 0 0 0 0.0625rem var(--mp-control-line);
+}
+
+.mo-key b {
+  font-size: 1.03125rem;
+  font-weight: 700;
+}
+
+.mo-key li > span {
+  grid-column: 2;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+
+.mo-said {
+  margin-block-start: 0.875rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.mo-closing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-block-start: 1.25rem;
+  padding: 0.625rem 0.75rem 0.625rem 1rem;
+  border-radius: var(--rw-r-card);
+  background: var(--mp-well);
+}
+
+.mo-closing > p {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  font-weight: 600;
+}
+
+.mo-closing > .mo-quiet {
+  flex: 1 0 100%;
+  min-height: 0;
+}
+
+/* ---- The teams ------------------------------------------------------------------------------------------ */
+
+/* A name takes what it needs up to a width, so that a long one leaves the sums and the next step their room. */
+.mo-teams {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(55%);
+  margin-block-start: 2rem;
+  scroll-margin-block-start: 6rem;
+}
+
+.mo-teams > * {
+  grid-column: 1 / -1;
+}
+
+.mo-teams-head {
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+
+.pn .mo .mo-teams-head h2 {
+  color: var(--ink);
+}
+
+.mo-teams-head > :nth-child(2) {
+  justify-self: end;
+}
+
+.mo-teams-head > :last-child:not(h2) {
+  display: none;
+}
+
+.pn .mo-teams ul {
+  display: grid;
+  grid-template-columns: subgrid;
+  margin: 0.25rem -0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mo-team {
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  box-sizing: border-box;
+  min-height: 3.25rem;
+  padding: 0.625rem 0.75rem;
+}
+
+.mo-team + .mo-team::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.mo-team--on {
+  border-radius: 0.8125rem;
+  background: var(--mp-brand-soft);
+}
+
+.mo-team--on::before,
+.mo-team--on + .mo-team::before {
+  visibility: hidden;
+}
+
+.pn .mo-team-name {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+/* The whole row opens the team; what the reader has to do is a link of its own over it. */
+.mo-team-name::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 0.8125rem;
+}
+
+.mo-team-line {
+  display: none;
+}
+
+.mo-team-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: end;
+  justify-self: end;
+  gap: 0 0.25rem;
+}
+
+.mo-team-left > * {
+  white-space: nowrap;
+}
+
+.mo-team-left > small {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+
+.mo-over {
+  color: var(--rw-danger);
+}
+
+.mo-of {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.mo-next {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 0.5625rem;
+  min-width: 0;
+  color: var(--ink-2);
+}
+
+.pn .mo-next a {
+  position: relative;
+  color: inherit;
+  text-decoration: none;
+}
+
+.mo-next--mine {
+  color: var(--ink);
+  font-weight: 640;
+}
+
+.mo-next--warns {
+  color: var(--rw-warn);
+  font-weight: 600;
+}
+
+.mo .mo-reader .pk-face {
+  background: var(--ink);
+  box-shadow: none;
+  color: var(--ground);
+}
+
+.mo-line {
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+}
+
+.mo-line rect {
+  rx: 0.25rem;
+}
+
+.mo-line-whole {
+  fill: var(--mp-press);
+}
+
+.mo-team--on .mo-line-whole {
+  fill: color-mix(in srgb, var(--mp-brand) 22%, var(--mp-brand-soft));
+}
+
+.mo-line-part {
+  fill: var(--pk-team, color-mix(in srgb, var(--ink) 42%, var(--ground)));
+}
+
+.mo-line--bare .mo-line-whole {
+  fill: none;
+}
+
+/* ---- Where it went, what came in, the last line --------------------------------------------------------- */
+
+.mo-two {
+  display: grid;
+  gap: 1.875rem 2.5rem;
+  margin-block-start: 1.875rem;
+}
+
+.pn .mo-two ul {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mo-two li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.25rem minmax(3.25rem, auto);
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 1.9375rem;
+  font-size: 0.9375rem;
+}
+
+.pn .mo-two li > :first-child {
+  color: var(--ink);
+  font-weight: 400;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.mo-two li > :last-child {
+  text-align: end;
+}
+
+.mo-two .mo-span {
+  grid-column: 2 / -1;
+}
+
+.mo-two .mo-line {
+  height: 0.375rem;
+}
+
+.mo-two .mo-line rect {
+  rx: 0.1875rem;
+}
+
+.pn .mo .mo-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2.25rem;
+  margin-block-start: 1.875rem;
+  padding-block-start: 0.5rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.mo-foot > span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.625rem;
+}
+
+.mo-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.mo-foot small {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+
+/* Large text in a narrow column: a sum stands under its name. */
+@container mo (max-width: 17rem) {
+  .mo-key li {
+    flex-basis: 100%;
+  }
+
+  .mo-teams {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mo-teams-head > :nth-child(2),
+  .mo-team-left {
+    justify-self: start;
+  }
+
+  .mo-team-left {
+    justify-content: start;
+  }
+
+  .mo-two li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: 0.375rem;
+  }
+
+  .mo-two li > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .mo-two .mo-span {
+    grid-column: 1 / -1;
+  }
+}
+
+@container mo (min-width: 36rem) {
+  .pn .mo-key {
+    justify-content: space-between;
+  }
+
+  .mo-key li {
+    flex: none;
+  }
+
+  .mo-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mo-teams {
+    grid-template-columns: fit-content(12rem) auto minmax(9rem, 1fr);
+    column-gap: 1.125rem;
+  }
+
+  .mo-team-name {
+    min-width: 8.875rem;
+  }
+
+  .mo-teams-head > :last-child:not(h2) {
+    display: block;
+  }
+
+  .mo-team {
+    column-gap: 1.125rem;
+    padding-block: 0.375rem;
+    font-size: 0.9375rem;
+  }
+
+  .mo-next {
+    grid-column: auto;
+  }
+}
+
+@container mo (min-width: 41rem) {
+  .mo-teams {
+    grid-template-columns: fit-content(12rem) 9.125rem auto minmax(9rem, 1fr);
+  }
+
+  /* The sum's name stands over its line, and the two share the room. */
+  .mo-teams-head > :nth-child(2) {
+    grid-column: 2 / 4;
+    justify-self: start;
+  }
+
+  .mo-team-line {
+    display: block;
+  }
+
+  .mo-team-left {
+    min-width: 4.25rem;
+  }
+}
+
+@container mo (min-width: 56rem) {
+  .mo-teams {
+    grid-template-columns: fit-content(22rem) 9.125rem auto minmax(9rem, 1fr);
+  }
+}
+
+/* ---- What stands beside it: a receipt, or a team -------------------------------------------------------- */
+
+.mo-receipt {
+  display: none;
+}
+
+.mo-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.mo-answers > :nth-child(3) {
+  flex: 1 1 5rem;
+}
+
+.mo-answers > :nth-child(4) {
+  flex: 1.5 1 7rem;
+}
+
+.pn .mo-answers .pk-button {
+  min-height: 2.5rem;
+  padding-inline: 0.75rem;
+}
+
+.pn .mo-answers .pk-button--danger {
+  border-color: transparent;
+}
+
+.pn .mo-answers .pk-button--secondary {
+  border-color: var(--mp-control-line);
+}
+
+@media (min-width: 80rem) {
+  .mo-big {
+    margin-block-start: -0.25rem;
+  }
+
+  .mo--receipt {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(22.5rem, 38%);
+    gap: 2.25rem;
+    align-items: start;
+  }
+
+  .mo-receipt {
+    position: sticky;
+    top: calc(var(--sh-edge) + 1.25rem);
+    display: flex;
+    flex-direction: column;
+    gap: 1.125rem;
+    box-sizing: border-box;
+    min-height: 24rem;
+    max-height: calc(100dvh - var(--sh-edge) - 5.25rem - 1.25rem);
+    padding: 0.875rem 1rem 1rem;
+    overflow: hidden auto;
+    border-radius: var(--rw-r-card);
+    background: var(--mp-well);
+    scrollbar-width: thin;
+  }
+
+  /* It is a column and no page of its own: the parts of an open expense without their own ground, a size smaller. */
+  .mo-receipt .ex-receipt {
+    padding: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .mo-receipt .ex-receipt .fi-photo--large img {
+    max-height: clamp(14rem, calc(100dvh - 32rem), 26rem);
+  }
+
+  .mo-receipt .ex-facts {
+    gap: 0.5rem;
+    padding-inline: 0.25rem;
+    font-size: var(--mp-text-small);
+  }
+
+  .mo-receipt .ex-amount span {
+    font-size: 1rem;
+  }
+
+  .mo-receipt .ex-folds {
+    display: none;
+  }
+
+  .mo-receipt > .mo-answers {
+    position: sticky;
+    inset-block-end: -1rem;
+    margin-block: auto -1rem;
+    padding-block: 0.75rem 1rem;
+    background: var(--mp-well);
+  }
+
+  .mo--receipt .mo-team--shown {
+    border-radius: 0.8125rem;
+    background: var(--mp-brand-soft);
+  }
+
+  .mo--receipt .mo-team--shown::before,
+  .mo--receipt .mo-team--shown + .mo-team::before {
+    visibility: hidden;
+  }
+
+  .mo--receipt .mo-team--shown .mo-line-whole {
+    fill: color-mix(in srgb, var(--mp-brand) 22%, var(--mp-brand-soft));
+  }
+
+  /* The table keeps the page's ground, and the team lies on the well, where the receipt lies on the overview. */
+  .mo--team .pk-beside {
+    grid-template-columns: minmax(0, 1fr) min(26rem, 44%);
+    gap: 2.25rem;
+  }
+
+  .mo--team .pk-beside-list {
+    margin-inline: -0.75rem;
+    padding: 0 0.75rem;
+    border-radius: 0;
+    background: none;
+  }
+
+  .mo--team .pk-beside-sheet {
+    --ground: var(--mp-well);
+
+    height: calc(100dvh - var(--pk-over) - var(--pk-below));
+    margin: 0;
+    padding: 0.875rem 1.125rem 1rem;
+    border-radius: var(--rw-r-card);
+    background: var(--mp-well);
+  }
+
+  .mo--team .pk-beside-sheet > .pk-foot {
+    bottom: 0;
+    margin-block-end: 0;
+  }
+
+  .mo--team .pk-beside-sheet > .pk-foot::before {
+    inset: -1.5rem -1.125rem -1rem;
+  }
+
+  /* A team has no face: its name and what is left stand at the edge of its papers. */
+  .mo--team .pk-record-head {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .pn .mo--team :is(.pk-record-name, .pk-record-about) {
+    grid-column: 1;
+  }
+
+  .mo--team .pk-record-back {
+    grid-column: 3;
+  }
+
+  .pn .mo--team .pk-beside-sheet .pk-record-head .pk-record-name {
+    margin-inline-start: 0;
+    font-size: 1.5rem;
+  }
+}
+
+/* ---- The money of a team, as on paper ------------------------------------------------------------------- */
+
+.pn .mo-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mo-steps li {
+  position: relative;
+  padding-block-start: 1.25rem;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
+.mo-steps b {
+  display: block;
+  font-weight: 560;
+  overflow-wrap: break-word;
+}
+
+.mo-steps small {
+  color: var(--ink-3);
+  font-size: 0.75rem;
+}
+
+.mo-steps li::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 0.1875rem;
+  inset-inline-start: 0;
+  box-sizing: border-box;
+  width: 0.6875rem;
+  height: 0.6875rem;
+  border: 0.125rem solid var(--mp-control-line);
+  border-radius: 50%;
+  background: var(--ground);
+}
+
+.mo-steps li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 0.46875rem;
+  inset-inline: 0.6875rem -0.5rem;
+  border-block-start: 0.125rem solid var(--hair);
+}
+
+.mo-steps .mo-step--done::before {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+.mo-steps .mo-step--done::after {
+  border-color: var(--ink);
+}
+
+.mo-step--done,
+.mo-step--now {
+  color: var(--ink);
+}
+
+.mo-step--now b {
+  font-weight: 700;
+}
+
+.mo-steps .mo-step--now::before {
+  border-color: var(--ink);
+}
+
+.mo--team .pk-beside-body {
+  container: mo-team / inline-size;
+}
+
+@container mo-team (max-width: 19rem) {
+  .pn .mo-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mo-steps li {
+    padding-block: 0;
+    padding-inline-start: 1.25rem;
+  }
+
+  .mo-steps li:not(:last-child)::after {
+    display: none;
+  }
+}
+
+.mo-paper ul,
+.mo-look ul {
+  display: grid;
+  gap: 0.875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mo-paper li,
+.mo-look li,
+.mo-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.mo-item-words {
+  display: grid;
+  flex: 1 1 9rem;
+  justify-items: start;
+  min-width: 0;
+}
+
+.mo-item-words > :first-child {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.mo-item-words small {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.mo-item-words small > span {
+  display: block;
+}
+
+.mo-item-sum {
+  flex: none;
+  max-width: 100%;
+  margin-inline-start: auto;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: end;
+}
+
+.mo-item-sum small {
+  display: block;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+/* Cash nobody confirmed is quieter than cash that arrived, and what was recorded by mistake is struck out. */
+.mo-item--unsure > .mo-item-sum,
+.mo-item--unsure .mo-item-words > :first-child {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.mo-item--gone > .mo-item-sum,
+.mo-item--gone .mo-item-words > :first-child {
+  color: var(--ink-3);
+  font-weight: 400;
+  text-decoration: line-through;
+}
+
+.pn .mo .mo-verdict {
+  margin-block-start: 0.875rem;
+  padding-block-start: 0.875rem;
+  border-block-start: 0.125rem solid var(--ink);
+}
+
+.mo-verdict strong {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.mo-verdict-sum {
+  margin-inline-start: auto;
+  color: var(--ink);
+  /* Less only where large text meets a narrow column. */
+  font-size: min(1.6875rem, 14.5cqi);
+  font-weight: 760;
+  letter-spacing: -0.03em;
+}
+
+/* Something waits: it is no verdict yet, and looks like none. */
+.pn .mo .mo-verdict--if {
+  border-block-start: 0.125rem dashed var(--mp-control-line);
+}
+
+.mo-verdict--if .mo-item-words > strong,
+.mo-verdict--if .mo-verdict-sum {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.mo-verdict--if .mo-verdict-sum {
+  font-size: 1.1875rem;
+  letter-spacing: 0;
+}
+
+.pn .mo .mo-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.mo-note > .rw-icon {
+  flex: none;
+  margin-block-start: 0.125rem;
+}
+
+.pn .mo .mo-add {
+  align-self: start;
+  min-height: var(--mp-target);
+  color: var(--ink);
+}
+
+.pn .mo-look h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1.0625rem;
+  font-weight: var(--mp-weight-heading);
+}
+
+.mo-look a {
+  overflow-wrap: anywhere;
+}
+
+.mo-remark {
+  font-size: var(--mp-text-small);
+}
+
+.mo-remark > summary {
+  min-height: 2rem;
+  color: var(--ink-2);
+  font-weight: 600;
+  line-height: 2rem;
+  cursor: pointer;
+}
+
+.mo-remark > textarea {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+/* An amount and its currency are one answer. */
+/* The kit's red line of a field at fault weighs less than the line every field of a form has (layouts/panel.css). */
+.mo .pk-frow--fault .pk-frow-control :is(input, select, textarea)[aria-invalid='true'] {
+  border-width: 0.125rem;
+  border-color: var(--rw-danger);
+}
+
+.mo-money-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem;
+  gap: 0.5rem;
+}
+
+/* ---- The plan ------------------------------------------------------------------------------------------- */
+
+.mo-plan {
+  max-width: 52rem;
+  margin: 0;
+}
+
+.pn .mo .mo-fault {
+  margin-block-start: 0.75rem;
+  color: var(--rw-danger);
+  font-weight: 560;
+}
+
+.mo-plan-table {
+  width: 100%;
+  margin-block-start: 1.5rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.mo-plan-table caption {
+  margin-block-end: 0.25rem;
+  font-size: 1.125rem;
+  font-weight: var(--mp-weight-heading);
+  text-align: start;
+}
+
+.mo-plan-table th,
+.mo-plan-table td {
+  padding: 0.4375rem 0.5rem;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+  text-align: end;
+  vertical-align: middle;
+}
+
+.mo-col-planned {
+  width: 8.5rem;
+}
+
+.mo-col-sum {
+  width: 6.5rem;
+}
+
+.mo-plan-table tr > :first-child {
+  padding-inline-start: 0;
+  text-align: start;
+}
+
+.mo-plan-table tr > :last-child {
+  padding-inline-end: 0;
+}
+
+.mo-plan-table thead th {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.mo-plan-table :is(tbody, tfoot) th {
+  overflow-wrap: anywhere;
+}
+
+.mo-plan-table tbody th {
+  font-weight: 600;
+}
+
+.mo-plan-table th small {
+  display: block;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.mo-plan-table tfoot th,
+.mo-plan-table tfoot td {
+  border-block-end: 0;
+  font-weight: 700;
+}
+
+.mo-plan :is(.mo-plan-table, .mo-plan-reason, .mo-plan-more) input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mp-target);
+  padding: 0.375rem 0.75rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background: var(--ground);
+  color: var(--ink);
+  font: inherit;
+}
+
+/* With large text on a small phone the words of an answer take a second line. */
+.pn .mo .pk-strip-answers .pk-button {
+  min-width: 0;
+  white-space: normal;
+}
+
+/* The strip at the foot lies over what scrolls under it. */
+.mo-plan input {
+  scroll-margin-block: 6rem;
+}
+
+.mo-plan-table input {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.mo-plan :is(.mo-plan-table, .mo-plan-reason, .mo-plan-more) input[aria-invalid='true'] {
+  border-width: 0.125rem;
+  border-color: var(--rw-danger);
+}
+
+.mo-plan-table td:nth-child(3) {
+  color: var(--ink-2);
+}
+
+/* What somebody else set a sum to while it was being typed. */
+.mo-plan-table td > small {
+  display: block;
+  margin-block-start: 0.25rem;
+  color: var(--rw-danger);
+  font-size: 0.8125rem;
+  font-weight: 560;
+}
+
+.mo-plan-reason,
+.mo-plan-more,
+.mo-plan-more > p {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.mo-plan-reason,
+.mo-plan-more {
+  margin-block-start: 1.5rem;
+}
+
+.mo-plan-more {
+  gap: 1rem;
+}
+
+.mo-plan-reason {
+  padding: 1rem;
+  border-radius: var(--rw-r-card);
+  background: var(--mp-brand-soft);
+}
+
+.mo-plan-reason label,
+.mo-plan-more label {
+  font-weight: 600;
+}
+
+.mo-plan-foot {
+  max-width: 52rem;
+  margin-block-start: 1.5rem;
+}
+
+/* On a phone the two sums of a row stand under its name, beside the field. */
+@container mo (max-width: 32rem) {
+  .mo-plan-table thead {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .mo-plan-table,
+  .mo-plan-table :is(tbody, tfoot, caption) {
+    display: block;
+  }
+
+  .mo-plan-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 8.5rem);
+    padding-block: 0.625rem;
+    border-block-end: 0.0625rem solid var(--hair-soft);
+  }
+
+  .mo-plan-table th,
+  .mo-plan-table td {
+    padding: 0;
+    border: 0;
+  }
+
+  .mo-plan-table td:nth-child(3),
+  .mo-plan-table td:nth-child(4) {
+    font-size: 0.8125rem;
+    text-align: start;
+  }
+
+  .mo-plan-table td:nth-child(4) {
+    text-align: end;
+  }
+
+  .mo-plan-table td[data-label]::before {
+    content: attr(data-label) ' ';
+    color: var(--ink-3);
+    font-weight: 400;
+  }
+}
+
+@container mo (max-width: 17rem) {
+  .mo-plan-table tr {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+
+  .mo-plan-table td:nth-child(4) {
+    text-align: start;
+  }
+}
+
+@media (forced-colors: active) {
+  .mo-parts rect,
+  .mo-line-part {
+    fill: CanvasText;
+  }
+
+  .mo-parts > .mo-part--rest > rect,
+  .mo-line-whole {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .mo-team--on {
+    outline: 0.125rem solid CanvasText;
+  }
+}

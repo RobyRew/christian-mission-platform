@@ -1,0 +1,38 @@
+---
+/**
+ * An amount as the pictures of Money write it (docs/slices/P1-23.md, picture 32): the cents smaller than the rest, and
+ * left out where every amount beside it is whole (`cents`). It says what `moneyText` says, in the reader's language.
+ */
+import { MINOR_DIGITS, type Money } from '@platform/season/finance/money';
+import type { Locale } from '@platform/i18n';
+
+import './money.css';
+
+interface Props {
+  money: Money;
+  locale: Locale;
+  cents?: boolean;
+}
+
+const { money, locale, cents = true } = Astro.props;
+const parts = new Intl.NumberFormat(locale, {
+  style: 'currency',
+  currency: money.currency,
+  minimumFractionDigits: cents ? MINOR_DIGITS : 0,
+  maximumFractionDigits: MINOR_DIGITS,
+}).formatToParts(money.amountMinor / 10 ** MINOR_DIGITS);
+const from = parts.findIndex((part) => part.type === 'decimal');
+const text = (some: typeof parts): string => some.map((part) => part.value).join('');
+---
+
+<span class="mo-sum">
+  {from === -1 ? (
+    text(parts)
+  ) : (
+    <>
+      {text(parts.slice(0, from))}
+      <small>{text(parts.slice(from, from + 2))}</small>
+      {text(parts.slice(from + 2))}
+    </>
+  )}
+</span>

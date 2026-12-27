@@ -115,15 +115,7 @@ describe('the season of the frame', () => {
 });
 
 /** What stands in one row of Today for all of its kind, which is one thing to do. */
-const ONE_ROW: readonly QueueKind[] = [
-  'parents',
-  'cash',
-  'travel',
-  'unplaced',
-  'opening',
-  'contributions',
-  'jobs',
-];
+const ONE_ROW: readonly QueueKind[] = ['parents', 'cash', 'travel', 'unplaced', 'opening', 'jobs'];
 /** What waits in the organisation, whatever the season of the frame. */
 const ORGANISATION: readonly QueueKind[] = [
   'requests',

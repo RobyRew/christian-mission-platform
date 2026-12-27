@@ -118,7 +118,7 @@ describe('the page of the second step, once the roles are active', () => {
   });
 
   test('with no page named, leads a team’s leader to the team’s money and any other role to the start of the app', async () => {
-    expect((await open(`${PAGE}?lang=en`, [LEADS])).onward).toBe('/portal/money?lang=en');
+    expect((await open(`${PAGE}?lang=en`, [LEADS])).onward).toBe('/money?lang=en');
     expect((await open(`${PAGE}?lang=en`, [EDITS])).onward).toBe('/?lang=en');
     expect((await open(`${PAGE}?lang=en`, [LEADS, EDITS])).onward).toBe('/?lang=en');
   });
@@ -132,7 +132,7 @@ describe('the page of the second step, once the roles are active', () => {
     vi.mocked(portalActor).mockResolvedValue(persona('team leader of team A'));
     const back = await open(`${PAGE}?lang=en`, [], true, STEPPED);
     expect(back.html).not.toContain(t('account.secondFactor.activated.title'));
-    expect(back.onward).toBe('/portal/money?lang=en');
+    expect(back.onward).toBe('/money?lang=en');
     // The page a person named goes before what the roles open.
     const named = await open(`${PAGE}?returnTo=%2Fportal%2Ftasks`, [], true, STEPPED);
     expect(named.onward).toBe('/portal/tasks');

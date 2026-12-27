@@ -217,7 +217,7 @@ test.describe('the search of the control panel', { tag: HOME_TAG }, () => {
     await as(page, request, testInfo, {
       who: 'user-teo',
       client: CLIENT.treasurer,
-      path: '/admin/money?lang=en',
+      path: '/money?lang=en',
     });
     await page.keyboard.press('/');
     await page.keyboard.type('sofia');

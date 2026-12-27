@@ -1,0 +1,120 @@
+---
+/**
+ * The materials as whoever goes reads them, at `/materials` (docs/slices/P2-05.md; POR-02, POR-03; docs/slices/P1-22.md,
+ * 3.13; docs/slices/P1-23.md, section 4), in the look the office has of the same place: how many are saved on this
+ * phone, the search, the kinds as chips, then the songs of the season and the lists by kind, at the levels the reader
+ * reads. A search (`?q=`) and a kind (`?kind=`) leave the rows they name. A season is chosen at the title's end, by
+ * whoever has several.
+ *
+ * What it draws is read by ./reading.ts. Without a script the search is a form, and nothing is said of the phone.
+ */
+import { translator } from '@platform/i18n';
+import type { ResourceKind } from '@platform/resources/input';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import One from '../../layouts/One.astro';
+import { opensPanel } from '../../portal/nav.ts';
+import Empty from '../panel/Empty.astro';
+import SeasonPick from '../panel/SeasonPick.astro';
+import { KIND_WORDS } from '../resource-editor/list.ts';
+import { withQuery } from '../staff/paths.ts';
+import { kindOf, searchOf } from './filter.ts';
+import Find from './Find.astro';
+import Lists from './Lists.astro';
+import { MATERIALS_PATH } from './paths.ts';
+import { type ListReading, readersPlace } from './reading.ts';
+import Saved from './Saved.astro';
+import './reading.css';
+
+interface Props {
+  reading: ListReading;
+}
+
+const { actor, locale, page } = Astro.props.reading;
+const t = translator(locale);
+const query = Astro.url.searchParams;
+const kind = kindOf(query.get('kind'));
+const search = searchOf(query.get('q'));
+const resources = page?.resources ?? [];
+const kinds = [...new Set(resources.map((resource) => resource.kind))];
+const season = page?.season;
+/** The season the address names stays in every link and in the search. */
+const named = query.has('season') && season !== undefined ? { season: season.slug } : {};
+/** A season as the button at the title's end names it: as the frame does for the office, so that it is offered once. */
+const nameOf = (each: { id: string; slug: string }): string =>
+  opensPanel(actor) ? each.id : each.slug;
+/** The page with another kind, or with none; the season and the search stay. */
+const address = (chosen?: ResourceKind): string =>
+  withQuery(MATERIALS_PATH, Astro.url, {
+    ...named,
+    ...(search === '' ? {} : { q: search }),
+    ...(chosen === undefined ? {} : { kind: chosen }),
+  });
+---
+
+<One
+  title={t('portal.page.resources')}
+  locale={locale}
+  actor={actor}
+  place={readersPlace(actor, '/portal/resources')}
+>
+  {page !== undefined && season !== undefined && page.seasons.length > 1 && (
+    <SeasonPick
+      slot="actions"
+      seasons={page.seasons.map((each) => ({ id: nameOf(each), name: each.name }))}
+      season={nameOf(season)}
+      url={Astro.url}
+      locale={locale}
+    />
+  )}
+  {page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : season === undefined ? (
+    <Empty title={t('resources.portal.noSeason')} icon="book" />
+  ) : resources.length === 0 ? (
+    <Empty title={t('resources.portal.empty')} icon="book" />
+  ) : (
+    <div class="rd">
+      {resources.some((resource) => resource.offline) && (
+        <Saved resources={resources} locale={locale} />
+      )}
+      <div class="rd-find">
+        <Find
+          locale={locale}
+          search={search}
+          kept={{ ...named, ...(kind === undefined ? {} : { kind }) }}
+        />
+        {kinds.length > 1 && (
+          <ChoiceChips
+            name="kind"
+            legend={t('resources.public.kinds')}
+            options={[
+              {
+                value: '',
+                label: t('resources.portal.all'),
+                href: address(),
+                checked: kind === undefined,
+              },
+              ...kinds.map((each) => ({
+                value: each,
+                label: t(KIND_WORDS[each]),
+                href: address(each),
+                checked: kind === each,
+              })),
+            ]}
+          />
+        )}
+      </div>
+      <Lists
+        resources={
+          kind === undefined ? resources : resources.filter((resource) => resource.kind === kind)
+        }
+        setlist={page.setlist}
+        locale={locale}
+        everything={withQuery(MATERIALS_PATH, Astro.url, named)}
+        search={search}
+        keeps={resources.some((resource) => resource.offline)}
+      />
+    </div>
+  )}
+</One>

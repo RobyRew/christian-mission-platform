@@ -1,0 +1,29 @@
+---
+/**
+ * A new message to many (docs/slices/P1-23.md, section 4; docs/slices/P1-22.md, 3.7), behind `campaigns.send` held
+ * anywhere: by email to whomever the sender reaches, and in the app where they hold `announcements.write` for the season in
+ * the frame. `?from=` begins it with the words of an earlier one or of a starter, and `?how=app` in the app. An email is
+ * posted to `/admin/campaigns`, one in the app to the announcements of the season.
+ */
+import ComposeScreen from '../../../components/campaigns/ComposeScreen.astro';
+import type { ComposePage } from '../../../components/campaigns/load.ts';
+import { type Refusal, refusalOf } from '../../../components/campaigns/refusal.ts';
+import { readCompose } from '../../../components/campaigns/screen.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const { locals, url } = Astro;
+
+let page: ComposePage | undefined;
+let refusal: Refusal | undefined;
+try {
+  page = await readCompose(locals, actor, { url, locale });
+} catch (error) {
+  refusal = refusalOf(error, { requestId: locals.requestId, page: 'new message' });
+  Astro.response.status = refusal.status;
+}
+---
+
+<ComposeScreen page={page} refusal={refusal} actor={actor} locale={locale} />

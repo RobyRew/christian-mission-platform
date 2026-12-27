@@ -34,10 +34,22 @@ interface Props {
   selfHref: string;
   /** Whose expense it is, in the panel, where the capture has fixed it. */
   team?: string | undefined;
+  /** Whether the photograph is drawn to be read, beside a form that has the room. */
+  large?: boolean;
 }
 
-const { locale, capture, filled, photoHref, againHref, linkHref, readingHref, selfHref, team } =
-  Astro.props;
+const {
+  locale,
+  capture,
+  filled,
+  photoHref,
+  againHref,
+  linkHref,
+  readingHref,
+  selfHref,
+  team,
+  large = false,
+} = Astro.props;
 const t = translator(locale);
 const { photo, code } = capture;
 ---
@@ -49,7 +61,12 @@ const { photo, code } = capture;
   data-reading-page={selfHref}
 >
   {photo !== null && (
-    <ReceiptPhoto photo={photo} href={photoHref(photo.id)} size="small" locale={locale} />
+    <ReceiptPhoto
+      photo={photo}
+      href={photoHref(photo.id)}
+      size={large ? 'large' : 'small'}
+      locale={locale}
+    />
   )}
   <div class="fi-read-text">
     {team !== undefined && <strong>{team}</strong>}

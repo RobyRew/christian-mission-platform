@@ -1,0 +1,27 @@
+---
+/**
+ * The surveys (docs/slices/P1-23.md, sections 4 and 9; docs/slices/P3-07.md, SUR-01 and SUR-02), a view of Messages behind
+ * `surveys.manage` held anywhere: the season's own, or every season's with `?seasons=every`. The database gives the rows by
+ * the reader's reach. `?add=survey` opens the sheet of a new one. Its form posts to `/admin/surveys`, which leads here at
+ * a `GET`.
+ */
+import { refusalOf } from '../../../components/surveys/refusal.ts';
+import { readSurveyList, type SurveyList } from '../../../components/surveys/screen.ts';
+import SurveysScreen from '../../../components/surveys/SurveysScreen.astro';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const { locals, url } = Astro;
+
+let list: SurveyList | undefined;
+try {
+  list = await readSurveyList(locals, actor, { url });
+} catch (error) {
+  const where = { requestId: locals.requestId, page: 'surveys' };
+  Astro.response.status = refusalOf(error, where).status;
+}
+---
+
+<SurveysScreen list={list} locale={locale} />

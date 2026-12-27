@@ -1,0 +1,180 @@
+---
+/**
+ * The one sheet of the export (docs/slices/P1-22.md, 3.6 "Export"; FIN-13), over the page of Money it was opened from:
+ * which season, with the receipts or without, and without them which kind of file. A list that is narrowed offers to
+ * export only what it shows. The packs of photographs asked before stand under the button until they are thrown away.
+ *
+ * The form is posted under `exports.money` with a recent sign-in (pages/admin/money/export/packs), which the second step
+ * asks for over this sheet. No script is needed.
+ * What it offers is read by the page (./sheet.ts).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Sheet from '../../applications/Sheet.astro';
+import { sizeText } from '../../lifecycle/words.ts';
+import Action from '../../panel/Action.astro';
+import FormRow from '../../panel/FormRow.astro';
+import Notice from '../../panel/Notice.astro';
+import PersonList from '../../panel/PersonList.astro';
+import PersonRow from '../../panel/PersonRow.astro';
+import { withQuery } from '../../staff/paths.ts';
+import { utcText } from '../../staff/words.ts';
+import SecondStep from '../../step-up/SecondStep.astro';
+import StepDone from '../../step-up/StepDone.astro';
+import { nameIn } from '../../teams/words.ts';
+import { refusalCode } from '../refusal.ts';
+import { doneText, refusalText } from '../words.ts';
+import { PACKS_PATH, packPath } from './paths.ts';
+import { type ExportRead, FILE_KINDS, narrowedBy, sheetAddress } from './sheet.ts';
+import { packStateText } from './words.ts';
+import './sheet.css';
+
+interface Props {
+  sheet: ExportRead;
+  /** The page without the sheet. */
+  back: string;
+  url: URL;
+  locale: Locale;
+}
+
+const { sheet, back, url, locale } = Astro.props;
+const { page, chosen, refusal } = sheet;
+const t = translator(locale);
+const { seasons, season, packs, askers } = page ?? {
+  seasons: [],
+  season: undefined,
+  packs: [],
+  askers: new Map<string, { givenName: string; familyName: string }>(),
+};
+const filters = Object.entries(narrowedBy(chosen));
+const KINDS = {
+  xlsx: t('finance.export.format.xlsx'),
+  pdf: t('finance.export.format.pdf'),
+  csv: t('finance.export.format.csv'),
+} as const;
+const kind = FILE_KINDS.find((each) => each === chosen.get('format')) ?? FILE_KINDS[0];
+const done = refusal === undefined ? doneText(t, url.searchParams.get('done')) : undefined;
+const askerName = (id: string): string => {
+  const found = askers.get(id);
+  return found === undefined ? '' : `${found.givenName} ${found.familyName}`;
+};
+/** One line of a pack: where it is on its way, who asked it, and what it lacks. */
+const aboutOf = (pack: (typeof packs)[number]): string =>
+  [
+    packStateText(t, pack.state),
+    askerName(pack.askedBy),
+    ...(pack.missing !== null && pack.missing > 0
+      ? [t('finance.pack.missing', { count: String(pack.missing) })]
+      : []),
+  ]
+    .filter((each) => each !== '')
+    .join(', ');
+---
+
+<Sheet id="money-export" title={t('finance.expenses.export')} open back={back} locale={locale}>
+  <div class="mx">
+    <StepDone locale={locale} />
+    {refusal !== undefined && (
+      <Notice tone="refused" role="alert">
+        <p>{refusalText(t, refusalCode(refusal))}</p>
+      </Notice>
+    )}
+    {done !== undefined && (
+      <Notice tone="done">
+        <p>{done}</p>
+      </Notice>
+    )}
+    {season === undefined ? (
+      <p>{t(page === undefined ? 'error.server.text' : 'finance.empty.seasons')}</p>
+    ) : (
+      <form method="post" action={withQuery(PACKS_PATH, url)} class="mx-form">
+        {seasons.length === 1 ? (
+          <input type="hidden" name="season" value={season.id} />
+        ) : (
+          <FormRow label={t('finance.filter.season')} for="export-season">
+            <select id="export-season" name="season">
+              {seasons.map((each) => (
+                <option value={each.id} selected={each.id === season.id}>
+                  {nameIn(each.name, locale)}
+                </option>
+              ))}
+            </select>
+          </FormRow>
+        )}
+        <label class="mx-tick">
+          <input
+            type="checkbox"
+            name="receipts"
+            value="yes"
+            checked={chosen.get('receipts') === 'yes'}
+            aria-describedby="export-receipts"
+          />
+          <span>
+            {t('finance.export.with')}
+            <span class="mx-hint" id="export-receipts">
+              {t('finance.export.withHint')}
+            </span>
+          </span>
+        </label>
+        <div class="mx-kinds">
+          <ChoiceChips
+            name="format"
+            type="radio"
+            legend={t('finance.export.format')}
+            steady
+            options={FILE_KINDS.map((each) => ({
+              value: each,
+              label: KINDS[each],
+              checked: each === kind,
+            }))}
+          />
+        </div>
+        {filters.length > 0 && (
+          <>
+            {filters.map(([name, value]) => (
+              <input type="hidden" name={name} value={value} />
+            ))}
+            <label class="mx-tick">
+              <input type="checkbox" name="narrowed" value={season.id} checked />
+              <span>{t('finance.export.narrowed')}</span>
+            </label>
+          </>
+        )}
+        <div class="pk-question-answers">
+          <Action kind="primary" icon="download">
+            {t('finance.expenses.export')}
+          </Action>
+        </div>
+        <p class="mx-hint">{t('finance.export.recorded')}</p>
+      </form>
+    )}
+    {packs.length > 0 && (
+      <PersonList title={t('finance.export.packs')} id="export-packs" level={3}>
+        {packs.map((pack) => (
+          <PersonRow
+            name={utcText(locale, pack.askedAt)}
+            detail={aboutOf(pack)}
+            id={`pack-${pack.id}`}
+          >
+            {pack.state === 'ready' && pack.size !== null && (
+              <Fragment slot="action">
+                <a
+                  class="se-button pk-button ap-soft"
+                  href={withQuery(packPath(pack.id), url)}
+                  aria-describedby={`pack-${pack.id}`}
+                >
+                  <Icon name="download" size={18} />
+                  <span>{sizeText(pack.size, locale)}</span>
+                  <span class="pn-hidden">{t('finance.export.download')}</span>
+                </a>
+              </Fragment>
+            )}
+          </PersonRow>
+        ))}
+      </PersonList>
+    )}
+  </div>
+</Sheet>
+<SecondStep back={sheetAddress(chosen, url)} locale={locale} />

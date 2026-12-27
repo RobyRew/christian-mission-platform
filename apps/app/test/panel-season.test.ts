@@ -171,10 +171,10 @@ describe('a press on another season', () => {
   });
 
   test('says no season on a page of the organisation when it is the one shown unasked', () => {
-    const inbox = at(ADMIN, '/admin/inbox', `/admin/inbox?season=${PLACES.seasonB}`);
-    expect(addressInSeason(inbox, PLACES.seasonA, PLACES.seasonA)).toBe('/admin/inbox');
+    const inbox = at(ADMIN, '/admin/inbox', `/messages?season=${PLACES.seasonB}`);
+    expect(addressInSeason(inbox, PLACES.seasonA, PLACES.seasonA)).toBe('/messages');
     expect(addressInSeason(inbox, PLACES.seasonB, PLACES.seasonA)).toBe(
-      `/admin/inbox?season=${PLACES.seasonB}`,
+      `/messages?season=${PLACES.seasonB}`,
     );
   });
 });

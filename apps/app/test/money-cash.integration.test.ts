@@ -1,15 +1,17 @@
 /**
- * The cash in hand of a team's page in the portal beside the team's reconciliation (docs/slices/P3-01.md and
+ * The cash a leader holds beside the sum that closes the team, on the one page of its money (docs/slices/P3-01.md and
  * P3-04.md; FIN-03, FIN-11), for the teams of the seed: both are asked of the seeded database as `app_rw`, the
  * first counted from the rows the page draws, the second by the database (`team_ledger`). And the day of a
  * new expense, which the form asks as today, yesterday or another day.
  */
 import type { Actor } from '@platform/core/access/authorize';
 import { actorOf, PERSONAS } from '@platform/core/access/harness';
+import { isHeld } from '@platform/season/finance/reconciliation';
 import { cashOf } from '@platform/season/finance/summary';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
+import { loadActor } from '../../../packages/db/src/actor.ts';
 import { createPool, withClient } from '../../../packages/db/src/client.ts';
 import { seed } from '../../../packages/db/src/seed/seed.ts';
 import {
@@ -17,8 +19,7 @@ import {
   migratedDatabase,
 } from '../../../packages/db/test/support/database.ts';
 import { performNewExpense } from '../src/components/finance/actions.ts';
-import { loadPortalReconciliation } from '../src/components/finance/closing/load.ts';
-import { loadTeamMoneyPage } from '../src/components/finance/load.ts';
+import { loadLeaderMoney } from '../src/components/finance/leader.ts';
 import { asStaff } from '../src/staff.ts';
 
 const LONG_TIMEOUT = 60_000;
@@ -72,8 +73,7 @@ describe('the cash in hand and the reconciliation count the same cash', () => {
   test('for every team of the seed, by currency: what was confirmed, and what was accepted of what it paid', async () => {
     let compared = 0;
     for (const team of teams) {
-      const page = await loadTeamMoneyPage(pool, treasurer, team);
-      const { ledger } = await loadPortalReconciliation(pool, treasurer, team);
+      const { ledger, ...page } = await loadLeaderMoney(pool, treasurer, team);
       const cash = cashOf(page.advances, page.expenses);
       for (const line of ledger.live) {
         const own = cash.find((each) => each.currency === line.currency);
@@ -90,6 +90,32 @@ describe('the cash in hand and the reconciliation count the same cash', () => {
       }
     }
     expect(compared).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('a leader', () => {
+  test('reads the money of the team they lead by their own role, and no other team', async () => {
+    const [led] = await rows(
+      `select a.person_id::text || ' ' || a.team_id::text as value from role_assignment a
+        where a.role = 'team_leader' and a.active and a.revoked_at is null
+          and a.team_id = any ($1::uuid[]) order by 1 limit 1`,
+      [teams],
+    );
+    const [person = '', team = ''] = led?.split(' ') ?? [];
+    const leader = await loadActor(pool, person, { secondFactor: true });
+    if (leader === undefined) throw new Error('The seed gives no leader of a team');
+    const page = await loadLeaderMoney(pool, leader, team, '2027-08-01');
+    expect(page.team.id).toBe(team);
+    expect(page.names.get(person)?.leads).toBe(team);
+    // Nobody enters an expense while the sum is held.
+    expect(page.canEnter).toBe(!isHeld(page.ledger.reconciliation));
+    // The day the season ends is still a day of the camp.
+    expect(page.over).toBe(false);
+    expect((await loadLeaderMoney(pool, leader, team, '2099-01-01')).over).toBe(true);
+    const other = teams.find((each) => each !== team) ?? '';
+    await expect(loadLeaderMoney(pool, leader, other)).rejects.toMatchObject({
+      code: 'not_found',
+    });
   });
 });
 

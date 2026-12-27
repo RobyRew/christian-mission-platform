@@ -1,0 +1,154 @@
+---
+/**
+ * Money as whoever leads a team has it, at each of its addresses (docs/slices/P1-23.md, section 4): with one team that is
+ * open, that team's money, its name quiet under the title; with several, one row for each, with the cash in hand; and the
+ * teams of earlier years apart, under either. An address that names no team in reach says so. What it is drawn with is
+ * read by ./leader.ts; the money itself is ./TeamMoney.astro.
+ */
+import { translator } from '@platform/i18n';
+
+import One from '../../layouts/One.astro';
+import { opensPanel } from '../../portal/nav.ts';
+import Action from '../panel/Action.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import Empty from '../panel/Empty.astro';
+import Section from '../panel/Section.astro';
+import { withQuery } from '../staff/paths.ts';
+import { nameIn } from '../teams/words.ts';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { isOpen, leaderHome, type LeaderScreen, type LeaderTeam } from './leader.ts';
+import { amountText, listed } from './leader-words.ts';
+import Lines from './Lines.astro';
+import { MONEY_PATH, moneyTeamPath, PORTAL_MONEY_PATH, teamMoneyPath } from './paths.ts';
+import TeamMoney from './TeamMoney.astro';
+import { doneText } from './words.ts';
+import './finance.css';
+import './money.css';
+import './leader-money.css';
+
+interface Props {
+  screen: LeaderScreen;
+}
+
+const { actor, person, locale, money, teams, refusal } = Astro.props.screen;
+const { url } = Astro;
+const t = translator(locale);
+const page = money === 'missing' ? undefined : money;
+const home = page === undefined ? '' : await leaderHome(Astro.locals, actor, page.team.id);
+const office = opensPanel(actor);
+/** Several teams have their list at Money and each its own page under it; in the office Money is the season's. */
+const below = money === 'missing' || (page !== undefined && home !== MONEY_PATH);
+/** The page of the one team of somebody in the office is the first of its addresses, with nothing above it. */
+const first = !below || home === PORTAL_MONEY_PATH;
+const done = refusal === undefined ? doneText(t, url.searchParams.get('done')) : undefined;
+const failed = page === undefined && refusal !== undefined;
+
+const now = teams.filter(isOpen);
+const groups = [
+  { title: undefined, teams: now },
+  { title: t('finance.hold.earlier'), teams: teams.filter((each) => !isOpen(each)) },
+].filter((group) => group.teams.length > 0);
+/** The cash in hand of a team, one amount for each currency; nothing below zero is in anyone's hand. */
+const cashText = ({ cash }: LeaderTeam): string =>
+  listed(
+    locale,
+    cash
+      .filter(({ handedMinor }) => handedMinor > 0)
+      .map(({ leftMinor, currency }) =>
+        amountText(locale, { amountMinor: Math.max(0, leftMinor), currency }),
+      ),
+  );
+---
+
+<One
+  title={
+    failed
+      ? t('error.server.title')
+      : below
+        ? (page?.team.name ?? t('portal.page.teamMoney'))
+        : t('portal.place.money')
+  }
+  documentTitle={t('portal.place.money')}
+  locale={locale}
+  actor={actor}
+  place={first ? PORTAL_MONEY_PATH : `${PORTAL_MONEY_PATH}/[team]`}
+  back={
+    below && !office
+      ? { label: t('portal.place.money'), href: withQuery(MONEY_PATH, url) }
+      : undefined
+  }
+  width="wide"
+>
+  {!below && page !== undefined && <p class="lm-under">{page.team.name}</p>}
+  {money === 'missing' ? (
+    <Empty title={t('finance.refused.not_found')} icon="users" />
+  ) : failed ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : page !== undefined ? (
+    <>
+      {done === undefined ? (
+        <Lines url={url} locale={locale} refusal={refusal} />
+      ) : (
+        <DoneLine done={done} />
+      )}
+      <TeamMoney page={page} locale={locale} url={url} person={person} home={home} />
+    </>
+  ) : (
+    teams.length === 0 && (
+      <Empty title={t('finance.portal.none')} icon="tag">
+        {office && <Action href={withQuery(MONEY_PATH, url)}>{t('panel.page.money')}</Action>}
+      </Empty>
+    )
+  )}
+  {groups.length > 0 && (
+    <div class:list={['mo', 'lm', page !== undefined && 'lm--under']}>
+      <div class="lm-columns">
+        <div class="lm-teams">
+          {groups.map(({ title, teams: listed }) => {
+            const rows = (
+              <ul class="lm-waits">
+                {listed.map((each) => (
+                  <li>
+                    <a
+                      class="fi-days-row"
+                      href={withQuery((office ? teamMoneyPath : moneyTeamPath)(each.team.id), url)}
+                    >
+                      <span class="fi-days-text">
+                        <span class="fi-days-name">{each.team.name}</span>
+                        {isOpen(each) && each.asks.confirm + each.asks.answer > 0 ? (
+                          <span class="fi-days-sub lm-asks">
+                            {t(
+                              each.asks.confirm > 0
+                                ? 'portal.waiting.confirmCash'
+                                : 'portal.waiting.queried',
+                            )}
+                          </span>
+                        ) : (
+                          <span class="fi-days-sub">{nameIn(each.season.name, locale)}</span>
+                        )}
+                      </span>
+                      {each.closed ? (
+                        <span class="fi-days-sub">{t('finance.hold.step.close')}</span>
+                      ) : (
+                        <span class="fi-days-amount">{cashText(each)}</span>
+                      )}
+                      <Icon name="chevronRight" size={16} class="fi-days-chevron" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            );
+            return title === undefined ? (
+              rows
+            ) : (
+              <Section title={title} id="earlier">
+                {rows}
+              </Section>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  )}
+</One>

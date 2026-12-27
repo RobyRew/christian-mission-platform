@@ -1,0 +1,61 @@
+---
+/**
+ * The money of one team, open beside the season's (docs/slices/P1-23.md, section 4; docs/slices/P1-22.md, 3.6 "A team's
+ * money"; FIN-11), behind `money.view` in any place: the database gives the teams the reader reaches, and one out of
+ * reach is 404. `?do=` opens one of its questions: cash handed over (`hand`), cash recorded by mistake
+ * (`void&cash=<id>`), the sum sent back (`return`), the close of the team (`close`).
+ *
+ * Each question is posted at the address its act had (../../admin/money/advances.astro and
+ * ../../admin/money/reconciliation/[team].astro), under that address's own permission, and leads back here.
+ *
+ * Whoever leads the team and has no part in the office reads their own page of it here
+ * (../../../components/finance/LeaderMoneyScreen.astro), or, when it is their only team, at Money itself: this address
+ * leads there then, since two addresses of one page made its link back lead to where it stood.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import {
+  leaderHome,
+  type LeaderScreen,
+  readLeaderScreen,
+} from '../../../components/finance/leader.ts';
+import LeaderMoneyScreen from '../../../components/finance/LeaderMoneyScreen.astro';
+import MoneyScreen from '../../../components/finance/MoneyScreen.astro';
+import { MONEY_PATH } from '../../../components/finance/paths.ts';
+import { type MoneyDrawn, readTeamScreen } from '../../../components/finance/screen.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import { opensPanel } from '../../../portal/nav.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const team = normalId(Astro.params['team'] ?? '');
+const { locals, url } = Astro;
+
+let led: LeaderScreen | undefined;
+let drawn: MoneyDrawn | undefined;
+if (opensPanel(actor)) {
+  const where = { requestId: locals.requestId, page: 'money.team' };
+  drawn = await readTeamScreen({ pool: locals.services().pool, actor, url, where }, team);
+} else if (team !== undefined && (await leaderHome(locals, actor, team)) === MONEY_PATH) {
+  const done = url.searchParams.get('done');
+  locals.seeOther = withQuery(MONEY_PATH, url, done === null ? {} : { done });
+} else {
+  led = await readLeaderScreen(Astro, { team: team ?? null, page: 'money.team' });
+}
+const status = (led ?? drawn)?.status ?? 200;
+if (status !== 200) Astro.response.status = status;
+---
+
+{led !== undefined && <LeaderMoneyScreen screen={led} />}
+{drawn !== undefined && (
+  <MoneyScreen
+    money={drawn.money}
+    team={drawn.team}
+    mode={drawn.mode}
+    refusal={drawn.refusal}
+    posted={drawn.posted}
+    locale={locale}
+  />
+)}

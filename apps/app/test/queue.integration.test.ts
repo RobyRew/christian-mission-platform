@@ -13,6 +13,7 @@ import { listReviewQueue } from '@platform/season/finance/review';
 import { cashOf } from '@platform/season/finance/summary';
 import { listTasks } from '@platform/season/tasks/tasks';
 import { listRequests } from '@platform/apply/portal/requests';
+import { readSeasonContributions } from '@platform/apply/trip/contributions';
 import { listTestimonials } from '@platform/showcase/testimonials';
 import type { View } from '@platform/apply/staff/view';
 import type pg from 'pg';
@@ -25,6 +26,7 @@ import {
   migratedDatabase,
 } from '../../../packages/db/test/support/database.ts';
 import { loadTable, readNeighbours } from '../src/components/applications/load.ts';
+import { groupsOf } from '../src/components/finance/contributions/groups.ts';
 import { answerView } from '../src/components/today/waiting.ts';
 import { placeOfPath, sees } from '../src/panel/nav.ts';
 import { CONSENT_MISSING, TO_DECIDE } from '../src/panel/queue/counts.ts';
@@ -134,7 +136,7 @@ describe('each number is the number of rows of the list its row opens', () => {
         async (client) => (await listReviewQueue(client, SEASON, actor.person)).length,
       );
     }
-    if (sees(actor, '/admin/money/advances', {})) {
+    if (sees(actor, '/money', {})) {
       const advances = await asStaff(app, actor, 'money.view', (client) =>
         listAdvances(client, SEASON),
       );
@@ -347,6 +349,38 @@ describe('the rows by name', () => {
     }
   });
 
+  test('have whom the page has under To pay, with the sum and the version, and never the reader’s own', async () => {
+    const teo = actorNamed('Teo');
+    const listed = async (actor: Actor) =>
+      groupsOf(
+        await asStaff(app, actor, 'contributions.set', (client) =>
+          readSeasonContributions(client, SEASON),
+        ),
+      ).pending;
+    const read = async (actor: Actor) => {
+      const { queue } = await readQueue(app, actor, SEASON, 'example-request');
+      if (queue.contributions === undefined || queue.contributions === 'failed') {
+        throw new Error('The contributions were not read');
+      }
+      return queue.contributions;
+    };
+    const all = await listed(teo);
+    const { count, part } = await read(teo);
+    expect(count).toBe(all.length);
+    expect([...part.applications].sort()).toEqual(all.map(({ application }) => application).sort());
+    expect(part.people).toHaveLength(Math.min(SHOWN, all.length));
+    for (const person of part.people) {
+      const row = all.find(({ application }) => application === person.id);
+      expect([person.sum, person.version]).toEqual([row?.expected, row?.version]);
+    }
+    // Somebody who still has to pay and holds the role: another marks theirs.
+    const [first] = all;
+    if (first === undefined) throw new Error('In the seed nobody still has to pay');
+    const own = await read({ ...teo, person: first.person });
+    expect(own.count).toBe(all.length - 1);
+    expect(own.part.applications).not.toContain(first.application);
+  });
+
   test('name the people a reminder would name, and those of nobody else', async () => {
     const queue = await queueOf('Ana');
     for (const kind of ['parents', 'travel', 'contributions'] as const) {
@@ -355,6 +389,21 @@ describe('the rows by name', () => {
       expect(read.part.applications, kind).toHaveLength(read.count);
       for (const { id } of read.part.people) expect(read.part.applications).toContain(id);
     }
+  });
+});
+
+describe('the numbers beside the views of Money', () => {
+  test.each(NAMES)('for %s are those of the kinds they open', async (name) => {
+    const queue = await queueOf(name);
+    const { money } = await countQueue(app, actorNamed(name));
+    for (const kind of ['expenses', 'contributions'] as const) {
+      expect(money?.[kind].get(SEASON) ?? 0, kind).toBe(numberOf(queue, kind));
+    }
+  });
+
+  test('are read on an expense that waits', async () => {
+    const { money } = await countQueue(app, actorNamed('Ana'));
+    expect(money?.expenses.get(SEASON)).toBeGreaterThan(0);
   });
 });
 

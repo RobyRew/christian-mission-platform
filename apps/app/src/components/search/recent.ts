@@ -67,7 +67,7 @@ function readersOf(
       );
     },
     teamMoney: async (ids) =>
-      opens('/admin/money/reconciliation/[team]')
+      opens('/money/teams/[team]')
         ? under(
             await asStaff(pool, actor, 'money.view', (client) =>
               moneyTeamsById(
@@ -81,7 +81,7 @@ function readersOf(
           )
         : none,
     expense: async (ids) =>
-      opens('/admin/money/expenses/[expense]')
+      opens('/money/expenses/[expense]')
         ? under(
             await asStaff(pool, actor, 'money.view', (client) => expensesById(client, ids)),
             (each) => each.id,
@@ -89,7 +89,7 @@ function readersOf(
           )
         : none,
     message: async (ids) =>
-      opens('/admin/inbox/[id]')
+      opens('/messages/[id]')
         ? under(
             await asInbox(pool, actor, (client) => messagesById(client, ids)),
             (each) => each.id,
@@ -97,7 +97,7 @@ function readersOf(
           )
         : none,
     campaign: async (ids) =>
-      opens('/admin/campaigns/[campaign]')
+      opens('/messages/sent/[campaign]')
         ? under(
             await asStaff(pool, actor, 'campaigns.send', (client) => campaignsById(client, ids)),
             (each) => each.id,

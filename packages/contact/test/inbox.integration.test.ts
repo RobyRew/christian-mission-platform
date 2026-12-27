@@ -21,6 +21,7 @@ import { type Catcher, startCatcher } from '../../email/src/testing/catcher.ts';
 import {
   assign,
   assignablePeople,
+  countMessages,
   type InboxFilter,
   InboxError,
   listMessages,
@@ -1147,6 +1148,103 @@ describe('test 15: listMessages and readMessage write one record of a read each'
       );
       expect(error).toBeInstanceOf(RecordError);
       expect(await accessSince(mark.access)).toEqual([]);
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+describe('what waits for an answer (docs/slices/P1-23.md, section 10)', () => {
+  const asTreasurer = <T>(work: (client: pg.PoolClient) => Promise<T>): Promise<T> =>
+    withContext(app(), { actor: treasurerContext() }, work);
+
+  test(
+    'stands first in the list, then what was answered, then what was closed without an answer, each newest first',
+    async () => {
+      // One after the other, so that the age of each is another.
+      const closed = await newMessage({ route: TREASURY_ROUTE });
+      const waiting = await newMessage({ route: TREASURY_ROUTE });
+      const answered = await newMessage({ route: TREASURY_ROUTE });
+      const taken = await newMessage({ route: TREASURY_ROUTE });
+      await asDirector((client) =>
+        setStatus(client, { id: closed, status: 'closed', expected: 1 }),
+      );
+      await asDirector((client) =>
+        assign(client, { id: taken, assignee: PEOPLE.treasurer, expected: 1 }),
+      );
+      await asDirector((client) => setStatus(client, { id: taken, status: 'open', expected: 2 }));
+      await asTreasurer((client) =>
+        reply(client, { id: answered, body: 'An example answer.', expected: 1 }, SETTINGS),
+      );
+      const mine = [closed, waiting, answered, taken];
+      for (const as of [asDirector, asTreasurer]) {
+        const { rows } = await as((client) => listMessages(client, {}));
+        const found = rows.filter((row) => mine.includes(row.id));
+        expect(found.map(({ id }) => id)).toEqual([taken, waiting, answered, closed]);
+        expect(found.map(({ toAnswer }) => toAnswer)).toEqual([true, true, false, false]);
+        expect(found.map(({ answeredBy }) => answeredBy)).toEqual([
+          null,
+          null,
+          PEOPLE.treasurer,
+          null,
+        ]);
+      }
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'says who wrote the last reply',
+    async () => {
+      const id = await newMessage({ route: TREASURY_ROUTE });
+      await asTreasurer((client) =>
+        reply(client, { id, body: 'The first example answer.', expected: 1 }, SETTINGS),
+      );
+      await asDirector((client) =>
+        reply(client, { id, body: 'The second example answer.', expected: 2 }, SETTINGS),
+      );
+      const { rows } = await asDirector((client) => listMessages(client, {}));
+      expect(rows.find((row) => row.id === id)).toMatchObject({
+        toAnswer: false,
+        answeredBy: PEOPLE.director,
+        replies: 2,
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'is counted in what the context reads and among the reader’s own, without a record of a read',
+    async () => {
+      const before = {
+        director: await asDirector(countMessages),
+        treasurer: await asTreasurer(countMessages),
+      };
+      const toTeam = await newMessage();
+      const own = await newMessage({ route: TREASURY_ROUTE });
+      const spam = await newMessage({ route: TREASURY_ROUTE });
+      await asDirector((client) =>
+        assign(client, { id: own, assignee: PEOPLE.treasurer, expected: 1 }),
+      );
+      await asDirector((client) => markSpam(client, { id: spam, spam: true, expected: 1 }));
+      const mark = await marks();
+      const director = await asDirector(countMessages);
+      const treasurer = await asTreasurer(countMessages);
+      expect(await accessSince(mark.access)).toEqual([]);
+      expect(director.toAnswer - before.director.toAnswer).toBe(2);
+      expect(director.mine).toBe(before.director.mine);
+      // The message to the team is not among what a Treasurer reads.
+      expect(treasurer.toAnswer - before.treasurer.toAnswer).toBe(1);
+      expect(treasurer.mine - before.treasurer.mine).toBe(1);
+
+      await asTreasurer((client) =>
+        reply(client, { id: own, body: 'An example answer.', expected: 2 }, SETTINGS),
+      );
+      const after = await asTreasurer(countMessages);
+      expect(after.toAnswer).toBe(before.treasurer.toAnswer);
+      expect(after.mine).toBe(before.treasurer.mine);
+      expect(after.lastReply).toBeInstanceOf(Date);
+      expect((await asDirector(countMessages)).toAnswer - before.director.toAnswer).toBe(1);
+      expect((await stateOf(toTeam)).status).toBe('new');
     },
     LONG_TIMEOUT,
   );

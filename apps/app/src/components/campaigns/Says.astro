@@ -1,0 +1,182 @@
+---
+/**
+ * "What it says" (docs/slices/P1-22.md, 3.7): the three languages, the ones without words named, and the subject and the
+ * text of the one in sight. The fields of all three are in the form; the style sheet shows those of the chosen language. A
+ * new message may start from an earlier one, a draft not: that would write over what is there. The names and dates a text
+ * may hold are a list; where a script runs, a press writes one where the cursor stands.
+ */
+import { type CAMPAIGN_LINKS, NAME_VARIABLE, STARTERS } from '@platform/email/campaigns/texts';
+import { type Locale, LOCALES, type MessageKey, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import { dayOf } from '../audit/words.ts';
+import { shortDay } from '../portal/words.ts';
+import { withQuery } from '../staff/paths.ts';
+import type { ComposePage } from './load.ts';
+import { FROM_PARAMETER, NEW_MESSAGE_PATH } from './paths.ts';
+import { writtenIn } from './written.ts';
+
+interface Props {
+  page: ComposePage;
+  faults: ReadonlySet<string>;
+  locale: Locale;
+}
+
+const { page, faults, locale } = Astro.props;
+const { written, campaign, earlier, ways } = page;
+const t = translator(locale);
+const full = writtenIn(written);
+const names = LOCALES.map((language) => ({
+  language,
+  name: t(`season.language.${language}`),
+  empty: t('message.empty', { language: t(`season.language.${language}`) }),
+}));
+/** What a new message may start from: the two starters of an email, then what was sent last. */
+const starts =
+  campaign !== undefined || !ways.includes('email')
+    ? []
+    : [
+        ...STARTERS.map((starter) => ({
+          id: starter,
+          title: t(`campaign.starter.${starter}`),
+          day: undefined,
+        })),
+        ...earlier.map((each) => ({
+          id: each.id,
+          title: each.title,
+          day: shortDay(dayOf(each.at), locale),
+        })),
+      ];
+/** What a text may hold, each called by what it becomes. */
+const VARIABLES = {
+  [NAME_VARIABLE]: 'campaign.variable.name',
+  'season.name': 'campaign.variable.season',
+  'season.start': 'campaign.variable.start',
+  'season.start.weekday': 'campaign.variable.startWeekday',
+  'season.end': 'campaign.variable.end',
+  'season.training_day': 'campaign.variable.trainingDay',
+  'season.training_day.weekday': 'campaign.variable.trainingWeekday',
+  'season.training_hour': 'campaign.variable.trainingHour',
+  'season.training_venue': 'campaign.variable.trainingVenue',
+  'season.training_address': 'campaign.variable.trainingAddress',
+  cost: 'campaign.variable.cost',
+  contact: 'campaign.variable.contact',
+  'link.portal': 'campaign.variable.portal',
+  'link.lessons': 'campaign.variable.lessons',
+  'link.songs': 'campaign.variable.songs',
+  'link.planning': 'campaign.variable.planning',
+  'link.rules': 'campaign.variable.rules',
+  'link.mission': 'campaign.variable.mission',
+} as const satisfies Record<(typeof CAMPAIGN_LINKS)[number], MessageKey> &
+  Record<string, MessageKey>;
+const markers = Object.entries(VARIABLES).map(([name, words]) => ({
+  code: `{${name}}`,
+  words: t(words),
+}));
+/** A title in the app is shorter than the subject of an email; the store refuses the longer one. */
+const SUBJECT_MOST = 200;
+---
+
+<section class="cm-part" aria-labelledby="says">
+  <div class="cm-row">
+    <h2 class="cm-h" id="says">
+      {t('message.says')}
+    </h2>
+    {starts.length > 0 && (
+      <div class="cm-start">
+        <button type="button" class="cm-link" popovertarget="message-start">
+          {t('message.earlier')}
+        </button>
+        <div
+          class="pn-menu pk-options cm-menu"
+          id="message-start"
+          popover="auto"
+          aria-label={t('message.earlier')}
+        >
+          {starts.map((start) => (
+            <a
+              class="pn-menu-row"
+              href={withQuery(NEW_MESSAGE_PATH, Astro.url, { [FROM_PARAMETER]: start.id })}
+            >
+              <span>{start.title}</span>
+              {start.day !== undefined && <span class="cm-note">{start.day}</span>}
+            </a>
+          ))}
+        </div>
+      </div>
+    )}
+  </div>
+  <div data-languages={JSON.stringify(names)}>
+    <ChoiceChips
+      type="radio"
+      name="language"
+      legend={t('campaign.field.locale')}
+      legendHidden
+      options={names.map(({ language, name, empty }) => ({
+        value: language,
+        label: full.includes(language) ? name : empty,
+        checked: language === written.language,
+      }))}
+    />
+  </div>
+  {names.map(({ language, name }) => {
+    const subject = `subject.${language}`;
+    const body = `body.${language}`;
+    return (
+      <div class="cm-fields" data-language={language} role="group" aria-label={name}>
+        <div class="cm-field">
+          <label for={subject}>{t('campaign.field.subject')}</label>
+          <input
+            id={subject}
+            name={subject}
+            type="text"
+            lang={language}
+            value={written.subject[language]}
+            maxlength={SUBJECT_MOST}
+            autocomplete="off"
+            aria-invalid={faults.has(subject) || faults.has('subject') ? 'true' : undefined}
+          />
+        </div>
+        <div class="cm-field">
+          <label for={body}>{t('campaign.field.body')}</label>
+          <textarea
+            id={body}
+            name={body}
+            lang={language}
+            rows="9"
+            maxlength="8000"
+            aria-invalid={faults.has(body) || faults.has('body') ? 'true' : undefined}
+            set:text={written.body[language]}
+          />
+        </div>
+      </div>
+    );
+  })}
+  {ways.includes('email') && (
+    <div class="cm-insert cm-by-email">
+      <button type="button" class="cm-link" popovertarget="message-markers">
+        {t('message.insert')}
+      </button>
+      <div
+        class="pn-menu pk-options cm-menu cm-markers"
+        id="message-markers"
+        popover="auto"
+        role="group"
+        aria-label={t('message.insert')}
+      >
+        {markers.map((marker) => (
+          <button
+            type="button"
+            class="pn-menu-row"
+            data-marker={marker.code}
+            popovertarget="message-markers"
+            popovertargetaction="hide"
+          >
+            <span>{marker.words}</span>
+            <code>{marker.code}</code>
+          </button>
+        ))}
+      </div>
+    </div>
+  )}
+</section>

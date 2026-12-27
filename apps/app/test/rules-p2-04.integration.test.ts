@@ -82,6 +82,10 @@ describe('the guards of the routes of travel, contributions and the T-shirt orde
   test('/admin/contributions asks read_contribution to read and contributions.set to write, each held anywhere', () => {
     const read = permissionOf('/admin/contributions', 'GET');
     expect([read.permission, read.anywhere]).toEqual(['applications.read_contribution', true]);
+    // Since docs/slices/P1-23.md they are read at an address of Money, and posted where they were.
+    const view = permissionOf('/money/contributions', 'GET');
+    expect([view.permission, view.anywhere]).toEqual(['applications.read_contribution', true]);
+    expect(guardOf('/money/contributions', 'POST')).toBeUndefined();
     const write = permissionOf('/admin/contributions', 'POST');
     expect([write.permission, write.anywhere]).toEqual(['contributions.set', true]);
   });

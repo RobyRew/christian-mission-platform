@@ -1,0 +1,102 @@
+---
+/**
+ * The three dots of a survey (docs/slices/P1-22.md, 3.7): what is seldom done with it, and under that its season and
+ * its reminders. A draft is removed here, and the changes to its season's questions are undone here; both ask first. The
+ * list is the browser's own popover, so no script opens it.
+ */
+import { seasonText } from '@platform/apply/application';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { countText } from '../applications/words.ts';
+import { expectedOf } from '../form-builder/actions.ts';
+import type { SurveyPage } from './load.ts';
+import { surveyPost, surveyQuestionsPost } from './paths.ts';
+import { postPath, rowPath } from './screen.ts';
+import { dayOfInstant, takesAnswers } from './words.ts';
+
+interface Props {
+  page: SurveyPage;
+  /** Its season is not archived: it may still be changed. */
+  changes: boolean;
+  locale: Locale;
+}
+
+const { page, changes, locale } = Astro.props;
+const { survey, asks, questions } = page;
+const t = translator(locale);
+const url = Astro.url;
+const version = String(survey.version);
+/** The draft of the season's questions, while it differs from what is published. */
+const draft = changes && asks?.drafted === true ? questions?.draft : undefined;
+/** What the menu does, each a post that asks first. */
+const acts = [
+  ...(changes && takesAnswers(survey)
+    ? [{ does: 'close', words: t('survey.button.closeNow') }]
+    : []),
+  ...(changes && survey.state === 'draft'
+    ? [{ does: 'remove', words: t('survey.button.removeDraft') }]
+    : []),
+];
+const facts = [
+  { name: t('survey.field.season'), value: seasonText(survey.seasonName, locale) },
+  ...(survey.remindedAt === null
+    ? []
+    : [
+        {
+          name: t('survey.fact.reminders'),
+          value: `${countText(locale, survey.reminders)}, ${t('survey.strip.reminded', {
+            day: dayOfInstant(survey, locale, survey.remindedAt),
+          })}`,
+        },
+      ]),
+];
+---
+
+<div class="in-rare">
+  <button
+    type="button"
+    class="in-dots"
+    popovertarget="survey-menu"
+    aria-label={t('panel.page.more')}
+  >
+    <Icon name="more" size={18} />
+  </button>
+  <div
+    class="pn-menu pk-options in-menu"
+    id="survey-menu"
+    popover="auto"
+    aria-label={t('panel.page.more')}
+  >
+    {asks !== null && survey.state !== 'draft' && (
+      <a class="pn-menu-row" href={rowPath(survey.id, url, { see: locale })}>
+        <span>{t('survey.button.see')}</span>
+      </a>
+    )}
+    {draft !== undefined && draft !== null && (
+      <form method="post" action={postPath(surveyQuestionsPost(survey.id), url)}>
+        <input type="hidden" name="draft" value={draft.id} />
+        <input type="hidden" name="expected" value={expectedOf(draft)} />
+        <button type="submit" class="pn-menu-row" name="action" value="discard">
+          <span>{t('survey.button.undo')}</span>
+        </button>
+      </form>
+    )}
+    {acts.map((act) => (
+      <form method="post" action={postPath(surveyPost(survey.id), url)}>
+        <input type="hidden" name="expected" value={version} />
+        <button type="submit" class="pn-menu-row" name="action" value={`survey.${act.does}`}>
+          <span>{act.words}</span>
+        </button>
+      </form>
+    ))}
+    <dl class="in-facts">
+      {facts.map((fact) => (
+        <div>
+          <dt>{fact.name}</dt>
+          <dd>{fact.value}</dd>
+        </div>
+      ))}
+    </dl>
+  </div>
+</div>

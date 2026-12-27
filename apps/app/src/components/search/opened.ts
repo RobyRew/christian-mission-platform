@@ -22,12 +22,11 @@ const RECORDS: Readonly<Record<string, readonly [OpenedKind, string]>> = {
   '/people/[application]': ['application', 'application'],
   '/everyone/[person]': ['person', 'person'],
   '/admin/seasons/[season]/teams/[team]': ['team', 'team'],
-  '/admin/money/reconciliation/[team]': ['teamMoney', 'team'],
-  '/admin/money/expenses/[expense]': ['expense', 'expense'],
-  '/admin/money/review/[expense]': ['expense', 'expense'],
-  '/admin/inbox/[id]': ['message', 'id'],
-  '/admin/campaigns/[campaign]': ['campaign', 'campaign'],
-  '/admin/campaigns/[campaign]/preview': ['campaign', 'campaign'],
+  '/money/teams/[team]': ['teamMoney', 'team'],
+  '/money/expenses/[expense]': ['expense', 'expense'],
+  '/messages/[id]': ['message', 'id'],
+  '/messages/sent/[campaign]': ['campaign', 'campaign'],
+  '/messages/new/[campaign]': ['campaign', 'campaign'],
 };
 
 /** How many are drawn, and how many are kept, for the ones that cannot be opened any more. */

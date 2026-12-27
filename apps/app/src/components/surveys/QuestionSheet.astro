@@ -1,0 +1,112 @@
+---
+/**
+ * A question of the season's draft in its sheet, or a new one (docs/slices/P1-22.md, 3.7; docs/slices/P1-11.md, part 2):
+ * the builder's own card of the question and its own form of a new one, which post where the builder of a survey's
+ * questions always did. A new question begins with its type, each a link that draws the form of that type.
+ */
+import { type Question, QUESTION_TYPES } from '@platform/forms/definition';
+import { MAX_QUESTIONS } from '@platform/forms/limits';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Sheet from '../applications/Sheet.astro';
+import { expectedOf, isQuestionType } from '../form-builder/actions.ts';
+import AddQuestion from '../form-builder/AddQuestion.astro';
+import { questionValues } from '../form-builder/form.ts';
+import type { QuestionsPage } from '../form-builder/load.ts';
+import { ADD_ID, ADD_PARAMETER } from '../form-builder/paths.ts';
+import QuestionEditor from '../form-builder/QuestionEditor.astro';
+import RefusalLine from '../form-builder/RefusalLine.astro';
+import { faultsOf } from '../form-builder/refusal.ts';
+import type { QuestionsRequest } from '../form-builder/request.ts';
+import { lackingLanguages, questionHeading, typeName } from '../form-builder/words.ts';
+import { surveyQuestionsPost } from './paths.ts';
+import { postPath, rowPath } from './screen.ts';
+import { ADDS_ANY } from './view.ts';
+import '../staff/editor.css';
+import '../makers/makers.css';
+import '../form-builder/builder.css';
+import './surveys.css';
+
+interface Props {
+  survey: string;
+  season: QuestionsPage;
+  /** The question of the draft that is open; without one a question is added. */
+  question?: Question | undefined;
+  /** The type of the new one; `any` before it is chosen. */
+  adds?: string | undefined;
+  /** What the builder refused, and the form it was posted with. */
+  building?: Pick<QuestionsRequest, 'refusal' | 'posted'> | undefined;
+  locale: Locale;
+}
+
+const { survey, season, question, adds = ADDS_ANY, building, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const { draft } = season;
+if (draft === null) throw new Error('The sheet of a question was drawn without a draft');
+const { refusal, posted } = building ?? {};
+const questions = draft.definition.questions;
+const place = question === undefined ? -1 : questions.indexOf(question);
+const chosen =
+  posted?.question === ADD_ID ? (posted.values['type'] ?? null) : adds === ADDS_ANY ? null : adds;
+/** A survey asks for no file: the address may name the type, and the sheet then asks which. */
+const type = isQuestionType(chosen) && chosen !== 'file' ? chosen : undefined;
+const self = postPath(surveyQuestionsPost(survey), url);
+---
+
+<Sheet
+  id="survey-sheet"
+  title={
+    question === undefined ? t('questions.add.title') : questionHeading(t, question.type, place + 1)
+  }
+  open
+  back={rowPath(survey, url)}
+  wide
+  locale={locale}
+>
+  <div class="se-page sv-one">
+    <RefusalLine refusal={refusal} questions={questions} locale={locale} adding={type} />
+    {question !== undefined ? (
+      <QuestionEditor
+        question={question}
+        place={place + 1}
+        last={place === questions.length - 1}
+        draft={draft.id}
+        expected={expectedOf(draft)}
+        values={
+          posted?.question === question.key ? posted.values : questionValues(question, locale)
+        }
+        faults={faultsOf(refusal, question.key)}
+        locale={locale}
+        self={self}
+        lacking={lackingLanguages(draft.definition, question.key)}
+        open
+      />
+    ) : type === undefined && questions.length < MAX_QUESTIONS ? (
+      <ul class="sv-lines" role="list">
+        {QUESTION_TYPES.filter((each) => each !== 'file').map((each) => (
+          <li>
+            <a href={rowPath(survey, url, { [ADD_PARAMETER]: each })}>
+              <span>{typeName(t, each)}</span>
+              <Icon name="chevronRight" size={18} />
+            </a>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <AddQuestion
+        type={type}
+        room={questions.length < MAX_QUESTIONS}
+        draft={draft.id}
+        expected={expectedOf(draft)}
+        values={posted?.question === ADD_ID ? posted.values : {}}
+        faults={faultsOf(refusal, ADD_ID)}
+        locale={locale}
+        url={url}
+        self={postPath(surveyQuestionsPost(survey), url, { [ADD_PARAMETER]: ADDS_ANY })}
+        open
+      />
+    )}
+  </div>
+</Sheet>

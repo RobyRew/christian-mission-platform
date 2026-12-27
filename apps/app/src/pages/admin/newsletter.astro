@@ -1,195 +1,70 @@
 ---
 /**
- * The newsletter (docs/slices/P2-08.md; COM-04), behind `newsletter.manage` for the organisation: how many
- * subscribe and how many left; the notices of seasons sent to them, which a season's state page asks for; and
- * the subscribers, the newest first, each with its source, language and the way to remove it at the
- * subscriber's request (the row stays as the record). The post goes through components/campaigns/actions.ts;
- * after it the browser comes back with `?done=`. No script.
+ * Where a subscriber is taken off the list (docs/slices/P2-08.md, COM-04), behind `newsletter.manage` for the
+ * organisation. The page itself is `/messages/subscribers` (docs/slices/P1-23.md, section 4): opened here, the address
+ * leads there in one step. The first press asks over the list, the answer does it.
  */
-import { seasonText } from '@platform/apply/application';
+import type { Subscriber, Subscribers } from '@platform/email/campaigns/newsletter';
 
-import Action from '../../components/panel/Action.astro';
-import Badge from '../../components/panel/Badge.astro';
-import Cell from '../../components/panel/Cell.astro';
-import Empty from '../../components/panel/Empty.astro';
-import Row from '../../components/panel/Row.astro';
-import Section from '../../components/panel/Section.astro';
-import Stat from '../../components/panel/Stat.astro';
-import Table from '../../components/panel/Table.astro';
 import { performNewsletterAction } from '../../components/campaigns/actions.ts';
-import Lines from '../../components/campaigns/Lines.astro';
-import { loadNewsletter, type NewsletterPage } from '../../components/campaigns/load.ts';
-import { NEWSLETTER_PATH } from '../../components/campaigns/paths.ts';
+import { loadSubscribers } from '../../components/campaigns/load.ts';
+import { SUBSCRIBERS_PATH } from '../../components/campaigns/paths.ts';
 import { type Refusal, refusalOf } from '../../components/campaigns/refusal.ts';
-import { campaignTitle, stateText, stateTone } from '../../components/campaigns/words.ts';
+import SubscribersScreen from '../../components/campaigns/SubscribersScreen.astro';
+import { answerOf } from '../../components/panel/question.ts';
 import { withQuery } from '../../components/staff/paths.ts';
-import { languageLabel, utcText } from '../../components/staff/words.ts';
-import Panel from '../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../staff.ts';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
-const where = { requestId: Astro.locals.requestId, page: 'newsletter' };
-const self = withQuery(NEWSLETTER_PATH, Astro.url);
+const { actor, locale } = staffRequest(Astro);
+const { locals, url } = Astro;
+const where = { requestId: locals.requestId, page: 'newsletter' };
 
 let refusal: Refusal | undefined;
-if (Astro.request.method === 'POST') {
+let asks: string | undefined;
+if (Astro.request.method !== 'POST') {
+  locals.seeOther = withQuery(SUBSCRIBERS_PATH, url);
+} else {
   try {
     const form = await readForm(Astro.request);
-    const done = await asStaff(Astro.locals.services().pool, actor, 'newsletter.manage', (client) =>
-      performNewsletterAction(client, form),
-    );
-    Astro.locals.seeOther = withQuery(NEWSLETTER_PATH, Astro.url, { done });
+    const answer = answerOf(form);
+    if (answer === 'ask' && form.get('action') === 'remove') asks = form.get('id') ?? '';
+    else if (answer === 'no') locals.seeOther = withQuery(SUBSCRIBERS_PATH, url);
+    else {
+      const done = await asStaff(locals.services().pool, actor, 'newsletter.manage', (client) =>
+        performNewsletterAction(client, form),
+      );
+      locals.seeOther = withQuery(SUBSCRIBERS_PATH, url, { done });
+    }
   } catch (error) {
     refusal = refusalOf(error, where);
   }
 }
 
-let page: NewsletterPage | undefined;
-if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+let subscribers: Subscribers | undefined;
+let asked: Subscriber | undefined;
+if (locals.seeOther === undefined && refusal?.kind !== 'failed') {
   try {
-    page = await loadNewsletter(Astro.locals.services().pool, actor);
+    subscribers = await loadSubscribers(locals.services().pool, actor);
+    asked = subscribers.live.find((each) => each.id === asks);
+    // Somebody took them off, or they left, since the list was drawn.
+    if (asks !== undefined && asked === undefined) {
+      refusal = { kind: 'refused', code: 'not_found', fields: [], status: 404 };
+    }
   } catch (error) {
     refusal = refusalOf(error, where);
   }
 }
 if (refusal !== undefined) Astro.response.status = refusal.status;
-
-const seasonNames = new Map((page?.seasons ?? []).map((season) => [season.id, season.name]));
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Panel
-    title={page === undefined ? t('error.server.title') : t('newsletter.page.title')}
-    help={page === undefined ? undefined : t('newsletter.page.intro')}
+{locals.seeOther === undefined && (
+  <SubscribersScreen
+    subscribers={subscribers}
+    refusal={refusal}
+    asked={asked}
+    actor={actor}
     locale={locale}
-  >
-    {page === undefined ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
-        <div class="pk-stats">
-          <Stat
-            label={t('newsletter.page.subscribers')}
-            value={String(page.subscribers.live.length)}
-            detail={[t('newsletter.page.left', { count: String(page.subscribers.left) })]}
-            icon="bell"
-          />
-        </div>
-
-        <Section title={t('newsletter.page.notices')} id="notices">
-          {page.notices.length === 0 ? (
-            <Empty
-              title={t('newsletter.page.noNotices')}
-              text={t('newsletter.page.noNoticesText')}
-              icon="send"
-            />
-          ) : (
-            <Table
-              caption={t('newsletter.page.notices')}
-              captionHidden
-              columns={[
-                { label: t('newsletter.page.notice') },
-                { label: t('campaign.field.season') },
-                { label: t('campaign.list.state') },
-                { label: t('campaign.list.when') },
-                { label: t('campaign.list.sent') },
-              ]}
-            >
-              {page.notices.map((notice) => (
-                <Row>
-                  <Cell label={t('newsletter.page.notice')} head>
-                    {campaignTitle(t, notice)}
-                  </Cell>
-                  <Cell label={t('campaign.field.season')} phone="sub">
-                    {seasonText(seasonNames.get(notice.season ?? '') ?? {}, locale)}
-                  </Cell>
-                  <Cell label={t('campaign.list.state')} phone="end">
-                    <Badge tone={stateTone(notice.state)}>{stateText(t, notice.state)}</Badge>
-                  </Cell>
-                  <Cell label={t('campaign.list.when')} phone="sub">
-                    {utcText(locale, notice.sentAt ?? notice.scheduledAt ?? notice.updatedAt)}
-                  </Cell>
-                  <Cell label={t('campaign.list.sent')} phone="sub">
-                    {t('campaign.list.counts', {
-                      queued: String(notice.counts.queued),
-                      recipients: String(notice.recipients),
-                    })}
-                  </Cell>
-                </Row>
-              ))}
-            </Table>
-          )}
-        </Section>
-
-        <Section title={t('newsletter.page.list')} id="subscribers">
-          {page.subscribers.live.length === 0 ? (
-            <Empty
-              title={t('newsletter.page.empty')}
-              text={t('newsletter.page.emptyText')}
-              icon="bell"
-            />
-          ) : (
-            <Table
-              caption={t('newsletter.page.list')}
-              captionHidden
-              columns={[
-                { label: t('newsletter.field.address') },
-                { label: t('newsletter.field.source') },
-                { label: t('newsletter.field.language') },
-                { label: t('newsletter.field.since') },
-                { label: t('newsletter.button.remove'), hidden: true },
-              ]}
-            >
-              {page.subscribers.live.map((subscriber) => (
-                <Row>
-                  <Cell
-                    label={t('newsletter.field.address')}
-                    head
-                    id={`subscriber-${subscriber.id}`}
-                  >
-                    {subscriber.email}
-                  </Cell>
-                  <Cell label={t('newsletter.field.source')} phone="sub">
-                    <Badge>
-                      {t(
-                        subscriber.source === 'box'
-                          ? 'newsletter.source.box'
-                          : 'newsletter.source.application',
-                      )}
-                    </Badge>
-                    {subscriber.confirmedAt === null && (
-                      <Badge tone="warn">{t('newsletter.unconfirmed')}</Badge>
-                    )}
-                  </Cell>
-                  <Cell label={t('newsletter.field.language')} phone="sub">
-                    {languageLabel(t, 'season', subscriber.locale)}
-                  </Cell>
-                  <Cell label={t('newsletter.field.since')} phone="sub">
-                    {utcText(locale, subscriber.confirmedAt ?? subscriber.createdAt)}
-                  </Cell>
-                  <Cell label={t('newsletter.button.remove')} actions>
-                    <form method="post" action={self}>
-                      <input type="hidden" name="id" value={subscriber.id} />
-                      <Action
-                        kind="quiet"
-                        name="action"
-                        value="remove"
-                        icon="minusCircle"
-                        describedby={`subscriber-${subscriber.id}`}
-                      >
-                        {t('newsletter.button.remove')}
-                      </Action>
-                    </form>
-                  </Cell>
-                </Row>
-              ))}
-            </Table>
-          )}
-        </Section>
-      </>
-    )}
-  </Panel>
+  />
 )}

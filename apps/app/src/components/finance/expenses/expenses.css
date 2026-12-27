@@ -1,0 +1,728 @@
+/*
+ * The expenses beside the open one (docs/slices/P1-23.md, section 10; the picture 32-money), and the receipt of a new one:
+ * what ../../panel/record.css, ../../panel/person-row.css and ../../applications/people.css do not draw. Tokens of
+ * packages/ui only; no rule needs a script.
+ */
+
+/* ---- The list ------------------------------------------------------------------------------------------- */
+
+.ex-chips {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.ex-chips .ap-chips {
+  flex: 1;
+  min-width: 0;
+}
+
+.pn .ex-filter {
+  flex: none;
+  min-width: var(--mp-target);
+  padding-inline: 0.75rem;
+}
+
+.ex-cleared {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.ex-cleared a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.ex-none {
+  margin-block-start: 1rem;
+}
+
+.ex-group {
+  margin-block-start: 1.5rem;
+}
+
+.pn .ex-team {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  margin: 0;
+  padding-block: 0.25rem;
+  font-size: 1rem;
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-title);
+}
+
+.ex-left {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: 400;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Why to look closer, before the row is opened: the words say it, and a point is seen from afar. */
+.ex-look {
+  display: none;
+}
+
+.pk-person-main:has(> .ex-look) .pk-person-detail {
+  color: var(--rw-warn);
+  font-weight: 600;
+}
+
+.ex-sums {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 1.5rem 0 0;
+  padding-block-start: 0.875rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+  font-size: var(--mp-text-small);
+}
+
+.ex-sums > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+}
+
+.ex-sums dt {
+  color: var(--ink-2);
+}
+
+.ex-sums dd {
+  margin: 0;
+  font-weight: 590;
+  font-variant-numeric: tabular-nums;
+}
+
+.pn .ex-rates {
+  margin: 0.75rem 0 0;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+/* The export, which leaves the line of the title on a phone (`.ap-desk`). */
+.pn .ex-foot {
+  margin: 1rem 0 0;
+  font-size: var(--mp-text-small);
+}
+
+@media (min-width: 48rem) {
+  .pn .ex-foot {
+    display: none;
+  }
+}
+
+.ex-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  margin: 0;
+}
+
+.ex-filters-end {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ---- The open one ---------------------------------------------------------------------------------------- */
+
+.ex-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+  container: ex-open / inline-size;
+}
+
+.ex-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+/* As large as the name of one that was opened (.pk-record-name). */
+.pn .ex-head h2 {
+  margin: 0;
+  font-size: min(2.125rem, 12.5vw);
+  font-weight: var(--mp-weight-display);
+  letter-spacing: var(--mp-tracking-title);
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+.ex-pair {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+.ex-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  min-width: 0;
+}
+
+/* One under the other, what was asked comes before the receipt it is asked about. */
+@container ex-open (max-width: 39.999rem) {
+  .ex-side {
+    display: contents;
+  }
+
+  .ex-side > .fi-question {
+    order: -1;
+  }
+}
+
+@container ex-open (min-width: 40rem) {
+  .ex-pair {
+    grid-template-columns: minmax(19.5rem, 5fr) minmax(0, 6fr);
+    align-items: start;
+    gap: 2rem;
+  }
+
+  /* Two receipts side by side are what is looked at: they take the width, and the facts go under them. */
+  .ex-pair:has(.ex-papers--two) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- The receipt ----------------------------------------------------------------------------------------- */
+
+.ex-receipt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+  padding: 0.875rem 1rem 1rem;
+  border-radius: var(--rw-r-card);
+  background: var(--mp-well);
+}
+
+.ex-receipt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  min-height: var(--mp-target);
+}
+
+.pn .ex-receipt-head h3 {
+  flex: 1 0 auto;
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-title);
+}
+
+.ex-narrow {
+  display: none;
+}
+
+.ex-receipt .ex-step {
+  background: var(--mp-press);
+}
+
+.ex-later {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: var(--mp-target);
+  box-sizing: border-box;
+  padding-inline: 1rem;
+  border-radius: 9999rem;
+  background: var(--mp-press);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ex-papers {
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+  min-width: 0;
+}
+
+/* The two stand side by side on a phone as well: what they share is seen at once, and each opens whole. */
+.ex-papers--two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ex-papers--two .ex-paper-none {
+  min-width: 0;
+  width: 100%;
+}
+
+.ex-paper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+
+.ex-paper figcaption {
+  display: flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  text-align: center;
+}
+
+.ex-paper figcaption a {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* The paper lies on the well as it was laid down: whole, at its own proportions, a little askew. */
+.ex-receipt .fi-photo--large {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.ex-receipt .fi-photo--large img {
+  width: auto;
+  max-width: min(17.5rem, 100%);
+  height: auto;
+  max-height: clamp(16rem, calc(100dvh - 22rem), 40rem);
+  box-shadow: var(--mp-shadow);
+  object-fit: contain;
+  transform: rotate(-1.4deg);
+  transition: transform var(--rw-dur-1) var(--rw-ease);
+}
+
+.ex-receipt a.fi-photo--large:is(:hover, :focus-visible) img {
+  transform: none;
+}
+
+.ex-paper-none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  width: min(17.5rem, 100%);
+  min-width: 11rem;
+  min-height: 14rem;
+  border: 0.0938rem dashed var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.ex-paper-none p {
+  margin: 0;
+}
+
+/* ---- The facts ------------------------------------------------------------------------------------------- */
+
+.ex-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pn .ex-facts > p {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6875rem;
+  min-width: 0;
+  margin: 0;
+  line-height: 1.45;
+}
+
+.ex-facts > p > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ex-facts > p > .pk-face {
+  margin-block-start: -0.125rem;
+}
+
+.ex-facts > p > .rw-icon {
+  flex: none;
+  box-sizing: content-box;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-block-start: 0.125rem;
+  padding-inline: 0.3125rem;
+  color: var(--ink-3);
+}
+
+.pn .ex-facts > .ex-amount {
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.625rem;
+  margin-block-end: 0.25rem;
+}
+
+.ex-amount b {
+  font-size: 1.75rem;
+  font-weight: var(--mp-weight-display);
+  letter-spacing: var(--mp-tracking-title);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.ex-amount span {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.ex-note {
+  white-space: pre-line;
+}
+
+.pn .ex-facts > .ex-ok,
+.ex-facts > .ex-ok > .rw-icon {
+  color: var(--rw-ok);
+  font-weight: 600;
+}
+
+.pn .ex-facts > .ex-warn,
+.ex-facts > .ex-warn > .rw-icon {
+  color: var(--rw-warn);
+  font-weight: 600;
+}
+
+.ex-facts :is(.ex-ok, .ex-warn) a {
+  display: block;
+  width: fit-content;
+  color: var(--ink);
+  font-weight: 400;
+}
+
+.ex-folds > .fi-fold {
+  border: 0;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+  border-radius: 0;
+  background: none;
+}
+
+.ex-folds > .fi-fold > summary,
+.ex-folds > .fi-fold > .fi-fold-body {
+  padding-inline: 0;
+}
+
+/* What is asked takes the width of its sheet: a line of words has no half to stand in. */
+.pn .pk-question .pk-frow:has(#review-note) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.pn .pk-question .pk-frow:has(#review-note) .pk-frow-head {
+  min-height: 0;
+}
+
+/* ---- One at a time: a phone, a tablet --------------------------------------------------------------------- */
+
+@media (max-width: 79.999rem) {
+  /* Nothing was pressed yet: the list is the page, and the first of it waits where there is room for the two. */
+  .pk-beside:has(.ex-first) :is(.pk-beside-body, .pk-foot) {
+    display: none;
+  }
+
+  /* The head of the record says which one it is and leads to the ones beside it. */
+  .ex-wide,
+  .ex-receipt .ex-step {
+    display: none;
+  }
+
+  .ex-narrow {
+    display: inline;
+  }
+
+  /* The button of a short word, "Ask", is half as wide again as it is high, and no egg. */
+  .pk-beside:has(.ex-open) .pk-strip-answers .pk-button--secondary {
+    min-width: 5.25rem;
+  }
+}
+
+@media (max-width: 63.999rem) {
+  /* Its strip is not drawn, so the bar of the places stays. */
+  .pn:has(.pk-foot):has(.ex-first) .pn-tabbar {
+    display: block;
+  }
+
+  .sh:has(.pk-foot):has(.ex-first) .sh-dock {
+    display: flex;
+  }
+
+  .pn .pn-main:has(.ex-first) {
+    padding-block-end: calc(var(--pn-tabbar) + env(safe-area-inset-bottom) + 3rem);
+  }
+
+  /* New is its drawing on the line of the title, orange or not, as the menu of the other places is. */
+  .pn-main:has(.ex-chips) .pn-actions .rw-btn--primary:has(.rw-icon) {
+    width: var(--mp-target);
+    min-height: var(--mp-target);
+    padding: 0;
+  }
+
+  .pn-main:has(.ex-chips) .pn-actions .rw-btn--primary:has(.rw-icon) > span {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 47.999rem) {
+  /* The line of chips is pushed along under its own end, and not under the button of the filters. */
+  .ex-chips .ap-chips {
+    margin-inline-end: 0;
+    padding-inline-end: 0;
+  }
+
+  /* Without an orange one the last button takes the room it would have had. */
+  .pk-beside:has(.ex-open) .pk-strip-answers:not(:has(.rw-btn--primary)) > :last-child {
+    flex: 1;
+  }
+
+  .ex-receipt .fi-photo--large img {
+    max-height: 60dvh;
+  }
+}
+
+/* A low window, or letters at twice their size: the strip comes after the facts and does not lie over them. */
+@media (max-height: 30rem) {
+  .pk-beside:has(.ex-open) .pk-foot {
+    position: static;
+  }
+}
+
+/* ---- Side by side: a desk --------------------------------------------------------------------------------- */
+
+@media (min-width: 80rem) {
+  .pk-beside:has(.ex-chips) {
+    grid-template-columns: min(23rem, 42%) minmax(0, 1fr);
+  }
+
+  /* The open row comes to rest under the chips, with its team over it. */
+  .pk-beside-list:has(> .ex-chips) {
+    scroll-padding-block: 7rem 1rem;
+  }
+
+  .pk-beside-list > .ex-chips {
+    position: sticky;
+    z-index: 2;
+    inset-block-start: -0.625rem;
+    margin: -0.625rem -0.625rem 0;
+    padding: 0.625rem;
+    background: var(--mp-well);
+  }
+
+  /* The filters stand after the last chip, on its line, whichever that is. */
+  .ex-chips {
+    flex-wrap: wrap;
+    gap: 0.3125rem;
+  }
+
+  .ex-chips .ap-chips,
+  .ex-chips .ap-chips ul {
+    display: contents;
+  }
+
+  .ex-chips .ap-chip {
+    gap: 0.3125rem;
+    min-height: 2.25rem;
+    padding-inline: 0.5625rem;
+    font-size: 0.8125rem;
+  }
+
+  .pn .ex-filter {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0.375rem 0.5rem;
+  }
+
+  .ex-group {
+    margin-block-start: 0.75rem;
+  }
+
+  /* The two lines of a row in the middle of it, and the sum beside the first of them. */
+  .pk-beside-list .ex-group .pk-person-main {
+    flex-wrap: wrap;
+    align-content: center;
+  }
+
+  .ex-cleared,
+  .ex-rates,
+  .pn .ex-team {
+    padding-inline: 0.625rem;
+  }
+
+  .pn .ex-team {
+    font-size: 0.9375rem;
+  }
+
+  .ex-left {
+    font-size: 0.8125rem;
+  }
+
+  .ex-sums {
+    margin-inline: 0.625rem;
+  }
+
+  /* A sum stands on one line. */
+  .pk-beside-list .ex-group .pk-person-end {
+    max-width: none;
+    white-space: nowrap;
+  }
+
+  /* The list says that there is nothing, and beside it so does the sheet: once is enough. */
+  .pk-beside:has(.ex-first--none) .ex-none {
+    display: none;
+  }
+
+  /* The list stays beside the expense: there is nothing the cross would close. */
+  .pk-beside:has(.ex-chips) .pk-record-back {
+    display: none;
+  }
+
+  /* No picture stands before the name of a shop, and no room for one. */
+  .pn .pk-record-head:not(:has(> .pk-face)) .pk-record-name {
+    margin-inline-start: -0.5rem;
+  }
+}
+
+/* ---- A new one -------------------------------------------------------------------------------------------- */
+
+.ex-receipt .fi-photos > * {
+  max-width: 100%;
+}
+
+.ex-receipt .fi-pick-tile {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.ex-start .fi-pick-tile {
+  border: 0.0938rem dashed var(--mp-control-line);
+  background: var(--mp-well);
+}
+
+/* By the room it has and not by the window: with the text at twice its size it goes back to one column. */
+.fi-column:is(.ex-new, .ex-start, .ex-typed) {
+  container: ex-new / inline-size;
+  max-width: none;
+}
+
+@container ex-new (min-width: 42rem) {
+  /* The receipt has its place from the first: the tile stands where the photograph will, and the rest beside it. */
+  .ex-start > .fi-start,
+  .ex-new > .fi-form {
+    display: grid;
+    grid-template-columns: minmax(16rem, 2fr) minmax(0, 3fr);
+    align-items: start;
+    gap: 1rem 2rem;
+  }
+
+  .ex-start > .fi-start > * {
+    grid-column: 2;
+  }
+
+  .ex-start > .fi-start > .fi-pick {
+    grid-area: 1 / 1 / span 5 / auto;
+  }
+
+  .ex-start .fi-pick-tile {
+    min-height: min(28rem, 60dvh);
+  }
+
+  .ex-start > .fi-start > .pk-card {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .ex-start > .fi-start > :is(.fi-start-send, .fi-start-type, .fi-start-code) {
+    justify-self: start;
+  }
+
+  .ex-new > .fi-form > .fi-read {
+    position: sticky;
+    grid-row: 1 / span 2;
+    top: calc(var(--sh-edge) + 1.25rem);
+    flex-direction: column;
+    align-items: stretch;
+    box-sizing: border-box;
+    padding: 1.25rem 1rem;
+    border-radius: var(--rw-r-card);
+    background: var(--mp-well);
+  }
+
+  .ex-new .fi-photo--large {
+    width: auto;
+    height: auto;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .ex-new .fi-photo--large img {
+    width: auto;
+    max-width: min(17.5rem, 100%);
+    height: auto;
+    max-height: clamp(16rem, calc(100dvh - 20rem), 40rem);
+    box-shadow: var(--mp-shadow);
+  }
+
+  .ex-new > .fi-form > :is(.fi-fields, .pk-savebar) {
+    grid-column: 2;
+  }
+
+  /* Typed, the sum and the kind at the left and the rest beside them: the whole of it is in sight. */
+  .ex-typed .fi-fields {
+    display: grid;
+    grid-template: auto 1fr / repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .ex-typed .fi-fields > .fi-ask--parts {
+    grid-area: 1 / 2 / span 2 / auto;
+  }
+}
+
+@container ex-new (max-width: 41.999rem) {
+  /* Small over the form, where the form needs the room. */
+  .ex-new .fi-read .fi-photo--large {
+    width: 6rem;
+    height: 8rem;
+  }
+}

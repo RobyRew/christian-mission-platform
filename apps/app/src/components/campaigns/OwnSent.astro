@@ -1,0 +1,62 @@
+---
+/**
+ * What was sent in the app in one season, under the page of whoever writes there and sends no email: Sent is not theirs to
+ * open, and each message is taken away here.
+ */
+import type { Announcement } from '@platform/email/campaigns/announcements';
+import { type Locale, translator } from '@platform/i18n';
+
+import { rowTime } from '../messages/words.ts';
+import PersonRow from '../panel/PersonRow.astro';
+import QuestionFold from '../panel/QuestionFold.astro';
+import { withQuery } from '../staff/paths.ts';
+import { textIn } from '../staff/words.ts';
+import { announcementsPath } from './paths.ts';
+import './campaigns.css';
+import './sent.css';
+
+interface Props {
+  announcements: readonly Announcement[];
+  /** Whether they may be taken away: not in an archived season. */
+  removes: boolean;
+  locale: Locale;
+}
+
+const { announcements, removes, locale } = Astro.props;
+const t = translator(locale);
+---
+
+{announcements.length > 0 && (
+  <section class="cm-part" aria-labelledby="own-sent">
+    <h2 class="cm-h" id="own-sent">
+      {t('panel.tab.sent')}
+    </h2>
+    <ul class="cm-rows" role="list">
+      {announcements.map((each) => (
+        <PersonRow
+          name={textIn(each.title, locale)}
+          detail={rowTime(locale, each.createdAt)}
+          id={`announcement-${each.id}`}
+        >
+          {removes && (
+            <QuestionFold
+              slot="action"
+              opens={t('announcement.button.remove')}
+              id={`remove-${each.id}`}
+              title={t('message.ask.remove', { title: textIn(each.title, locale) })}
+              lines={[t('announcement.ask.removeText')]}
+              does={t('announcement.button.remove')}
+              kind="danger"
+              action={withQuery(announcementsPath(each.season), Astro.url)}
+              fields={[
+                ['action', 'remove'],
+                ['id', each.id],
+              ]}
+              locale={locale}
+            />
+          )}
+        </PersonRow>
+      ))}
+    </ul>
+  </section>
+)}

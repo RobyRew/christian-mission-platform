@@ -1,0 +1,76 @@
+---
+/**
+ * The search of the materials (docs/slices/P2-05.md; docs/slices/P1-22.md, 3.13): a form that asks for the rows whose
+ * title holds every word, and a script that leaves them as one types. Letters are read without their accents and in
+ * either case (./filter.ts). Without a connection the service worker answers the form from the list it keeps, and writes
+ * what was asked into the field (`data-asked`).
+ */
+import { LANGUAGE_PARAMETER, type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { languageOf } from '../staff/paths.ts';
+import { MATERIALS_PATH } from './paths.ts';
+
+interface Props {
+  locale: Locale;
+  search?: string;
+  /** What else the address says and the search keeps: the season, the kind. */
+  kept?: Readonly<Record<string, string>>;
+}
+
+const { locale, search = '', kept = {} } = Astro.props;
+const t = translator(locale);
+const language = languageOf(Astro.url);
+---
+
+<form method="get" action={MATERIALS_PATH} class="rd-search" role="search">
+  {language !== undefined && <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />}
+  {Object.entries(kept).map(([name, value]) => (
+    <input type="hidden" name={name} value={value} />
+  ))}
+  <input
+    id="resources-search"
+    name="q"
+    type="search"
+    data-asked
+    value={search}
+    aria-label={t('resources.portal.search')}
+    placeholder={t('search.title')}
+    autocomplete="off"
+    enterkeyhint="search"
+  />
+  <button type="submit" aria-label={t('resources.portal.search')}>
+    <Icon name="search" size={20} />
+  </button>
+</form>
+
+<script>
+  // Leaves the rows whose name holds every word typed, without a page to load; the form still sends the search, and
+  // the links of the kinds carry it: a tap on one emptied the field.
+  const field = document.querySelector<HTMLInputElement>('#resources-search');
+  const lists = document.querySelector<HTMLElement>('[data-resources]');
+  const nothing = lists?.querySelector<HTMLElement>('[data-none]');
+  const kinds = document.querySelectorAll<HTMLAnchorElement>('.rd-find a[href]');
+  field?.addEventListener('input', () => {
+    for (const kind of kinds) {
+      const address = new URL(kind.href);
+      if (field.value.trim() === '') address.searchParams.delete('q');
+      else address.searchParams.set('q', field.value.trim());
+      kind.href = address.href;
+    }
+    if (lists === null) return;
+    const words = field.value
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase()
+      .split(/\s+/);
+    let left = 0;
+    for (const row of lists.querySelectorAll<HTMLElement>('[data-name]')) {
+      const name = row.dataset['name'] ?? '';
+      row.hidden = !words.every((word) => name.includes(word));
+      // One the device does not hold is not drawn on the page it keeps.
+      if (!row.hidden && row.dataset['unsaved'] === undefined) left += 1;
+    }
+    if (nothing) nothing.hidden = left > 0;
+  });
+</script>

@@ -5,17 +5,22 @@ import { translator } from '@platform/i18n';
 import type { ReadinessItem } from '@platform/season/readiness';
 import { describe, expect, test } from 'vitest';
 
+import { expensesHome } from '../src/components/finance/reach.ts';
+import { materialsHome } from '../src/components/resource-editor/reach.ts';
 import { daysAhead, needOf, stepsOf } from '../src/components/today/line.ts';
 import {
   remindAddress,
   remindedFrom,
   type WaitingContext,
+  type WaitingRow,
   waitingKinds,
 } from '../src/components/today/waiting.ts';
 import { daysText, namesText, sinceText, weekdayText } from '../src/components/today/words.ts';
 import type { SeasonFacts } from '../src/panel/queue/course.ts';
 import { type Queue, QUEUE_KINDS } from '../src/panel/queue/queue.ts';
 import type { FrameSeason } from '../src/panel/season.ts';
+import { standInFor } from './support/expenses-world.ts';
+import { actorNamed } from './support/shell-world.ts';
 
 const t = translator('en');
 const NOW = new Date('2027-05-07T12:00:00Z');
@@ -34,19 +39,24 @@ const context = (more: Partial<WaitingContext> = {}, address = '/'): WaitingCont
   url: new URL(address, 'https://app.example.org'),
   season: { id: SEASON, carried: false },
   reminds: true,
+  expenses: expensesHome(actorNamed('treasurer of the organisation')),
+  materials: materialsHome(actorNamed('editor')),
   now: NOW,
   ...more,
 });
 
+/** Where the button of a row leads, or what it posts to. */
+const wayOf = ({ does }: WaitingRow): string => ('href' in does ? does.href : does.post.action);
+
 /** Each row of `queue` as it is said: its name, its detail, its end, and its button with where it leads. */
 const said = (queue: Queue, more?: Partial<WaitingContext>, address?: string): unknown[] =>
   waitingKinds(queue, QUEUE_KINDS, context(more, address)).flatMap(({ rows }) =>
-    rows.map(({ name, detail, end, weight, does }) => [
-      name,
-      detail,
-      end === undefined ? undefined : [end, weight ?? 'plain'],
-      does.label,
-      does.href,
+    rows.map((row) => [
+      row.name,
+      row.detail,
+      row.end === undefined ? undefined : [row.end, row.weight ?? 'plain'],
+      row.does.label,
+      wayOf(row),
     ]),
   );
 
@@ -154,15 +164,21 @@ describe('a row of what waits', () => {
         'Example Hill, Food',
         ['MDL\u00a0412.50', 'figure'],
         'Review',
-        '/admin/money/review/three',
+        '/money/expenses/three?from=today',
       ],
-      ['Transport', 'Season pot', ['€10.00', 'figure'], 'Review', '/admin/money/review/four'],
+      [
+        'Transport',
+        'Season pot',
+        ['€10.00', 'figure'],
+        'Review',
+        '/money/expenses/four?from=today',
+      ],
       [
         'Lidia Exemplu',
-        'Offers a place: Example Yard',
+        'Offers a place in Example Yard',
         ['Today', 'plain'],
         'Answer',
-        '/admin/inbox/five',
+        '/messages/five?from=today',
       ],
       [
         'Book the bus',
@@ -178,7 +194,7 @@ describe('a row of what waits', () => {
         'Open',
         '/admin/testimonials/seven',
       ],
-      ['A song', 'A material not published', undefined, 'Open', '/admin/resources/eight'],
+      ['A song', 'A material not published', undefined, 'Open', '/materials/eight'],
     ]);
   });
 
@@ -186,7 +202,6 @@ describe('a row of what waits', () => {
     const queue: Queue = {
       parents: { count: 1, part: people(['Ilinca']) },
       travel: { count: 6, part: people(['Carmen', 'Mihai', 'Iris'], at('2027-05-02')) },
-      contributions: { count: 5, part: people(['Carmen', 'Mihai', 'Iris']) },
     };
     expect(said(queue)).toEqual([
       ['One parent has not agreed', 'For Ilinca', undefined, 'Remind', '/?remind=parents'],
@@ -197,22 +212,55 @@ describe('a row of what waits', () => {
         'Remind',
         '/?remind=travel',
       ],
-      [
-        '5 contributions to come',
-        'Carmen, Mihai, Iris and 2 more',
-        undefined,
-        'Remind',
-        '/?remind=contributions',
-      ],
     ]);
     // Who may not write to them opens their list instead.
     const read = said(queue, { reminds: false }) as string[][];
-    expect(read.map((row) => row[3])).toEqual(['Open', 'Open', 'Open']);
-    expect(read.map((row) => row[4]?.split('?')[0])).toEqual([
-      '/people',
-      '/people/arrivals',
-      '/admin/contributions',
+    expect(read.map((row) => row[3])).toEqual(['Open', 'Open']);
+    expect(read.map((row) => row[4]?.split('?')[0])).toEqual(['/people', '/people/arrivals']);
+  });
+
+  test('is one for each contribution, with its sum and a button that marks it paid', () => {
+    const owing = (id: string, version: number | null) => ({
+      ...named(id),
+      id,
+      version,
+      sum: { amountMinor: 50_000, currency: 'RON' },
+    });
+    const queue: Queue = {
+      contributions: {
+        count: 5,
+        part: {
+          people: [owing('Carmen', null), owing('Mihai', 3)],
+          applications: ['Carmen', 'Mihai', 'Iris', 'Rut', 'Ada'],
+        },
+      },
+    };
+    expect(said(queue)).toEqual([
+      [
+        'Carmen Exemplu',
+        'Contribution',
+        ['500 RON', 'figure'],
+        'Mark paid',
+        '/admin/contributions',
+      ],
+      ['Mihai Exemplu', 'Contribution', ['500 RON', 'figure'], 'Mark paid', '/admin/contributions'],
     ]);
+    const [kind] = waitingKinds(queue, QUEUE_KINDS, context());
+    const [, second] = kind?.rows ?? [];
+    // The version it was read with, and the page to come back to.
+    expect(second?.does).toMatchObject({
+      post: {
+        fields: [
+          ['action', 'contribution.paid'],
+          ['item', 'Mihai:3'],
+          ['from', '/admin'],
+        ],
+      },
+    });
+    // The rows are people, so the ways to all of them and to the reminder stand under them.
+    expect(kind?.all).toMatchObject({ label: 'All 5' });
+    expect(kind?.all?.href).toBe(`/money/contributions?season=${SEASON}`);
+    expect(kind?.reminds).toEqual({ label: 'Remind', href: '/?remind=contributions' });
   });
 
   test('is one for the teams that nobody has opened, and leads to the sheet that opens them', () => {
@@ -244,19 +292,59 @@ describe('a row of what waits', () => {
     };
     const ways = (more: Partial<WaitingContext>, address: string): (string | undefined)[] =>
       waitingKinds(queue, QUEUE_KINDS, context(more, address)).map(
-        ({ all, rows }) => all?.href ?? rows[0]?.does.href,
+        ({ all, rows: [first] }) => all?.href ?? (first && wayOf(first)),
       );
     expect(ways({}, '/')).toEqual([
       '/admin/requests',
-      `/admin/money/review?season=${SEASON}`,
-      '/admin/inbox?status=new',
-      `/admin/money/advances?season=${SEASON}`,
+      `/money/expenses?season=${SEASON}&state=submitted`,
+      '/messages',
+      `/money?season=${SEASON}`,
     ]);
     const chosen = ways({ season: { id: SEASON, carried: true } }, `/?season=${SEASON}&lang=ro`);
     for (const way of chosen) {
       expect(way).toContain(`season=${SEASON}`);
       expect(way).toMatch(/lang=ro$/);
     }
+  });
+
+  test('leads whoever reviews and sees no money to the expenses at the address of the review', () => {
+    const [kind] = waitingKinds(
+      {
+        expenses: {
+          count: 4,
+          part: [
+            {
+              id: 'three',
+              merchant: 'Example Shop',
+              category: { en: 'Food' },
+              team: null,
+              amountMinor: 41_250,
+              currency: 'MDL',
+            },
+          ],
+        },
+      },
+      QUEUE_KINDS,
+      context({ expenses: expensesHome(standInFor('treasurer', 'expenses.review')) }),
+    );
+    expect(kind?.rows.map(wayOf)).toEqual(['/admin/money/review/three?from=today']);
+    expect(kind?.all?.href).toBe(`/admin/money/review?season=${SEASON}&state=submitted`);
+  });
+
+  test('leads to the materials that are not published, at the address of before for whoever only changes them', () => {
+    const queue: Queue = {
+      materials: { count: 9, part: [{ id: 'eight', kind: 'song', title: { en: 'A song' } }] },
+    };
+    const all = (more: Partial<WaitingContext> = {}): (string | undefined)[] =>
+      waitingKinds(queue, QUEUE_KINDS, context(more)).flatMap((kind) => [
+        kind.all?.href,
+        ...kind.rows.map(wayOf),
+      ]);
+    expect(all()).toEqual(['/materials?all=1&published=no', '/materials/eight']);
+    expect(all({ materials: materialsHome(standInFor('editor', 'content.manage')) })).toEqual([
+      '/admin/resources?all=1&published=no',
+      '/admin/resources/eight',
+    ]);
   });
 
   test('leads to the applications as the table draws them: the columns are named by nobody', () => {
@@ -275,7 +363,7 @@ describe('a row of what waits', () => {
         },
         QUEUE_KINDS,
         context({}, address),
-      ).map(({ all, rows: [first] }) => [all?.href, first?.list ?? first?.does.href]);
+      ).map(({ all, rows: [first] }) => [all?.href, first?.list ?? (first && wayOf(first))]);
     const list = `season=${SEASON}&status=submitted&status=in_review`;
     const all = `/people?${list}&sort=submitted`;
     expect(kinds(7)).toEqual([

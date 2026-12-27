@@ -176,34 +176,27 @@ describe('backOf', () => {
 });
 
 describe('setTabs', () => {
-  const survey = { survey: PLACES.seasonA };
+  const page = { key: 'home' };
 
   test('takes the tabs of the nearest set in the chain, the page that holds it marked', () => {
-    const tabs = setTabs(contextOf(DIRECTOR, '/admin/surveys/[survey]/results', survey));
+    const tabs = setTabs(contextOf(DIRECTOR, '/admin/pages/[key]/history', page));
     expect(tabs.length).toBeGreaterThan(1);
     expect(tabs.filter((tab) => tab.current).map((tab) => tab.pattern)).toEqual([
-      '/admin/surveys/[survey]/results',
+      '/admin/pages/[key]/history',
     ]);
-    // A page of no set has none, and a page below a member of a set takes the member's set.
-    expect(setTabs(contextOf(DIRECTOR, '/admin/surveys'))).toEqual([]);
-    const below = setTabs(
-      contextOf(DIRECTOR, '/admin/surveys/[survey]/responses/[assignment]', {
-        ...survey,
-        assignment: PLACES.seasonA,
-      }),
-    );
-    expect(below.map((tab) => tab.pattern)).toEqual(tabs.map((tab) => tab.pattern));
+    // A page of no set has none, and every member of a set has the same tabs.
+    expect(setTabs(contextOf(DIRECTOR, '/admin/pages'))).toEqual([]);
+    const first = setTabs(contextOf(DIRECTOR, '/admin/pages/[key]', page));
+    expect(first.map((tab) => tab.pattern)).toEqual(tabs.map((tab) => tab.pattern));
   });
 
   test('draws none for a set of one tab', () => {
-    // The set of an application holds one page: its one tab is not drawn, where the set of a survey's pages is.
+    // The set of an application holds one page: its one tab is not drawn, where the set of a public page is.
     const one = setTabs(
       contextOf(DIRECTOR, '/people/[application]', { application: PLACES.seasonA }),
     );
     expect(one).toEqual([]);
-    expect(setTabs(contextOf(DIRECTOR, '/admin/surveys/[survey]', survey)).length).toBeGreaterThan(
-      1,
-    );
+    expect(setTabs(contextOf(DIRECTOR, '/admin/pages/[key]', page)).length).toBeGreaterThan(1);
   });
 });
 

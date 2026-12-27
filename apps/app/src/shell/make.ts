@@ -22,8 +22,7 @@ interface Made {
 const MADE: readonly Made[] = [
   {
     label: 'app.make.message',
-    page: '/admin/campaigns',
-    add: { name: 'campaign', at: 'campaign-new' },
+    page: '/messages/new',
     drawing: 'messages',
   },
   { label: 'panel.page.newEvent', page: '/admin/events/new', drawing: 'calendar' },
@@ -34,12 +33,18 @@ const MADE: readonly Made[] = [
     guard: '/admin/seasons/[season]/teams/board',
     drawing: 'teams',
   },
-  { label: 'panel.page.newExpense', page: '/admin/money/expenses/new', drawing: 'money' },
-  { label: 'app.make.material', page: '/admin/resources/new', drawing: 'materials' },
+  { label: 'panel.page.newExpense', page: '/money/expenses/new', drawing: 'money' },
+  {
+    label: 'app.make.material',
+    page: '/materials',
+    add: { name: '1', at: 'material-new' },
+    guard: '/admin/resources/new',
+    drawing: 'materials',
+  },
   { label: 'panel.page.newTestimonial', page: '/admin/testimonials/new', drawing: 'heart' },
   {
     label: 'survey.list.new',
-    page: '/admin/surveys',
+    page: '/messages/surveys',
     add: { name: 'survey', at: 'survey-new' },
     drawing: 'poll',
   },

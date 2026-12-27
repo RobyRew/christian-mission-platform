@@ -107,10 +107,11 @@ describe('the pages by their names', () => {
   /** The pattern an address belongs to: the page whose short address it is, else the one it is written as. */
   const patternOf = (path: string): string | undefined =>
     [...HOMES].find(([, home]) => home.at === path)?.[0] ??
+    // As the router has it: an address written in full goes before one with a part in brackets.
+    Object.keys(PANEL_PAGES).find((each) => each === path) ??
     Object.keys(PANEL_PAGES).find(
       (each) =>
-        each === path ||
-        (each.includes('[') && new RegExp(`^${each.replace(/\[\w+\]/g, '[^/]+')}$`).test(path)),
+        each.includes('[') && new RegExp(`^${each.replace(/\[\w+\]/g, '[^/]+')}$`).test(path),
     );
 
   test('by each role, nothing is offered that the person may not open, by a name of now or of before', () => {
@@ -158,9 +159,7 @@ describe('the things to do', () => {
       '/teams?add=team#team-new',
     ]);
     expect(names('system admin', 'mark')).toEqual(['Mark a contribution as paid']);
-    expect(commands('system admin', 'write team')[0]?.href).toMatch(
-      /^\/admin\/campaigns\?add=campaign#campaign-new$/,
-    );
+    expect(commands('system admin', 'write team')[0]?.href).toMatch(/^\/messages\/new(?:\?|$)/);
     // The menu "New" and the search open one form at one address (src/shell/make.ts).
     const made = makesOf(at(persona('system admin'))).map((each) => each.href);
     expect(made.length).toBeGreaterThan(5);
@@ -242,7 +241,7 @@ describe('the things to do', () => {
     };
     const paid = (actor: Actor) => findCommands(at(actor), searchWords('mark paid'));
     expect(paid(whole)).toHaveLength(1);
-    expect(sees(reads, '/admin/contributions', {})).toBe(true);
+    expect(sees(reads, '/money/contributions', {})).toBe(true);
     expect(paid(reads)).toEqual([]);
   });
 

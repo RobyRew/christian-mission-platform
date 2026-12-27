@@ -1,0 +1,97 @@
+---
+/**
+ * What is in a material, for its page and for the copy a device keeps of it (docs/slices/P2-05.md; POR-03; docs/slices/
+ * P1-23.md, section 4): for a song the player with the way to its video, and its words, large, in the reader's language
+ * first; what it is about; then its files and links in the same order, a PDF from the private store.
+ *
+ * The files and the recording are named by the asset they hold (`?v=`), so the copy the service worker keeps of each is
+ * the one the page asks for. On a copy (`offline`) each of them carries that address beside it (`data-keeps`): the worker
+ * marks those the device does not hold, which then say so in place of opening nothing. A link and the video need a
+ * connection there. The one script is the player's (Player.astro).
+ */
+import { fallbackLang } from '@platform/content/values';
+import { type Locale, translator } from '@platform/i18n';
+import type { PortalResource } from '@platform/resources/portal';
+import type { Song } from '@platform/resources/song';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Empty from '../panel/Empty.astro';
+import { textIn } from '../staff/words.ts';
+import { portalAudioPath, portalFilePath } from './paths.ts';
+import Player from './Player.astro';
+import Saved from './Saved.astro';
+import SongText from './SongText.astro';
+import { inReadersOrder, itemText, paragraphsOf } from './words.ts';
+import './reading.css';
+
+interface Props {
+  resource: PortalResource;
+  song: Song | null;
+  locale: Locale;
+  offline?: boolean;
+}
+
+const { resource, song, locale, offline = false } = Astro.props;
+const t = translator(locale);
+const audio = song?.audio?.state === 'ready' ? song.audio.asset : undefined;
+const { description } = resource;
+const leaders = resource.access === 'leaders';
+const saves = resource.offline && !offline;
+const files = inReadersOrder(resource.items, locale).map((item) => {
+  const pdf = item.type === 'pdf';
+  return {
+    label: itemText(t, item, locale),
+    href: pdf ? portalFilePath(resource.id, item.locale, item.asset) : item.href,
+    icon: pdf ? ('fileText' as const) : ('external' as const),
+    keeps: offline && pdf,
+    connection: offline && !pdf,
+  };
+});
+---
+
+<div class="rd rd--one">
+  {(leaders || saves) && (
+    <div class="rd-about">
+      {leaders && <p class="rd-line">{t('materials.row.leaders')}</p>}
+      {saves && <Saved resources={[resource]} locale={locale} one />}
+    </div>
+  )}
+  <Player
+    audio={audio === undefined ? undefined : portalAudioPath(resource.id, audio)}
+    video={song?.video}
+    locale={locale}
+    offline={offline}
+  />
+  {description !== null && (
+    <div class="rd-text" lang={fallbackLang(description, locale)}>
+      {paragraphsOf(textIn(description, locale)).map((paragraph) => (
+        <p>{paragraph}</p>
+      ))}
+    </div>
+  )}
+  {song !== null && song.lyrics.length > 0 && (
+    <SongText lyrics={song.lyrics} locale={locale} id="lyrics" />
+  )}
+  {files.length > 0 && (
+    <section class="rd-list" aria-labelledby="files">
+      <h2 id="files">{t('resources.portal.files')}</h2>
+      <ul aria-labelledby="files">
+        {files.map(({ label, href, icon, keeps, connection }) => (
+          <li class="rd-row" data-keeps={keeps ? href : undefined}>
+            <a class="rd-way" href={href}>
+              <Icon name={icon} size={20} />
+              <span class="rd-what">
+                <span class="rd-name">{label}</span>
+                {connection && <span class="rd-state">{t('resources.offline.online')}</span>}
+                {keeps && <span class="rd-state rd-state--not">{t('resources.saved.not')}</span>}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+  {files.length === 0 && song === null && description === null && (
+    <Empty title={t('resources.portal.nothing')} icon="book" />
+  )}
+</div>

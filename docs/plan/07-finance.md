@@ -36,7 +36,7 @@ allocations. Treasurers review.
   correcting entry.
 - **FIN-11** Reconciliation per team at season end: advances minus accepted expenses is the cash to return, or
   the amount owed to the leader. The leader confirms, the Treasurer reviews, the Coordinator closes. A closed
-  team ledger is locked.
+  team ledger is locked. A team that gives cash back is closed with who received it and on which day.
 - **FIN-12** Views and filters: season, team, category, dates, currency, state, author, document type. Totals,
   and budget against spending, per team and for the season.
 - **FIN-13** Exports with a chosen scope, columns and format:

@@ -1,95 +1,14 @@
 ---
 /**
- * The inbox (docs/slices/P1-09.md, decisions 5 and 16, rulings 24 and 25), behind `inbox.manage` for the
- * organisation, held plainly or for the messages addressed to the reader: 50 messages and location proposals
- * a page, the newest first. The filters and the page are in the address, and a value that names nothing is
- * read as absent; messages marked spam are listed only under their filter. Two empty states: an inbox that
- * holds nothing yet, and a view nothing matches, a page beyond the last among them. Those who keep the
- * routes of the contact form find the link to them here. No script, and no primary button.
- *
- * Drawn in the control panel (docs/slices/P1-18.md): the routes are the page's action, the filters the
- * toolbar's (a row on a wide screen, a sheet on a phone, with the link to every message beside the button
- * that opens it while a filter is on), and the messages a table of the kit whose rows are cards on a phone.
+ * The address the inbox had before `/messages` (docs/slices/P1-23.md, section 4), behind `inbox.manage` for the
+ * organisation, held plainly or for the messages addressed to the reader: it leads on in one step, with the chip and the
+ * page it names.
  */
-import { isNarrowed } from '../../../components/inbox/filter.ts';
-import Filters from '../../../components/inbox/Filters.astro';
-import { asInbox, type InboxList, keepsRoutes, loadInbox } from '../../../components/inbox/load.ts';
-import MessageTable from '../../../components/inbox/MessageTable.astro';
-import StatusChips from '../../../components/inbox/StatusChips.astro';
-import { INBOX_PATH, ROUTES_PATH } from '../../../components/inbox/paths.ts';
-import { refusalOf } from '../../../components/inbox/refusal.ts';
-import Action from '../../../components/panel/Action.astro';
-import Empty from '../../../components/panel/Empty.astro';
-import Toolbar from '../../../components/panel/Toolbar.astro';
+import { viewOf, viewParameters } from '../../../components/inbox/filter.ts';
+import { INBOX_PATH } from '../../../components/inbox/paths.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
-import Panel from '../../../layouts/Panel.astro';
-import { staffRequest } from '../../../staff.ts';
-import '../../../components/staff/editor.css';
-import '../../../components/inbox/inbox.css';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
-
-let list: InboxList | undefined;
-try {
-  const { pool } = Astro.locals.services();
-  list = await asInbox(pool, actor, (client) => loadInbox(client, Astro.url));
-} catch (error) {
-  const where = { requestId: Astro.locals.requestId, page: 'inbox.list' };
-  Astro.response.status = refusalOf(error, where).status;
-}
-// A page beyond the first that is empty lies beyond the last one.
-const unmatched = list !== undefined && (isNarrowed(list.filter) || list.page > 1);
-/** Whether the filters' own form narrows the list, which their button says on a phone. */
-const narrowed =
-  list !== undefined && (list.filter.kind !== undefined || list.filter.assignee !== undefined);
-/**
- * Whether the toolbar offers the link to every message: while a filter is on, and on an empty page beyond
- * the last, where it is the way back to the messages.
- */
-const offersAll =
-  list !== undefined && (isNarrowed(list.filter) || (unmatched && list.rows.length === 0));
+Astro.locals.seeOther = withQuery(INBOX_PATH, Astro.url, viewParameters(viewOf(Astro.url)));
 ---
-
-<Panel
-  title={list === undefined ? t('error.server.title') : t('inbox.title')}
-  locale={locale}
-  help={list === undefined ? undefined : t('inbox.intro')}
->
-  {list !== undefined && keepsRoutes(actor) && (
-    <Fragment slot="actions">
-      <Action kind="quiet" icon="send" href={withQuery(ROUTES_PATH, Astro.url)}>
-        {t('inbox.toRoutes')}
-      </Action>
-    </Fragment>
-  )}
-  {list === undefined ? (
-    <Empty title={t('error.server.text')} icon="alert" />
-  ) : (
-    <div class="in-page">
-      <div class:list={['in-tools', narrowed && 'in-tools--filtered']}>
-        <StatusChips filter={list.filter} url={Astro.url} locale={locale} />
-        <Toolbar locale={locale} filtersLabel={t('inbox.filter.title')}>
-          <Filters slot="filters" list={list} url={Astro.url} locale={locale} />
-          {offersAll && (
-            <Fragment slot="actions">
-              <Action kind="quiet" icon="x" href={withQuery(INBOX_PATH, Astro.url)}>
-                {t('inbox.filter.clear')}
-              </Action>
-            </Fragment>
-          )}
-        </Toolbar>
-      </div>
-      {list.rows.length > 0 ? (
-        <MessageTable list={list} url={Astro.url} locale={locale} />
-      ) : (
-        <Empty
-          title={unmatched ? t('inbox.empty.filteredTitle') : t('inbox.empty.title')}
-          text={unmatched ? t('inbox.empty.filteredText') : t('inbox.empty.text')}
-          icon={unmatched ? 'filter' : 'message'}
-        />
-      )}
-    </div>
-  )}
-</Panel>

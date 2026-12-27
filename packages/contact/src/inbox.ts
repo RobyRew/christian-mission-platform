@@ -63,6 +63,10 @@ export interface InboxRow {
   spam: boolean;
   createdAt: Date;
   replies: number;
+  /** It waits for an answer (`TO_ANSWER`). */
+  toAnswer: boolean;
+  /** Who wrote the last reply; null while there is none. */
+  answeredBy: string | null;
   version: number;
 }
 
@@ -88,8 +92,11 @@ export interface Reply {
   createdAt: Date;
 }
 
+/** What a row and an open message have alike. */
+type BaseRow = Omit<InboxRow, 'replies' | 'toAnswer' | 'answeredBy'>;
+
 /** A message with everything it holds: its proposal when it is one, and its thread of replies. */
-export interface MessageDetail extends Omit<InboxRow, 'replies'> {
+export interface MessageDetail extends BaseRow {
   route: string;
   /** The language the visitor wrote in, which a reply goes out in. */
   locale: Locale;
@@ -185,6 +192,13 @@ function isKind(value: unknown): value is ContactKind {
   return KINDS.some((kind) => kind === value);
 }
 
+/**
+ * What waits for an answer, over `m` (docs/slices/P1-23.md, section 10): neither spam nor closed, and nobody has replied.
+ * The list, its chips, the row of Today and the number on Messages ask this one condition.
+ */
+export const TO_ANSWER = `m.spam_at is null and m.status <> 'closed'
+        and not exists (select from contact_reply w where w.message_id = m.id)`;
+
 /** The columns of a list row; `m` is `contact_message`, `p` its `location_proposal`. */
 const ROW_COLUMNS = `m.id, m.kind, m.status, m.name,
   coalesce(left(m.body, ${String(EXCERPT_LENGTH)}), p.place, '') as excerpt,
@@ -206,6 +220,8 @@ interface RowColumns {
 
 interface ListRow extends RowColumns {
   replies: number;
+  to_answer: boolean;
+  answered_by: string | null;
 }
 
 interface DetailRow extends RowColumns {
@@ -236,7 +252,7 @@ interface ReplyRow {
   created_at: Date | string;
 }
 
-function baseOf(row: RowColumns): Omit<InboxRow, 'replies'> {
+function baseOf(row: RowColumns): BaseRow {
   return {
     id: row.id,
     kind: row.kind,
@@ -463,8 +479,9 @@ function checkFilter(filter: unknown): CheckedFilter {
 }
 
 /**
- * One page of the messages the context reads, newest first, and how many match the filter in all. Records
- * the read with the filter, `spam` always among it, and the number of rows given.
+ * One page of the messages the context reads, and how many match the filter in all: what is to be answered first, then
+ * what was answered, then what was closed without an answer, each newest first. Records the read with the filter, `spam`
+ * always among it, and the number of rows given.
  */
 export async function listMessages(
   client: Queryable,
@@ -481,15 +498,26 @@ export async function listMessages(
   const limit = checked.values.length + 1;
   const result = await client.query(
     `select ${ROW_COLUMNS},
-            (select count(*) from contact_reply r where r.message_id = m.id)::integer as replies
+            (select count(*) from contact_reply r where r.message_id = m.id)::integer as replies,
+            (${TO_ANSWER}) as to_answer, last.author as answered_by
        from contact_message m
        left join location_proposal p on p.message_id = m.id
+       left join lateral (
+         select r.author from contact_reply r
+          where r.message_id = m.id order by r.created_at desc, r.id desc limit 1
+       ) last on true
       where ${where}
-      order by m.created_at desc, m.id desc
+      order by case when ${TO_ANSWER} then 0 when last.author is not null then 1 else 2 end,
+               m.created_at desc, m.id desc
       limit $${String(limit)} offset $${String(limit + 1)}`,
     [...checked.values, INBOX_PAGE_SIZE, (checked.page - 1) * INBOX_PAGE_SIZE],
   );
-  const rows = rowsOf<ListRow>(result).map((row) => ({ ...baseOf(row), replies: row.replies }));
+  const rows = rowsOf<ListRow>(result).map((row) => ({
+    ...baseOf(row),
+    replies: row.replies,
+    toAnswer: row.to_answer,
+    answeredBy: row.answered_by,
+  }));
   await recordAccess(client, {
     kind: 'read',
     subject: 'contact_message',
@@ -497,6 +525,31 @@ export async function listMessages(
     rowCount: rows.length,
   });
   return { rows, total: counted?.total ?? 0 };
+}
+
+/** The numbers the list says: what waits for an answer in all, and of the reader's own. */
+export interface InboxCounts {
+  toAnswer: number;
+  mine: number;
+  /** When the last reply was written, for the sentence of an inbox where nothing waits. */
+  lastReply: Date | null;
+}
+
+/** Counts what waits for an answer. It gives no row's content, so no read is recorded. */
+export async function countMessages(client: Queryable): Promise<InboxCounts> {
+  const [row] = rowsOf<{ waiting: number; mine: number; last_reply: Date | string | null }>(
+    await client.query(
+      `select count(*) filter (where ${TO_ANSWER})::integer as waiting,
+              count(*) filter (where m.assignee = ctx_person() and ${TO_ANSWER})::integer as mine,
+              (select max(r.created_at) from contact_reply r) as last_reply
+         from contact_message m`,
+    ),
+  );
+  return {
+    toAnswer: row?.waiting ?? 0,
+    mine: row?.mine ?? 0,
+    lastReply: row === undefined || row.last_reply === null ? null : dateOf(row.last_reply),
+  };
 }
 
 /**

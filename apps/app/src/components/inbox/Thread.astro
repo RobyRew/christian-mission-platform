@@ -1,40 +1,52 @@
 ---
 /**
- * The replies sent from the panel, the oldest first, each with its author and its time (docs/slices/
- * P1-09.md, ruling 26); nothing while there is none, since the form under it says what to do. An author who no
- * longer holds the inbox is drawn as a former member of staff.
+ * The answers sent from the panel under the message (docs/slices/P1-09.md, ruling 26; docs/slices/P1-22.md, 3.7), the
+ * oldest first, each with who wrote it and when; nothing while there is none. An author who no longer holds the inbox
+ * is a former member of staff.
  */
 import type { Reply } from '@platform/contact/inbox';
 import { type Locale, translator } from '@platform/i18n';
 
-import { type Names, personText } from './words.ts';
-import Card from '../panel/Card.astro';
+import Face from '../panel/Face.astro';
 import When from '../staff/When.astro';
+import Text from './Text.astro';
+import { initialsIn, isNamed, type Names, personText } from './words.ts';
 
 interface Props {
   replies: readonly Reply[];
   names: Names;
-  /** The language the replies went out in: the visitor's. */
+  /** The person who reads: "You answered". */
+  me: string;
+  /** The language the answers went out in: the visitor's. */
   language: Locale;
   locale: Locale;
 }
 
-const { replies, names, language, locale } = Astro.props;
+const { replies, names, me, language, locale } = Astro.props;
 const t = translator(locale);
+const spoken = (author: string): string =>
+  author === me
+    ? t('inbox.row.youAnswered')
+    : t('inbox.row.answeredBy', { name: personText(t, names, author) });
 ---
 
 {replies.length > 0 && (
-  <Card title={t('inbox.thread.title')} id="thread">
-    <ol class="in-thread">
-      {replies.map((reply) => (
-        <li class="se-part">
-          <h3>{personText(t, names, reply.author)}</h3>
-          <p class="se-hint">
+  <ol class="in-thread" aria-label={t('inbox.thread.title')}>
+    {replies.map((reply) => (
+      <li>
+        <div class="in-said-head">
+          {isNamed(names, reply.author) ? (
+            <Face initials={initialsIn(personText(t, names, reply.author))} small />
+          ) : (
+            <Face icon="users" none small />
+          )}
+          <h3>{spoken(reply.author)}</h3>
+          <span class="in-when">
             <When at={reply.createdAt} locale={locale} />
-          </p>
-          <p class="in-text" lang={language} set:text={reply.body} />
-        </li>
-      ))}
-    </ol>
-  </Card>
+          </span>
+        </div>
+        <Text text={reply.body} language={language} />
+      </li>
+    ))}
+  </ol>
 )}

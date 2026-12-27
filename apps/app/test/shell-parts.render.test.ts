@@ -138,10 +138,10 @@ describe('New', () => {
       const offered = links.map(({ label }) => label);
       const season = { season: PLACES.seasonA };
       const may: readonly [string, boolean][] = [
-        [t('app.make.message'), sees(context.actor, '/admin/campaigns', {})],
+        [t('app.make.message'), sees(context.actor, '/messages/new', {})],
         [t('panel.page.newEvent'), sees(context.actor, '/admin/events/new', {})],
         [t('app.make.team'), sees(context.actor, '/admin/seasons/[season]/teams/board', season)],
-        [t('panel.page.newExpense'), sees(context.actor, '/admin/money/expenses/new', {})],
+        [t('panel.page.newExpense'), sees(context.actor, '/money/expenses/new', {})],
         [t('app.make.material'), sees(context.actor, '/admin/resources/new', {})],
         [t('panel.page.newTestimonial'), sees(context.actor, '/admin/testimonials/new', {})],
         [t('survey.list.new'), sees(context.actor, '/admin/surveys', {})],

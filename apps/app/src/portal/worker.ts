@@ -12,11 +12,13 @@
  * - push (docs/slices/P2-12.md, OFF-04): a push is shown with the sentence and the heading its payload gives
  *   and the mark of the portal; a click on it opens the address the payload names, one under
  *   `/notifications/`, in a window of the portal that is open or in a new one;
- * - reading offline (docs/slices/P2-05.md, choice 8): while a page of the portal is opened online, at most
- *   every 15 minutes, it reads the list of what the person's device may keep (`/portal/resources/offline`)
- *   and keeps in a second cache the list, the copy of each resource it names, their PDFs and recordings, and
- *   their style sheets; what the list no longer names is let go. A navigation to a resource without a
- *   connection is answered with its kept copy, and a kept file or recording is answered from the cache,
+ * - reading offline (docs/slices/P2-05.md, choice 8; docs/slices/P1-22.md, repair 16): as soon as it is active, on the
+ *   first visit, and then while a page of the portal is opened online, at most every 15 minutes, it reads the list
+ *   of what the person's device may keep (`/portal/resources/offline`) and keeps in a second cache the list, the copy
+ *   of each resource it names, their PDFs and recordings, and their style sheets; what the list no longer names is let
+ *   go. The pages that are open are told of each thing kept and of the end (`KEEP_MESSAGE`), and may ask for a reading
+ *   at once. A navigation to the materials without a connection is answered with the kept list, without what the device
+ *   does not hold, or with the kept copy of the one asked for, and a kept file or recording is answered from the cache,
  *   by a range when the player asks for one.
  *
  * - writing offline (docs/slices/P3-06.md; OFF-03, FIN-14): it carries the posts of the pages that write
@@ -105,6 +107,13 @@ export const READING_CACHE = 'portal-reading-1';
 /** The list of what a device may keep: the page the worker reads, and shows for the resources offline. */
 export const READING_LIST = '/portal/resources/offline';
 
+/**
+ * The messages between the worker and the pages (docs/slices/P1-22.md, 3.13; components/portal-resources/saved.ts): a
+ * page asks for a reading, at once with `now`; the worker tells every open page of each thing it kept, and at the end
+ * that it is `done`, `full` when the device had no room for the rest.
+ */
+export const KEEP_MESSAGE = 'portal-keep';
+
 /** The cache of the pages a device keeps for writing without a connection (docs/slices/P3-06.md). */
 export const WRITING_CACHE = 'portal-writing-1';
 
@@ -117,6 +126,9 @@ export const SYNC_TAG = 'portal-writes';
 
 /** How often, at most, the worker reads the list again while the portal is used online. */
 export const READING_EVERY_MS = 15 * 60 * 1000;
+
+/** The same, when something the list names could not be kept: the connection went, or the server did not answer. */
+export const READING_SOON_MS = 60 * 1000;
 
 /**
  * The paths whose navigations the worker answers when the network cannot, each with what lies under it: the pages
@@ -134,6 +146,7 @@ export const OFFLINE_PATHS: readonly string[] = [
   '/travel',
   '/applications',
   '/surveys',
+  '/messages',
   '/notifications',
   '/chat',
   '/me',
@@ -141,7 +154,9 @@ export const OFFLINE_PATHS: readonly string[] = [
   '/settings/notifications',
   '/portal/team',
   '/portal/tasks',
+  '/money',
   '/portal/money',
+  '/materials',
   '/portal/resources',
   '/portal/testimonials',
   '/portal/seasons',
@@ -209,6 +224,8 @@ const RETURN = ${JSON.stringify(RETURN_PARAMETER)};
 const READING = ${JSON.stringify(READING_CACHE)};
 const LIST = ${JSON.stringify(READING_LIST)};
 const EVERY = ${JSON.stringify(READING_EVERY_MS)};
+const SOON = ${JSON.stringify(READING_SOON_MS)};
+const KEEP = ${JSON.stringify(KEEP_MESSAGE)};
 const SIGN_OUT = ${JSON.stringify(IDENTITY_PATHS.signOut)};
 const SIGN_IN = ${JSON.stringify(IDENTITY_PATHS.signIn)};
 const CALLBACK = ${JSON.stringify(IDENTITY_PATHS.callback)};
@@ -237,12 +254,17 @@ const CLOUD = '<svg class="rw-icon" width="18" height="18" viewBox="0 0 24 24" f
   '<path d="M7 18.5a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.6 3.8 3.8 0 0 1-.4 7.4z"/></svg>';
 // The moment the list was last read, kept as an entry of the reading cache under an address no page has.
 const STAMP = LIST + '/read-at';
+// The header a kept copy carries: how the list it was read for was drawn (drawnAs).
+const DRAWN = 'x-drawn-as';
 const RESOURCES = '/portal/resources';
 const ID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 // What the list may name: a copy, a PDF, a recording. Nothing else is ever fetched from it.
 const KEPT = new RegExp('^' + RESOURCES + '/' + ID + '/(offline|audio|files/(en|ro|es))\\\\?v=[0-9a-f-]+$');
 const FILE = new RegExp('^' + RESOURCES + '/' + ID + '/(audio|files/(en|ro|es))$');
-const PAGE = new RegExp('^' + RESOURCES + '/(' + ID + ')(/offline)?$');
+// The place's own address for both (docs/slices/P1-23.md, section 4), and the one it had.
+const PLACE = '/materials';
+const isFile = (path) => FILE.test(path.split('?')[0]);
+const PAGE = new RegExp('^(?:' + PLACE + '|' + RESOURCES + ')/(' + ID + ')(?:/offline)?$');
 // What the list of writing may name, and the posts the worker carries (docs/slices/P3-06.md).
 const KEEP_WRITING = new RegExp(
   '^(/checklists/' + ID + '|/portal/money/' + ID + '/offline|/portal/tasks/offline|' + SYNC + ')$');
@@ -293,59 +315,159 @@ function sheetsOf(text) {
   return [...text.matchAll(/href="(\\/_astro\\/[^"]+\\.css)"/g)].map((found) => found[1]);
 }
 
+// How often what is kept to read was forgotten: a reading begun before puts nothing more on the device.
+let forgotten = 0;
+let reading;
+
 async function forget() {
+  forgotten += 1;
+  reading = undefined;
   await caches.delete(READING);
 }
 
-async function keepSheets(cache, text) {
-  for (const sheet of sheetsOf(text)) {
-    if (await cache.match(sheet)) continue;
-    try { await cache.add(sheet); } catch { /* kept at the next reading */ }
+// The reading under way, or a new one; one asked for at once begins when that one has ended.
+function keepReading(now) {
+  if (reading && !now) return reading;
+  const run = Promise.resolve(reading).catch(() => undefined).then(() => refresh(now)).finally(() => {
+    if (reading === run) reading = undefined;
+  });
+  reading = run;
+  return run;
+}
+
+// Tells the pages that are open, for the count they draw.
+async function tell(message) {
+  for (const client of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
+    client.postMessage({ type: KEEP, ...message });
   }
 }
 
-// Reads the list and keeps what it names; a list that cannot be reached leaves what is kept as it is.
-async function refresh() {
+// Keeps the style sheets of a page; the answer is whether the device holds all of them.
+async function keepSheets(cache, text) {
+  let whole = true;
+  for (const sheet of sheetsOf(text)) {
+    if (await cache.match(sheet)) continue;
+    try { await cache.add(sheet); } catch { whole = false; /* kept at the next reading */ }
+  }
+  return whole;
+}
+
+// Whether the person emptied this device (src/components/you/device.ts): the moment of a list is one that has not come.
+// It is asked before each thing is put in, since the press may come while a reading is under way.
+async function emptied(cache, moment) {
+  const held = await cache.match(moment);
+  return Boolean(held) && Number(await held.text()) > Date.now();
+}
+
+// How a page is drawn: its language, the light or dark chosen, its style sheets. A copy is kept with the word of the list
+// it was read for (DRAWN), so that one of before is known by itself: a reading that stopped half way had put the new list
+// in, and what it had not come to stayed in the other language.
+function drawnAs(text) {
+  // theme-lint-allow: a pattern that reads the choice, not a root element of a page
+  const chosen = (/<html[^>]* data-theme="(light|dark)"/.exec(text) || [])[1] || '';
+  return [langOf(text), chosen, ...sheetsOf(text)].join(' ');
+}
+
+const pathOf = (request) => {
+  const url = new URL(request.url);
+  return url.pathname + url.search;
+};
+
+// Reads the list and keeps what it names, the pages before the files; a list that cannot be reached leaves what is
+// kept as it is. The answer is whether the device had no room for all of it. One asked for at once takes back "Empty
+// this phone".
+async function refresh(now) {
+  const begun = forgotten;
   const cache = await caches.open(READING);
   const stamp = await cache.match(STAMP);
-  if (stamp && Date.now() - Number(await stamp.text()) < EVERY) return;
+  if (!now && stamp && Date.now() - Number(await stamp.text()) < EVERY) return false;
+  if (now && (await emptied(cache, STAMP))) await cache.delete(STAMP);
   let list;
+  let text = '';
   try {
     list = await fetch(LIST, { cache: 'no-store', credentials: 'same-origin', redirect: 'manual' });
+    if (list.status === 200) text = await list.clone().text();
   } catch {
-    return;
+    return false;
   }
+  if (begun !== forgotten) return false;
   if (gone(list)) {
     await forgetSession();
-    return;
+    return false;
   }
   if ([403, 404].includes(list.status)) {
     await forget();
-    return;
+    return false;
   }
-  if (list.status !== 200) return;
-  const text = await list.clone().text();
-  const wanted = new Set(
-    [...text.matchAll(/data-keep="([^"]+)"/g)].map((found) => found[1]).filter((path) => KEPT.test(path)),
-  );
-  await cache.put(LIST, list);
-  await keepSheets(cache, text);
-  for (const path of wanted) {
-    if (await cache.match(path)) continue;
-    try {
-      const answer = await fetch(path, { credentials: 'same-origin', redirect: 'manual' });
+  if (list.status !== 200) return false;
+  if (await emptied(cache, STAMP)) return false;
+  const drawn = drawnAs(text);
+  const named = [...text.matchAll(/data-keep="([^"]+)"/g)].map((found) => found[1]).filter((path) => KEPT.test(path));
+  const wanted = new Set([...named.filter((path) => !isFile(path)), ...named.filter(isFile)]);
+  const sheets = new Set(sheetsOf(text));
+  const missing = new Set();
+  let full = false;
+  let ended = false;
+  try {
+    await cache.put(LIST, list);
+    if (!(await keepSheets(cache, text))) missing.add(LIST);
+    for (const path of wanted) {
+      const held = await cache.match(path);
+      if (held && isFile(path)) continue;
+      if (held && held.headers.get(DRAWN) === drawn) {
+        for (const sheet of sheetsOf(await held.text())) sheets.add(sheet);
+        continue;
+      }
+      missing.add(path);
+      const answer = await fetch(path, { cache: 'no-store', credentials: 'same-origin', redirect: 'manual' });
+      if (begun !== forgotten || (await emptied(cache, STAMP))) return false;
+      if (gone(answer)) {
+        await forgetSession();
+        return false;
+      }
       if (answer.status !== 200) continue;
-      if (path.includes('/offline?')) await keepSheets(cache, await answer.clone().text());
-      await cache.put(path, answer);
-    } catch { /* kept at the next reading */ }
+      let keeps = answer;
+      if (!isFile(path)) {
+        const copy = await answer.text();
+        for (const sheet of sheetsOf(copy)) sheets.add(sheet);
+        if (!(await keepSheets(cache, copy))) continue;
+        const headers = new Headers(answer.headers);
+        headers.delete('content-length');
+        headers.set(DRAWN, drawn);
+        keeps = new Response(copy, { status: 200, headers });
+      }
+      await cache.put(path, keeps);
+      missing.delete(path);
+      await tell({});
+    }
+    ended = true;
+  } catch (error) {
+    // No room, or the connection went: what is left is asked for at a later reading.
+    full = Boolean(error) && error.name === 'QuotaExceededError';
+    for (const path of wanted) if (!(await cache.match(path))) missing.add(path);
   }
+  if (begun !== forgotten || (await emptied(cache, STAMP))) return false;
+  // What the list no longer names is let go. An older version of what it names stays until the new one is in, but not
+  // where there is no room for both.
+  const late = new Set(full ? [] : [...missing].map((path) => path.split('?')[0]));
   for (const request of await cache.keys()) {
-    const url = new URL(request.url);
-    const path = url.pathname + url.search;
-    if (path === LIST || path === STAMP || url.pathname.startsWith('/_astro/')) continue;
-    if (!wanted.has(path)) await cache.delete(request);
+    const path = pathOf(request);
+    if (path === LIST || path === STAMP) continue;
+    if (path.startsWith('/_astro/')) {
+      if (ended && missing.size === 0 && !sheets.has(path)) await cache.delete(request);
+    } else if (!wanted.has(path) && !late.has(path.split('?')[0])) await cache.delete(request);
   }
-  await cache.put(STAMP, new Response(String(Date.now())));
+  const again = (missing.size > 0 || !ended) && !full ? SOON - EVERY : 0;
+  try { await cache.put(STAMP, new Response(String(Date.now() + again))); } catch { /* read again at the next page */ }
+  return full;
+}
+
+// "Save the rest", after the phone was emptied (src/components/you/device.ts): the moment set far ahead for the pages
+// that write is taken away as well, as "Keep them again" does.
+async function keptAgain() {
+  const cache = await caches.open(WRITING);
+  const stamp = await cache.match(WRITING_STAMP);
+  if (stamp && Number(await stamp.text()) > Date.now()) await cache.delete(WRITING_STAMP);
 }
 
 // The device's queue of writes, one IndexedDB store keyed by each write's key.
@@ -398,7 +520,13 @@ async function readAgain() {
 // At an answer that the session is gone: the kept copies for reading and the kept pages for writing. What
 // waits stays, each write marked with its person, and is sent when that person is signed in again.
 async function forgetSession() {
-  await Promise.all([caches.delete(READING), caches.delete(WRITING)]);
+  await Promise.all([forget(), caches.delete(WRITING)]);
+}
+
+// The door with the card of the sign-in on it: the session ended where the worker did not see it, on another device or
+// from a page it does not answer for, and what is kept goes as at a sign-out it sees. What waits stays.
+async function forgetAtTheDoor(answer) {
+  if (answer.ok && (await answer.clone().text()).includes('href="' + SIGN_IN)) await forgetSession();
 }
 
 // Lets go of the writes, waiting or held, of every person but the owner given, whom a list read from the
@@ -469,6 +597,7 @@ async function refreshWriting() {
   const text = await list.clone().text();
   const owner = (OWNER_MARK.exec(text) || [])[1] || '';
   await dropOthers(owner);
+  if (await emptied(cache, WRITING_STAMP)) return;
   const wanted = new Set(
     [...text.matchAll(/data-keep="([^"]+)"/g)].map((found) => found[1])
       .filter((path) => KEEP_WRITING.test(path) && path !== SYNC),
@@ -479,6 +608,7 @@ async function refreshWriting() {
   for (const path of wanted) {
     try {
       const answer = await fetch(path, { cache: 'no-store', credentials: 'same-origin', redirect: 'manual' });
+      if (await emptied(cache, WRITING_STAMP)) return;
       if (answer.status !== 200) continue;
       await keepSheets(cache, await answer.clone().text());
       await cache.put(path, answer);
@@ -489,6 +619,7 @@ async function refreshWriting() {
     if (path === SYNC || path === OWNER || path === WRITING_STAMP || path.startsWith('/_astro/')) continue;
     if (!wanted.has(path)) await cache.delete(request);
   }
+  if (await emptied(cache, WRITING_STAMP)) return;
   await cache.put(WRITING_STAMP, new Response(String(Date.now())));
 }
 
@@ -905,22 +1036,53 @@ async function syncPost(request) {
   return Response.redirect(new URL(to, self.location.origin).href, 303);
 }
 
-// The kept copy for a navigation the network cannot answer: the address itself, the list for the resources,
-// the copy of a resource for its page.
+// The kept copy for a navigation the network cannot answer: a file at its own address, the list for the materials, the
+// copy of a material for its page.
 async function kept(url) {
   const cache = await caches.open(READING);
-  const exact = await cache.match(url.pathname + url.search);
-  if (exact) return exact;
-  if (url.pathname === RESOURCES || url.pathname === LIST) return cache.match(LIST);
-  const page = PAGE.exec(url.pathname);
-  if (page) {
-    for (const request of await cache.keys()) {
-      if (new URL(request.url).pathname === RESOURCES + '/' + page[1] + '/offline') {
-        return cache.match(request);
-      }
-    }
-  }
-  return undefined;
+  if (FILE.test(url.pathname)) return cache.match(url.pathname + url.search);
+  const requests = await cache.keys();
+  const asked = PAGE.exec(url.pathname);
+  const copy = asked && requests.find((request) =>
+    new URL(request.url).pathname === RESOURCES + '/' + asked[1] + '/offline');
+  const found = [PLACE, RESOURCES, LIST].includes(url.pathname)
+    ? await cache.match(LIST)
+    : copy && (await cache.match(copy));
+  return found && onlySaved(found, new Set(requests.map(pathOf)), url.searchParams.get('q') || '');
+}
+
+const folded = (text) => text.normalize('NFD').replace(/\\p{Diacritic}/gu, '').toLowerCase();
+// A row of the kept list (src/components/portal-resources/ResourceRow.astro), and its name as the page writes it.
+const ROW = /<li class="rd-row"(?: [a-z-]+(?:="[^"]*")?)*>/g;
+const nameOf = (row) => ((/ data-name="([^"]*)"/.exec(row) || [])[1] || '')
+  .replace(/&(quot|#34);/g, '"').replace(/&(amp|#38);/g, '&');
+
+// A page read offline with what the device does not hold marked, so that the page draws no row that leads nowhere and
+// says of a file that it is not saved; the list also with what its address searches for.
+async function onlySaved(page, held, search) {
+  const pages = new Set([...held].filter((path) => !isFile(path)).map((path) => path.split('?')[0]));
+  const words = folded(search).split(/\\s+/).filter((word) => word !== '');
+  let saved = 0;
+  let left = 0;
+  const text = (await page.text())
+    .replace(/ data-keeps="([^"]+)"/g, (whole, path) =>
+      (isFile(path) ? held.has(path) : pages.has(path.split('?')[0])) ? whole : whole + ' data-unsaved')
+    .replace(ROW, (row) => {
+      if (row.includes(' data-unsaved')) return row;
+      saved += 1;
+      const name = nameOf(row);
+      if (!words.every((word) => name.includes(word))) return row.slice(0, -1) + ' hidden>';
+      left += 1;
+      return row;
+    })
+    .replace(' data-none hidden', saved > 0 && left === 0 ? ' data-none' : ' data-none hidden')
+    .replace(' data-nothing hidden', saved === 0 ? ' data-nothing' : ' data-nothing hidden')
+    // What was typed comes last, so that no mark of the page is looked for in it. The first of two values is the one a
+    // browser reads.
+    .replace(' data-asked', () => ' value="' + escapeHtml(search) + '" data-asked');
+  const headers = new Headers(page.headers);
+  headers.delete('content-length');
+  return new Response(text, { status: page.status, statusText: page.statusText, headers });
 }
 
 // A kept file answered by the range the player asks for.
@@ -968,6 +1130,20 @@ self.addEventListener('activate', (event) => {
       names.filter((name) => ![CACHE, READING, WRITING].includes(name)).map((name) => caches.delete(name)),
     );
     await self.clients.claim();
+    // The first reading is asked for by a message to itself: made here, it would hold back every page until all is kept.
+    if (self.registration.active) self.registration.active.postMessage({ type: KEEP });
+  })());
+});
+
+// A page, or the worker itself once it is active, asks for a reading: at once when somebody pressed "Save the rest".
+self.addEventListener('message', (event) => {
+  const asked = event.data;
+  if (!asked || asked.type !== KEEP) return;
+  event.waitUntil((async () => {
+    if (asked.now === true) await keptAgain();
+    // The end is told however the reading went: the button of a page waits for it.
+    await tell({ done: true, full: await keepReading(asked.now === true).catch(() => false) });
+    await refreshWriting();
   })());
 });
 
@@ -1071,7 +1247,7 @@ self.addEventListener('fetch', (event) => {
   }
   if (request.method !== 'GET') return;
   if (request.mode === 'navigate' && isPortal(url)) {
-    event.waitUntil(refresh());
+    event.waitUntil(keepReading(false));
     event.waitUntil(refreshWriting().then(flush, () => undefined));
     if (url.pathname === SYNC) {
       event.respondWith(syncPage(request));
@@ -1083,7 +1259,9 @@ self.addEventListener('fetch', (event) => {
       TRIP_PARTS.includes(url.pathname) || ONE_TRIP.test(url.pathname)
       ? ownWrites('waiting').then((waiting) => (waiting.length > 0 ? sendFirst() : undefined))
       : Promise.resolve();
-    event.respondWith(before.then(() => fetch(request)).then(heldMark, async () => {
+    const answer = before.then(() => fetch(request));
+    if (STARTS.includes(url.pathname)) event.waitUntil(answer.then(forgetAtTheDoor).catch(() => undefined));
+    event.respondWith(answer.then(heldMark, async () => {
       const writing = await keptForWriting(url);
       if (writing) return offlineMark(writing);
       const copy = await kept(url);

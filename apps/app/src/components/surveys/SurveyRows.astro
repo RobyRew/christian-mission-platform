@@ -1,0 +1,89 @@
+---
+/**
+ * What a draft says, whom it asks and until when (docs/slices/P1-22.md, 3.7), a row each with what it holds and
+ * "Change". A row opens its own sheet; the note for each day is a yes or a no, so its press changes it at once.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import type { SurveyPage } from './load.ts';
+import { surveyPost } from './paths.ts';
+import { postPath, rowPath } from './screen.ts';
+import type { Part } from './view.ts';
+import { longDay, whoText } from './words.ts';
+
+interface Props {
+  page: SurveyPage;
+  /** The labels of what is ticked in the audience. */
+  ticked: string[];
+  /** Its season is not archived: it may still be changed. */
+  changes: boolean;
+  locale: Locale;
+}
+
+const { page, ticked, changes, locale } = Astro.props;
+const { survey, audience } = page;
+const t = translator(locale);
+const url = Astro.url;
+/** A day that stands alone begins as a sentence does: Romanian and Spanish write its name small. */
+const sentence = (text: string): string => text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
+const intro = survey.intro[locale] ?? survey.intro.en ?? '';
+const rows: { id: Part; name: string; value: string; lang?: string | undefined }[] = [
+  {
+    id: 'words',
+    name: t('survey.row.words'),
+    value: intro === '' ? t('survey.own.dayEmpty') : intro,
+    lang: intro !== '' && survey.intro[locale] === undefined ? 'en' : undefined,
+  },
+  {
+    id: 'who',
+    name: t('survey.row.who'),
+    value: whoText(t, locale, { audience: survey.audience, ticked, people: audience.length }),
+  },
+  {
+    id: 'day',
+    name: t('survey.row.day'),
+    value:
+      survey.closesOn === null
+        ? t('survey.list.noClosing')
+        : sentence(longDay(locale, survey.closesOn)),
+  },
+];
+---
+
+<ul class="sv-lines" role="list">
+  {rows.map((row) => (
+    <li>
+      <span id={`row-${row.id}`}>
+        <small>{row.name}</small>
+        <span lang={row.lang}>{row.value}</span>
+      </span>
+      {changes && (
+        <Action
+          kind="quiet"
+          href={rowPath(survey.id, url, { change: row.id })}
+          describedby={`row-${row.id}`}
+        >
+          {t('survey.button.change')}
+        </Action>
+      )}
+    </li>
+  ))}
+  <li>
+    <span id="row-notes">
+      <small>{t('survey.row.notes')}</small>
+      {t(survey.dailyNotes ? 'forms.yes' : 'forms.no')}
+    </span>
+    {changes && (
+      <form method="post" action={postPath(surveyPost(survey.id), url)}>
+        <input type="hidden" name="action" value="survey.save" />
+        <input type="hidden" name="part" value="notes" />
+        <input type="hidden" name="expected" value={String(survey.version)} />
+        <input type="hidden" name="dailyNotes" value={survey.dailyNotes ? 'no' : 'yes'} />
+        <Action kind="quiet" describedby="row-notes">
+          {t('survey.button.change')}
+        </Action>
+      </form>
+    )}
+  </li>
+</ul>

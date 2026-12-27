@@ -1,0 +1,51 @@
+---
+/**
+ * How many of those a survey was sent to have answered, large, and while it takes answers the same as a bar
+ * (docs/slices/P1-22.md, 3.7). The sentence says it, so the bar is not read to a screen reader. Beside it stands the way
+ * to everybody it was sent to, where the page has no list of those who are missing to hold it.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import type { Survey } from '@platform/season/surveys/surveys';
+
+import { countText } from '../applications/words.ts';
+import { countedText } from './words.ts';
+
+interface Props {
+  survey: Survey;
+  /** It takes no answers any more: "36 of 41 answered". */
+  over?: boolean;
+  /** Everybody it was sent to: the address of their sheet, and how many they are. */
+  all?: { href: string; count: number } | undefined;
+  locale: Locale;
+}
+
+const { survey, over = false, all, locale } = Astro.props;
+const { sent, people } = survey;
+const t = translator(locale);
+const share = people === 0 ? 0 : Math.round((sent / people) * 1000) / 10;
+---
+
+<div class="sv-part">
+  <div class="sv-head">
+    <p class="sv-big">
+      {over
+        ? countedText(t, locale, survey)
+        : sent === 0
+          ? t('survey.open.nobody')
+          : t(plural(locale, 'survey.open.answered', sent), {
+              sent: countText(locale, sent),
+              people: countText(locale, people),
+            })}
+    </p>
+    {all !== undefined && (
+      <a class="sv-more" href={all.href}>
+        {t('survey.button.all', { count: countText(locale, all.count) })}
+      </a>
+    )}
+  </div>
+  {!over && (
+    <svg class="sv-share" aria-hidden="true" focusable="false">
+      <rect class="sv-share-ink" x="0" y="0" height="100%" width={`${String(share)}%`} />
+    </svg>
+  )}
+</div>

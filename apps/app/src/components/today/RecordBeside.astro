@@ -21,7 +21,9 @@ import { panelFrame } from '../../panel/season.ts';
 import { staffRequest } from '../../staff.ts';
 import { RECORD_PLACE, type RecordProps } from '../applications/record.ts';
 import { DOOR_PATH, OFFICE_TODAY } from '../door/paths.ts';
+import { expensesHome } from '../finance/reach.ts';
 import RecordSheet from '../people/RecordSheet.astro';
+import { materialsHome } from '../resource-editor/reach.ts';
 import { noteOpened } from '../search/opened.ts';
 import { languageOf } from '../staff/paths.ts';
 import { waitingKinds } from './waiting.ts';
@@ -60,6 +62,8 @@ const kinds =
         url,
         season: inFrame,
         reminds: false,
+        expenses: expensesHome(actor),
+        materials: materialsHome(actor),
         now: new Date(),
       });
 ---

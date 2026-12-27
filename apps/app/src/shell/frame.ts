@@ -15,6 +15,8 @@ import type { AstroGlobal } from 'astro';
 import { seasonPath } from '../components/application/paths.ts';
 import { countText, nameIn } from '../components/applications/words.ts';
 import { CHAT_PATH, chatBadgeCount, chatServiceFor } from '../components/chat/load.ts';
+import { CONTRIBUTIONS_PATH } from '../components/finance/contributions/paths.ts';
+import { EXPENSES_PATH } from '../components/finance/paths.ts';
 import { bellCount, NOTIFICATIONS_LIST_PATH } from '../components/notifications/load.ts';
 import { shortDay } from '../components/portal/words.ts';
 import { withQuery } from '../components/staff/paths.ts';
@@ -84,6 +86,13 @@ const BAR_OF_THE_OFFICE: readonly PlaceName[] = ['today', 'messages', 'people', 
 function unreadIn(pattern: string, unread: { forMe: number; chat: number }): number {
   if (pattern === NOTIFICATIONS_LIST_PATH) return unread.forMe;
   return pattern === CHAT_PATH ? unread.chat : 0;
+}
+
+/** What waits for the person in a view of Money, in the season of the frame; none in any other. */
+function waitingIn(pattern: string, waits: Waits | undefined, season: string | undefined): number {
+  if (season === undefined) return 0;
+  if (pattern === EXPENSES_PATH) return waits?.money?.expenses.get(season) ?? 0;
+  return pattern === CONTRIBUTIONS_PATH ? (waits?.money?.contributions.get(season) ?? 0) : 0;
 }
 
 /** The places that open without a connection: the materials, from the copies a device keeps. */
@@ -185,10 +194,11 @@ export interface Shell {
   stands: Place;
   heading: string;
   back: WayBack | undefined;
-  /** The views on the line of the title, each with what is not read in it. */
-  views: (NavLink & { unread: number })[];
+  /** The views on the line of the title, each with what is not read in it and what waits in it. */
+  views: (NavLink & { unread: number; waits: number })[];
   viewsName: string;
-  also: NavLink[];
+  /** The other pages of the place, each with what is not read in it. */
+  also: (NavLink & { unread: number })[];
   /** The page is Today, whose title has "New" at its end. */
   today: boolean;
   makes: MakeLink[];
@@ -297,6 +307,8 @@ export async function shellOf(astro: Asked, asked: ShellAsked): Promise<Shell> {
   const { bar, menu } = barOf(all, { office, leads });
 
   const unread = { forMe: forMe ?? 0, chat: chat ?? 0 };
+  const withUnread = (links: readonly NavLink[]): (NavLink & { unread: number })[] =>
+    links.map((link) => ({ ...link, unread: unreadIn(link.pattern, unread) }));
   const name = who?.name === undefined ? `@${session.handle}` : full(who.name);
   const today = stands.pattern === PANEL_HOME || stands.pattern === PORTAL_HOME;
   const seasonName = season === undefined ? undefined : nameIn(season.name, locale);
@@ -312,7 +324,8 @@ export async function shellOf(astro: Asked, asked: ShellAsked): Promise<Shell> {
     counts: {
       // An archived season asks for nothing; what waits in the organisation does all the same.
       today: waitsToday(waits, season?.state === 'archived' ? undefined : season?.id),
-      messages: unread.forMe + unread.chat,
+      // What waits for an answer, for whoever has the inbox, and what the person has not read.
+      messages: (waits?.messages ?? 0) + unread.forMe + unread.chat,
       ...unread,
     },
     bar,
@@ -352,12 +365,12 @@ export async function shellOf(astro: Asked, asked: ShellAsked): Promise<Shell> {
     stands,
     heading: headingOf(context, title, seasonName),
     back: backOf(context, names, asked.back),
-    views: tabsUnderTitle(context).map((view) => ({
+    views: withUnread(tabsUnderTitle(context)).map((view) => ({
       ...view,
-      unread: unreadIn(view.pattern, unread),
+      waits: waitingIn(view.pattern, waits, season?.state === 'archived' ? undefined : season?.id),
     })),
     viewsName: tabsName(context),
-    also: alsoHere(context),
+    also: withUnread(alsoHere(context)),
     today,
     makes: today && office && isFirstLevel(context) ? makesOf(context) : [],
   };

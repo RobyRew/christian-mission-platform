@@ -16,7 +16,7 @@
 import { type Locale, translator } from '@platform/i18n';
 import type { Cash } from '@platform/season/finance/summary';
 
-import { PORTAL_MONEY_PATH, teamNewExpensePath, teamReceiptsPath } from '../finance/paths.ts';
+import { MONEY_PATH, teamNewExpensePath, teamReceiptsPath } from '../finance/paths.ts';
 import PhotoPick from '../finance/PhotoPick.astro';
 import { moneyLarge } from '../finance/words.ts';
 import Action from '../panel/Action.astro';
@@ -62,7 +62,7 @@ const purse = held.filter((cash) => cash.handedMinor > 0 && cash.leftMinor >= 0)
   {one === undefined ? (
     <Action
       kind={quiet ? 'secondary' : 'primary'}
-      href={withQuery(PORTAL_MONEY_PATH, Astro.url)}
+      href={withQuery(MONEY_PATH, Astro.url)}
       icon="plus"
     >
       {t('portal.today.addReceipt')}

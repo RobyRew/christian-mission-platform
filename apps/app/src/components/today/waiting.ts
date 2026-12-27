@@ -16,11 +16,19 @@ import type { PeopleRow } from '../../panel/queue/rows.ts';
 import { CONSENT_MISSING, TO_DECIDE } from '../../panel/queue/counts.ts';
 import { initialsOf } from '../../portal/person.ts';
 import { PEOPLE_PATH, applicationPath, viewAddress } from '../applications/paths.ts';
+import { FROM_FIELD } from '../applications/remind.ts';
 import { countText, nameIn } from '../applications/words.ts';
 import { dayOf } from '../audit/words.ts';
 import { DOOR_PATH, OFFICE_TODAY } from '../door/paths.ts';
-import { REVIEW_PATH, reviewPath } from '../finance/closing/paths.ts';
-import { ADVANCES_PATH } from '../finance/paths.ts';
+import { itemOf } from '../finance/contributions/items.ts';
+import {
+  CONTRIBUTIONS_PATH,
+  CONTRIBUTIONS_POST,
+  contributionsAddress,
+  rowAnchor,
+} from '../finance/contributions/paths.ts';
+import { MONEY_PATH } from '../finance/paths.ts';
+import type { ExpensesHome } from '../finance/reach.ts';
 import { moneyText } from '../finance/words.ts';
 import { INBOX_PATH, messagePath } from '../inbox/paths.ts';
 import { routeText } from '../inbox/words.ts';
@@ -28,14 +36,17 @@ import { requestPath } from '../lifecycle/paths.ts';
 import { PAGES_PATH, pagePath } from '../page-editor/paths.ts';
 import { pageName } from '../page-editor/words.ts';
 import type { FaceIcon } from '../panel/faces.ts';
+import type { Kept } from '../panel/question.ts';
 import { REQUESTS_PATH } from '../portal/words.ts';
-import { RESOURCES_PATH, resourcePath } from '../resource-editor/paths.ts';
+import { materialPath, MATERIALS_PATH } from '../portal-resources/paths.ts';
+import type { MaterialsHome } from '../resource-editor/reach.ts';
 import { TESTIMONIALS_PATH, testimonialPath } from '../showcase/paths.ts';
 import { withQuery } from '../staff/paths.ts';
 import { taskPath, TASKS_PATH } from '../tasks/paths.ts';
 import { OPENING } from '../teams/opening-plan.ts';
 import { TEAMS_PATH } from '../teams/paths.ts';
-import { ARRIVALS_PATH, CONTRIBUTIONS_PATH } from '../trip/paths.ts';
+import { ARRIVALS_PATH } from '../trip/paths.ts';
+import { plainMoneyText } from '../trip/words.ts';
 import { FROM, FROM_TODAY } from './from.ts';
 import { dayText, daysBetween, nameOf, namesText, sinceText } from './words.ts';
 
@@ -53,10 +64,16 @@ export interface WaitingRow {
   /** The initials of a person, or the drawing of a thing. */
   initials?: string | undefined;
   icon?: FaceIcon | undefined;
-  /** What the button says and where it leads. */
-  does: { label: string; href: string };
+  /** What the button says, and where it leads or what it posts. */
+  does: { label: string; href: string } | { label: string; post: Post };
   /** The list of everybody the row is about, when its button does something else than open it. */
   list?: string | undefined;
+}
+
+/** What a button does at once: the post of the page that answers the row. */
+export interface Post {
+  action: string;
+  fields: readonly Kept[];
 }
 
 export interface WaitingKind {
@@ -64,6 +81,8 @@ export interface WaitingKind {
   label: string;
   rows: WaitingRow[];
   all?: { label: string; href: string } | undefined;
+  /** What reminds everybody of the kind, whose rows are answered one by one. */
+  reminds?: { label: string; href: string } | undefined;
 }
 
 /** What the rows are written with. */
@@ -75,8 +94,15 @@ export interface WaitingContext {
   season: { id: string; carried: boolean } | undefined;
   /** Whether the person may write to the people of the season. */
   reminds: boolean;
+  /** Where the person has the expenses they review. */
+  expenses: ExpensesHome;
+  /** Where the person has the materials they change; the place itself for a caller that names none. */
+  materials?: MaterialsHome | undefined;
   now: Date;
 }
+
+/** The place Materials. */
+const MATERIALS: MaterialsHome = { list: MATERIALS_PATH, of: materialPath };
 
 const KIND_LABELS: Readonly<Record<QueueKind, MessageKey>> = {
   requests: 'panel.today.kind.requests',
@@ -208,7 +234,7 @@ const ROWS: { [Kind in QueueKind]: Rows<Kind> } = {
         end: moneyText(locale, { amountMinor, currency }),
         weight: 'figure',
         icon: 'receipt',
-        does: { label: t('panel.today.review'), href: whole(reviewPath(id), context) },
+        does: { label: t('panel.today.review'), href: expenseAddress(id, context) },
       };
     }),
   messages: (rows, _count, context) =>
@@ -219,13 +245,19 @@ const ROWS: { [Kind in QueueKind]: Rows<Kind> } = {
         name,
         detail:
           kind === 'location' && place !== null
-            ? t('panel.today.offers', { place })
+            ? t('inbox.offers', { place })
             : label === null
               ? routeText(t, locale, route, undefined)
               : nameIn(label, locale),
         end: sinceText(t, locale, sentOn, context.now),
         initials: initials(name),
-        does: { label: t('panel.today.answer'), href: whole(messagePath(id), context) },
+        does: {
+          label: t('panel.today.answer'),
+          href: withQuery(messagePath(id), context.url, {
+            ...(context.season?.carried === true ? of(context) : {}),
+            [FROM]: FROM_TODAY,
+          }),
+        },
       };
     }),
   parents: (part, count, context) => {
@@ -305,19 +337,31 @@ const ROWS: { [Kind in QueueKind]: Rows<Kind> } = {
       },
     ];
   },
-  contributions: ({ people }, count, context) => {
-    const { t, locale } = context;
-    return [
-      peopleRow(
-        'contributions',
-        t(plural(locale, 'panel.today.contributions', count), { count: countText(locale, count) }),
-        namesText(t, locale, people, count),
-        'money',
-        allOf('contributions', context),
-        context,
-      ),
-    ];
-  },
+  contributions: ({ people }, _count, context) =>
+    people.map((person) => {
+      const { t, locale, url, season } = context;
+      return {
+        id: `today-${person.id}`,
+        name: nameOf(person),
+        detail: t('trip.own.contribution'),
+        end: plainMoneyText(locale, person.sum),
+        weight: 'figure',
+        // As the contributions draw them, also of a family name in several words.
+        initials: initialsOf({ given: person.givenName, family: person.familyName }),
+        does: {
+          label: t('trip.contribution.markPaid'),
+          post: {
+            action: contributionsAddress(url, season, {}, {}, CONTRIBUTIONS_POST),
+            fields: [
+              ['action', 'contribution.paid'],
+              ['item', itemOf({ application: person.id, version: person.version })],
+              [FROM_FIELD, remindedFrom(url, season)],
+            ],
+          },
+        },
+        list: `${allOf('contributions', context)}#${rowAnchor(person.id)}`,
+      };
+    }),
   tasks: (rows, _count, context) =>
     rows.map(({ id, title, team, person, days }) => {
       const { t, locale } = context;
@@ -369,7 +413,10 @@ const ROWS: { [Kind in QueueKind]: Rows<Kind> } = {
       name: nameIn(title, context.locale),
       detail: context.t('panel.today.material'),
       icon: 'book',
-      does: { label: context.t('panel.today.open'), href: whole(resourcePath(id), context) },
+      does: {
+        label: context.t('panel.today.open'),
+        href: whole((context.materials ?? MATERIALS).of(id), context),
+      },
     })),
   jobs: (_part, count, context) => {
     const { t, locale } = context;
@@ -403,6 +450,14 @@ export function recordAddress(id: string, { url, season }: WaitingContext): stri
   return viewAddress(applicationPath(id), answerView(season?.id), url, { [FROM]: FROM_TODAY });
 }
 
+/** An expense beside what waits, as an application is: the one after it is the next of the reviewer's queue. */
+function expenseAddress(id: string, context: WaitingContext): string {
+  return withQuery(context.expenses.of(id), context.url, {
+    ...(context.season?.carried === true ? of(context) : {}),
+    [FROM]: FROM_TODAY,
+  });
+}
+
 /** Where all of a kind stand. */
 function allOf(kind: QueueKind, context: WaitingContext): string {
   const { url, season } = context;
@@ -414,11 +469,11 @@ function allOf(kind: QueueKind, context: WaitingContext): string {
     case 'parents':
       return viewAddress(PEOPLE_PATH, inSeason(CONSENT_MISSING, season?.id), url);
     case 'expenses':
-      return seasonal(REVIEW_PATH, context);
+      return withQuery(context.expenses.list, url, { ...of(context), state: 'submitted' });
     case 'messages':
-      return withQuery(INBOX_PATH, url, { status: 'new' });
+      return whole(INBOX_PATH, context);
     case 'cash':
-      return seasonal(ADVANCES_PATH, context);
+      return seasonal(MONEY_PATH, context);
     case 'travel':
       return seasonal(ARRIVALS_PATH, context);
     case 'unplaced':
@@ -433,7 +488,7 @@ function allOf(kind: QueueKind, context: WaitingContext): string {
     case 'pages':
       return whole(PAGES_PATH, context);
     case 'materials':
-      return whole(RESOURCES_PATH, context);
+      return withQuery((context.materials ?? MATERIALS).list, url, { all: '1', published: 'no' });
     case 'jobs':
       return whole('/admin/system', context);
   }
@@ -475,7 +530,10 @@ export function waitingKinds(
     const { count, part } = read;
     const rows = (ROWS[kind] as Rows<QueueKind>)(part, count, context);
     // One row for all of a kind says how many they are; the others are counted when they are more than stand here.
-    const here = Array.isArray(part) && kind !== 'unplaced' ? part.length : count;
+    const here =
+      kind === 'contributions' || (Array.isArray(part) && kind !== 'unplaced')
+        ? rows.length
+        : count;
     return [
       {
         kind,
@@ -488,6 +546,14 @@ export function waitingKinds(
                 label: t('panel.today.all', { count: countText(locale, count) }),
                 href: allOf(kind, context),
               },
+        // Whoever reads this kind marks and reminds under one permission.
+        reminds:
+          kind === 'contributions'
+            ? {
+                label: t('applications.remind.action'),
+                href: remindAddress(kind, context.url, context.season),
+              }
+            : undefined,
       },
     ];
   });

@@ -1,0 +1,146 @@
+---
+/**
+ * The messages of the inbox (docs/slices/P1-23.md, section 10, and the picture 31-messages): the chips Everything,
+ * Yours, Closed and Spam, then the rows under their headings, what is to be answered first. A row says who wrote and
+ * when, what they write about, and who has it or who answered it. It stands beside an open message, where the open row
+ * is a card, and is the page of a phone. A page holds fifty; the links to the others stand under the last row.
+ *
+ * Each row keeps the chip and the page in its address, so that the message opens beside the same list.
+ */
+import type { InboxRow } from '@platform/contact/inbox';
+import { type Locale, type MessageKey, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import { countText } from '../applications/words.ts';
+import { rowTime } from '../messages/words.ts';
+import Action from '../panel/Action.astro';
+import Face from '../panel/Face.astro';
+import { withQuery } from '../staff/paths.ts';
+import { fullText } from '../staff/words.ts';
+import { type Chip, CHIPS, viewParameters } from './filter.ts';
+import type { InboxList } from './load.ts';
+import { INBOX_PATH, messagePath } from './paths.ts';
+import { byText, initialsIn, rowText } from './words.ts';
+
+import '../panel/person-row.css';
+
+interface Props {
+  list: InboxList;
+  /** The person who reads: "You answered". */
+  me: string;
+  /** The id of the open message. */
+  current?: string | undefined;
+  locale: Locale;
+}
+
+const { list, me, current, locale } = Astro.props;
+const { view, rows, pages, counts, shorts } = list;
+const t = translator(locale);
+const url = Astro.url;
+const now = new Date();
+
+const CHIP_WORDS: Readonly<Record<Chip, MessageKey>> = {
+  all: 'inbox.chip.all',
+  mine: 'inbox.chip.mine',
+  closed: 'inbox.status.closed',
+  spam: 'inbox.status.spam',
+};
+const chips = CHIPS.map((chip) => ({
+  value: chip,
+  label:
+    chip === 'mine' && counts.mine > 0
+      ? `${t(CHIP_WORDS.mine)} ${countText(locale, counts.mine)}`
+      : t(CHIP_WORDS[chip]),
+  href: withQuery(INBOX_PATH, url, viewParameters({ chip, page: 1 })),
+  checked: chip === view.chip,
+}));
+
+const waiting = view.chip === 'mine' ? counts.mine : counts.toAnswer;
+/** The headings, over the rows the store gives in this order. Spam has none: its chip says it. */
+const groups: { id: string; title?: string; count?: number; rows: InboxRow[] }[] =
+  view.chip === 'spam'
+    ? [{ id: 'spam', rows: [...rows] }]
+    : [
+        {
+          id: 'to-answer',
+          title: t('inbox.list.toAnswer'),
+          count: waiting,
+          rows: rows.filter((row) => row.toAnswer),
+        },
+        {
+          id: 'answered',
+          title: t('inbox.list.answered'),
+          rows: rows.filter((row) => !row.toAnswer && row.answeredBy !== null),
+        },
+        {
+          id: 'unanswered',
+          title: t('inbox.list.unanswered'),
+          rows: rows.filter((row) => !row.toAnswer && row.answeredBy === null),
+        },
+      ].filter((group) => group.rows.length > 0);
+
+const page = (to: number): string =>
+  withQuery(INBOX_PATH, url, viewParameters({ chip: view.chip, page: to }));
+const older = view.page < pages ? page(view.page + 1) : undefined;
+const newer = view.page > 1 ? page(Math.min(view.page - 1, Math.max(pages, 1))) : undefined;
+---
+
+<div class="in-list">
+  <div class="in-chips">
+    <ChoiceChips name="inbox" legend={t('inbox.chips')} options={chips} />
+  </div>
+  {groups.map((group) => (
+    <section class="in-group" aria-labelledby={group.title && `inbox-${group.id}`}>
+      {group.title !== undefined && (
+        <h2 id={`inbox-${group.id}`}>
+          {group.title}
+          {group.count !== undefined && <span>{` ${countText(locale, group.count)}`}</span>}
+        </h2>
+      )}
+      <ul role="list" aria-label={group.title === undefined ? t('inbox.status.spam') : undefined}>
+        {group.rows.map((row) => {
+          const by = byText(t, shorts, me, row);
+          return (
+            <li class:list={['pk-person', 'in-row', row.id === current && 'pk-person--current']}>
+              <a
+                class="pk-person-main"
+                href={withQuery(messagePath(row.id), url, viewParameters(view))}
+                aria-current={row.id === current ? 'page' : undefined}
+              >
+                <Face initials={initialsIn(row.name)} />
+                <span class="pk-person-text">
+                  <span class="in-row-who">
+                    <span class="pk-person-name">{row.name}</span>
+                    <time
+                      datetime={row.createdAt.toISOString()}
+                      title={fullText(locale, row.createdAt)}
+                    >
+                      {rowTime(locale, row.createdAt, now)}
+                    </time>
+                  </span>
+                  <span class="in-row-text">{rowText(t, row)}</span>
+                  {by !== undefined && <span class="in-row-by">{by}</span>}
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ))}
+  <slot />
+  {(older !== undefined || newer !== undefined) && (
+    <nav class="in-pages" aria-label={t('inbox.list.pages')}>
+      {newer !== undefined && (
+        <Action kind="quiet" icon="chevronLeft" href={newer}>
+          {t('inbox.list.previous')}
+        </Action>
+      )}
+      {older !== undefined && (
+        <Action kind="quiet" icon="chevronRight" href={older}>
+          {t('inbox.list.next')}
+        </Action>
+      )}
+    </nav>
+  )}
+</div>

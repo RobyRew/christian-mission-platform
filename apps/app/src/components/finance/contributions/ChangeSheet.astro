@@ -1,0 +1,124 @@
+---
+/**
+ * One person's contribution, a sheet over the list (docs/slices/P1-22.md, 3.6): what is asked of them, or for somebody
+ * of whom nothing is asked what came. The field holds the sum staff set and nothing else; the line under it says what an
+ * empty one stands for: the season's sum for the region, or what was paid.
+ */
+import {
+  CONTRIBUTION_STATES,
+  type ContributionRow,
+  type ContributionState,
+  isContributionState,
+} from '@platform/apply/trip/contributions';
+import { CURRENCIES } from '@platform/season/finance/money';
+import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import { owes } from '../../applications/people.ts';
+import FormRow from '../../panel/FormRow.astro';
+import Question from '../../panel/Question.astro';
+import type { Values } from '../../staff/form.ts';
+import { amountInput, plainMoneyText, stateText } from '../../trip/words.ts';
+import { rowAnchor } from './paths.ts';
+import { CHIPS, nameOf } from './words.ts';
+import './contributions.css';
+
+interface Props {
+  row: ContributionRow;
+  /** The name of the region the season's sum is of. */
+  region: string;
+  /** Where it posts, and the view without it. */
+  action: string;
+  back: string;
+  /** What a refused press had typed. */
+  posted?: Values | undefined;
+  /** Why it was refused, by the field at fault; `sheet` for anything else. */
+  fault?: { field: 'amount' | 'sheet'; text: string } | undefined;
+  locale: Locale;
+}
+
+const { row, region, action, back, posted, fault, locale } = Astro.props;
+const t = translator(locale);
+
+/** Nothing is asked of them: what came is written down, so it is as good as paid. */
+const gives = row.state === 'pending' && !owes(row);
+const given = posted?.['state'];
+const state: ContributionState = isContributionState(given) ? given : gives ? 'paid' : row.state;
+const currency =
+  posted?.['currency'] ?? row.set?.currency ?? row.expected?.currency ?? row.cost?.currency;
+/** The currency of the person's own sums first, then the ones the money of a season is kept in. */
+const currencies = [
+  ...new Set([row.set?.currency, row.expected?.currency, row.cost?.currency, ...CURRENCIES]),
+].filter((code) => code !== undefined);
+const empty =
+  row.state === 'paid' && row.set === null && row.expected !== null
+    ? t('contributions.empty.paid', { amount: plainMoneyText(locale, row.expected) })
+    : row.cost !== null && row.cost.amountMinor > 0
+      ? t('contributions.empty.region', { region, amount: plainMoneyText(locale, row.cost) })
+      : t('contributions.empty.nothing');
+const amountFault = fault?.field === 'amount' ? fault.text : undefined;
+---
+
+<Question
+  title={t(gives ? 'contributions.change.came' : 'contributions.change.title', {
+    name: nameOf(row),
+  })}
+  does={t('trip.contribution.save')}
+  back={`${back}#${rowAnchor(row.application)}`}
+  action={action}
+  fields={[
+    ['action', 'contribution.set'],
+    ['application', row.application],
+    ...(row.version === null ? [] : [['expected', String(row.version)] as const]),
+  ]}
+  locale={locale}
+>
+  {fault?.field === 'sheet' && (
+    <p class="co-fault" role="alert">
+      {fault.text}
+    </p>
+  )}
+  <ChoiceChips
+    name="state"
+    legend={t('trip.field.state')}
+    type="radio"
+    required
+    options={CONTRIBUTION_STATES.map((each) => ({
+      value: each,
+      label: each === 'pending' ? t(CHIPS.pending) : stateText(t, each),
+      checked: each === state,
+    }))}
+  />
+  <FormRow
+    label={t('trip.field.amount')}
+    for="contribution-amount"
+    note={empty}
+    noteId="contribution-empty"
+    fault={amountFault}
+    faultId={amountFault === undefined ? undefined : 'contribution-fault'}
+  >
+    <div class="co-pair">
+      <input
+        class="se-input"
+        id="contribution-amount"
+        name="amount"
+        inputmode="decimal"
+        autocomplete="off"
+        maxlength="16"
+        value={posted?.['amount'] ?? (row.set === null ? '' : amountInput(row.set))}
+        aria-invalid={amountFault === undefined ? undefined : 'true'}
+        aria-describedby={[
+          'contribution-empty',
+          ...(amountFault === undefined ? [] : ['contribution-fault']),
+        ].join(' ')}
+      />
+      <select name="currency" aria-label={t('trip.field.currency')}>
+        {currencies.map((code) => (
+          <option value={code} selected={code === currency}>
+            {code}
+          </option>
+        ))}
+      </select>
+    </div>
+  </FormRow>
+</Question>

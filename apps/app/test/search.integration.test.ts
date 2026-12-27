@@ -232,7 +232,7 @@ describe('each kind for whoever may open it', () => {
     const [sofia] = all(found);
     expect(sofia?.name).toBe('Sofía Example');
     expect([sofia?.call, sofia?.write]).toEqual([undefined, undefined]);
-    expect(sofia?.href).toMatch(/^\/admin\/contributions\?.*#row-/);
+    expect(sofia?.href).toMatch(/^\/money\/contributions\?.*#co-/);
     expect(JSON.stringify(found)).not.toMatch(/7700900|sofia\.example@/);
 
     const team = all(await find('Teo', 'north'));

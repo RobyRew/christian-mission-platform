@@ -1,0 +1,105 @@
+---
+/**
+ * The inbox with no message open (docs/slices/P1-23.md, sections 4 and 10), the first page of Messages for whoever
+ * answers: the list, and beside it at a desk how many wait, with the first of them one press away. None is opened by
+ * itself: to read a message is recorded, and nobody asked for it. When nothing waits it says so, and when the last
+ * answer went out.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Panel from '../../layouts/Panel.astro';
+import { countText } from '../applications/words.ts';
+import { dayOf } from '../audit/words.ts';
+import NewMessage from '../messages/NewMessage.astro';
+import Action from '../panel/Action.astro';
+import Beside from '../panel/Beside.astro';
+import Empty from '../panel/Empty.astro';
+import { shortDay } from '../portal/words.ts';
+import { withQuery } from '../staff/paths.ts';
+import { viewParameters } from './filter.ts';
+import InboxList from './InboxList.astro';
+import type { InboxList as List } from './load.ts';
+import { INBOX_PATH, messagePath } from './paths.ts';
+import '../staff/editor.css';
+import './messages.css';
+
+interface Props {
+  /** The list; nothing when it could not be read. */
+  list: List | undefined;
+  locale: Locale;
+}
+
+const { list, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const { actor } = Astro.locals.access;
+if (actor === undefined) throw new Error('The inbox was drawn without an actor');
+
+const next = list?.rows.find((row) => row.toAnswer);
+const waiting =
+  list === undefined ? 0 : list.view.chip === 'mine' ? list.counts.mine : list.counts.toAnswer;
+const last = list?.counts.lastReply ?? null;
+const lastText =
+  last === null ? undefined : t('inbox.none.last', { day: shortDay(dayOf(last), locale) });
+/** What the list says when its chip holds nothing. */
+const NONE = {
+  all: 'inbox.empty.title',
+  mine: 'inbox.empty.mine',
+  closed: 'inbox.empty.closed',
+  spam: 'inbox.empty.spam',
+} as const;
+const beyond = list !== undefined && list.view.page > 1;
+---
+
+<Panel
+  title={list === undefined ? t('error.server.title') : t('panel.place.messages')}
+  locale={locale}
+  place="/admin/inbox"
+>
+  <NewMessage slot="actions" actor={actor} locale={locale} />
+  {list === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <div class="in-beside">
+      <Beside listName={t('inbox.title')} sheetName={t('inbox.list.toAnswer')}>
+        <InboxList slot="list" list={list} me={actor.person} locale={locale}>
+          {list.rows.length === 0 && (
+            <div class="in-empty">
+              <p>{t(beyond ? 'inbox.empty.beyond' : NONE[list.view.chip])}</p>
+              {beyond && (
+                <Action
+                  kind="quiet"
+                  href={withQuery(INBOX_PATH, url, viewParameters({ ...list.view, page: 1 }))}
+                >
+                  {t('inbox.empty.first')}
+                </Action>
+              )}
+            </div>
+          )}
+        </InboxList>
+        <div class="in-none">
+          <span class="in-none-icon">
+            <Icon name={waiting > 0 ? 'message' : 'check'} size={28} />
+          </span>
+          <p class="in-none-title">
+            {waiting > 0
+              ? t(plural(locale, 'inbox.none.waiting', waiting), {
+                  count: countText(locale, waiting),
+                })
+              : t('inbox.none.title')}
+          </p>
+          {waiting === 0 && lastText !== undefined && <p>{lastText}</p>}
+          {next !== undefined && (
+            <Action
+              kind="primary"
+              href={withQuery(messagePath(next.id), url, viewParameters(list.view))}
+            >
+              {t('inbox.none.open')}
+            </Action>
+          )}
+        </div>
+      </Beside>
+    </div>
+  )}
+</Panel>

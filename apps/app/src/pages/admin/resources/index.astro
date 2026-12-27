@@ -1,165 +1,56 @@
 ---
 /**
- * The resources of the public site (docs/slices/P1-08.md, part 2, rulings 17, 18, 21 and 24), behind
- * `content.manage` for the organisation: each kind's resources in their order, with their seasons, the
- * languages they have an item in and whether they are published, under the filters the address names. A
- * resource's title leads to its page.
+ * The address the resources had in the panel (docs/slices/P1-08.md, part 2, rulings 17 and 18; docs/slices/P1-23.md,
+ * section 4), behind `content.manage` for the organisation. It leads on to Materials in one step, with the season and the
+ * filters it names; whoever may change the materials and not read them has the same list here.
  *
- * Its one post is `move`, which swaps a resource with its neighbour in its kind and comes back to the same
- * filters with `?done=move`; a refused move draws the list again with its status. The buttons are drawn only
- * while neither the season nor the published filter is on, since the neighbour might not be on the page; a
- * sentence says so. A deletion on a resource's page ends here with `?done=delete`. No script.
- *
- * Drawn in the control panel (docs/slices/P1-18.md): the new resource is the page's action, the filters are
- * the toolbar's (a row on a wide screen, a sheet on a phone), and each kind a card with a table of the kit.
+ * Its one post is `move`, which swaps a material with its neighbour in its kind and comes back to the list with
+ * `?done=move`; a refused move draws the list with the status of the refusal. No script.
  */
-import { RESOURCE_KINDS } from '@platform/resources/input';
 import { moveResource } from '@platform/resources/store';
-import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
 import { parseMove } from '../../../components/resource-editor/actions.ts';
 import { PERMISSION } from '../../../components/resource-editor/change.ts';
-import {
-  filterOf,
-  filterParameters,
-  showsNeighbours,
-} from '../../../components/resource-editor/filter.ts';
-import ListFilters from '../../../components/resource-editor/ListFilters.astro';
-import { type ListPage, loadList } from '../../../components/resource-editor/load.ts';
-import { NEW_RESOURCE_PATH, RESOURCES_PATH } from '../../../components/resource-editor/paths.ts';
-import RefusalLine from '../../../components/resource-editor/RefusalLine.astro';
+import { type OfficeMaterials, readOffice } from '../../../components/resource-editor/office.ts';
+import OfficeList from '../../../components/resource-editor/OfficeList.astro';
+import { leadsOn, listFrom, materialsHome } from '../../../components/resource-editor/reach.ts';
 import { type Refusal, refusalOf } from '../../../components/resource-editor/refusal.ts';
-import ResourceTable from '../../../components/resource-editor/ResourceTable.astro';
-import Action from '../../../components/panel/Action.astro';
-import Empty from '../../../components/panel/Empty.astro';
-import Toolbar from '../../../components/panel/Toolbar.astro';
+import { viewOf, viewParameters } from '../../../components/resource-editor/view.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
-import StatusLine from '../../../components/staff/StatusLine.astro';
-import Panel from '../../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../../staff.ts';
-import '../../../components/staff/editor.css';
-import '../../../components/resource-editor/editor.css';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
-const where = { requestId: Astro.locals.requestId, page: 'resource.list' };
-const asked = filterOf(Astro.url.searchParams);
-/** No route comes back to the list with `?error=`: a move is refused on the list itself. */
-const ERROR_SOURCES: ReadonlySet<string> = new Set();
+const { actor, locale } = staffRequest(Astro);
 
 let refusal: Refusal | undefined;
 if (Astro.request.method === 'POST') {
   try {
     const move = parseMove(await readForm(Astro.request));
-    const { pool } = Astro.locals.services();
-    await asStaff(pool, actor, PERMISSION, (client) => moveResource(client, move));
-    Astro.locals.seeOther = withQuery(RESOURCES_PATH, Astro.url, {
-      ...filterParameters(asked),
+    await asStaff(Astro.locals.services().pool, actor, PERMISSION, (client) =>
+      moveResource(client, move),
+    );
+    Astro.locals.seeOther = withQuery(materialsHome(actor).list, Astro.url, {
+      ...viewParameters(Astro.url, viewOf(Astro.url.searchParams)),
       done: 'move',
+      row: move.id,
     });
   } catch (error) {
-    refusal = refusalOf(error, where);
+    refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'resource.list' });
   }
+} else if (leadsOn(actor, Astro.url)) {
+  Astro.locals.seeOther = listFrom(Astro.url);
 }
 
-let page: ListPage | undefined;
+let office: OfficeMaterials | undefined;
 if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
-  try {
-    const { pool } = Astro.locals.services();
-    page = await asStaff(pool, actor, PERMISSION, (client) => loadList(client, asked));
-  } catch (error) {
-    refusal = refusalOf(error, where);
-  }
+  const read = await readOffice(Astro, actor);
+  if ('office' in read) office = read.office;
+  else refusal = read.refusal;
 }
 if (refusal !== undefined) Astro.response.status = refusal.status;
-
-const filter = page?.filter ?? {};
-const filtered = Object.keys(filterParameters(filter)).length > 0;
-/** The filters but the type's, which its chips keep. */
-const { kind: chosenKind, ...otherFilters } = filter;
-const movable = showsNeighbours(filter);
-const self = withQuery(RESOURCES_PATH, Astro.url, filterParameters(filter));
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <Panel
-    title={refusal?.kind === 'failed' ? t('error.server.title') : t('resources.admin.list.title')}
-    help={page === undefined ? undefined : t('resources.admin.list.intro')}
-    locale={locale}
-  >
-    {refusal?.kind !== 'failed' && page !== undefined && (
-      <Fragment slot="actions">
-        <Action kind="primary" icon="plus" href={withQuery(NEW_RESOURCE_PATH, Astro.url)}>
-          {t('resources.admin.button.new')}
-        </Action>
-      </Fragment>
-    )}
-    {refusal?.kind === 'failed' ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <div class="se-page">
-        <StatusLine
-          url={Astro.url}
-          locale={locale}
-          prefix="resources.admin"
-          sources={ERROR_SOURCES}
-        />
-        <RefusalLine refusal={refusal} locale={locale} />
-        {page !== undefined && (
-          <>
-            {page.groups.length === 0 && !filtered ? (
-              <Empty title={t('resources.admin.list.empty')} icon="book" />
-            ) : (
-              <div class="re-bar">
-                <ChoiceChips
-                  name="kind"
-                  legend={t('resources.admin.field.kind')}
-                  options={[undefined, ...RESOURCE_KINDS].map((kind) => ({
-                    value: kind ?? '',
-                    href: withQuery(
-                      RESOURCES_PATH,
-                      Astro.url,
-                      filterParameters({
-                        ...otherFilters,
-                        ...(kind === undefined ? {} : { kind }),
-                      }),
-                    ),
-                    label:
-                      kind === undefined
-                        ? t('resources.public.allKinds')
-                        : t(`resources.public.kind.${kind}`),
-                    checked: chosenKind === kind,
-                  }))}
-                />
-                <Toolbar locale={locale} filtersLabel={t('resources.admin.filter.name')}>
-                  <ListFilters
-                    slot="filters"
-                    filter={filter}
-                    seasons={page.seasons}
-                    locale={locale}
-                  />
-                </Toolbar>
-              </div>
-            )}
-            {page.groups.length === 0 && filtered && (
-              <Empty title={t('resources.admin.list.nothing')} icon="filter" />
-            )}
-            {page.groups.length > 0 && !movable && (
-              <p class="se-hint">{t('resources.admin.list.noMoves')}</p>
-            )}
-            {page.groups.map((group) => (
-              <ResourceTable
-                kind={group.kind}
-                resources={group.resources}
-                movable={movable}
-                locale={locale}
-                action={self}
-              />
-            ))}
-          </>
-        )}
-      </div>
-    )}
-  </Panel>
+  <OfficeList office={office} refusal={refusal} actor={actor} locale={locale} />
 )}

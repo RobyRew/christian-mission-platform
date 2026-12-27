@@ -277,7 +277,10 @@ describe('what may be held', () => {
   });
 
   test('no field of the list is a secret or a file', () => {
-    const names = Object.values(HELD_FORMS).flat();
+    // `document` of the export says which kind of document an expense has: a choice among four words, and no file.
+    const names = Object.entries(HELD_FORMS).flatMap(([pattern, fields]) =>
+      fields.filter((name) => pattern !== '/admin/money/export/packs' || name !== 'document'),
+    );
     expect(names.length).toBeGreaterThan(0);
     for (const name of names) {
       expect(name).not.toMatch(/pass|secret|token|code|key|pin|otp|file|photo|image|document/i);

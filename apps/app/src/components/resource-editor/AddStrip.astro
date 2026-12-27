@@ -1,0 +1,254 @@
+---
+/**
+ * The strip over the lists that takes a new file (docs/slices/P1-23.md, picture 34; docs/slices/P1-22.md, 3.8: start with
+ * the file or a link): the file, where it goes, its language, "Add". A new material has a title too, which the name of the
+ * file gives when it is left empty.
+ *
+ * Without a script every part is a field of one form. With it (./strip.ts) "Add" opens the browser's chooser at once, a
+ * file may be let go anywhere on the page, and the name of the file fills the rest in: "A-son-comes-home_ES.pdf" goes to
+ * that lesson as its Spanish. The line under the name says what was understood, and what is wrong with a refused post.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { acceptAttribute } from '@platform/media/kinds';
+import { RESOURCE_KINDS, RESOURCE_LOCALES } from '@platform/resources/input';
+import { HREF_MAX, TITLE_MAX } from '@platform/resources/limits';
+import FileField from '@platform/ui/components/FileField.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Action from '../panel/Action.astro';
+import { textIn } from '../staff/words.ts';
+import { type AddFault, newTarget } from './add.ts';
+import { DOCUMENTS, type ListAddresses, STRIP_ID, takerOption } from './list.ts';
+import type { Material } from './office.ts';
+import type { StripWords } from './strip.ts';
+import type { StripAsked } from './view.ts';
+
+interface Props {
+  asked: StripAsked;
+  /** The materials it may add a language to: those the list shows. */
+  materials: readonly Material[];
+  /** The season a new material belongs to; none in the list of every year. */
+  season: string | undefined;
+  locale: Locale;
+  to: ListAddresses;
+  /** It can be put away: not while there is no material, where it is what the page is for. */
+  closes: boolean;
+  /** What was typed in a refused post, and what is wrong with it. */
+  values?: Readonly<Record<string, string>> | undefined;
+  fault?: AddFault | undefined;
+}
+
+const { asked, materials, season, locale, to, closes, values = {}, fault } = Astro.props;
+const t = translator(locale);
+
+const FAULTS = {
+  none: 'materials.fault.none',
+  again: 'materials.fault.again',
+  type: 'resources.admin.error.type',
+  size: 'materials.fault.size',
+  link: 'resources.admin.fault.link',
+  title: 'materials.fault.title',
+  title_long: 'resources.admin.fault.too_long',
+  title_markup: 'resources.admin.fault.markup',
+  where: 'materials.fault.where',
+  held: 'materials.fault.held',
+  stale: 'resources.admin.refused.stale',
+  gone: 'resources.admin.refused.not_found',
+} as const satisfies Readonly<Record<AddFault, string>>;
+
+/** The lessons as the list of a season numbers them; the list of every year writes no number, so a name says none of it. */
+const lessons = season === undefined ? [] : materials.filter((each) => each.kind === 'lesson');
+/** The materials that miss a file or a link in some language, by the list they stand in. */
+const groups = [
+  { name: t('resources.public.kind.lesson'), kinds: ['lesson'] },
+  { name: t('resources.public.kind.song'), kinds: ['song'] },
+  { name: t('materials.documents'), kinds: DOCUMENTS },
+  { name: t('resources.public.kind.game'), kinds: ['game'] },
+]
+  .map(({ name, kinds }) => ({
+    name,
+    takers: materials
+      .filter((each) => (kinds as readonly string[]).includes(each.kind))
+      .map((each) => ({
+        material: each,
+        ...takerOption(each),
+        title: textIn(each.title, locale),
+        number: lessons.includes(each) ? lessons.indexOf(each) + 1 : undefined,
+      }))
+      .filter(({ missing }) => missing.length > 0),
+  }))
+  .filter(({ takers }) => takers.length > 0);
+const takers = groups.flatMap((group) => group.takers);
+
+const wanted = takers.find(({ material }) => material.id === (values['to'] ?? '').split('.')[0]);
+const missing = wanted ?? takers.find(({ material }) => material.id === asked.to);
+const chosen = missing?.value ?? values['to'] ?? newTarget('lesson');
+const language =
+  values['locale'] ??
+  (asked.locale !== undefined
+    ? asked.locale
+    : missing === undefined
+      ? locale
+      : (missing.missing[0] ?? locale));
+/** The other way in, for the same material and the same language. */
+const other = to.add({
+  ...(asked.link ? {} : { add: 'link' }),
+  ...(missing === undefined ? {} : { to: missing.material.id, locale: language }),
+});
+const inText = (each: string): string =>
+  t(`resources.public.language.${RESOURCE_LOCALES.find((known) => known === each) ?? 'en'}`);
+
+const line =
+  fault !== undefined
+    ? t(FAULTS[fault], { language: inText(language) })
+    : missing !== undefined
+      ? t('materials.missing', { language: inText(language), title: missing.title })
+      : chosen === newTarget('song') && !asked.link
+        ? t('materials.wordsNext')
+        : undefined;
+const words: StripWords = {
+  missing: t('materials.missing'),
+  held: t('materials.fault.held'),
+  unseen: t('materials.done.unseen'),
+  words: t('materials.wordsNext'),
+  languages: { en: inText('en'), ro: inText('ro'), es: inText('es') },
+};
+const titleFault = fault === 'title' || fault === 'title_long' || fault === 'title_markup';
+---
+
+<form
+  id={STRIP_ID}
+  class="ma-add"
+  method="post"
+  action={to.addNew}
+  enctype="multipart/form-data"
+  aria-label={t('materials.add')}
+  hidden={!asked.open}
+  data-strip
+  data-words={JSON.stringify(words)}
+>
+  {season !== undefined && <input type="hidden" name="season" value={season} />}
+  <div class:list={['ma-what', asked.link && 'ma-what--link']}>
+    {asked.link ? (
+      <>
+        <span class="ma-tile">
+          <Icon name="link" size={22} />
+        </span>
+        <span class="ma-address">
+          <label class="pn-hidden" for="material-url">
+            {t('resources.admin.field.url')}
+          </label>
+          <input
+            id="material-url"
+            name="url"
+            type="url"
+            inputmode="url"
+            value={values['url'] ?? ''}
+            maxlength={HREF_MAX}
+            placeholder="https://"
+            autocomplete="off"
+            required
+            aria-describedby="material-line"
+            aria-invalid={fault === 'link' || fault === 'none' ? 'true' : undefined}
+          />
+        </span>
+      </>
+    ) : (
+      <FileField
+        id="material-file"
+        name="file"
+        words={t('materials.file')}
+        drop={line === undefined ? t('materials.drop') : undefined}
+        accept={acceptAttribute(['pdf'])}
+        describedby="material-line"
+        invalid={fault === 'type' || fault === 'size' || fault === 'none' || fault === 'again'}
+        quiet
+      />
+    )}
+    <p
+      class:list={['ma-line', fault !== undefined && 'ma-line--fault']}
+      id="material-line"
+      role={fault === undefined ? 'status' : 'alert'}
+      data-strip-line
+    >
+      {line}
+    </p>
+  </div>
+  <a class="ma-plain ma-other" href={other}>
+    {t(asked.link ? 'materials.useFile' : 'materials.useLink')}
+  </a>
+  <div class="ma-picks">
+    <span class="ma-pick">
+      <label class="pn-hidden" for="material-to">
+        {t('materials.where')}
+      </label>
+      <select id="material-to" name="to" aria-invalid={fault === 'where' ? 'true' : undefined}>
+        <optgroup label={t('materials.new')}>
+          {RESOURCE_KINDS.map((kind) => (
+            <option value={newTarget(kind)} selected={newTarget(kind) === chosen}>
+              {t(`materials.new.${kind}`)}
+            </option>
+          ))}
+        </optgroup>
+        {groups.map((group) => (
+          <optgroup label={group.name}>
+            {group.takers.map((taker) => (
+              <option
+                value={taker.value}
+                selected={taker.value === chosen}
+                data-missing={taker.missing.join(' ')}
+                data-title={taker.title}
+                data-number={taker.number}
+                data-titles={JSON.stringify(Object.values(taker.material.title))}
+              >
+                {taker.number === undefined
+                  ? taker.title
+                  : `${String(taker.number)}. ${taker.title}`}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+      <Icon name="chevronDown" size={15} />
+    </span>
+    <span class="ma-pick">
+      <label class="pn-hidden" for="material-locale">
+        {t('resources.admin.field.locale')}
+      </label>
+      <select id="material-locale" name="locale">
+        {RESOURCE_LOCALES.map((each) => (
+          <option value={each} selected={each === language}>
+            {t(`resources.admin.language.${each}`)}
+          </option>
+        ))}
+      </select>
+      <Icon name="chevronDown" size={15} />
+    </span>
+    <Action kind="primary">{t('materials.add')}</Action>
+    {closes && (
+      <a class="ma-close" href={to.list()} aria-label={t('materials.close')} data-strip-close>
+        <Icon name="x" size={18} />
+      </a>
+    )}
+  </div>
+  <p class="ma-title">
+    <label for="material-title">{t('resources.admin.field.title')}</label>
+    <input
+      id="material-title"
+      name="title"
+      type="text"
+      value={values['title'] ?? ''}
+      maxlength={TITLE_MAX}
+      placeholder={asked.link ? undefined : t('materials.titleNote')}
+      autocomplete="off"
+      aria-invalid={titleFault ? 'true' : undefined}
+      aria-describedby={titleFault ? 'material-line' : undefined}
+    />
+  </p>
+</form>
+
+<script>
+  import { startStrip } from './strip.ts';
+
+  startStrip(document);
+</script>

@@ -20,8 +20,8 @@ import type { Access, Session } from '../src/guard.ts';
 import type { AppServices } from '../src/middleware.ts';
 import { utcText } from '../src/components/staff/words.ts';
 import PagePreview from '../src/pages/admin/pages/[key]/preview.astro';
-import ResourcePage from '../src/pages/admin/resources/[resource]/index.astro';
 import QuestionsPreview from '../src/pages/admin/seasons/[season]/questions/[version]/preview.astro';
+import MaterialPage from '../src/pages/materials/[resource].astro';
 import { loadSettings } from '../src/settings.ts';
 
 const standIn = vi.hoisted(() => {
@@ -468,7 +468,7 @@ describe('a record is called by its own name', () => {
     });
     vi.mocked(hasLyrics).mockResolvedValue(false);
     vi.mocked(taggableSeasons).mockResolvedValue([]);
-    const drawn = await draw(ResourcePage, `/admin/resources/${id}?lang=en`, { resource: id });
+    const drawn = await draw(MaterialPage, `/materials/${id}?lang=en`, { resource: id });
     expect(drawn.status).toBe(200);
     const heading = /<h1\b[^>]*>([\s\S]*?)<\/h1>/.exec(drawn.body)?.[1] ?? '';
     expect(heading).toContain('Example lesson of the sheep');

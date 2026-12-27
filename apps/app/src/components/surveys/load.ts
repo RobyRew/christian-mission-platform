@@ -1,8 +1,10 @@
 /**
- * What the pages of surveys read (docs/slices/P3-07.md), each in one transaction: the staff pages under the
- * context of `surveys.manage`, whose reach the database holds (`survey_manage`); the portal's in the person's
- * own context. The rules are `@platform/season/surveys/*`; nothing here decides access beyond saying which
- * seasons the form of a new survey offers, which the database holds again at the post.
+ * What the pages of surveys read (docs/slices/P3-07.md; docs/slices/P1-22.md, 3.7), each in one transaction: the staff
+ * pages under the context of `surveys.manage`, whose reach the database holds (`survey_manage`); the answering page in
+ * the person's own context. The rules are `@platform/season/surveys/*`; nothing here decides access beyond saying which
+ * seasons the form of a new survey offers, which the database holds again at the post. Whom a survey was sent to, what
+ * they answered and what one of them answered are each recorded as a read, so each is read only for the page that draws
+ * it.
  */
 import { type Actor, plainContext } from '@platform/core/access/authorize';
 import type { Queryable } from '@platform/db/context';
@@ -14,9 +16,9 @@ import {
   ownSurveys,
 } from '@platform/season/surveys/own';
 import {
-  type Respondent,
   readersTeams,
   readRespondents,
+  type Respondent,
   respondentAnswers,
   type RespondentAnswers,
   surveyResults,
@@ -33,7 +35,6 @@ import {
   readTeams,
   type Survey,
   surveyQuestions,
-  type SurveyQuestions,
   unsupportedQuestions,
 } from '@platform/season/surveys/surveys';
 import type { Definition } from '@platform/forms/definition';
@@ -43,6 +44,8 @@ import type pg from 'pg';
 
 import { asOwn } from '../../applicant.ts';
 import { asStaff } from '../../staff.ts';
+import { loadQuestions, type QuestionsPage } from '../form-builder/load.ts';
+import { type Asking, askingOf } from './asking.ts';
 
 /** A season or a region a form offers. */
 export interface Choice {
@@ -100,16 +103,25 @@ export async function loadSurveys(pool: pg.Pool, actor: Actor): Promise<SurveysP
 
 export interface SurveyPage {
   survey: Survey;
-  questions: SurveyQuestions;
+  /** What it asks: the version it was sent with, or for a draft what it would ask now; nothing before there is one. */
+  asks: Asking | null;
   /** The keys of the questions a survey cannot ask (choice 2). */
   unsupported: string[];
+  /** For a draft: the season's survey questions, as the builder changes them. */
+  questions: QuestionsPage | null;
+  /** For a draft: what its audience may pick, everyone in the season among it, and whom it reaches now. */
   teams: PickableTeam[];
   regions: Choice[];
-  /** For a draft: everyone in the season, to pick from, and whom the audience reaches now. */
   people: Pickable[];
   audience: AudienceMember[];
   /** For a draft: the villages, teams and leaders its words name that are still a secret (P1-24, rule 6). */
   secrets: SecretName[];
+  /** Once it was sent: everybody it was sent to, and how far each is. */
+  respondents: Respondent[];
+  /** What was said: of a survey that takes no answers any more, and of one that does when it is asked for. */
+  results: SurveyResults | undefined;
+  /** One person's answers, when the address names them. */
+  answer: RespondentAnswers | undefined;
 }
 
 /** The texts of a definition: its labels, hints and choices in each language, and the keys beside them. */
@@ -123,77 +135,82 @@ function textsOf(definition: Definition | undefined): string[] {
   return texts;
 }
 
-/** One survey, what its form offers and, for a draft, whom it would reach; `not_found` when not there. */
-export async function loadSurvey(pool: pg.Pool, actor: Actor, id: string): Promise<SurveyPage> {
-  return asStaff(pool, actor, 'surveys.manage', async (client) => {
-    const survey = await getSurvey(client, id);
-    if (survey === null) throw new SurveyError('not_found');
-    const questions = await surveyQuestions(client, survey);
-    const draft = survey.state === 'draft';
-    return {
-      survey,
-      questions,
-      unsupported: questions.asked === null ? [] : unsupportedQuestions(questions.asked.definition),
-      teams: draft ? await readTeams(client, id) : [],
-      regions: draft ? await regionsOf(client) : [],
-      people: draft ? await readPeople(client, id) : [],
-      audience: draft ? await readAudienceMembers(client, id) : [],
-      secrets: draft
-        ? await findSecrets(client, survey.season, [
-            ...Object.values(survey.title),
-            ...Object.values(survey.intro),
-            ...textsOf(questions.asked?.definition),
-          ])
-        : [],
-    };
-  });
-}
-
 /** The teams of the reader, whose answers they are not given: read in their own context, as no context of staff says it. */
 export async function loadReadersTeams(pool: pg.Pool, actor: Actor): Promise<string[]> {
   return asOwn(pool, actor.person, readersTeams);
 }
 
-/** The results of a survey, narrowed to a team when the address names one of its own. */
-export async function loadResults(
+/** What the page of a survey asks for beside the survey. */
+export interface SurveyAsked {
+  locale: Locale;
+  /** What was said so far, of a survey that still takes answers. */
+  said: boolean;
+  team: string | undefined;
+  /** The assignment of the one whose answers are open. */
+  answer: string | undefined;
+}
+
+/** One survey with what its state shows; `not_found` when it, or the answers asked for, is not there. */
+export async function loadSurvey(
   pool: pg.Pool,
   actor: Actor,
   id: string,
-  options: { team: string | null; locale: Locale },
-): Promise<SurveyResults> {
+  asked: SurveyAsked,
+): Promise<SurveyPage> {
   const ownTeams = await loadReadersTeams(pool, actor);
-  return asStaff(pool, actor, 'surveys.manage', (client) =>
-    surveyResults(client, id, { ...options, ownTeams }),
-  );
-}
-
-export interface RespondentsPage {
-  survey: Survey;
-  respondents: Respondent[];
-}
-
-export async function loadRespondents(
-  pool: pg.Pool,
-  actor: Actor,
-  id: string,
-): Promise<RespondentsPage> {
   return asStaff(pool, actor, 'surveys.manage', async (client) => {
     const survey = await getSurvey(client, id);
     if (survey === null) throw new SurveyError('not_found');
-    return { survey, respondents: await readRespondents(client, id) };
+    const none = { teams: [], regions: [], people: [], audience: [], secrets: [] };
+    if (survey.state === 'draft') {
+      const questions = await loadQuestions(client, survey.season, 'survey');
+      const asks = questions === null ? null : askingOf(questions);
+      return {
+        survey,
+        asks,
+        unsupported: asks === null ? [] : unsupportedQuestions(asks.definition),
+        questions,
+        teams: await readTeams(client, id),
+        regions: await regionsOf(client),
+        people: await readPeople(client, id),
+        audience: await readAudienceMembers(client, id),
+        secrets: await findSecrets(client, survey.season, [
+          ...Object.values(survey.title),
+          ...Object.values(survey.intro),
+          ...textsOf(asks?.definition),
+        ]),
+        respondents: [],
+        results: undefined,
+        answer: undefined,
+      };
+    }
+    const { asked: version } = await surveyQuestions(client, survey);
+    const takes = survey.state === 'open' && !survey.ended;
+    const results =
+      takes && !asked.said
+        ? undefined
+        : await surveyResults(client, id, {
+            team: asked.team ?? null,
+            locale: asked.locale,
+            ownTeams,
+          });
+    return {
+      ...none,
+      survey,
+      asks:
+        version === null
+          ? null
+          : { definition: version.definition, drafted: false, names: version.id },
+      unsupported: [],
+      questions: null,
+      respondents: results?.respondents ?? (await readRespondents(client, id)),
+      results,
+      answer:
+        asked.answer === undefined
+          ? undefined
+          : await respondentAnswers(client, id, asked.answer, ownTeams),
+    };
   });
-}
-
-export async function loadRespondent(
-  pool: pg.Pool,
-  actor: Actor,
-  id: string,
-  assignment: string,
-): Promise<RespondentAnswers> {
-  const ownTeams = await loadReadersTeams(pool, actor);
-  return asStaff(pool, actor, 'surveys.manage', (client) =>
-    respondentAnswers(client, id, assignment, ownTeams),
-  );
 }
 
 /** The surveys sent to the person, in their own context. */

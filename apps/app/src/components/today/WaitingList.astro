@@ -2,7 +2,8 @@
 /**
  * What waits, by name (docs/slices/P1-22.md, 3.3; ./waiting.ts): one list of rows without a box, three of a kind and
  * then the way to all of them. A row's button is its one link and takes the press anywhere on the row; a row that
- * reminds has its name as a second link, to everybody it is about.
+ * reminds has its name as a second link, to everybody it is about. A button that does something at once is pressed
+ * alone: the row round it does nothing, and its name leads to the thing.
  *
  * `compact`: the list beside an open record, where a row is its name and leads by itself.
  */
@@ -27,7 +28,7 @@ const { kinds, label, compact = false, current } = Astro.props;
 ---
 
 <ul class:list={['of-rows', compact && 'of-rows--compact']} role="list" aria-label={label}>
-  {kinds.map(({ label: name, rows, all }) => (
+  {kinds.map(({ label: name, rows, all, reminds }) => (
     <>
       {rows.map((row) => (
         <PersonRow
@@ -36,23 +37,36 @@ const { kinds, label, compact = false, current } = Astro.props;
           end={row.end}
           weight={row.weight ?? 'plain'}
           id={row.id}
-          href={compact ? (row.list ?? row.does.href) : row.list}
+          href={compact ? (row.list ?? ('href' in row.does ? row.does.href : undefined)) : row.list}
           current={row.id === current}
         >
           <Face slot="tick" initials={row.initials} icon={row.icon} small={compact} />
-          {!compact && (
+          {!compact && 'href' in row.does && (
             <Action slot="action" href={row.does.href} describedby={row.id}>
               {row.does.label}
             </Action>
           )}
+          {!compact && 'post' in row.does && (
+            <form slot="action" method="post" action={row.does.post.action}>
+              {row.does.post.fields.map(([field, value]) => (
+                <input type="hidden" name={field} value={value} />
+              ))}
+              <Action describedby={row.id}>{row.does.label}</Action>
+            </form>
+          )}
         </PersonRow>
       ))}
-      {all !== undefined && (
+      {(all !== undefined || (reminds !== undefined && !compact)) && (
         <li class="of-all">
-          <a href={all.href}>
-            <span>{all.label}</span>
-            <span class="pn-hidden">{`: ${name}`}</span>
-          </a>
+          {[all, compact ? undefined : reminds].map(
+            (way) =>
+              way !== undefined && (
+                <a href={way.href}>
+                  <span>{way.label}</span>
+                  <span class="pn-hidden">{`: ${name}`}</span>
+                </a>
+              ),
+          )}
         </li>
       )}
     </>

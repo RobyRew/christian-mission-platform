@@ -1,0 +1,208 @@
+---
+/**
+ * One part of a survey in its sheet (docs/slices/P1-22.md, 3.7): its name and first words, who answers it, its last day.
+ * Each saves alone, at the version it was drawn from, and leaves the rest of the draft as it is. A survey that takes
+ * answers has its last day alone, with the way to close it now beside it; it is never moved to a day that has passed.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import Sheet from '../applications/Sheet.astro';
+import { countText } from '../applications/words.ts';
+import Fold from '../makers/Fold.astro';
+import Action from '../panel/Action.astro';
+import PersonList from '../panel/PersonList.astro';
+import PersonRow from '../panel/PersonRow.astro';
+import { postedValues, type Values } from '../staff/form.ts';
+import Translated from '../staff/Translated.astro';
+import { AUDIENCE_FIELDS, audienceGroups } from './audience.ts';
+import SurveyRefusal from './RefusalLine.astro';
+import type { SurveyPage } from './load.ts';
+import { surveyPost } from './paths.ts';
+import type { Refusal } from './refusal.ts';
+import { postPath, rowPath } from './screen.ts';
+import type { Part } from './view.ts';
+import { fieldText, takesAnswers, teamText } from './words.ts';
+import '../staff/editor.css';
+import '../makers/makers.css';
+
+interface Props {
+  page: SurveyPage;
+  part: Part;
+  /** The post the sheet was refused with, and why. */
+  posted?: URLSearchParams | undefined;
+  refusal?: Refusal | undefined;
+  locale: Locale;
+}
+
+const { page, part, posted, refusal, locale } = Astro.props;
+const { survey, audience } = page;
+const t = translator(locale);
+const url = Astro.url;
+const draft = survey.state === 'draft';
+const action = postPath(surveyPost(survey.id), url);
+const version = String(survey.version);
+/** What the sheet was sent with: a send that lacked something carries none of its fields. */
+const typed =
+  posted?.get('action') === 'survey.open' || posted?.get('action') === undefined
+    ? undefined
+    : posted;
+const faults: ReadonlyMap<string, 'format'> = new Map(
+  (refusal?.kind === 'refused' ? refusal.fields : []).map((field) => [field, 'format'] as const),
+);
+const words: Values =
+  typed !== undefined
+    ? postedValues(typed)
+    : Object.fromEntries(
+        (['title', 'intro'] as const).flatMap((field) =>
+          Object.entries(survey[field]).map(([language, value]) => [`${field}.${language}`, value]),
+        ),
+      );
+const closesOn = typed?.get('closesOn') ?? survey.closesOn ?? '';
+const dayFault = faults.has('closesOn');
+const groups = part === 'who' ? audienceGroups(t, locale, page, typed) : [];
+const people = groups.find((group) => group.name === 'people');
+const picked = people?.options.filter((person) => person.checked).length ?? 0;
+const TITLES = {
+  words: t('survey.sheet.words'),
+  who: t('survey.row.who'),
+  day: t('survey.row.day'),
+} as const;
+
+/** The control of a field at fault, where the line of the refusal leads. */
+function fieldId(field: string): string | undefined {
+  const [name = field, language = 'en'] = field.split('.');
+  if (name === 'closesOn') return part === 'day' ? 'closes-on' : undefined;
+  if (name === 'title' || name === 'intro') {
+    return part === 'words' ? `${name}-${language}` : undefined;
+  }
+  return part === 'who' && (AUDIENCE_FIELDS as readonly string[]).includes(name)
+    ? 'survey-sheet'
+    : undefined;
+}
+---
+
+<Sheet
+  id="survey-sheet"
+  title={TITLES[part]}
+  open
+  back={rowPath(survey.id, url)}
+  wide={part !== 'day'}
+  locale={locale}
+>
+  <SurveyRefusal locale={locale} refusal={refusal} fieldId={fieldId} />
+  <form method="post" action={action} class="se-page se-form sv-form" id="survey-part">
+    <input type="hidden" name="action" value={draft ? 'survey.save' : 'survey.extend'} />
+    <input type="hidden" name="expected" value={version} />
+    {draft && <input type="hidden" name="part" value={part} />}
+    {part === 'words' && (
+      <>
+        <Translated
+          prefix="questions"
+          id="title"
+          name="title"
+          legend={t('survey.field.title')}
+          values={words}
+          faults={faults}
+          locale={locale}
+          max={120}
+          required
+        />
+        <Translated
+          prefix="questions"
+          id="intro"
+          name="intro"
+          legend={t('survey.field.introOptional')}
+          values={words}
+          faults={faults}
+          locale={locale}
+          max={1000}
+          multiline
+        />
+      </>
+    )}
+    {part === 'day' && (
+      <div class="se-field">
+        <label class="app-sr" for="closes-on">
+          {TITLES.day}
+        </label>
+        <input
+          id="closes-on"
+          name="closesOn"
+          type="date"
+          value={closesOn}
+          required={!draft}
+          aria-describedby={dayFault ? 'closes-on-hint closes-on-fault' : 'closes-on-hint'}
+          aria-invalid={dayFault ? 'true' : undefined}
+        />
+        <p id="closes-on-hint" class="se-hint">
+          {t('survey.field.closesOnHint')}
+        </p>
+        {dayFault && (
+          <p id="closes-on-fault" class="se-fault">
+            {fieldText(t, 'closesOn')}
+          </p>
+        )}
+      </div>
+    )}
+    {part === 'who' && (
+      <>
+        <p class="se-hint">{t('survey.page.audienceHint')}</p>
+        {groups
+          .filter((group) => group.name !== 'people')
+          .map((group) => (
+            <ChoiceChips
+              type="checkbox"
+              name={group.name}
+              legend={group.legend}
+              options={group.options}
+            />
+          ))}
+        {people !== undefined && (
+          <Fold
+            title={people.legend}
+            value={
+              picked === 0
+                ? ''
+                : t('campaign.audience.chosen', { count: countText(locale, picked) })
+            }
+            open={picked > 0}
+          >
+            <ChoiceChips
+              type="checkbox"
+              name="people"
+              legend={people.legend}
+              legendHidden
+              options={people.options}
+            />
+          </Fold>
+        )}
+        {audience.length > 0 && (
+          <Fold title={t('survey.sheet.now')} value={countText(locale, audience.length)}>
+            <PersonList label={t('survey.sheet.now')}>
+              {audience.map((member) => (
+                <PersonRow
+                  name={`${member.givenName} ${member.familyName}`}
+                  detail={member.reachable ? undefined : t('survey.page.noAddress')}
+                  end={teamText(t, member)}
+                />
+              ))}
+            </PersonList>
+          </Fold>
+        )}
+      </>
+    )}
+  </form>
+  <div class="sv-form-end">
+    <Action kind="primary" form="survey-part">
+      {t('survey.button.save')}
+    </Action>
+    {takesAnswers(survey) && (
+      <form method="post" action={action}>
+        <input type="hidden" name="action" value="survey.close" />
+        <input type="hidden" name="expected" value={version} />
+        <Action kind="danger">{t('survey.button.closeNow')}</Action>
+      </form>
+    )}
+  </div>
+</Sheet>

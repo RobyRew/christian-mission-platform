@@ -1,7 +1,7 @@
 /**
  * The rules of notifications that live in the code of `app` (docs/hardening.md, P2-12): the answer of
- * /notifications/<id> for an id that is not the person's, the posts the settings accept, and the count of the
- * bell. The database is this file's own, with invented people written through the superuser.
+ * /notifications/<id> for an id that is not the person's, the posts the settings accept, the count of what is not
+ * read, and the list that is read when it is seen (docs/slices/P1-23.md, section 10). The database is this file's own, with invented people written through the superuser.
  */
 import { createPool, withClient } from '@platform/db/client';
 import type pg from 'pg';
@@ -13,7 +13,7 @@ import {
 } from '../../../packages/db/test/support/database.ts';
 import { asOwn } from '../src/applicant.ts';
 import { settingsAction } from '../src/components/notifications/actions.ts';
-import { bellCount } from '../src/components/notifications/load.ts';
+import { bellCount, loadList, loadSeen } from '../src/components/notifications/load.ts';
 import { formRefusalOf } from '../src/components/staff/refusal.ts';
 import { UnknownAction } from '../src/components/staff/form.ts';
 import { GET as openNotification } from '../src/pages/notifications/[notification].ts';
@@ -142,5 +142,42 @@ describe('the count of the bell (bellCount)', () => {
     expect(await bellCount(closed, FIRST)).toBeUndefined();
     expect(await bellCount(undefined, FIRST)).toBeUndefined();
     expect(await bellCount(app, undefined)).toBeUndefined();
+  });
+});
+
+describe('the list that is read when it is seen (loadSeen)', () => {
+  /** A notification of `person`, of an announcement so many minutes ago. */
+  const told = async (person: string, minutes: number): Promise<string> => {
+    const id = await addNotification(person);
+    await admin(
+      `update notification set created_at = now() - make_interval(mins => $2) where id = $1`,
+      [id, minutes],
+    );
+    return id;
+  };
+
+  test('gives what was not read as not read, marks it, and touches nobody else’s', async () => {
+    const newer = await told(FIRST, 5);
+    const older = await told(FIRST, 90);
+    await told(SECOND, 10);
+    const seen = await asOwn(app, FIRST, loadSeen);
+    expect(seen.rows.map(({ id }) => id)).toEqual([newer, older]);
+    expect(seen.rows.map(({ readAt }) => readAt)).toEqual([null, null]);
+    expect(await bellCount(app, FIRST)).toBe(0);
+    expect(await bellCount(app, SECOND)).toBe(1);
+    // Seen again the rows are read, and the instant of the first time stays.
+    const [first] = (await asOwn(app, FIRST, loadSeen)).rows;
+    const [again] = (await asOwn(app, FIRST, loadSeen)).rows;
+    expect(first?.readAt).toBeInstanceOf(Date);
+    expect(again?.readAt).toEqual(first?.readAt);
+  });
+
+  test('marks what is older than the page it shows, which no list reaches, and nothing without a list seen', async () => {
+    for (let minutes = 1; minutes <= 52; minutes += 1) await told(FIRST, minutes);
+    // The control: the list read ahead of the person, or beside another page, marks nothing.
+    expect((await asOwn(app, FIRST, loadList)).rows).toHaveLength(50);
+    expect(await bellCount(app, FIRST)).toBe(52);
+    expect((await asOwn(app, FIRST, loadSeen)).rows).toHaveLength(50);
+    expect(await bellCount(app, FIRST)).toBe(0);
   });
 });

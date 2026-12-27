@@ -1,0 +1,243 @@
+/*
+ * What only Sent and the subscribers draw (SentList, SentRecord, SubscribersScreen): the day at the end of a row, the
+ * number of a message that left, the people it did not reach. The list and the record stand as the inbox's do
+ * (../inbox/messages.css), a view of the same place. Tokens of packages/ui only.
+ */
+
+.cm-end {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pn .in-group .cm-row > h2 {
+  flex: 1;
+}
+
+.pn .cm-big {
+  margin: 0;
+  font-size: var(--mp-text-unit);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: var(--mp-leading-sub);
+}
+
+/* "See all" stands at the end of the line of the number, and its list opens under both. */
+.cm-counted {
+  position: relative;
+}
+
+.cm-all > summary {
+  width: fit-content;
+  list-style: none;
+  cursor: pointer;
+}
+
+.cm-all > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cm-names {
+  max-height: 24rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.cm-names > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding-block: 0.5rem;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+  overflow-wrap: anywhere;
+}
+
+.cm-names > li:last-child {
+  border-block-end: 0;
+}
+
+.cm-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cm-rows > li + li {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+/* "See all" shares the line of the number where there is room for both, and goes under it where there is none. */
+@media (max-width: 47.999rem) {
+  .cm-counted {
+    flex-flow: row wrap;
+    align-items: baseline;
+  }
+
+  .cm-counted > .cm-big {
+    flex: 1 1 auto;
+  }
+
+  .cm-counted > .cm-note {
+    flex: 1 0 100%;
+    order: 1;
+  }
+
+  .cm-counted > .cm-all[open] {
+    flex: 1 0 100%;
+  }
+}
+
+/* Under a desk the three dots stand beside the name, as in the drawing and as those of a survey do, and not alone on a line.
+   With the text at twice its size a phone has no room for that. */
+@media (min-width: 18.001rem) and (max-width: 79.999rem) {
+  .cm-record .pk-record-tools {
+    flex: none;
+    order: 1;
+    align-self: flex-start;
+    margin-block-start: 0;
+  }
+
+  .cm-record .pk-record-about {
+    order: 2;
+  }
+}
+
+@media (min-width: 48rem) {
+  .pn .cm-counted > .cm-big {
+    padding-inline-end: 9rem;
+  }
+
+  .cm-counted > .cm-all:not([open]) {
+    height: 0;
+    margin-block-start: -0.75rem;
+  }
+
+  .cm-counted > .cm-all > summary {
+    position: absolute;
+    inset-block-start: -0.5rem;
+    inset-inline-end: 0;
+  }
+}
+
+.in-menu .pk-ask > .pk-button {
+  justify-content: flex-start;
+  width: 100%;
+  padding-inline: 0.75rem;
+  border-radius: var(--rw-r-ctl);
+}
+
+/* ---- The subscribers -------------------------------------------------------------------------------------- */
+
+.cm-subscribers {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.cm-subscribers > header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+/* At a desk the sheet beside the list says that nothing was sent. */
+@media (min-width: 80rem) {
+  .cm-none {
+    display: none;
+  }
+}
+
+/* The table of the addresses, with its names of columns as they are written and what is done at the end of each row. */
+.cm-subscribers .pk-table thead th {
+  background: var(--panel);
+  font-size: var(--mp-text-small);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+@media (min-width: 48rem) {
+  .cm-subscribers .pk-table tbody :is(th, td) {
+    padding-block: 0.25rem;
+  }
+
+  .cm-subscribers .pk-table :is(td, th):last-child {
+    width: 1%;
+    text-align: end;
+  }
+}
+
+/* With a large text a desk has no room for five columns: the facts of an address stand under it, as on a phone. */
+@media (min-width: 48rem) {
+  .cm-subscribers {
+    container: subscribers / inline-size;
+  }
+
+  @container subscribers (max-width: 40rem) {
+    .cm-subscribers .pk-table thead {
+      position: absolute;
+      overflow: hidden;
+      width: 0.0625rem;
+      height: 0.0625rem;
+      clip-path: inset(50%);
+    }
+
+    .cm-subscribers .pk-table :is(tbody, tbody th, tbody td) {
+      display: block;
+      width: auto;
+      padding: 0;
+      border: 0;
+    }
+
+    .cm-subscribers .pk-table,
+    .cm-subscribers .pk-table tbody tr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 0.75rem;
+    }
+
+    .cm-subscribers .pk-table tbody {
+      width: 100%;
+    }
+
+    .cm-subscribers .pk-table tbody tr {
+      padding: 0.75rem 1rem;
+      background: var(--panel);
+    }
+
+    .cm-subscribers .pk-table tbody tr + tr {
+      border-block-start: 0.0625rem solid var(--hair-soft);
+    }
+
+    .cm-subscribers .pk-table tbody th {
+      flex: 1 0 100%;
+    }
+
+    .cm-subscribers .pk-table tbody .pk-td-actions:last-child {
+      width: auto;
+      margin-inline-start: auto;
+    }
+  }
+}
+
+@media (max-width: 47.999rem) {
+  .cm-subscribers
+    .pk-table
+    .pk-td--sub:not(.pk-td--empty):has(~ .pk-td--sub:not(.pk-td--empty))
+    .pk-td-value::after {
+    content: ',\00a0';
+  }
+
+  /* The button stands on the line of the facts, at its end. */
+  .cm-subscribers .pk-table tbody > tr > .pk-td-actions {
+    flex: 0 0 auto;
+    width: auto;
+    margin-block: 0;
+    margin-inline-start: auto;
+  }
+}

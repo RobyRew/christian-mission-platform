@@ -1048,6 +1048,8 @@ made before 0074 cannot be sent again.
 - Every function and policy that a person's context reaches and that reads a team, a place in one or a location asks team_open_to or own_team_open, or stands on a list with its reason: packages/db/test/team-secret-walk.integration.test.ts
 - A campaign or a survey for a team that is a secret is not sent, by nobody, and the office reads why: 0090_team_secret_everywhere.sql team_audience_guard, packages/email/src/campaigns/errors.ts, packages/season/src/surveys/errors.ts
 - A message for a team waits for each of its people until they have opened theirs; whoever is in none of its teams any more is passed over for good: 0090 campaign_recipient_waits, campaign_recipient_stop
+- What became of a message for teams carries nobody's name for a row that was sent or waits, but for whoever holds teams.read of the season; an address is given to whoever holds applications.read there, one of a subscriber to newsletter.manage: 0099 campaign_results, also_holds
+- An announcement for teams is told to each person once, when they may be told: at once, when they open their team, or by the job once an evening on the big screen is over, also one written before the evening: 0099 announcement_tell, team_member_announcements, announcement_waiting_notices, notification_announcement_read
 - A survey for a team is not in the list of whoever has not opened it, nor in their notices, emails and reminders; the office is not told who that is: 0090 team_audience_waits, own_survey_waits, survey_reminder_recipients
 - The team beside a survey's answer is written by the database, and only once it is out; no service role reads it from the row: 0090 survey_assignment_team, survey_respondents
 - Who has a task of a secret team is read and written by nobody before the team is out, for whoever reads the teams either (rule 5 of 2.3); whoever tries one person after the other gets one answer: 0090 task_staff_reads, task_people, task_assignee_guard
@@ -1060,7 +1062,7 @@ made before 0074 cannot be sent again.
 - Typed words are compared folded for accents and case, whole words only, in every language typed, and never refused: packages/season/src/teams/secret.ts secretsIn
 - The region beside a person of a public page is refused when it names a village of the list, open or secret, of any season: 0090 names_a_village, apps/app/src/components/page-editor/village.ts
 - An event asks before it is saved unless its team alone or a role of the office reads it, a material whenever it is saved; words that said the same to the same readers before ask nothing: apps/app/src/components/events/actions.ts, components/resource-editor/actions.ts
-- An announcement, a campaign and a survey say it in the question that stands before they are sent, whose way back is then "Change it": apps/app/src/pages/admin/seasons/[season]/announcements.astro, components/campaigns/SendStep.astro, components/surveys/Ask.astro
+- An announcement, a campaign and a survey say it in the question that stands before they are sent, whose way back is then "Change it": apps/app/src/pages/admin/seasons/[season]/announcements.astro, components/campaigns/AppSheet.astro and SendSheet.astro, components/surveys/SurveyScreen.astro
 
 ### P1-24 — what may be seen about somebody else
 
@@ -1499,8 +1501,9 @@ browser.
   limit of 256 MB; the first round on a server is to be watched.
 - Two people adding a photograph at the same moment: about one in twelve gets the answer that the page is out of
   date, and the page sends it again.
-- These places still have the older question, or none, before an act: a page's draft, the resource editor, surveys,
-  email templates, the form builder, the inbox's routes, songs.
+- These places still have the older question, or none, before an act: a page's draft, the resource editor, email
+  templates, the form builder, the inbox's routes, songs. Surveys were on this list until P1-23: the question before one
+  is sent, closed or removed is the panel's sheet since.
 - The panel's frame adds one transaction and up to nine counts to each page. It was not measured under load.
 - The panel is in English for a person made by the first-admin command, or imported without a language, until that
   person chooses one: the column's default is English.

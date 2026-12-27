@@ -155,14 +155,14 @@ describe('SeasonPick', () => {
   ];
 
   test('keeps the rest of the address and leaves what held for one season', async () => {
-    const url = new URL('https://app.test/admin/money?state=draft&page=3&done=saved&season=a');
+    const url = new URL('https://app.test/money?state=draft&page=3&done=saved&season=a');
     const markup = await draw(SeasonPick, { seasons, season: 'a', url });
-    expect(markup).toContain('href="/admin/money?state=draft&amp;season=b"');
+    expect(markup).toContain('href="/money?state=draft&amp;season=b"');
     expect(markup).toMatch(/id="pk-season-pick" popover="auto"/);
   });
 
   test('one season is its name, with no menu', async () => {
-    const url = new URL('https://app.test/admin/money');
+    const url = new URL('https://app.test/money');
     const markup = await draw(SeasonPick, { seasons: seasons.slice(0, 1), season: 'a', url });
     expect(markup).toContain('Season A');
     expect(markup).not.toContain('popover');

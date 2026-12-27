@@ -1,0 +1,261 @@
+---
+/**
+ * A new expense of any team or of the season's pot (docs/slices/P3-01.md; docs/slices/P1-22.md, 3.6 "New expense"; FIN-05,
+ * FIN-06, FIN-10), whichever address drew it: its page (pages/money/expenses/new.astro), or the one it is posted to
+ * (pages/admin/money/expenses/new.astro), which draws it again when it is refused, with what was typed.
+ *
+ * It takes two steps: the team and the receipt, a file dropped on a computer or a photograph on a phone
+ * (../ReceiptStart.astro), whose capture posts to /admin/money/receipts and comes back with `?capture=<id>`; then the
+ * form, filled from the capture, which fixes its team and season and joins the new expense, with the receipt beside it
+ * where there is room. `?typed=yes` opens the form empty, `?link=yes` the first step with the field for the code's link
+ * in sight. With `?corrects=<expense>` the form enters a correcting entry of that accepted expense, for its team and
+ * in its currency, with a signed difference.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import { normalId } from '@platform/core/access/scopes';
+import { translator, type Locale } from '@platform/i18n';
+import { categoryName } from '@platform/season/finance/categories';
+import { captureFill } from '@platform/season/finance/receipts';
+
+import Panel from '../../../layouts/Panel.astro';
+import Action from '../../panel/Action.astro';
+import Card from '../../panel/Card.astro';
+import Empty from '../../panel/Empty.astro';
+import FormRow from '../../panel/FormRow.astro';
+import Notice from '../../panel/Notice.astro';
+import SaveBar from '../../panel/SaveBar.astro';
+import type { Values } from '../../staff/form.ts';
+import { withQuery } from '../../staff/paths.ts';
+import { POT_FIELD } from '../actions.ts';
+import ExpenseFields from '../ExpenseFields.astro';
+import Lines from '../Lines.astro';
+import { loadNewExpensePage, type NewExpensePage } from '../load.ts';
+import {
+  LINK_ANCHOR,
+  LINK_PARAMETER,
+  NEW_EXPENSE_PATH,
+  NEW_EXPENSE_POST,
+  readingPath,
+  receiptPath,
+  RECEIPTS_PATH,
+  SHOPS_PATH,
+  TYPED_PARAMETER,
+} from '../paths.ts';
+import ReceiptRead from '../ReceiptRead.astro';
+import ReceiptStart from '../ReceiptStart.astro';
+import { faultsOf, type Refusal, refusalOf } from '../refusal.ts';
+import { captureForm, faultText, moneyText } from '../words.ts';
+import type { Where } from './load.ts';
+import '../finance.css';
+import './expenses.css';
+
+interface Props {
+  actor: Actor;
+  locale: Locale;
+  where: Where;
+  /** The post that was refused, and what was typed. */
+  refused?: { refusal: Refusal; posted: Values | undefined } | undefined;
+}
+
+const { actor, locale, where, refused } = Astro.props;
+const t = translator(locale);
+const posted = refused?.posted;
+let refusal = refused?.refusal;
+const asked = Astro.url.searchParams.get('season');
+const correctsAsked = normalId(Astro.url.searchParams.get('corrects') ?? '') ?? null;
+const captureAsked = normalId(Astro.url.searchParams.get('capture') ?? '') ?? null;
+
+let page: NewExpensePage | undefined;
+if (refusal?.kind !== 'failed') {
+  try {
+    page = await loadNewExpensePage(
+      Astro.locals.services().pool,
+      actor,
+      posted?.['season'] ?? asked,
+      normalId(posted?.['corrects'] ?? '') ?? correctsAsked,
+      normalId(posted?.['capture'] ?? '') ?? captureAsked,
+    );
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const season = page?.season;
+const original = page?.original;
+const faults = faultsOf(refusal);
+const capture = page?.capture;
+const filled = capture === undefined ? undefined : captureForm(captureFill(capture));
+const values: Values = posted ?? filled?.values ?? {};
+/** The team the list the reader comes from was narrowed to. */
+const teamAsked = Astro.url.searchParams.get('team') ?? '';
+const teamChoice = posted?.['team'] ?? teamAsked;
+/** Whom the expense may be of: the teams the reader enters for, and the season's pot. */
+const places = [
+  ...(page?.teams ?? []).map((team) => ({ value: team.id, label: team.name })),
+  ...(page?.pot === true ? [{ value: POT_FIELD, label: t('finance.pot') }] : []),
+];
+/** The first step: nothing to correct, nothing captured, nothing typed yet. */
+const starting =
+  original === undefined &&
+  capture === undefined &&
+  posted === undefined &&
+  Astro.url.searchParams.get(TYPED_PARAMETER) === null;
+/** The first step again, for the same season and team. */
+const startHref = (more: Record<string, string> = {}): string =>
+  withQuery(NEW_EXPENSE_PATH, Astro.url, {
+    season: season?.id ?? '',
+    ...(teamAsked === '' ? {} : { team: teamAsked }),
+    ...more,
+  });
+const originalCategory =
+  original === undefined
+    ? undefined
+    : page?.categories.find((each) => each.id === original.current.category);
+---
+
+<Panel
+  title={original === undefined ? t('panel.page.newExpense') : t('finance.correction.title')}
+  locale={locale}
+  place={NEW_EXPENSE_PATH}
+>
+  {page === undefined ? (
+    <Empty
+      title={
+        refusal?.kind === 'refused' && refusal.code === 'not_found'
+          ? t('finance.refused.not_found')
+          : t('error.server.text')
+      }
+      icon="alert"
+    />
+  ) : season === undefined ? (
+    <Empty title={t('finance.empty.seasons')} icon="calendar" />
+  ) : (
+    <>
+      <Lines url={Astro.url} locale={locale} refusal={refusal} form="new" />
+      {original !== undefined && (
+        <Notice tone="info">
+          <p>
+            {t('finance.correction.intro', {
+              amount: moneyText(locale, original.current.money),
+              category:
+                originalCategory === undefined ? '—' : categoryName(originalCategory, locale),
+            })}
+          </p>
+        </Notice>
+      )}
+      {season.state === 'archived' ? (
+        <Notice>
+          <p>{t('finance.archived')}</p>
+        </Notice>
+      ) : (
+        <div
+          class:list={[
+            'fi-column',
+            starting ? 'ex-start' : capture === undefined ? 'ex-typed' : 'ex-new',
+          ]}
+        >
+          {starting ? (
+            <ReceiptStart
+              locale={locale}
+              action={withQuery(RECEIPTS_PATH, Astro.url, { season: season.id })}
+              typeHref={withQuery(NEW_EXPENSE_PATH, Astro.url, {
+                season: season.id,
+                ...(teamAsked === '' ? {} : { team: teamAsked }),
+                [TYPED_PARAMETER]: 'yes',
+              })}
+              season={season.id}
+              teams={page.teams}
+              pot={page.pot}
+              team={teamAsked}
+              linkOpen={Astro.url.searchParams.get(LINK_PARAMETER) !== null}
+            />
+          ) : (
+            <form method="post" action={withQuery(NEW_EXPENSE_POST, Astro.url)} class="fi-form">
+              <input type="hidden" name="season" value={season.id} />
+              {original === undefined && capture === undefined && posted === undefined && (
+                <p class="fi-links">
+                  <a href={startHref()}>{t('finance.shot.title')}</a>
+                </p>
+              )}
+              {original !== undefined && (
+                <>
+                  <input type="hidden" name="corrects" value={original.id} />
+                  <input type="hidden" name="team" value={original.team ?? POT_FIELD} />
+                </>
+              )}
+              {capture !== undefined && (
+                <>
+                  <input type="hidden" name="capture" value={capture.id} />
+                  <input type="hidden" name="team" value={capture.team ?? POT_FIELD} />
+                  <ReceiptRead
+                    large
+                    locale={locale}
+                    capture={capture}
+                    filled={Object.keys(filled?.notes ?? {}).length > 0}
+                    photoHref={(receipt) => withQuery(receiptPath(receipt), Astro.url)}
+                    againHref={startHref()}
+                    readingHref={posted === undefined ? readingPath(capture.id) : undefined}
+                    selfHref={withQuery(NEW_EXPENSE_PATH, Astro.url, { capture: capture.id })}
+                    linkHref={`${startHref({ [LINK_PARAMETER]: 'yes' })}#${LINK_ANCHOR}`}
+                    team={
+                      places.find((place) => place.value === (capture.team ?? POT_FIELD))?.label
+                    }
+                  />
+                </>
+              )}
+              {capture === undefined && original === undefined && (
+                <Card>
+                  <FormRow
+                    label={t('finance.field.team')}
+                    for="new-team"
+                    fault={faultText(t, faults, 'team')}
+                    faultId="new-team-fault"
+                  >
+                    <select id="new-team" name="team" required>
+                      {places.length > 1 && (
+                        <option value="" selected={teamChoice === ''}>
+                          {t('finance.choose')}
+                        </option>
+                      )}
+                      {places.map((place) => (
+                        <option value={place.value} selected={teamChoice === place.value}>
+                          {place.label}
+                        </option>
+                      ))}
+                    </select>
+                  </FormRow>
+                </Card>
+              )}
+              <ExpenseFields
+                prefix="new"
+                shops={withQuery(SHOPS_PATH, Astro.url, { season: season.id })}
+                locale={locale}
+                categories={page.categories}
+                values={
+                  posted === undefined && original !== undefined
+                    ? {
+                        category: original.current.category,
+                        currency: original.current.money.currency,
+                      }
+                    : values
+                }
+                faults={faults}
+                correction={original?.current.money.currency}
+                notes={posted === undefined ? filled?.notes : undefined}
+              />
+              <SaveBar>
+                <Action kind="primary" name="action" value="expense.submit" icon="send">
+                  {t('finance.expense.submitNew')}
+                </Action>
+                <Action kind="quiet" name="action" value="expense.draft">
+                  {t('finance.expense.saveDraft')}
+                </Action>
+              </SaveBar>
+            </form>
+          )}
+        </div>
+      )}
+    </>
+  )}
+</Panel>

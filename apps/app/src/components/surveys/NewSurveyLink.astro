@@ -1,0 +1,30 @@
+---
+/**
+ * "New survey", the action of this view of Messages, for whoever may make one. It lies on the soft ground: the one
+ * orange button of these pages sends, reminds or opens (docs/slices/P1-23.md, section 10).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { NEW_SURVEY } from './paths.ts';
+import { listPath, type SurveyList } from './screen.ts';
+import '../applications/people.css';
+
+interface Props {
+  list: SurveyList;
+  locale: Locale;
+}
+
+const { list, locale } = Astro.props;
+const t = translator(locale);
+---
+
+{list.makes.length > 0 && (
+  <a
+    class="se-button pk-button ap-soft"
+    href={`${listPath(list, Astro.url, { add: NEW_SURVEY.add })}#${NEW_SURVEY.at}`}
+  >
+    <Icon name="plus" size={18} />
+    <span>{t('survey.list.new')}</span>
+  </a>
+)}

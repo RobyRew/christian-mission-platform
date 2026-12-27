@@ -1,0 +1,41 @@
+---
+/**
+ * A published material as its readers have it, for whoever changes the materials (docs/slices/P1-23.md, section 4), at
+ * `/materials/<id>?read=1`: the player, the words of a song and the files, drawn by the readers' own part
+ * (components/portal-resources/Material.astro). The way back leads to the office's page of the material
+ * (./OfficeRecord.astro), whose button opens this one.
+ */
+import { fallbackLang } from '@platform/content/values';
+import type { Actor } from '@platform/core/access/authorize';
+import type { Locale } from '@platform/i18n';
+import type { PortalResource } from '@platform/resources/portal';
+import type { Song } from '@platform/resources/song';
+
+import One from '../../layouts/One.astro';
+import Material from '../portal-resources/Material.astro';
+import { materialPath, MATERIALS_PATH } from '../portal-resources/paths.ts';
+import { withQuery } from '../staff/paths.ts';
+import { textIn } from '../staff/words.ts';
+
+interface Props {
+  found: { resource: PortalResource; song: Song | null };
+  actor: Actor;
+  locale: Locale;
+}
+
+const { found, actor, locale } = Astro.props;
+const { resource, song } = found;
+const title = textIn(resource.title, locale);
+---
+
+<One
+  title={title}
+  locale={locale}
+  actor={actor}
+  width="column"
+  place={`${MATERIALS_PATH}/[resource]`}
+  back={{ label: title, href: withQuery(materialPath(resource.id), Astro.url) }}
+  titleLang={fallbackLang(resource.title, locale)}
+>
+  <Material resource={resource} song={song} locale={locale} />
+</One>
