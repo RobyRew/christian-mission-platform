@@ -15,6 +15,9 @@
  * alone let a later one through (docs/hardening.md, P2-08.1).
  * A campaign with no reader left waiting is `sent`. A notice of an event (docs/slices/P4-07.md, choice 9) is
  * written from the event as the public site shows it; one the site no longer shows skips its readers.
+ *
+ * A run also tells of the announcements for teams that were written while an evening on the big screen lasted, once it
+ * is over (`announcement_waiting_notices`, 0099).
  */
 import type { Queryable } from '@platform/db/context';
 import { isLocale, type Locale } from '@platform/i18n';
@@ -47,6 +50,8 @@ export interface DeliveryRun {
   queued: number;
   skipped: number;
   finished: number;
+  /** The announcements told of after an evening on the big screen. */
+  told: number;
 }
 
 function rowsOf<R>(result: unknown): R[] {
@@ -213,7 +218,16 @@ export async function deliverCampaigns(
   settings: TemplateSettings,
   batch: number = DELIVERY_BATCH,
 ): Promise<DeliveryRun> {
-  const run: DeliveryRun = { started: await startDue(client), queued: 0, skipped: 0, finished: 0 };
+  const [waited] = rowsOf<{ told: number }>(
+    await client.query(`select announcement_waiting_notices() as told`),
+  );
+  const run: DeliveryRun = {
+    started: await startDue(client),
+    queued: 0,
+    skipped: 0,
+    finished: 0,
+    told: waited?.told ?? 0,
+  };
   const sending = rowsOf<Sending>(
     await client.query(
       `select id::text as id, kind, season_id::text as season_id, subject, body, fallback_locale, notice,

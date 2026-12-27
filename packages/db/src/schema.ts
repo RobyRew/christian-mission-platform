@@ -1485,7 +1485,11 @@ export const campaignRecipient = pgTable('campaign_recipient', {
   queuedAt: instant('queued_at'),
 });
 
-/** An announcement to everyone in a season (docs/slices/P2-08.md, COM-05). */
+/**
+ * An announcement to everyone in a season, or to some of its teams (docs/slices/P2-08.md, COM-05;
+ * 0099_messages_sent.sql). `waits` says that it was written during an evening on the big screen, and that its people
+ * are told when that is over.
+ */
 export const announcement = pgTable('announcement', {
   id: uuid('id').primaryKey().defaultRandom(),
   seasonId: uuid('season_id')
@@ -1496,6 +1500,8 @@ export const announcement = pgTable('announcement', {
   emailed: boolean('emailed').notNull().default(false),
   authorId: uuid('author_id').references(() => person.id),
   createdAt: instant('created_at').notNull().defaultNow(),
+  teams: uuid('teams').array().notNull().default([]),
+  waits: boolean('waits').notNull().default(false),
 });
 
 /**
@@ -1847,7 +1853,8 @@ export const travelDetails = pgTable('travel_details', {
 
 /**
  * The state of an accepted person's contribution (docs/slices/P2-04.md, APL-19); without an amount the
- * season's cost for the region is expected. Who set it and when are written by the database.
+ * season's cost for the region is expected. Who set it and when are written by the database, and so is the sum it
+ * had when it was marked paid (0098_contribution_paid.sql), which a later price leaves as it was.
  */
 export const contribution = pgTable('contribution', {
   applicationId: uuid('application_id')
@@ -1859,6 +1866,8 @@ export const contribution = pgTable('contribution', {
   state: text('state').notNull().default('pending'),
   amountMinor: bigint('amount_minor', { mode: 'number' }),
   currency: text('currency'),
+  paidMinor: bigint('paid_minor', { mode: 'number' }),
+  paidCurrency: text('paid_currency'),
   setBy: uuid('set_by')
     .notNull()
     .references(() => person.id),
@@ -2416,6 +2425,9 @@ export const teamReconciliation = pgTable('team_reconciliation', {
   returnedAt: instant('returned_at'),
   closedBy: uuid('closed_by').references(() => person.id),
   closedAt: instant('closed_at'),
+  /** Who received the cash the team gave back, and on which day (0097): written when it is closed. */
+  cashReceivedBy: uuid('cash_received_by').references(() => person.id),
+  cashReceivedOn: date('cash_received_on'),
   note: text('note'),
   version: integer('version').notNull().default(1),
   createdAt: instant('created_at').notNull().defaultNow(),

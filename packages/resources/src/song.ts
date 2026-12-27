@@ -113,6 +113,42 @@ export async function getSong(client: Queryable, id: string): Promise<Song | nul
   };
 }
 
+/** What the list of the materials says of a song: the languages it has words in, and the size of its recording. */
+export interface SongFacts {
+  /** In the order English, Romanian, Spanish. */
+  words: ResourceLocale[];
+  /** In bytes; none without a recording that is ready. */
+  audioBytes: number | null;
+}
+
+/** The facts of every song, by the id of its resource; one that has no song's rows yet is not in it. */
+export async function songFacts(client: Queryable): Promise<Map<string, SongFacts>> {
+  const rows = rowsOf<{
+    resource_id: string;
+    words: ResourceLocale[] | null;
+    audio_bytes: string | number | null;
+  }>(
+    await client.query(
+      `select s.resource_id,
+              (select array_agg(l.locale order by array_position($1::text[], l.locale))
+                 from song_lyrics l where l.resource_id = s.resource_id) as words,
+              case when a.state = 'ready' then a.byte_size end as audio_bytes
+         from song s
+         left join media_asset a on a.id = s.audio_asset_id`,
+      [LOCALE_ORDER],
+    ),
+  );
+  return new Map(
+    rows.map((row) => [
+      row.resource_id,
+      {
+        words: row.words ?? [],
+        audioBytes: row.audio_bytes === null ? null : Number(row.audio_bytes),
+      },
+    ]),
+  );
+}
+
 /** The resource locked at `expected` when it is a song (`invalid` with `kind` otherwise), with its song's row. */
 async function lockedSong(client: Queryable, id: unknown, expected: unknown) {
   const row = await lockedResource(client, id, expected);

@@ -352,3 +352,92 @@ export async function setAllocation(client: Queryable, change: AllocationChange)
   });
   return id;
 }
+
+/** The name of a field of the plan's form that `FinanceError.fields` gives: of a team's sum, or of a kind's. */
+export const allocationField = (team: string | null): string => `team-${team ?? 'pot'}`;
+export const lineField = (category: string): string => `kind-${category}`;
+
+/** One sum of a plan as its form gives it: empty is `null`. `expected` is the version read, null for one not set yet. */
+export interface PlanSum {
+  amountMinor: number | null;
+  expected: number | null;
+}
+
+/** A season's whole plan, saved at once (docs/slices/P1-22.md, 3.6). */
+export interface PlanChange {
+  season: string;
+  currency: Currency;
+  totalMinor: number;
+  note: string | null;
+  /** Why the sums of the teams pass the season's, when they do. */
+  reason: string | null;
+  expected: number | null;
+  allocations: (PlanSum & { team: string | null })[];
+  lines: (PlanSum & { category: string })[];
+}
+
+/**
+ * Saves the season's budget, the sum of every team and of the pot, and the line of every kind of expense, in the caller's
+ * one transaction: all of it or nothing. A sum that says what is set already is not written, and keeps who set it and
+ * when; one that changed since it was read is `stale`. The order of the writes is such that no write in between passes
+ * the budget when the plan as a whole does not: what falls goes first, the season's sum before what rises.
+ *
+ * Refused: `over_budget` on `reason` for a plan whose teams pass the season's sum without a reason; `invalid` on the
+ * field of a sum that was read as set and is empty now; and as `setBudget`, `setAllocation` and `setBudgetLine`.
+ */
+export async function savePlan(client: Queryable, plan: PlanChange): Promise<void> {
+  const now = await readBudget(client, plan.season);
+  const budget = now.budget;
+  const changed = plan.allocations.flatMap((sum) => {
+    const set = now.allocations.find((each) => each.team === sum.team);
+    if (sum.amountMinor === null) {
+      if (set === undefined) return [];
+      if (set.version !== sum.expected) throw new FinanceError('stale');
+      throw new FinanceError('invalid', [allocationField(sum.team)]);
+    }
+    if (set?.amountMinor === sum.amountMinor) return [];
+    if ((set?.version ?? null) !== sum.expected) throw new FinanceError('stale');
+    return [
+      { ...sum, amountMinor: sum.amountMinor, was: set?.amountMinor ?? 0, note: set?.note ?? null },
+    ];
+  });
+  const allocated =
+    now.allocatedMinor + changed.reduce((sum, each) => sum + each.amountMinor - each.was, 0);
+  const over = allocated > plan.totalMinor;
+  const total =
+    budget?.totalMinor !== plan.totalMinor ||
+    budget.currency !== plan.currency ||
+    budget.note !== plan.note ||
+    (over && plan.reason !== null && budget.reason !== plan.reason);
+  if (over && plan.reason === null && (total || changed.length > 0)) {
+    throw new FinanceError('over_budget', ['reason']);
+  }
+  const { season, reason } = plan;
+  const allocate = async (rises: boolean): Promise<void> => {
+    for (const { team, amountMinor, was, note, expected } of changed) {
+      if (amountMinor > was !== rises) continue;
+      await setAllocation(client, { season, team, amountMinor, note, reason, expected });
+    }
+  };
+  // Before the first budget there is nothing that falls, and an allocation needs one.
+  if (budget !== null) await allocate(false);
+  if (total) {
+    if (budget !== null && budget.version !== plan.expected) throw new FinanceError('stale');
+    await setBudget(client, {
+      season,
+      currency: plan.currency,
+      totalMinor: plan.totalMinor,
+      note: plan.note,
+      reason,
+      expected: plan.expected,
+    });
+  }
+  if (budget === null) await allocate(false);
+  await allocate(true);
+  for (const { category, amountMinor, expected } of plan.lines) {
+    const set = now.lines.find((each) => each.category === category);
+    if ((set?.amountMinor ?? null) === amountMinor) continue;
+    if ((set?.version ?? null) !== expected) throw new FinanceError('stale');
+    await setBudgetLine(client, { season, category, amountMinor, expected });
+  }
+}

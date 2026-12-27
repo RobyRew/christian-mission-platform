@@ -70,20 +70,27 @@ export function readAmount(amount: unknown, currency: unknown): Money | null {
   return { amountMinor, currency: code };
 }
 
-/** The amount a person is expected to give: the one set, else the season's cost; null when neither. */
+/** An amount as a row holds it, in its two columns; null while they are empty. */
+function moneyOf(minor: string | null, currency: string | null): Money | null {
+  return minor === null || currency === null ? null : { amountMinor: Number(minor), currency };
+}
+
+/**
+ * The amount a person is expected to give: the one set, else the season's cost; null when neither. Of a paid
+ * contribution it is what was written down on the day it was marked paid (0098), and never the cost of today: null when
+ * none was asked then.
+ */
 export function expectedOf(row: {
+  state: ContributionState | null;
   amount_minor: string | null;
   currency: string | null;
   cost_minor: string | null;
   cost_currency: string | null;
+  paid_minor: string | null;
+  paid_currency: string | null;
 }): Money | null {
-  if (row.amount_minor !== null && row.currency !== null) {
-    return { amountMinor: Number(row.amount_minor), currency: row.currency };
-  }
-  if (row.cost_minor !== null && row.cost_currency !== null) {
-    return { amountMinor: Number(row.cost_minor), currency: row.cost_currency };
-  }
-  return null;
+  if (row.state === 'paid') return moneyOf(row.paid_minor, row.paid_currency);
+  return moneyOf(row.amount_minor, row.currency) ?? moneyOf(row.cost_minor, row.cost_currency);
 }
 
 /** One accepted person of a season and their contribution, as the staff page lists them. */
@@ -103,7 +110,7 @@ export interface ContributionRow {
   cost: Money | null;
   /** The amount staff set, when they set one. */
   set: Money | null;
-  /** What is expected: `set`, else `cost`. */
+  /** What is expected: `set`, else `cost`; once it is paid, what was paid. */
   expected: Money | null;
   /** Who set the state last and when; null while nobody has. */
   setBy: { givenName: string; familyName: string; at: Date } | null;
@@ -123,6 +130,8 @@ interface ListRow {
   state: ContributionState;
   amount_minor: string | null;
   currency: string | null;
+  paid_minor: string | null;
+  paid_currency: string | null;
   set_by_given: string | null;
   set_by_family: string | null;
   set_at: Date | null;
@@ -143,14 +152,8 @@ function contributionRowOf(row: ListRow): ContributionRow {
     region: row.region,
     country: row.country,
     state: row.state,
-    cost:
-      row.cost_minor === null || row.cost_currency === null
-        ? null
-        : { amountMinor: Number(row.cost_minor), currency: row.cost_currency },
-    set:
-      row.amount_minor === null || row.currency === null
-        ? null
-        : { amountMinor: Number(row.amount_minor), currency: row.currency },
+    cost: moneyOf(row.cost_minor, row.cost_currency),
+    set: moneyOf(row.amount_minor, row.currency),
     expected: expectedOf(row),
     setBy:
       row.set_by_given === null || row.set_by_family === null || row.set_at === null
@@ -175,7 +178,8 @@ export async function readSeasonContributions(
     await client.query(
       `select application::text as application, person::text as person, given_name, family_name,
               region::text as region, country, cost_minor::text as cost_minor, cost_currency, state,
-              amount_minor::text as amount_minor, currency, set_by_given, set_by_family, set_at, version
+              amount_minor::text as amount_minor, currency, paid_minor::text as paid_minor, paid_currency,
+              set_by_given, set_by_family, set_at, version
          from contribution_list($1)
         order by family_name, given_name, application`,
       [season],
@@ -206,7 +210,8 @@ export async function readApplicationContribution(
     await client.query(
       `select application::text as application, person::text as person, given_name, family_name,
               region::text as region, country, cost_minor::text as cost_minor, cost_currency, state,
-              amount_minor::text as amount_minor, currency, set_by_given, set_by_family, set_at, version
+              amount_minor::text as amount_minor, currency, paid_minor::text as paid_minor, paid_currency,
+              set_by_given, set_by_family, set_at, version
          from contribution_list($1)
         where application = $2`,
       [season, application],
@@ -265,7 +270,7 @@ export interface ContributionTotal {
 export interface ContributionFigures {
   /** How many people are in each state. */
   counts: Record<ContributionState, number>;
-  /** The amounts expected, by currency and state, in the order of the currencies and of the states. */
+  /** The amounts expected, or paid, by currency and state, in the order of the currencies and of the states. */
   totals: ContributionTotal[];
   /** How many expect no amount: a voluntary contribution, or a region without a cost. */
   voluntary: number;
@@ -313,8 +318,8 @@ export function figuresOf(rows: readonly ContributionRow[]): ContributionFigures
 export interface ContributionChange {
   application: string;
   state: ContributionState;
-  /** The amount expected, or null to follow the season's cost. */
-  amount: Money | null;
+  /** The amount expected, or null to follow the season's cost; left out, the one staff set stays as it is. */
+  amount?: Money | null;
   /** The version read, or null when the contribution had no row yet. */
   expected: number | null;
 }
@@ -333,6 +338,8 @@ export async function setContribution(
   if (!isId(change.application) || !isContributionState(change.state)) {
     throw new TripError('invalid');
   }
+  /** Marked paid and taken back, for one or for many, say nothing of the amount. */
+  const kept = change.amount === undefined;
   const amountMinor = change.amount?.amountMinor ?? null;
   const currency = change.amount?.currency ?? null;
   let written: { application_id: string }[];
@@ -353,10 +360,13 @@ export async function setContribution(
       await refusing(() =>
         client.query(
           `update contribution
-              set state = $2, amount_minor = $3, currency = $4, version = version + 1
+              set state = $2,
+                  amount_minor = case when $6 then amount_minor else $3 end,
+                  currency = case when $6 then currency else $4 end,
+                  version = version + 1
             where application_id = $1 and version = $5
            returning application_id::text as application_id`,
-          [change.application, change.state, amountMinor, currency, change.expected],
+          [change.application, change.state, amountMinor, currency, change.expected, kept],
         ),
       ),
     );
@@ -374,6 +384,6 @@ export async function setContribution(
     action: 'contribution.set',
     entity: 'contribution',
     entityId: change.application,
-    fields: ['state', 'amount_minor', 'currency'],
+    fields: kept ? ['state'] : ['state', 'amount_minor', 'currency'],
   });
 }

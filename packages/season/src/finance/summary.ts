@@ -303,3 +303,72 @@ export function spentBy(figures: Figures, states: readonly ExpenseState[]): Mone
     .sort(([one], [other]) => one.localeCompare(other))
     .map(([currency, amountMinor]) => ({ amountMinor, currency }));
 }
+
+/** The cash a team's leaders carry in one currency: what was handed to them less what they paid from it. */
+export interface CarriedCash {
+  team: string;
+  money: Money;
+}
+
+/**
+ * What the leaders of `season`'s teams carry, by team and currency: the advances not voided, confirmed or not, less the
+ * expenses paid from them that were sent and not rejected. A draft is in no sum of the season, so what it says was paid
+ * is still counted here. A team whose reconciliation is closed carries nothing: what it had came back. A currency in
+ * which more was paid than was handed over is left out, as nobody carries less than nothing.
+ */
+export async function readCarried(client: Queryable, season: string): Promise<CarriedCash[]> {
+  if (!isId(season)) throw new FinanceError('not_found');
+  return rowsOf<{ team: string; currency: Currency; amount_minor: string }>(
+    await client.query(
+      `select m.team_id::text as team, m.currency, sum(m.amount)::text as amount_minor
+         from (
+           select team_id, currency, amount_minor as amount
+             from cash_advance
+            where season_id = $1 and voided_at is null
+           union all
+           select e.team_id, r.currency, -r.amount_minor
+             from expense e
+             join lateral (
+               select x.currency, x.amount_minor, x.paid_from from expense_revision x
+                where x.expense_id = e.id order by x.number desc limit 1
+             ) r on r.paid_from = 'advance'
+            where e.season_id = $1 and e.team_id is not null and e.state not in ('draft', 'rejected')
+         ) m
+        where not exists (
+          select from team_reconciliation c where c.team_id = m.team_id and c.state = 'closed'
+        )
+        group by m.team_id, m.currency
+       having sum(m.amount) > 0
+        order by m.team_id, m.currency`,
+      [season],
+    ),
+  ).map((row) => ({
+    team: row.team,
+    money: { amountMinor: Number(row.amount_minor), currency: row.currency },
+  }));
+}
+
+/** The expenses of a team, or of the pot, that wait for the person who wrote them. */
+export interface AuthorWaits {
+  team: string | null;
+  author: string;
+  /** `queried` waits for an answer, `draft` to be sent. */
+  state: 'queried' | 'draft';
+  count: number;
+}
+
+/** Who of `season` has a question to answer or a draft to send, the oldest first, from the rows the context reaches. */
+export async function readAuthorsAsked(client: Queryable, season: string): Promise<AuthorWaits[]> {
+  if (!isId(season)) throw new FinanceError('not_found');
+  return rowsOf<AuthorWaits>(
+    await client.query(
+      `select e.team_id::text as team, e.author_id::text as author, e.state,
+              count(*)::integer as count
+         from expense e
+        where e.season_id = $1 and e.state in ('queried', 'draft')
+        group by e.team_id, e.author_id, e.state
+        order by min(e.updated_at)`,
+      [season],
+    ),
+  );
+}

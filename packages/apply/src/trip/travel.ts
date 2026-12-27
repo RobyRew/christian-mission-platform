@@ -228,7 +228,10 @@ export interface OwnTrip {
   travel: TravelDetails | null;
   contribution: {
     state: ContributionState;
-    /** The amount expected: the one staff set, else the season's cost for the region; null when voluntary. */
+    /**
+     * The amount expected: the one staff set, else the season's cost for the region; null when voluntary. Once it is
+     * paid, what was paid.
+     */
     expected: Money | null;
     /** The season's words beside the cost of the region, in each language it has, when it has some. */
     note: Record<string, string> | null;
@@ -246,6 +249,8 @@ interface OwnRow extends TravelRow {
   contribution_state: ContributionState | null;
   amount_minor: string | null;
   currency: string | null;
+  paid_minor: string | null;
+  paid_currency: string | null;
   cost_minor: string | null;
   cost_currency: string | null;
   cost_note: Record<string, string> | null;
@@ -264,7 +269,7 @@ function ownTripOf(row: OwnRow): OwnTrip {
     travel: travelOf(row),
     contribution: {
       state: row.contribution_state ?? 'pending',
-      expected: expectedOf(row),
+      expected: expectedOf({ ...row, state: row.contribution_state }),
       note: row.cost_note,
     },
   };
@@ -273,6 +278,7 @@ function ownTripOf(row: OwnRow): OwnTrip {
 const OWN_QUERY = `select a.id::text as application, s.id::text as season, s.slug, s.name, s.state,
        s.starts_on::text as starts_on, s.ends_on::text as ends_on, ${TRAVEL_COLUMNS},
        c.state as contribution_state, c.amount_minor::text as amount_minor, c.currency,
+       c.paid_minor::text as paid_minor, c.paid_currency,
        k.amount_minor::text as cost_minor, k.currency as cost_currency, k.note as cost_note
   from application a
   join season s on s.id = a.season_id

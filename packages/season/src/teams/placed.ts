@@ -49,3 +49,17 @@ export async function placedIn(client: Queryable, season: string): Promise<Place
     return [{ person, in: out ? { team: id, name, order, function: what } : undefined }];
   });
 }
+
+/**
+ * Which of `teams` somebody leads, and nobody's name: also of a team that is still a secret, where it says that a leader
+ * was chosen and not who. It names no person, so no reading is recorded.
+ */
+export async function teamsLed(client: Queryable, teams: readonly string[]): Promise<Set<string>> {
+  if (teams.length === 0) return new Set();
+  const { rows } = (await client.query(
+    `select distinct m.team_id::text as team
+       from team_member m where m.team_id = any ($1::uuid[]) and m.function = 'leader'`,
+    [teams],
+  )) as { rows: { team: string }[] };
+  return new Set(rows.map(({ team }) => team));
+}

@@ -141,6 +141,11 @@ const GUARDS: Readonly<Record<string, [FinanceErrorCode, string?]>> = {
   reconciliation_state: ['state'],
   reconciliation_self: ['self'],
   team_reconciliation_note: ['invalid', 'note'],
+  // 0097_cash_returned.sql: who received the cash that came back, and when.
+  reconciliation_cash: ['invalid', 'receivedBy'],
+  reconciliation_cash_self: ['invalid', 'receivedBy'],
+  reconciliation_cash_by: ['invalid', 'receivedBy'],
+  reconciliation_cash_on: ['invalid', 'receivedOn'],
   ledger_locked: ['locked'],
   money_closed: ['closed'],
   money_close_pending: ['pending'],

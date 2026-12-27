@@ -69,7 +69,7 @@ interface DatabaseRefusal {
   constraint?: unknown;
 }
 
-/** The refusal each named check or guard of 0039_campaigns.sql stands for. */
+/** The refusal each named check or guard of 0039_campaigns.sql, 0090 and 0099 stands for. */
 const GUARDS: Readonly<Record<string, CampaignErrorCode>> = {
   campaign_guard: 'not_draft',
   campaign_draft: 'not_draft',

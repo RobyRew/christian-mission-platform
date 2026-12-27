@@ -209,6 +209,47 @@ export async function moveInSetlist(
   return getSetlist(client, season);
 }
 
+/**
+ * Puts a song at `position` of the list, and those between its place and that one move by one towards the place it left:
+ * what a hand does that lets it go there. A position past the end is the last; at its own nothing changes. `invalid` with
+ * `position` for one below 1 or no whole number, `not_found` when the song is not in the list.
+ */
+export async function placeInSetlist(
+  client: Queryable,
+  options: { season: string; resource: string; position: number },
+): Promise<SetlistEntry[]> {
+  if (!Number.isInteger(options.position) || options.position < 1) {
+    throw new ResourceError('invalid', ['position']);
+  }
+  const { season, resource } = await checked(client, options);
+  await lockList(client, season);
+  const list = await getSetlist(client, season);
+  const from = list.find((entry) => entry.resource === resource)?.position;
+  if (from === undefined) throw new ResourceError('not_found');
+  const to = Math.min(options.position, list.length);
+  if (to === from) return list;
+  await refused(async () => {
+    await client.query(
+      `update season_setlist
+          set position = case
+                when resource_id = $2::uuid then $4::integer
+                when $4::integer > $3::integer then position - 1
+                else position + 1
+              end
+        where season_id = $1
+          and position between least($3::integer, $4::integer) and greatest($3::integer, $4::integer)`,
+      [season, resource, from, to],
+    );
+  });
+  await recordChange(client, {
+    action: 'season.setlist',
+    entity: 'season',
+    entityId: season,
+    fields: ['position'],
+  });
+  return getSetlist(client, season);
+}
+
 /** Takes a song out of the list; the songs after it move up one place. `not_found` when it is not in it. */
 export async function removeFromSetlist(
   client: Queryable,

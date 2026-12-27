@@ -10,7 +10,6 @@
 import { isId } from '@platform/core/access/scopes';
 import type { Queryable } from '@platform/db/context';
 import { recordAccess, recordChange } from '@platform/db/records';
-import { charCount, normaliseText } from '@platform/forms/text';
 import { isLocale, type Locale } from '@platform/i18n';
 
 import { enqueue } from '../outbox.ts';
@@ -101,9 +100,8 @@ export interface Campaign {
   counts: { waiting: number; queued: number; skipped: number };
 }
 
-/** The most audience lists' items and the longest name, as the table holds them. */
+/** The most items of an audience's list, as the table holds them. */
 const MOST_ITEMS = 200;
-const NAME_LONGEST = 120;
 
 interface Row {
   id: string;
@@ -246,16 +244,6 @@ async function lockedCampaign(client: Queryable, id: string, expected: number): 
   if (campaign?.kind !== 'campaign') throw new CampaignError('not_found');
   if (campaign.version !== expected) throw new CampaignError('stale');
   return campaign;
-}
-
-/** A name of a form: one line of 1 to 120 characters. */
-export function readName(value: unknown): string {
-  if (typeof value !== 'string') throw new CampaignError('invalid', ['name']);
-  const normal = normaliseText(value, false);
-  if (!('text' in normal) || normal.text === '' || charCount(normal.text) > NAME_LONGEST) {
-    throw new CampaignError('invalid', ['name']);
-  }
-  return normal.text;
 }
 
 /** An optional id of a form: empty is none; anything else that is no id is `invalid` at `field`. */
@@ -460,6 +448,109 @@ export async function readAudienceMembers(
     email: row.email,
     optedOut: row.opted_out,
   }));
+}
+
+/** What became of the email of one reader (`campaign_results`, 0099). */
+export type Outcome = 'waiting' | 'sent' | 'returned' | 'failed' | 'skipped';
+
+/** Why a reader was left out, as the list keeps it (`campaign_recipient_skipped`). */
+export type SkipReason = 'no_address' | 'opted_out' | 'left' | 'refused' | 'unresolved';
+
+/** One reader of a message that left, with what became of theirs. */
+export interface Result {
+  /** Null for a subscriber, and for somebody who is no longer here. */
+  person: string | null;
+  givenName: string | null;
+  familyName: string | null;
+  email: string | null;
+  locale: Locale;
+  outcome: Outcome;
+  reason: SkipReason | null;
+}
+
+/**
+ * The readers of a message or a notice that was scheduled, by family name, with what became of the email of each: whose
+ * address sent it back, and who was left out and why. Read as the message itself is (`campaigns.send` in its reach; a
+ * notice also with `newsletter.manage`).
+ */
+export async function readResults(client: Queryable, id: string): Promise<Result[]> {
+  if (!isId(id)) return [];
+  const rows = rowsOf<{
+    person: string | null;
+    given_name: string | null;
+    family_name: string | null;
+    email: string | null;
+    locale: string;
+    outcome: Outcome;
+    reason: SkipReason | null;
+  }>(
+    await client.query(
+      `select person::text as person, given_name, family_name, email, locale, outcome, reason
+         from campaign_results($1)`,
+      [id],
+    ),
+  );
+  // The names and addresses of its readers are a detail read of personal data (03 §5, note 6).
+  await recordAccess(client, {
+    kind: 'read',
+    subject: 'campaign_audience',
+    filter: { campaign_id: id },
+    rowCount: rows.length,
+  });
+  return rows.map((row) => ({
+    person: row.person,
+    givenName: row.given_name,
+    familyName: row.family_name,
+    email: row.email,
+    locale: isLocale(row.locale) ? row.locale : 'en',
+    outcome: row.outcome,
+    reason: row.reason,
+  }));
+}
+
+/** The people of a season, or of one region of it, a message may name one by one (`campaign_choices`, 0099). */
+export async function readChoices(
+  client: Queryable,
+  season: string,
+  region: string | null,
+): Promise<Pickable[]> {
+  if (!isId(season)) return [];
+  const rows = rowsOf<{ person: string; given_name: string; family_name: string }>(
+    await client.query(
+      `select person::text as person, given_name, family_name from campaign_choices($1, $2)`,
+      [season, region],
+    ),
+  );
+  await recordAccess(client, {
+    kind: 'read',
+    subject: 'campaign_people',
+    filter: { season_id: season },
+    rowCount: rows.length,
+  });
+  return rows.map((row) => ({
+    person: row.person,
+    givenName: row.given_name,
+    familyName: row.family_name,
+  }));
+}
+
+/** How many people a group of a season holds: a status, those who lead a team (`leaders`), a team or a region. */
+export interface GroupCount {
+  kind: 'status' | 'role' | 'team' | 'region';
+  value: string;
+  people: number;
+}
+
+/** The groups of a season to send to, and of one region of it when `region` is given (`campaign_groups`, 0099). */
+export async function readGroups(
+  client: Queryable,
+  season: string,
+  region: string | null,
+): Promise<GroupCount[]> {
+  if (!isId(season)) return [];
+  return rowsOf<GroupCount>(
+    await client.query(`select kind, value, people from campaign_groups($1, $2)`, [season, region]),
+  );
 }
 
 /** Someone a campaign may pick by hand. */

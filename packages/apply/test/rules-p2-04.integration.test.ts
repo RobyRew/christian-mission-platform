@@ -15,6 +15,7 @@ import { seed } from '../../db/src/seed/seed.ts';
 import { type MigratedDatabase, migratedDatabase } from '../../db/test/support/database.ts';
 import type { Cell } from '../../sheet/src/sheet.ts';
 import {
+  type ContributionChange,
   type ContributionRow,
   expectedOf,
   figuresOf,
@@ -283,11 +284,29 @@ describe('readAmount (contributions.ts)', () => {
 });
 
 describe('expectedOf: the set amount wins over the season cost; voluntary gives null (contributions.ts)', () => {
-  const none = { amount_minor: null, currency: null, cost_minor: null, cost_currency: null };
+  const none = {
+    state: 'pending' as const,
+    amount_minor: null,
+    currency: null,
+    cost_minor: null,
+    cost_currency: null,
+    paid_minor: null,
+    paid_currency: null,
+  };
+
+  test('a paid contribution is what was paid, and never the cost of today', () => {
+    const today = { ...none, cost_minor: '10000', cost_currency: 'EUR' };
+    expect(
+      expectedOf({ ...today, state: 'paid', paid_minor: '8000', paid_currency: 'EUR' }),
+    ).toEqual({ amountMinor: 8000, currency: 'EUR' });
+    expect(expectedOf({ ...today, state: 'paid' })).toBeNull();
+    expect(expectedOf({ ...today, state: null })).toEqual({ amountMinor: 10000, currency: 'EUR' });
+  });
 
   test('an amount set wins over the cost, the cost is followed otherwise, neither gives null', () => {
     expect(
       expectedOf({
+        ...none,
         amount_minor: '5000',
         currency: 'RON',
         cost_minor: '10000',
@@ -715,5 +734,36 @@ describe('setContribution: stale when the row is there, not_found when nothing i
         [target.application],
       ),
     ).toBe(2);
+  });
+
+  test('a change that says nothing of the amount leaves the one staff set, both ways', async () => {
+    const actor = await adminValue<string>(
+      `insert into person (given_name, family_name, source) values ('Marker', 'Example', 'staff')
+       returning id::text as value`,
+    );
+    const { application } = await applicationOf(
+      `not exists (select from contribution c where c.application_id = a.id)`,
+    );
+    const set = (change: Omit<ContributionChange, 'application'>) =>
+      outcomeOf(() =>
+        withContext(pool, setter(actor, [season]), (client) =>
+          setContribution(client, { application, ...change }),
+        ),
+      );
+    const held = () =>
+      adminRows<{ state: string; amount: string | null; paid: string | null }>(
+        `select state, amount_minor::text as amount, paid_minor::text as paid
+           from contribution where application_id = $1`,
+        [application],
+      );
+    const amount = { amountMinor: 30000, currency: 'RON' };
+    expect(await set({ state: 'pending', amount, expected: null })).toBe('done');
+    expect(await set({ state: 'paid', expected: 1 })).toBe('done');
+    expect(await held()).toEqual([{ state: 'paid', amount: '30000', paid: '30000' }]);
+    expect(await set({ state: 'pending', expected: 2 })).toBe('done');
+    expect(await held()).toEqual([{ state: 'pending', amount: '30000', paid: null }]);
+    // With one it is written, null among them.
+    expect(await set({ state: 'pending', amount: null, expected: 3 })).toBe('done');
+    expect(await held()).toEqual([{ state: 'pending', amount: null, paid: null }]);
   });
 });

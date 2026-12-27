@@ -45,5 +45,7 @@ describe('chosenMoneySeason', () => {
   test('keeps its fallback to the featured season for the pages that only read', () => {
     expect(chosenMoneySeason(SEASONS, OUT_OF_REACH)).toBe(FEATURED);
     expect(chosenMoneySeason(SEASONS, LISTED.id)).toBe(LISTED);
+    // The frame reads `?season=` by its slug too, and what stands under it is of the season it says.
+    expect(chosenMoneySeason(SEASONS, LISTED.slug)).toBe(LISTED);
   });
 });

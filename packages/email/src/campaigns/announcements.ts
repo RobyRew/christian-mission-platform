@@ -1,8 +1,9 @@
 /**
- * Announcements (docs/slices/P2-08.md; COM-05): a read-only channel to everyone in a season. Written and
- * removed in a context made for `announcements.write` that reaches the season; read by everyone in the season
- * in their own context (the dashboard), which the table's row security decides (`season_member`). A ticked box
- * also emails it, in the writer's transaction, through the template `season.announcement` (choice 9).
+ * Announcements (docs/slices/P2-08.md; COM-05): a read-only channel to everyone in a season, or to some teams of it
+ * (0099). Written and removed in a context made for `announcements.write` that reaches the season; read by those it
+ * is for in their own context, which the table's row security decides (`season_member`, `own_team_among`): one for
+ * teams by their people alone, once their team is open to them. A ticked box also emails it, in the writer's
+ * transaction, through the template `season.announcement` (choice 9).
  */
 import { isId } from '@platform/core/access/scopes';
 import type { Queryable } from '@platform/db/context';
@@ -22,6 +23,8 @@ export interface Announcement {
   season: string;
   seasonSlug: string;
   seasonName: Record<string, string>;
+  /** The teams it is for; empty for the whole season. */
+  teams: string[];
   title: Translated;
   body: Translated;
   emailed: boolean;
@@ -32,6 +35,8 @@ export interface Announcement {
 const TITLE_LONGEST = 120;
 const PARAGRAPHS = 8;
 const PARAGRAPH_LONGEST = 1000;
+/** The most teams one names (`announcement_teams_list`, 0099). */
+const TEAMS = 100;
 
 function rowsOf<R>(result: unknown): R[] {
   return (result as { rows: R[] }).rows;
@@ -61,6 +66,7 @@ interface Row {
   season_id: string;
   slug: string;
   season_name: unknown;
+  teams: string[];
   title: unknown;
   body: unknown;
   emailed: boolean;
@@ -68,8 +74,8 @@ interface Row {
 }
 
 const SELECT = `
-  select a.id::text as id, a.season_id::text as season_id, s.slug, s.name as season_name, a.title, a.body,
-         a.emailed, a.created_at
+  select a.id::text as id, a.season_id::text as season_id, s.slug, s.name as season_name,
+         a.teams::text[] as teams, a.title, a.body, a.emailed, a.created_at
     from announcement a join season s on s.id = a.season_id`;
 
 function announcementOf(row: Row): Announcement {
@@ -78,6 +84,7 @@ function announcementOf(row: Row): Announcement {
     season: row.season_id,
     seasonSlug: row.slug,
     seasonName: namesOf(row.season_name),
+    teams: row.teams,
     title: translatedOf(row.title),
     body: translatedOf(row.body),
     emailed: row.emailed,
@@ -148,24 +155,95 @@ export function readAnnouncement(given: {
   return { title: { ...title, en: title.en }, body: { ...body, en: body.en } };
 }
 
+/** The announcements the context may write or remove: those of every season it reaches, the newest first. */
+export async function allAnnouncements(client: Queryable): Promise<Announcement[]> {
+  return rowsOf<Row>(await client.query(`${SELECT} order by a.created_at desc, a.id`)).map(
+    announcementOf,
+  );
+}
+
+/** One announcement the context reads, or null. A text that is no id names none. */
+export async function getAnnouncement(client: Queryable, id: string): Promise<Announcement | null> {
+  if (!isId(id)) return null;
+  const [row] = rowsOf<Row>(await client.query(`${SELECT} where a.id = $1`, [id]));
+  return row === undefined ? null : announcementOf(row);
+}
+
+/** Who sent a message or wrote an announcement, for whoever reads it in the office; null for one that sent itself. */
+export async function readSender(client: Queryable, id: string): Promise<string | null> {
+  if (!isId(id)) return null;
+  const [row] = rowsOf<{ sender: string | null }>(
+    await client.query(`select message_sender($1) as sender`, [id]),
+  );
+  return row?.sender ?? null;
+}
+
+/** A team an announcement may be for: how many people it has, and nothing of them while the team is a secret. */
+export interface AnnouncementTeam {
+  team: string;
+  name: string;
+  out: boolean;
+  people: number | null;
+}
+
+/** The teams of a season, for whoever may write an announcement there (`announcement_teams`), by name. */
+export async function readAnnouncementTeams(
+  client: Queryable,
+  season: string,
+): Promise<AnnouncementTeam[]> {
+  if (!isId(season)) return [];
+  return rowsOf<AnnouncementTeam>(
+    await client.query(
+      `select team::text as team, name, is_out as out, people from announcement_teams($1)`,
+      [season],
+    ),
+  );
+}
+
+/** The teams of a form: ids, each once. Anything else is `invalid` at `teams`. */
+export function readTeams(given: readonly unknown[]): string[] {
+  const teams = [...new Set(given)];
+  if (teams.length > TEAMS || !teams.every((team): team is string => isId(team))) {
+    throw new CampaignError('invalid', ['teams']);
+  }
+  return teams.map((team) => team.toLowerCase()).sort();
+}
+
 /** What an announcement would reach, for the question before it is written (docs/slices/P2-08.md, choice 6). */
 export interface Reach {
-  /** The people in the season with a verified address, whom the email goes to. */
+  /** The people it is for with a verified address. */
   email: number;
-  /** Those without one, who read it in their portal alone. */
+  /** Those without one, who read it in the app alone. */
   unreachable: number;
   /** The newest announcement of the season, or an empty text: what the question was asked after. */
   after: string;
 }
 
-/** Reads whom an announcement of the season would reach. An archived season is `archived`. */
-export async function announcementReach(client: Queryable, season: string): Promise<Reach> {
+/**
+ * Reads whom an announcement of the season would reach, or of some teams of it. An archived season is `archived`, a
+ * team that is still a secret `secret_team`. The counts are of everybody in the teams, whether they have opened
+ * theirs or not: who has is told to nobody here.
+ */
+export async function announcementReach(
+  client: Queryable,
+  season: string,
+  teams: readonly string[] = [],
+): Promise<Reach> {
   await openSeason(client, season);
+  if (teams.length > 0) {
+    const known = await readAnnouncementTeams(client, season);
+    if (!teams.every((team) => known.some((each) => each.team === team))) {
+      throw new CampaignError('invalid', ['teams']);
+    }
+    if (known.some((each) => !each.out && teams.includes(each.team))) {
+      throw new CampaignError('secret_team', ['teams']);
+    }
+  }
   const [counts] = rowsOf<{ email: number; unreachable: number }>(
     await client.query(
       `select count(email)::int as email, (count(*) - count(email))::int as unreachable
-         from announcement_recipients($1)`,
-      [season],
+         from announcement_recipients($1, $2)`,
+      [season, teams],
     ),
   );
   return {
@@ -203,12 +281,16 @@ function sameText(one: Translated, other: Translated): boolean {
   return LOCALES.every((locale) => (one[locale] ?? '') === (other[locale] ?? ''));
 }
 
+function sameTeams(one: readonly string[], other: readonly string[]): boolean {
+  return one.length === other.length && one.every((team) => other.includes(team));
+}
+
 /** What writing an announcement did. */
 export interface Written {
   id: string;
   /** The emails queued; zero when the box was not ticked. */
   emailed: number;
-  /** The people in the season without a verified address, when it was emailed. */
+  /** The people it is for without a verified address, when it was emailed. */
   unreachable: number;
   /** The announcement that already stood, when the same one was sent twice: nothing was written. */
   repeated?: Announcement;
@@ -220,9 +302,10 @@ function seasonText(name: Record<string, string>, locale: Locale, slug: string):
 }
 
 /**
- * Writes an announcement for a season, and with `email` queues it to everyone in the season at their
- * verified address in their language (`season.announcement`, its button to `href`, the portal's home). An
- * archived season is `archived`; a season out of reach `out_of_reach`.
+ * Writes an announcement for a season, or for some teams of it, and with `email` queues it to everyone it is for at
+ * their verified address in their language (`season.announcement`, its button to `href`, the portal's home). An
+ * archived season is `archived`; a season out of reach `out_of_reach`; a team that is a secret `secret_team`. Whoever
+ * has not opened their team gets no email: they are told of it when they do (docs/slices/P1-24.md, rule 6).
  *
  * `after` is the newest announcement its question was asked after. When another has been written since, nothing
  * is written: the same words are the same press sent twice, answered with the one that stands and no email,
@@ -233,6 +316,7 @@ export async function writeAnnouncement(
   client: Queryable,
   input: {
     season: string;
+    teams?: readonly string[];
     title: Translated;
     body: Translated;
     email: boolean;
@@ -242,6 +326,7 @@ export async function writeAnnouncement(
   },
 ): Promise<Written> {
   const season = await openSeason(client, input.season);
+  const teams = input.teams ?? [];
   if (input.after !== undefined) {
     await client.query(
       `select pg_advisory_xact_lock(hashtextextended('announcement/' || $1::text, 0))`,
@@ -252,6 +337,7 @@ export async function writeAnnouncement(
       const same =
         sameText(newest.title, input.title) &&
         sameText(newest.body, input.body) &&
+        sameTeams(newest.teams, teams) &&
         (newest.emailed || !input.email);
       if (!same) throw new CampaignError('stale');
       return { id: newest.id, emailed: 0, unreachable: 0, repeated: newest };
@@ -260,9 +346,9 @@ export async function writeAnnouncement(
   const [row] = rowsOf<{ id: string }>(
     await refusing(async () =>
       client.query(
-        `insert into announcement (season_id, title, body, emailed)
-         values ($1, $2::jsonb, $3::jsonb, $4) returning id::text as id`,
-        [input.season, JSON.stringify(input.title), JSON.stringify(input.body), input.email],
+        `insert into announcement (season_id, teams, title, body, emailed)
+         values ($1, $2, $3::jsonb, $4::jsonb, $5) returning id::text as id`,
+        [input.season, teams, JSON.stringify(input.title), JSON.stringify(input.body), input.email],
       ),
     ),
   );
@@ -271,15 +357,16 @@ export async function writeAnnouncement(
     action: 'announcement.write',
     entity: 'announcement',
     entityId: row.id,
-    fields: ['season_id', 'title', 'body', 'emailed'],
+    fields: ['season_id', 'teams', 'title', 'body', 'emailed'],
   });
   if (!input.email) return { id: row.id, emailed: 0, unreachable: 0 };
 
   const names = namesOf(season.name);
   const recipients = rowsOf<{ given_name: string; locale: string; email: string | null }>(
-    await client.query(`select given_name, locale, email from announcement_recipients($1)`, [
-      input.season,
-    ]),
+    await client.query(
+      `select given_name, locale, email from announcement_recipients($1, $2) where tells`,
+      [input.season, teams],
+    ),
   );
   let emailed = 0;
   let unreachable = 0;

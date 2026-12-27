@@ -34,7 +34,11 @@ const TABLES = new Set([
 
 /** Asked by the office for something else than the teams: a team is beside a person once it is out (rule 5 of 2.3). */
 const FIRST_LOCK_ALONE = [
+  'announcement_recipients',
+  'announcement_teams',
+  'announcement_teams_guard',
   'campaign_audience',
+  'campaign_groups',
   'campaign_teams',
   'money_names',
   'own_arrival_fetchers',
@@ -88,7 +92,6 @@ const LISTED: Readonly<Record<string, readonly string[]>> = {
   'gives the office who may drive, by name: that somebody is of a team, never which, nor that they lead one (0091)':
     ['arrival_drivers'],
   'its answer holds no team and does not differ by one': [
-    'announcement_recipients',
     'chat_season_people',
     'chat_serves',
     'season_member',

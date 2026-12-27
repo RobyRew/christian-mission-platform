@@ -51,6 +51,9 @@ export interface Reconciliation {
   returnedAt: Date | null;
   closedBy: string | null;
   closedAt: Date | null;
+  /** Who received the cash the team gave back, and on which day; a team closed before 0097 has neither. */
+  cashReceivedBy: string | null;
+  cashReceivedOn: string | null;
   note: string | null;
   version: number;
 }
@@ -178,6 +181,8 @@ interface ReconciliationSqlRow {
   returned_at: Date | null;
   closed_by: string | null;
   closed_at: Date | null;
+  cash_received_by: string | null;
+  cash_received_on: string | null;
   note: string | null;
   version: number;
 }
@@ -185,7 +190,9 @@ interface ReconciliationSqlRow {
 const RECONCILIATION_SELECT = `
   select team_id::text as team, season_id::text as season, state, figures,
          confirmed_by::text as confirmed_by, confirmed_at, reviewed_by::text as reviewed_by, reviewed_at,
-         returned_by::text as returned_by, returned_at, closed_by::text as closed_by, closed_at, note, version
+         returned_by::text as returned_by, returned_at, closed_by::text as closed_by, closed_at,
+         cash_received_by::text as cash_received_by,
+         to_char(cash_received_on, 'YYYY-MM-DD') as cash_received_on, note, version
     from team_reconciliation`;
 
 function reconciliationOf(row: ReconciliationSqlRow): Reconciliation {
@@ -202,6 +209,8 @@ function reconciliationOf(row: ReconciliationSqlRow): Reconciliation {
     returnedAt: row.returned_at,
     closedBy: row.closed_by,
     closedAt: row.closed_at,
+    cashReceivedBy: row.cash_received_by ?? null,
+    cashReceivedOn: row.cash_received_on ?? null,
     note: row.note,
     version: row.version,
   };
@@ -328,6 +337,12 @@ export async function confirmReconciliation(
   });
 }
 
+/** Who received the cash a team gave back, and on which day (`YYYY-MM-DD`). */
+export interface CashReceived {
+  by: string;
+  on: string;
+}
+
 /** Writes a move of a reconciliation read at version `expected`; `stale` when it has changed since. */
 async function move(
   client: Queryable,
@@ -335,12 +350,14 @@ async function move(
   expected: number,
   state: ReconciliationState,
   note: string | null,
+  cash: CashReceived | null = null,
 ): Promise<void> {
   const result = (await refusing(() =>
     client.query(
-      `update team_reconciliation set state = $2, note = $3, version = version + 1
+      `update team_reconciliation
+          set state = $2, note = $3, cash_received_by = $5, cash_received_on = $6, version = version + 1
         where team_id = $1 and version = $4`,
-      [team, state, note, expected],
+      [team, state, note, expected, cash?.by ?? null, cash?.on ?? null],
     ),
   )) as { rowCount?: number | null };
   if ((result.rowCount ?? 0) === 0) {
@@ -390,22 +407,58 @@ export async function returnReconciliation(
   });
 }
 
-/** A closer closes a reviewed reconciliation: the team's ledger stays as it is. Refused as above. */
+/** Whether a team gives cash back, in any currency, by figures its leader confirmed. */
+export function givesCashBack(figures: readonly Pick<LedgerLine, 'balance'>[]): boolean {
+  return figures.some((line) => line.balance > 0);
+}
+
+/** A person who may receive the cash a team gives back. */
+export interface CashReceiver {
+  id: string;
+  givenName: string;
+  familyName: string;
+}
+
+/**
+ * Who may receive cash that comes back in `season`: whoever hands it out there (`money_receivers` of 0097), in a context
+ * made for `reconciliation.close`. A leader of the team is refused by the database, and left out by the page.
+ */
+export async function listCashReceivers(
+  client: Queryable,
+  season: string,
+): Promise<CashReceiver[]> {
+  if (!isId(season)) throw new FinanceError('not_found');
+  return rowsOf<{ person: string; given_name: string; family_name: string }>(
+    await client.query(
+      `select person::text as person, given_name, family_name from money_receivers($1)`,
+      [season],
+    ),
+  ).map((row) => ({ id: row.person, givenName: row.given_name, familyName: row.family_name }));
+}
+
+/**
+ * A closer closes a reviewed reconciliation: the team's ledger stays as it is. A team that gives cash back is closed with
+ * who received it and on which day, and both are kept as they were written; any other team, with neither. Refused as above,
+ * and `invalid` on `receivedBy` or `receivedOn`.
+ */
 export async function closeReconciliation(
   client: Queryable,
-  change: { team: string; expected: number },
+  change: { team: string; expected: number; cash: CashReceived | null },
 ): Promise<void> {
   if (!isId(change.team)) throw new FinanceError('not_found');
+  if (change.cash !== null && !isId(change.cash.by)) {
+    throw new FinanceError('invalid', ['receivedBy']);
+  }
   const [row] = rowsOf<{ note: string | null }>(
     await client.query(`select note from team_reconciliation where team_id = $1`, [change.team]),
   );
   if (row === undefined) throw new FinanceError('not_found');
-  await move(client, change.team, change.expected, 'closed', row.note);
+  await move(client, change.team, change.expected, 'closed', row.note, change.cash);
   await recordChange(client, {
     action: 'team_reconciliation.close',
     entity: 'team_reconciliation',
     entityId: change.team,
-    fields: ['state'],
+    fields: change.cash === null ? ['state'] : ['state', 'cash_received_by', 'cash_received_on'],
   });
 }
 

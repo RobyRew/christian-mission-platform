@@ -172,8 +172,9 @@ export async function listMoneySeasons(
 }
 
 /**
- * The season a page shows when its address names none or one it does not list: the featured season that is
- * not archived, else the first listed. Nothing when none is listed.
+ * The season a page shows: the one its address names by its id or its slug, as the frame reads it (`panelFrame` of the
+ * app). When it names none, or one that is not listed, the featured season that is not archived, else the first listed.
+ * Nothing when none is listed.
  */
 export function chosenMoneySeason(
   seasons: readonly MoneySeason[],
@@ -181,7 +182,7 @@ export function chosenMoneySeason(
 ): MoneySeason | undefined {
   const id = asked === null ? undefined : normalId(asked);
   return (
-    seasons.find((season) => season.id === id) ??
+    seasons.find((season) => season.id === id || season.slug === asked) ??
     seasons.find((season) => season.featured && season.state !== 'archived') ??
     seasons[0]
   );
@@ -200,6 +201,25 @@ export function askedMoneySeason(
   if (asked === null) return chosenMoneySeason(seasons, null);
   const id = normalId(asked);
   return id === undefined ? undefined : seasons.find((season) => season.id === id);
+}
+
+/** The first and the last day of a season, `YYYY-MM-DD`, where it has them. */
+export interface SeasonSpan {
+  startsOn: string | null;
+  endsOn: string | null;
+}
+
+/** The days of `season` as the context reads them; neither for one out of its reach. */
+export async function readSeasonSpan(client: Queryable, season: string): Promise<SeasonSpan> {
+  if (!isId(season)) throw new FinanceError('not_found');
+  const [row] = rowsOf<{ starts_on: string | null; ends_on: string | null }>(
+    await client.query(
+      `select to_char(starts_on, 'YYYY-MM-DD') as starts_on, to_char(ends_on, 'YYYY-MM-DD') as ends_on
+         from season where id = $1`,
+      [season],
+    ),
+  );
+  return { startsOn: row?.starts_on ?? null, endsOn: row?.ends_on ?? null };
 }
 
 /** A team of a season whose money the context reaches. */

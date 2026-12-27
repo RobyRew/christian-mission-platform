@@ -142,6 +142,25 @@ export async function markAllRead(client: Queryable): Promise<number> {
   return result.rowCount ?? 0;
 }
 
+/**
+ * Marks read what a list has shown (docs/slices/P1-23.md, section 10): the rows of `shown` and whatever is older than
+ * they are, which no list reaches any more; nothing that came since. Gives how many were not read before.
+ */
+export async function markSeen(
+  client: Queryable,
+  shown: readonly Pick<NotificationRow, 'id' | 'createdAt'>[],
+): Promise<number> {
+  const last = shown.at(-1);
+  if (last === undefined) return 0;
+  const result = (await client.query(
+    `update notification set read_at = now()
+      where person_id = ctx_person() and read_at is null
+        and (id = any($1::uuid[]) or created_at < $2)`,
+    [shown.map(({ id }) => id), last.createdAt],
+  )) as { rowCount?: number | null };
+  return result.rowCount ?? 0;
+}
+
 /** The kinds the person muted (choice 2): a row of `notification_pref` that is not enabled. */
 export async function mutedKinds(client: Queryable, person: string): Promise<Set<NotifyKind>> {
   const rows = rowsOf<{ kind: string }>(
