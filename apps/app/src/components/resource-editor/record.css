@@ -98,20 +98,20 @@
 }
 
 .pn .mt-text .ma-line a {
-  position: relative;
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-block: -0.875rem;
+  padding-block: 0.875rem;
+  overflow: hidden;
   color: inherit;
   font-weight: inherit;
   text-decoration: underline;
   text-decoration-color: var(--mp-control-line);
+  text-overflow: ellipsis;
   text-underline-offset: 0.2em;
+  vertical-align: top;
   pointer-events: auto;
-}
-
-/* The link is pressed in the whole of its line. */
-.mt-text a::after {
-  content: '';
-  position: absolute;
-  inset: -0.875rem 0;
 }
 
 .mt-row > details > summary {
