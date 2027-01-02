@@ -6,7 +6,7 @@ import type { BackupFigures } from '@platform/db/reports/system';
 import { describe, expect, test } from 'vitest';
 
 import { nearText } from '../src/reports/format.ts';
-import { type HealthFigures, healthLines } from '../src/reports/health.ts';
+import { type HealthFigures, healthLines, systemLink } from '../src/reports/health.ts';
 
 const AT = new Date('2027-03-02T06:00:00Z');
 
@@ -75,6 +75,16 @@ describe('the copies in the health email', () => {
       translate('en', 'email.report.health.backupLate'),
     ]);
   });
+});
+
+// Whoever gets the email opens the page itself, without the step from the address the figures had.
+test('the email leads to the server in Settings', () => {
+  const settings = {
+    appOrigin: 'https://app.example.org',
+    orgName: 'Example Mission',
+    allowedOrigins: ['https://app.example.org'],
+  };
+  expect(systemLink(settings)).toBe('https://app.example.org/settings/server');
 });
 
 test('nearText counts days in UTC, not in hours', () => {

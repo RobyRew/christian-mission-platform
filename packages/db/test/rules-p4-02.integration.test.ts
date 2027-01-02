@@ -126,7 +126,10 @@ async function addPerson(
   );
 }
 
-async function addRequest(person: string, kind: 'export' | 'erasure'): Promise<string> {
+async function addRequest(
+  person: string,
+  kind: 'export' | 'erasure' | 'correction',
+): Promise<string> {
   return adminValue<string>(
     `insert into data_request (person_id, kind) values ($1, $2) returning id::text as value`,
     [person, kind],
@@ -693,6 +696,7 @@ describe('P4-02: lifecycle_group maps every entity lifecycle_rows names', () => 
 
 describe('P4-02: erasure_carry_out and retention_apply do nothing outside the retention context', () => {
   let marked: string;
+  let other: string;
   let draftOwner: string;
   let draft: string;
 
@@ -701,6 +705,8 @@ describe('P4-02: erasure_carry_out and retention_apply do nothing outside the re
     marked = await addPerson('Marked', 'self', 'sub-marked-example');
     await addContact(marked, 'marked@example.org');
     await addRequest(marked, 'erasure');
+    await addRequest(marked, 'correction');
+    other = await addRequest(await addPerson('Other'), 'erasure');
     await bare('insert into erasure (person_id, decided_by) values ($1, $2)', [marked, boss]);
     // An unsent draft of a season whose registration closed long ago.
     draftOwner = await addPerson('Drafter');
@@ -762,8 +768,25 @@ describe('P4-02: erasure_carry_out and retention_apply do nothing outside the re
         [marked],
       ),
     ).toEqual([
-      { given_name: 'Erased', family_name: 'person', account_sub: null, requests: 1, erasures: 1 },
+      { given_name: 'Erased', family_name: 'person', account_sub: null, requests: 2, erasures: 1 },
     ]);
+    // The erasure answers whatever its person had asked for, in the name of whoever decided it, and is recorded so; a
+    // request of somebody else stays (0105_history.sql).
+    expect(
+      await adminRows(
+        `select r.kind, r.state, r.closed_by::text as by, r.closed_at is not null as dated,
+                (select count(*)::integer from audit_event e
+                  where e.action = 'data_request.close' and e.entity_id = r.id::text) as recorded
+           from data_request r where r.person_id = $1 order by r.kind`,
+        [marked],
+      ),
+    ).toEqual([
+      { kind: 'correction', state: 'done', by: boss, dated: true, recorded: 1 },
+      { kind: 'erasure', state: 'done', by: boss, dated: true, recorded: 1 },
+    ]);
+    expect(
+      await adminValue<string>('select state as value from data_request where id = $1', [other]),
+    ).toBe('open');
     const runs = await retentionApply();
     expect(runs.map((run) => run.rule)).toContain('unsent_draft');
     expect(

@@ -13,12 +13,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createPool, withClient } from '../src/client.ts';
 import { type ActorContext, type Context, type Queryable, withContext } from '../src/context.ts';
 import { ReportError } from '../src/reports/errors.ts';
-import {
-  accessFilterOf,
-  auditFilterOf,
-  readAccessTrail,
-  readAuditTrail,
-} from '../src/reports/audit.ts';
+import { exportHistory, historyFilterOf, type Reach, readHistory } from '../src/reports/audit.ts';
 import { seesVisits, setReportPref, takesReport } from '../src/reports/prefs.ts';
 import {
   CURVE_SEASONS,
@@ -460,53 +455,174 @@ describe('the system figures and storage_people', () => {
   });
 });
 
-describe('audit_trail, access_trail and audit_actors', () => {
+describe('history_trail, access_trail and audit_actors', () => {
+  const THING = '0f0f0f0f-0000-4000-8000-000000000001';
+  const ELSE = '0f0f0f0f-0000-4000-8000-000000000002';
+  const SEALED = ['application_medical'];
+
   beforeAll(async () => {
     await admin(
-      `insert into audit_event (actor_system, action, entity, entity_id) values
-         ('seed', 'application.edit', 'person', '1'),
-         ('seed', 'person.update', 'application', '2'),
-         ('seed', 'person.update', 'application_note', '3'),
-         ('seed', 'team.application.edit', 'team', '4')`,
+      `insert into audit_event (actor_system, action, entity, entity_id, occurred_at) values
+         ('seed', 'application.edit', 'application', '${THING}', '2025-03-01 10:00Z'),
+         ('seed', 'person.update', 'person', '${ELSE}', '2025-03-02 10:00Z'),
+         ('seed', 'team.application.edit', 'team', '4', '2025-03-02 10:00Z'),
+         ('seed', 'c3_access_reason.create', 'c3_access_reason', '5', '2025-03-05 09:00Z')`,
     );
     await admin(
-      `insert into data_access_event (actor_system, kind, subject, row_count) values ('seed', 'read', 'application', 3)`,
+      `insert into data_access_event (actor_system, kind, subject, filter, row_count, occurred_at) values
+         ('seed', 'read', 'application', '{"application": "${THING}"}', 1, '2025-03-02 10:00Z'),
+         ('seed', 'read', 'application', '{"person": ["${ELSE}", "${THING}"]}', 2, '2025-03-03 10:00Z'),
+         ('seed', 'export', 'application', '{}', 3, '2025-03-04 10:00Z')`,
+    );
+    await admin(
+      `insert into data_access_event (actor_person, kind, subject, filter, row_count, occurred_at) values
+         ($1, 'read', 'application_medical', '{"application": "${THING}"}', 1, '2025-03-05 10:00Z')`,
+      [STAFF],
     );
   }, LONG_TIMEOUT);
 
   const reader = handMade(['audit.read']);
   const nobody = handMade(['system.manage', 'statistics.people']);
-  const trail = (context: Context, prefix: string | null): Promise<{ entity_id: string }[]> =>
-    rowsAs<{ entity_id: string }>(
-      sessionOf(context),
-      context,
-      `select entity_id from audit_trail(null, $1, null, null, null, 50) order by entity_id`,
-      [prefix],
-    );
+
+  interface Narrowed {
+    shows?: string;
+    who?: string;
+    starts?: string[];
+    subjects?: string[];
+    about?: string;
+    things?: string[];
+    without?: string[];
+    since?: string;
+    until?: string;
+    before?: string;
+    most?: number;
+  }
+  /** The rows of the history as "list, act and thing", the newest first. */
+  const trail = async (context: Context, n: Narrowed = {}): Promise<string[]> =>
+    (
+      await rowsAs<{ place: string; act: string; thing: string }>(
+        sessionOf(context),
+        context,
+        `select left(source, 1) || id as place, act, thing
+           from history_trail($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+          where occurred_at < '2025-04-01'`,
+        [
+          n.shows ?? 'everything',
+          n.who ?? null,
+          n.starts ?? null,
+          n.subjects ?? null,
+          n.about ?? null,
+          n.things ?? null,
+          n.without ?? null,
+          SEALED,
+          n.since ?? null,
+          n.until ?? '2025-04-01',
+          n.before ?? null,
+          n.most ?? 50,
+        ],
+      )
+    ).map(({ act, thing }) => `${act} ${thing}`);
+
+  const ALL = [
+    'read application_medical',
+    'c3_access_reason.create c3_access_reason',
+    'export application',
+    'read application',
+    'read application',
+    'team.application.edit team',
+    'person.update person',
+    'application.edit application',
+  ];
 
   test('return nothing without audit.read, and the rows with it', async () => {
-    expect(await trail(reader, null)).toHaveLength(4);
-    expect(await trail(nobody, null)).toEqual([]);
+    expect(await trail(reader)).toEqual(ALL);
+    expect(await trail(nobody)).toEqual([]);
     expect(
       await refusalAs(
         worker,
         DIGEST,
-        'select * from audit_trail(null, null, null, null, null, 50)',
+        `select * from history_trail('everything', null, null, null, null, null, null, '{}', null, null, null, 50)`,
       ),
     ).toBe(DENIED);
     const access = `select * from access_trail(null, null, null, null, null, null, 50)`;
-    expect(await rowsAs(app, reader, access)).toHaveLength(1);
+    expect(await rowsAs(app, reader, access)).toHaveLength(4);
     expect(await rowsAs(app, nobody, access)).toEqual([]);
     const actors = 'select * from audit_actors()';
     expect(await rowsAs(app, reader, actors)).toHaveLength(1);
     expect(await rowsAs(app, nobody, actors)).toEqual([]);
   });
 
-  test('match the prefix against the start of the action or the whole entity', async () => {
-    const found = await trail(reader, 'application');
-    // The start of an action (1), and an entity named whole (2); neither the middle of an action (4) nor
-    // the start of a longer entity (3).
-    expect(found.map((row) => row.entity_id)).toEqual(['1', '2']);
+  test('shows the changes, what was opened, and what was exported, each alone', async () => {
+    expect(await trail(reader, { shows: 'changes' })).toEqual(
+      ALL.filter((row) => row.includes('.')),
+    );
+    expect(await trail(reader, { shows: 'opened' })).toEqual(
+      ALL.filter((row) => row.startsWith('read ')),
+    );
+    expect(await trail(reader, { shows: 'exported' })).toEqual(['export application']);
+  });
+
+  test('matches the start of an action and the whole of a subject', async () => {
+    const found = await trail(reader, { starts: ['application.'], subjects: ['application'] });
+    expect(found).toEqual([
+      'export application',
+      'read application',
+      'read application',
+      'application.edit application',
+    ]);
+  });
+
+  test('about somebody: the changes and the reads that name what is theirs, and none left out', async () => {
+    const about = { about: OTHER, things: [THING] };
+    expect(await trail(reader, about)).toEqual([
+      'read application_medical',
+      'read application',
+      'read application',
+      'application.edit application',
+    ]);
+    expect(await trail(reader, { ...about, without: SEALED })).not.toContain(
+      'read application_medical',
+    );
+    // What the person opened of their own is not somebody who opened it.
+    expect(await trail(reader, { ...about, about: STAFF })).not.toContain(
+      'read application_medical',
+    );
+    expect(await trail(reader, { about: OTHER, things: [] })).toEqual([]);
+  });
+
+  test('with a reason: the reason itself, and what was opened while one stood', async () => {
+    const reasons = { shows: 'reasons' };
+    // Nobody had given a reason for the reading: only the record of one is there.
+    expect(await trail(reader, reasons)).toEqual(['c3_access_reason.create c3_access_reason']);
+  });
+
+  test('keeps to the days, both ends', async () => {
+    const days = { since: '2025-03-02', until: '2025-03-04' };
+    expect(await trail(reader, days)).toEqual([
+      'read application',
+      'read application',
+      'team.application.edit team',
+      'person.update person',
+    ]);
+  });
+
+  test('goes on piece by piece without a row twice or a row lost, at the same moment too', async () => {
+    const seen: string[] = [];
+    let before: string | undefined;
+    for (let piece = 0; piece < 10; piece += 1) {
+      const rows: { place: string; act: string; thing: string }[] = await rowsAs(
+        app,
+        reader,
+        `select left(source, 1) || id as place, act, thing
+           from history_trail('everything', null, null, null, null, null, null, '{}', null, '2025-04-01', $1, 2)`,
+        [before ?? null],
+      );
+      if (rows.length === 0) break;
+      seen.push(...rows.map(({ act, thing }) => `${act} ${thing}`));
+      before = rows.at(-1)?.place;
+    }
+    expect(seen).toEqual(ALL);
+    expect(await trail(reader, { before: 'c999999999' })).toEqual([]);
   });
 });
 
@@ -587,27 +703,48 @@ describe('what the code over the records writes', () => {
       [subject],
     );
 
-  test('readAuditTrail records a read of audit_event with the number of rows shown', async () => {
+  const REACH: Reach = { starts: ['bulk.'], subjects: ['bulk'], sealed: [], zone: 'Europe/Madrid' };
+
+  test('readHistory records a read of both records, each with the number of its rows shown', async () => {
     const page = await withContext(app, handMade(['audit.read']), (client) =>
-      readAuditTrail(client, auditFilterOf(new URLSearchParams('action=bulk')), new Date()),
+      readHistory(client, historyFilterOf(new URLSearchParams('what=bulk')), REACH),
     );
     expect(page.rows).toHaveLength(50);
-    expect(page.next).toBeDefined();
-    expect(await lastRead('audit_event')).toEqual([{ filter: { action: 'bulk' }, row_count: 50 }]);
+    expect(page.next).toMatch(/^c[0-9]+$/);
+    const filter = { what: 'bulk' };
+    expect(await lastRead('audit_event')).toEqual([{ filter, row_count: 50 }]);
+    expect(await lastRead('data_access_event')).toEqual([{ filter, row_count: 0 }]);
   });
 
-  test('readAccessTrail records a read of data_access_event with the number of rows shown', async () => {
-    const page = await withContext(app, handMade(['audit.read']), (client) =>
-      readAccessTrail(
+  test('readHistory of the changes alone records no read of the other record', async () => {
+    const before = await admin<{ count: number }>(
+      `select count(*)::integer as count from data_access_event where subject = 'data_access_event'`,
+    );
+    await withContext(app, handMade(['audit.read']), (client) =>
+      readHistory(client, historyFilterOf(new URLSearchParams('show=changes')), REACH),
+    );
+    const after = await admin<{ count: number }>(
+      `select count(*)::integer as count from data_access_event where subject = 'data_access_event'`,
+    );
+    expect(after).toEqual(before);
+    expect(await lastRead('audit_event')).toEqual([{ filter: { show: 'changes' }, row_count: 50 }]);
+  });
+
+  test('exportHistory reads on past a piece, and records one export with what it held', async () => {
+    const given = await withContext(app, handMade(['audit.read']), (client) =>
+      exportHistory(
         client,
-        accessFilterOf(new URLSearchParams('subject=application')),
-        new Date(),
+        historyFilterOf(new URLSearchParams('show=changes&what=bulk')),
+        REACH,
+        53,
       ),
     );
-    expect(page.rows).toHaveLength(1);
-    expect(await lastRead('data_access_event')).toEqual([
-      { filter: { subject: 'application' }, row_count: 1 },
-    ]);
+    expect(given.rows).toHaveLength(53);
+    expect(given.more).toBe(true);
+    const exports = await admin<{ row_count: number }>(
+      `select row_count from data_access_event where subject = 'audit_event' and kind = 'export'`,
+    );
+    expect(exports).toEqual([{ row_count: 53 }]);
   });
 
   test('readStoragePeople records a read of storage_by_person', async () => {
@@ -648,39 +785,29 @@ describe('the filters of an address', () => {
     }
   });
 
-  test('auditFilterOf refuses each malformed field by name', () => {
+  test('historyFilterOf refuses each malformed field by name', () => {
     expect(
-      auditFilterOf(query(`person=${OTHER}&action=application.edit&days=7&before=12`)),
+      historyFilterOf(
+        query(`show=opened&who=${OTHER}&what=health&from=2025-03-09&to=2025-03-02&before=r12`),
+      ),
     ).toEqual({
-      person: OTHER,
-      action: 'application.edit',
-      days: 7,
-      before: '12',
+      show: 'opened',
+      who: OTHER,
+      what: 'health',
+      // A span is read either way round.
+      from: '2025-03-02',
+      to: '2025-03-09',
+      before: 'r12',
     });
-    expect(refusal(() => auditFilterOf(query('person=nobody')))).toEqual(['person']);
-    expect(refusal(() => auditFilterOf(query('action=Bad Key')))).toEqual(['action']);
-    expect(refusal(() => auditFilterOf(query('action=a..b')))).toEqual(['action']);
-    expect(refusal(() => auditFilterOf(query('days=2')))).toEqual(['days']);
-    expect(refusal(() => auditFilterOf(query('before=0')))).toEqual(['before']);
-    expect(refusal(() => auditFilterOf(query('before=12a')))).toEqual(['before']);
-  });
-
-  test('accessFilterOf refuses each malformed field by name', () => {
-    expect(accessFilterOf(query('kind=export&subject=audit_event&days=365'))).toEqual({
-      kind: 'export',
-      subject: 'audit_event',
-      days: 365,
-    });
-    expect(refusal(() => accessFilterOf(query('kind=write')))).toEqual(['kind']);
-    expect(refusal(() => accessFilterOf(query('subject=Not A Key')))).toEqual(['subject']);
-    expect(refusal(() => accessFilterOf(query('person=1')))).toEqual(['person']);
-    expect(refusal(() => accessFilterOf(query('days=30.5')))).toEqual(['days']);
-    expect(refusal(() => accessFilterOf(query('before=-1')))).toEqual(['before']);
-  });
-
-  test('the periods of the audit lists are not those of the site', () => {
-    expect(auditFilterOf(query('days=1'))).toEqual({ days: 1 });
-    expect(refusal(() => periodParameter('1'))).toEqual(['days']);
+    expect(historyFilterOf(query(''))).toEqual({ show: 'everything' });
+    expect(refusal(() => historyFilterOf(query('show=all')))).toEqual(['show']);
+    expect(refusal(() => historyFilterOf(query('who=nobody')))).toEqual(['who']);
+    expect(refusal(() => historyFilterOf(query('about=1')))).toEqual(['about']);
+    expect(refusal(() => historyFilterOf(query('what=Bad Key')))).toEqual(['what']);
+    expect(refusal(() => historyFilterOf(query('from=2025-02-30')))).toEqual(['from']);
+    expect(refusal(() => historyFilterOf(query('to=yesterday')))).toEqual(['to']);
+    expect(refusal(() => historyFilterOf(query('before=12')))).toEqual(['before']);
+    expect(refusal(() => historyFilterOf(query('before=c0')))).toEqual(['before']);
   });
 });
 

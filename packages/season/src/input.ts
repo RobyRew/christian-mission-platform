@@ -246,7 +246,7 @@ export const heroAltSchema = translatedSchema(ALT_MAX, false).nullable();
 /** The most characters of a region's name, as `0016_season.sql` checks it. */
 const REGION_NAME_MAX = 60;
 /** The highest position a region may take in the list. */
-const REGION_POSITION_MAX = 999;
+export const REGION_POSITION_MAX = 999;
 /** The most countries one save may move to a region. */
 const REGION_COUNTRIES_MAX = 60;
 

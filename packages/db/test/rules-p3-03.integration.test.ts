@@ -80,17 +80,22 @@ function bankRate(day: string, currency: string, value: number): Promise<string>
   );
 }
 
-/** An actor's context holding `permissions` for the organisation, made for `purpose`. */
+/** An actor's context holding `permissions` for the organisation, or in `seasons`, made for `purpose`. */
 function actor(
   person: string,
-  options: { permissions?: string[]; purpose?: string; conditions?: string[] } = {},
+  options: {
+    permissions?: string[];
+    purpose?: string;
+    seasons?: string[];
+    conditions?: string[];
+  } = {},
 ): Context {
   const context: ActorContext = {
     person,
     purpose: options.purpose,
     permissions: options.permissions ?? [],
     regions: [],
-    seasons: [],
+    seasons: options.seasons ?? [],
     teams: [],
     conditions: options.conditions ?? [],
   };
@@ -120,7 +125,7 @@ afterAll(async () => {
 }, LONG_TIMEOUT);
 
 describe('rates are written only under expenses.review held plainly', () => {
-  test('a way held under entered_by_treasurer is refused with 42501; the plain way and a context made for it go through', async () => {
+  test('a way held under entered_by_treasurer is refused with 42501; so is a context that holds it nowhere; the plain way goes through, for the organisation or in a season', async () => {
     const person = await addPerson('Tudor');
     const refused = { code: '42501', constraint: undefined };
     expect(
@@ -156,6 +161,32 @@ describe('rates are written only under expenses.review held plainly', () => {
         ]),
       ),
     ).toEqual(refused);
+    // The context of somebody who holds it nowhere plainly is made for it and reaches no place (0103_rate_writer.sql).
+    expect(
+      await refusalOf(
+        asApp(actor(person, { purpose: 'expenses.review' }), ENTER, [
+          '2020-01-01',
+          'EUR',
+          19.5,
+          'Example: held nowhere',
+          null,
+        ]),
+      ),
+    ).toEqual(refused);
+    const season = await addSeason();
+    expect(
+      await refusalOf(
+        asApp(
+          actor(person, {
+            purpose: 'expenses.review',
+            seasons: [season],
+            conditions: ['entered_by_treasurer'],
+          }),
+          ENTER,
+          ['2020-01-01', 'EUR', 19.5, 'Example: a season under conditions', null],
+        ),
+      ),
+    ).toEqual(refused);
     expect(await admin(`select 1 from fx_rate where rate_on = '2020-01-01'`)).toHaveLength(0);
 
     const [held] = await asApp<{ source: string }>(
@@ -165,9 +196,9 @@ describe('rates are written only under expenses.review held plainly', () => {
     );
     expect(held?.source).toBe('entered');
     const [made] = await asApp<{ source: string }>(
-      actor(person, { purpose: 'expenses.review' }),
+      actor(person, { purpose: 'expenses.review', seasons: [season] }),
       ENTER,
-      ['2020-01-01', 'USD', 17.5, 'Example: made for it', null],
+      ['2020-01-01', 'USD', 17.5, 'Example: held in a season', null],
     );
     expect(made?.source).toBe('entered');
   });

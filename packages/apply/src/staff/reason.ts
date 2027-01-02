@@ -21,7 +21,7 @@ export const REASON_LEAST = 10;
 export const REASON_LONGEST = 500;
 
 /** The page that lists the reasons, where the email's button leads. */
-export const REASONS_PATH = '/admin/applications/reasons';
+export const REASONS_PATH = '/settings/history?show=reasons';
 
 /** A reason as the Director reads it. */
 export interface ReasonRow {

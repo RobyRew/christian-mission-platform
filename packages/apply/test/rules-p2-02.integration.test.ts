@@ -261,6 +261,51 @@ describe('closeRequest (requests.ts)', () => {
     }
   });
 
+  test('a request to correct the data is marked done by whoever corrected them', async () => {
+    const boss = await seedPerson(world, { givenName: 'Boss' });
+    const asker = await seedPerson(world);
+    const request = await asked(asker, 'correction');
+    expect(await work(boss, request)).toBeNull();
+    expect(await close(boss, request)).toMatchObject({ kind: 'correction', state: 'done' });
+  });
+
+  test('the open requests stand in the order they are due, one month after each came', async () => {
+    const boss = await seedPerson(world, { givenName: 'Boss' });
+    const cameOn = async (day: string): Promise<string> => {
+      const [row] = await adminRows<{ id: string }>(
+        world,
+        `insert into data_request (person_id, kind, created_at) values ($1, 'export', $2) returning id::text as id`,
+        [await seedPerson(world), `${day} 12:00Z`],
+      );
+      return row?.id ?? '';
+    };
+    const later = await cameOn('2025-02-10');
+    const late = await cameOn('2025-01-31');
+    const list = await asApp(world, exporter(boss), listRequests);
+    const open = list.filter((each) => each.state === 'open');
+    expect(open.slice(0, 2).map(({ id, dueAt }) => [id, dueAt])).toEqual([
+      [late, '2025-02-28T12:00:00.000Z'],
+      [later, '2025-03-10T12:00:00.000Z'],
+    ]);
+    const firstClosed = list.findIndex((each) => each.state !== 'open');
+    expect(list.slice(firstClosed).some((each) => each.state === 'open')).toBe(false);
+  });
+
+  test('the month of a request is counted from the day it came where the organisation is', async () => {
+    const boss = await seedPerson(world, { givenName: 'Boss' });
+    // Half past midnight on 31 January in Bucharest is still 30 January in UTC.
+    const [row] = await adminRows<{ id: string }>(
+      world,
+      `insert into data_request (person_id, kind, created_at)
+       values ($1, 'export', '2024-01-30 22:30Z') returning id::text as id`,
+      [await seedPerson(world)],
+    );
+    const list = await asApp(world, exporter(boss), (client) =>
+      listRequests(client, 'Europe/Bucharest'),
+    );
+    expect(list.find(({ id }) => id === row?.id)?.dueAt).toBe('2024-02-28T22:30:00.000Z');
+  });
+
   test('a region-scoped holder reaches no request: not_found', async () => {
     const boss = await seedPerson(world, { givenName: 'Boss' });
     const asker = await seedPerson(world);

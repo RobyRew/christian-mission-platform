@@ -345,7 +345,7 @@ describe('the way back: --admin-gone', () => {
       expect(mail.map((row) => row.recipient)).toEqual(['director@example.org', 'old@example.org']);
       expect(mail.every((row) => row.queued_by_system === 'instance')).toBe(true);
       expect(mail[1]?.body_text).toContain('Ana Example');
-      expect(mail[1]?.body_text).toContain('https://app.example.org/admin/audit');
+      expect(mail[1]?.body_text).toContain('https://app.example.org/settings/history');
       expect(mail[0]?.body_text).toContain('Administrator de sistem');
     },
     LONG_TIMEOUT,

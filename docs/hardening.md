@@ -143,7 +143,7 @@ gone. Its rules as they hold now:
 
 - noticesOf: the digest goes to whoever holds applications.read plainly for the organisation or for a season or team-season of theirs, and the alert to whoever holds inbox.manage for the organisation in any way; it must match readersOf/inboxReaders (packages/email/src/notifications.ts)
 - switchNotice refuses a kind the person's roles do not bring and a malformed kind or enabled value with UnknownAction, and writes only under ownContext (apps/app/src/components/notifications/notices.ts)
-- editableKey: a key outside the catalogue, a non-editable key, or a key that is not seasonBound at a season's level names no page (apps/app/src/components/email-templates/paths.ts)
+- listedKey: a key that stands in no list, or at a season's level one whose words a season may not change (isEditable), names no page; at the organisation's level an email whose words are fixed has a page with the letter alone (apps/app/src/components/email-templates/paths.ts)
 - postedTexts: a sharedSubject key never sends subject or preheader; a key with action 'none' never sends a label; a paragraph blank in all three languages is dropped and its field index kept (apps/app/src/components/email-templates/actions.ts)
 - faultsOfTexts maps a checkOverride fault on paragraphs.N back to the form field it came from, and a list-level fault to 'paragraphs' (actions.ts)
 - expectedOf: an empty expected means no override; anything that is not toISOString form is a 400 (actions.ts)
@@ -546,7 +546,7 @@ Not built in this part, as its builder listed it:
 - application_figures, season_figures and season_curve count only sent applications, and only where application_in_reach('statistics.people') or ctx_system()='digest' (a region coordinator sees their region alone): packages/db/migrations/0044_reports.sql
 - visit_figures and donate_figures return rows only with ctx_has('statistics.visits') or the digest context; stat_counter stays unreadable by app_rw and worker_rw: 0044_reports.sql
 - storage_people answers only under system.manage, never under digest; the other system figures answer system.manage or digest: 0044_reports.sql
-- audit_trail, access_trail and audit_actors return nothing without ctx_has('audit.read'); the prefix filter matches the start of the action or the whole entity: 0044_reports.sql
+- history_trail, access_trail and audit_actors return nothing without ctx_has('audit.read'); what a thing is recorded by matches the start of the action or the whole subject: 0105_history.sql, 0044_reports.sql
 - report_pref: a person reads and writes only their own row; the worker reads every row only under digest; statistics cannot be 'daily' (check constraint): 0044_reports.sql
 - age_band bands (under 16, 16–17, 18–24, 25–34, 35–49, 50 and over, unknown) on the season's first day: 0044_reports.sql
 - seasonParameter / periodParameter / auditFilterOf / accessFilterOf refuse malformed values with ReportError('invalid', [field]), and periods come only from SITE_PERIODS / AUDIT_PERIODS: packages/db/src/reports/statistics.ts, audit.ts
@@ -772,7 +772,7 @@ Not built or not tried in this part, as its builder listed it:
 
 ### P3-03 — exchange rates
 
-- Rates are written only under expenses.review held plainly; a Director or Coordinator holding it under entered_by_treasurer is refused (42501 → not_found): 0052_exchange_rates.sql fx_rate_writer/fx_rate_guard
+- Rates are written only under expenses.review held plainly; a Director or Coordinator holding it under entered_by_treasurer is refused (42501 → not_found), also by the database alone, since a context made for the permission counts only where it reaches a place: 0052_exchange_rates.sql fx_rate_guard, 0103_rate_writer.sql fx_rate_writer
 - Source 'bnm' only under system context fx-rates (note and replaces cleared); a person's row becomes 'entered' and needs a note: 0052 fx_rate_guard, fx_rate_note
 - A correction must replace the current rate of the same day and currency (else stale); a second first rate of a day is 'taken' with field day: 0052 fx_rate_replaces, fx_rate_first; errors.ts GUARDS/TAKEN
 - A rate day after tomorrow is refused as invalid on 'day': 0052 fx_rate_date
@@ -1512,3 +1512,12 @@ browser.
 - The panel's frame adds one transaction and up to nine counts to each page. It was not measured under load.
 - The panel is in English for a person made by the first-admin command, or imported without a language, until that
   person chooses one: the column's default is English.
+
+### A context that names a permission its person does not hold (2027-01-02)
+
+- `plainContext` (packages/core/src/access/authorize.ts) gave whoever holds a permission only under a condition, or not
+  at all, a context that reached nothing and still named the permission. Most policies and functions ask `ctx_for(name)`
+  beside the place, so nothing opened; `fx_rate_writer()` asked the name alone, and with the guard of the route left
+  out the post of a Director wrote a rate (0103_rate_writer.sql narrows the function).
+- It gives the context of the person themselves now, which names no permission. A rule of the database that asks the
+  name alone refuses them, whether or not it asks for the place as well.

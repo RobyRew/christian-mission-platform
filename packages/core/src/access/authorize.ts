@@ -304,7 +304,9 @@ export function contextsFor(
 
 /**
  * The context of a transaction that uses one permission and holds no condition: where the actor holds the
- * permission plainly. An actor who holds it only under conditions gets a context that opens nothing.
+ * permission plainly. An actor who holds it only under conditions, or not at all, gets the context of their own that
+ * names no permission: the database asks most of its rules of the name a context was made for (`ctx_for`), so one that
+ * named it and reached nothing was taken for somebody who holds it.
  */
 export function plainContext(
   actor: Actor,
@@ -312,7 +314,7 @@ export function plainContext(
   options: { reason?: string | undefined } = {},
 ): AccessContext {
   const [first] = contextsFor(actor, permission, options);
-  return first?.conditions.length === 0 ? first : emptyContext(actor.person, permission, []);
+  return first?.conditions.length === 0 ? first : ownContext(actor);
 }
 
 /**

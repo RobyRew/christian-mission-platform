@@ -266,6 +266,23 @@ export async function listOwnExports(client: Queryable, person: string): Promise
   return rows.map((row) => exportOf({ ...row, made_by_name: '' }));
 }
 
+/** Until when the newest export of each of these requests is kept, by the request: ISO 8601. Those it is gone of are not. */
+export async function liveExports(
+  client: Queryable,
+  requests: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  const rows = rowsOf<{ request: string; until: Date | string }>(
+    await client.query(
+      `select e.request_id::text as request, max(e.expires_at) as until
+         from data_export e
+        where e.request_id = any ($1::uuid[]) and e.expires_at > now()
+        group by e.request_id`,
+      [requests],
+    ),
+  );
+  return new Map(rows.map((row) => [row.request, iso(row.until)]));
+}
+
 /**
  * Whether a copy of `person`'s data made now leaves out a team that is still a secret (0090), for the office's own
  * screen: the copy itself says the same to everybody.

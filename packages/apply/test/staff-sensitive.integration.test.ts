@@ -687,7 +687,7 @@ describe('14: giving a reason', () => {
     );
     for (const each of sent) {
       expect(each.text).toContain('Gavril');
-      expect(each.text).toContain('/admin/applications/reasons');
+      expect(each.text).toContain('/settings/history?show=reasons');
       // Neither whose application it is, nor why, nor an id that leads to it.
       for (const hidden of ['Xenia', WHY, application.id, 'Example Season']) {
         expect(each.text).not.toContain(hidden);

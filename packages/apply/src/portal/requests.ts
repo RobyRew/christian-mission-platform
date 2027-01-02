@@ -1,9 +1,10 @@
 /**
- * A person's requests to export or erase their data (docs/slices/P2-02.md, decision 8; POR-06; 03 §2
- * `data_request`). The person asks and withdraws in their own context; staff who hold `exports.people` for
- * the organisation list every request and mark one done in a context made for that permission, once what it asks for
- * was done (docs/slices/P1-22.md, repair 5). The table's policies hold who may, whoever wrote the statements
- * (0034_portal.sql): these functions name the refusals.
+ * A person's requests to export, erase or correct their data (docs/slices/P2-02.md, decision 8; docs/slices/P1-22.md,
+ * section 3.9; POR-06; 03 §2 `data_request`). The person asks and withdraws in their own context; staff who hold
+ * `exports.people` for the organisation list every request and mark one done in a context made for that permission, once
+ * what it asks for was done (docs/slices/P1-22.md, repair 5): an export closes its request as it is made, an erasure as it
+ * is carried out (0105_history.sql), and a correction, which somebody makes in the person's record, waits for the button.
+ * The table's policies hold who may, whoever wrote the statements (0034_portal.sql): these functions name the refusals.
  *
  * Every change is recorded by its action and the names of its fields; every list read is recorded with its
  * count.
@@ -14,7 +15,7 @@ import { recordAccess, recordChange } from '@platform/db/records';
 import type { Client } from '../application.ts';
 import { PortalError, RequestUndone, type RequestWork } from './errors.ts';
 
-export const REQUEST_KINDS = ['export', 'erasure'] as const;
+export const REQUEST_KINDS = ['export', 'erasure', 'correction'] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];
 
 export const REQUEST_STATES = ['open', 'done', 'withdrawn'] as const;
@@ -38,6 +39,8 @@ export interface OwnRequest {
 export interface StaffRequest extends OwnRequest {
   person: string;
   personName: string;
+  /** When it is due, one month after it came (docs/plan/04-security-privacy.md): ISO 8601. */
+  dueAt: string;
   /** The name of whoever closed it; null while it is open. */
   closedByName: string | null;
   /** What is still to do before it can be marked done; null when nothing is, and for a closed request. */
@@ -170,10 +173,11 @@ export const STAFF_LIST_LIMIT = 200;
 /**
  * What is still to do of the request `r` of a statement, for a context made for `exports.people`: a request to export
  * waits for a file that is still kept, a request to erase for the erasure to be carried out. Of a person already
- * erased there is nothing left to copy.
+ * erased there is nothing left to copy. Whether a correction is made only whoever makes it can say.
  */
 const WORK = `case
          when exists (select from erasure x where x.person_id = r.person_id and x.state = 'done') then null
+         when r.kind = 'correction' then null
          when r.kind = 'export' then
            case when exists (
              select from data_export e where e.request_id = r.id and e.expires_at > now()
@@ -193,27 +197,31 @@ export async function requestWork(client: Client, id: string): Promise<RequestWo
 }
 
 /**
- * Every request the context reaches, the open ones first, the newest first, with the names of their people
- * and of whoever closed them; at most `STAFF_LIST_LIMIT`.
+ * Every request the context reaches: the open ones first, by the day they are due, so that a late one stands first, then
+ * the closed ones, the newest first; with the names of their people and of whoever closed them; at most
+ * `STAFF_LIST_LIMIT`. The month of each is counted by the days of `zone`, the organisation's, whatever the zone of the
+ * database: a request that came in the first hours of 31 January is due on the last day of February there.
  */
-export async function listRequests(client: Client): Promise<StaffRequest[]> {
+export async function listRequests(client: Client, zone = 'UTC'): Promise<StaffRequest[]> {
   const { rows } = await client.query(
     `select r.id::text as id, r.kind, r.state, r.created_at, r.closed_at, r.person_id::text as person,
             p.given_name || ' ' || p.family_name as person_name,
+            (r.created_at at time zone $2 + interval '1 month') at time zone $2 as due_at,
             c.given_name || ' ' || c.family_name as closed_by_name,
             case when r.state = 'open' then ${WORK} end as work,
             exists (select from erasure x where x.person_id = r.person_id and x.state = 'done') as erased
        from data_request r
        join person p on p.id = r.person_id
        left join person c on c.id = r.closed_by
-      order by r.state = 'open' desc, r.created_at desc, r.id
+      order by r.state = 'open' desc, case when r.state = 'open' then r.created_at end, r.created_at desc, r.id
       limit $1`,
-    [STAFF_LIST_LIMIT],
+    [STAFF_LIST_LIMIT, zone],
   );
   const list = (
     rows as (Row & {
       person: string;
       person_name: string;
+      due_at: Date | string;
       closed_by_name: string | null;
       work: RequestWork | null;
       erased: boolean;
@@ -222,6 +230,7 @@ export async function listRequests(client: Client): Promise<StaffRequest[]> {
     ...ownOf(row),
     person: row.person,
     personName: row.person_name,
+    dueAt: iso(row.due_at),
     closedByName: row.closed_by_name,
     work: row.work,
     erased: row.erased,

@@ -7,6 +7,10 @@
  *
  * Every reading of names, and every reading of reasons, is recorded as a read of its own. Reading the history is itself
  * told as one act (the words of the subjects are the pages', apps/app/src/components/audit/acts.ts).
+ *
+ * The other way round, for the history of one person: which identifiers are theirs (`...OfPerson`), each kind again under
+ * the permission that opens it. They give identifiers and no name, and what is shut to the reader gives none, so that no
+ * row of the history of that person says that it was opened.
  */
 import { normalId } from '@platform/core/access/scopes';
 import type { C3Kind } from '@platform/db/c3/core';
@@ -16,6 +20,7 @@ import { note } from '@platform/db/c3/note';
 import { pastor } from '@platform/db/c3/pastor';
 import { sensitiveAnswer } from '@platform/db/c3/sensitive-answer';
 import { recordAccess } from '@platform/db/records';
+import { beginsWords, holdsWords } from '@platform/db/search';
 
 import type { Client } from '../application.ts';
 
@@ -149,6 +154,25 @@ export async function privateRows(
 ): Promise<string[]> {
   const id = normalId(application);
   return id === undefined ? [] : BY_ROW[kind].rowsOf(client, id);
+}
+
+/**
+ * Of these applications, the ones whose private answers a permission opens: what the policy of their tables asks
+ * (`application_opens_sensitive`), so never the reader's own and, for who opens them only with a reason, none. In a
+ * context made for that permission; nothing of the answers is read.
+ */
+export async function openedApplications(
+  client: Client,
+  permission: string,
+  held: readonly string[],
+  given: readonly string[],
+): Promise<ReadonlySet<string>> {
+  const { rows } = await client.query(
+    `select each.id::text as id from unnest($1::uuid[]) as each (id)
+      where application_opens_sensitive(each.id, $2, $3::text[])`,
+    [idsOf(given), permission, [...held]],
+  );
+  return new Set((rows as { id: string }[]).map((row) => row.id));
 }
 
 /** The people behind the places of the teams, by the place's id. In a context made for `teams.read`; no name is read. */
@@ -321,4 +345,132 @@ export async function seasonNames(
       row.name,
     ]),
   );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The identifiers of one person
+// ---------------------------------------------------------------------------------------------------------
+
+/** The rows of a statement that gives one identifier a row, as `id`. */
+async function idsBy(client: Client, text: string, values: readonly unknown[]): Promise<string[]> {
+  const { rows } = await client.query(text, [...values]);
+  return (rows as { id: string }[]).map((row) => row.id);
+}
+
+/** What of a person hangs on their applications: the applications sent, and the files and the consents in them. */
+export interface ApplicantThings {
+  /** The person, and the records merged into theirs. */
+  people: string[];
+  applications: string[];
+  parts: string[];
+}
+
+/** In a context made for `applications.read`: an application never sent and one out of the reader's reach stay out. */
+export async function applicationsOfPerson(
+  client: Client,
+  person: string,
+): Promise<ApplicantThings> {
+  const people = await idsBy(
+    client,
+    `select p.id::text as id from person p where p.id = $1::uuid or p.merged_into = $1::uuid order by p.id`,
+    [person],
+  );
+  const applications = await idsBy(
+    client,
+    `select a.id::text as id from application a where a.person_id = any ($1::uuid[]) order by a.id`,
+    [people],
+  );
+  const parts = await idsBy(
+    client,
+    `select d.id::text as id from document d where d.application_id = any ($1::uuid[])
+     union all
+     select g.id::text from guardian_consent_request g where g.application_id = any ($1::uuid[])`,
+    [applications],
+  );
+  return { people, applications, parts };
+}
+
+/** Their places in teams, in a context made for `teams.read`. */
+export function membersOfPerson(client: Client, person: string): Promise<string[]> {
+  return idsBy(
+    client,
+    `select m.id::text as id from team_member m where m.person_id = $1::uuid order by m.id`,
+    [person],
+  );
+}
+
+/** The roles they were given, in a context made for `roles.assign`. */
+export function rolesOfPerson(client: Client, person: string): Promise<string[]> {
+  return idsBy(
+    client,
+    `select s.id::text as id from role_assignment s where s.person_id = $1::uuid order by s.id`,
+    [person],
+  );
+}
+
+/** What they asked for about their data, the copies made and the erasure, in a context made for `exports.people`. */
+export function dataOfPerson(client: Client, person: string): Promise<string[]> {
+  return idsBy(
+    client,
+    `select r.id::text as id from data_request r where r.person_id = $1::uuid
+     union all
+     select e.id::text from data_export e where e.person_id = $1::uuid
+     union all
+     select x.id::text from erasure x where x.person_id = $1::uuid`,
+    [person],
+  );
+}
+
+/** The reasons given to open the private answers of these applications, in a context made for `audit.read`. */
+export function reasonsOfApplications(
+  client: Client,
+  applications: readonly string[],
+): Promise<string[]> {
+  return idsBy(
+    client,
+    `select r.id::text as id from c3_access_reason r
+      where ctx_has('audit.read') and r.application_id = any ($1::uuid[]) order by r.id`,
+    [idsOf(applications)],
+  );
+}
+
+/** A person as an answer of the field that narrows the history to one. */
+export interface FoundPerson {
+  person: string;
+  givenName: string;
+  familyName: string;
+  /** Where they live, which tells two of one name apart. */
+  city: string | null;
+}
+
+const NAME = `concat_ws(' ', p.given_name, p.family_name)`;
+
+/**
+ * The people of the directory whose name holds `words`, over every season, in a context made for `applications.read` for
+ * the organisation, as the directory is read. Recorded as a search of it, never by its words.
+ */
+export async function findPeople(
+  client: Client,
+  words: readonly string[],
+  most: number,
+): Promise<FoundPerson[]> {
+  if (words.length === 0) return [];
+  const { rows } = await client.query(
+    `select p.id::text as person, p.given_name as "givenName", p.family_name as "familyName", p.city
+       from person p
+      where ctx_has('applications.read')
+        and p.merged_into is null
+        and person_in_directory(p.id)
+        and ${holdsWords(NAME, '$1')}
+      order by ${beginsWords(NAME, '$1')} desc, fold_text(p.family_name), fold_text(p.given_name), p.id
+      limit $2`,
+    [[...words], most],
+  );
+  await recordAccess(client, {
+    kind: 'read',
+    subject: 'person',
+    filter: { search: true },
+    rowCount: rows.length,
+  });
+  return rows as FoundPerson[];
 }

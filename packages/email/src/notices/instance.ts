@@ -14,7 +14,7 @@ import { isLocale, type Locale } from '@platform/i18n';
 import { sendTemplate, type SendSettings } from '../templates/render.ts';
 
 /** The audit trail of the panel, where the entry says why; both roles may read it. */
-const AUDIT_PATH = '/admin/audit';
+const AUDIT_PATH = '/settings/history';
 
 interface ReaderRow {
   given_name: string;

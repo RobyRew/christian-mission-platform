@@ -77,6 +77,7 @@
     "./teams/find": "./src/teams/find.ts",
     "./teams/input": "./src/teams/input.ts",
     "./teams/last": "./src/teams/last.ts",
+    "./teams/leads": "./src/teams/leads.ts",
     "./teams/locations": "./src/teams/locations.ts",
     "./teams/make": "./src/teams/make.ts",
     "./teams/move": "./src/teams/move.ts",

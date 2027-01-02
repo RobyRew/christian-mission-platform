@@ -13,7 +13,7 @@ export interface RequestDetail {
   id: string;
   person: string;
   personName: string;
-  kind: 'export' | 'erasure';
+  kind: 'export' | 'erasure' | 'correction';
   state: 'open' | 'done' | 'withdrawn';
   /** ISO 8601. */
   createdAt: string;
@@ -31,7 +31,7 @@ export async function readRequest(
     id: string;
     person: string;
     person_name: string;
-    kind: 'export' | 'erasure';
+    kind: 'export' | 'erasure' | 'correction';
     state: 'open' | 'done' | 'withdrawn';
     created_at: Date | string;
     closed_at: Date | string | null;

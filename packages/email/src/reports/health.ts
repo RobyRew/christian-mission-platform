@@ -90,9 +90,9 @@ export async function readHealth(
   };
 }
 
-/** The system page, where the figures stand in full. */
+/** The server in Settings, where the figures stand in full; emails sent before name `/admin/system`, which leads there. */
 export function systemLink(settings: TemplateSettings): string {
-  return `${settings.appOrigin}/admin/system`;
+  return `${settings.appOrigin}/settings/server`;
 }
 
 /** The lines of the figures in `locale`, in the order of SYS-02. */
@@ -140,7 +140,7 @@ export function healthLines(locale: Locale, figures: HealthFigures): string[] {
   if (figures.backup === undefined) {
     lines.push(say('email.report.health.noBackup'));
   } else {
-    // As the System page says it (apps/app/src/pages/admin/system.astro): the last good copy, then the warnings.
+    // As the page of the server says it (apps/app/src/components/server): the last good copy, then the warnings.
     const { good, latest } = figures.backup;
     const { failed, late } = backupWarnings(figures.backup, figures.at);
     if (good !== undefined) {

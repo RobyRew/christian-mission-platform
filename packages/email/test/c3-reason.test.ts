@@ -21,7 +21,7 @@ const SETTINGS: TemplateSettings = {
   replyTo: 'replies@example.org',
 };
 
-const ACTION = { href: 'https://app.example.org/admin/applications/reasons' };
+const ACTION = { href: 'https://app.example.org/settings/history?show=reasons' };
 
 /** Each hole filled with a text found nowhere else. */
 const MARKED: TemplateValues<typeof KEY> = {

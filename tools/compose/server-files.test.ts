@@ -79,6 +79,7 @@ describe('the settings the code reads', () => {
       'apps/app/src/components/chat/load.ts',
       'apps/app/src/components/finance/reader.ts',
       'apps/app/src/components/notifications/load.ts',
+      'apps/app/src/components/server/disk.ts',
       'apps/worker/src/run.ts',
     ]);
     const found: string[] = [];

@@ -521,8 +521,9 @@ describe('contextsFor', () => {
       ...madeFor('inbox.manage'),
       permissions: ['inbox.manage'],
     });
-    expect(plainContext(treasurer, 'inbox.manage')).toEqual(madeFor('inbox.manage'));
-    expect(plainContext(treasurer, 'seasons.manage')).toEqual(madeFor('seasons.manage'));
+    // Held under a condition, and not held at all: the database reads no permission in the context, not even its name.
+    expect(plainContext(treasurer, 'inbox.manage')).toEqual(ownContext(treasurer));
+    expect(plainContext(treasurer, 'seasons.manage')).toEqual(ownContext(treasurer));
   });
 
   test("a person's own context names them and nothing else, and is made for no permission", () => {
@@ -541,7 +542,8 @@ describe('contextsFor', () => {
       const contexts = contextsFor(person, permission);
       expect(contexts.length, permission).toBeGreaterThan(0);
       for (const context of contexts) expect(context.purpose, permission).toBe(permission);
-      expect(plainContext(person, permission).purpose, permission).toBe(permission);
+      const plain = contexts.some(({ conditions }) => conditions.length === 0);
+      expect(plainContext(person, permission).purpose, permission).toBe(plain ? permission : '');
     }
   });
 });

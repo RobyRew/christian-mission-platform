@@ -1,16 +1,11 @@
 /**
- * The record a read of the audit explorer leaves (packages/db/src/reports/audit.ts; docs/hardening.md, P2-13):
- * its filter names what narrows the list and leaves out the page cursor `before`.
+ * The record a reading of the history leaves (packages/db/src/reports/audit.ts; docs/hardening.md, P2-13): its filter
+ * names what narrows the list, and leaves out the place `before`, which is a row of the piece before.
  */
 import { describe, expect, it } from 'vitest';
 
 import type { Queryable } from '../src/context.ts';
-import {
-  accessFilterOf,
-  auditFilterOf,
-  readAccessTrail,
-  readAuditTrail,
-} from '../src/reports/audit.ts';
+import { exportHistory, historyFilterOf, type Reach, readHistory } from '../src/reports/audit.ts';
 
 /** A client that answers every list with no rows and keeps the values of each record of a read. */
 function recordingClient(): { client: Queryable; recorded: unknown[][] } {
@@ -24,39 +19,71 @@ function recordingClient(): { client: Queryable; recorded: unknown[][] } {
   return { client, recorded };
 }
 
-const NOW = new Date('2027-03-01T12:00:00Z');
+const ANA = '00000000-0000-4000-8000-0000000000a1';
+const REACH: Reach = { sealed: [], zone: 'Europe/Madrid' };
+const filterOf = (query: string): ReturnType<typeof historyFilterOf> =>
+  historyFilterOf(new URLSearchParams(query));
+/** What each record says: how, of what, under which filter, and how many rows. */
+const said = (recorded: unknown[][]): unknown[] =>
+  recorded.map(([kind, subject, filter, rows]) => [
+    kind,
+    subject,
+    JSON.parse(String(filter)) as unknown,
+    rows,
+  ]);
 
-describe('the record of a read of the audit lists', () => {
-  it('leaves the cursor out of the filter of a page of the changes', async () => {
+describe('the record of a reading of the history', () => {
+  it('is of both records for a list of everything, and names nothing it did not narrow', async () => {
     const { client, recorded } = recordingClient();
-    await readAuditTrail(
-      client,
-      auditFilterOf(new URLSearchParams('action=application&days=30&before=12345')),
-      NOW,
-    );
-    expect(recorded).toHaveLength(1);
-    const [kind, subject, filter, rows] = recorded[0] ?? [];
-    expect([kind, subject, rows]).toEqual(['read', 'audit_event', 0]);
-    expect(JSON.parse(String(filter))).toEqual({ action: 'application', days: 30 });
+    await readHistory(client, filterOf(''), REACH);
+    expect(said(recorded)).toEqual([
+      ['read', 'audit_event', {}, 0],
+      ['read', 'data_access_event', {}, 0],
+    ]);
   });
 
-  it('leaves the cursor out of the filter of a page of the reads', async () => {
+  it('is of the one record the list may hold', async () => {
     const { client, recorded } = recordingClient();
-    await readAccessTrail(
-      client,
-      accessFilterOf(new URLSearchParams('kind=read&subject=audit_event&before=999')),
-      NOW,
-    );
-    expect(recorded).toHaveLength(1);
-    const [kind, subject, filter, rows] = recorded[0] ?? [];
-    expect([kind, subject, rows]).toEqual(['read', 'data_access_event', 0]);
-    expect(JSON.parse(String(filter))).toEqual({ kind: 'read', subject: 'audit_event' });
+    await readHistory(client, filterOf('show=changes'), REACH);
+    await readHistory(client, filterOf('show=opened'), REACH);
+    await readHistory(client, filterOf('show=exported'), REACH);
+    expect(said(recorded)).toEqual([
+      ['read', 'audit_event', { show: 'changes' }, 0],
+      ['read', 'data_access_event', { show: 'opened' }, 0],
+      ['read', 'data_access_event', { show: 'exported' }, 0],
+    ]);
   });
 
-  it('records the first page with the same filter as a later one', async () => {
+  it('names whom the list is about by their identifier, and its days', async () => {
     const { client, recorded } = recordingClient();
-    await readAuditTrail(client, auditFilterOf(new URLSearchParams('action=survey')), NOW);
-    await readAuditTrail(client, auditFilterOf(new URLSearchParams('action=survey&before=7')), NOW);
+    await readHistory(
+      client,
+      filterOf(`show=opened&about=${ANA}&from=2027-02-01&to=2027-02-28`),
+      REACH,
+    );
+    expect(said(recorded)).toEqual([
+      [
+        'read',
+        'data_access_event',
+        { show: 'opened', about: ANA, from: '2027-02-01', to: '2027-02-28' },
+        0,
+      ],
+    ]);
+  });
+
+  it('is the same for the first piece and a later one', async () => {
+    const { client, recorded } = recordingClient();
+    await readHistory(client, filterOf('show=changes&what=teams'), REACH);
+    await readHistory(client, filterOf('show=changes&what=teams&before=c7'), REACH);
     expect(recorded.map((values) => values[2])).toEqual([recorded[0]?.[2], recorded[0]?.[2]]);
+  });
+
+  it('of a file is an export', async () => {
+    const { client, recorded } = recordingClient();
+    await exportHistory(client, filterOf(''), REACH, 10);
+    expect(said(recorded)).toEqual([
+      ['export', 'audit_event', {}, 0],
+      ['export', 'data_access_event', {}, 0],
+    ]);
   });
 });

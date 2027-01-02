@@ -148,6 +148,38 @@ export async function changeCategory(client: Queryable, change: CategoryChange):
   });
 }
 
+/**
+ * Puts a category away, or brings it back, and touches nothing else of it: whoever presses the button of a row whose
+ * name they were changing archives it under the name it has. One that is so already is left as it is. Refused: `stale`,
+ * `not_found`.
+ */
+export async function setCategoryArchived(
+  client: Queryable,
+  change: { category: string; archived: boolean; expected: number },
+): Promise<void> {
+  if (!isId(change.category)) throw new FinanceError('not_found');
+  const [found] = rowsOf<{ archived: boolean; version: number }>(
+    await client.query(`select archived, version from expense_category where id = $1 for update`, [
+      change.category,
+    ]),
+  );
+  if (found === undefined) throw new FinanceError('not_found');
+  if (found.archived === change.archived) return;
+  if (found.version !== change.expected) throw new FinanceError('stale');
+  await refusing(() =>
+    client.query(
+      `update expense_category set archived = $2, version = version + 1, updated_at = now() where id = $1`,
+      [change.category, change.archived],
+    ),
+  );
+  await recordChange(client, {
+    action: 'expense_category.change',
+    entity: 'expense_category',
+    entityId: change.category,
+    fields: ['archived'],
+  });
+}
+
 /** Hides a category in a season, or shows it again. Hiding twice or showing what shows changes nothing. */
 export async function setCategoryHidden(
   client: Queryable,
