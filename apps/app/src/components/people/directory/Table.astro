@@ -82,7 +82,7 @@ const sayOf = (entry: EveryoneEntry) => {
     role="table"
     aria-label={t('panel.page.people')}
     class:list={['ev', !selectable && 'ev--read', teams === null && 'ev--teamless']}
-    style={`--ev-years: ${String(Math.max(1, years.length))}`}
+    data-years={Math.max(1, years.length)}
   >
     <thead role="rowgroup">
       <tr role="row" class="ev-head">

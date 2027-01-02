@@ -81,17 +81,31 @@
 }
 
 .ev {
+  --ev-years: 1;
   --ev-tick: 2rem;
   --ev-year: 3rem;
   --ev-marks: calc(var(--ev-year) * var(--ev-years));
-  --ev-tracks: minmax(0, 1.48fr) var(--ev-marks) minmax(0, 1fr) minmax(0, 0.9fr) 10.625rem;
+  --ev-tracks: minmax(0, 1.48fr) var(--ev-marks) minmax(0, 1fr) minmax(0, 0.9fr) 12.5rem;
 
   display: block;
   font-size: var(--mp-text-body);
 }
 
+/* The columns of the years, at most YEARS_DRAWN (load.ts). The policy of the pages leaves a style attribute out. */
+.ev[data-years='2'] {
+  --ev-years: 2;
+}
+
+.ev[data-years='3'] {
+  --ev-years: 3;
+}
+
+.ev[data-years='4'] {
+  --ev-years: 4;
+}
+
 .ev--teamless {
-  --ev-tracks: minmax(0, 1.48fr) var(--ev-marks) minmax(0, 1fr) 10.625rem;
+  --ev-tracks: minmax(0, 1.48fr) var(--ev-marks) minmax(0, 1fr) 12.5rem;
 }
 
 .ev :is(thead, tbody) {
@@ -342,6 +356,17 @@
   }
 }
 
+/* A long name of a role breaks inside its frame. */
+.ev-now > .pk-badge {
+  white-space: normal;
+}
+
+/* The year of the team takes the line under its name, as the place does under the person's. */
+.ev-team .pk-team + .ev-quiet {
+  display: block;
+  margin-inline-start: 1.0625rem;
+}
+
 /* ---- With less room ------------------------------------------------------------------------------------- */
 
 /* What a row shows goes by the room the list has in the size of its text, not by the screen: first the languages go. */
@@ -355,18 +380,8 @@
     --ev-tracks: minmax(0, 1fr) var(--ev-marks) 7.75rem;
   }
 
-  .ev-now > .pk-badge {
-    white-space: normal;
-  }
-
   .ev-language {
     display: none;
-  }
-
-  /* The year of the team takes the line under its name, as the place does under the person's. */
-  .ev-team .pk-team + .ev-quiet {
-    display: block;
-    margin-inline-start: 1.0625rem;
   }
 }
 

@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test } from 'vitest';
 
+import { YEARS_DRAWN } from '../src/components/people/directory/load.ts';
+
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const APP = join(ROOT, 'apps/app/src');
 const UI = join(ROOT, 'packages/ui');
@@ -147,4 +149,27 @@ test('every class that a sheet draws reaches each page that writes it', { timeou
   expect(unexplained.map(([where, names]) => `${where}: ${[...names].join(' ')}`)).toEqual([]);
   // A reason whose place is gone leaves the list.
   expect(Object.keys(ELSEWHERE).filter((where) => !bare.has(where))).toEqual([]);
+});
+
+// The policy of the pages (style-src) leaves out every style attribute of the markup, and nothing says so but the console
+// of the browser: the table of All people took the number of its columns from one and fell apart in the built app. A script
+// may still set a style.
+test('no element of a page carries a style attribute', () => {
+  const said = [APP, join(ROOT, 'apps/web/src'), join(UI, 'src')]
+    .flatMap((folder) => filesOf(folder, /\.astro$/))
+    .flatMap((file) => {
+      const text = readFileSync(file, 'utf8');
+      return [...text.matchAll(/(?<=\s)style=(?=["{`])/g)]
+        .filter(({ index }) => /^<[a-z]/.test(text.slice(text.lastIndexOf('<', index))))
+        .map(() => relative(ROOT, file));
+    });
+  expect(said).toEqual([]);
+});
+
+test('the sheet of All people knows every number of years the table may draw', () => {
+  const sheet = readFileSync(join(APP, 'components/people/directory/everyone.css'), 'utf8');
+  for (let years = 2; years <= YEARS_DRAWN; years += 1)
+    expect(sheet).toContain(
+      `.ev[data-years='${String(years)}'] {\n  --ev-years: ${String(years)};`,
+    );
 });

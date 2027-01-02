@@ -50,12 +50,20 @@ const NOAH = (() => {
 })();
 
 const PEOPLE = '/people';
+const EVERYONE = '/everyone';
 /** The list where it stood before (docs/slices/P1-23.md, section 4). */
 const BEFORE = '/admin/applications';
 const WAITING = `${PEOPLE}?status=waitlisted`;
 const VIEW_NAME = 'Example: the applications browser test';
 
-const CLIENT = { ticks: 221, sheet: 223, views: 225, answer: 227, before: 229 } as const;
+const CLIENT = {
+  ticks: 221,
+  sheet: 223,
+  views: 225,
+  answer: 227,
+  before: 229,
+  everyone: 231,
+} as const;
 
 async function asAna(
   page: Page,
@@ -212,6 +220,40 @@ test.describe(`the list of people (applications) ${HOME_TAG}`, () => {
     await expect(page.locator('.ap-name a')).toHaveCount(1);
     await page.goto(`${APP_ORIGIN}${BEFORE}`);
     await expect(page).toHaveURL(`${APP_ORIGIN}${PEOPLE}`);
+    expect(blockedRequests).toEqual([]);
+  });
+
+  test('All people stand a person to a line at a desk, with the years between the name and the team', async ({
+    page,
+    request,
+    blockedRequests,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await asAna(page, request, testInfo, { client: CLIENT.everyone, path: EVERYONE });
+    const rows = page.getByRole('row').filter({ has: page.getByRole('cell') });
+    await expect(rows.first()).toBeVisible();
+    for (const row of await rows.all()) {
+      const box = await row.boundingBox();
+      expect(box?.height ?? 0).toBeLessThan(100);
+    }
+    const cells = await rows
+      .first()
+      .getByRole('cell')
+      .evaluateAll((all) =>
+        all
+          .filter((cell) => cell.getClientRects().length > 0)
+          .map((cell) => Math.round(cell.getBoundingClientRect().left)),
+      );
+    expect(cells.length).toBeGreaterThan(3);
+    expect(cells).toEqual([...new Set(cells)].sort((one, other) => one - other));
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(rows.first()).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    ).toBe(0);
     expect(blockedRequests).toEqual([]);
   });
 
