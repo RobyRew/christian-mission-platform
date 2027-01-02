@@ -1,0 +1,62 @@
+---
+/**
+ * The programme of another day, taken for this one (docs/slices/P1-22.md, question 7): the days that have one, the one before
+ * it chosen, or the nearest before it, and one press. Each thing is added with its hours, its place and whom it is for;
+ * what the day has already stays as it is.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import { countText } from '../applications/words.ts';
+import Action from '../panel/Action.astro';
+
+import { dayName, headed } from './office.ts';
+import Sheet from './Sheet.astro';
+
+interface Props {
+  day: string;
+  today: string;
+  locale: Locale;
+  days: readonly { day: string; count: number }[];
+  action: string;
+  back: string;
+}
+
+const { day, today, locale, days, action, back } = Astro.props;
+const t = translator(locale);
+const offered = days.filter((each) => each.day !== day);
+const chosen = offered.findLast((each) => each.day < day) ?? offered[0];
+---
+
+<Sheet id="take-title" title={t('events.take.ask')} back={back} locale={locale}>
+  {offered.length === 0 ? (
+    <p class="oc-none">{t('events.take.none')}</p>
+  ) : (
+    <form method="post" action={action} class="oc-form">
+      <input type="hidden" name="action" value="day.take" />
+      <input type="hidden" name="day" value={day} />
+      <ChoiceChips
+        type="radio"
+        name="from"
+        legend={t('events.take.ask')}
+        legendHidden
+        required
+        steady
+        options={offered.map((each) => ({
+          value: each.day,
+          label: `${headed(dayName(each.day, locale, today), locale)}, ${t(
+            plural(locale, 'events.things', each.count),
+            { count: countText(locale, each.count) },
+          )}`,
+          checked: each === chosen,
+        }))}
+      />
+      <div class="pk-question-answers">
+        <Action kind="primary">{t('events.take.do')}</Action>
+        <Action kind="quiet" href={back}>
+          {t('panel.question.no')}
+        </Action>
+      </div>
+    </form>
+  )}
+</Sheet>

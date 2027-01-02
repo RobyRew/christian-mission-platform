@@ -1,0 +1,19 @@
+---
+/**
+ * `/team/tasks` (docs/slices/P1-23.md, section 4; docs/slices/P3-05.md, TSK-02 and TSK-03), behind the session guard: the
+ * tasks of the person's own team, Mine or All (`?show=`), in the person's own context. The page is
+ * components/tasks/OwnTasks.astro. Its posts go to the addresses the two pages before it had, `/portal/tasks` and
+ * `/portal/team/tasks/new`, which lead back here. No script.
+ */
+import { applicantRequest } from '../../../applicant.ts';
+import { readOwnTasks } from '../../../components/tasks/own.ts';
+import OwnTasks from '../../../components/tasks/OwnTasks.astro';
+
+export const prerender = false;
+
+const { person, locale } = await applicantRequest(Astro);
+const read = await readOwnTasks(Astro, person);
+Astro.response.status = read.status;
+---
+
+<OwnTasks read={read} locale={locale} person={person} />

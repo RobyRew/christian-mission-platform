@@ -1,0 +1,87 @@
+---
+/**
+ * The export of the ticked people, in a sheet over the list (docs/slices/P1-23.md, section 7): how many the file holds,
+ * Excel or CSV, and one button. Without a recent sign-in the link to the second factor stands in its place and comes
+ * back here (docs/slices/P1-13.md, decision 23). Whoever only left an email is not in the file, and the sheet says so
+ * where one was ticked.
+ */
+import type { Entry } from '@platform/apply/people/invite';
+import { type Locale, plural, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import { countText } from '../../applications/words.ts';
+import Action from '../../panel/Action.astro';
+import { stepUpAddress } from '../../roles/paths.ts';
+import type { EveryoneScreen } from './load.ts';
+import { EXPORT_FILE_PATH, everyoneAddress, ITEM, itemOf, TICK } from './paths.ts';
+
+interface Props {
+  screen: EveryoneScreen;
+  ticked: readonly Entry[];
+  recent: boolean;
+  url: URL;
+  locale: Locale;
+}
+
+const { screen, ticked, recent, url, locale } = Astro.props;
+const t = translator(locale);
+const people = ticked.filter(({ kind }) => kind === 'person');
+const here = everyoneAddress(url, screen.asked, { export: '1', [TICK]: ticked.map(itemOf) });
+const semicolon = locale !== 'en';
+---
+
+<div class="ap-export">
+  <p class="ap-export-count">
+    {t(plural(locale, 'search.people', people.length), {
+      count: countText(locale, people.length),
+    })}
+  </p>
+  {people.length < ticked.length && <p>{t('everyone.export.left')}</p>}
+  {people.length === 0 ? null : !recent ? (
+    <>
+      <p>{t('applications.export.recent')}</p>
+      <div class="pk-question-answers">
+        <Action kind="primary" href={stepUpAddress(here)}>
+          {t('applications.export.stepUp')}
+        </Action>
+      </div>
+    </>
+  ) : (
+    <form
+      method="post"
+      action={everyoneAddress(url, screen.asked, {}, EXPORT_FILE_PATH)}
+      class="ap-export-form"
+    >
+      {people.map((entry) => (
+        <input type="hidden" name={ITEM} value={itemOf(entry)} />
+      ))}
+      <ChoiceChips
+        name="format"
+        type="radio"
+        legend={t('applications.export.format')}
+        steady
+        options={[
+          { value: 'xlsx', label: t('applications.export.xlsx'), checked: true },
+          { value: 'csv', label: t('applications.export.csv') },
+        ]}
+      />
+      <div class="ap-separator">
+        <ChoiceChips
+          name="separator"
+          type="radio"
+          legend={t('applications.export.separator')}
+          steady
+          options={[
+            { value: ',', label: t('applications.export.comma'), checked: !semicolon },
+            { value: ';', label: t('applications.export.semicolon'), checked: semicolon },
+          ]}
+        />
+      </div>
+      <div class="pk-question-answers ap-export-go">
+        <Action kind="primary" icon="download">
+          {t('applications.export.download')}
+        </Action>
+      </div>
+    </form>
+  )}
+</div>

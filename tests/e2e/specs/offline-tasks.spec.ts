@@ -1,6 +1,6 @@
 /**
- * "My tasks" without a connection (docs/slices/P3-06.md; OFF-03, TSK-03), in the browser: the address a person
- * always uses opens from the device's own copy, a task marked done there waits and says so where it stands, may be
+ * A person's own tasks without a connection (docs/slices/P3-06.md; OFF-03, TSK-03), in the browser: the address they
+ * always use opens from the device's own copy, a task marked done there waits and says so where it stands, may be
  * taken back, and is sent when the network returns; from any other page a person finds the way there. At camp the tasks
  * of the day are ticked on Today (docs/slices/P1-22.md, 3.11), and one ticked there without a connection waits with the
  * others. The seed's team leader does it, and puts each task back at the end.
@@ -15,6 +15,8 @@ import { signInToToday } from '../support/staff-browser.ts';
 const [NADIA] = FAKE_IDP.users.filter((user) => user.username === 'nadia_example');
 if (NADIA === undefined) throw new Error('The stand-in provider has no account of the team leader');
 
+/** Their own tasks: whoever leads a team reads all of it first (docs/slices/P1-23.md, section 4). */
+const MINE = '/team/tasks?show=mine';
 const TASK = 'Plan the games of the first day';
 /** The seed gives it to Nadia for the day it is loaded on. */
 const TODAY = 'Print the lesson sheets for week one';
@@ -41,19 +43,19 @@ test(
   async ({ page, context }) => {
     await signInToToday(page, NADIA);
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-    await page.goto(`${APP_ORIGIN}/portal/tasks`);
+    await page.goto(`${APP_ORIGIN}${MINE}`);
     await keptTasks(page);
 
     await context.setOffline(true);
     // A page the device keeps no copy of lists the ones it has, from the phone's own list and not from a menu.
     await page.goto(`${APP_ORIGIN}/notifications`);
-    await page.locator('.pk-list a[href^="/portal/tasks"]').click();
-    await expect(page).toHaveURL((url) => url.pathname === '/portal/tasks');
+    await page.locator('.pk-list a[href^="/team/tasks"]').click();
+    await expect(page).toHaveURL((url) => url.pathname === '/team/tasks');
     const kept = page.locator('.tk-kept', { hasText: TASK });
     const waits = kept.locator('form[data-back][data-waits="done"]');
     await kept.getByRole('button', { name: DONE }).click();
     await expect(waits.first()).toBeVisible();
-    await expect(page).toHaveURL((url) => url.pathname === '/portal/tasks');
+    await expect(page).toHaveURL((url) => url.pathname === '/team/tasks');
     // One mark says that there is no signal and how much waits, and leads to it.
     const mark = page.locator('.pt-mark');
     await expect(mark).toHaveText(/^(Offline, 1 to send|Fără semnal, 1 de trimis)/);
@@ -72,7 +74,7 @@ test(
     await context.setOffline(false);
     await page.goto(`${APP_ORIGIN}/`);
     await expect(async () => {
-      await page.goto(`${APP_ORIGIN}/portal/tasks`);
+      await page.goto(`${APP_ORIGIN}${MINE}`);
       await expect(page.locator('.tl-done', { hasText: TASK })).toBeAttached({ timeout: 1000 });
     }).toPass({ timeout: 30_000 });
 
@@ -104,13 +106,13 @@ test.describe('Today at camp', { tag: HOME_TAG }, () => {
     await line.getByRole('button').click();
     await expect(row.getByRole('button', { name: DONE, pressed: false })).toBeVisible();
 
-    await page.goto(`${APP_ORIGIN}/portal/tasks`);
+    await page.goto(`${APP_ORIGIN}${MINE}`);
     await keptTasks(page);
     await page.goto(`${APP_ORIGIN}/?lang=en`);
     await context.setOffline(true);
     await row.getByRole('button', { name: DONE }).click();
-    // The worker keeps the post of Today, which no device has, and answers with its copy of "My tasks".
-    await expect(page).toHaveURL((url) => url.pathname === '/portal/tasks');
+    // The worker keeps the post of Today, which no device has, and answers with its copy of their own tasks.
+    await expect(page).toHaveURL((url) => url.pathname === '/team/tasks');
     // The page holds a form that takes a write back for the task and for each of its items; the worker marks and shows
     // the ones of what waits, here the task's alone.
     const kept = page.locator('.tk-kept', { hasText: TODAY });

@@ -104,7 +104,7 @@ const part = {
   recent: opened,
   season: frame.season === undefined ? undefined : nameIn(frame.season.name, locale),
   // Beyond the season in the frame there are the others, and whoever reads the directory finds people in none.
-  wider: frame.seasons.length > 1 || sees(actor, '/admin/people', {}),
+  wider: frame.seasons.length > 1 || sees(actor, '/everyone', {}),
   tooMany,
 };
 ---

@@ -14,14 +14,9 @@ export function pastSeasonPath(season: string): string {
  */
 export const CHAT_PATH = '/chat';
 
-/** The thank-you tab of a season in the control panel. */
+/** Where the thank-you of a season is posted; its page is a section of the season's settings (`/season/thanks`). */
 export function thanksPath(season: string): string {
   return `/admin/seasons/${season}/thanks`;
-}
-
-/** The state tab of a season, where it is archived. */
-export function statePath(season: string): string {
-  return `/admin/seasons/${season}/state`;
 }
 
 /** The roles tab of a season, where the people who hold Alumni are listed. */

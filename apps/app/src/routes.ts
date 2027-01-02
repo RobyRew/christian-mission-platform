@@ -174,6 +174,20 @@ const PEOPLE_DIRECTORY: Guard = {
   target: organisation,
 };
 
+/** `campaigns.send` for the organisation: an invitation or a message to people of every year (docs/slices/P1-23.md). */
+const MESSAGES_ORGANISATION: Guard = {
+  kind: 'permission',
+  permission: 'campaigns.send',
+  target: organisation,
+};
+
+/** `exports.people` for the organisation: a file of people of every year (docs/slices/P1-23.md, section 7). */
+const PEOPLE_EXPORT: Guard = {
+  kind: 'permission',
+  permission: 'exports.people',
+  target: organisation,
+};
+
 /** `teams.read` for the season the address names: the views of its teams (docs/slices/P2-03.md). */
 const TEAMS_OF_SEASON: Guard = {
   kind: 'permission',
@@ -216,6 +230,23 @@ const TASKS_OF_SEASON: Guard = {
 function anywhere(permission: PermissionKey): Extract<Guard, { kind: 'permission' }> {
   return { kind: 'permission', permission, target: organisation, anywhere: true };
 }
+
+/**
+ * `programme.manage` in any place: a Team Leader holds it in their team, once the teams are published. The route holds
+ * that condition for the page, whose context names it and whose rows the database gives (`programme_teams` of
+ * 0101_day_programme.sql).
+ */
+const PROGRAMME: Guard = { ...anywhere('programme.manage'), holds: ['assignments_published'] };
+
+/**
+ * `applications.read_medical` in any place, for the health part of a leader's own team: a Team Leader holds it in their
+ * team while the season is in preparation or in mission. The route holds that condition for the page, whose context names
+ * it; whose answers open is said by the database (`team_health_people` of 0100_leader_day.sql).
+ */
+const TEAM_HEALTH: Guard = {
+  ...anywhere('applications.read_medical'),
+  holds: ['season_in_preparation_or_mission'],
+};
 
 /** The routes, each under the pattern the router matches it by. */
 export const ROUTES: Readonly<Record<string, RouteEntry>> = {
@@ -326,6 +357,16 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   },
   // docs/slices/P1-01.md, part 2: the season editor (the route table of "The pieces") and the regions
   // (ruling 24). The feature names its season in the body, so its guard is the organisation's.
+  // docs/slices/P1-23.md, section 4: the settings of the season in hand and their sections, whose addresses name no
+  // season; each page shows one the person may change (components/season-editor/office.ts). The addresses before lead on
+  // behind their own guard and keep the posts. Who may know the teams is chosen under `teams.manage` or
+  // `seasons.manage` (docs/slices/P1-24.md, 2.1): the page asks for either of the two for the season it shows or saves.
+  '/season': { methods: { GET: anywhere('seasons.manage') }, page: true },
+  '/season/website': { methods: { GET: anywhere('seasons.manage') }, page: true },
+  '/season/form': { methods: { GET: anywhere('seasons.manage') }, page: true },
+  '/season/state': { methods: { GET: anywhere('seasons.manage') }, page: true },
+  '/season/thanks': { methods: { GET: anywhere('seasons.manage') }, page: true },
+  '/season/teams': { methods: { GET: STAFF, POST: STAFF }, page: true },
   '/admin/seasons': { methods: { GET: SEASONS_ORGANISATION }, page: true },
   '/admin/seasons/new': {
     methods: { GET: SEASONS_ORGANISATION, POST: SEASONS_ORGANISATION },
@@ -430,8 +471,16 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     page: true,
   },
   '/admin/delegations': { methods: { GET: STAFF, POST: STAFF }, page: true },
-  // docs/slices/P2-01.md ("Routes and guards"): the people directory, a person's page, a merge, a suspension,
-  // and the list of known churches. Each names no season, so each asks its permission for the organisation.
+  // docs/slices/P1-23.md, sections 4 and 7: everybody over the years, and what the ticked rows of the list can have done,
+  // each a post behind its own guard: an invitation to a season, a message, the sheet of the export and its file.
+  '/everyone': { methods: { GET: PEOPLE_DIRECTORY }, page: true },
+  '/everyone/invite': { methods: { POST: MESSAGES_ORGANISATION } },
+  '/everyone/write': { methods: { POST: MESSAGES_ORGANISATION } },
+  '/everyone/export': { methods: { POST: PEOPLE_EXPORT } },
+  '/everyone/export/file': { methods: { POST: { ...PEOPLE_EXPORT, recent: true } } },
+  // docs/slices/P2-01.md ("Routes and guards"): a person's page, a merge, a suspension, and the list of known churches.
+  // Each names no season, so each asks its permission for the organisation. The address the list had leads on to it, and
+  // takes its search and its filters.
   '/admin/people': {
     methods: { GET: PEOPLE_DIRECTORY, POST: PEOPLE_DIRECTORY },
     page: true,
@@ -543,6 +592,16 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     methods: { GET: TEAMS_OF_SEASON, POST: TEAMS_MANAGE_OF_SEASON },
     page: true,
   },
+  // docs/slices/P1-23.md, section 4: the page of the person's own team at its short address. Its post opens the health
+  // of the team for its leader, answered with the page itself, so that no address opens it.
+  '/team': { methods: { GET: SESSION, POST: TEAM_HEALTH }, page: true },
+  // docs/slices/P1-22.md, 3.13: a leader's note of the day, which the database takes from the leader of the team alone.
+  '/team/day': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  // docs/slices/P1-23.md, section 4: the tasks of the person's team, one of them and its page of changes. The addresses
+  // before, below, lead on behind their own guard and keep the posts and the file.
+  '/team/tasks': { methods: { GET: SESSION }, page: true },
+  '/team/tasks/[task]': { methods: { GET: SESSION }, page: true },
+  '/team/tasks/[task]/edit': { methods: { GET: anywhere('tasks.manage') }, page: true },
   // docs/slices/P1-24.md, section 3: the post is the press that opens the person's own team, which the database decides.
   '/portal/team': { methods: { GET: SESSION, POST: SESSION }, page: true },
   // docs/slices/P3-05.md ("Routes and guards"): a person's tasks and their teams' tasks, behind the session,
@@ -632,7 +691,13 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   // docs/slices/P2-07.md ("Routes and guards"): the events in the panel, each asking `events.manage` in any
   // place while the database gives the rows by the reader's reach (choice 4); the person's calendar and feed
   // link, behind the session; a person's feed, whose token is its only key; the public events as a file.
-  '/admin/events': { methods: { GET: anywhere('events.manage') }, page: true },
+  // docs/slices/P1-23.md, section 4: Calendar, at one address for everybody. A session opens it; the page draws the season's
+  // calendar for whoever passes the guard of `/admin/events`, asked in the page, and their own for the others. The
+  // addresses under `/admin/events` lead on and take the posts.
+  '/admin/events': {
+    methods: { GET: anywhere('events.manage'), POST: anywhere('events.manage') },
+    page: true,
+  },
   '/admin/events/new': {
     methods: { GET: anywhere('events.manage'), POST: anywhere('events.manage') },
     page: true,
@@ -643,6 +708,9 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   },
   '/calendar': { methods: { GET: SESSION }, page: true },
   '/calendar/feed': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  // docs/slices/P1-22.md, question 7: the programme of a day of a leader's own team. The role is held in the team once it is
+  // open; the database finds again that the team is out for its members, and gives no other (0101_day_programme.sql).
+  '/calendar/programme': { methods: { GET: PROGRAMME, POST: PROGRAMME }, page: true },
   '/feeds/[token].ics': { methods: { GET: PUBLIC } },
   '/events.ics': { methods: { GET: PUBLIC } },
   // docs/slices/P2-04.md ("Routes and guards"): the travel and the contributions of a season, each asking its

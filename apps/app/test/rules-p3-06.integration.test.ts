@@ -648,8 +648,9 @@ describe('the worker carries only the posts of WRITES paths', () => {
   test('a change of a task leads back to the page it was made on, at that task', async () => {
     const change = new URLSearchParams({ action: 'task.state', task: TASK });
     for (const [path, page] of [
-      ['/portal/tasks/offline', '/portal/tasks'],
-      [`/portal/team/tasks/${TASK}`, `/portal/team/tasks/${TASK}`],
+      ['/portal/tasks/offline', '/team/tasks'],
+      ['/portal/tasks', '/team/tasks'],
+      [`/portal/team/tasks/${TASK}`, `/team/tasks/${TASK}`],
     ] as const) {
       const running = startWorker(() => 'down');
       const answer = (await running.dispatch(
@@ -671,7 +672,7 @@ describe('the worker carries only the posts of WRITES paths', () => {
         navigation(SYNC_PATH, 'POST', back),
       )) as Response;
       const home = new URL(after.headers.get('location') ?? '');
-      expect(home.pathname + home.hash).toBe(`/portal/tasks#task-${TASK}`);
+      expect(home.pathname + home.hash).toBe(`/team/tasks#task-${TASK}`);
       expect(running.queue.size).toBe(0);
     }
   });
@@ -743,8 +744,10 @@ describe('offline, the worker maps the new expense, the tasks and a task to thei
     );
   });
 
-  test('/portal/tasks and /portal/team/tasks/<id> are answered with the kept /portal/tasks/offline', async () => {
+  test('the tasks of a team and one of them are answered with the kept /portal/tasks/offline, as the addresses before', async () => {
     const kept = '<p>kept /portal/tasks/offline</p>';
+    expect(await offline('/team/tasks', '/portal/tasks/offline')).toBe(kept);
+    expect(await offline(`/team/tasks/${TASK}`, '/portal/tasks/offline')).toBe(kept);
     expect(await offline('/portal/tasks', '/portal/tasks/offline')).toBe(kept);
     expect(await offline(`/portal/team/tasks/${TASK}`, '/portal/tasks/offline')).toBe(kept);
   });

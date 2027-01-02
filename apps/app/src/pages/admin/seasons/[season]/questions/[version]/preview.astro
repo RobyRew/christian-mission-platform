@@ -24,7 +24,7 @@ import { normalId } from '@platform/core/access/scopes';
 import FormFields from '@platform/forms/components/FormFields.astro';
 import { LOCALES } from '@platform/i18n';
 
-import { emptyBack } from '../../../../../../components/form-builder/empty-back.ts';
+import { listBack } from '../../../../../../components/form-builder/empty-back.ts';
 import { loadVersion, type VersionPage } from '../../../../../../components/form-builder/load.ts';
 import {
   previewPath,
@@ -84,7 +84,7 @@ const version =
   page === null
     ? undefined
     : backPath(versionPath(page.season.id, page.version.version), Astro.url);
-const emptyLink = emptyBack(actor, Astro.params['season']);
+const emptyLink = listBack(actor);
 ---
 
 <Panel

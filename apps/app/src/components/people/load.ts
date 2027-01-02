@@ -1,19 +1,13 @@
 /**
- * What the pages of the people directory and of the churches read (docs/slices/P2-01.md), each in one
- * transaction under the context of its route's permission (`asStaff`): the list under `applications.read`
- * for the organisation, a person's page the same, the churches under `seasons.manage`. What the person may
+ * What a person's page and the page of the churches read (docs/slices/P2-01.md), each in one
+ * transaction under the context of its route's permission (`asStaff`): a person's page under `applications.read`
+ * for the organisation, the churches under `seasons.manage`. What the person may
  * do on a page is asked of the guards of the routes its forms post to (`mayUse`).
  */
 import type { Actor } from '@platform/core/access/authorize';
 import { ORGANISATION } from '@platform/core/access/scopes';
 import { type ChurchRow, listChurches } from '@platform/apply/people/churches';
-import {
-  listPeople,
-  type PeoplePage,
-  type PeopleView,
-  type PersonPage,
-  readPerson,
-} from '@platform/apply/people/directory';
+import { type PersonPage, readPerson } from '@platform/apply/people/directory';
 import type pg from 'pg';
 
 import { asStaff } from '../../staff.ts';
@@ -44,15 +38,6 @@ export function personRights(
     suspend: actor.person !== person && mayUse(actor, 'system.manage', ORGANISATION),
     recent: isRecentSignIn(session, now),
   };
-}
-
-/** One page of the directory. */
-export async function loadDirectory(
-  pool: pg.Pool,
-  actor: Actor,
-  view: PeopleView,
-): Promise<PeoplePage> {
-  return asStaff(pool, actor, 'applications.read', (client) => listPeople(client, view));
 }
 
 /** One person's page. */

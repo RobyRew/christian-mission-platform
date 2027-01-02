@@ -1,0 +1,245 @@
+---
+/**
+ * `/calendar/programme` (docs/slices/P1-22.md, question 7; docs/slices/P1-24.md, rule 3): the programme of a day of a leader's
+ * own team, behind `programme.manage` whose condition the route holds. The database gives the leader's teams once each is
+ * open for its members; before that there is nothing to change, and the page says no more, for the reason is a secret.
+ *
+ * The day is `?day=`, else today at the mission, else its first day; a leader of several teams chooses one. What was
+ * written for more teams is changed for this one alone (components/events/HourSheet.astro). Whoever keeps the events of
+ * the team's season changes the day in the calendar, and is led there.
+ *
+ * Each post names the team in its address, and is `action` with the version read, taken in the leader's context
+ * (components/events/actions.ts); a refused one is drawn again with its status and what was typed. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { wordsIn, wordsLang } from '@platform/season/events/calendar';
+import { readDay } from '@platform/season/events/input';
+import type { TeamHour } from '@platform/season/events/programme';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { applicantRequest } from '../../applicant.ts';
+import { performTeamDay } from '../../components/events/actions.ts';
+import HourSheet from '../../components/events/HourSheet.astro';
+import Lines from '../../components/events/Lines.astro';
+import { dayAfter, dayName, headed } from '../../components/events/office.ts';
+import { CALENDAR_PATH } from '../../components/events/paths.ts';
+import { type Refusal, refusalOf } from '../../components/events/refusal.ts';
+import { calendarActor } from '../../components/events/screen.ts';
+import {
+  asLeader,
+  keptInCalendar,
+  loadTeamDay,
+  type TeamDay,
+  teamDayPath,
+  teamPosted,
+} from '../../components/events/team-day.ts';
+import { doneText } from '../../components/events/words.ts';
+import Action from '../../components/panel/Action.astro';
+import DoneLine from '../../components/panel/DoneLine.astro';
+import Empty from '../../components/panel/Empty.astro';
+import { answerOf } from '../../components/panel/question.ts';
+import Question from '../../components/panel/Question.astro';
+import { postedValues, type Values } from '../../components/staff/form.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import Portal from '../../layouts/Portal.astro';
+import { readForm } from '../../staff.ts';
+import '../../components/events/office.css';
+
+export const prerender = false;
+
+const { locale, t } = await applicantRequest(Astro);
+const { actor } = Astro.locals.access;
+if (actor === undefined) throw new Error("A leader's day was reached without an actor");
+const { url } = Astro;
+const where = { requestId: Astro.locals.requestId, page: 'events.programme' };
+const asked = {
+  team: normalId(url.searchParams.get('team') ?? ''),
+  day: readDay(url.searchParams.get('day')),
+};
+const { pool } = Astro.locals.services();
+const posts = Astro.request.method === 'POST';
+
+let page: TeamDay | undefined;
+let refusal: Refusal | undefined;
+let typed: Values | undefined;
+/** What is open: a thing of the day, a new one, or the question before one of the team's own is removed. */
+let hour = normalId(url.searchParams.get('hour') ?? '');
+let adds = url.searchParams.get('add') === 'event';
+let asksRemoval = url.searchParams.get('ask') === 'remove';
+
+try {
+  page = await loadTeamDay(pool, actor, asked, new Date());
+  const keeper = posts ? undefined : await calendarActor(Astro.locals);
+  if (keeper !== undefined && keptInCalendar(keeper, page.team)) {
+    Astro.locals.seeOther = withQuery(
+      CALENDAR_PATH,
+      url,
+      asked.day === undefined ? {} : { day: asked.day },
+    );
+  }
+} catch (error) {
+  refusal = refusalOf(error, where);
+}
+if (posts && page !== undefined) {
+  const { day } = page;
+  let form: URLSearchParams | undefined;
+  try {
+    form = await readForm(Astro.request);
+    const body = form;
+    hour = normalId(form.get('hour') ?? '');
+    const team = teamPosted(page, asked.team);
+    const found = page.hours.find((each) => each.id === hour);
+    // One of the team's own is gone for good, so it is asked about; one that stands in the place of another is not.
+    if (form.get('action') === 'hour.back' && found?.from === 'own' && answerOf(form) !== 'yes') {
+      asksRemoval = true;
+    } else {
+      const done = await asLeader(pool, actor, (client) =>
+        performTeamDay(client, { team: team.id, day }, body),
+      );
+      Astro.locals.seeOther = teamDayPath(url, page, { done });
+    }
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    const action = form?.get('action');
+    adds = action === 'hour.add';
+    if (form !== undefined && (adds || action === 'hour.save')) typed = postedValues(form);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const team = page?.team;
+/** Whether the teams are of several seasons: their names say which one then. */
+const seasons = new Set(page?.teams.map((each) => each.season)).size > 1;
+const hours = page?.hours ?? [];
+const opened: TeamHour | undefined = hours.find((each) => each.id === hour);
+const to = (opens: Record<string, string> = {}, day = page?.day ?? ''): string =>
+  page === undefined ? url.pathname : teamDayPath(url, { ...page, day }, opens);
+const day = page === undefined ? '' : dayName(page.day, locale, page.today);
+const sheet = opened !== undefined || (adds && team !== undefined);
+const done = refusal === undefined ? doneText(t, url.searchParams.get('done')) : undefined;
+const standing = hours.filter((each) => !each.cancelled);
+const lineOf = (each: TeamHour): string =>
+  [
+    each.endTime === each.startTime
+      ? undefined
+      : t('events.hours', { from: each.startTime, to: each.endTime }),
+    each.place ?? undefined,
+  ]
+    .filter((part) => part !== undefined)
+    .join(', ');
+/** What a thing says of the others: nothing for one that every team has alike. */
+const markOf = (each: TeamHour): string | undefined =>
+  each.from === 'all'
+    ? undefined
+    : each.cancelled
+      ? t('events.programme.out')
+      : t(each.from === 'own' ? 'events.programme.own' : 'events.programme.changed');
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal title={t('events.programme.title')} locale={locale} actor={actor}>
+    {team !== undefined && (
+      <Action slot="actions" kind="primary" icon="plus" href={to({ add: 'event' })}>
+        {t('events.day.add')}
+      </Action>
+    )}
+    {page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : team === undefined ? (
+      <Empty title={t('events.programme.closed')} icon="calendar" />
+    ) : (
+      <>
+        {page.teams.length > 1 && (
+          <ChoiceChips
+            name="team"
+            legend={t('events.field.team')}
+            steady
+            options={page.teams.map((each) => ({
+              value: each.id,
+              label: seasons ? `${each.name}, ${wordsIn(each.seasonName, locale)}` : each.name,
+              href: withQuery(url.pathname, url, { team: each.id }),
+              checked: each.id === team.id,
+            }))}
+          />
+        )}
+        <section class="oc-ofday" aria-labelledby="programme-day">
+          <div class="oc-head">
+            <h2 id="programme-day">{headed(day, locale)}</h2>
+            <span class="oc-turn">
+              <a
+                class="oc-round oc-round--ground"
+                href={to({}, dayAfter(page.day, -1))}
+                aria-label={t('events.day.previous')}
+              >
+                <Icon name="chevronLeft" size={20} />
+              </a>
+              <a
+                class="oc-round oc-round--ground"
+                href={to({}, dayAfter(page.day))}
+                aria-label={t('events.day.next')}
+              >
+                <Icon name="chevronRight" size={20} />
+              </a>
+            </span>
+          </div>
+          {!sheet && refusal !== undefined && <Lines url={url} locale={locale} refusal={refusal} />}
+          {done !== undefined && <DoneLine done={done} />}
+          {hours.length === 0 ? (
+            <p class="oc-none">{t('events.nothing.day')}</p>
+          ) : (
+            <ul class="oc-rows" role="list">
+              {hours.map((each) => (
+                <li>
+                  <a
+                    class:list={['oc-row', each.cancelled && 'oc-row--gone']}
+                    href={to({ hour: each.id })}
+                  >
+                    <span class="oc-hour">{each.startTime}</span>
+                    <span class="oc-what">
+                      <b lang={wordsLang(each.title, locale)}>{wordsIn(each.title, locale)}</b>
+                      {lineOf(each) !== '' && <span>{lineOf(each)}</span>}
+                    </span>
+                    {markOf(each) !== undefined && <span class="oc-whom">{markOf(each)}</span>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        {opened !== undefined && opened.from === 'own' && asksRemoval ? (
+          <Question
+            title={t('events.remove.ask', { title: wordsIn(opened.title, locale) })}
+            does={t('events.remove.do')}
+            kind="danger"
+            action={to()}
+            fields={[
+              ['action', 'hour.back'],
+              ['hour', opened.id],
+              ['expected', String(opened.version)],
+            ]}
+            back={to({ hour: opened.id })}
+            locale={locale}
+          />
+        ) : (
+          sheet && (
+            <HourSheet
+              hour={opened}
+              day={day}
+              after={standing
+                .map((each) => each.endTime)
+                .sort()
+                .at(-1)}
+              typed={typed}
+              refusal={refusal}
+              action={to()}
+              back={to()}
+              remove={to({ hour: opened?.id ?? '', ask: 'remove' })}
+              locale={locale}
+            />
+          )
+        )}
+      </>
+    )}
+  </Portal>
+)}

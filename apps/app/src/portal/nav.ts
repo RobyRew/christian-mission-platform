@@ -55,6 +55,8 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
   // docs/slices/P2-07.md: the calendar of whoever goes with no season, and the link of one's own calendar.
   '/calendar': { label: 'events.portal.title', parent: '/trip' },
   '/calendar/feed': { label: 'events.feed.title', parent: '/calendar' },
+  // docs/slices/P1-22.md, question 7: the programme of a day of a leader's own team.
+  '/calendar/programme': { label: 'events.programme.title', parent: '/team' },
   // docs/slices/P2-06.md: what to bring and the rules, for whoever may use them and goes with no season.
   '/checklists': { label: 'getInvolved.packing', parent: '/trip' },
   // Both of its other addresses take a post and lead on to where that part is drawn.
@@ -73,18 +75,29 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
   '/portal/seasons/[season]': { label: 'thanks.past.page', parent: '/trip', leadsOn: true },
 
   // docs/slices/P2-03.md; docs/slices/P1-24.md, section 3: the person's own team, a secret until they open it.
-  '/portal/team': { label: 'portal.tab.team', parent: '/home' },
+  '/team': { label: 'portal.tab.team', parent: '/home' },
+  '/team/day': { label: 'teamDay.title', parent: '/team', leadsOn: true },
   // docs/slices/P3-05.md: the tasks of the person's teams beside their team, one task, a leader's new task and
   // page of changes; "My tasks", the person's tasks across teams.
-  '/portal/team/tasks': { label: 'tasks.team.title', parent: '/portal/team' },
-  '/portal/team/tasks/new': { label: 'tasks.new.title', parent: '/portal/team/tasks' },
-  '/portal/team/tasks/[task]': { label: 'tasks.task.page', parent: '/portal/team/tasks' },
+  '/team/tasks': { label: 'teams.portal.tasks', parent: '/team' },
+  '/team/tasks/[task]': { label: 'tasks.task.page', parent: '/team/tasks' },
+  '/team/tasks/[task]/edit': { label: 'tasks.edit.page', parent: '/team/tasks/[task]' },
+  '/portal/tasks/offline': { label: 'tasks.mine.title', parent: '/team/tasks', twin: true },
+  // The addresses they had, which lead on and keep the posts (docs/slices/P1-23.md, section 4).
+  '/portal/team': { label: 'portal.tab.team', parent: '/home', leadsOn: true },
+  '/portal/team/tasks': { label: 'teams.portal.tasks', parent: '/team', leadsOn: true },
+  '/portal/team/tasks/new': { label: 'teams.portal.tasks', parent: '/team', leadsOn: true },
+  '/portal/team/tasks/[task]': {
+    label: 'tasks.task.page',
+    parent: '/team/tasks',
+    leadsOn: true,
+  },
   '/portal/team/tasks/[task]/edit': {
     label: 'tasks.edit.page',
-    parent: '/portal/team/tasks/[task]',
+    parent: '/team/tasks/[task]',
+    leadsOn: true,
   },
-  '/portal/tasks': { label: 'tasks.mine.title', parent: '/portal/team' },
-  '/portal/tasks/offline': { label: 'tasks.mine.title', parent: '/portal/tasks', twin: true },
+  '/portal/tasks': { label: 'teams.portal.tasks', parent: '/team', leadsOn: true },
 
   // docs/slices/P3-01.md: a leader's teams and their money, one team's, a new expense and one expense.
   '/portal/money': { label: 'portal.place.money', parent: '/home' },
@@ -181,7 +194,7 @@ export function portalSees(actor: Actor | undefined, pattern: string, params: Pa
 }
 
 /** What holds nothing for somebody who waits: travel is asked of whoever goes, and tasks are a team's. */
-const FOR_WHOEVER_GOES: ReadonlySet<string> = new Set(['/travel', '/portal/tasks']);
+const FOR_WHOEVER_GOES: ReadonlySet<string> = new Set(['/travel', '/team/tasks']);
 
 /** The staff role whose work is among a person's own pages: their team, its tasks and its money. */
 const PORTAL_STAFF = 'team_leader';
@@ -240,7 +253,7 @@ export function ownPages(
     pageOf: portalPageOf,
     opens: (pattern, params) => {
       if (pattern === TRIP_PATH || pattern === `${TRIP_PATH}/[season]`) return travels;
-      if (pattern === '/portal/team') return who === undefined || who.team;
+      if (pattern === '/team') return who === undefined || who.team;
       if (pattern === '/portal/money') return who !== undefined && who.leads.length > 0;
       if (pattern === '/chat' && !chat) return false;
       if (FOR_WHOEVER_GOES.has(pattern) && !goes) return false;

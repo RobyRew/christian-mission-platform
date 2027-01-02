@@ -1,0 +1,312 @@
+---
+/**
+ * Where a season stands (docs/slices/P1-01.md, part 2, "The pieces"; docs/slices/P1-23.md, section 5): the states a
+ * person may move it into (decision 7), the items of the readiness check before each, blocking first (decision 12),
+ * its thank-you, its clone, and the history of its changes (decision 9). A step with a blocking item offers no change;
+ * a step without one is a form that posts `target` and the version it was drawn with (`expected`).
+ *
+ * A step is asked about first (./state.ts): the question says what it does, the day it has in the season's dates, how
+ * many people get an email (the box that tells the newsletter's subscribers, or nobody) and what is still missing.
+ * The step forward is the page's one primary button once its date is a week away, past or not set, and secondary
+ * before that, as archiving is; the items of each step are grouped by their code under one heading each (ruling 48).
+ * Beside the step the season's dates have come to stands whether it is taken by itself (decision 8, ./due.ts); what
+ * holds it back is the list of its items. A step's button stands first, with what waits before it under it, each line leading to where it is mended; what may
+ * be left as it is folds under its count. The history is a table, and one line when the state has not changed yet.
+ */
+import type { SeasonState as State } from '@platform/core/season/states';
+import { dayIn } from '@platform/core/season/time';
+import { isNewsletterNotice } from '@platform/email/campaigns/newsletter';
+import { type Locale, plural, translator } from '@platform/i18n';
+import type { Season } from '@platform/season/store';
+
+import { sees } from '../../panel/nav.ts';
+import { staffRequest } from '../../staff.ts';
+import Fold from '../makers/Fold.astro';
+import Action from '../panel/Action.astro';
+import Card from '../panel/Card.astro';
+import Cell from '../panel/Cell.astro';
+import List from '../panel/List.astro';
+import ListRow from '../panel/ListRow.astro';
+import Notice from '../panel/Notice.astro';
+import Question from '../panel/Question.astro';
+import Row from '../panel/Row.astro';
+import Section from '../panel/Section.astro';
+import Table from '../panel/Table.astro';
+import { withQuery } from '../staff/paths.ts';
+import StatusLine from '../staff/StatusLine.astro';
+import When from '../staff/When.astro';
+import { textIn } from '../staff/words.ts';
+
+import { homeLines, linesFrom, missingLines } from './ask.ts';
+import ItemList from './ItemList.astro';
+import type { StatePage } from './load.ts';
+import { SEASON_STATE, type SectionRead } from './office.ts';
+import { FROM_PARAMETER, NEW_SEASON_PATH, STATE_PATH, statePath, THANKS_PATH } from './paths.ts';
+import RefusalLine from './RefusalLine.astro';
+import SettingsFrame from './SettingsFrame.astro';
+import type { StateQuestion } from './state.ts';
+import { dayText, ERROR_SOURCES, moveLabel, stateName } from './words.ts';
+import '../campaigns/campaigns.css';
+
+interface Props {
+  read: SectionRead<StatePage>;
+  question?: StateQuestion | undefined;
+  locale: Locale;
+}
+
+const { read, question, locale } = Astro.props;
+const { actor } = staffRequest(Astro);
+const t = translator(locale);
+const { page, refusal } = read;
+const season = page?.season;
+const self = withQuery(statePath(read.season), Astro.url);
+
+/** The day the dates of the season give a step, and whether it comes once that day is over. */
+function dayOf(of: Season, target: State): { day: string; after: boolean } | undefined {
+  const [day, after] =
+    target === 'registration_open'
+      ? [of.registrationOpensOn, false]
+      : target === 'preparation'
+        ? [of.registrationClosesOn, true]
+        : target === 'in_mission'
+          ? [of.startsOn, false]
+          : target === 'thanks'
+            ? [of.endsOn, true]
+            : [null, false];
+  return day === null ? undefined : { day, after };
+}
+const today = season === undefined ? null : dayIn(new Date(), season.timeZone);
+/** How many days before its date a step becomes the page's primary button. */
+const NEAR = 7;
+/** Whether a step is due soon: its day a week away at most, past, or none. */
+function near(of: Season, target: State): boolean {
+  const due = dayOf(of, target);
+  if (due === undefined || today === null) return true;
+  return (Date.parse(due.day) - Date.parse(today)) / 86_400_000 <= NEAR;
+}
+/**
+ * What the question says of a step: what it does, the day it has by itself, who gets an email where the box does
+ * not say it, what is missing, and that nobody undoes it.
+ */
+function linesOf(of: Season, target: State): string[] {
+  const due = dayOf(of, target);
+  const ahead = due !== undefined && today !== null && due.day >= today;
+  const date = due === undefined ? '' : dayText(locale, due.day);
+  // A draft was never on the public site and has no applications: archiving it deletes nothing.
+  const deletes = target !== 'archived' || of.state !== 'draft';
+  const told = isNewsletterNotice(target) && question?.subscribers !== 0;
+  return linesFrom(
+    [
+      ...(target !== 'draft' && deletes ? [t(`season.ask.after.${target}`)] : []),
+      ...homeLines(t, locale, of, target, question?.shown),
+      ...(due === undefined
+        ? []
+        : !of.autoAdvance || !ahead
+          ? [t('season.ask.date', { date })]
+          : [t(due.after ? 'season.ask.itselfAfter' : 'season.ask.itself', { date })]),
+    ],
+    question === undefined || page === undefined
+      ? []
+      : missingLines(t, locale, question.step.items, page.names),
+    [...(told ? [] : [t('panel.question.nobody')]), t('panel.question.final')],
+  );
+}
+---
+
+<SettingsFrame section="state" place={SEASON_STATE} read={read} season={season} locale={locale}>
+  {page !== undefined && season !== undefined && (
+    <div class="se-page">
+      <StatusLine url={Astro.url} locale={locale} prefix="season" sources={ERROR_SOURCES} />
+      <RefusalLine refusal={refusal} locale={locale} fieldId={() => undefined} />
+      {Astro.url.searchParams.get('notice') === 'sent' && (
+        <Notice tone="done">
+          <p>{t('season.statePage.noticeSent')}</p>
+        </Notice>
+      )}
+      {Astro.url.searchParams.get('notice') === 'failed' && (
+        <Notice tone="refused" role="alert">
+          <p>{t('season.statePage.noticeFailed')}</p>
+        </Notice>
+      )}
+
+      {page.warnings.length > 0 && (
+        <Card title={t('season.statePage.changed')} id="changed">
+          <ItemList
+            items={page.warnings}
+            locale={locale}
+            names={page.names}
+            level={3}
+            season={season.id}
+          />
+        </Card>
+      )}
+
+      {question !== undefined && question.target !== 'draft' && (
+        <Question
+          title={t(`season.ask.${question.target}`, { name: textIn(season.name, locale) })}
+          lines={linesOf(season, question.target)}
+          does={moveLabel(t, question.target)}
+          kind={question.target === 'archived' ? 'danger' : 'primary'}
+          back={withQuery(STATE_PATH, Astro.url, read.said)}
+          action={self}
+          fields={[
+            ['target', question.target],
+            ['expected', String(question.expected)],
+          ]}
+          locale={locale}
+        >
+          {isNewsletterNotice(question.target) && question.subscribers !== 0 && (
+            <label class="cm-check">
+              <input type="checkbox" name="notify" value="yes" checked={question.notify} />
+              <span>
+                {question.subscribers === undefined
+                  ? t('season.statePage.notify')
+                  : t(plural(locale, 'season.ask.subscribers', question.subscribers), {
+                      count: new Intl.NumberFormat(locale).format(question.subscribers),
+                    })}
+              </span>
+            </label>
+          )}
+          {question.target === 'archived' && (
+            <div class="se-field">
+              <label class="se-label" for="season-name">
+                {t('season.ask.typeName')}
+              </label>
+              <input
+                id="season-name"
+                name="name"
+                type="text"
+                value={question.typed}
+                required
+                autocomplete="off"
+                aria-invalid={question.misnamed ? 'true' : undefined}
+                aria-describedby={question.misnamed ? 'season-name-fault' : undefined}
+              />
+              {question.misnamed && (
+                <p id="season-name-fault" class="se-fault">
+                  {t('season.ask.nameFault', { name: textIn(season.name, locale) })}
+                </p>
+              )}
+            </div>
+          )}
+        </Question>
+      )}
+
+      <Card title={t('season.statePage.next')} id="next">
+        {page.steps.length === 0 && <p>{t('season.statePage.none')}</p>}
+        {page.steps.map((step) => {
+          const blocking = step.items.filter((item) => item.weight === 'blocking');
+          const warnings = step.items.filter((item) => item.weight === 'warning');
+          const heading = `step-${step.target}`;
+          return (
+            <div class="se-step">
+              <h3 id={heading}>{stateName(t, step.target)}</h3>
+              {step.blocked ? (
+                <p>{t('season.statePage.blocked')}</p>
+              ) : (
+                <form method="post" action={self} class="se-step-act" aria-labelledby={heading}>
+                  <input type="hidden" name="target" value={step.target} />
+                  <input type="hidden" name="expected" value={String(season.version)} />
+                  <Action
+                    kind={
+                      step.target === 'archived' || !near(season, step.target)
+                        ? 'secondary'
+                        : 'primary'
+                    }
+                  >
+                    {moveLabel(t, step.target)}
+                  </Action>
+                  {step.target !== 'archived' &&
+                    (page.due.kind === 'pending' || page.due.kind === 'off' ? (
+                      <p class="se-hint">{t(`season.due.${page.due.kind}`)}</p>
+                    ) : (
+                      step.items.length === 0 && (
+                        <p class="se-hint">{t('season.statePage.ready')}</p>
+                      )
+                    ))}
+                </form>
+              )}
+              {blocking.length > 0 && (
+                <>
+                  <h4 class="se-label">{t('season.statePage.blocking')}</h4>
+                  <ItemList
+                    items={blocking}
+                    locale={locale}
+                    names={page.names}
+                    level={5}
+                    season={season.id}
+                  />
+                </>
+              )}
+              {warnings.length > 0 && (
+                <Fold
+                  title={t('season.statePage.warnings')}
+                  value={String(warnings.length)}
+                  level={4}
+                >
+                  <p class="se-hint">{t('season.statePage.warningsNote')}</p>
+                  <ItemList
+                    items={warnings}
+                    locale={locale}
+                    names={page.names}
+                    level={5}
+                    season={season.id}
+                  />
+                </Fold>
+              )}
+            </div>
+          );
+        })}
+      </Card>
+
+      {page.history.length === 0 ? (
+        <p class="se-hint">{t('season.statePage.noHistory')}</p>
+      ) : (
+        <Section title={t('season.statePage.history')} id="history">
+          <Table
+            caption={t('season.statePage.history')}
+            captionHidden
+            columns={[
+              { label: t('season.statePage.to') },
+              { label: t('season.statePage.from') },
+              { label: t('season.statePage.by') },
+              { label: t('season.statePage.when') },
+            ]}
+          >
+            {page.history.map((row) => (
+              <Row>
+                <Cell label={t('season.statePage.to')} head>
+                  {stateName(t, row.to)}
+                </Cell>
+                <Cell label={t('season.statePage.from')} phone="sub">
+                  {stateName(t, row.from)}
+                </Cell>
+                <Cell label={t('season.statePage.by')} phone="sub">
+                  {row.automatic ? t('season.statePage.automatic') : t('season.statePage.person')}
+                </Cell>
+                <Cell label={t('season.statePage.when')} phone="end">
+                  <When at={row.at} zone={season.timeZone} />
+                </Cell>
+              </Row>
+            ))}
+          </Table>
+        </Section>
+      )}
+
+      <List>
+        <ListRow
+          label={t('panel.page.thanks')}
+          href={withQuery(THANKS_PATH, Astro.url, read.said)}
+          icon="heart"
+        />
+        {sees(actor, NEW_SEASON_PATH, {}) && (
+          <ListRow
+            label={t('season.clone.button')}
+            href={withQuery(NEW_SEASON_PATH, Astro.url, { [FROM_PARAMETER]: season.id })}
+            icon="layers"
+          />
+        )}
+      </List>
+    </div>
+  )}
+</SettingsFrame>

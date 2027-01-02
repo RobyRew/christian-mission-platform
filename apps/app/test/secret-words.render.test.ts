@@ -214,7 +214,10 @@ function asked(drawn: Drawn) {
     },
   };
 }
-const asks = (drawn: Drawn): boolean => /<dialog[^>]*\bpk-question\b[^>]*\sopen\b/.test(drawn.body);
+/** A question has an answer to post; the sheet of an event is the same sheet without one. */
+const asks = (drawn: Drawn): boolean =>
+  /<dialog[^>]*\bpk-question\b[^>]*\sopen\b/.test(drawn.body) &&
+  /<button\b[^>]*name="confirm"/.test(drawn.body);
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -280,6 +283,8 @@ describe('an event', () => {
     season: SEASON,
     region: null,
     team: null,
+    teams: [],
+    replaces: null,
     role: null,
     allDay: false,
     startsOn: '2027-07-01',
@@ -313,7 +318,7 @@ describe('an event', () => {
     expect(question.buttons).toEqual([t('secretWords.save'), t('secretWords.change')]);
 
     const done = await post(NewEvent, PATH, {}, question.answer('yes'));
-    expect(done.seeOther).toBe(`/admin/events/${ID}?done=event.add`);
+    expect(done.seeOther).toBe('/calendar?month=2027-07&done=event.add');
     expect(vi.mocked(addEvent).mock.calls[0]?.[1]).toMatchObject({
       title: { en: 'Evening in livada veche' },
       place: 'Online',
@@ -359,7 +364,7 @@ describe('an event', () => {
     ['that names nothing', { 'title.en': 'Evening of songs' }],
   ])('asks nothing %s', async (_what, over) => {
     const done = await post(NewEvent, PATH, {}, typed(over));
-    expect(done.seeOther).toBe(`/admin/events/${ID}?done=event.add`);
+    expect(done.seeOther).toBe('/calendar?month=2027-07&done=event.add');
     expect(addEvent).toHaveBeenCalledTimes(1);
   });
 
@@ -376,7 +381,7 @@ describe('an event', () => {
     const path = `/admin/events/${ID}`;
     const save = typed({ action: 'event.save', expected: '4', startTime: '18:00' });
     const moved = await post(EventPage, path, { event: ID }, save);
-    expect(moved.seeOther).toBe(`${path}?done=event.save`);
+    expect(moved.seeOther).toBe('/calendar?month=2027-07&done=event.save');
     expect(saveEvent).toHaveBeenCalledTimes(1);
     const wider = await post(EventPage, path, { event: ID }, { ...save, visibility: 'public' });
     expect(asks(wider)).toBe(true);

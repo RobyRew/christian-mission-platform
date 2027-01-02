@@ -58,6 +58,8 @@ import type * as WaitingModule from '../src/panel/waiting.ts';
 import { routeOf } from '../src/routes.ts';
 import { loadSettings } from '../src/settings.ts';
 
+import { THIS_YEAR } from './support/shell-world.ts';
+
 interface Statement {
   text: string;
   values: unknown[];
@@ -131,13 +133,17 @@ const VERSION = '/admin/seasons/[season]/questions/[version]';
 const PREVIEW = '/admin/seasons/[season]/questions/[version]/preview';
 type Route = typeof EDITOR | typeof VERSION | typeof PREVIEW;
 
+/** The address the questions are read at since docs/slices/P1-23.md, section 4; their forms post to `EDITOR`. */
+const SECTION = '/season/form';
+
 /** Read when a test draws them, so that this file loads while a page is missing and each test says which. */
 const PAGES = import.meta.glob<{ default: Page }>([
+  '../src/pages/season/form.astro',
   '../src/pages/admin/seasons/*/questions.astro',
   '../src/pages/admin/seasons/*/questions/**/*.astro',
 ]);
 
-async function pageOf(route: Route): Promise<Page> {
+async function pageOf(route: Route | typeof SECTION): Promise<Page> {
   const found = Object.entries(PAGES).find(
     ([path]) =>
       path
@@ -198,6 +204,19 @@ const TARGET_B_SEASON = TARGET_B.season ?? '';
 /** A season of the right form that the stand-in does not have. */
 const NO_SEASON = '0b6f1c52-8d7e-4a43-9a51-3f2c1e0d9b11';
 const PATH = `/admin/seasons/${SEASON}/questions`;
+
+/** The connection of the frame: the season of these tests is the one in hand, and nothing else is there. */
+const FRAME_CLIENT = {
+  query: (statement: string | { text: string }): Promise<{ rows: object[]; rowCount: number }> => {
+    const text = typeof statement === 'string' ? statement : statement.text;
+    const rows = /from season\s+order by featured/.test(text)
+      ? [{ ...THIS_YEAR, id: SEASON }]
+      : text.includes('from person where id')
+        ? [{ given_name: 'Mircea', family_name: 'Exemplu' }]
+        : [];
+    return Promise.resolve({ rows, rowCount: rows.length });
+  },
+};
 
 function season(state: Season['state'] = 'draft'): Season {
   return {
@@ -392,10 +411,13 @@ beforeEach(() => {
     context: unknown,
     work: (client: unknown) => Promise<unknown>,
   ) => {
-    // The frame reads the person and what they have not read in their own context: nothing here, and
-    // no transaction of the page's.
+    // The frame reads the person, the seasons and what they have not read in their own context: the season in hand
+    // here, and no transaction of the page's.
     if ((context as { actor?: { purpose?: string } }).actor?.purpose === '')
-      return Promise.resolve(undefined);
+      return await work(FRAME_CLIENT).catch(() => undefined);
+    // The head of the settings counts who is coming, under the right that reads them (season-editor/office.ts).
+    if ((context as { actor?: { purpose?: string } }).actor?.purpose === 'applications.read')
+      return await work(standIn.client);
     contexts.push(context);
     const before = rows;
     standIn.state.inTransaction = true;
@@ -526,9 +548,12 @@ interface Asked {
 }
 
 async function draw(asked: Asked = {}): Promise<Drawn> {
-  const route = asked.route ?? EDITOR;
-  const params: Record<string, string> = { season: asked.season ?? SEASON };
-  if (route !== EDITOR) params['version'] = asked.version ?? '2';
+  const asks = asked.route ?? EDITOR;
+  // The questions of the season in hand are read in its settings; a post, and another season, are at their address.
+  const read = asks === EDITOR && asked.body === undefined && (asked.season ?? SEASON) === SEASON;
+  const route = read ? SECTION : asks;
+  const params: Record<string, string> = read ? {} : { season: asked.season ?? SEASON };
+  if (asks !== EDITOR) params['version'] = asked.version ?? '2';
   const address = route.replace(/\[(\w+)\]/g, (_, name: string) => params[name] ?? '');
   const url = new URL(`${address}${asked.search ?? ''}`, APP_ORIGIN);
   const headers = new Headers({ 'accept-language': 'en' });
@@ -833,7 +858,7 @@ function redirectOf(drawn: Drawn): URL {
 /** An action that was done: a redirect to the editor with `?done=<action>`; gives its fragment. */
 function expectDone(drawn: Drawn, action: string): string {
   const url = redirectOf(drawn);
-  expect(url.pathname).toBe(PATH);
+  expect(url.pathname).toBe(SECTION);
   expect(url.searchParams.get('done')).toBe(action);
   return decodeURIComponent(url.hash.slice(1));
 }

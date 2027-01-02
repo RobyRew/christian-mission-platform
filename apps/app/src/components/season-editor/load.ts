@@ -1,9 +1,11 @@
 /**
- * What a season's page reads to draw itself (docs/slices/P1-01.md, part 2): the season, the regions with
- * the season's cost and contact in each and the people who may be chosen there, the words of each public
- * state, the hero's asset, and, on a public season opened with `?asset=`, the picture that person uploaded
- * and has not yet used (ruling 27). Everything is read in the page's one transaction, under the context of
- * `seasons.manage`; the contacts and the candidates are personal data, and the store records each reading.
+ * What the sections of a season's settings read to draw themselves (docs/slices/P1-01.md, part 2;
+ * docs/slices/P1-23.md, section 5), each what it draws and no more. The first reads the season, its two ages and the
+ * price of each region. The one of the website reads the people a region writes to and those who may be chosen there,
+ * the words of each public state, the hero's asset, the photographs, and, on a public season opened with `?asset=`,
+ * the picture that person uploaded and has not yet used (ruling 27). Each is read in the page's one transaction, under
+ * the context of `seasons.manage`; the contacts and the candidates are personal data, and the store records each
+ * reading, which is why the page of the dates reads none of them.
  *
  * The state page reads the season, the states a person may move it into with the readiness items before
  * each, and its history (decision 9), with the titles of the blocks and resources its items name (ruling 48).
@@ -39,60 +41,88 @@ import {
 } from '@platform/season/store';
 
 import { typeName } from '../page-editor/words.ts';
+import { loadSeasonPictures, type SeasonPictures } from '../season-pictures/load.ts';
 import { textIn } from '../staff/words.ts';
 
 import { type Due, dueOf } from './due.ts';
-import { blockId, type ItemNames, regionsOnly } from './words.ts';
+import { blockId, type ItemNames } from './words.ts';
 
-export interface RegionRow {
-  region: Region;
-  cost: SeasonCost | undefined;
-  contact: SeasonContact | undefined;
-  candidates: readonly ContactCandidate[];
-}
-
-export interface SeasonPage {
+export interface SettingsPage {
   season: Season;
   /**
    * The lowest age the season takes (docs/slices/P1-22.md, P-297), read under `seasons.manage` for the one field
    * that sets it; null when it refuses nobody.
    */
   lowestAge: number | null;
-  regions: readonly RegionRow[];
-  words: readonly SeasonWords[];
-  /** The asset of the hero, when the season has one and the asset is still there. */
-  hero: MediaAsset | null;
-  /** The picture named by `?asset=`: shown only to the person who uploaded it, and only as an image. */
-  stored: MediaAsset | null;
+  regions: readonly { region: Region; cost: SeasonCost | undefined }[];
 }
 
-/**
- * The page of season `id`, or `null` when there is no such season. `asset` is the value of `?asset=`;
- * `person` the person of the session, whose upload alone it may name.
- */
-export async function loadSeasonPage(
-  client: MediaClient,
-  options: { id: string; person: string; asset: string | null },
-): Promise<SeasonPage | null> {
-  const season = await getSeason(client, options.id);
+/** The dates, the ages and the price of season `id`, or `null` when there is no such season. */
+export async function loadSettingsPage(
+  client: Queryable,
+  id: string,
+): Promise<SettingsPage | null> {
+  const season = await getSeason(client, id);
   if (season === null) return null;
   // One connection answers one query at a time: the reads go one after the other.
   const lowestAge = await readLowestAge(client, season.id);
   const regions = await listRegions(client);
   const costs = await listCosts(client, season.id);
+  return {
+    season,
+    lowestAge,
+    regions: regions.map((region) => ({
+      region,
+      cost: costs.find((cost) => cost.region === region.key),
+    })),
+  };
+}
+
+export interface ContactRow {
+  region: Region;
+  contact: SeasonContact | undefined;
+  candidates: readonly ContactCandidate[];
+}
+
+export interface WebsitePage {
+  season: Season;
+  /** The season the website shows now; none when it shows none. */
+  shown: Season | undefined;
+  regions: readonly ContactRow[];
+  words: readonly SeasonWords[];
+  /** The asset of the hero, when the season has one and the asset is still there. */
+  hero: MediaAsset | null;
+  /** The picture named by `?asset=`: shown only to the person who uploaded it, and only as an image. */
+  stored: MediaAsset | null;
+  /** The photographs people share; none in a state that has no pictures. */
+  pictures: SeasonPictures | null;
+}
+
+/**
+ * What the website shows of season `id`, or `null` when there is no such season. `asset` is the value of `?asset=`;
+ * `person` the person of the session, whose upload alone it may name.
+ */
+export async function loadWebsitePage(
+  client: MediaClient & Queryable,
+  options: { id: string; person: string; url: URL; locale: Locale },
+): Promise<WebsitePage | null> {
+  const season = await getSeason(client, options.id);
+  if (season === null) return null;
+  const shown = (await listSeasons(client)).find((each) => each.featured);
+  const regions = await listRegions(client);
   const contacts = await listContacts(client, season.id);
   const words = await listWords(client, season.id);
-  const rows: RegionRow[] = [];
+  const rows: ContactRow[] = [];
   for (const region of regions) {
     rows.push({
       region,
-      cost: costs.find((cost) => cost.region === region.key),
       contact: contacts.find((contact) => contact.region === region.key),
       candidates: await contactCandidates(client, { season: season.id, region: region.key }),
     });
   }
   const hero = season.hero === null ? null : await getAsset(client, season.hero.asset);
-  const named = options.asset === null ? null : await getAsset(client, options.asset.toLowerCase());
+  const asset = options.url.searchParams.get('asset');
+  const named = asset === null ? null : await getAsset(client, asset.toLowerCase());
   const stored =
     named !== null &&
     named.kind === 'image' &&
@@ -100,7 +130,9 @@ export async function loadSeasonPage(
     named.id !== season.hero?.asset
       ? named
       : null;
-  return { season, lowestAge, regions: rows, words, hero, stored };
+  const { url, locale } = options;
+  const pictures = await loadSeasonPictures(client, { season, url, locale });
+  return { season, shown, regions: rows, words, hero, stored, pictures };
 }
 
 /** One state a person may move the season into, and the items of the readiness check before it. */
@@ -113,6 +145,8 @@ export interface NextStep {
 
 export interface StatePage {
   season: Season;
+  /** Where it stands against its dates (decision 8). */
+  due: Due;
   steps: readonly NextStep[];
   /** The warnings of a change into the state the season is in, drawn after a change (ruling 26). */
   warnings: readonly ReadinessItem[];
@@ -195,10 +229,12 @@ export async function loadStatePage(
     options.changed && needsReadiness(season.state)
       ? await readiness(client, season, season.state, { only: 'warning' })
       : [];
+  const due = (await dueOf(client, [season])).get(season.id) ?? { kind: 'current' as const };
   const regions = await listRegions(client);
   const items = [...steps.flatMap((step) => step.items), ...warnings];
   return {
     season,
+    due,
     steps,
     warnings,
     history: await history(client, season.id),
@@ -207,24 +243,5 @@ export async function loadStatePage(
       blocks: await blockTitles(client, items, options.locale),
       resources: await resourceTitles(client, items, options.locale),
     },
-  };
-}
-
-export interface ListPage {
-  seasons: readonly Season[];
-  due: ReadonlyMap<string, Due>;
-  /** The regions' names for the items; the blocking items the list shows name no block or resource. */
-  names: ItemNames;
-}
-
-/** The list of seasons, where each stands against its dates, and the regions' names for the items. */
-export async function loadListPage(client: Queryable, locale: Locale): Promise<ListPage> {
-  const seasons = await listSeasons(client);
-  const due = await dueOf(client, seasons);
-  const regions = await listRegions(client);
-  return {
-    seasons,
-    due,
-    names: regionsOnly(new Map(regions.map((region) => [region.key, textIn(region.name, locale)]))),
   };
 }

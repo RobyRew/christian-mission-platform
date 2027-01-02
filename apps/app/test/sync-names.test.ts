@@ -179,9 +179,9 @@ describe('a refused write finds its task', () => {
       'Sarcină · Buy bread',
       'Task · Buy bread · Ten loaves',
     ]) {
-      expect(path(label)).toBe(`/portal/team/tasks/${ID}`);
+      expect(path(label)).toBe(`/team/tasks/${ID}`);
     }
-    expect(path('Something else')).toBe('/portal/tasks');
+    expect(path('Something else')).toBe('/team/tasks');
   });
 
   test('and is no thing to do once every task of that name is done', () => {

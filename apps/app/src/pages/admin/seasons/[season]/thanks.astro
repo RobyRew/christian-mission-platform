@@ -1,258 +1,53 @@
 ---
 /**
- * The thank-you and the archive of a season (docs/slices/P4-01.md; SEA-07, SEA-08, POR-07), a tab of the
- * season, behind `seasons.manage` for the season the address names: the form of the season's private
- * thank-you to its participants (a title and a text in English and, when given, Romanian and Spanish), whose
- * button is the screen's one primary, with the way to remove it; then how many took part and how many hold
- * the Alumni role, and what archiving does. Once the season is archived the thank-you is read, not changed.
- * Each post goes through components/thanks/actions.ts; after it the browser comes back with `?done=`, a
- * refused one draws the page again with what was typed. No script.
+ * The posts of the thank-you of a season (docs/slices/P4-01.md), behind `seasons.manage` for the season the address
+ * names, and the address its page had: a read leads on to `/season/thanks` (docs/slices/P1-23.md, section 4). Each post
+ * goes through components/thanks/actions.ts; after it the browser goes to the section with `?done=`, and a refused one
+ * draws the section here with its status and what was typed. No script.
  */
-import { seasonText } from '@platform/apply/application';
 import { normalId } from '@platform/core/access/scopes';
-import { LOCALES, type Locale } from '@platform/i18n';
-import type { ThanksTab } from '@platform/season/thanks/thanks';
 
-import Action from '../../../../components/panel/Action.astro';
-import Badge from '../../../../components/panel/Badge.astro';
-import Card from '../../../../components/panel/Card.astro';
-import Empty from '../../../../components/panel/Empty.astro';
-import List from '../../../../components/panel/List.astro';
-import ListRow from '../../../../components/panel/ListRow.astro';
-import Notice from '../../../../components/panel/Notice.astro';
-import { NO_FAULTS } from '../../../../components/season-editor/form.ts';
-import type { Values } from '../../../../components/staff/form.ts';
-import Translated from '../../../../components/staff/Translated.astro';
+import { leadOn, saidOf, settingsFrame } from '../../../../components/season-editor/office.ts';
+import { THANKS_PATH } from '../../../../components/season-editor/paths.ts';
+import { readThanks, type ThanksRead } from '../../../../components/season-editor/thanks.ts';
+import ThanksScreen from '../../../../components/season-editor/ThanksScreen.astro';
 import { withQuery } from '../../../../components/staff/paths.ts';
-import { utcText } from '../../../../components/staff/words.ts';
 import { performThanksAction } from '../../../../components/thanks/actions.ts';
-import { loadThanksTab } from '../../../../components/thanks/load.ts';
-import { rolesPath, statePath, thanksPath } from '../../../../components/thanks/paths.ts';
-import { type Refusal, refusalCode, refusalOf } from '../../../../components/thanks/refusal.ts';
-import ThanksText from '../../../../components/thanks/ThanksText.astro';
-import {
-  doneText,
-  fieldsText,
-  periodText,
-  refusalText,
-} from '../../../../components/thanks/words.ts';
-import Panel from '../../../../layouts/Panel.astro';
-import { listBack } from '../../../../components/form-builder/empty-back.ts';
+import { refusalOf } from '../../../../components/thanks/refusal.ts';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
-import '../../../../components/staff/editor.css';
-import '../../../../components/makers/makers.css';
-import '../../../../components/campaigns/campaigns.css';
-import '../../../../components/thanks/thanks.css';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
-// The empty state links the list of seasons only for someone its guard lets in (hardening review H6).
-const back = listBack(actor);
+const { actor, locale } = staffRequest(Astro);
 const season = normalId(Astro.params['season'] ?? '');
 // The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
 if (season === undefined) throw new Error('A thanks page was reached without a season id');
-const where = { requestId: Astro.locals.requestId, page: 'thanks' };
-const self = withQuery(thanksPath(season), Astro.url);
+const frame = await settingsFrame(Astro, actor);
+const said = saidOf(frame, season);
 
-let refusal: Refusal | undefined;
-let posted: URLSearchParams | undefined;
+let form: URLSearchParams | undefined;
+let read: ThanksRead | undefined;
 if (Astro.request.method === 'POST') {
   try {
-    const form = await readForm(Astro.request);
-    posted = form;
-    const { pool } = Astro.locals.services();
-    const result = await asStaff(pool, actor, 'seasons.manage', (client) =>
-      performThanksAction(client, { season, form }),
+    const body = await readForm(Astro.request);
+    form = body;
+    const { done } = await asStaff(
+      Astro.locals.services().pool,
+      actor,
+      'seasons.manage',
+      (client) => performThanksAction(client, { season, form: body }),
     );
-    Astro.locals.seeOther = withQuery(result.path, Astro.url, { done: result.done });
+    Astro.locals.seeOther = withQuery(THANKS_PATH, Astro.url, { ...said, done });
   } catch (error) {
-    refusal = refusalOf(error, where);
+    const refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'thanks' });
+    read = await readThanks(Astro, actor, { season, frame }, refusal);
   }
+} else if (frame.name === undefined || frame.seasons.some((each) => each.id === season)) {
+  Astro.locals.seeOther = leadOn(Astro.url, THANKS_PATH, said);
+} else {
+  read = await readThanks(Astro, actor, { season, frame });
 }
-
-let page: ThanksTab | undefined;
-let missing = false;
-if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
-  try {
-    page = await loadThanksTab(Astro.locals.services().pool, actor, season);
-  } catch (error) {
-    const read = refusalOf(error, where);
-    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
-    else refusal = read;
-  }
-}
-if (refusal !== undefined) Astro.response.status = refusal.status;
-else if (missing) Astro.response.status = 404;
-
-const name = page === undefined ? undefined : seasonText(page.season.name, locale);
-const archived = page?.season.state === 'archived';
-const done = refusal === undefined ? doneText(t, Astro.url.searchParams.get('done')) : undefined;
-const faults = refusal?.kind === 'refused' ? fieldsText(t, refusal.fields) : '';
-/** What the form shows: what a refused post typed, else what is stored. */
-const written = posted?.get('action') === 'save' ? posted : undefined;
-const value = (field: 'title' | 'body', language: Locale): string =>
-  written !== undefined
-    ? (written.get(`${field}.${language}`) ?? '')
-    : (page?.thanks?.[field][language] ?? '');
-/** English, which every thank-you holds, and the languages beside it, folded unless one holds words. */
-/** What the form holds, by its fields' names: what was posted and refused, else what is stored. */
-const formValues: Values = Object.fromEntries(
-  LOCALES.flatMap((language) => [
-    [`title.${language}`, value('title', language)],
-    [`body.${language}`, value('body', language)],
-  ]),
-);
-const period =
-  page === undefined ? null : periodText(t, page.season.startsOn, page.season.endsOn, locale);
-const title =
-  refusal?.kind === 'failed'
-    ? t('error.server.title')
-    : name === undefined
-      ? t('season.refused.missing')
-      : name;
+if (read !== undefined) Astro.response.status = read.status;
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Panel
-    title={title}
-    documentTitle={
-      name === undefined ? undefined : t('season.tab.title', { tab: t('panel.page.thanks'), name })
-    }
-    help={page === undefined ? undefined : t('thanks.tab.intro')}
-    locale={locale}
-    names={name === undefined ? {} : { '/admin/seasons/[season]': name }}
-  >
-    {refusal?.kind === 'failed' ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : page === undefined ? (
-      <Empty title={t('season.refused.missing')} icon="calendar">
-        {back !== undefined && (
-          <Action href={withQuery(back.path, Astro.url)}>{t(back.words)}</Action>
-        )}
-      </Empty>
-    ) : (
-      <div class="th-stack">
-        {done !== undefined && (
-          <Notice tone="done">
-            <p>{done}</p>
-          </Notice>
-        )}
-        {refusal !== undefined && (
-          <Notice tone="refused" role="alert">
-            <p>{refusalText(t, refusalCode(refusal))}</p>
-            {faults !== '' && <p>{t('thanks.refused.fields', { fields: faults })}</p>}
-          </Notice>
-        )}
-
-        {archived ? (
-          page.thanks === null ? (
-            <Empty
-              title={t('thanks.tab.none')}
-              text={t('thanks.refused.archived')}
-              icon="archive"
-            />
-          ) : (
-            <ThanksText
-              title={page.thanks.title}
-              body={page.thanks.body}
-              locale={locale}
-              id="thanks-text"
-              level={2}
-            />
-          )
-        ) : (
-          <div class="se-page">
-            <Card
-              title={page.thanks === null ? t('thanks.form.new') : t('thanks.form.edit')}
-              id="thanks-form"
-            >
-              <form method="post" action={self} class="se-form">
-                {page.thanks !== null && (
-                  <input type="hidden" name="expected" value={String(page.thanks.version)} />
-                )}
-                <Translated
-                  prefix="season"
-                  id="title"
-                  name="title"
-                  legend={t('announcement.field.title')}
-                  values={formValues}
-                  faults={NO_FAULTS}
-                  locale={locale}
-                  max={120}
-                  required
-                />
-                <Translated
-                  prefix="season"
-                  id="body"
-                  name="body"
-                  legend={t('announcement.field.body')}
-                  values={formValues}
-                  faults={NO_FAULTS}
-                  locale={locale}
-                  max={8000}
-                  multiline
-                  required
-                  stacked
-                  hint={t('announcement.field.bodyHint')}
-                />
-                <div class="mk-actions">
-                  <Action kind="primary" name="action" value="save">
-                    {t('thanks.button.save')}
-                  </Action>
-                  {page.thanks !== null && (
-                    <span class="se-hint">
-                      {t('thanks.form.saved', { at: utcText(locale, page.thanks.updatedAt) })}
-                    </span>
-                  )}
-                </div>
-              </form>
-              {page.thanks !== null && (
-                <form method="post" action={self}>
-                  <input type="hidden" name="expected" value={String(page.thanks.version)} />
-                  <Action kind="quiet" name="action" value="remove" icon="trash">
-                    {t('thanks.button.remove')}
-                  </Action>
-                </form>
-              )}
-            </Card>
-          </div>
-        )}
-
-        <List label={t('thanks.tab.facts')} id="facts" level={2}>
-          <ListRow label={t('thanks.tab.state')}>
-            <Badge tone={archived ? 'neutral' : page.season.state === 'thanks' ? 'ok' : 'info'}>
-              {t(`season.state.${page.season.state}`)}
-            </Badge>
-          </ListRow>
-          {period !== null && <ListRow label={t('thanks.tab.period')} detail={period} />}
-          <ListRow label={t('thanks.tab.tookPart')} detail={String(page.tookPart)} />
-          <ListRow
-            label={t('thanks.tab.alumni')}
-            detail={String(page.alumni)}
-            href={withQuery(rolesPath(season), Astro.url)}
-          />
-        </List>
-
-        <List
-          label={archived ? t('thanks.archive.done') : t('thanks.archive.title')}
-          id="archive"
-          level={2}
-          footer={archived ? undefined : t('thanks.archive.footer')}
-        >
-          <ListRow label={t('thanks.archive.alumni')} icon="users" />
-          <ListRow label={t('thanks.archive.roles')} icon="userCircle" />
-          <ListRow label={t('thanks.archive.public')} icon="globe" />
-          <ListRow label={t('thanks.archive.closed')} icon="lock" />
-          {!archived && (
-            <ListRow
-              label={t('thanks.archive.change')}
-              href={withQuery(statePath(season), Astro.url)}
-              icon="archive"
-            />
-          )}
-        </List>
-      </div>
-    )}
-  </Panel>
-)}
+{read !== undefined && <ThanksScreen read={read} posted={form} locale={locale} />}

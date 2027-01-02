@@ -1,0 +1,95 @@
+---
+/**
+ * The sheet that narrows All people: a season they came in, a language they speak, who is shown, and how they became
+ * known. One form, posted; its answer is the address of the list it makes, which a colleague can open. The chip is
+ * carried in a field and the search by the address.
+ */
+import { DEFAULT_EVERYONE_VIEW, EVERYONE_LANGUAGES } from '@platform/apply/people/everyone';
+import { PERSON_SOURCES, PERSON_STATES } from '@platform/apply/people/directory';
+import { type Locale, translator } from '@platform/i18n';
+
+import { languagesText, nameIn } from '../../applications/words.ts';
+import Action from '../../panel/Action.astro';
+import { sourceName, stateName } from '../words.ts';
+import type { EveryoneScreen } from './load.ts';
+import { everyoneAddress, NARROW_PATH } from './paths.ts';
+
+interface Props {
+  screen: EveryoneScreen;
+  url: URL;
+  locale: Locale;
+}
+
+const { screen, url, locale } = Astro.props;
+const t = translator(locale);
+const { asked, seasons } = screen;
+const { view } = asked;
+const known = seasons.filter(({ state }) => state !== 'draft');
+const fields = [
+  {
+    name: 'came',
+    label: t('everyone.filter.came'),
+    any: t('everyone.filter.anyYear'),
+    chosen: view.came,
+    options: known.map((season) => ({ value: season.id, words: nameIn(season.name, locale) })),
+  },
+  {
+    name: 'language',
+    label: t('everyone.column.language'),
+    any: t('everyone.filter.anyLanguage'),
+    chosen: view.language,
+    options: EVERYONE_LANGUAGES.map((key) => ({ value: key, words: languagesText(t, [key]) })),
+  },
+  {
+    name: 'state',
+    label: t('people.filter.state'),
+    any: undefined,
+    chosen: view.state,
+    options: PERSON_STATES.map((state) => ({ value: state, words: stateName(t, state) })),
+  },
+  {
+    name: 'source',
+    label: t('people.filter.source'),
+    any: t('people.filter.anySource'),
+    chosen: view.source,
+    options: PERSON_SOURCES.map((source) => ({ value: source, words: sourceName(t, source) })),
+  },
+];
+---
+
+<form
+  class="ap-narrow"
+  method="post"
+  action={everyoneAddress(url, { view: DEFAULT_EVERYONE_VIEW, find: asked.find }, {}, NARROW_PATH)}
+>
+  <input type="hidden" name="filters" value="yes" />
+  {view.group !== null && <input type="hidden" name="group" value={view.group} />}
+  <div class="ap-narrow-pair">
+    {fields.map(({ name, label, any, chosen, options }) => (
+      <label class="ap-narrow-field">
+        <span>{label}</span>
+        <select name={name}>
+          {any !== undefined && (
+            <option value="" selected={chosen === null}>
+              {any}
+            </option>
+          )}
+          {options.map(({ value, words }) => (
+            <option value={value} selected={chosen === value}>
+              {words}
+            </option>
+          ))}
+        </select>
+      </label>
+    ))}
+  </div>
+  <div class="pk-question-answers ap-narrow-go">
+    <Action kind="primary">{t('applications.list.apply')}</Action>
+    <Action
+      kind="quiet"
+      href={everyoneAddress(url, { view: DEFAULT_EVERYONE_VIEW, find: undefined })}
+    >
+      {t('applications.list.all')}
+    </Action>
+  </div>
+</form>

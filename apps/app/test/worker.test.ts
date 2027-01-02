@@ -28,7 +28,7 @@ import { IDENTITY_PATHS } from '@platform/core/identity';
 
 import { SHELF } from '../src/components/finance/photo-shelf.ts';
 import { SESSIONS_PATH } from '../src/components/portal/words.ts';
-import { TEAM_PATH } from '../src/components/reveal/words.ts';
+import { OPENING_POST, TEAM_PATH } from '../src/components/reveal/words.ts';
 import { SYNC_PATH } from '../src/components/sync/paths.ts';
 import { PORTAL_PAGES } from '../src/portal/nav.ts';
 import {
@@ -669,14 +669,62 @@ describe('the press that opens a team (docs/slices/P1-24.md, section 3)', () => 
     });
 
   test('makes the device read both lists again, and another post does not', async () => {
-    expect((await listsReadAfter(posted(TEAM_PATH))).toSorted()).toEqual(LISTS.toSorted());
+    expect((await listsReadAfter(posted(OPENING_POST))).toSorted()).toEqual(LISTS.toSorted());
     expect(await listsReadAfter(posted('/notifications'))).toEqual([]);
     expect(await listsReadAfter(undefined)).toEqual([]);
   });
 
   test('brings nothing back to a device its person emptied', async () => {
     const ahead = Date.now() + 365 * 24 * HOUR;
-    expect(await listsReadAfter(posted(TEAM_PATH), ahead)).toEqual([]);
+    expect(await listsReadAfter(posted(OPENING_POST), ahead)).toEqual([]);
+  });
+});
+
+// docs/slices/P1-22.md, 3.13: the health of a team is opened by a post of its page. A phone holds nothing of it.
+describe('the press that opens the health of a team', () => {
+  const press = (): { request: Request } => {
+    const request = new Request(new URL(TEAM_PATH, ORIGIN), {
+      method: 'POST',
+      body: new URLSearchParams({ action: 'health.open', team: LIST, sync_owner: FIRST }),
+    });
+    Object.defineProperty(request, 'mode', { value: 'navigate' });
+    return { request };
+  };
+  const answered = '<html lang="en"><p>An invented allergy</p></html>';
+  /** Everything the worker's caches hold. */
+  async function held(running: Running): Promise<string> {
+    const all: string[] = [];
+    for (const cache of running.caches.named.values()) {
+      for (const response of cache.entries.values()) all.push(await response.clone().text());
+    }
+    return all.join('\n');
+  }
+
+  test('goes to the network as it is, and nothing of the answer is kept', async () => {
+    const running = startWorker((path, init) => {
+      if (path === SYNC_PATH) return syncPage(FIRST);
+      return new Response(
+        init?.method === 'POST' || path === TEAM_PATH ? answered : '<p>a page</p>',
+      );
+    });
+    await keptFor(running, FIRST, 60 * 1000);
+    const answer = (await running.dispatch('fetch', press())) as Response;
+    expect(await answer.text()).toContain('An invented allergy');
+    await running.dispatch('fetch', navigation(TEAM_PATH));
+    expect(running.queue.size).toBe(0);
+    expect(await held(running)).toContain('The tasks of');
+    expect(await held(running)).not.toContain('allergy');
+  });
+
+  test('without a connection waits nowhere: it is answered with the page that says so', async () => {
+    // Rejected as a browser rejects it: the worker answers this post by the promise alone.
+    const running = startWorker(() => Promise.reject(new TypeError('no network')) as never);
+    await keptFor(running, FIRST, 60 * 1000);
+    const cache = await running.caches.open(OFFLINE_CACHE);
+    await cache.put('/offline', new Response('<html lang="en">the page without one</html>'));
+    const answer = (await running.dispatch('fetch', press())) as Response;
+    expect(await answer.text()).toContain('the page without one');
+    expect(running.queue.size).toBe(0);
   });
 });
 
@@ -699,7 +747,7 @@ describe('a tick on Today (P1-22, 3.11)', () => {
     const answer = (await running.dispatch('fetch', tick('/home?lang=ro', done))) as Response;
 
     expect(answer.status).toBe(303);
-    expect(answer.headers.get('location')).toBe(`${ORIGIN}/portal/tasks?lang=ro#task-${TASK}`);
+    expect(answer.headers.get('location')).toBe(`${ORIGIN}/team/tasks?lang=ro#task-${TASK}`);
     const [kept, ...others] = [...running.queue.values()];
     expect(others).toEqual([]);
     expect(kept).toMatchObject({ owner: FIRST, path: '/home?lang=ro', state: 'waiting' });

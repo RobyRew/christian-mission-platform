@@ -37,7 +37,7 @@ import {
 import { unsentText } from '../../components/sync/refused.ts';
 import UnsentSheet from '../../components/sync/UnsentSheet.astro';
 import { writeName } from '../../components/sync/words.ts';
-import { MY_TASKS_PATH } from '../../components/tasks/paths.ts';
+import { TEAM_TASKS_PATH } from '../../components/tasks/paths.ts';
 import Icon from '@robyrew/ui/components/Icon.astro';
 import Portal from '../../layouts/Portal.astro';
 import { READING_LIST } from '../../portal/worker.ts';
@@ -76,7 +76,7 @@ const pages = [
     ? [
         {
           keep: KEPT_TASKS_PATH,
-          href: MY_TASKS_PATH,
+          href: TEAM_TASKS_PATH,
           label: t('tasks.mine.title'),
           description: undefined,
           icon: 'check' as const,

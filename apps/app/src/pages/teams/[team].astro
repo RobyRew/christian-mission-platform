@@ -8,7 +8,9 @@
  * alone is led on to their own (components/teams/office.ts).
  */
 import { normalId } from '@platform/core/access/scopes';
+import type { DayNote } from '@platform/season/teams/day';
 
+import { loadTeamDays } from '../../components/leader/load.ts';
 import Empty from '../../components/panel/Empty.astro';
 import { withQuery } from '../../components/staff/paths.ts';
 import { loadTeamWork, type TeamWork } from '../../components/teams/load.ts';
@@ -33,15 +35,15 @@ const frame = await teamsFrame(Astro, actor, SEASON_TEAM);
 const season = seasonOfTeams(frame, actor);
 let read: TeamRead | undefined;
 let work: TeamWork = { tasks: undefined, cash: undefined };
+let days: DayNote[] = [];
 if (season !== undefined) {
   read = await readOneTeam(Astro, actor, { season, team, said: teamsSaid(frame, season) });
   if (read.page !== undefined) {
-    work = await loadTeamWork(
-      Astro.locals.services().pool,
-      actor,
-      { season, team: read.page.team.id },
-      Astro.locals.requestId,
-    );
+    const { pool } = Astro.locals.services();
+    const { requestId } = Astro.locals;
+    const { id } = read.page.team;
+    work = await loadTeamWork(pool, actor, { season, team: id }, requestId);
+    days = await loadTeamDays(pool, actor, id, requestId);
   }
   Astro.response.status = read.status;
 } else if (frame.name === undefined) {
@@ -67,5 +69,5 @@ if (season !== undefined) {
       />
     </Panel>
   ) : (
-    <TeamScreen read={read} work={work} actor={actor} locale={locale} />
+    <TeamScreen read={read} work={work} days={days} actor={actor} locale={locale} />
   ))}

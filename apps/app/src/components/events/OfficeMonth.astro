@@ -1,0 +1,157 @@
+---
+/**
+ * A month of the office's calendar at a desk (docs/slices/P1-23.md, picture 33): seven columns from Monday, each day with
+ * its things in the order of their hours, three of them and the way to the others, and the days of the mission as a
+ * band of the season's sea over the weeks it takes. The number of a day opens its sheet.
+ *
+ * An event can be let go on another day (../panel/drag.ts): each day holds the button of the form that moves it, which
+ * the script presses. Without a hand, and without a script, the sheet of the event has its day as a field.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import { weekdayNames } from '@platform/season/events/calendar';
+import type { GridDay } from '@platform/season/events/calendar';
+
+import type { SeaOf } from '../../shell/frame.ts';
+import { countText } from '../applications/words.ts';
+import SeasonSea from '../shell/SeasonSea.astro';
+
+import { inHand } from './actions.ts';
+import { type Band, dayName, dayShort, type Entry, headed, lineOf } from './office.ts';
+import OfficeEntry from './OfficeEntry.astro';
+
+interface Props {
+  weeks: readonly (readonly GridDay<Entry>[])[];
+  today: string;
+  locale: Locale;
+  /** The id of the heading that names the month. */
+  labelledby: string;
+  dayHref: (day: string) => string;
+  entryHref: (entry: Entry) => string;
+  /** The form an event that is let go on a day is posted with; nothing where nothing may be moved. */
+  move: string | undefined;
+  /** The mission over the weeks, its days in words and its sea. */
+  mission: { bands: readonly Band[]; title: string; line: string; sea: SeaOf } | undefined;
+}
+
+const { weeks, today, locale, labelledby, dayHref, entryHref, move, mission } = Astro.props;
+const t = translator(locale);
+/** How many things a day says before the way to the others. */
+const MOST = 3;
+/** The band that says what it is: the longest one, the first of two alike. */
+const said = mission?.bands.toSorted((one, other) => other.span - one.span)[0];
+
+const days = weeks.map((week, row) =>
+  week.map((day, column) => {
+    const drawn = day.items.length > MOST + 1 ? day.items.slice(0, MOST) : day.items;
+    const first = day.day.endsWith('-01') || (row === 0 && column === 0);
+    return {
+      ...day,
+      drawn,
+      more: day.items.length - drawn.length,
+      number: first ? dayShort(day.day, locale) : String(Number(day.day.slice(8))),
+      rest: column > 4,
+      band: mission?.bands.find((band) => band.day === day.day),
+      under: mission?.bands.some(
+        (band) =>
+          week.findIndex((each) => each.day === band.day) >= 0 &&
+          column >= week.findIndex((each) => each.day === band.day) &&
+          column < week.findIndex((each) => each.day === band.day) + band.span,
+      ),
+    };
+  }),
+);
+---
+
+<table class="oc-grid" aria-labelledby={labelledby}>
+  <thead>
+    <tr>
+      {weekdayNames(locale).map(({ long }) => (
+        <th scope="col">{headed(long, locale)}</th>
+      ))}
+    </tr>
+  </thead>
+  <tbody>
+    {days.map((week) => (
+      <tr>
+        {week.map((day) => (
+          <td
+            class:list={[
+              'oc-day',
+              !day.inMonth && 'oc-day--off',
+              day.rest && 'oc-day--rest',
+              day.day === today && 'oc-day--today',
+              day.under === true && 'oc-day--band',
+            ]}
+            data-drop={move === undefined ? undefined : day.day}
+            data-name={move === undefined ? undefined : dayName(day.day, locale, today)}
+          >
+            <a
+              class="oc-number"
+              href={dayHref(day.day)}
+              aria-label={t('events.day.open', { day: dayName(day.day, locale, today) })}
+              aria-current={day.day === today ? 'date' : undefined}
+            >
+              <time datetime={day.day}>{day.number}</time>
+            </a>
+            {day.drawn.length > 0 && (
+              <ul class="oc-things" role="list">
+                {day.drawn.map((entry) => (
+                  <li
+                    data-drag={
+                      move === undefined ||
+                      entry.event === undefined ||
+                      entry.cancelled ||
+                      entry.days[0] !== day.day
+                        ? undefined
+                        : inHand(entry.event)
+                    }
+                    data-name={entry.title}
+                    data-short={entry.title}
+                    data-detail={lineOf(entry)}
+                    data-from={day.day}
+                  >
+                    <OfficeEntry entry={entry} href={entryHref(entry)} locale={locale} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {day.more > 0 && (
+              <a class="oc-more" href={dayHref(day.day)}>
+                {t(plural(locale, 'events.more', day.more), {
+                  count: countText(locale, day.more),
+                })}
+              </a>
+            )}
+            {move !== undefined && (
+              <>
+                <span class="oc-drop" data-drop-note hidden></span>
+                <button type="submit" form={move} name="day" value={day.day} data-drop-go hidden>
+                  {dayName(day.day, locale, today)}
+                </button>
+              </>
+            )}
+            {day.band !== undefined && mission !== undefined && (
+              <div
+                class:list={[
+                  'oc-band',
+                  day.band.begins && 'oc-band--begins',
+                  day.band.ends && 'oc-band--ends',
+                ]}
+                data-span={String(day.band.span)}
+                aria-hidden={day.band === said ? undefined : 'true'}
+              >
+                <SeasonSea sea={{ ...mission.sea, at: 0 }} />
+                {day.band === said && (
+                  <p>
+                    <b>{mission.title}</b>
+                    <span>{mission.line}</span>
+                  </p>
+                )}
+              </div>
+            )}
+          </td>
+        ))}
+      </tr>
+    ))}
+  </tbody>
+</table>

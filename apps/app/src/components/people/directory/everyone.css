@@ -1,0 +1,517 @@
+/*
+ * All people (docs/slices/P1-23.md, section 7; the picture 23-all-people-light): the search on the title's line, and
+ * the rows with the years somebody came. The chips, the filters, the foot and the bar are those of People
+ * (../../applications/people.css). Tokens of packages/ui only.
+ */
+
+/* ---- The search ----------------------------------------------------------------------------------------- */
+
+.ev-find {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+}
+
+.ev-find > .rw-icon {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0.875rem;
+  margin-block: auto;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+.pn .ev-find input[type='search'] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.5rem;
+  margin: 0;
+  padding: 0 0.875rem 0 2.625rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 9999rem;
+  background: none;
+  font-size: var(--mp-text-small);
+}
+
+.ev-find--title {
+  width: 15.5rem;
+}
+
+.ev-find--page {
+  display: none;
+}
+
+@media (max-width: 63.999rem) {
+  .pn .ev-find input[type='search'] {
+    min-height: var(--mp-target);
+    font-size: var(--mp-text-body);
+  }
+}
+
+@media (max-width: 47.999rem) {
+  .ev-find--title {
+    display: none;
+  }
+
+  .ev-find--page {
+    display: block;
+  }
+
+  /* The button of the filters is its drawing alone here, and how many hold stands at its corner. */
+  .pn .ev-filter {
+    position: relative;
+  }
+
+  .ev-filter > .ap-narrowed {
+    position: absolute;
+    inset-block-start: -0.25rem;
+    inset-inline-end: -0.25rem;
+  }
+}
+
+/* ---- The rows ------------------------------------------------------------------------------------------- */
+
+.ev-room {
+  min-width: 0;
+  container: ev-list / inline-size;
+}
+
+.ev-seas {
+  position: absolute;
+}
+
+.ev {
+  --ev-tick: 2rem;
+  --ev-year: 3rem;
+  --ev-marks: calc(var(--ev-year) * var(--ev-years));
+  --ev-tracks: minmax(0, 1.48fr) var(--ev-marks) minmax(0, 1fr) minmax(0, 0.9fr) 10.625rem;
+
+  display: block;
+  font-size: var(--mp-text-body);
+}
+
+.ev--teamless {
+  --ev-tracks: minmax(0, 1.48fr) var(--ev-marks) minmax(0, 1fr) 10.625rem;
+}
+
+.ev :is(thead, tbody) {
+  display: block;
+}
+
+.ev :is(th, td) {
+  min-width: 0;
+  padding: 0;
+  font-weight: inherit;
+  text-align: start;
+}
+
+.ev-head,
+.ev-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--ev-tick) var(--ev-tracks);
+  align-items: center;
+  column-gap: 0.875rem;
+  box-sizing: border-box;
+  margin-inline: -0.75rem;
+  padding-inline-end: 0.75rem;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+}
+
+.ev--read :is(.ev-head, .ev-row) {
+  grid-template-columns: var(--ev-tracks);
+  padding-inline-start: 0.75rem;
+}
+
+.ev-head {
+  min-height: 2.375rem;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.ev-row {
+  min-height: 3.375rem;
+  padding-block: 0.25rem;
+}
+
+.ev tbody .ev-row:last-child {
+  border-block-end-color: transparent;
+}
+
+.ev-row:has(.ev-tick input:checked) {
+  border-color: var(--panel);
+}
+
+@media (hover: hover) {
+  .ev-row:has(a):not(:has(.ev-tick input:checked)):hover {
+    background: var(--mp-press);
+  }
+}
+
+/* Over the name, which stands after the picture. */
+.ev-head .ev-by {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding-inline-start: 3rem;
+  color: var(--ink);
+}
+
+/* The box stands under the title's first letter; the finger's square round it reaches over the row's edge and the gap. */
+.ev-tick {
+  position: relative;
+  z-index: 1;
+  margin-inline-end: -0.75rem;
+}
+
+.ev-who {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.ev-name {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.ev-name a {
+  color: var(--ink);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+/* The whole row opens the record; the box lies over that. */
+.ev-name a::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.ev-name b {
+  font-weight: 500;
+}
+
+.ev-name > span,
+.ev-quiet {
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+.ev-who--own .pk-face {
+  background: var(--ink);
+  box-shadow: none;
+  color: var(--panel);
+}
+
+.ev-row > .ev-language {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.ev-team .ev-quiet {
+  font-variant-numeric: tabular-nums;
+}
+
+.ev-team .pk-team + .ev-quiet {
+  margin-inline-start: 0.25rem;
+}
+
+/* The words of where they stand begin under the heading, whether they have a ground or not. */
+.ev-now > .pk-badge {
+  max-width: calc(100% + 0.5625rem);
+  margin-inline-start: -0.5625rem;
+  white-space: nowrap;
+}
+
+/* ---- The years ------------------------------------------------------------------------------------------ */
+
+.ev :is(th, td).ev-years {
+  display: grid;
+  grid-template-columns: repeat(var(--ev-years), var(--ev-year));
+  font-variant-numeric: tabular-nums;
+}
+
+.ev-head .ev-years > span[aria-hidden] {
+  text-align: center;
+}
+
+/* The colour of a year at full strength; what a season's frame is drawn with (`data-season`, tokens.css) is paler. */
+.ev-year {
+  --ev-year-colour: var(--mp-brand);
+
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 1.625rem;
+}
+
+.ev-year[data-season='green'] {
+  --ev-year-colour: var(--mp-team-green);
+}
+
+.ev-year[data-season='rose'] {
+  --ev-year-colour: color-mix(in srgb, var(--mp-team-pink) 45%, var(--mp-team-red));
+}
+
+.ev-year[data-season='blue'] {
+  --ev-year-colour: var(--mp-team-blue);
+}
+
+.ev-year[data-season='violet'] {
+  --ev-year-colour: var(--mp-team-violet);
+}
+
+.ev-year[data-season='grey'] {
+  --ev-year-colour: var(--mp-team-none);
+}
+
+.ev-year > b {
+  display: none;
+}
+
+.ev-no {
+  width: 0.3125rem;
+  height: 0.3125rem;
+  border-radius: 50%;
+  background: var(--mp-control-line);
+  opacity: 0.5;
+}
+
+/* Two years in a row, from the middle of one to the middle of the next. */
+.ev-join {
+  position: absolute;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 50%;
+  width: var(--ev-year);
+  height: 0.125rem;
+  background: var(--mp-control-line);
+}
+
+.ev-coin {
+  position: relative;
+  box-sizing: border-box;
+  width: 1.375rem;
+  height: 1.375rem;
+  overflow: hidden;
+  border-radius: 50%;
+  outline: 0.1875rem solid var(--panel);
+  background: color-mix(in srgb, var(--ev-year-colour) 48%, var(--panel));
+}
+
+.ev-coin > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Each wave by a class of its own: within `use` some browsers know nothing of what stands round the drawing. */
+.ev-wave--1 {
+  fill: color-mix(in srgb, var(--ev-year-colour) 74%, var(--panel));
+}
+
+.ev-wave--2 {
+  fill: color-mix(in srgb, var(--ev-year-colour) 88%, var(--panel));
+}
+
+.ev-wave--3 {
+  fill: var(--ev-year-colour);
+}
+
+.ev-coin--waits {
+  border: 0.15625rem solid var(--ev-year-colour);
+  background: var(--panel);
+}
+
+.ev-row:has(.ev-tick input:checked) .ev-coin {
+  outline-color: var(--mp-brand-soft);
+}
+
+@media (forced-colors: active) {
+  .ev-coin,
+  .ev-no,
+  .ev-join {
+    forced-color-adjust: none;
+  }
+
+  .ev-coin--waits {
+    border-color: CanvasText;
+  }
+}
+
+/* ---- With less room ------------------------------------------------------------------------------------- */
+
+/* What a row shows goes by the room the list has in the size of its text, not by the screen: first the languages go. */
+@container ev-list (max-width: 55.999rem) {
+  .ev {
+    --ev-year: 2.5rem;
+    --ev-tracks: minmax(0, 1.35fr) var(--ev-marks) minmax(0, 1fr) 7.75rem;
+  }
+
+  .ev--teamless {
+    --ev-tracks: minmax(0, 1fr) var(--ev-marks) 7.75rem;
+  }
+
+  .ev-now > .pk-badge {
+    white-space: normal;
+  }
+
+  .ev-language {
+    display: none;
+  }
+
+  /* The year of the team takes the line under its name, as the place does under the person's. */
+  .ev-team .pk-team + .ev-quiet {
+    display: block;
+    margin-inline-start: 1.0625rem;
+  }
+}
+
+/* On a phone: who, where they stand now, and under them the years they came, each with its number. */
+@container ev-list (max-width: 41.999rem) {
+  .ev,
+  .ev--teamless {
+    --ev-tracks: minmax(0, 1fr) fit-content(9rem);
+  }
+
+  .ev-head {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .ev-row {
+    row-gap: 0.25rem;
+    min-height: 4.125rem;
+    padding-block: 0.5rem;
+  }
+
+  .ev-row > .ev-tick {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .ev-row > .ev-who {
+    grid-row: 1;
+    grid-column: -3 / -2;
+  }
+
+  .ev-row > .ev-now {
+    grid-row: 1;
+    grid-column: -2 / -1;
+  }
+
+  .ev-now > .pk-badge {
+    max-width: 100%;
+    margin-inline-start: 0;
+    white-space: normal;
+  }
+
+  .ev-row > .ev-team {
+    display: none;
+  }
+
+  .ev .ev-row > .ev-years {
+    grid-row: 2;
+    grid-column: -3 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.625rem;
+    padding-inline-start: 3rem;
+  }
+
+  .ev .ev-row > .ev-years[data-none='true'],
+  .ev-row .ev-year:has(> .ev-no),
+  .ev-row .ev-join {
+    display: none;
+  }
+
+  .ev-row .ev-year {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .ev-row .ev-year > b {
+    display: inline;
+    color: var(--ink-3);
+    font-size: var(--mp-text-small);
+    font-weight: 500;
+  }
+}
+
+/* An address is longer than a name: it has the whole line of a narrow phone, and where it stands the line of the years. */
+@container ev-list (max-width: 26rem) {
+  .ev-row--address > .ev-who {
+    grid-column: -3 / -1;
+  }
+
+  .ev-row--address > .ev-now {
+    grid-row: 2;
+    grid-column: -3 / -1;
+    padding-inline-start: 3rem;
+  }
+}
+
+/* Text at twice its size: where they stand goes under the name, which has the width of the picture too. */
+@container ev-list (max-width: 14rem) {
+  .ev,
+  .ev--teamless {
+    --ev-tracks: minmax(0, 1fr);
+  }
+
+  .ev-row .pk-face {
+    display: none;
+  }
+
+  .ev-row > .ev-who {
+    grid-column: -2 / -1;
+  }
+
+  .ev-row > .ev-now,
+  .ev .ev-row > .ev-years {
+    grid-row: auto;
+    grid-column: -2 / -1;
+    padding-inline-start: 0;
+  }
+}
+
+/* ---- The foot ------------------------------------------------------------------------------------------- */
+
+/* At the end of the line also when no box stands at its beginning. */
+.ev-foot .ap-pages {
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+
+/*
+ * On a phone the bar of the ticked rows is fixed and has two lines, more than the room the frame keeps for the tab bar.
+ * The foot of the list is lifted by the rest, and by more where large text gives the bar a third line.
+ */
+@media (max-width: 47.999rem) {
+  .pk-hold:has([data-pick-row] input[type='checkbox']:checked) .ev-foot {
+    margin-block-end: 2rem;
+  }
+}
+
+@media (max-width: 19.999rem) {
+  .pk-hold:has([data-pick-row] input[type='checkbox']:checked) .ev-foot {
+    margin-block-end: 5.5rem;
+  }
+}
+
+/* ---- The bar -------------------------------------------------------------------------------------------- */
+
+.ev-act {
+  gap: 0.5rem;
+}

@@ -27,10 +27,11 @@ import {
 } from '../../../components/people/access.ts';
 import AccessRows from '../../../components/people/AccessRows.astro';
 import AccessSheet from '../../../components/people/AccessSheet.astro';
+import { cameFrom, EVERYONE_PATH } from '../../../components/people/directory/paths.ts';
 import Dots from '../../../components/people/Dots.astro';
 import { recordInFrame } from '../../../components/people/lead.ts';
 import { loadPerson } from '../../../components/people/load.ts';
-import { PEOPLE_PATH, personPath } from '../../../components/people/paths.ts';
+import { personPath } from '../../../components/people/paths.ts';
 import RecordSheet from '../../../components/people/RecordSheet.astro';
 import {
   dayText,
@@ -147,11 +148,11 @@ const facts: { name: string; value: string; href?: string | undefined }[] =
     title={page === undefined && !missing ? t('error.server.title') : t('panel.page.people')}
     documentTitle={t('people.person.title')}
     locale={locale}
-    place={PEOPLE_PATH}
+    place={EVERYONE_PATH}
   >
     {page === undefined || person === undefined ? (
       <Empty title={t(missing ? 'refusedPage.notFound.text' : 'error.server.text')} icon="alert">
-        <Action href={withQuery(PEOPLE_PATH, url)}>{t('people.back')}</Action>
+        <Action href={cameFrom(url)}>{t('people.back')}</Action>
       </Empty>
     ) : (
       <RecordSheet
@@ -164,7 +165,7 @@ const facts: { name: string; value: string; href?: string | undefined }[] =
         said={undefined}
         locale={locale}
         listName={t('panel.page.people')}
-        back={{ href: withQuery(PEOPLE_PATH, url), label: t('panel.page.people') }}
+        back={{ href: cameFrom(url), label: t('panel.page.people') }}
       >
         {who !== undefined && <p slot="about">{who}</p>}
         {hasAccess(rights) && (

@@ -14,7 +14,7 @@ import { sees } from '../../panel/nav.ts';
 import { PEOPLE_PATH } from '../applications/paths.ts';
 import { countText, nameIn } from '../applications/words.ts';
 import { dayOf } from '../audit/words.ts';
-import { eventPath } from '../events/paths.ts';
+import { CALENDAR_PATH } from '../events/paths.ts';
 import Bar from '../finance/Bar.astro';
 import { MONEY_PATH } from '../finance/paths.ts';
 import { moneyLarge, moneyText } from '../finance/words.ts';
@@ -89,7 +89,7 @@ const calendar: Ahead[] = (events === 'failed' ? [] : (events ?? [])).map((event
   line: [event.allDay ? null : hourIn(event.startsAt, event.timeZone), event.team ?? event.place]
     .filter((part) => part !== null)
     .join(', '),
-  href: withQuery(eventPath(event.id), Astro.url),
+  href: withQuery(CALENDAR_PATH, Astro.url, { event: event.id }),
 }));
 const ahead = [...ownDays, ...calendar]
   .sort((one, other) => one.day.localeCompare(other.day))

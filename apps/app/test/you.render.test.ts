@@ -464,8 +464,8 @@ describe('Sign-in', () => {
       /<form method="post" action="\/account\/sessions">\s*<input type="hidden" name="action" value="everywhere"/,
     );
     expect(words(page)).toContain(t('you.signIn.stepOn'));
-    // The time beside "This device" is since when it is signed in.
-    expect(words(page)).toMatch(/This device Since \d{1,2} \w{3} \d{4}, \d{2}:\d{2}/);
+    // The time beside "This device" is since when it is signed in; the year stands only where it is not this one.
+    expect(words(page)).toMatch(/This device Since \d{1,2} \w{3}(?: \d{4})?, \d{2}:\d{2}/);
     // A role that asks for the step in a session without it reads that it is not used.
     const without = part(await settings({ who: DIRECTOR, you: OFFICE, factor: false }), 'sign-in');
     expect(words(without)).toContain(t('account.secondFactor.unused'));

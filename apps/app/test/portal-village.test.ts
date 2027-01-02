@@ -286,10 +286,10 @@ describe('the refused writes of a device', () => {
 
   test('one that can be put right leads to its task, whatever the language of its line', () => {
     expect(part([write('a')], [kept('doing')])).toEqual({
-      toFix: ['/portal/team/tasks/5ca1e000-0000-4000-8000-000000000001'],
+      toFix: ['/team/tasks/5ca1e000-0000-4000-8000-000000000001'],
       history: [],
     });
-    expect(part([write('a')]).toFix).toEqual(['/portal/tasks']);
+    expect(part([write('a')]).toFix).toEqual(['/team/tasks']);
   });
 
   test('one that is settled is a line of the history: done since, taken later, or a week old', () => {

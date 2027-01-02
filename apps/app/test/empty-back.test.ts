@@ -1,6 +1,8 @@
 // Hardening review H6 (docs/hardening.md), P1-18-pages.1 and what its verifier found beside it: an empty
-// state links the list of seasons only for someone its guard lets in, and no page of a season or of the
-// email templates draws that link without asking. Every value is invented.
+// state links only a page its reader's guard lets them open. The list of seasons, which a Coordinator of one season was
+// led to and refused by, is no page any more: the link is the settings of a season (docs/slices/P1-23.md, section 5),
+// which open for whoever may change one, and for nobody else. No page of a season or of the email templates writes the
+// address of the list itself. Every value is invented.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,12 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 
 import type { Actor } from '@platform/core/access/authorize';
-import { actorOf, PERSONAS, TARGET_A } from '@platform/core/access/harness';
+import { actorOf, PERSONAS } from '@platform/core/access/harness';
 
-import { emptyBack, listBack } from '../src/components/form-builder/empty-back.ts';
-
-const SEASON = TARGET_A.season ?? '';
-const OTHER_SEASON = '5eed0002-0000-4000-8000-0000000000ee';
+import { listBack } from '../src/components/form-builder/empty-back.ts';
 
 function persona(name: string): Actor {
   const who = PERSONAS.find((each) => each.name === name);
@@ -23,22 +22,15 @@ function persona(name: string): Actor {
 }
 
 describe('the link of an empty state', () => {
-  test('the list of seasons is linked for the Director and not for a Coordinator of one season', () => {
-    expect(listBack(persona('director'))).toEqual({
-      path: '/admin/seasons',
-      words: 'season.page.back',
-    });
-    expect(listBack(persona('coordinator of season A'))).toBeUndefined();
-  });
+  test.each(['director', 'coordinator of season A'])(
+    'the settings of a season are linked for the %s',
+    (name) => {
+      expect(listBack(persona(name))).toEqual({ path: '/season', words: 'app.place.season' });
+    },
+  );
 
-  test('a Coordinator of one season is led to that season, and nowhere for another season', () => {
-    const coordinator = persona('coordinator of season A');
-    expect(emptyBack(coordinator, SEASON)).toEqual({
-      path: `/admin/seasons/${SEASON}`,
-      words: 'questions.page.back',
-    });
-    expect(emptyBack(coordinator, OTHER_SEASON)).toBeUndefined();
-    expect(emptyBack(coordinator, 'not-an-id')).toBeUndefined();
+  test('nothing is linked for a Team Leader, who may change no season', () => {
+    expect(listBack(persona('team leader of team A'))).toBeUndefined();
   });
 });
 
@@ -60,8 +52,8 @@ describe('no page draws the list of seasons without asking', () => {
   ])('under %s', (folder) => {
     const pages = pagesUnder(folder);
     expect(pages.length).toBeGreaterThan(0);
-    // The link to the list is drawn from `listBack` or `emptyBack`, which ask the route's guard; a page
-    // that writes the list's path into a link itself decides it for everyone.
+    // The link is drawn from `listBack`, which asks the route's guard; a page that writes the address of the
+    // list into a link itself decides it for everyone.
     const unasked = pages.filter((path) =>
       /withQuery\(\s*(SEASONS_PATH|'\/admin\/seasons')\s*,/u.test(readFileSync(path, 'utf8')),
     );

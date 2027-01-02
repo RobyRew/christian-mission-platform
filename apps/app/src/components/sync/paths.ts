@@ -22,7 +22,7 @@ export function keptExpensePath(team: string): string {
 /** The page a refused write of each kind is put right on: a refused write names no record of its own. */
 export const FIX_PATHS: Readonly<Record<SyncKind, string>> = {
   expense: '/portal/money',
-  task: '/portal/tasks',
+  task: '/team/tasks',
   checklist: '/checklists',
 };
 

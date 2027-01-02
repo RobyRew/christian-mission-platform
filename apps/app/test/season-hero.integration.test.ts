@@ -541,8 +541,19 @@ let seasonB: string;
 /** Season D: a draft Ana creates. */
 let seasonD: string;
 
+/** The season's own address, which takes the posts and gives the files. */
 function seasonPage(season: string): string {
   return `/admin/seasons/${season}`;
+}
+
+/** The section of the season's settings its picture is chosen in (docs/slices/P1-23.md, sections 4 and 5). */
+function websitePage(season: string): string {
+  return `/season/website?season=${season}`;
+}
+
+/** The section and the season an address leads to, without the rest of it. */
+function placeOf(location: URL): string {
+  return `${location.pathname}?season=${location.searchParams.get('season') ?? ''}`;
 }
 
 function view(cookie: string, path: string): Promise<Answer> {
@@ -641,7 +652,7 @@ function publicNames(asset: MediaAsset): string[] {
 // ---------------------------------------------------------------------------------------------------------
 
 /**
- * The upload form of the season's page as `cookie`'s person sees it, the page opened with `query` (`?…`
+ * The upload form of the season's website as `cookie`'s person sees it, the page opened with `query` (`&…`
  * or empty): the form posted as multipart.
  */
 async function uploadForm(
@@ -649,7 +660,7 @@ async function uploadForm(
   season: string,
   query = '',
 ): Promise<{ form: Form; path: string }> {
-  const page = `${seasonPage(season)}${query}`;
+  const page = `${websitePage(season)}${query}`;
   const drawn = await view(cookie, page);
   expect(drawn.status, `the read of ${page} before the upload`).toBe(200);
   const form = formsOf(drawn.text).find(
@@ -752,7 +763,7 @@ async function storedPicture(
 // ---------------------------------------------------------------------------------------------------------
 
 /**
- * The forms of the season's page (`?asset=<id>`, and `extra` after it) that post `hero.use`: the action
+ * The forms of the season's website (`&asset=<id>`, and `extra` after it) that post `hero.use`: the action
  * named `hero.use`, or `use` posted to the hero's own route (`/admin/seasons/[season]/hero`), which is how
  * the page draws it.
  */
@@ -762,7 +773,7 @@ async function heroUseForms(
   asset: string,
   extra = '',
 ): Promise<Form[]> {
-  const page = `${seasonPage(season)}?asset=${asset}${extra}`;
+  const page = `${websitePage(season)}&asset=${asset}${extra}`;
   const drawn = await view(cookie, page);
   expect(drawn.status).toBe(200);
   const heroRoute = `${seasonPage(season)}/hero`;
@@ -790,7 +801,7 @@ async function useHero(cookie: string, season: string, asset: string, extra = ''
   if (form === undefined) throw new Error(`The page of ${season} offers no hero.use for ${asset}`);
   return postForm(
     cookie,
-    targetOf(form, `${seasonPage(season)}?asset=${asset}${extra}`),
+    targetOf(form, `${websitePage(season)}&asset=${asset}${extra}`),
     fieldsOf(form),
   );
 }
@@ -812,7 +823,7 @@ async function useHeroByHand(
   const fields = fieldsOf(form).map(([name, value]): [string, string] =>
     name === field ? [name, asset] : [name, value],
   );
-  return postForm(cookie, targetOf(form, `${seasonPage(season)}?asset=${offered}`), fields);
+  return postForm(cookie, targetOf(form, `${websitePage(season)}&asset=${offered}`), fields);
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -832,17 +843,19 @@ async function newSeason(name: string, slug: string): Promise<string> {
   const answer = await postForm(ana, targetOf(form, '/admin/seasons/new'), fields);
   expect(answer.status, roleText(answer.text, 'alert')).toBe(303);
   const location = new URL(headerOf(answer, 'location'), app.origin);
-  const id = /^\/admin\/seasons\/([0-9a-f-]{36})$/.exec(location.pathname)?.[1];
-  if (id === undefined) throw new Error(`The creation led to ${location.pathname}`);
+  const id = location.searchParams.get('season');
+  if (location.pathname !== '/season' || id === null) {
+    throw new Error(`The creation led to ${location.pathname}`);
+  }
   return id;
 }
 
-/** Gives a season its dates through the form of `save`, and announces it through the state page. */
+/** Gives a season its dates through the form of `settings.save`, and announces it where it stands. */
 async function announce(season: string): Promise<void> {
-  const page = seasonPage(season);
+  const page = `/season?season=${season}`;
   const drawn = await view(ana, page);
-  const save = formsOf(drawn.text).find((form) => form.action === 'save');
-  if (save === undefined) throw new Error('The season page has no form of save');
+  const save = formsOf(drawn.text).find((form) => form.action === 'settings.save');
+  if (save === undefined) throw new Error('The season page has no form of settings.save');
   const dates: Record<string, string> = {
     registration_opens_on: '2031-01-10',
     registration_closes_on: '2031-05-01',
@@ -854,7 +867,7 @@ async function announce(season: string): Promise<void> {
   const saved = await postForm(ana, targetOf(save, page), fields);
   expect(saved.status, roleText(saved.text, 'alert')).toBe(303);
 
-  const statePage = `${page}/state`;
+  const statePage = `/season/state?season=${season}`;
   const state = await view(ana, statePage);
   const offer = formsOf(state.text).find((form) =>
     form.controls.some(
@@ -1084,7 +1097,7 @@ describe('28. an upload is taken as an image only: a PDF uploaded to a draft is 
     ).toBeUndefined();
     expect(answer.status, answer.text.slice(0, 200)).toBe(303);
     const outcome = outcomeOf(answer);
-    expect(outcome.path).toBe(seasonPage(seasonD));
+    expect(outcome.path).toBe(websitePage(seasonD));
     expect(outcome.done, 'a refused upload said done').toBeNull();
     expect(outcome.error).toBe('hero.type');
     expect(await seasonRow(seasonD)).toEqual(before);
@@ -1107,7 +1120,7 @@ describe('27. on a draft, an upload sets the hero and publishes nothing', () => 
     const answer = await upload(ana, seasonD, await plainPng(640, 400));
     expect(answer.status, roleText(answer.text, 'alert') || answer.text.slice(0, 300)).toBe(303);
     const location = new URL(headerOf(answer, 'location'), app.origin);
-    expect(location.pathname).toBe(seasonPage(seasonD));
+    expect(placeOf(location)).toBe(websitePage(seasonD));
     expect(location.searchParams.get('done')).toBe('hero.upload');
 
     const after = await seasonRow(seasonD);
@@ -1246,7 +1259,7 @@ describe('27. on a public season the upload stores the picture only', () => {
     const answer = await upload(ana, SEASON_A, await plainPng(640, 410));
     expect(answer.status, roleText(answer.text, 'alert') || answer.text.slice(0, 300)).toBe(303);
     const location = new URL(headerOf(answer, 'location'), app.origin);
-    expect(location.pathname).toBe(seasonPage(SEASON_A));
+    expect(placeOf(location)).toBe(websitePage(SEASON_A));
     expect(location.searchParams.get('done')).toBe('hero.stored');
     pictureX = storedAsset(answer);
 
@@ -1290,7 +1303,7 @@ describe('27. hero.use refuses a picture that is not this person’s ready image
     const answer = await useHeroByHand(ana, SEASON_A, pictureX, asset);
     if (answer.status === 303) {
       const location = new URL(headerOf(answer, 'location'), app.origin);
-      expect(location.pathname).toBe(seasonPage(SEASON_A));
+      expect(placeOf(location)).toBe(websitePage(SEASON_A));
       const error = location.searchParams.get('error') ?? '';
       expect(location.searchParams.get('done'), 'a refusal said done').toBeNull();
       const code = error.replace(/^hero\./, '');
@@ -1366,7 +1379,7 @@ describe('27. hero.use on a public season publishes the picture and withdraws th
     const answer = await useHero(ana, SEASON_A, pictureX);
     expect(answer.status, roleText(answer.text, 'alert')).toBe(303);
     const location = new URL(headerOf(answer, 'location'), app.origin);
-    expect(location.pathname).toBe(seasonPage(SEASON_A));
+    expect(placeOf(location)).toBe(websitePage(SEASON_A));
     expect(location.searchParams.get('done')).toBe('hero.use');
 
     const after = await seasonRow(SEASON_A);
@@ -1395,7 +1408,7 @@ describe('27. hero.use on a public season publishes the picture and withdraws th
     expect((await seasonRow(seasonB)).hero_asset_id).toBe(pictureX);
 
     // The alternative text of A's hero, set through the page's form of hero.alt.
-    const drawn = await view(ana, seasonPage(SEASON_A));
+    const drawn = await view(ana, websitePage(SEASON_A));
     const altForm = formsOf(drawn.text).find((form) => form.action === 'hero.alt');
     if (altForm === undefined) throw new Error("A's page has no form of hero.alt");
     const english = altForm.controls.find((control) =>
@@ -1409,7 +1422,7 @@ describe('27. hero.use on a public season publishes the picture and withdraws th
       .map(([name, value]): [string, string] =>
         name === englishName ? [name, 'Example children at a summer camp'] : [name, value],
       );
-    const alt = await postForm(ana, targetOf(altForm, seasonPage(SEASON_A)), altFields);
+    const alt = await postForm(ana, targetOf(altForm, websitePage(SEASON_A)), altFields);
     expect(alt.status, roleText(alt.text, 'alert')).toBe(303);
     const withAlt = await seasonRow(SEASON_A);
     expect(JSON.stringify(withAlt.hero_alt)).toContain('Example children at a summer camp');
@@ -1673,7 +1686,7 @@ function outcomeOf(answer: Answer): {
 } {
   const location = new URL(headerOf(answer, 'location'), app.origin);
   return {
-    path: location.pathname,
+    path: placeOf(location),
     done: location.searchParams.get('done'),
     error: location.searchParams.get('error'),
     lang: location.searchParams.get('lang'),
@@ -1756,11 +1769,11 @@ describe('44. the redirects of the hero route keep ?lang of the request', () => 
       await plainPng(470, 290),
       'example-ro.png',
       'image/png',
-      '?lang=ro',
+      '&lang=ro',
     );
     expect(answer.status, answer.text.slice(0, 200)).toBe(303);
     const outcome = outcomeOf(answer);
-    expect(outcome.path).toBe(seasonPage(seasonD));
+    expect(outcome.path).toBe(websitePage(seasonD));
     expect(outcome.done).toBe('hero.upload');
     expect(outcome.lang).toBe('ro');
   });
@@ -1770,14 +1783,14 @@ describe('44. the redirects of the hero route keep ?lang of the request', () => 
     const answer = await useHero(ana, SEASON_A, picture, '&lang=ro');
     expect(answer.status, answer.text.slice(0, 200)).toBe(303);
     const outcome = outcomeOf(answer);
-    expect(outcome.path).toBe(seasonPage(SEASON_A));
+    expect(outcome.path).toBe(websitePage(SEASON_A));
     expect(outcome.done).toBe('hero.use');
     expect(outcome.lang).toBe('ro');
     expect((await seasonRow(SEASON_A)).hero_asset_id).toBe(picture);
   });
 
   test('a refused hero.use posted from the page opened with ?lang=ro comes back with lang=ro', async () => {
-    const page = `${seasonPage(SEASON_A)}?lang=ro`;
+    const page = `${websitePage(SEASON_A)}&lang=ro`;
     const drawn = await view(ana, page);
     const form = formsOf(drawn.text).find(
       (each) => each.attributes.get('enctype')?.toLowerCase() === 'multipart/form-data',
@@ -1805,7 +1818,7 @@ describe('27. a hero.use whose transaction fails after publishAsset leaves the p
     expect((await assetOf(picture)).visibility).toBe('private');
     const before = await seasonRow(SEASON_A);
     const publicBefore = await filesUnder(publicDir);
-    const page = `${seasonPage(SEASON_A)}?asset=${picture}`;
+    const page = `${websitePage(SEASON_A)}&asset=${picture}`;
     const [form] = await heroUseForms(ana, SEASON_A, picture);
     if (form === undefined) throw new Error(`The page offers no hero.use for ${picture}`);
     const { answer, seen } = await changedWhileWaiting(
@@ -1886,7 +1899,7 @@ describe('45. an upload to an archived season withdraws the hero it replaces whe
 
 /** Posts the season page's form of hero.remove as drawn, and expects the hero gone. */
 async function removeHero(season: string): Promise<void> {
-  const page = seasonPage(season);
+  const page = websitePage(season);
   const drawn = await view(ana, page);
   const form = formsOf(drawn.text).find((each) => each.action === 'hero.remove');
   if (form === undefined) throw new Error(`The page of ${season} has no form of hero.remove`);
@@ -1964,7 +1977,7 @@ describe('33. hero.remove on a public season withdraws the picture when nothing 
 
 /** Gives the hero of `season` the English alternative text `text` through the page's form of hero.alt. */
 async function setHeroAlt(season: string, text: string): Promise<void> {
-  const page = seasonPage(season);
+  const page = websitePage(season);
   const drawn = await view(ana, page);
   const altForm = formsOf(drawn.text).find((form) => form.action === 'hero.alt');
   if (altForm === undefined) throw new Error(`The page of ${season} has no form of hero.alt`);
@@ -2024,7 +2037,7 @@ describe('27. a withdrawal that holds the lock of public use while hero.use wait
     expect((await assetOf(picture)).visibility).toBe('public');
     expect(await inPublicUse(picture)).toBe(false);
     const before = await seasonRow(SEASON_A);
-    const page = `${seasonPage(SEASON_A)}?asset=${picture}`;
+    const page = `${websitePage(SEASON_A)}&asset=${picture}`;
     const [form] = await heroUseForms(ana, SEASON_A, picture);
     if (form === undefined) throw new Error(`The page offers no hero.use for ${picture}`);
 
@@ -2049,7 +2062,7 @@ describe('27. a withdrawal that holds the lock of public use while hero.use wait
     const answer = await pending;
     expect(answer.status, answer.text.slice(0, 200)).toBe(303);
     const outcome = outcomeOf(answer);
-    expect(outcome.path).toBe(seasonPage(SEASON_A));
+    expect(outcome.path).toBe(websitePage(SEASON_A));
     expect(outcome.done, 'a refused hero.use said done').toBeNull();
     expect(outcome.error).toBe('hero.stale');
     expect(await seasonRow(SEASON_A)).toEqual(before);
@@ -2184,7 +2197,7 @@ describe('45. a hero.use posted by hand to a draft withdraws the public hero it 
     const answer = await useHeroPostedByHand(draft, picture);
     expect(answer.status, answer.text.slice(0, 200)).toBe(303);
     const outcome = outcomeOf(answer);
-    expect(outcome.path).toBe(seasonPage(draft));
+    expect(outcome.path).toBe(websitePage(draft));
     expect(outcome.error).toBeNull();
     expect(outcome.done).toBe('hero.use');
 

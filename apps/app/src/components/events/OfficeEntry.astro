@@ -1,0 +1,41 @@
+---
+/**
+ * One thing of a day of the month (docs/slices/P1-23.md, picture 33): its title and, under it, its hour with its place.
+ * The training stands on the season's own colour, that of one team on the colour of the team with its name in words, what is
+ * of no season has an edge and no ground, and a cancelled one is struck and says so. A task is its box and its title.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { type Entry, lineOf } from './office.ts';
+
+interface Props {
+  entry: Entry;
+  href: string;
+  locale: Locale;
+}
+
+const { entry, href, locale } = Astro.props;
+const t = translator(locale);
+const line = lineOf(entry);
+const done = entry.task?.state === 'done';
+---
+
+{entry.kind === 'task' ? (
+  <a class="oc-todo" href={href}>
+    <span class="oc-box" data-on={done ? '' : undefined} aria-hidden="true">
+      {done && <Icon name="check" size={11} />}
+    </span>
+    <span>{entry.title}</span>
+  </a>
+) : (
+  <a
+    class:list={['oc-ev', `oc-ev--${entry.look}`, entry.cancelled && 'oc-ev--gone']}
+    href={href}
+    data-team={entry.look === 'team' ? (entry.whom?.colour ?? 'none') : undefined}
+  >
+    <b lang={entry.lang}>{entry.title}</b>
+    {entry.cancelled && <span class="pn-hidden">{`, ${t('events.cancelled')}`}</span>}
+    {line !== undefined && <span>{line}</span>}
+  </a>
+)}

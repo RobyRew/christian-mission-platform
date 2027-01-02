@@ -154,7 +154,7 @@ describe('the suspension of a person without an account', () => {
     const suspended = await page(bare);
     expect(suspended).toContain(t('people.reinstate.textNoAccount'));
     expect(await page(bare, '')).toContain('No account can take this record over');
-    const listed = await admin.get('/admin/people?state=suspended');
+    const listed = await admin.get('/everyone?state=suspended');
     expect(textOf(mainOf(listed.body))).toContain('Nora Example');
 
     expect(await post(bare, 'no')).toEqual({ done: 'reinstate' });

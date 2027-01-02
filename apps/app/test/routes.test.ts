@@ -204,6 +204,14 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/admin/complete/places', methods: { POST: 'permission' }, page: false },
     { path: '/admin/complete/shops', methods: { POST: 'permission' }, page: false },
     // docs/slices/P1-01.md, part 2: the season editor and the regions (ruling 24).
+    // docs/slices/P1-23.md, sections 4 and 5: the settings of the season in hand, each section at its short address.
+    // Who may know the teams is a choice of two rights, so its guard lets the staff in and the page asks for them.
+    { path: '/season', methods: { GET: 'permission' }, page: true },
+    { path: '/season/website', methods: { GET: 'permission' }, page: true },
+    { path: '/season/form', methods: { GET: 'permission' }, page: true },
+    { path: '/season/state', methods: { GET: 'permission' }, page: true },
+    { path: '/season/thanks', methods: { GET: 'permission' }, page: true },
+    { path: '/season/teams', methods: { GET: 'staff', POST: 'staff' }, page: true },
     { path: '/admin/seasons', methods: { GET: 'permission' }, page: true },
     { path: '/admin/seasons/new', methods: { GET: 'permission', POST: 'permission' }, page: true },
     {
@@ -353,6 +361,12 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     // docs/slices/P1-23.md, section 4: the record of a person, in a season and outside it, and "Mark paid" on it.
     { path: '/people/[application]', methods: { GET: 'permission' }, page: true },
     { path: '/everyone/[person]', methods: { GET: 'permission' }, page: true },
+    // docs/slices/P1-23.md, sections 4 and 7: everybody, and the four posts of the ticked rows.
+    { path: '/everyone', methods: { GET: 'permission' }, page: true },
+    { path: '/everyone/invite', methods: { POST: 'permission' }, page: false },
+    { path: '/everyone/write', methods: { POST: 'permission' }, page: false },
+    { path: '/everyone/export', methods: { POST: 'permission' }, page: false },
+    { path: '/everyone/export/file', methods: { POST: 'permission' }, page: false },
     {
       path: '/admin/applications/[application]/contribution',
       methods: { POST: 'permission' },
@@ -486,6 +500,13 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       methods: { POST: 'permission' },
       page: false,
     },
+    // docs/slices/P1-23.md, section 4; docs/slices/P1-22.md, 3.13: the person's own team, whose post opens its health for
+    // whoever leads it; the leader's note of a day; the tasks of the team, whose posts stay at the addresses before.
+    { path: '/team', methods: { GET: 'session', POST: 'permission' }, page: true },
+    { path: '/team/day', methods: { GET: 'session', POST: 'session' }, page: true },
+    { path: '/team/tasks', methods: { GET: 'session' }, page: true },
+    { path: '/team/tasks/[task]', methods: { GET: 'session' }, page: true },
+    { path: '/team/tasks/[task]/edit', methods: { GET: 'permission' }, page: true },
     { path: '/portal/team', methods: { GET: 'session', POST: 'session' }, page: true },
     // docs/slices/P3-05.md ("Routes and guards"): "My tasks", a team's tasks, a new task, one task, its page
     // of changes and its file; a season's tasks in the panel, one task and its file.
@@ -638,7 +659,7 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/newsletter/confirm', methods: { GET: 'public', POST: 'public' }, page: false },
     // docs/slices/P2-07.md ("Routes and guards"): the events, the person's calendar and feed link, a person's
     // feed and the public events as a file.
-    { path: '/admin/events', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/events', methods: { GET: 'permission', POST: 'permission' }, page: true },
     { path: '/admin/events/new', methods: { GET: 'permission', POST: 'permission' }, page: true },
     {
       path: '/admin/events/[event]',
@@ -646,6 +667,12 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       page: true,
     },
     { path: '/calendar', methods: { GET: 'session' }, page: true },
+    // docs/slices/P1-22.md, question 7: the programme of a day of a leader's own team.
+    {
+      path: '/calendar/programme',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
     { path: '/calendar/feed', methods: { GET: 'session', POST: 'session' }, page: true },
     { path: '/feeds/[token].ics', methods: { GET: 'public' }, page: false },
     { path: '/events.ics', methods: { GET: 'public' }, page: false },
@@ -1016,6 +1043,11 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       ['/admin/people', 'POST', 'applications.read', false],
       ['/admin/people/[person]', 'GET', 'applications.read', false],
       ['/everyone/[person]', 'GET', 'applications.read', false],
+      ['/everyone', 'GET', 'applications.read', false],
+      ['/everyone/invite', 'POST', 'campaigns.send', false],
+      ['/everyone/write', 'POST', 'campaigns.send', false],
+      ['/everyone/export', 'POST', 'exports.people', false],
+      ['/everyone/export/file', 'POST', 'exports.people', true],
       ['/admin/people/[person]/merge', 'POST', 'applications.decide', false],
       ['/admin/people/[person]/suspension', 'POST', 'system.manage', true],
       ['/admin/churches', 'GET', 'seasons.manage', false],

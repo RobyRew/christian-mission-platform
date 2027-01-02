@@ -443,6 +443,29 @@ not read is not drawn, not counted and not kept in the address (`toldOf`).
 - The teams beside the ticked rows are `components/teams/MoveTo.astro`, drawn once that file is there (`move-to.ts` says
   what it gets). It stands in the columns the rows keep for it from 80 rem, and is a sheet on anything narrower.
 
+### All people
+
+`/everyone` is everybody over the years (`components/people/directory/`, docs/slices/P1-23.md, section 7). The database
+gives it in pages of 50 with the number of each chip (`everyone_list`, 0102), under `applications.read` for the
+organisation, and records each read as the directory's.
+
+- The chip, the filters and the page stand in the address. The words of a search do too, sealed for whoever typed them
+  (`find.ts`), because a name enters no address: the search is posted to `/admin/people`, which answers with the address
+  of the list. For a colleague the same address is the list without the search.
+- Whoever only left an email is a row with the address masked, for a reader who keeps the subscribers too. It has no page.
+- Who holds a role is told to a reader who gives roles (`roles.assign`), as the lists of the roles are; for another the
+  chip "With a role" is not drawn. Whoever was erased is in no list, and a merged record has no box.
+- A mark is a year somebody came, a ring an application that waits. The last team is named once it is out; before that
+  the row says "Placed" and the face has no colour.
+- The ticked rows post to `/everyone/invite`, `/everyone/write` or `/everyone/export`. Each asks for its own permission
+  for the organisation, and for reading the list too, since its answer draws it. A page gets its rows from
+  `postedRows` (1 to 50, each once).
+- "Invite to a season" is offered while a season takes applications (`seasonToInvite`). Its question says to how many it
+  goes and names whoever is left out, with why. `season_invitation` holds one a person and a season, so a second press
+  writes to nobody twice; an address somebody left and the person whose it is count as one. For somebody under 18 the
+  email goes to the parent; the server alone opens that address.
+- "Write" begins a draft to the ticked people and sends nothing. "Export" is a sheet whose file asks for a recent sign-in.
+
 ### Messages
 
 `/messages` is one address behind the session alone (`docs/slices/P1-23.md`, sections 4 and 10). The page asks
@@ -561,6 +584,54 @@ Both are views of People (`docs/slices/P1-23.md`, section 4); `/admin/travel`, `
   cannot be read is told in its place and the others are drawn. The weeks count from the day registration opened, and
   last season is compared as it stood on the same day after its own. The choice of the weekly email is posted to
   `/admin/statistics`.
+
+### The settings of a season
+
+`/season` and the sections beside it (`components/season-editor/`, docs/slices/P1-23.md, section 5). `SettingsFrame` draws
+the season's sea, its name and the list of the sections (`SectionList`), which on a phone stands at the end of the first
+one. The season that stands is said in no address, another as `?season=`. `/admin/seasons` and the pages under it lead on
+after their own guard and keep the posts, so a refusal or a question is drawn at the address of the post.
+
+- `/season` is the dates, the ages and the price in one form. The server draws every date as a field, in the order of the
+  calendar, which is all of it without a script. `dates-line.ts` draws the season's line across from them, by the count of
+  `line.ts`: a place on it is written through the style of its element, since the policy of the pages refuses a `style`
+  attribute (`style-src-attr 'none'`, `apps/app/astro.config.ts`). `changes.ts` counts what differs from the stored value
+  (`data-was`), and Undo puts it back.
+- One save has them all: `saveSettings` (`settings.ts`) writes the season, its ages, the prices and the switch in one
+  transaction, or nothing. A day that does not fit (`days.ts`) is said under its field, on the line and beside Save.
+- The lowest age stands in the form of whoever may change the season and nowhere else, not in the text of a refusal
+  either (`packages/season/test/lowest-age-sources.test.ts` names the files that may speak of it).
+- `/season/teams` is who may know a team, and when (`KnowsScreen`, `chooseWhoKnows` of
+  `packages/season/src/teams/opening.ts`), for `teams.manage` or `seasons.manage`: the page asks for either itself, since
+  a guard takes one permission. Telling the participants as soon as they are placed is asked about first, with how many
+  would know at that moment. Back to a secret is closed once somebody of the season was told, with the reason beside it.
+- `/season/website` has the name, the place, the contacts, the words of each state and the pictures; `/season/form`,
+  `/season/state` and `/season/thanks` draw what stood at their old addresses. The emails and who runs the season are
+  pages of other places the list leads to.
+
+### The calendar
+
+`/calendar` is one address for two pages: the season's calendar for whoever keeps the events
+(`components/events/screen.ts` asks what the guard of `/admin/events` asks), their own for everybody else
+(`docs/portal.md`). `/admin/events` and its pages lead on to it after their own guard and keep the posts.
+
+- What is open is said by the address: `?month=` the month, `?day=` the sheet of a day with its programme, `?event=` one
+  event, `?add=event` a new one, `?ask=` a question before something is done. The page draws the month of a desk and the
+  days of a phone, and the style sheet shows one of the two.
+- A date of the season is changed in Season settings; a task and the arrivals lead to their own pages. An event or an hour
+  of the programme is let go on another day with `panel/drag.ts` (`DragDays.astro`), and the day field of its sheet does
+  the same without dragging.
+- The programme of a day (`0101_day_programme.sql`, `packages/season/src/events/programme.ts`) is written for all the
+  teams, for some of them, or taken from another day. A Team Leader changes the day of their own team at
+  `/calendar/programme`, once that team is out for its members: a row of the team's own stands in the place of the
+  others'. It is not reminded of and stands in no calendar link.
+- Who keeps the events of one season or one region changes those alone (`event_in_reach`), and their form offers no other
+  answer (`choicesOf` in `components/events/load.ts`). What their own calendar shows them besides, a public event or one
+  of a season they go with, is drawn beside it and opens to be read (`EventLook.astro`), as an event of an archived
+  season does for everybody: `inOpenSeason` (`packages/season/src/events/season.ts`) refuses a change of it. Somebody who
+  leads a team of a season they do not keep changes its day on the leader's page, like any leader.
+- What names a team or a village still a secret is asked about before it is saved (`components/panel/secret-words.ts`),
+  when others than the office and that team read it.
 
 ### The teams
 
@@ -727,8 +798,7 @@ try {
 </Panel>
 ```
 
-The converted screens to copy from: `pages/admin/seasons/index.astro` (a table, the page's actions),
-`pages/admin/seasons/[season]/index.astro` and `state.astro` (a record's tabs, cards of forms, a history
+The converted screens to copy from: `components/season-editor/StateScreen.astro` (cards of forms, a history
 table), `pages/admin/regions.astro` (a card for each record), `pages/admin/roles/index.astro` with
 `components/roles/Screen.astro` (cards with actions in their heading), `pages/admin/index.astro` (tiles)
 and `pages/admin/settings/index.astro` (inset grouped lists).

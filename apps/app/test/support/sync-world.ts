@@ -29,7 +29,7 @@ export function remembered(last: number, over: Partial<SyncWrite> = {}): SyncWri
     sentAt: at,
     outcome: 'done',
     reason: null,
-    link: `/portal/team/tasks/${TASK}`,
+    link: `/team/tasks/${TASK}`,
     ...over,
   };
 }

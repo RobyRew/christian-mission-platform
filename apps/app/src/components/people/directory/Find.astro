@@ -1,0 +1,47 @@
+---
+/**
+ * The search of All people (docs/slices/P1-23.md, section 7; the picture 23-all-people-light): at a desk it stands on
+ * the title's line, on a phone over the chips. It is posted, so that a name enters no address in the clear, and leads
+ * back to the list with the words sealed (./find.ts); the chip and the filters are kept by its address.
+ */
+import { EVERYONE_SEARCH_LONGEST } from '@platform/apply/people/everyone';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { type Asked, everyoneAddress, NARROW_PATH } from './paths.ts';
+
+interface Props {
+  asked: Asked;
+  text: string;
+  /** The id of the line that says why the text was refused. */
+  fault?: string | undefined;
+  url: URL;
+  locale: Locale;
+  at: 'title' | 'page';
+}
+
+const { asked, text, fault, url, locale, at } = Astro.props;
+const t = translator(locale);
+const address = everyoneAddress(
+  url,
+  { view: { ...asked.view, page: 1 }, find: undefined },
+  {},
+  NARROW_PATH,
+);
+---
+
+<form class:list={['ev-find', `ev-find--${at}`]} method="post" action={address} role="search">
+  <Icon name="search" size={18} />
+  <input
+    type="search"
+    name="q"
+    value={text}
+    maxlength={EVERYONE_SEARCH_LONGEST}
+    placeholder={t('everyone.search.placeholder')}
+    aria-label={t('everyone.search.placeholder')}
+    autocomplete="off"
+    enterkeyhint="search"
+    aria-invalid={fault === undefined ? undefined : 'true'}
+    aria-describedby={fault}
+  />
+</form>

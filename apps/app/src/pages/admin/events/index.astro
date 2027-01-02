@@ -1,195 +1,65 @@
 ---
 /**
- * The events (docs/slices/P2-07.md, choices 1 to 5; PUB-06, POR-05), behind `events.manage` held anywhere:
- * those within the reader's reach, which the database gives (`event_in_reach`), as a table of the coming ones
- * soonest first or of the past ones latest first (`?when=past`), of every season or of one (`?season=<id>`).
- * Each row leads to the event's page; the page's action is a new event. After a removal the browser comes
- * back here with `?done=event.remove`. No script.
+ * The address the events had, and where the calendar of the office posts what is done on it (docs/slices/P1-23.md, section
+ * 4): a read leads on to `/calendar` in one step, behind `events.manage` held anywhere as before.
+ *
+ * A post is an event let go on another day, or the programme of a day taken for another, each under `events.manage`
+ * (components/events/actions.ts); or the box of a task pressed beside the month, under `tasks.manage` of the season in
+ * hand, as the page of the tasks takes it. It leads back to the calendar as it was looked at. A refused one is drawn
+ * again here with its status. No script.
  */
-import { normalId } from '@platform/core/access/scopes';
-import { siteDateLocale } from '@platform/content/dates';
-import { wordsIn, wordsLang } from '@platform/season/events/calendar';
-import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
-import type { EventFilter, EventRow } from '@platform/season/events/events';
-
-import Lines from '../../../components/events/Lines.astro';
-import { type EventsPage, loadEventsPage } from '../../../components/events/load.ts';
-import { EVENTS_PATH, eventPath, NEW_EVENT_PATH } from '../../../components/events/paths.ts';
-import { type Refusal, refusalOf } from '../../../components/events/refusal.ts';
-import { AUDIENCE_WORDS, KIND_WORDS, ROLE_WORDS } from '../../../components/events/words.ts';
-import Action from '../../../components/panel/Action.astro';
-import Badge from '../../../components/panel/Badge.astro';
-import Cell from '../../../components/panel/Cell.astro';
-import Empty from '../../../components/panel/Empty.astro';
-import Row from '../../../components/panel/Row.astro';
-import Table from '../../../components/panel/Table.astro';
-import { withQuery } from '../../../components/staff/paths.ts';
-import Panel from '../../../layouts/Panel.astro';
-import { staffRequest } from '../../../staff.ts';
-import '../../../components/events/events.css';
-import '../../../components/makers/makers.css';
+import { type EventDone, performCalendarAction } from '../../../components/events/actions.ts';
+import { backTo } from '../../../components/events/office.ts';
+import OfficeCalendar from '../../../components/events/OfficeCalendar.astro';
+import { calendarFrame, type OfficeScreen, readOffice } from '../../../components/events/screen.ts';
+import { refusalOf } from '../../../components/events/refusal.ts';
+import { UnknownAction } from '../../../components/staff/form.ts';
+import { performManageAction } from '../../../components/tasks/actions.ts';
+import { doneParameters } from '../../../components/tasks/moved.ts';
+import { asStaff, readForm, staffRequest } from '../../../staff.ts';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
-const where = { requestId: Astro.locals.requestId, page: 'events.list' };
-const season = normalId(Astro.url.searchParams.get('season') ?? '') ?? null;
-const filter: EventFilter = {
-  when: Astro.url.searchParams.get('when') === 'past' ? 'past' : 'coming',
-  season,
-};
+const { actor, locale } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'events.calendar' };
 
-let page: EventsPage | undefined;
-let refusal: Refusal | undefined;
-try {
-  page = await loadEventsPage(Astro.locals.services().pool, actor, filter);
-} catch (error) {
-  refusal = refusalOf(error, where);
-  Astro.response.status = refusal.status;
-}
+/** What the line after a post of the calendar reads from its address. */
+const doneWords = ({ done, day, moved, count }: EventDone): Record<string, string> => ({
+  done,
+  ...(moved === undefined || day === undefined
+    ? {}
+    : { moved: moved.event, from: moved.from, to: day }),
+  ...(count === undefined ? {} : { count: String(count) }),
+});
 
-/** The address of the list with `change` over the present filter. */
-const listPath = (change: { when?: string; season?: string | null }): string => {
-  const when = change.when ?? filter.when;
-  const chosen = change.season === undefined ? filter.season : change.season;
-  return withQuery(EVENTS_PATH, Astro.url, {
-    ...(when === 'past' ? { when } : {}),
-    ...(chosen === null ? {} : { season: chosen }),
-  });
-};
-
-/** Who an event is for, in words: its audience and the place it names. */
-function audienceText(event: EventRow): string {
-  const audience = t(AUDIENCE_WORDS[event.visibility]);
-  const place =
-    event.visibility === 'region' && event.regionName !== null
-      ? wordsIn(event.regionName, locale)
-      : event.visibility === 'team'
-        ? event.teamName
-        : event.visibility === 'role' && event.role !== null
-          ? t(ROLE_WORDS[event.role])
-          : null;
-  return place === null ? audience : `${audience}: ${place}`;
-}
-
-/** When an event is, in its own zone, the day before the month: "Sat, 16 Jan 2027, 10:00–13:00". */
-function whenText(event: EventRow): string {
-  const format = new Intl.DateTimeFormat(siteDateLocale(locale), {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: event.timeZone,
-    ...(event.allDay ? {} : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
-  });
-  // The end of an all-day event is the midnight after its last day.
-  const last = event.allDay ? new Date(event.endsAt.getTime() - 1) : event.endsAt;
-  return last <= event.startsAt
-    ? format.format(event.startsAt)
-    : format.formatRange(event.startsAt, last);
-}
+let screen: OfficeScreen | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const { season } = await calendarFrame(Astro, actor);
+    const form = await readForm(Astro.request);
+    const { pool } = Astro.locals.services();
+    let done: Record<string, string>;
+    if (form.get('action') === 'task.state') {
+      if (season === undefined) throw new UnknownAction();
+      done = doneParameters(
+        form,
+        await asStaff(pool, actor, 'tasks.manage', (client) =>
+          performManageAction(client, form, { actions: ['task.state'], season: season.id }),
+        ),
+      );
+    } else {
+      done = doneWords(
+        await asStaff(pool, actor, 'events.manage', (client) =>
+          performCalendarAction(client, season?.id ?? null, form),
+        ),
+      );
+    }
+    Astro.locals.seeOther = backTo(Astro.url, done);
+  } catch (error) {
+    screen = await readOffice(Astro, actor, { refusal: refusalOf(error, where) });
+    Astro.response.status = screen.status;
+  }
+} else Astro.locals.seeOther = backTo(Astro.url);
 ---
 
-<Panel title={page === undefined ? t('error.server.title') : t('events.title')} locale={locale}>
-  {page !== undefined && (
-    <Fragment slot="actions">
-      <Action kind="primary" icon="plus" href={withQuery(NEW_EVENT_PATH, Astro.url)}>
-        {t('events.new.title')}
-      </Action>
-    </Fragment>
-  )}
-  {page === undefined ? (
-    <Empty title={t('error.server.text')} icon="alert" />
-  ) : (
-    <>
-      <Lines url={Astro.url} locale={locale} refusal={refusal} />
-      <div class="mk-filters">
-        <ChoiceChips
-          name="when"
-          legend={t('events.filter.when')}
-          options={[
-            {
-              value: 'coming',
-              href: listPath({ when: 'coming' }),
-              label: t('events.filter.coming'),
-              checked: filter.when === 'coming',
-            },
-            {
-              value: 'past',
-              href: listPath({ when: 'past' }),
-              label: t('events.filter.past'),
-              checked: filter.when === 'past',
-            },
-          ]}
-        />
-        {page.choices.seasons.length > 0 && (
-          <ChoiceChips
-            name="season"
-            legend={t('events.filter.season')}
-            options={[
-              {
-                value: '',
-                href: listPath({ season: null }),
-                label: t('events.filter.allSeasons'),
-                checked: season === null,
-              },
-              ...page.choices.seasons.map((each) => ({
-                value: each.id,
-                href: listPath({ season: each.id }),
-                label: wordsIn(each.name, locale),
-                checked: season === each.id,
-              })),
-            ]}
-          />
-        )}
-      </div>
-      {page.events.length === 0 ? (
-        <Empty
-          title={filter.when === 'past' ? t('events.empty.past') : t('events.empty.coming')}
-          text={t('events.empty.text')}
-          icon="calendar"
-        />
-      ) : (
-        <Table
-          caption={t('events.title')}
-          captionHidden
-          columns={[
-            { label: t('events.field.title') },
-            { label: t('events.column.when') },
-            { label: t('events.field.kind') },
-            { label: t('events.field.audience') },
-            { label: t('events.field.season') },
-          ]}
-        >
-          {page.events.map((event) => (
-            <Row>
-              <Cell label={t('events.field.title')} head id={`event-${event.id}`}>
-                <a
-                  href={withQuery(eventPath(event.id), Astro.url)}
-                  lang={wordsLang(event.title, locale)}
-                >
-                  {wordsIn(event.title, locale)}
-                </a>
-                {event.cancelled && <Badge tone="warn">{t('events.cancelled')}</Badge>}
-              </Cell>
-              <Cell label={t('events.column.when')} phone="sub">
-                {whenText(event)}
-              </Cell>
-              <Cell label={t('events.field.kind')} phone="hide" class="mk-keep">
-                {t(KIND_WORDS[event.kind])}
-              </Cell>
-              <Cell label={t('events.field.audience')} phone="sub">
-                {audienceText(event)}
-              </Cell>
-              <Cell label={t('events.field.season')} phone="hide">
-                {event.seasonName === null
-                  ? t('events.choice.noSeason')
-                  : wordsIn(event.seasonName, locale)}
-              </Cell>
-            </Row>
-          ))}
-        </Table>
-      )}
-    </>
-  )}
-</Panel>
+{screen !== undefined && <OfficeCalendar screen={screen} locale={locale} reader={actor.person} />}

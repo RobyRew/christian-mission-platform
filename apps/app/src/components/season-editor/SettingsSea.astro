@@ -1,0 +1,51 @@
+---
+/**
+ * The season's sea over the head of its settings (docs/slices/P1-23.md, sections 5 and 10; picture 21): the sky in the
+ * colour of its year from edge to edge of the sheet, its own waves under the title, and the sun as far along as the
+ * season has come. The sun keeps to the half beside the title, so that no word stands on it. Drawn and not read: the
+ * title says whose settings these are. Where the sun stands is said by the drawing itself: the policy of the pages refuses
+ * a `style` attribute.
+ */
+import { seaOf } from '../portal/sea.ts';
+
+import type { HeadSea } from './office.ts';
+import './settings.css';
+
+interface Props {
+  sea: HeadSea;
+}
+
+const { sea } = Astro.props;
+const WIDTH = 1164;
+const HEIGHT = 72;
+const { waves } = seaOf(sea.seed, {
+  width: WIDTH,
+  height: HEIGHT,
+  step: 20,
+  stretch: 0.62,
+  sun: { x: WIDTH / 2, radius: 25, rise: 0.65 },
+});
+/** Half the width of the sun, and how far under the highest place of its band it stands, in rem (./settings.css). */
+const SUN = 1.5625;
+const down = SUN + (1 - Math.sin(sea.at * Math.PI)) * 1.75;
+---
+
+<div class="sd-sky" data-season={sea.colour} aria-hidden="true">
+  <svg class="sd-sun" focusable="false">
+    <circle
+      cx={`${(sea.at * 100).toFixed(1)}%`}
+      cy={`${down.toFixed(3)}rem`}
+      r={`${String(SUN)}rem`}
+    ></circle>
+  </svg>
+  <svg
+    class="sd-waves"
+    viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
+    preserveAspectRatio="none"
+    focusable="false"
+  >
+    {waves.map((path) => (
+      <path d={path}></path>
+    ))}
+  </svg>
+</div>

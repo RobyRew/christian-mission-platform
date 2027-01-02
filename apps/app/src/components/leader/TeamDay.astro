@@ -1,0 +1,144 @@
+---
+/**
+ * "How was today?" (docs/slices/P1-22.md, 3.11 and 3.13; the drawing team-evening): from 20:00 the leader of a team
+ * writes one note of the day, and until the next morning it can be changed. Today and Team draw this one card, and the
+ * form is posted to the same address (pages/team/day.astro), which leads back to the page it was sent from.
+ *
+ * Nothing is chosen beforehand. Whoever reads it is named by the form, since it is written about a team and read by
+ * others. Once it is sent the card says what was sent and when, with the form behind "Change". A post that was refused
+ * has the card drawn again with what was typed and why. No device keeps the note: pressed without a signal, the page
+ * stays with what was typed and says so (./signal.ts).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { DAY_WORDS_MOST, type DayRefusal, type TeamDays } from '@platform/season/teams/day';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Action from '../panel/Action.astro';
+import '../tasks/new-task.css';
+
+import type { DayBack } from './paths.ts';
+import { askText, faultText, moodChoices, moodText, sentText } from './words.ts';
+import './leader.css';
+
+interface Props {
+  team: string;
+  days: TeamDays;
+  now: Date;
+  timeZone: string;
+  locale: Locale;
+  /** Where the form is posted, and the page it was sent from. */
+  action: string;
+  back: DayBack;
+  /** What was typed, and why it was refused. */
+  posted?: { day: string; mood: string; words: string } | undefined;
+  refusal?: DayRefusal | undefined;
+  /** The page is the card alone, whose heading is the page's own. */
+  alone?: boolean;
+}
+
+const {
+  team,
+  days,
+  now,
+  timeZone,
+  locale,
+  action,
+  back,
+  posted,
+  refusal,
+  alone = false,
+} = Astro.props;
+const t = translator(locale);
+const day = posted?.day ?? days.open;
+const note = days.notes.find((each) => each.day === day);
+const asked = day === null ? '' : askText(t, day, now, timeZone);
+const given = posted ?? { mood: note?.mood, words: note?.words ?? '' };
+const ofWords = refusal === 'words';
+---
+
+{day !== null && (
+  <section
+    class="ld-card"
+    id="team-day"
+    aria-labelledby={alone ? undefined : 'team-day-title'}
+    data-ld-part="day"
+  >
+    {!alone && (
+      <h2 class="ld-title" id="team-day-title">
+        {asked}
+      </h2>
+    )}
+    {refusal !== undefined && (
+      <p class="tn-fault" id="team-day-fault" role="alert">
+        {faultText(t, refusal)}
+      </p>
+    )}
+    {note !== undefined && (
+      <div class="ld-note">
+        <p class="ld-mood">
+          <Icon name="check" size={18} />
+          <b>{moodText(t, note.mood)}</b>
+          <span>{sentText(t, note, locale, timeZone)}</span>
+        </p>
+        {note.words !== null && <p class="ld-words">{note.words}</p>}
+      </div>
+    )}
+    {(() => {
+      const form = (
+        <form method="post" action={action} class="ld-form">
+          <input type="hidden" name="team" value={team} />
+          <input type="hidden" name="day" value={day} />
+          <input type="hidden" name="expected" value={String(note?.version ?? 0)} />
+          <input type="hidden" name="back" value={back} />
+          <ChoiceChips
+            type="radio"
+            name="mood"
+            legend={t('teamDay.mood')}
+            legendHidden
+            options={moodChoices(t, given.mood)}
+            required
+            steady
+            invalid={refusal === 'mood'}
+            describedby={refusal === 'mood' ? 'team-day-fault' : undefined}
+          />
+          <div class="tn-field">
+            <label class="tn-label" for="team-day-words">
+              {t('teamDay.words')} <span class="ld-optional">{t('forms.optional')}</span>
+            </label>
+            <textarea
+              id="team-day-words"
+              name="words"
+              class="tn-input"
+              rows="3"
+              maxlength={String(DAY_WORDS_MOST)}
+              aria-invalid={ofWords ? 'true' : undefined}
+              aria-describedby={ofWords ? 'team-day-fault team-day-hint' : 'team-day-hint'}
+            >{given.words}</textarea>
+            <p class="tn-hint" id="team-day-hint">
+              {t('teamDay.hint')}
+            </p>
+          </div>
+          <Action kind={note === undefined || posted !== undefined ? 'primary' : 'secondary'}>
+            {t('teamDay.send')}
+          </Action>
+          <p class="ld-said" role="status" data-ld-said data-offline={t('teamDay.offline')} />
+        </form>
+      );
+      return note === undefined ? (
+        form
+      ) : (
+        <details class="ld-change" open={posted !== undefined}>
+          <summary>{t('teamDay.change')}</summary>
+          {form}
+        </details>
+      );
+    })()}
+  </section>
+)}
+
+<script>
+  import { startSignal } from './signal.ts';
+
+  startSignal('day');
+</script>

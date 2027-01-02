@@ -1,0 +1,36 @@
+---
+/**
+ * What stands between the ticked people and a message to them, where some of them would get none: it says who, and goes
+ * on with the others. Where a message reaches them all nothing is asked, since nothing is sent yet.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+
+import { countText } from '../../applications/words.ts';
+import type { Kept } from '../../panel/question.ts';
+import Question from '../../panel/Question.astro';
+import LeftOut from './LeftOut.astro';
+
+interface Props {
+  /** How many it reaches. */
+  reached: number;
+  /** Who it does not, by name. */
+  left: readonly string[];
+  action: string;
+  fields: readonly Kept[];
+  locale: Locale;
+}
+
+const { reached, left, action, fields, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<Question
+  title={t(plural(locale, 'everyone.write.title', reached), { count: countText(locale, reached) })}
+  lines={[t('everyone.write.left')]}
+  does={t('everyone.write')}
+  action={action}
+  fields={fields}
+  locale={locale}
+>
+  <LeftOut title={t('applications.remind.left')} lines={left} locale={locale} />
+</Question>

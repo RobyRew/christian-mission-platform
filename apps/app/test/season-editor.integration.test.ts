@@ -65,6 +65,16 @@ if (!SEED_PEOPLE.some((person) => person.accountSub === SAM_ACCOUNT)) {
   throw new Error('The seed has no person for the account user-sam');
 }
 
+/** Others of the seed who sign in: an applicant and the Treasurer, and four of the people in season A's teams. */
+const OTHERS = [
+  'user-elena',
+  'user-teo',
+  'user-radu',
+  'user-iris',
+  'user-tomas',
+  'user-nadia',
+] as const;
+
 /** Season A: the seed's first season, which Sam coordinates. */
 const [SEASON_A_ROW] = SEED_SEASONS;
 if (SEASON_A_ROW === undefined) throw new Error('The seed has no season');
@@ -506,6 +516,10 @@ beforeAll(async () => {
     users: [
       { id: ANA_ACCOUNT, username: 'ana_example', primaryEmail: 'ana@example.org' },
       { id: SAM_ACCOUNT, username: 'sam_example', primaryEmail: 'sam@example.org' },
+      ...OTHERS.map((id) => {
+        const name = id.replace('user-', '');
+        return { id, username: `${name}_example`, primaryEmail: `${name}@example.org` };
+      }),
     ],
   });
   const factorsPort = await freePort();
@@ -557,13 +571,34 @@ function post(
   });
 }
 
-/** The page of a season, and its state page. */
+/** The season's own address and its state's, which take the posts; a read of either leads to a section. */
 function seasonPage(season: string): string {
   return `/admin/seasons/${season}`;
 }
 
 function statePage(season: string): string {
   return `/admin/seasons/${season}/state`;
+}
+
+/**
+ * The sections of the season's settings (docs/slices/P1-23.md, sections 4 and 5): its dates, ages and price, saved
+ * at once by `settings.save`; its name, its words and its picture; and where it stands.
+ */
+function datesPage(season: string): string {
+  return `/season?season=${season}`;
+}
+
+function websitePage(season: string): string {
+  return `/season/website?season=${season}`;
+}
+
+function standsPage(season: string): string {
+  return `/season/state?season=${season}`;
+}
+
+/** The section of a season that posts `action`. */
+function pageOf(season: string, action: string): string {
+  return action === 'settings.save' ? datesPage(season) : websitePage(season);
 }
 
 /** Picks a form by the value of one of its controls, such as the region or the state it is for. */
@@ -603,10 +638,10 @@ async function submit(
 
 /** The version the season's page carries in its forms (`expected`), as the season's page draws it. */
 async function versionOf(season: string): Promise<string> {
-  const drawn = await view(ana, seasonPage(season));
-  const form = formFor(drawn.body, 'save');
+  const drawn = await view(ana, datesPage(season));
+  const form = formFor(drawn.body, 'settings.save');
   const expected = form.controls.find((control) => control.attributes.get('name') === 'expected');
-  if (expected === undefined) throw new Error('The form save carries no expected');
+  if (expected === undefined) throw new Error('The form settings.save carries no expected');
   return expected.value;
 }
 
@@ -663,6 +698,9 @@ const FAULTS: Readonly<Partial<Record<MessageKey, true>>> = {
   'season.fault.control_character': true,
   'season.fault.candidate': true,
   'season.fault.invalid': true,
+  // Which of the two days stands first, said of the later one (components/season-editor/days.ts).
+  'season.fault.before_opens': true,
+  'season.fault.before_begins': true,
 };
 
 /** Makes a season through the form of `/admin/seasons/new` as Ana; returns its id. */
@@ -670,8 +708,10 @@ async function newSeason(name: string, slug: string): Promise<string> {
   const { answer } = await submitNew({ 'name.en': name, slug, time_zone: 'Europe/Madrid' });
   expect(answer.status, answer.body.slice(0, 400)).toBe(303);
   const location = new URL(headerOf(answer, 'location'), app.origin);
-  const id = /^\/admin\/seasons\/([0-9a-f-]{36})$/.exec(location.pathname)?.[1];
-  if (id === undefined) throw new Error(`The creation led to ${location.pathname}`);
+  const id = location.searchParams.get('season');
+  if (location.pathname !== '/season' || id === null) {
+    throw new Error(`The creation led to ${location.pathname}`);
+  }
   return id;
 }
 
@@ -731,8 +771,8 @@ beforeAll(async () => {
 describe('27. a post without a matching origin is refused by the guard', () => {
   test('27. a post to the season page without Origin or Referer is 403 origin and changes nothing', async () => {
     const before = await seasonRow(seasonB);
-    const drawn = await view(ana, seasonPage(seasonB));
-    const form = formFor(drawn.body, 'save');
+    const drawn = await view(ana, datesPage(seasonB));
+    const form = formFor(drawn.body, 'settings.save');
     const body = bodyOf(form, { training_venue: 'Example Hall Without Origin' });
     const answer = await post(ana, seasonPage(seasonB), body, { origin: null });
     expect(answer.status).toBe(403);
@@ -749,8 +789,10 @@ describe('27. a post without a matching origin is refused by the guard', () => {
       '/admin/seasons/new',
       '/admin/regions',
       `${seasonPage(seasonB)}/feature`,
+      // Who may know the teams is asked by the page itself, whose guard lets the staff in (src/routes.ts).
+      '/season/teams',
     ]) {
-      const answer = await post(ana, path, 'action=save', { origin: foreign });
+      const answer = await post(ana, path, 'action=settings.save', { origin: foreign });
       expect(answer.status, `POST ${path}`).toBe(403);
       expect(JSON.parse(answer.body), `POST ${path}`).toEqual({ error: 'origin' });
     }
@@ -758,7 +800,7 @@ describe('27. a post without a matching origin is refused by the guard', () => {
   });
 
   test('27. a post with a matching origin passes the guard (positive control)', async () => {
-    const { answer } = await submit(ana, seasonPage(seasonB), 'save', {
+    const { answer } = await submit(ana, datesPage(seasonB), 'settings.save', {
       training_venue: 'Example Hall With Origin',
     });
     expect(answer.status).toBe(303);
@@ -773,21 +815,28 @@ describe('27. the body of a post (ruling 25)', () => {
     const json = await post(
       ana,
       seasonPage(seasonB),
-      JSON.stringify({ action: 'save', expected: version }),
+      JSON.stringify({ action: 'settings.save', expected: version }),
       { type: 'application/json' },
     );
     expect(json.status).toBe(415);
-    const large = new URLSearchParams({ action: 'save', expected: version, note: text(70_000) });
+    const large = new URLSearchParams({
+      action: 'settings.save',
+      expected: version,
+      note: text(70_000),
+    });
     expect((await post(ana, seasonPage(seasonB), large)).status).toBe(413);
-    const unmeasured = new URLSearchParams({ action: 'auto_advance', expected: version });
+    const unmeasured = new URLSearchParams({ action: 'settings.save', expected: version });
     expect((await post(ana, seasonPage(seasonB), unmeasured, { chunked: true })).status).toBe(413);
     expect(await seasonRow(seasonB)).toEqual(before);
   });
 
   test('27. an action the page does not know is refused and changes nothing', async () => {
     const before = await seasonRow(seasonB);
-    const { answer } = await submit(ana, seasonPage(seasonB), 'save', { action: 'season.drop' });
-    expect([400, 422]).toContain(answer.status);
+    // `save`, `ages.set`, `cost.set` and `auto_advance` each saved a part of what `settings.save` saves at once.
+    for (const action of ['season.drop', 'save', 'ages.set', 'cost.set', 'auto_advance']) {
+      const { answer } = await submit(ana, datesPage(seasonB), 'settings.save', { action });
+      expect([400, 422], action).toContain(answer.status);
+    }
     expect(await seasonRow(seasonB)).toEqual(before);
   });
 });
@@ -795,7 +844,8 @@ describe('27. the body of a post (ruling 25)', () => {
 /**
  * One refusal of 27: the form of `action` (the one `where` picks) on `page`, posted with `changes`, is
  * answered 422 without a redirect; the redrawn form marks `control` beside it and keeps the value posted,
- * and the summary names the field by its label.
+ * and the summary names the field by its label. A day is said under its field and on the season's line, and its form
+ * says beside Save how many do not fit (`days`; docs/slices/P1-23.md, section 5).
  */
 async function expectRefused(options: {
   page: string;
@@ -803,20 +853,28 @@ async function expectRefused(options: {
   changes: Record<string, string>;
   control: string;
   label: string;
+  days?: boolean;
   where?: (form: Form) => boolean;
   cookie?: string;
 }): Promise<void> {
-  const { page, action, changes, control, label, where } = options;
+  const { page, action, changes, control, label, days = false, where } = options;
   const cookie = options.cookie ?? ana;
-  const season = /\/admin\/seasons\/([0-9a-f-]{36})/.exec(page)?.[1];
+  const season = /[?&]season=([0-9a-f-]{36})/.exec(page)?.[1];
   const before = season === undefined ? undefined : await seasonRow(season);
   const { answer } = await submit(cookie, page, action, changes, where);
   const what = `${action} with ${Object.keys(changes).join(', ')}`;
   expect(answer.status, `${what}: ${roleText(answer.body, 'alert')}`).toBe(422);
   expect(headerOf(answer, 'location'), what).toBe('');
   const alert = roleText(answer.body, 'alert');
-  expect(alert, what).toContain(t('season.refused.invalid'));
-  expect(alert, what).toContain(label);
+  if (days) {
+    expect(alert, what).toBe('');
+    expect(roleText(answer.body, 'status'), what).toContain(
+      t('season.settings.notSaved', { why: t('season.settings.wrong.one', { count: '1' }) }),
+    );
+  } else {
+    expect(alert, what).toContain(t('season.refused.invalid'));
+    expect(alert, what).toContain(label);
+  }
   const redrawn = formFor(answer.body, action, where);
   expectFault(answer.body, redrawn, control);
   const posted = changes[control];
@@ -827,9 +885,8 @@ async function expectRefused(options: {
 }
 
 describe('27. every action of the season page checks its input with its lengths (422, the field named)', () => {
-  test('27. save: the name, the slug, the venue and the address above their lengths', async () => {
-    const page = seasonPage(seasonB);
-    const cases: [string, string, MessageKey][] = [
+  test('27. settings.save and identity.save: the name, the slug, the venue and the address above their lengths', async () => {
+    const identity: [string, string, MessageKey][] = [
       ['name.en', text(201), 'season.field.name'],
       ['name.ro', text(201, 'ă'), 'season.field.name'],
       ['name.es', text(201, 'ñ'), 'season.field.name'],
@@ -839,45 +896,54 @@ describe('27. every action of the season page checks its input with its lengths 
       ['place.es', text(61, 'ñ'), 'season.field.place'],
       ['slug', text(61, 'a'), 'season.field.slug'],
       ['slug', 'Not A Slug', 'season.field.slug'],
+    ];
+    const settings: [string, string, MessageKey][] = [
       ['training_venue', text(201), 'season.field.training_venue'],
       ['training_address', text(301), 'season.field.training_address'],
       ['starts_on', '2030-02-30', 'season.field.starts_on'],
       ['training_hour', '25:00', 'season.field.training_hour'],
     ];
-    for (const [control, value, label] of cases) {
-      await expectRefused({
-        page,
-        action: 'save',
-        changes: { [control]: value },
-        control,
-        label: t(label),
-      });
+    for (const [action, cases] of [
+      ['identity.save', identity],
+      ['settings.save', settings],
+    ] as const) {
+      for (const [control, value, label] of cases) {
+        await expectRefused({
+          page: pageOf(seasonB, action),
+          action,
+          changes: { [control]: value },
+          control,
+          label: t(label),
+          days: control === 'starts_on',
+        });
+      }
     }
   });
 
-  test('27. save: the dates out of order are refused with the later field', async () => {
+  test('27. settings.save: the dates out of order are refused with the later field', async () => {
     await expectRefused({
-      page: seasonPage(seasonB),
-      action: 'save',
+      page: datesPage(seasonB),
+      action: 'settings.save',
       changes: { starts_on: '2031-07-10', ends_on: '2031-07-01' },
       control: 'ends_on',
       label: t('season.field.ends_on'),
+      days: true,
     });
   });
 
-  test('27. save: the lengths are counted in characters, and a name of exactly 200 passes', async () => {
-    const { answer } = await submit(ana, seasonPage(seasonB), 'save', {
+  test('27. identity.save: the lengths are counted in characters, and a name of exactly 200 passes', async () => {
+    const { answer } = await submit(ana, websitePage(seasonB), 'identity.save', {
       'name.en': text(200),
       'name.ro': text(200, 'ă'),
     });
     expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
-    await submit(ana, seasonPage(seasonB), 'save', {
+    await submit(ana, websitePage(seasonB), 'identity.save', {
       'name.en': 'Example Autumn Season',
       'name.ro': '',
     });
   });
 
-  test('P1-21. save: a place of exactly 60 characters is kept, and one emptied is none', async () => {
+  test('P1-21. identity.save: a place of exactly 60 characters is kept, and one emptied is none', async () => {
     const placeOf = async (): Promise<unknown> =>
       (
         await withClient(database.urls.admin, (client) =>
@@ -885,7 +951,7 @@ describe('27. every action of the season page checks its input with its lengths 
         )
       ).rows[0]?.place;
     const save = async (en: string, ro: string): Promise<void> => {
-      const { answer } = await submit(ana, seasonPage(seasonB), 'save', {
+      const { answer } = await submit(ana, websitePage(seasonB), 'identity.save', {
         'place.en': en,
         'place.ro': ro,
       });
@@ -893,14 +959,14 @@ describe('27. every action of the season page checks its input with its lengths 
     };
     await save(text(60), text(60, 'ă'));
     expect(await placeOf()).toEqual({ en: text(60), ro: text(60, 'ă') });
-    const redrawn = formFor((await view(ana, seasonPage(seasonB))).body, 'save');
+    const redrawn = formFor((await view(ana, websitePage(seasonB))).body, 'identity.save');
     expect(controlOf(redrawn, 'place.ro').value).toBe(text(60, 'ă'));
     await save('', '');
     expect(await placeOf()).toBeNull();
     // Romanian without English names the English field, as the name's does.
     await expectRefused({
-      page: seasonPage(seasonB),
-      action: 'save',
+      page: websitePage(seasonB),
+      action: 'identity.save',
       changes: { 'place.en': '', 'place.ro': 'Valea Exemplu' },
       control: 'place.en',
       label: t('season.field.place'),
@@ -926,43 +992,45 @@ describe('27. every action of the season page checks its input with its lengths 
       expect(controlOf(redrawn, control).value).toBe(value);
       expect(form.action).toBeUndefined();
     }
-    const listed = await view(ana, '/admin/seasons');
-    expect(textOf(listed.body)).not.toContain('Example Spring Season');
+    const made = await withClient(database.urls.admin, (client) =>
+      client.query("select 1 from season where slug = 'example-spring'"),
+    );
+    expect(made.rows).toEqual([]);
   });
 
-  test('27. cost.set: the amount, the currency and the note above their lengths', async () => {
-    const page = seasonPage(seasonB);
-    const where = having('region', 'east');
-    const cases: [Record<string, string>, string, MessageKey][] = [
-      [{ amount_minor: '120.00', currency: 'EURO' }, 'currency', 'season.field.currency'],
-      [{ amount_minor: '120.00', currency: 'XYZ' }, 'currency', 'season.field.currency'],
-      [
-        { amount_minor: text(17, '9'), currency: 'EUR' },
-        'amount_minor',
-        'season.field.amount_minor',
-      ],
-      [{ amount_minor: 'many', currency: 'EUR' }, 'amount_minor', 'season.field.amount_minor'],
-      [{ 'note.en': text(121) }, 'note.en', 'season.field.note'],
-      [{ 'note.en': 'A note', 'note.es': text(121, 'ñ') }, 'note.es', 'season.field.note'],
+  test('27. settings.save: the amount, the currency and the note of a price above their lengths', async () => {
+    const cases: [Record<string, string>, string][] = [
+      [{ 'cost.east.amount': '120.00', 'cost.east.currency': 'EURO' }, 'cost.east.currency'],
+      [{ 'cost.east.amount': '120.00', 'cost.east.currency': 'XYZ' }, 'cost.east.currency'],
+      [{ 'cost.east.amount': text(17, '9'), 'cost.east.currency': 'EUR' }, 'cost.east.amount'],
+      [{ 'cost.east.amount': 'many', 'cost.east.currency': 'EUR' }, 'cost.east.amount'],
+      [{ 'cost.east.note.en': text(121) }, 'cost.east.note.en'],
+      [{ 'cost.east.note.en': 'A note', 'cost.east.note.es': text(121, 'ñ') }, 'cost.east.note.es'],
     ];
-    for (const [changes, control, label] of cases) {
-      await expectRefused({ page, action: 'cost.set', changes, control, label: t(label), where });
+    const east = await withClient(database.urls.admin, async (client) =>
+      (await listRegions(client)).find((region) => region.key === 'east'),
+    );
+    for (const [changes, control] of cases) {
+      await expectRefused({
+        page: datesPage(seasonB),
+        action: 'settings.save',
+        changes,
+        control,
+        label: t('season.settings.priceOf', { region: east?.name.en ?? '' }),
+      });
     }
   });
 
-  test('27. cost.set: a note of exactly 120 characters passes', async () => {
-    const { answer } = await submit(
-      ana,
-      seasonPage(seasonB),
-      'cost.set',
-      { amount_minor: '', currency: '', 'note.en': text(120, 'é') },
-      having('region', 'east'),
-    );
+  test('27. settings.save: a note of exactly 120 characters passes', async () => {
+    const { answer } = await submit(ana, datesPage(seasonB), 'settings.save', {
+      'cost.east.amount': '',
+      'cost.east.note.en': text(120, 'é'),
+    });
     expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
   });
 
   test('27. words.set: the headline and the sentence above their lengths', async () => {
-    const page = seasonPage(seasonB);
+    const page = websitePage(seasonB);
     const where = having('state', 'announced');
     const cases: [Record<string, string>, string, MessageKey][] = [
       [{ 'headline.en': text(41) }, 'headline.en', 'season.field.headline'],
@@ -986,7 +1054,7 @@ describe('27. every action of the season page checks its input with its lengths 
   test('47. words.set: each line break of the sentence becomes one space, and the store keeps one line', async () => {
     const { answer } = await submit(
       ana,
-      seasonPage(seasonB),
+      websitePage(seasonB),
       'words.set',
       {
         'headline.en': 'Example thanks',
@@ -1006,7 +1074,7 @@ describe('27. every action of the season page checks its input with its lengths 
 
   test('47. words.set: any other control character in the sentence is still refused', async () => {
     await expectRefused({
-      page: seasonPage(seasonB),
+      page: websitePage(seasonB),
       action: 'words.set',
       changes: { 'headline.en': 'Example thanks', 'sentence.en': 'Thank you\u0007 for coming.' },
       control: 'sentence.en',
@@ -1018,7 +1086,7 @@ describe('27. every action of the season page checks its input with its lengths 
   test('27. words.set: a headline of exactly 40 characters passes', async () => {
     const { answer } = await submit(
       ana,
-      seasonPage(seasonB),
+      websitePage(seasonB),
       'words.set',
       { 'headline.en': text(40, 'ă') },
       having('state', 'announced'),
@@ -1027,7 +1095,7 @@ describe('27. every action of the season page checks its input with its lengths 
   });
 
   test('27. contact.set: a person who is no candidate is refused with the contact field', async () => {
-    const page = seasonPage(seasonB);
+    const page = websitePage(seasonB);
     const before = await seasonRow(seasonB);
     const { answer } = await submit(
       ana,
@@ -1041,9 +1109,9 @@ describe('27. every action of the season page checks its input with its lengths 
     expect(await seasonRow(seasonB)).toEqual(before);
   });
 
-  test('27. auto_advance: a value that is no switch is refused with its field', async () => {
+  test('27. settings.save: a switch with a value that is none is refused with its field', async () => {
     const before = await seasonRow(seasonB);
-    const { answer } = await submit(ana, seasonPage(seasonB), 'auto_advance', {
+    const { answer } = await submit(ana, datesPage(seasonB), 'settings.save', {
       auto_advance: 'perhaps',
     });
     expect(answer.status, roleText(answer.body, 'alert')).toBe(422);
@@ -1051,16 +1119,24 @@ describe('27. every action of the season page checks its input with its lengths 
     expect(await seasonRow(seasonB)).toEqual(before);
   });
 
-  test('27. cost.remove and contact.remove: a region that does not exist is refused', async () => {
+  test('27. a price and contact.remove: a region that does not exist is refused', async () => {
     const before = await seasonRow(seasonB);
-    for (const action of ['cost.remove', 'contact.remove'] as const) {
+    const posts: Record<string, string>[] = [
+      {
+        action: 'settings.save',
+        'cost.no-such-region.amount': '75',
+        'cost.no-such-region.currency': 'EUR',
+      },
+      { action: 'contact.remove', region: 'no-such-region' },
+    ];
+    for (const fields of posts) {
       const version = await versionOf(seasonB);
       const answer = await post(
         ana,
         seasonPage(seasonB),
-        new URLSearchParams({ action, expected: version, region: 'no-such-region' }),
+        new URLSearchParams({ ...fields, expected: version }),
       );
-      expect([404, 422], action).toContain(answer.status);
+      expect([404, 422], fields['action']).toContain(answer.status);
     }
     expect(await seasonRow(seasonB)).toEqual(before);
   });
@@ -1080,19 +1156,18 @@ describe('27. every action of the season page checks its input with its lengths 
 
 describe('27. expected that is not the current version is 409', () => {
   const ACTIONS: [string, Record<string, string>, ((form: Form) => boolean) | undefined][] = [
-    ['save', { training_venue: 'Example Stale Hall' }, undefined],
-    ['cost.set', { amount_minor: '75.00', currency: 'EUR' }, having('region', 'west')],
+    ['settings.save', { training_venue: 'Example Stale Hall' }, undefined],
+    ['identity.save', { 'place.en': 'Example Stale Valley' }, undefined],
     ['words.set', { 'headline.en': 'Example stale words' }, having('state', 'preparation')],
-    ['auto_advance', {}, undefined],
   ];
 
   for (const [action, changes, where] of ACTIONS) {
     test(`27. ${action} with an older version is 409, the page read again with nothing of the post kept`, async () => {
-      const page = seasonPage(seasonB);
+      const page = pageOf(seasonB, action);
       const drawn = await view(ana, page);
       const form = formFor(drawn.body, action, where);
       // Someone else changes the season between the read and the post.
-      const other = await submit(ana, page, 'save', {
+      const other = await submit(ana, datesPage(seasonB), 'settings.save', {
         training_address: `Example Street ${action}`,
       });
       expect(other.answer.status).toBe(303);
@@ -1107,14 +1182,14 @@ describe('27. expected that is not the current version is 409', () => {
       }
       expect(await seasonRow(seasonB)).toEqual(before);
       // The page drawn again carries the version as it is now.
-      const redrawn = formFor(answer.body, 'save');
+      const redrawn = formFor(answer.body, action, where);
       expect(controlOf(redrawn, 'expected').value).toBe(String(before.version));
     });
   }
 
   test('27. a version that is no number is refused and changes nothing', async () => {
     const before = await seasonRow(seasonB);
-    const { answer } = await submit(ana, seasonPage(seasonB), 'save', {
+    const { answer } = await submit(ana, datesPage(seasonB), 'settings.save', {
       expected: 'latest',
       training_venue: 'Example Hall Of No Version',
     });
@@ -1122,8 +1197,8 @@ describe('27. expected that is not the current version is 409', () => {
     expect(await seasonRow(seasonB)).toEqual(before);
   });
 
-  test('27. every form of the season page and the state page carries expected', async () => {
-    for (const path of [seasonPage(seasonB), statePage(seasonA())]) {
+  test('27. every form of the sections of a season carries expected', async () => {
+    for (const path of [datesPage(seasonB), websitePage(seasonB), standsPage(seasonA())]) {
       const drawn = await view(ana, path);
       const forms = formsOf(ownPartOf(drawn.body));
       expect(forms.length, path).toBeGreaterThan(0);
@@ -1144,19 +1219,18 @@ function seasonA(): string {
 
 describe('27. after a change the answer is 303 to the page with ?done', () => {
   const ACTIONS: [string, Record<string, string>, ((form: Form) => boolean) | undefined][] = [
-    ['save', { training_venue: 'Example Done Hall' }, undefined],
-    ['cost.set', { amount_minor: '250.00', currency: 'EUR' }, having('region', 'west')],
-    ['cost.remove', {}, having('region', 'west')],
+    ['settings.save', { training_venue: 'Example Done Hall' }, undefined],
+    ['identity.save', { 'place.en': 'Example Done Valley' }, undefined],
     ['words.set', { 'headline.en': 'Example preparation words' }, having('state', 'preparation')],
-    ['auto_advance', {}, undefined],
   ];
 
   for (const [action, changes, where] of ACTIONS) {
-    test(`27. ${action} answers 303 to the season's page with ?done=${action}, which says so in a status`, async () => {
+    test(`27. ${action} answers 303 to its section with ?done=${action}, which says so in a status`, async () => {
       const before = await seasonRow(seasonB);
-      const { answer } = await submit(ana, seasonPage(seasonB), action, changes, where);
+      const page = pageOf(seasonB, action);
+      const { answer } = await submit(ana, page, action, changes, where);
       expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
-      expect(headerOf(answer, 'location')).toBe(`${seasonPage(seasonB)}?done=${action}`);
+      expect(headerOf(answer, 'location')).toBe(`${page}&done=${action}`);
       expect(headerOf(answer, 'cache-control')).toContain('no-store');
       expect(answer.body).toBe('');
       expect((await seasonRow(seasonB)).version).toBe(before.version + 1);
@@ -1166,35 +1240,87 @@ describe('27. after a change the answer is 303 to the page with ?done', () => {
     });
   }
 
+  // docs/slices/P1-23.md, section 5: the dates, the ages, the price of each region and the switch are one save.
+  test('settings.save saves a day, an age, a price and the switch at once, and none of them when one is wrong', async () => {
+    const page = datesPage(seasonB);
+    const stored = async (): Promise<unknown> =>
+      withClient(
+        database.urls.admin,
+        async (client): Promise<unknown> =>
+          (
+            await client.query<object>(
+              `select s.training_day::text as training, s.stated_age, s.auto_advance,
+                      (select jsonb_object_agg(r.key, c.amount_minor)
+                         from season_cost c join region r on r.id = c.region_id
+                        where c.season_id = s.id and c.amount_minor is not null) as amounts
+                 from season s where s.id = $1`,
+              [seasonB],
+            )
+          ).rows[0],
+      );
+    const changes = {
+      training_day: '2030-06-01',
+      stated_age: '45',
+      'cost.west.amount': '250',
+      'cost.west.currency': 'EUR',
+      auto_advance: 'false',
+    };
+    const before = await stored();
+    const refused = await submit(ana, page, 'settings.save', {
+      ...changes,
+      starts_on: '2030-07-10',
+      ends_on: '2030-07-01',
+    });
+    expect(refused.answer.status).toBe(422);
+    expect(await stored()).toEqual(before);
+    const { answer } = await submit(ana, page, 'settings.save', changes);
+    expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
+    expect(await stored()).toEqual({
+      training: '2030-06-01',
+      stated_age: 45,
+      auto_advance: false,
+      amounts: { west: 25_000 },
+    });
+    // An amount emptied leaves the region without a price.
+    const emptied = await submit(ana, page, 'settings.save', {
+      training_day: '',
+      'cost.west.amount': '',
+    });
+    expect(emptied.answer.status, roleText(emptied.answer.body, 'alert')).toBe(303);
+    expect(await stored()).toMatchObject({ training: null, amounts: null });
+  });
+
   test('27. contact.set and contact.remove answer 303 with ?done, the contact a candidate of the page', async () => {
-    const drawn = await view(ana, seasonPage(seasonB));
+    const drawn = await view(ana, websitePage(seasonB));
     const form = formFor(drawn.body, 'contact.set', having('region', 'east'));
     const select = /<select\b[^>]*name="person_id"[^>]*>([\s\S]*?)<\/select>/.exec(form.markup);
     const candidate = optionsOf(select?.[1] ?? '').find((option) => option.value !== '');
     if (candidate === undefined) throw new Error('The contact of East offers no candidate');
     const set = await submit(
       ana,
-      seasonPage(seasonB),
+      websitePage(seasonB),
       'contact.set',
       { person_id: candidate.value },
       having('region', 'east'),
     );
     expect(set.answer.status, roleText(set.answer.body, 'alert')).toBe(303);
-    expect(headerOf(set.answer, 'location')).toBe(`${seasonPage(seasonB)}?done=contact.set`);
+    expect(headerOf(set.answer, 'location')).toBe(`${websitePage(seasonB)}&done=contact.set`);
     const shown = await view(ana, headerOf(set.answer, 'location'));
     expect(roleText(shown.body, 'status')).toContain(t('season.done.contact.set'));
     const removed = await submit(
       ana,
-      seasonPage(seasonB),
+      websitePage(seasonB),
       'contact.remove',
       {},
       having('region', 'east'),
     );
     expect(removed.answer.status).toBe(303);
-    expect(headerOf(removed.answer, 'location')).toBe(`${seasonPage(seasonB)}?done=contact.remove`);
+    expect(headerOf(removed.answer, 'location')).toBe(
+      `${websitePage(seasonB)}&done=contact.remove`,
+    );
   });
 
-  test('27. the creation answers 303 to the new season with ?done=create', async () => {
+  test('27. the creation answers 303 to the settings of the new season with ?done=create', async () => {
     const { answer } = await submitNew({
       'name.en': 'Example Created Season',
       slug: 'example-created',
@@ -1202,17 +1328,17 @@ describe('27. after a change the answer is 303 to the page with ?done', () => {
     });
     expect(answer.status).toBe(303);
     const location = headerOf(answer, 'location');
-    expect(location).toMatch(/^\/admin\/seasons\/[0-9a-f-]{36}\?done=create$/);
+    expect(location).toMatch(/^\/season\?season=[0-9a-f-]{36}&done=create$/);
     const followed = await view(ana, location);
     expect(followed.status).toBe(200);
     expect(roleText(followed.body, 'status')).toContain(t('season.done.create'));
   });
 
   test('27. a done the page does not know shows nothing, and a page without done no status', async () => {
-    const unknown = await view(ana, `${seasonPage(seasonB)}?done=season.drop`);
+    const unknown = await view(ana, `${datesPage(seasonB)}&done=season.drop`);
     expect(unknown.status).toBe(200);
     expect(roleText(unknown.body, 'status')).toBe('');
-    const plain = await view(ana, seasonPage(seasonB));
+    const plain = await view(ana, datesPage(seasonB));
     expect(roleText(plain.body, 'status')).toBe('');
   });
 
@@ -1223,7 +1349,7 @@ describe('27. after a change the answer is 303 to the page with ?done', () => {
     const answer = await post(
       ana,
       seasonPage(NO_SEASON),
-      new URLSearchParams({ action: 'auto_advance', expected: version, auto_advance: 'false' }),
+      new URLSearchParams({ action: 'settings.save', expected: version, auto_advance: 'false' }),
     );
     expect(answer.status).toBe(404);
   });
@@ -1272,7 +1398,7 @@ function itemsAfter(part: string, heading: string): string[] {
 
 describe('28. the state page', () => {
   test('28. lists the blocking items first and offers no change while one stands', async () => {
-    const drawn = await view(ana, statePage(seasonC));
+    const drawn = await view(ana, standsPage(seasonC));
     expect(drawn.status).toBe(200);
     expect(textOf(drawn.body)).toContain(t('season.state.draft'));
     const part = partOf(drawn.body, 'announced');
@@ -1306,7 +1432,7 @@ describe('28. the state page', () => {
   });
 
   test('28. once nothing blocks, the change is offered with its warnings; made, it shows them and the history gains the row', async () => {
-    const dated = await submit(ana, seasonPage(seasonC), 'save', {
+    const dated = await submit(ana, datesPage(seasonC), 'settings.save', {
       registration_opens_on: '2031-01-10',
       registration_closes_on: '2031-05-01',
       starts_on: '2031-07-01',
@@ -1314,7 +1440,7 @@ describe('28. the state page', () => {
     });
     expect(dated.answer.status, roleText(dated.answer.body, 'alert')).toBe(303);
 
-    const drawn = await view(ana, statePage(seasonC));
+    const drawn = await view(ana, standsPage(seasonC));
     const part = partOf(drawn.body, 'announced');
     expect(part).not.toContain(`>${t('season.statePage.blocking')}<`);
     const warnings = itemsAfter(part, t('season.statePage.warnings'));
@@ -1338,7 +1464,7 @@ describe('28. the state page', () => {
     expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
     // The question holds the box of the newsletter's notice, ticked (docs/slices/P2-08.md, choice 6): the change
     // asks for the notice too, and the page says so.
-    expect(headerOf(answer, 'location')).toBe(`${statePage(seasonC)}?done=state&notice=sent`);
+    expect(headerOf(answer, 'location')).toBe(`${standsPage(seasonC)}&done=state&notice=sent`);
     expect((await seasonRow(seasonC)).state).toBe('announced');
 
     const followed = await view(ana, headerOf(answer, 'location'));
@@ -1694,21 +1820,30 @@ describe("ruling 41. the add form adds a region under a key not taken; a region'
 // ---------------------------------------------------------------------------------------------------------
 
 describe("a Coordinator of season A reaches A's pages and not B's", () => {
-  test("reads A's page and A's state page", async () => {
-    expect((await view(sam, seasonPage(SEASON_A))).status).toBe(200);
-    expect((await view(sam, statePage(SEASON_A))).status).toBe(200);
+  test("reads A's sections, which the two old addresses lead to", async () => {
+    for (const page of [datesPage(SEASON_A), websitePage(SEASON_A), standsPage(SEASON_A)]) {
+      expect((await view(sam, page)).status, page).toBe(200);
+    }
+    // The season in hand is said in no address (src/panel/season.ts).
+    for (const [old, page] of [
+      [seasonPage(SEASON_A), '/season'],
+      [statePage(SEASON_A), '/season/state'],
+    ] as const) {
+      const answer = await view(sam, old);
+      expect([answer.status, headerOf(answer, 'location')], old).toEqual([303, page]);
+    }
   });
 
   test("changes A from A's page: 303 with ?done", async () => {
     const { answer } = await submit(
       sam,
-      seasonPage(SEASON_A),
+      websitePage(SEASON_A),
       'words.set',
       { 'headline.en': 'Example preparation of A' },
       having('state', 'preparation'),
     );
     expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
-    expect(headerOf(answer, 'location')).toBe(`${seasonPage(SEASON_A)}?done=words.set`);
+    expect(headerOf(answer, 'location')).toBe('/season/website?done=words.set');
   });
 
   test("is refused B's pages, the list, new, the regions and the feature with 403 forbidden", async () => {
@@ -1726,7 +1861,7 @@ describe("a Coordinator of season A reaches A's pages and not B's", () => {
     const before = await seasonRow(seasonB);
     const version = String(before.version);
     for (const [path, body] of [
-      [seasonPage(seasonB), { action: 'auto_advance', expected: version, auto_advance: 'false' }],
+      [seasonPage(seasonB), { action: 'settings.save', expected: version, auto_advance: 'false' }],
       [statePage(seasonB), { target: 'announced', expected: version }],
       ['/admin/seasons/new', { 'name.en': 'Example Sam Season', slug: 'example-sam' }],
       [
@@ -1752,6 +1887,184 @@ describe("a Coordinator of season A reaches A's pages and not B's", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------
+// Who may know the teams of a season (docs/slices/P1-24.md, section 2.1): the page asks for its right itself
+// ---------------------------------------------------------------------------------------------------------
+
+describe('who may know the teams is read and chosen by whoever runs the season alone', () => {
+  const KNOWS = '/season/teams';
+
+  interface Choice {
+    participants: string;
+    leaders: string;
+    version: number;
+  }
+
+  /** The choice of a season as the cluster's superuser reads it: a season nobody chose for has no row. */
+  const choiceOf = (season: string): Promise<Choice | undefined> =>
+    withClient(database.urls.admin, async (client) => {
+      const { rows } = await client.query<Choice>(
+        'select participants, leaders, version from team_opening where season_id = $1',
+        [season],
+      );
+      return rows[0];
+    });
+
+  const bodyFor = (season: string, over: Record<string, string> = {}): URLSearchParams =>
+    new URLSearchParams({
+      season,
+      version: '1',
+      participants: 'placed',
+      leaders: 'placed',
+      confirm: 'yes',
+      ...over,
+    });
+
+  /** What a page says beside its own request and the season in the frame. */
+  const said = (answer: Answer): string => textOf(ownPartOf(answer.body));
+
+  beforeAll(async () => {
+    await withClient(database.urls.admin, async (client) => {
+      // The seed's teams are open: here they are a secret still, and nobody has been told.
+      await client.query(
+        `update team_opening set way = null, opens_at = null, chosen_at = now() - interval '1 day'
+          where season_id = $1`,
+        [SEASON_A],
+      );
+      await client.query(
+        `update team_member set opened_at = null, opened_how = null, notified_at = null
+          where season_id = $1`,
+        [SEASON_A],
+      );
+      for (const name of ['Radu', 'Iris', 'Tomas']) {
+        const { rowCount } = await client.query(
+          `update person set account_sub = $1
+            where given_name = $2 and account_sub is null
+              and id in (select person_id from team_member where season_id = $3)`,
+          [`user-${name.toLowerCase()}`, name, SEASON_A],
+        );
+        expect(rowCount, name).toBe(1);
+      }
+    });
+  });
+
+  test("a Coordinator reads A's choice, and an address that names B gives nothing of B", async () => {
+    const own = await view(sam, KNOWS);
+    expect(own.status).toBe(200);
+    const other = await view(sam, `${KNOWS}?season=${seasonB}`);
+    expect(other.body).not.toContain('Example Autumn Season');
+    expect(other.body).not.toContain(`value="${seasonB}"`);
+  });
+
+  test('a post for B is answered as one for a season that is not there, and changes nothing', async () => {
+    const before = await choiceOf(seasonB);
+    const refused = await post(sam, KNOWS, bodyFor(seasonB, { version: '0' }));
+    const none = await post(sam, KNOWS, bodyFor(NO_SEASON, { version: '0' }));
+    expect([refused.status, none.status]).toEqual([404, 404]);
+    expect(said(refused)).toBe(said(none));
+    expect(refused.body).not.toContain('Example Autumn Season');
+    expect(await choiceOf(seasonB)).toEqual(before);
+  });
+
+  test.each([
+    ['somebody who applied', 'user-elena'],
+    ['a participant', 'user-tomas'],
+    ['an assistant leader', 'user-iris'],
+    ['the leader of a team', 'user-radu'],
+    ['the leader of another team', 'user-nadia'],
+    ['the Treasurer', 'user-teo'],
+  ])('%s neither reads it nor chooses', async (_, account) => {
+    const cookie = await signIn(account);
+    const before = await choiceOf(SEASON_A);
+    const read = await view(cookie, KNOWS);
+    expect(read.status).toBe(403);
+    expect(read.body).not.toContain('name="participants"');
+    const wrote = await post(cookie, KNOWS, bodyFor(SEASON_A));
+    expect([403, 404]).toContain(wrote.status);
+    expect(wrote.body).not.toContain('name="participants"');
+    expect(await choiceOf(SEASON_A)).toEqual(before);
+  });
+
+  test('nobody without a session, with a forged one or from another origin chooses', async () => {
+    const before = await choiceOf(SEASON_A);
+    const forged = `${sam.slice(0, -6)}${sam.endsWith('AAAAAA') ? 'BBBBBB' : 'AAAAAA'}`;
+    for (const cookie of ['', forged]) {
+      const read = await view(cookie, KNOWS);
+      expect(read.status).toBe(303);
+      // The page before the sign-in, with the way back.
+      expect(headerOf(read, 'location')).toBe(`/?returnTo=${encodeURIComponent(KNOWS)}`);
+      const wrote = await post(cookie, KNOWS, bodyFor(SEASON_A));
+      expect(headerOf(wrote, 'location')).not.toContain('done=');
+      expect(wrote.status).not.toBe(200);
+    }
+    for (const origin of [null, 'https://www.example.org']) {
+      expect((await post(sam, KNOWS, bodyFor(SEASON_A), { origin })).status).toBe(403);
+    }
+    expect(await choiceOf(SEASON_A)).toEqual(before);
+  });
+
+  test('a role that was taken away counts from the next request, in the same session', async () => {
+    const cookie = await signIn('user-teo');
+    const id = '0b6f1c52-8d7e-4a43-9a51-3f2c1e0d9b77';
+    await withClient(database.urls.admin, (client) =>
+      client.query(
+        `insert into role_assignment (id, person_id, role, scope_type, season_id, granted_by, reason, active)
+         select $1, teo.id, 'coordinator', 'season', $2, ana.id, 'Example: for this test', true
+           from person teo, person ana where teo.account_sub = 'user-teo' and ana.account_sub = 'user-ana'`,
+        [id, SEASON_A],
+      ),
+    );
+    const drawn = await view(cookie, KNOWS);
+    expect(drawn.status).toBe(200);
+    await withClient(database.urls.admin, (client) =>
+      client.query(
+        `update role_assignment set revoked_at = now(),
+                revoked_by = (select id from person where account_sub = 'user-ana') where id = $1`,
+        [id],
+      ),
+    );
+    const before = await choiceOf(SEASON_A);
+    expect((await view(cookie, KNOWS)).status).toBe(403);
+    expect((await post(cookie, KNOWS, bodyFor(SEASON_A))).status).toBe(404);
+    expect(await choiceOf(SEASON_A)).toEqual(before);
+  });
+
+  test('the participants are asked about first; of two posts at once one is saved; and then it is no secret again', async () => {
+    const asked = await post(sam, KNOWS, bodyFor(SEASON_A, { confirm: '' }));
+    expect(asked.status).toBe(200);
+    expect(said(asked)).toContain(t('season.knows.ask.final'));
+    expect(await choiceOf(SEASON_A)).toMatchObject({ participants: 'secret', version: 1 });
+
+    const both = await Promise.all([
+      post(sam, KNOWS, bodyFor(SEASON_A)),
+      post(ana, KNOWS, bodyFor(SEASON_A, { leaders: 'with_all' })),
+    ]);
+    expect(both.map(({ status }) => status).sort()).toEqual([303, 409]);
+    expect(await choiceOf(SEASON_A)).toMatchObject({ participants: 'placed', version: 2 });
+
+    const secret = bodyFor(SEASON_A, {
+      version: '2',
+      participants: 'secret',
+      leaders: 'with_all',
+    });
+    await withClient(database.urls.admin, (client) =>
+      client.query(
+        `update team_member set notified_at = now()
+          where person_id = (select id from person where account_sub = 'user-tomas')`,
+      ),
+    );
+    const back = await post(sam, KNOWS, secret);
+    expect(back.status).toBe(409);
+    expect(await choiceOf(SEASON_A)).toMatchObject({ participants: 'placed', version: 2 });
+  });
+
+  test('no page of it is kept by a cache', async () => {
+    for (const answer of [await view(sam, KNOWS), await post(sam, KNOWS, bodyFor(NO_SEASON))]) {
+      expect(headerOf(answer, 'cache-control')).toContain('no-store');
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
 // Ruling 36: the feature route, as Ana, who holds seasons.manage for the organisation
 // ---------------------------------------------------------------------------------------------------------
 
@@ -1768,36 +2081,42 @@ async function featureRow(season: string): Promise<{ featured: boolean; version:
   });
 }
 
-/** The form of the question that features or unfeatures `season`, as the list draws it now; its act is `confirm`. */
+/** The form of the question that features or unfeatures `season`, as its website draws it now; its act is `confirm`. */
 async function featureForm(season: string): Promise<Form> {
-  const drawn = await view(ana, '/admin/seasons');
+  const drawn = await view(ana, websitePage(season));
   expect(drawn.status).toBe(200);
   const form = formsOf(drawn.body).find(
     (each) =>
       (each.attributes.get('action') ?? '').split('?')[0] === `${seasonPage(season)}/feature` &&
       having('season', season)(each),
   );
-  if (form === undefined) throw new Error(`The list has no form of the feature of ${season}`);
+  if (form === undefined) throw new Error(`The website of ${season} has no form of its feature`);
   return form;
 }
 
-/** Follows a 303 of the feature route: the list it leads to, as Ana reads it. */
-async function followed(answer: Answer): Promise<{ location: URL; list: Answer }> {
+/** Follows a 303 of the feature route: the website of season A it leads to, as Ana reads it. */
+async function followed(answer: Answer): Promise<{ location: URL; page: Answer }> {
   expect(answer.status, answer.body.slice(0, 300)).toBe(303);
   const location = new URL(headerOf(answer, 'location'), app.origin);
-  expect(location.pathname).toBe('/admin/seasons');
-  return { location, list: await view(ana, `${location.pathname}${location.search}`) };
+  expect(location.pathname).toBe('/season/website');
+  expect(location.searchParams.get('season')).toBe(SEASON_A);
+  return { location, page: await view(ana, `${location.pathname}${location.search}`) };
 }
 
-describe('ruling 36. the feature route of the list', () => {
+describe('ruling 36. the feature route', () => {
+  test('36. the list of the seasons leads to the settings of the one in hand', async () => {
+    const answer = await view(ana, '/admin/seasons');
+    expect([answer.status, headerOf(answer, 'location')]).toEqual([303, '/season']);
+  });
+
   // Season A is the seed's featured season, in a public state: the tests take its feature off and put it
   // back, so that it is featured at the end as the seed has it.
-  test('36. featuring a public season answers 303 to the list with ?done=feature, said in a status region', async () => {
+  test('36. featuring a public season answers 303 to the season’s website with ?done=feature, said in a status region', async () => {
     expect((await featureRow(SEASON_A)).featured).toBe(true);
     const off = await featureForm(SEASON_A);
     expect(controlOf(off, 'featured').value).toBe('false');
     const unfeatured = await followed(
-      await post(ana, targetOf(off, '/admin/seasons'), bodyOf(off, { confirm: 'yes' })),
+      await post(ana, targetOf(off, websitePage(SEASON_A)), bodyOf(off, { confirm: 'yes' })),
     );
     expect(unfeatured.location.searchParams.get('done')).toBe('feature');
     expect((await featureRow(SEASON_A)).featured).toBe(false);
@@ -1805,26 +2124,26 @@ describe('ruling 36. the feature route of the list', () => {
     const on = await featureForm(SEASON_A);
     expect(controlOf(on, 'featured').value).toBe('true');
     const featured = await followed(
-      await post(ana, targetOf(on, '/admin/seasons'), bodyOf(on, { confirm: 'yes' })),
+      await post(ana, targetOf(on, websitePage(SEASON_A)), bodyOf(on, { confirm: 'yes' })),
     );
     expect(featured.location.searchParams.get('done')).toBe('feature');
     expect(featured.location.searchParams.get('error')).toBeNull();
     expect((await featureRow(SEASON_A)).featured).toBe(true);
-    expect(featured.list.status).toBe(200);
-    expect(roleText(featured.list.body, 'status')).toContain(t('season.done.feature'));
+    expect(featured.page.status).toBe(200);
+    expect(roleText(featured.page.body, 'status')).toContain(t('season.done.feature'));
   });
 
-  test('36. a post without the answer of the question goes back to the season’s line, and nothing changes', async () => {
+  test('36. a post without the answer of the question goes back to the season’s website, and nothing changes', async () => {
     // docs/slices/P1-22.md, 3.1: showing a season on the website and taking it off ask first.
     const before = await featureRow(SEASON_A);
     const form = await featureForm(SEASON_A);
     const answer = await post(
       ana,
-      targetOf(form, '/admin/seasons'),
+      targetOf(form, websitePage(SEASON_A)),
       bodyOf(form, { confirm: null }),
     );
     expect(answer.status).toBe(303);
-    expect(headerOf(answer, 'location')).toBe(`/admin/seasons#season-${SEASON_A}`);
+    expect(headerOf(answer, 'location')).toBe(websitePage(SEASON_A));
     expect(await featureRow(SEASON_A)).toEqual(before);
   });
 
@@ -1833,26 +2152,26 @@ describe('ruling 36. the feature route of the list', () => {
     const form = await featureForm(SEASON_A);
     expect(controlOf(form, 'expected').value).toBe(String(before.version));
     const body = bodyOf(form, { expected: String(before.version - 1), confirm: 'yes' });
-    const answer = await followed(await post(ana, targetOf(form, '/admin/seasons'), body));
+    const answer = await followed(await post(ana, targetOf(form, websitePage(SEASON_A)), body));
     expect(answer.location.searchParams.get('error')).toBe('feature.stale');
     expect(answer.location.searchParams.get('done')).toBeNull();
     expect(await featureRow(SEASON_A)).toEqual(before);
-    expect(answer.list.status).toBe(200);
-    expect(roleText(answer.list.body, 'status')).toContain(t('season.error.stale'));
-    expect(roleText(answer.list.body, 'status')).not.toContain(t('season.done.feature'));
+    expect(answer.page.status).toBe(200);
+    expect(roleText(answer.page.body, 'status')).toContain(t('season.error.stale'));
+    expect(roleText(answer.page.body, 'status')).not.toContain(t('season.done.feature'));
   });
 
   test('36. a question that named another season to give way on the home page is stale, and nothing changes', async () => {
     const off = await featureForm(SEASON_A);
-    await post(ana, targetOf(off, '/admin/seasons'), bodyOf(off, { confirm: 'yes' }));
+    await post(ana, targetOf(off, websitePage(SEASON_A)), bodyOf(off, { confirm: 'yes' }));
     const on = await featureForm(SEASON_A);
     expect(controlOf(on, 'instead').value).toBe('');
     const before = await featureRow(SEASON_A);
     const body = bodyOf(on, { confirm: 'yes', instead: seasonB });
-    const answer = await followed(await post(ana, targetOf(on, '/admin/seasons'), body));
+    const answer = await followed(await post(ana, targetOf(on, websitePage(SEASON_A)), body));
     expect(answer.location.searchParams.get('error')).toBe('feature.stale');
     expect(await featureRow(SEASON_A)).toEqual(before);
-    await post(ana, targetOf(on, '/admin/seasons'), bodyOf(on, { confirm: 'yes' }));
+    await post(ana, targetOf(on, websitePage(SEASON_A)), bodyOf(on, { confirm: 'yes' }));
     expect((await featureRow(SEASON_A)).featured).toBe(true);
   });
 
@@ -1862,7 +2181,7 @@ describe('ruling 36. the feature route of the list', () => {
     const form = await featureForm(SEASON_A);
     for (const changes of [{ season: seasonB }, { season: null }]) {
       const body = bodyOf(form, { ...changes, featured: 'false', confirm: 'yes' });
-      const answer = await post(ana, targetOf(form, '/admin/seasons'), body);
+      const answer = await post(ana, targetOf(form, websitePage(SEASON_A)), body);
       expect(answer.status, JSON.stringify(changes)).toBe(400);
       expect(headerOf(answer, 'location')).toBe('');
     }

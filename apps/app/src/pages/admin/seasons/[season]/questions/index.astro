@@ -1,103 +1,68 @@
 ---
 /**
- * The questions of a season's application form (docs/slices/P1-11.md, part 2, rulings 31 to 36 and 40),
- * behind `seasons.manage` for the season the address names; a season that does not exist is 404. The
- * versions, and the draft's editor, or "Edit questions" without a draft. With a draft each question is a
- * card (src/components/form-builder/), and the last card adds one: its first step is `?add=<type>`.
+ * The posts of the questions of a season's application form (docs/slices/P1-11.md, part 2, rulings 31 to 36 and 40),
+ * behind `seasons.manage` for the season the address names, and the address their page had: a read leads on to
+ * `/season/form` with what it asked for (docs/slices/P1-23.md, section 4).
  *
  * Each action is a form of its own that posts `action` here, with the draft's id and the time it was last
- * saved for every action but `open-draft`. An action done sends the browser back here with
- * `?done=<action>` and the fragment of the question it touched; a refused one draws the page again with its
+ * saved for every action but `open-draft`. An action done sends the browser to the section with
+ * `?done=<action>` and the fragment of the question it touched; a refused one draws the section here with its
  * status, and for `invalid` with the values posted. `discard` and `publish` ask first: the page is drawn
  * with the question and a form that posts the action again with `confirm=yes`. The questions of an archived
- * season are read only: no form is drawn, and a post is 409. No script.
- *
- * Drawn in the control panel (docs/slices/P1-18.md) as the tab "Questions" of the season: the season's name
- * on the trail, the draft a card with its publish and discard, its previews an inset list, the questions a
- * section of cards, and the versions a card beside them on a wide screen, after them on a phone. What the
- * request does and the editor itself are shared with a survey's questions (docs/slices/P3-07.md):
- * components/form-builder/request.ts and QuestionsScreen.astro. With no page to show, the empty state links
- * the list of seasons only for someone who may open it, else the season's own page (components/form-builder/
- * empty-back.ts; hardening review H6, P1-18-pages.1).
+ * season are read only: no form is drawn, and a post is 409. No script. What the request does and the editor itself are
+ * shared with a survey's questions (docs/slices/P3-07.md): components/form-builder/request.ts and QuestionsScreen.astro.
  */
 import { normalId } from '@platform/core/access/scopes';
 
-import { emptyBack } from '../../../../../components/form-builder/empty-back.ts';
 import { questionsPath } from '../../../../../components/form-builder/paths.ts';
-import QuestionsScreen from '../../../../../components/form-builder/QuestionsScreen.astro';
 import { questionsRequest } from '../../../../../components/form-builder/request.ts';
-import Action from '../../../../../components/panel/Action.astro';
-import Empty from '../../../../../components/panel/Empty.astro';
-import { withQuery } from '../../../../../components/staff/paths.ts';
-import { textIn } from '../../../../../components/staff/words.ts';
-import Panel from '../../../../../layouts/Panel.astro';
+import FormScreen from '../../../../../components/season-editor/FormScreen.astro';
+import {
+  leadOn,
+  readHead,
+  saidOf,
+  settingsFrame,
+} from '../../../../../components/season-editor/office.ts';
+import { FORM_PATH } from '../../../../../components/season-editor/paths.ts';
 import { staffRequest } from '../../../../../staff.ts';
-import '../../../../../components/staff/editor.css';
-import '../../../../../components/form-builder/builder.css';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
+const PAGE = 'season.questions';
+const { actor, locale } = staffRequest(Astro);
+// A text that is no id names no season, which is 404 as one that is not there.
 const id = normalId(Astro.params['season'] ?? '');
+const season = id ?? '';
+const frame = await settingsFrame(Astro, actor);
+const said = saidOf(frame, season);
+const known =
+  id !== undefined && (frame.name === undefined || frame.seasons.some((each) => each.id === id));
 
-const { refusal, posted, confirm, page, seeOther, status } = await questionsRequest({
-  request: Astro.request,
-  url: Astro.url,
-  pool: Astro.locals.services().pool,
-  actor,
-  permission: 'seasons.manage',
-  kind: 'application',
-  base: questionsPath(id ?? ''),
-  where: { requestId: Astro.locals.requestId, page: 'season.questions' },
-  season: () => Promise.resolve(id ?? null),
-});
-if (seeOther !== undefined) Astro.locals.seeOther = seeOther;
-if (status !== undefined) Astro.response.status = status;
-
-const season = page?.season;
-const name = season === undefined ? undefined : textIn(season.name, locale);
-const title =
-  refusal?.kind === 'failed'
-    ? t('error.server.title')
-    : name === undefined
-      ? refusal?.kind === 'not_allowed'
-        ? t('questions.refused.not_allowed')
-        : t('season.refused.missing')
-      : name;
-const back = emptyBack(actor, Astro.params['season']);
+let drawn: Awaited<ReturnType<typeof questionsRequest>> | undefined;
+if (Astro.request.method !== 'POST' && known) {
+  Astro.locals.seeOther = leadOn(Astro.url, FORM_PATH, said);
+} else {
+  drawn = await questionsRequest({
+    request: Astro.request,
+    url: Astro.url,
+    pool: Astro.locals.services().pool,
+    actor,
+    permission: 'seasons.manage',
+    kind: 'application',
+    base: questionsPath(season),
+    where: { requestId: Astro.locals.requestId, page: PAGE },
+    season: () => Promise.resolve(id ?? null),
+  });
+  if (drawn.seeOther !== undefined) {
+    const after = new URL(drawn.seeOther, Astro.url);
+    Astro.locals.seeOther = `${leadOn(after, FORM_PATH, said)}${after.hash}`;
+  }
+  if (drawn.status !== undefined) Astro.response.status = drawn.status;
+}
+const head =
+  Astro.locals.seeOther === undefined
+    ? await readHead(Astro, actor, { season, frame, page: PAGE })
+    : undefined;
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Panel
-    title={title}
-    documentTitle={
-      name === undefined
-        ? undefined
-        : t('season.tab.title', { tab: t('panel.page.questions'), name })
-    }
-    locale={locale}
-    names={name === undefined ? {} : { '/admin/seasons/[season]': name }}
-  >
-    {refusal?.kind === 'failed' ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : page === null || season === undefined ? (
-      <Empty title={title} icon="calendar">
-        {back !== undefined && (
-          <Action href={withQuery(back.path, Astro.url)}>{t(back.words)}</Action>
-        )}
-      </Empty>
-    ) : (
-      <QuestionsScreen
-        page={page}
-        refusal={refusal}
-        posted={posted}
-        confirm={confirm}
-        base={questionsPath(season.id)}
-        links
-        kind="application"
-        locale={locale}
-        url={Astro.url}
-      />
-    )}
-  </Panel>
-)}
+{head !== undefined && <FormScreen head={head} request={drawn} locale={locale} />}

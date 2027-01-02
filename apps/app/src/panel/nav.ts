@@ -174,15 +174,15 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
     icon: 'sun',
   },
   '/admin/more': { label: 'panel.page.more', parent: '/admin', leadsOn: true },
-  // docs/slices/P2-07.md: the events, a new event and one event.
+  // docs/slices/P1-23.md, section 4: Calendar, at `/calendar`. A new event and one event are sheets over it; the
+  // addresses they had lead on, and take the posts.
   '/admin/events': {
-    label: 'panel.page.events',
+    label: 'panel.tab.calendar',
     parent: '/admin',
-    title: 'events.title',
     icon: 'calendar',
   },
-  '/admin/events/new': { label: 'panel.page.newEvent', parent: '/admin/events' },
-  '/admin/events/[event]': { label: 'panel.page.event', parent: '/admin/events' },
+  '/admin/events/new': { label: 'panel.page.newEvent', parent: '/admin/events', leadsOn: true },
+  '/admin/events/[event]': { label: 'panel.page.event', parent: '/admin/events', leadsOn: true },
 
   // ---- People ----
   // docs/slices/P1-13.md: the applications and one of them; the travel of docs/slices/P2-04.md; the statistics of
@@ -219,17 +219,18 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
   // docs/slices/P1-23.md, section 4: the addresses these had lead on.
   '/admin/travel': { label: 'panel.tab.arrivals', parent: '/admin', leadsOn: true },
   '/admin/statistics': { label: 'panel.tab.figures', parent: '/admin', leadsOn: true },
-  // docs/slices/P2-01.md: the people directory and one person; docs/slices/P4-02.md: a person's erasure.
-  '/admin/people': {
+  // docs/slices/P1-23.md, section 4: everybody over the years, and one person; docs/slices/P4-02.md: a person's erasure.
+  // The addresses these had lead on.
+  '/everyone': {
     label: 'panel.page.people',
     parent: '/admin',
-    title: 'people.title',
     icon: 'userCircle',
   },
-  '/everyone/[person]': { label: 'panel.page.person', parent: '/admin/people' },
+  '/everyone/[person]': { label: 'panel.page.person', parent: '/everyone' },
+  '/admin/people': { label: 'panel.page.people', parent: '/admin', leadsOn: true },
   '/admin/people/[person]': {
     label: 'panel.page.person',
-    parent: '/admin/people',
+    parent: '/everyone',
     leadsOn: true,
   },
   '/admin/people/[person]/erase': { label: 'panel.page.erase', parent: '/everyone/[person]' },
@@ -548,13 +549,26 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
   '/admin/settings': { label: 'panel.place.settings', parent: '/admin' },
 
   // This season: docs/slices/P1-01.md, P1-11.md, P1-02.md; its thank-you (P4-01) and its clone (P2-10).
+  // The settings of the season in hand (docs/slices/P1-23.md, section 5): its sections stand in a list the page itself
+  // draws (components/season-editor/SectionList.astro), so each is a button of the first (`button`).
   '/admin/seasons/[season]': {
-    label: 'panel.page.season',
+    label: 'app.place.season',
     parent: '/admin',
   },
+  '/season/website': {
+    label: 'season.settings.website',
+    parent: '/admin/seasons/[season]',
+    button: true,
+  },
+  '/season/teams': {
+    label: 'season.settings.teams',
+    parent: '/admin/seasons/[season]',
+    button: true,
+  },
   '/admin/seasons/[season]/questions': {
-    label: 'panel.page.questions',
-    parent: '/admin',
+    label: 'season.settings.form',
+    parent: '/admin/seasons/[season]',
+    button: true,
   },
   '/admin/seasons/[season]/questions/[version]': {
     label: 'panel.page.questionsVersion',
@@ -565,23 +579,31 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin/seasons/[season]/questions/[version]',
   },
   '/admin/seasons/[season]/state': {
-    label: 'panel.page.seasonState',
-    parent: '/admin',
+    label: 'season.settings.state',
+    parent: '/admin/seasons/[season]',
+    button: true,
   },
   '/admin/seasons/[season]/thanks': {
     label: 'panel.page.thanks',
-    parent: '/admin',
+    parent: '/admin/seasons/[season]/state',
+    button: true,
   },
+  // The clone is a form of the page of a new season, and the list of the seasons is the season's own menu in the card.
   '/admin/seasons/[season]/clone': {
     label: 'panel.page.cloneSeason',
-    parent: '/admin',
+    parent: '/admin/seasons/[season]',
+    leadsOn: true,
   },
   '/admin/seasons': {
     label: 'panel.page.seasons',
     parent: '/admin',
+    leadsOn: true,
+  },
+  '/admin/seasons/new': {
+    label: 'panel.page.newSeason',
+    parent: '/admin/seasons/[season]',
     icon: 'layers',
   },
-  '/admin/seasons/new': { label: 'panel.page.newSeason', parent: '/admin/seasons' },
 
   // Access: docs/slices/P1-02.md; the role editor of docs/slices/P2-11.md.
   '/admin/roles': {
@@ -593,7 +615,8 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
   },
   '/admin/seasons/[season]/roles': {
     label: 'roles.title',
-    parent: '/admin',
+    parent: '/admin/seasons/[season]',
+    button: true,
   },
   '/admin/roles/definitions': {
     label: 'panel.page.roleDefinitions',
@@ -657,7 +680,8 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
   },
   '/admin/seasons/[season]/email-templates': {
     label: 'templates.editor.nav.list',
-    parent: '/admin',
+    parent: '/admin/seasons/[season]',
+    button: true,
   },
   '/admin/seasons/[season]/email-templates/[key]': {
     label: 'templates.editor.nav.key',

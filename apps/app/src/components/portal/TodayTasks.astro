@@ -12,7 +12,8 @@ import Icon from '@robyrew/ui/components/Icon.astro';
 
 import type { TeamColour } from '../panel/faces.ts';
 import { withQuery } from '../staff/paths.ts';
-import { NEW_TASK_PATH } from '../tasks/paths.ts';
+import { NEW_PARAMETER } from '../tasks/office.ts';
+import { TEAM_TASKS_PATH } from '../tasks/paths.ts';
 
 import { firstLines, type Todo } from './today.ts';
 import TodayTask from './TodayTask.astro';
@@ -76,7 +77,10 @@ const lists: { id: string; title: string; lines: Todo<Row>[] }[] = [
           {title}
         </h2>
         {own && makes ? (
-          <a class="pe-link" href={withQuery(NEW_TASK_PATH, Astro.url)}>
+          <a
+            class="pe-link"
+            href={withQuery(TEAM_TASKS_PATH, Astro.url, { [NEW_PARAMETER]: 'yes' })}
+          >
             {t('tasks.new.title')}
           </a>
         ) : (

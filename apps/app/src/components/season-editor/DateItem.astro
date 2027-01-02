@@ -1,0 +1,125 @@
+---
+/**
+ * One date of the season (docs/slices/P1-23.md, section 5; picture 21): its mark on the line and its field, a day with
+ * one date in it, a period with two. The fields are the browser's own, named by their columns; where scripts run the
+ * date stands over them in words until one is taken in hand (./settings.css). The same item stands on the line across,
+ * in the list under each other, and among the dates that are not set yet: ./dates-line.ts moves it from there to the
+ * line once it has a day, and says where on the line it stands: the policy of the pages refuses a `style` attribute.
+ *
+ * The day the teams open is no field here: its place leads to the sheet that sets it.
+ */
+import { siteDateLocale } from '@platform/content/dates';
+import { type Locale, translator } from '@platform/i18n';
+
+import { faultText } from '../staff/words.ts';
+
+import type { WrongDay } from './days.ts';
+import { type ITEMS, TEAMS_DAY } from './line.ts';
+import { daySaid, daysSaid } from './said.ts';
+
+interface Props {
+  item: (typeof ITEMS)[number];
+  /** What the fields hold, by their columns, and what is stored. */
+  values: Readonly<Record<string, string>>;
+  stored: Readonly<Record<string, string>>;
+  /** The faults of a refused save, by column, and which rule a day breaks. */
+  faults: ReadonlyMap<string, string>;
+  wrong: ReadonlyMap<string, WrongDay>;
+  /** Its days are over. */
+  past?: boolean;
+  /** Where the day of the teams is set. */
+  href?: string | undefined;
+  locale: Locale;
+}
+
+const { item, values, stored, faults, wrong, past = false, href, locale } = Astro.props;
+const t = translator(locale);
+const lang = siteDateLocale(locale);
+const columns = 'to' in item ? ([item.from, item.to] as const) : ([item.from] as const);
+const period = columns.length === 2;
+const name = t(`season.line.${item.key}`);
+
+/** The dates in words, of the days that are there. */
+const said = (of: Readonly<Record<string, string>>): string =>
+  daysSaid(
+    lang,
+    columns.map((column) => of[column] ?? ''),
+  );
+const now = said(values);
+const before = said(stored);
+/** The day of the teams is not kept by this form: nothing here changes it. */
+const changed =
+  item.key !== 'teams' &&
+  columns.some((column) => (values[column] ?? '') !== (stored[column] ?? ''));
+const at = columns.find((column) => faults.has(column));
+const day = at === undefined ? undefined : wrong.get(at);
+const fault =
+  at === undefined ? undefined : faultText(t, 'season', day?.code ?? faults.get(at) ?? 'invalid');
+---
+
+<li
+  class="sl-item"
+  data-item={item.key}
+  data-period={period ? '' : undefined}
+  data-past={past ? '' : undefined}
+  data-changed={changed ? '' : undefined}
+  data-wrong={fault === undefined ? undefined : ''}
+>
+  <svg class="sl-stem" aria-hidden="true" focusable="false" width="1" height="1">
+    <line x1="0" y1="0" x2="0" y2="100%"></line>
+  </svg>
+  <span class="sl-mark" data-mark aria-hidden="true"></span>
+  <div class="sl-field">
+    {item.key === 'teams' ? (
+      <a class="sl-link" href={href}>
+        <span class="sl-name">{name}</span>
+        <b class="sl-said">{now}</b>
+      </a>
+    ) : (
+      <>
+        {period ? (
+          <span class="sl-name">{name}</span>
+        ) : (
+          <label class="sl-name" for={`season-${item.from}`}>
+            {name}
+          </label>
+        )}
+        <b class="sl-said" data-said aria-hidden="true">
+          {now}
+        </b>
+        <span class="sl-days">
+          {columns.map((column) => (
+            <input
+              id={`season-${column}`}
+              type="date"
+              name={column}
+              value={values[column] ?? ''}
+              data-was={stored[column] ?? ''}
+              data-group={item.key}
+              aria-label={period && column !== TEAMS_DAY ? t(`season.field.${column}`) : undefined}
+              aria-invalid={faults.has(column) ? 'true' : undefined}
+              aria-describedby={`season-${item.key}-said`}
+            />
+          ))}
+        </span>
+      </>
+    )}
+  </div>
+  <div class="sl-under" id={`season-${item.key}-said`}>
+    <p class="sl-fault" data-fault hidden={fault === undefined}>
+      <span>{fault ?? ''}</span>
+      <button
+        type="button"
+        class="sl-use"
+        data-use={day?.use ?? ''}
+        data-use-for={at ?? ''}
+        hidden={day?.use === undefined}
+      >
+        {day?.use === undefined ? '' : t('season.line.use', { day: daySaid(lang, day.use) })}
+      </button>
+    </p>
+    <p class="sl-was" data-was-said hidden={!changed || before === '' || fault !== undefined}>
+      {t('season.line.was', { was: before })}
+    </p>
+  </div>
+</li>

@@ -1,0 +1,57 @@
+---
+/**
+ * The post of "Export" on the ticked rows of All people (docs/slices/P1-23.md, section 7), behind `exports.people` for the
+ * organisation, by somebody who reads the list. It writes no file: it draws the list again with the sheet of the export
+ * over the same rows (ExportSheet.astro), whose own post is the file (./file.ts). The address takes no other method.
+ *
+ * A post with no row, more than 50, a row twice or one out of form is 422.
+ */
+import type { Entry } from '@platform/apply/people/invite';
+
+import { refusalOf } from '../../../components/applications/refusal.ts';
+import EveryoneScreen from '../../../components/people/directory/EveryoneScreen.astro';
+import { postedRows } from '../../../components/people/directory/invite.ts';
+import {
+  type EveryoneScreen as Screen,
+  readScreen,
+  readsEveryone,
+  tickedOf,
+} from '../../../components/people/directory/load.ts';
+import { itemOf } from '../../../components/people/directory/paths.ts';
+import { readForm, staffRequest } from '../../../staff.ts';
+import { isRecentSignIn } from '../../../step-up.ts';
+
+export const prerender = false;
+
+const { session, actor, locale, t } = staffRequest(Astro);
+const { locals, url } = Astro;
+const allowed = readsEveryone(actor);
+
+let screen: Screen | undefined;
+let ticked: Entry[] = [];
+let refused: { title: string; lines: string[] } | undefined;
+if (!allowed) Astro.response.status = 403;
+try {
+  if (allowed) {
+    ticked = postedRows(await readForm(Astro.request));
+    screen = await readScreen({ locals, actor, url });
+  }
+} catch (error) {
+  const refusal = refusalOf(error, { requestId: locals.requestId, page: 'everyone.export' });
+  Astro.response.status = refusal.status;
+  if (refusal.kind === 'invalid') {
+    refused = { title: t('applications.remind.selection'), lines: [] };
+    screen = await readScreen({ locals, actor, url }).catch(() => undefined);
+  }
+}
+---
+
+<EveryoneScreen
+  screen={screen}
+  url={url}
+  locale={locale}
+  ticked={screen && tickedOf(screen, ticked.map(itemOf))}
+  exporting={refused === undefined ? { recent: isRecentSignIn(session, Date.now()) } : undefined}
+  refused={refused}
+  forbidden={!allowed}
+/>

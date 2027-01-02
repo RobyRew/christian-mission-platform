@@ -13,7 +13,11 @@ import { languageText } from '../teams/words.ts';
 import type { Unit } from './countdown.ts';
 import type { OwnDoor } from './load.ts';
 
-export const TEAM_PATH = '/portal/team';
+/** The team of whoever reads (docs/slices/P1-23.md, section 4). */
+export const TEAM_PATH = '/team';
+
+/** Where the press that opens it is posted, and the address the page had, which leads on. */
+export const OPENING_POST = '/portal/team';
 
 /** What the address asks for: the morning, once the team is open, and the line of a press that came too early. */
 export const SEE = 'see';

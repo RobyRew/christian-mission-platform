@@ -24,6 +24,8 @@ import { outcomeOf, picturesText } from '../src/components/season-pictures/words
 
 const SEASON = '5eed0006-0000-4000-8000-0000000000b1';
 const PAGE = `/admin/seasons/${SEASON}`;
+/** The page the part stands on (docs/slices/P1-23.md, section 5), with the part open. */
+const PART = `/season/website?season=${SEASON}&open=pictures`;
 const ORIGIN = 'https://app.example.org';
 const t = translator('en');
 
@@ -161,7 +163,7 @@ describe('the closed part', () => {
   test('is one row that leads to the page with the part open, and draws no form and no image', async () => {
     const markup = await draw(closed(2, 2, 48), { query: '?lang=ro', locale: 'ro' });
     const [link = ''] = tagsOf(markup, 'a');
-    expect(attribute(link, 'href')).toBe(`${PAGE}?open=pictures&lang=ro#pictures`);
+    expect(attribute(link, 'href')).toBe(`${PART}&lang=ro#pictures`);
     expect(tagsOf(markup, 'h2')).toHaveLength(1);
     expect(tagsOf(markup, 'section').map((tag) => attribute(tag, 'id'))).toEqual(['pictures']);
     for (const tag of ['form', 'img', 'details']) expect(tagsOf(markup, tag), tag).toEqual([]);
@@ -170,10 +172,10 @@ describe('the closed part', () => {
   test('says what is chosen and what is drawn', () => {
     const say = (locale: Locale, featured: boolean, pictures: Pictures): string =>
       picturesText(translator(locale), locale, featured, pictures.counts);
-    expect(say('en', true, closed(2, 2, 48))).toBe('2 photographs · 48 of 48 drawn');
-    expect(say('en', true, closed(1, 1, 12))).toBe('1 photograph · 12 of 39 drawn');
+    expect(say('en', true, closed(2, 2, 48))).toBe('2 photographs, 48 of 48 drawn');
+    expect(say('en', true, closed(1, 1, 12))).toBe('1 photograph, 12 of 39 drawn');
     // One left the site: its pictures are neither there nor awaited.
-    expect(say('en', true, closed(2, 1, 39))).toBe('2 photographs · 39 of 39 drawn');
+    expect(say('en', true, closed(2, 1, 39))).toBe('2 photographs, 39 of 39 drawn');
     expect(say('en', true, closed(0, 0, 0))).toBe(`0 of ${String(pictureCount(0))} drawn`);
     // Between a photograph removed and the next round, more may stand than are wanted.
     expect(say('en', true, closed(0, 0, 33))).toBe('30 of 30 drawn');
@@ -273,11 +275,11 @@ describe('the open part', () => {
     };
     expect(await links({ older: true }, '?open=pictures')).toEqual({
       open: false,
-      links: [`${PAGE}?open=pictures&older=${String(CANDIDATES_SHOWN)}#pictures`],
+      links: [`${PART}&older=${String(CANDIDATES_SHOWN)}#pictures`],
     });
     expect(await links({ skipped: 24, older: true }, '?open=pictures&older=24')).toEqual({
       open: true,
-      links: [`${PAGE}?open=pictures&older=0#pictures`, `${PAGE}?open=pictures&older=48#pictures`],
+      links: [`${PART}&older=0#pictures`, `${PART}&older=48#pictures`],
     });
   });
 
@@ -292,7 +294,7 @@ describe('the open part', () => {
     expect(words(markup)).not.toContain(t('season.pictures.candidatesNone'));
     expect(words(markup)).not.toContain(t('season.pictures.consent'));
     expect(tagsOf(markup, 'a').map((link) => attribute(link, 'href'))).toEqual([
-      `${PAGE}?open=pictures&older=0#pictures`,
+      `${PART}&older=0#pictures`,
     ]);
   });
 
@@ -419,7 +421,7 @@ describe('what a post answers', () => {
 
   test('the address of the part keeps the language and nothing else of the page', () => {
     expect(partPath(SEASON, at('?lang=es&done=save'), { done: 'pictures.add' })).toBe(
-      `${PAGE}?open=pictures&done=pictures.add&lang=es#pictures`,
+      `${PART}&done=pictures.add&lang=es#pictures`,
     );
   });
 

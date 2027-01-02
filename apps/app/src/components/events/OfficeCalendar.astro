@@ -1,0 +1,486 @@
+---
+/**
+ * The office's calendar (docs/slices/P1-23.md, section 4 and picture 33; docs/slices/P1-22.md, 3.3): the season in hand, a
+ * month at a desk with its tasks and what comes next beside it, and on a phone a list of days. What can be left out is
+ * ticked over the month. A day, an event and a new one are sheets over it, one at a time, each with an address of its
+ * own, so nothing here needs a script; with one an event can be let go on another day.
+ *
+ * It is drawn at `/calendar`, and at the address of a post that was refused or that asks something first (./screen.ts).
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import {
+  eventDays,
+  monthGrid,
+  monthOfDay,
+  monthTitle,
+  shiftMonth,
+} from '@platform/season/events/calendar';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Panel from '../../layouts/Panel.astro';
+import { SEASON_SETTINGS, sees } from '../../panel/nav.ts';
+import type { SeaOf } from '../../shell/frame.ts';
+import { countText } from '../applications/words.ts';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import Notice from '../panel/Notice.astro';
+import { keptFields } from '../panel/question.ts';
+import SecretQuestion from '../panel/SecretQuestion.astro';
+import { SETTINGS_PATH } from '../season-editor/paths.ts';
+import { DEFAULT_TIME_ZONE } from '../season-editor/values.ts';
+import { withQuery } from '../staff/paths.ts';
+import { TASKS_PATH, taskPath } from '../tasks/paths.ts';
+import { ARRIVALS_PATH } from '../trip/paths.ts';
+
+import CalendarDone from './CalendarDone.astro';
+import DaySheet from './DaySheet.astro';
+import DragDays from './DragDays.astro';
+import EventLook from './EventLook.astro';
+import EventQuestion from './EventQuestion.astro';
+import EventSheet from './EventSheet.astro';
+import Lines from './Lines.astro';
+import {
+  ADD_EVENT,
+  ADD_PARAMETER,
+  bandOf,
+  dayAfter,
+  endOfProgramme,
+  entriesOf,
+  entriesOn,
+  type Entry,
+  eventEntry,
+  headed,
+  isMission,
+  NEW_TITLE,
+  OFFICE_CALENDAR,
+  type Part,
+  PARTS,
+  rangeText,
+  WEEKS,
+} from './office.ts';
+import OfficeDays from './OfficeDays.astro';
+import OfficeMonth from './OfficeMonth.astro';
+import OfficeNext from './OfficeNext.astro';
+import { EVENTS_PATH, eventPath, FEED_PATH, NEW_EVENT_PATH } from './paths.ts';
+import type { OfficeScreen } from './screen.ts';
+import TakeSheet from './TakeSheet.astro';
+import { newFields, postedFields } from './values.ts';
+import './office.css';
+
+interface Props {
+  screen: OfficeScreen;
+  locale: Locale;
+  /** The person who reads, called "You". */
+  reader: string;
+}
+
+const { screen, locale, reader } = Astro.props;
+const { view, shown, today, to, season, open, calendar, tasks, opened, seen, ask, posted } = screen;
+const t = translator(locale);
+const { url } = Astro;
+const { actor } = Astro.locals.access;
+const words = { locale, t, today };
+const seasonZone = calendar?.choices.seasons.find((each) => each.id === season?.id)?.timeZone;
+
+const given = {
+  tasks: tasks?.tasks ?? [],
+  arrivals: screen.arrivals,
+  colours: tasks?.colours ?? new Map(),
+  timeZone: seasonZone ?? DEFAULT_TIME_ZONE,
+};
+const month =
+  calendar === undefined
+    ? []
+    : entriesOf({ ...given, events: calendar.month }, view.without, words);
+const list =
+  calendar === undefined ? [] : entriesOf({ ...given, events: calendar.list }, view.without, words);
+
+const weeks = monthGrid(shown, month, (entry) => entry.days, today, WEEKS).map((week) =>
+  week.map((day) => ({ ...day, items: entriesOn(day.items, day.day) })),
+);
+
+// The mission is a band over its weeks, and one line of the list on its first day.
+const [mission] = [...(calendar?.month ?? []), ...(calendar?.list ?? [])].filter(isMission);
+const missionDays = mission === undefined ? [] : eventDays(mission);
+const [begins, ends] = [missionDays[0], missionDays.at(-1)];
+const teams = calendar?.choices.teams.filter((team) => team.season === season?.id).length ?? 0;
+const missionLine =
+  begins === undefined || ends === undefined
+    ? undefined
+    : [
+        rangeText(t, begins, ends, locale),
+        teams === 0
+          ? undefined
+          : t(plural(locale, 'events.programme.teams', teams), { count: countText(locale, teams) }),
+      ]
+        .filter((part) => part !== undefined)
+        .join(', ');
+const sea: SeaOf = {
+  seed: season?.slug ?? '',
+  colour: season?.state === 'archived' ? 'grey' : (season?.colour ?? 'orange'),
+  at: 0,
+};
+const band =
+  begins === undefined ||
+  ends === undefined ||
+  missionLine === undefined ||
+  view.without.has('season')
+    ? undefined
+    : {
+        bands: bandOf(weeks, begins, ends),
+        title: t('events.mission'),
+        line: missionLine,
+        sea,
+      };
+
+const dayHref = (day: string): string => to({ day });
+const entryHref = (entry: Entry): string => {
+  const event = entry.event?.id ?? entry.seen;
+  if (event !== undefined) return to({ event });
+  if (entry.task !== undefined) return withQuery(taskPath(entry.task.id), url);
+  if (entry.kind === 'arrival' && season !== undefined) {
+    return withQuery(ARRIVALS_PATH, url, { season: season.id });
+  }
+  return dayHref(entry.days[0] ?? today);
+};
+
+const from = view.earlier ? (list[0]?.days[0] ?? today) : today;
+const phone = list.filter((entry) => (entry.days.at(-1) ?? '') >= (view.earlier ? '' : today));
+const missionEntry: Entry[] =
+  begins === undefined || ends === undefined || band === undefined || ends < from
+    ? []
+    : [
+        {
+          key: 'mission',
+          kind: 'date',
+          title: t('events.mission'),
+          lang: undefined,
+          hour: undefined,
+          hours: undefined,
+          end: undefined,
+          note: missionLine,
+          place: undefined,
+          until: undefined,
+          cancelled: false,
+          look: 'date',
+          whom: undefined,
+          days: missionDays,
+          event: undefined,
+          seen: undefined,
+          task: undefined,
+          things: [],
+          order: '',
+        },
+      ];
+
+/** How many things stand under "Next". */
+const AHEAD = 6;
+const next = list
+  .filter(
+    (entry) =>
+      (entry.kind === 'event' || entry.kind === 'date') &&
+      !entry.cancelled &&
+      (entry.days[0] ?? '') >= today,
+  )
+  .slice(0, AHEAD);
+
+const PART_WORDS: Readonly<Record<Part, string>> = {
+  season: t('events.show.season'),
+  other: t('events.show.other'),
+  tasks: t('events.show.tasks'),
+};
+const shows = PARTS.filter((part) => part !== 'tasks' || tasks !== undefined).map((part) => {
+  const on = !view.without.has(part);
+  const without = new Set(view.without);
+  if (on) without.add(part);
+  else without.delete(part);
+  const what = PART_WORDS[part];
+  return {
+    on,
+    what,
+    href: to({}, { without }),
+    label: t(on ? 'events.show.yes' : 'events.show.no', { what }),
+  };
+});
+
+/** The form of the page an event that is let go on a day is posted with. */
+const MOVE = 'oc-move';
+const post = to({}, { path: EVENTS_PATH });
+
+/** An event that is read and not changed: one the reader does not keep, or one of a season that is over. */
+const look = opened?.event.archived === true ? opened.event : seen;
+
+// One sheet at a time: a question goes before the sheet it was asked from.
+const { day, takes } = view;
+const back = to();
+const typed = posted.form === undefined ? undefined : postedFields(posted.form);
+const sheet =
+  calendar === undefined
+    ? undefined
+    : posted.asks !== undefined
+      ? 'secret'
+      : ask !== undefined && posted.refusal === undefined
+        ? 'question'
+        : look !== undefined
+          ? 'look'
+          : opened !== undefined
+            ? 'event'
+            : view.adds
+              ? 'new'
+              : day !== undefined
+                ? takes && open
+                  ? 'take'
+                  : 'day'
+                : undefined;
+/** What the sheets of an event go back to: the day it was opened from, or the calendar. */
+const ofDay: Record<string, string> = day === undefined ? {} : { day };
+const atMission = (of: string): boolean =>
+  begins !== undefined && ends !== undefined && begins <= of && of <= ends;
+const settings =
+  season !== undefined && actor !== undefined && sees(actor, SEASON_SETTINGS, { season: season.id })
+    ? withQuery(SETTINGS_PATH, url, { season: season.id })
+    : undefined;
+const onDay = day === undefined ? [] : entriesOn(month, day);
+const action =
+  opened === undefined
+    ? to(ofDay, { path: NEW_EVENT_PATH })
+    : to(ofDay, { path: eventPath(opened.event.id) });
+---
+
+<Panel
+  title={calendar === undefined ? t('error.server.title') : t('panel.tab.calendar')}
+  locale={locale}
+  place={OFFICE_CALENDAR}
+>
+  <Fragment slot="actions">
+    <Action icon="calendar" href={withQuery(FEED_PATH, url)}>
+      {t('events.feed.open')}
+    </Action>
+    {calendar !== undefined && open && (
+      <Action
+        kind="primary"
+        icon="plus"
+        href={`${to({ [ADD_PARAMETER]: ADD_EVENT })}#${NEW_TITLE}`}
+      >
+        {t('app.new')}
+      </Action>
+    )}
+  </Fragment>
+  {calendar === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert">
+      <Action href={back}>{t('panel.today.again')}</Action>
+    </Empty>
+  ) : (
+    <div class="oc" data-season={sea.colour}>
+      {screen.missing && (
+        <Notice tone="refused" role="alert">
+          <p>{t('events.missing.title')}</p>
+        </Notice>
+      )}
+      {sheet === undefined &&
+        (screen.refusal === undefined ? (
+          <CalendarDone screen={screen} url={url} locale={locale} />
+        ) : (
+          <Lines url={url} locale={locale} refusal={screen.refusal} />
+        ))}
+      <div class="oc-both">
+        <section class="oc-month" aria-labelledby="oc-month">
+          <header class="oc-head">
+            <h2 id="oc-month">{headed(monthTitle(shown, locale), locale)}</h2>
+            <a
+              class="oc-round oc-round--ground"
+              href={to({}, { month: shiftMonth(shown, -1) })}
+              aria-label={t('events.month.previous')}
+            >
+              <Icon name="chevronLeft" size={20} />
+            </a>
+            <a
+              class="oc-round oc-round--ground"
+              href={to({}, { month: shiftMonth(shown, 1) })}
+              aria-label={t('events.month.next')}
+            >
+              <Icon name="chevronRight" size={20} />
+            </a>
+            <a class="oc-today" href={to({}, { month: monthOfDay(today) })}>
+              {t('events.today')}
+            </a>
+            <nav class="oc-shows" aria-label={t('events.show.legend')}>
+              {shows.map(({ on, what, href, label }) => (
+                <a href={href} aria-label={label}>
+                  <span class="oc-box" data-on={on ? '' : undefined} aria-hidden="true">
+                    {on && <Icon name="check" size={14} />}
+                  </span>
+                  <span>{what}</span>
+                </a>
+              ))}
+            </nav>
+          </header>
+          {open && (
+            <form id={MOVE} method="post" action={post}>
+              <input type="hidden" name="action" value="event.move" />
+            </form>
+          )}
+          <DragDays locale={locale} field="event" class="oc-area">
+            <OfficeMonth
+              weeks={weeks}
+              today={today}
+              locale={locale}
+              labelledby="oc-month"
+              dayHref={dayHref}
+              entryHref={entryHref}
+              move={open ? MOVE : undefined}
+              mission={band}
+            />
+          </DragDays>
+        </section>
+        <OfficeDays
+          entries={[...phone, ...missionEntry]}
+          from={from}
+          today={today}
+          locale={locale}
+          dayHref={dayHref}
+          entryHref={entryHref}
+          earlier={
+            view.earlier
+              ? { href: to({}, { earlier: false }), label: t('events.earlier.hide') }
+              : { href: to({}, { earlier: true }), label: t('events.earlier') }
+          }
+        />
+        <OfficeNext
+          tasks={
+            tasks === undefined
+              ? undefined
+              : {
+                  list: tasks.tasks,
+                  colours: tasks.colours,
+                  action: open ? post : undefined,
+                  href: (task) => withQuery(taskPath(task), url),
+                  all: withQuery(TASKS_PATH, url),
+                }
+          }
+          next={next}
+          nextHref={entryHref}
+          locale={locale}
+          reader={reader}
+        />
+      </div>
+      {sheet === 'secret' && posted.asks !== undefined && posted.form !== undefined && (
+        <SecretQuestion
+          words={posted.asks}
+          action={action}
+          fields={keptFields(posted.form)}
+          locale={locale}
+        />
+      )}
+      {sheet === 'question' && ask !== undefined && opened !== undefined && (
+        <EventQuestion
+          ask={ask}
+          event={opened.event}
+          action={action}
+          back={to({ ...ofDay, event: opened.event.id })}
+          locale={locale}
+        />
+      )}
+      {sheet === 'event' && opened !== undefined && (
+        <EventSheet
+          opened={opened}
+          fields={typed}
+          typedOn={posted.refusal === undefined ? (posted.form?.get('expected') ?? null) : null}
+          choices={calendar.choices}
+          refusal={screen.refusal}
+          day={undefined}
+          today={today}
+          action={action}
+          back={to(ofDay)}
+          ask={(question) => to({ ...ofDay, event: opened.event.id, ask: question })}
+          locale={locale}
+        >
+          <CalendarDone screen={screen} url={url} locale={locale} />
+        </EventSheet>
+      )}
+      {sheet === 'look' && look !== undefined && (
+        <EventLook
+          event={look}
+          entry={eventEntry(look, given, words)}
+          today={today}
+          back={to(ofDay)}
+          locale={locale}
+        >
+          {screen.refusal !== undefined && (
+            <Lines url={url} locale={locale} refusal={screen.refusal} />
+          )}
+        </EventLook>
+      )}
+      {sheet === 'new' && (
+        <EventSheet
+          opened={undefined}
+          fields={
+            typed ??
+            newFields(calendar.choices, {
+              day: day ?? today,
+              season: open ? season?.id : undefined,
+              programme: day !== undefined && atMission(day),
+              after: day === undefined ? undefined : endOfProgramme(calendar.month, day),
+            })
+          }
+          typedOn={null}
+          choices={calendar.choices}
+          refusal={screen.refusal}
+          day={day}
+          today={today}
+          action={action}
+          back={to(ofDay)}
+          ask={() => back}
+          locale={locale}
+        />
+      )}
+      {sheet === 'take' && day !== undefined && (
+        <TakeSheet
+          day={day}
+          today={today}
+          locale={locale}
+          days={calendar.programmes}
+          action={to({ day }, { path: EVENTS_PATH })}
+          back={dayHref(day)}
+        />
+      )}
+      {sheet === 'day' && day !== undefined && (
+        <DaySheet
+          day={day}
+          today={today}
+          locale={locale}
+          entries={onDay}
+          mission={atMission(day) && band !== undefined ? missionLine : undefined}
+          entryHref={(entry) => {
+            const event = entry.event?.id ?? entry.seen;
+            return event === undefined ? entryHref(entry) : to({ event, day });
+          }}
+          back={back}
+          previous={to({ day: dayAfter(day, -1) })}
+          next={to({ day: dayAfter(day) })}
+          add={open ? to({ day, [ADD_PARAMETER]: ADD_EVENT }) : undefined}
+          take={open && season !== undefined ? to({ day, take: 'yes' }) : undefined}
+          settings={settings}
+        >
+          {screen.refusal === undefined ? (
+            <CalendarDone screen={screen} url={url} locale={locale} />
+          ) : (
+            <Lines url={url} locale={locale} refusal={screen.refusal} />
+          )}
+        </DaySheet>
+      )}
+    </div>
+  )}
+</Panel>
+
+<script>
+  // A notification and a calendar file name an event by its place in a person's own calendar, `#event-<id>`. The month of
+  // the office has no such place, so its sheet is opened; without a script the list of a phone has the place.
+  const named = /^#event-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(location.hash)?.[1];
+  if (named !== undefined && document.querySelector('dialog[open]') === null) {
+    const address = new URL(location.href);
+    address.hash = '';
+    address.searchParams.set('event', named);
+    location.replace(address);
+  }
+</script>

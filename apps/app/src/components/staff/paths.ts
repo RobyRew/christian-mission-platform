@@ -24,8 +24,6 @@ export const OWN_SEASON: ReadonlySet<string> = new Set([
   '/admin/applications',
   '/admin/applications/export',
   '/admin/contributions',
-  '/admin/events',
-  '/admin/events/new',
   '/admin/money',
   '/admin/money/advances',
   '/admin/money/budget',
@@ -51,7 +49,11 @@ export const OWN_SEASON: ReadonlySet<string> = new Set([
  */
 export const inOffice = (path: string): boolean =>
   path === '/' ||
-  /^\/(?:admin|people|everyone|teams|messages|money|materials|calendar\/tasks)(\/|$)/.test(path);
+  // Not what stands under it: the links of a person's own calendar are of no season.
+  path === '/calendar' ||
+  /^\/(?:admin|people|everyone|teams|messages|money|materials|season|calendar\/tasks)(\/|$)/.test(
+    path,
+  );
 
 /**
  * The season the page at `url` carries for the frame: what the frame wrote into the address of a page that is of no

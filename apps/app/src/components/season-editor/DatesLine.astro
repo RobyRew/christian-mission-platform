@@ -1,0 +1,74 @@
+---
+/**
+ * The season's own line of dates (docs/slices/P1-23.md, section 5; picture 21): each date there is with its field, in the
+ * order of the calendar, under each other along a line that runs down (./settings.css). What is over is drawn full, and
+ * a date that does not fit says so under its field.
+ *
+ * Where there is room for it the script draws the line across: the months from the first date to the last, today where
+ * the sun stands, and each date at its day (./dates-line.ts, by the count of ./line.ts). The server cannot: a place is a
+ * number of its own for each date, and the policy of the pages refuses a `style` attribute. The room is kept until then.
+ * The marks can be taken along that line; the fields say and do the same.
+ */
+import { siteDateLocale } from '@platform/content/dates';
+import { type Locale, translator } from '@platform/i18n';
+
+import { faultText } from '../staff/words.ts';
+
+import DateItem from './DateItem.astro';
+import { DAY_FAULTS, type WrongDay } from './days.ts';
+import { ITEMS, itemsOf, type LineDays, TEAMS_DAY } from './line.ts';
+
+interface Props {
+  values: Readonly<Record<string, string>>;
+  stored: Readonly<Record<string, string>>;
+  faults: ReadonlyMap<string, string>;
+  wrong: ReadonlyMap<string, WrongDay>;
+  /** Today where the season takes place. */
+  today: string;
+  locale: Locale;
+  /** Where the day of the teams is set, for whoever may open it. */
+  teams?: string | undefined;
+}
+
+const { values, stored, faults, wrong, today, locale, teams } = Astro.props;
+const t = translator(locale);
+const days = values as LineDays;
+const dates = itemsOf(days).flatMap(({ key, to }) => {
+  const item = ITEMS.find((each) => each.key === key);
+  return item === undefined ? [] : [{ item, past: to < today }];
+});
+const words = {
+  was: t('season.line.was'),
+  use: t('season.line.use'),
+  today: t('season.line.today'),
+  faults: Object.fromEntries(DAY_FAULTS.map((code) => [code, faultText(t, 'season', code)])),
+};
+---
+
+<div class="sl-box" data-line-box>
+  <div
+    class="sl"
+    data-line
+    data-empty={dates.length === 0 ? '' : undefined}
+    data-today={today}
+    data-lang={siteDateLocale(locale)}
+    data-teams={values[TEAMS_DAY] ?? ''}
+    data-words={JSON.stringify(words)}
+  >
+    <div class="sl-across" data-line-across aria-hidden="true"></div>
+    <ol class="sl-items" data-line-items role="list">
+      {dates.map(({ item, past }) => (
+        <DateItem
+          item={item}
+          values={values}
+          stored={stored}
+          faults={faults}
+          wrong={wrong}
+          past={past}
+          href={teams}
+          locale={locale}
+        />
+      ))}
+    </ol>
+  </div>
+</div>

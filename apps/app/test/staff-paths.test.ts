@@ -1,7 +1,6 @@
 // The addresses the pages of the office draw (src/components/staff/paths.ts, src/components/applications/paths.ts;
 // docs/slices/P1-22.md, sections 2 and 3.3): the season chosen in the frame stays in the links of the pages that are of
 // no season, and nowhere else, and a record opened from Today says so in every address of a record drawn on it.
-import { peopleViewOf } from '@platform/apply/people/directory';
 import { describe, expect, test } from 'vitest';
 
 import {
@@ -13,7 +12,7 @@ import {
   viewAddress,
   viewOfUrl,
 } from '../src/components/applications/paths.ts';
-import { peopleAddress } from '../src/components/people/paths.ts';
+import { askedOf, everyoneAddress } from '../src/components/people/directory/paths.ts';
 import { OWN_SEASON, seasonCarried, withQuery } from '../src/components/staff/paths.ts';
 import { PANEL_PAGES } from '../src/panel/nav.ts';
 
@@ -71,10 +70,10 @@ describe('the season of the frame in a link', () => {
   });
 
   test('stays in the addresses of the list of people, which writes its own', () => {
-    const url = at(`/admin/people?season=${SEASON}&q=a`);
-    const view = peopleViewOf(url.searchParams);
-    expect(at(peopleAddress(view, url)).searchParams.get('season')).toBe(SEASON);
-    expect(peopleAddress(view, at('/admin/people?q=a'))).not.toContain('season=');
+    const url = at(`/everyone?season=${SEASON}&group=new`);
+    expect(at(everyoneAddress(url, askedOf(url))).searchParams.get('season')).toBe(SEASON);
+    const plain = at('/everyone?group=new');
+    expect(everyoneAddress(plain, askedOf(plain))).toBe('/everyone?group=new');
   });
 });
 

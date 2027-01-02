@@ -1,0 +1,79 @@
+/*
+ * What is asked of an event (EventForm.astro; docs/slices/P1-22.md, 3.3). `evf-` names a class of it. Tokens of
+ * packages/ui only. What an answer does not need leaves by `:has()`, so no rule here needs a script.
+ */
+
+.evf {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+/* The day and its two hours on one line; in a narrow sheet the hours share one under the day. */
+.evf-when {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.875rem 0.75rem;
+}
+
+.evf-day {
+  grid-column: 1 / -1;
+}
+
+@container (width >= 28rem) {
+  .evf-when:not(.evf-when--hours) {
+    grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+  }
+
+  .evf-day {
+    grid-column: auto;
+  }
+}
+
+.evf-who,
+.evf-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.evf-tell {
+  display: grid;
+  gap: 0.125rem;
+}
+
+/* A whole day has no hours. */
+.evf:has(input[name='allDay']:checked):not(:has(input[name='kind'][value='programme']:checked))
+  .evf-hour {
+  display: none;
+}
+
+/* Only what the answer to "Who it is for" needs is drawn under it. */
+.evf:has(input[name='visibility']:not([value='team']):checked) .evf-teams,
+.evf:has(input[name='visibility']:not([value='role']):checked) .evf-place--role,
+.evf:has(input[name='visibility']:not([value='region']):checked) .evf-place--region,
+.evf:has(input[name='visibility'][value='team']:checked) .evf-place--season {
+  display: none;
+}
+
+/* An event of everybody may name a region of its own: one that does keeps it in sight. */
+.evf:has(input[name='visibility'][value='public']:checked)
+  .evf-place--region:not(:has(option[value='']:checked)) {
+  display: flex;
+}
+
+/*
+ * A thing of a day's programme is for all who come or for teams, and lasts no whole day. An answer that stood before is
+ * kept in sight while it is chosen, so that it can be changed.
+ */
+.evf:has(input[name='kind'][value='programme']:checked)
+  .mp-chip:has(
+    input[name='visibility']:is([value='region'], [value='role'], [value='public']):not(:checked)
+  ),
+.evf:has(input[name='kind'][value='programme']:checked) :is(.evf-whole, .evf-until) {
+  display: none;
+}

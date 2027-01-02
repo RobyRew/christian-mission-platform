@@ -52,7 +52,7 @@ const REFUSED = {
     label: 'Sarcină · Confirm the hall',
     link: null,
   }),
-  path: `/portal/team/tasks/${TASK}`,
+  path: `/team/tasks/${TASK}`,
 };
 
 const draw = (options?: Parameters<typeof drawSync>[1]) => drawSync(SyncPageFile, options);
@@ -87,7 +87,7 @@ describe('without a connection', () => {
     expect(text(expense ?? '')).toContain('Example Market, 312 MDL');
     expect(expense).toContain(`data-of="/portal/money/${TEAM}/new"`);
     expect(text(tick ?? '')).toContain('Buy bread');
-    expect(tick).toContain('data-of="/portal/tasks"');
+    expect(tick).toContain('data-of="/team/tasks"');
     for (const row of [expense, tick]) {
       expect(row).toContain('sy-row--waits');
       expect(row).toContain('Take it back');
@@ -144,7 +144,7 @@ describe('without a connection', () => {
     );
     expect(text(form)).toContain('Not sent: the form could not be read.');
     expect(form).toContain('class="sy-fixable"');
-    expect(form).toMatch(/<a[^>]*href="\/portal\/tasks"/);
+    expect(form).toMatch(/<a[^>]*href="\/team\/tasks"/);
     expect(text(forbidden)).toContain('Not sent: you can no longer do this.');
     // The style sheet hides the link of a row that holds no `sy-fixable`.
     expect(forbidden).not.toContain('sy-fixable');
@@ -174,7 +174,7 @@ describe('without a connection', () => {
     expect(seen(html)).toContain('Nothing waits to be sent.');
     const list = /id="sync-kept"[^]*?<\/ul>/.exec(seen(html))?.[0] ?? '';
     for (const href of [
-      '/portal/tasks',
+      '/team/tasks',
       `/checklists/${syncPageOf().seasons[0]?.id ?? ''}`,
       `/portal/money/${syncPageOf().teams[0]?.id ?? ''}/new`,
       '/materials',
@@ -204,7 +204,7 @@ describe('with a connection', () => {
     expect(text(row)).toContain('Confirm the hall Sarcină, 23 dec.');
     expect(row).not.toContain('·');
     expect(text(row)).toContain(translator('ro')('sync.refused.stale'));
-    expect(row).toMatch(new RegExp(`<a[^>]*href="/portal/team/tasks/${TASK}\\?lang=ro"`));
+    expect(row).toMatch(new RegExp(`<a[^>]*href="/team/tasks/${TASK}\\?lang=ro"`));
     expect(sheetOf(html)).toContain('Netrimise');
     expect(sheetOf(html)).not.toContain('Așteaptă semnal');
   });
@@ -238,7 +238,7 @@ describe('with a connection', () => {
     const { text: html } = await draw();
     const past = /<details class="sy-past"[^]*?<\/details>/.exec(html)?.[0] ?? '';
     expect(past).not.toMatch(/<details[^>]*\sopen/);
-    expect(past).toContain(`href="/portal/team/tasks/${TASK}"`);
+    expect(past).toContain(`href="/team/tasks/${TASK}"`);
     expect(text(past)).toContain('A torch Not sent. That item is no longer on the list.');
     // A settled refusal is nothing to do.
     expect(rowsOf(html)).toEqual([]);

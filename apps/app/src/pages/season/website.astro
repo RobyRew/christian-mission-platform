@@ -1,0 +1,23 @@
+---
+/**
+ * The name of the season in hand and what the website shows of it (docs/slices/P1-23.md, section 5), behind
+ * `seasons.manage` in any place. Its forms post to the season's own addresses, which lead back here.
+ */
+import { loadWebsitePage } from '../../components/season-editor/load.ts';
+import { openSection } from '../../components/season-editor/office.ts';
+import WebsiteScreen from '../../components/season-editor/WebsiteScreen.astro';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const opened = await openSection(Astro, actor, {
+  page: 'season.website',
+  load: (client, id) =>
+    loadWebsitePage(client, { id, person: actor.person, url: Astro.url, locale }),
+});
+if (opened.leads === undefined) Astro.response.status = opened.read.status;
+else Astro.locals.seeOther = opened.leads;
+---
+
+{opened.leads === undefined && <WebsiteScreen read={opened.read} locale={locale} />}

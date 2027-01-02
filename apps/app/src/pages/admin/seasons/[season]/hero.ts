@@ -46,7 +46,7 @@ import { getSeason, type Season, setHeroAsset } from '@platform/season/store';
 import type pg from 'pg';
 
 import { withdrawIfUnused } from '../../../../components/season-editor/media.ts';
-import { seasonPath } from '../../../../components/season-editor/paths.ts';
+import { WEBSITE_PATH } from '../../../../components/season-editor/paths.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import { failureFields } from '../../../../database.ts';
 import { asStaff, FormRefusal, readForm, seeOther } from '../../../../staff.ts';
@@ -115,7 +115,7 @@ function isPublic(season: Season): boolean {
 
 /** The editor's path with the outcome in its query, and the language of the request when it named one. */
 function editorPath(context: APIContext, season: string, query: Record<string, string>): string {
-  return withQuery(seasonPath(season), context.url, query);
+  return withQuery(WEBSITE_PATH, context.url, { season, ...query });
 }
 
 /** The answer after a post (ruling 26): 303 to `path`, which the middleware writes from `seeOther`. */

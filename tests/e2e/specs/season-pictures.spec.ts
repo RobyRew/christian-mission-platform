@@ -35,7 +35,10 @@ const SAM: FakeAccount = (() => {
 /** The test's client for the sign-in's limit, and the next one for a retry (support/servers.ts). */
 const CLIENT = 151;
 
+/** The season's own address, which gives the files of its pictures. */
 const SEASON_PATH = `/admin/seasons/${HOME_SEASON.id}`;
+/** The section of the season's settings the part stands in (docs/slices/P1-23.md, section 5). */
+const WEBSITE_PATH = '/season/website';
 
 /** The narrowest screen the pages are held to, and a computer's. */
 const SIZES = [
@@ -120,13 +123,13 @@ test.describe(`the photographs of a season's pictures (season-pictures) ${HOME_T
     await setFactorEntries(page.request, FACTORS_ORIGIN, SAM.id, [
       { type: 'Totp', createdAt: new Date(Date.now() - 3_600_000).toISOString() },
     ]);
-    await signIn(page, SAM, SEASON_PATH);
+    await signIn(page, SAM, WEBSITE_PATH);
     await expectNoScript(page);
 
     // Closed: a row with what is drawn, which leads to the part.
     await expect(part(page)).toContainText(progress(0, pictureCount(0)));
     await expect(part(page).getByRole('img')).toHaveCount(0);
-    await follow(page, part(page).getByRole('link'), SEASON_PATH);
+    await follow(page, part(page).getByRole('link'), WEBSITE_PATH);
     await expect(page).toHaveURL((url) => url.searchParams.get('open') === 'pictures');
     await expect(part(page).getByText(en['season.pictures.none'])).toBeVisible();
 
@@ -157,7 +160,7 @@ test.describe(`the photographs of a season's pictures (season-pictures) ${HOME_T
     const english = pictures.filter(
       (picture) => picture.season === HOME_SEASON.id && picture.language === 'en',
     );
-    await page.goto(`${APP_ORIGIN}${SEASON_PATH}?open=pictures`);
+    await page.goto(`${APP_ORIGIN}${WEBSITE_PATH}?open=pictures`);
     await expect(part(page)).toContainText(progress(pictureCount(1), pictureCount(1)));
     const drawn = part(page).getByRole('list', { name: en['season.pictures.drawn'] });
     await expect(drawn.getByRole('link')).toHaveCount(english.length);

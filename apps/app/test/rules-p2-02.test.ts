@@ -103,7 +103,7 @@ describe('the way back of a person’s own pages (panel/nav.ts)', () => {
     for (const pattern of ['/account/second-factor', '/account/data', '/notifications/settings']) {
       expect([pattern, wayBack(contextOf(NO_ROLE, pattern))?.href]).toEqual([pattern, '/me']);
     }
-    for (const pattern of ['/home', '/trip', '/portal/team', '/notifications']) {
+    for (const pattern of ['/home', '/trip', '/team', '/notifications']) {
       expect([pattern, wayBack(contextOf(GOES, pattern))]).toEqual([pattern, undefined]);
     }
     // Whoever waits has no menu, so that every page but their one leads back to it.

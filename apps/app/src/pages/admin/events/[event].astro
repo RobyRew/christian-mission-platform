@@ -1,206 +1,75 @@
 ---
 /**
- * One event (docs/slices/P2-07.md, choices 1 to 5), behind `events.manage` held anywhere; the database gives
- * the event only within the reader's reach, and answers 404 otherwise. Its form saves it; a second card
- * cancels it or takes the cancellation back, and removes it. Each posts `action` here with the version read,
- * under `events.manage` (components/events/actions.ts), and comes back with `?done=`; a removal goes to the
- * list. A refused post is drawn again with its status, the form holding what was typed. A public event that
- * has not begun offers to tell the newsletter's subscribers, once, as a season's state page does; once asked,
- * the card says when and to how many (docs/slices/P4-07.md, choice 9). Words that name a village still a secret are
- * asked about before they are saved (docs/slices/P1-24.md, rule 6). A save, a cancellation and its return tell whoever
- * sees the event at once when "Tell them now" is ticked (docs/slices/P1-24.md, section 6); a removal tells nobody, so it
- * is a form of its own without that tick. No script.
+ * Where what is done with one event is posted (docs/slices/P2-07.md, choices 1 to 5), behind `events.manage` held anywhere;
+ * the database gives the event only within the reader's reach, and it is not found otherwise. Its sheet stands over
+ * `/calendar` (docs/slices/P1-23.md, section 4), where a read leads on to in one step.
+ *
+ * Each post carries `action` and the version read, and is taken under `events.manage` (components/events/actions.ts): a
+ * save, a cancellation, its return, a removal, or word to the newsletter's subscribers, once (docs/slices/P4-07.md, choice
+ * 9). It leads back to the calendar as it was looked at. A refused one is drawn again here with its status, the sheet
+ * holding what was typed. Words that name a village still a secret are asked about before they are saved
+ * (docs/slices/P1-24.md, rule 6). No script.
  */
 import { normalId } from '@platform/core/access/scopes';
-import { wordsIn, wordsLang } from '@platform/season/events/calendar';
-import type { EventChoices, EventRecord } from '@platform/season/events/events';
-import type { EventNotice } from '@platform/season/events/newsletter';
 
-import EventForm from '../../../components/events/EventForm.astro';
-import Lines from '../../../components/events/Lines.astro';
 import { performEventAction } from '../../../components/events/actions.ts';
-import { loadEventPage, offersNotice } from '../../../components/events/load.ts';
-import { EVENTS_PATH, eventPath } from '../../../components/events/paths.ts';
-import { type Refusal, refusalOf } from '../../../components/events/refusal.ts';
-import { recordValues } from '../../../components/events/values.ts';
-import Action from '../../../components/panel/Action.astro';
-import Badge from '../../../components/panel/Badge.astro';
-import Card from '../../../components/panel/Card.astro';
-import Empty from '../../../components/panel/Empty.astro';
-import { answerOf, keptFields } from '../../../components/panel/question.ts';
-import SaveBar from '../../../components/panel/SaveBar.astro';
-import type { SecretWords } from '../../../components/panel/secret-words.ts';
-import SecretQuestion from '../../../components/panel/SecretQuestion.astro';
-import Fold from '../../../components/makers/Fold.astro';
-import { postedValues, type Values } from '../../../components/staff/form.ts';
-import { withQuery } from '../../../components/staff/paths.ts';
-import { utcText } from '../../../components/staff/words.ts';
-import Panel from '../../../layouts/Panel.astro';
+import { ASKS, backTo, onMonthOf } from '../../../components/events/office.ts';
+import OfficeCalendar from '../../../components/events/OfficeCalendar.astro';
+import { refusalOf } from '../../../components/events/refusal.ts';
+import { type OfficeScreen, type Posted, readOffice } from '../../../components/events/screen.ts';
+import { answerOf } from '../../../components/panel/question.ts';
 import { asStaff, readForm, staffRequest } from '../../../staff.ts';
-import '../../../components/events/events.css';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
-const where = { requestId: Astro.locals.requestId, page: 'events.event' };
-const id = normalId(Astro.params['event'] ?? '');
+const { actor, locale } = staffRequest(Astro);
+const { params, url } = Astro;
+const given = params['event'] ?? '';
+const id = normalId(given);
 
-let refusal: Refusal | undefined;
-let posted: Values | undefined;
-/** The question about a secret name, with the fields it posts again. */
-let question: { words: SecretWords; form: URLSearchParams } | undefined;
-/** The version the typed words were written on: drawn again unsaved, they do not take a later one for theirs. */
-let typedOn: string | null = null;
-if (id !== undefined && Astro.request.method === 'POST') {
-  let form: URLSearchParams | undefined;
+let screen: OfficeScreen | undefined;
+if (Astro.request.method === 'POST' && id !== undefined) {
+  let posted: Posted = { event: id };
   try {
-    const body = await readForm(Astro.request);
-    form = body;
-    // "Change it" does nothing but draw the form as it was typed.
-    if (body.get('action') === 'event.save' && answerOf(body) === 'no') {
-      posted = postedValues(body);
-      typedOn = body.get('expected');
-    } else {
-      const done = await asStaff(Astro.locals.services().pool, actor, 'events.manage', (client) =>
-        performEventAction(client, id, body),
+    const form = await readForm(Astro.request);
+    // What was typed is drawn again; a question has nothing typed in it.
+    if (form.get('action') === 'event.save') posted = { ...posted, form };
+    const ask = ASKS.find((each) => form.get('action') === `event.${each}`);
+    // "Change it" does nothing but draw the form as it was typed, and nothing with a question is done without its answer.
+    if (ask !== undefined && answerOf(form) !== 'yes') posted = { ...posted, ask };
+    else if (ask !== undefined || answerOf(form) !== 'no') {
+      const outcome = await asStaff(
+        Astro.locals.services().pool,
+        actor,
+        'events.manage',
+        (client) => performEventAction(client, id, form),
       );
-      if (typeof done === 'string') {
-        Astro.locals.seeOther = withQuery(
-          done === 'event.remove' ? EVENTS_PATH : eventPath(id),
-          Astro.url,
-          {
-            done,
-          },
-        );
-      } else {
-        question = { words: done.asks, form: body };
-        posted = postedValues(body);
-        typedOn = body.get('expected');
+      if ('asks' in outcome) posted = { ...posted, asks: outcome.asks };
+      else {
+        const { done, day } = outcome;
+        Astro.locals.seeOther = backTo(url, {
+          ...onMonthOf(url, day),
+          // Its sheet says when the subscribers are told, and how many.
+          ...(done.startsWith('event.newsletter') ? { event: id } : {}),
+          done,
+        });
       }
     }
   } catch (error) {
-    refusal = refusalOf(error, where);
-    if (form !== undefined && form.get('action') === 'event.save') posted = postedValues(form);
+    const where = { requestId: Astro.locals.requestId, page: 'events.event' };
+    posted = { ...posted, refusal: refusalOf(error, where) };
   }
-}
-
-let page: { event: EventRecord; choices: EventChoices; notice: EventNotice | null } | undefined;
-let missing = id === undefined;
-if (id !== undefined && Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
-  try {
-    page = await loadEventPage(Astro.locals.services().pool, actor, id);
-  } catch (error) {
-    const read = refusalOf(error, where);
-    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
-    else refusal = read;
+  if (Astro.locals.seeOther === undefined) {
+    screen = await readOffice(Astro, actor, posted);
+    Astro.response.status = screen.status;
   }
+} else {
+  const done = url.searchParams.get('done');
+  Astro.locals.seeOther = backTo(url, {
+    event: id ?? given,
+    ...(done === null ? {} : { done }),
+  });
 }
-if (missing) Astro.response.status = 404;
-else if (refusal !== undefined) Astro.response.status = refusal.status;
-
-const self = id === undefined ? EVENTS_PATH : withQuery(eventPath(id), Astro.url);
-const title = page === undefined ? undefined : wordsIn(page.event.title, locale);
-const faults = refusal?.kind === 'refused' ? refusal.fields : [];
-const offer = page !== undefined && offersNotice(page.event, page.notice);
-const told = page?.notice ?? null;
-const toldAt = told?.sentAt ?? told?.scheduledAt ?? null;
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Panel
-    title={title ?? (missing ? t('events.missing.title') : t('error.server.title'))}
-    titleLang={page === undefined ? undefined : wordsLang(page.event.title, locale)}
-    documentTitle={t('panel.page.event')}
-    locale={locale}
-    names={title === undefined ? {} : { '/admin/events/[event]': title }}
-  >
-    {page?.event.cancelled === true && (
-      <span slot="actions" class="mk-head-state">
-        <Badge tone="warn">{t('events.cancelled')}</Badge>
-      </span>
-    )}
-    {page === undefined ? (
-      missing ? (
-        <Empty title={t('events.missing.title')} text={t('events.missing.text')} icon="calendar">
-          <Action href={withQuery(EVENTS_PATH, Astro.url)}>{t('events.button.back')}</Action>
-        </Empty>
-      ) : (
-        <Empty title={t('error.server.text')} icon="alert" />
-      )
-    ) : (
-      <div class="se-page">
-        <Lines url={Astro.url} locale={locale} refusal={refusal} form="edit" />
-        {question !== undefined && (
-          <SecretQuestion
-            words={question.words}
-            action={self}
-            fields={keptFields(question.form)}
-            locale={locale}
-          />
-        )}
-        <form method="post" action={self} class="se-form">
-          <input type="hidden" name="expected" value={typedOn ?? String(page.event.version)} />
-          <EventForm
-            id="edit"
-            values={posted ?? recordValues(page.event)}
-            choices={page.choices}
-            locale={locale}
-            faults={faults}
-          />
-          <SaveBar>
-            <Action kind="primary" name="action" value="event.save">
-              {t('events.button.save')}
-            </Action>
-          </SaveBar>
-        </form>
-        {(offer || told !== null) && (
-          <Card title={t('events.newsletter.title')} id="event-newsletter">
-            {told !== null ? (
-              <p>
-                {t(told.state === 'sent' ? 'events.newsletter.sent' : 'events.newsletter.asked', {
-                  date: toldAt === null ? '' : utcText(locale, toldAt),
-                  count: String(told.recipients),
-                })}
-              </p>
-            ) : (
-              <form method="post" action={self} class="mk-line">
-                <input type="hidden" name="expected" value={String(page.event.version)} />
-                <p>{t('events.newsletter.text')}</p>
-                <Action name="action" value="event.newsletter" icon="send">
-                  {t('events.button.newsletter')}
-                </Action>
-              </form>
-            )}
-          </Card>
-        )}
-        <Fold title={t('events.state.title')} open={page.event.cancelled}>
-          <p>{page.event.cancelled ? t('events.state.cancelledText') : t('events.state.text')}</p>
-          <div class="mk-actions">
-            <form method="post" action={self} class="mk-actions">
-              <input type="hidden" name="expected" value={String(page.event.version)} />
-              <label class="se-check">
-                <input name="tell" type="checkbox" value="yes" />
-                <span>{t('events.tell')}</span>
-              </label>
-              {page.event.cancelled ? (
-                <Action name="action" value="event.restore" icon="undo">
-                  {t('events.button.restore')}
-                </Action>
-              ) : (
-                <Action name="action" value="event.cancel" icon="xCircle">
-                  {t('events.button.cancel')}
-                </Action>
-              )}
-            </form>
-            <form method="post" action={self}>
-              <input type="hidden" name="expected" value={String(page.event.version)} />
-              <Action kind="danger" name="action" value="event.remove" icon="trash">
-                {t('events.button.remove')}
-              </Action>
-            </form>
-          </div>
-        </Fold>
-      </div>
-    )}
-  </Panel>
-)}
+{screen !== undefined && <OfficeCalendar screen={screen} locale={locale} reader={actor.person} />}

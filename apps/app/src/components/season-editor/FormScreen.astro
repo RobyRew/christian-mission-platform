@@ -1,0 +1,51 @@
+---
+/**
+ * The form of a season and its consents (docs/slices/P1-23.md, section 5): the questions of the application form, which
+ * the consents are among, as the editor of the questions draws them (../form-builder/QuestionsScreen.astro). Its forms
+ * and its links go to the season's own address, where the posts are, and what is read there leads back here.
+ */
+import type { Locale } from '@platform/i18n';
+
+import { questionsPath } from '../form-builder/paths.ts';
+import QuestionsScreen from '../form-builder/QuestionsScreen.astro';
+import type { QuestionsRequest } from '../form-builder/request.ts';
+
+import { SEASON_QUESTIONS, type SectionHead } from './office.ts';
+import SettingsFrame from './SettingsFrame.astro';
+import '../form-builder/builder.css';
+
+interface Props {
+  head: SectionHead;
+  /** What was read, and what a refused post left; none when there is no season to show. */
+  request: QuestionsRequest | undefined;
+  refusal?: { kind: string } | undefined;
+  locale: Locale;
+}
+
+const { head, request, refusal = request?.refusal, locale } = Astro.props;
+const page = request?.page ?? null;
+const base = questionsPath(head.season);
+const url = new URL(`${base}${Astro.url.search}`, Astro.url);
+---
+
+<SettingsFrame
+  section="form"
+  place={SEASON_QUESTIONS}
+  read={{ ...head, refusal }}
+  season={page?.season}
+  locale={locale}
+>
+  {page !== null && request !== undefined && (
+    <QuestionsScreen
+      page={page}
+      refusal={request.refusal}
+      posted={request.posted}
+      confirm={request.confirm}
+      base={base}
+      links
+      kind="application"
+      locale={locale}
+      url={url}
+    />
+  )}
+</SettingsFrame>

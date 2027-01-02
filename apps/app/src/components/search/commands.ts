@@ -92,7 +92,10 @@ export const COMMANDS = [
     label: 'panel.page.newEvent',
     words: 'search.do.new.words',
     icon: 'plus',
-    page: '/admin/events/new',
+    page: '/admin/events',
+    query: { add: 'event' },
+    at: 'event-new',
+    asks: '/admin/events/new',
   },
   {
     label: 'survey.list.new',

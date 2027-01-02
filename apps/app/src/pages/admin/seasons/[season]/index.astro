@@ -1,843 +1,148 @@
 ---
 /**
- * A season's page (docs/slices/P1-01.md, part 2, "The pieces"), behind `seasons.manage` for the season the
- * address names: its identity, dates and training, the age it says and the lowest it takes, its auto-advance, its cost and contact in each region,
- * the words of each public state, and its hero picture. Each section is a form of its own that posts one
- * action of the action schema (src/components/season-editor/actions.ts) with the version it was drawn with;
- * the hero's upload, and the use of a picture uploaded on a public season, post to the hero route
- * (ruling 27).
+ * Where the forms of a season's settings are posted (docs/slices/P1-01.md, part 2, "The pieces"), behind
+ * `seasons.manage` for the season the address names, and the address its page had: a read leads on in one step to the
+ * section that holds what it asked for (docs/slices/P1-23.md, section 4).
  *
- * After an action the browser is sent back here with `?done=<action>`; a refused action draws the page
- * again with its status (ruling 26). A hero the season stops using is withdrawn after the change has
- * committed, unless something else in public use names it (decision 16). No script (ruling 29).
- *
- * Drawn in the control panel (docs/slices/P1-18.md): the season's name is the title, its state beside it, its
- * pages the tabs under it. Each section is a closed row that says what it holds and opens in place
- * (components/makers/Part.astro): the page was one column of every form of the season, fifteen screens long.
- * A refused post opens its own section with what was typed.
+ * A post is one action of src/components/season-editor/actions.ts with the version it was drawn with. The save of the
+ * dates, the ages and the price is one action for all that was changed, in one transaction. After an action the
+ * browser is sent back to its section with `?done=<action>`; a refused one draws that section here with its status and
+ * what was typed (ruling 26). A hero the season stops using is withdrawn after the change has committed, unless
+ * something else in public use names it (decision 16).
  */
-import { ALT_MAX } from '@platform/content/limits';
-import { PUBLIC_STATES } from '@platform/core/season/states';
 import { normalId } from '@platform/core/access/scopes';
-import { HEADLINE_MAX, NOTE_MAX, SENTENCE_MAX } from '@platform/season/input';
-import type { PoolClient } from 'pg';
 
 import {
   type ParsedAction,
   parseAction,
   performAction,
+  sectionOf,
 } from '../../../../components/season-editor/actions.ts';
-// docs/slices/P1-13.md, decision 7: the season's applications, under the view that names it.
-import { mayUse } from '../../../../components/applications/load.ts';
-import { PEOPLE_PATH } from '../../../../components/applications/paths.ts';
-import Action from '../../../../components/panel/Action.astro';
-import Badge from '../../../../components/panel/Badge.astro';
-import Empty from '../../../../components/panel/Empty.astro';
-import Help from '../../../../components/panel/Help.astro';
-import SaveBar from '../../../../components/panel/SaveBar.astro';
-import Part from '../../../../components/makers/Part.astro';
-import Parts from '../../../../components/makers/Parts.astro';
+import DatesScreen from '../../../../components/season-editor/DatesScreen.astro';
 import {
-  loadSeasonPictures,
-  type SeasonPictures as Pictures,
-} from '../../../../components/season-pictures/load.ts';
-import SeasonPictures from '../../../../components/season-pictures/SeasonPictures.astro';
-import { GALLERY_PATH } from '../../../../components/showcase/paths.ts';
-import Field from '../../../../components/staff/Field.astro';
-import { type Faults, NO_FAULTS } from '../../../../components/season-editor/form.ts';
-import { loadSeasonPage, type SeasonPage } from '../../../../components/season-editor/load.ts';
+  loadSettingsPage,
+  loadWebsitePage,
+  type SettingsPage,
+  type WebsitePage,
+} from '../../../../components/season-editor/load.ts';
 import { withdrawIfUnused } from '../../../../components/season-editor/media.ts';
 import {
-  heroFilePath,
-  heroPath,
-  REGIONS_PATH,
-  seasonPath,
-} from '../../../../components/season-editor/paths.ts';
+  leadOn,
+  readSection,
+  saidOf,
+  SEASON,
+  type SectionRead,
+  settingsFrame,
+  teamsDay,
+} from '../../../../components/season-editor/office.ts';
+import { SETTINGS_PATH, WEBSITE_PATH } from '../../../../components/season-editor/paths.ts';
+import { refusalOf } from '../../../../components/season-editor/refusal.ts';
+import SettingsFrame from '../../../../components/season-editor/SettingsFrame.astro';
+import WebsiteScreen from '../../../../components/season-editor/WebsiteScreen.astro';
 import { postedValues } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
-import RefusalLine from '../../../../components/season-editor/RefusalLine.astro';
-import { type Refusal, refusalOf } from '../../../../components/season-editor/refusal.ts';
-import SeasonFields from '../../../../components/season-editor/SeasonFields.astro';
-import SeasonState from '../../../../components/season-editor/SeasonState.astro';
-import {
-  agesText,
-  costsText,
-  costText,
-  currencyChoices,
-  currencyText,
-  datesText,
-  missingIn,
-  wordsText,
-} from '../../../../components/season-editor/summary.ts';
-import StatusLine from '../../../../components/staff/StatusLine.astro';
-import Translated from '../../../../components/staff/Translated.astro';
-import {
-  agesValues,
-  altValues,
-  costValues,
-  seasonValues,
-  type Values,
-  wordsValues,
-} from '../../../../components/season-editor/values.ts';
-import {
-  ERROR_SOURCES,
-  fieldName,
-  languageName,
-  stateName,
-} from '../../../../components/season-editor/words.ts';
-import Panel from '../../../../layouts/Panel.astro';
-import { sees } from '../../../../panel/nav.ts';
-import { listBack } from '../../../../components/form-builder/empty-back.ts';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
-import '../../../../components/staff/editor.css';
-import '../../../../components/season-editor/editor.css';
-import { textIn } from '../../../../components/staff/words.ts';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
-// The empty state links the list of seasons only for someone its guard lets in (hardening review H6).
-const back = listBack(actor);
+const { actor, locale } = staffRequest(Astro);
 const id = normalId(Astro.params['season'] ?? '');
-const where = { requestId: Astro.locals.requestId, page: 'season' };
+// The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
+if (id === undefined) throw new Error('A season page was reached without a season id');
+const frame = await settingsFrame(Astro, actor);
+const said = saidOf(frame, id);
+const { pool } = Astro.locals.services();
 
-let refusal: Refusal | undefined;
-/** The form whose post was refused as `invalid`: its action, its region or state, the values posted. */
-let posted: { action: string; key: string; values: Values } | undefined;
+/** The parts of the page this address had that are in the section of the website now. */
+const WEBSITE_PARTS = new Set(['name', 'contacts', 'words', 'hero', 'pictures']);
 
+let form: URLSearchParams | undefined;
+let dates: SectionRead<SettingsPage> | undefined;
+let website: SectionRead<WebsitePage> | undefined;
+let missing: SectionRead<null> | undefined;
 if (Astro.request.method === 'POST') {
-  let form: URLSearchParams | undefined;
   try {
     form = await readForm(Astro.request);
     const parsed: ParsedAction = parseAction(form);
-    if (id === undefined) throw new Error('A season page was reached without a season id');
-    const { pool } = Astro.locals.services();
     const outcome = await asStaff(pool, actor, 'seasons.manage', (client) =>
       performAction(client, id, parsed),
     );
     if (outcome.removedHero !== undefined) {
       await withdrawIfUnused(pool, outcome.removedHero, Astro.locals.requestId);
     }
-    Astro.locals.seeOther = withQuery(seasonPath(id), Astro.url, { done: outcome.done });
+    const path = sectionOf(outcome.done) === 'website' ? WEBSITE_PATH : SETTINGS_PATH;
+    Astro.locals.seeOther = withQuery(path, Astro.url, { ...said, done: outcome.done });
   } catch (error) {
-    refusal = refusalOf(error, where);
-    if (refusal.kind === 'invalid' && form !== undefined) {
-      posted = {
-        action: form.get('action') ?? '',
-        key: form.get('region') ?? form.get('state') ?? '',
-        values: postedValues(form),
-      };
+    const refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'season' });
+    const where = { season: id, frame, page: 'season' };
+    if (sectionOf(form?.get('action')) === 'website') {
+      website = await readSection(
+        Astro,
+        actor,
+        {
+          ...where,
+          load: (client) =>
+            loadWebsitePage(client, { id, person: actor.person, url: Astro.url, locale }),
+        },
+        refusal,
+      );
+    } else {
+      dates = await readSection(
+        Astro,
+        actor,
+        { ...where, load: (client) => loadSettingsPage(client, id) },
+        refusal,
+      );
     }
   }
+} else if (frame.name === undefined || frame.seasons.some((season) => season.id === id)) {
+  const query = Astro.url.searchParams;
+  const done = query.get('done');
+  const website =
+    query.has('asset') ||
+    query.has('error') ||
+    sectionOf(done) === 'website' ||
+    // A picture's own route says what it did as `hero.use` or `pictures.add`, a part is asked for by its name.
+    WEBSITE_PARTS.has((done ?? query.get('open') ?? '').split('.')[0] ?? '');
+  Astro.locals.seeOther = leadOn(Astro.url, website ? WEBSITE_PATH : SETTINGS_PATH, said);
+} else {
+  missing = await readSection(Astro, actor, {
+    season: id,
+    frame,
+    page: 'season',
+    load: () => Promise.resolve(null),
+  });
 }
-
-let page: SeasonPage | null = null;
-let pictures: Pictures | null = null;
-if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed' && id !== undefined) {
-  try {
-    const { pool } = Astro.locals.services();
-    const read = await asStaff(pool, actor, 'seasons.manage', async (client: PoolClient) => {
-      const found = await loadSeasonPage(client, {
-        id,
-        person: actor.person,
-        asset: Astro.url.searchParams.get('asset'),
-      });
-      return {
-        page: found,
-        pictures:
-          found === null
-            ? null
-            : await loadSeasonPictures(client, { season: found.season, url: Astro.url, locale }),
-      };
-    });
-    page = read.page;
-    pictures = read.pictures;
-  } catch (error) {
-    refusal = refusalOf(error, where);
-  }
-}
-if (refusal !== undefined) Astro.response.status = refusal.status;
-if (Astro.locals.seeOther === undefined && page === null && refusal?.kind !== 'failed') {
-  Astro.response.status = 404;
-}
-
-/** The values a form is drawn with: what was posted, for the form refused as `invalid`. */
-function valuesOf(action: string, key: string, stored: Values): Values {
-  return posted !== undefined && posted.action === action && posted.key === key
-    ? posted.values
-    : stored;
-}
-
-/** The faults beside the fields of a form: those of the refused post, for its own form only. */
-function faultsOf(actions: readonly string[], key: string): Faults {
-  return refusal?.kind === 'invalid' &&
-    posted !== undefined &&
-    actions.includes(posted.action) &&
-    posted.key === key
-    ? refusal.faults
-    : NO_FAULTS;
-}
-
-/** The id of the control of a field at fault, for the summary's links, by the form posted. */
-function fieldId(name: string): string | undefined {
-  if (posted === undefined) return undefined;
-  const field = name.includes('.') ? name : `${name}.en`;
-  const translated = ['name', 'place', 'note', 'headline', 'sentence', 'hero_alt'];
-  const control = translated.includes(name) ? field : name;
-  const dashed = control.replace('.', '-');
-  switch (posted.action) {
-    case 'save':
-      return `season-${dashed}`;
-    case 'ages.set':
-      return `ages-${dashed}`;
-    case 'cost.set':
-    case 'contact.set':
-      return `region-${posted.key}-${dashed}`;
-    case 'words.set':
-      return `words-${posted.key}-${dashed}`;
-    case 'hero.alt':
-      return `hero-${dashed}`;
-    default:
-      return undefined;
-  }
-}
-
-const season = page?.season;
-const ages = page === null ? {} : valuesOf('ages.set', '', agesValues(page.season, page.lowestAge));
-const isPublic = season !== undefined && PUBLIC_STATES.includes(season.state);
-const expected = season === undefined ? '' : String(season.version);
-const self = withQuery(Astro.url.pathname, Astro.url);
-const name = season === undefined ? undefined : textIn(season.name, locale);
-const title =
-  refusal?.kind === 'failed'
-    ? t('error.server.title')
-    : name === undefined
-      ? t('season.refused.missing')
-      : name;
-
-/** Whether the posted form refused as `invalid` is one of `actions` for `key`: its item is drawn open. */
-function refusedAt(actions: readonly string[], key: string): boolean {
-  return posted !== undefined && actions.includes(posted.action) && posted.key === key;
-}
-
-/**
- * Whether a part is drawn open: its post was refused, or it has several items and one was saved a moment
- * ago, since the next one is usually changed after it. The part of the dates closes after a save: its row
- * says the new dates.
- */
-const doneNow = Astro.url.searchParams.get('done');
-/** The part a link of the state page asks for: `?open=costs`. */
-const asked = Astro.url.searchParams.get('open');
-function isOpen(part: string, actions: readonly string[]): boolean {
-  if (posted !== undefined) return actions.includes(posted.action);
-  if (asked === part) return true;
-  return doneNow !== null && doneNow !== 'save' && actions.includes(doneNow);
-}
-
-/**
- * The preview of the hero: its WebP variant nearest to 640 pixels wide, through the private route, with
- * the variant's own width and height, so that the page keeps its place before the picture arrives
- * (ruling 48; 05-design.md §9, item 7).
- */
-const preview = (() => {
-  const hero = page?.hero;
-  if (season === undefined || hero === null || hero === undefined || hero.state !== 'ready')
-    return undefined;
-  const webp = hero.variants
-    .filter((variant) => variant.format === 'webp')
-    .sort((a, b) => a.width - b.width);
-  const chosen = webp.find((variant) => variant.width >= 640) ?? webp.at(-1);
-  return chosen === undefined
+const read = dates ?? website ?? missing;
+if (read !== undefined) Astro.response.status = read.status;
+const teams =
+  dates?.page === undefined ? undefined : await teamsDay(Astro, actor, dates.page.season, said);
+const values =
+  form === undefined
     ? undefined
     : {
-        src: withQuery(heroFilePath(season.id, hero.id, chosen.width, chosen.format), Astro.url),
-        width: chosen.width,
-        height: chosen.height,
+        ...postedValues(form),
+        // The switch is a box over a hidden field of the same name: the last of the two is what was left.
+        auto_advance: form.getAll('auto_advance').at(-1) ?? '',
       };
-})();
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Panel
-    title={title}
+{dates !== undefined && <DatesScreen read={dates} posted={values} teams={teams} locale={locale} />}
+{website !== undefined && (
+  <WebsiteScreen
+    read={website}
+    posted={
+      form === undefined || website.refusal?.kind !== 'invalid'
+        ? undefined
+        : {
+            action: form.get('action') ?? '',
+            key: form.get('region') ?? form.get('state') ?? '',
+            values: postedValues(form),
+          }
+    }
     locale={locale}
-    names={name === undefined ? {} : { '/admin/seasons/[season]': name }}
-  >
-    {season !== undefined && (
-      <Fragment slot="actions">
-        <SeasonState state={season.state} featured={season.featured} locale={locale} />
-        {mayUse(actor, 'applications.read', { season: season.id }) && (
-          <Action
-            kind="secondary"
-            icon="users"
-            href={withQuery(PEOPLE_PATH, Astro.url, { season: season.id })}
-          >
-            {t('panel.place.people')}
-          </Action>
-        )}
-      </Fragment>
-    )}
-    {refusal?.kind === 'failed' ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : page === null || season === undefined ? (
-      <Empty title={t('season.refused.missing')} icon="calendar">
-        {back !== undefined && (
-          <Action href={withQuery(back.path, Astro.url)}>{t(back.words)}</Action>
-        )}
-      </Empty>
-    ) : (
-      <div class="se-page">
-        <StatusLine url={Astro.url} locale={locale} prefix="season" sources={ERROR_SOURCES} />
-        <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} />
-
-        <Parts>
-          <Part
-            id="identity"
-            title={t('season.section.season')}
-            value={datesText(t, locale, season)}
-            open={season.startsOn === null || isOpen('identity', ['save'])}
-          >
-            <form method="post" action={self} class="se-form">
-              <input type="hidden" name="action" value="save" />
-              <input type="hidden" name="expected" value={expected} />
-              <SeasonFields
-                values={valuesOf('save', '', seasonValues(season))}
-                faults={faultsOf(['save'], '')}
-                locale={locale}
-                slugFixed={season.state !== 'draft'}
-              />
-              <SaveBar>
-                <Action kind="primary">{t('season.button.save')}</Action>
-              </SaveBar>
-            </form>
-          </Part>
-
-          {/* The age that is said, and the lowest that is taken: a staff value, in this field alone (P-297). */}
-          <Part
-            id="ages"
-            title={t('season.section.ages')}
-            value={agesText(t, locale, season)}
-            open={posted?.action === 'ages.set' || asked === 'ages'}
-          >
-            <form
-              method="post"
-              action={self}
-              class="se-form"
-              id="ages-form"
-              aria-labelledby="ages-title"
-            >
-              <input type="hidden" name="action" value="ages.set" />
-              <input type="hidden" name="expected" value={expected} />
-              <div class="mk-fields">
-                {(['stated_age', 'lowest_age'] as const).map((column) => (
-                  <Field
-                    prefix="season"
-                    id={`ages-${column}`}
-                    name={column}
-                    label={fieldName(t, column)}
-                    value={ages[column] ?? ''}
-                    locale={locale}
-                    note={t(`season.hint.${column}`)}
-                    fault={faultsOf(['ages.set'], '').get(column)}
-                    inputmode="numeric"
-                    maxlength={2}
-                  />
-                ))}
-              </div>
-            </form>
-            <div class="mk-actions">
-              <Action form="ages-form" describedby="ages-title">
-                {t('season.button.save')}
-              </Action>
-            </div>
-          </Part>
-
-          <Part
-            id="costs"
-            title={t('season.section.costs')}
-            value={costsText(t, locale, page.regions)}
-            open={isOpen('costs', ['cost.set', 'cost.remove'])}
-          >
-            {page.regions.length === 0 ? (
-              <p>
-                {t('region.empty')}{' '}
-                <a class="se-link" href={withQuery(REGIONS_PATH, Astro.url)}>
-                  {t('region.title')}
-                </a>
-              </p>
-            ) : (
-              <div class="mk-items">
-                {page.regions.map(({ region, cost }) => {
-                  const prefix = `region-${region.key}`;
-                  const values = valuesOf('cost.set', region.key, costValues(cost));
-                  const faults = faultsOf(['cost.set', 'cost.remove'], region.key);
-                  const fault = faults.get('currency');
-                  const chosen = values['currency'] ?? '';
-                  return (
-                    <Part
-                      id={`${prefix}-cost`}
-                      level={3}
-                      title={textIn(region.name, locale)}
-                      value={costText(t, locale, cost)}
-                      open={refusedAt(['cost.set', 'cost.remove'], region.key)}
-                    >
-                      <form
-                        method="post"
-                        action={self}
-                        class="se-form"
-                        id={`${prefix}-cost-form`}
-                        aria-labelledby={`${prefix}-cost-title`}
-                      >
-                        <input type="hidden" name="action" value="cost.set" />
-                        <input type="hidden" name="expected" value={expected} />
-                        <input type="hidden" name="region" value={region.key} />
-                        <div class="mk-fields">
-                          <Field
-                            prefix="season"
-                            id={`${prefix}-amount_minor`}
-                            name="amount_minor"
-                            label={fieldName(t, 'amount_minor')}
-                            value={values['amount_minor'] ?? ''}
-                            locale={locale}
-                            hint={t('season.hint.amount')}
-                            fault={faults.get('amount_minor')}
-                            inputmode="decimal"
-                            maxlength={16}
-                          />
-                          <div class="se-field">
-                            <label class="se-label" for={`${prefix}-currency`}>
-                              {fieldName(t, 'currency')}
-                            </label>
-                            <select
-                              id={`${prefix}-currency`}
-                              name="currency"
-                              aria-describedby={
-                                fault === undefined ? undefined : `${prefix}-currency-fault`
-                              }
-                              aria-invalid={fault === undefined ? undefined : 'true'}
-                            >
-                              <option value="" selected={chosen === ''}>
-                                {t('season.cost.noCurrency')}
-                              </option>
-                              {currencyChoices(chosen).map((currency) => (
-                                <option value={currency} selected={currency === chosen}>
-                                  {currencyText(locale, currency)}
-                                </option>
-                              ))}
-                            </select>
-                            {fault !== undefined && (
-                              <p id={`${prefix}-currency-fault`} class="se-fault">
-                                {t(`season.fault.${fault}`)}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                        <Translated
-                          prefix="season"
-                          id={`${prefix}-note`}
-                          name="note"
-                          legend={fieldName(t, 'note')}
-                          values={values}
-                          faults={faults}
-                          locale={locale}
-                          max={NOTE_MAX}
-                          hint={t('season.hint.note')}
-                        />
-                      </form>
-                      <div class="mk-actions">
-                        <Action form={`${prefix}-cost-form`} describedby={`${prefix}-cost-title`}>
-                          {t('season.button.saveCost')}
-                        </Action>
-                        {cost !== undefined && (
-                          <form method="post" action={self} class="se-inline">
-                            <input type="hidden" name="action" value="cost.remove" />
-                            <input type="hidden" name="expected" value={expected} />
-                            <input type="hidden" name="region" value={region.key} />
-                            <Action
-                              kind="quiet"
-                              icon="minusCircle"
-                              describedby={`${prefix}-cost-title`}
-                            >
-                              {t('season.button.removeCost')}
-                            </Action>
-                          </form>
-                        )}
-                      </div>
-                    </Part>
-                  );
-                })}
-              </div>
-            )}
-          </Part>
-
-          <Part
-            id="contacts"
-            title={t('season.section.contacts')}
-            value={t('season.contact.count', {
-              count: String(page.regions.filter((row) => row.contact !== undefined).length),
-              total: String(page.regions.length),
-            })}
-            open={isOpen('contacts', ['contact.set', 'contact.remove'])}
-          >
-            {page.regions.length === 0 && <p>{t('region.empty')}</p>}
-            {page.regions.map(({ region, contact, candidates }) => {
-              const prefix = `region-${region.key}`;
-              const faults = faultsOf(['contact.set', 'contact.remove'], region.key);
-              const fault = faults.get('person_id');
-              const chosen =
-                valuesOf('contact.set', region.key, { person_id: contact?.person ?? '' })[
-                  'person_id'
-                ] ?? '';
-              const gone =
-                contact !== undefined &&
-                !candidates.some((candidate) => candidate.person === contact.person);
-              return (
-                <div class="se-contact">
-                  {candidates.length === 0 ? (
-                    <div class="se-field">
-                      <span class="se-label" id={`${prefix}-contact`}>
-                        {textIn(region.name, locale)}
-                      </span>
-                      <p class="se-hint">
-                        {contact === undefined
-                          ? t('season.contact.noCandidates')
-                          : t('season.contact.current', { name: contact.name })}
-                      </p>
-                    </div>
-                  ) : (
-                    <form method="post" action={self} class="mk-line">
-                      <input type="hidden" name="action" value="contact.set" />
-                      <input type="hidden" name="expected" value={expected} />
-                      <input type="hidden" name="region" value={region.key} />
-                      <div class="se-field">
-                        <label
-                          class="se-label"
-                          id={`${prefix}-contact`}
-                          for={`${prefix}-person_id`}
-                        >
-                          {textIn(region.name, locale)}
-                        </label>
-                        <select
-                          id={`${prefix}-person_id`}
-                          name="person_id"
-                          required
-                          aria-describedby={
-                            fault === undefined ? undefined : `${prefix}-person_id-fault`
-                          }
-                          aria-invalid={fault === undefined ? undefined : 'true'}
-                        >
-                          <option value="" selected={chosen === '' || gone}>
-                            {gone
-                              ? t('season.contact.current', { name: contact.name })
-                              : t('season.contact.choose')}
-                          </option>
-                          {candidates.map((candidate) => (
-                            <option value={candidate.person} selected={candidate.person === chosen}>
-                              {candidate.name}
-                            </option>
-                          ))}
-                        </select>
-                        {fault !== undefined && (
-                          <p id={`${prefix}-person_id-fault`} class="se-fault">
-                            {t(`season.fault.${fault}`)}
-                          </p>
-                        )}
-                      </div>
-                      <Action describedby={`${prefix}-contact`}>
-                        {t('season.button.saveContact')}
-                      </Action>
-                    </form>
-                  )}
-                  {contact !== undefined && (
-                    <form method="post" action={self} class="se-inline">
-                      <input type="hidden" name="action" value="contact.remove" />
-                      <input type="hidden" name="expected" value={expected} />
-                      <input type="hidden" name="region" value={region.key} />
-                      <Action kind="quiet" icon="minusCircle" describedby={`${prefix}-contact`}>
-                        {t('season.button.removeContact')}
-                      </Action>
-                    </form>
-                  )}
-                </div>
-              );
-            })}
-          </Part>
-
-          <Part
-            id="words"
-            title={t('season.section.words')}
-            value={wordsText(t, page.words)}
-            open={isOpen('words', ['words.set'])}
-          >
-            <div class="pk-helped">
-              <div class="pk-help-head">
-                <span class="se-legend">{t('season.words.where')}</span>
-                <Help about={t('season.section.words')} />
-              </div>
-              <p class="se-hint pk-help-text">{t('season.words.intro')}</p>
-            </div>
-            <div class="mk-items">
-              {PUBLIC_STATES.map((state) => {
-                const prefix = `words-${state}`;
-                const stored = page.words.find((words) => words.state === state);
-                const values = valuesOf('words.set', state, wordsValues(stored));
-                const faults = faultsOf(['words.set'], state);
-                return (
-                  <Part
-                    id={prefix}
-                    level={3}
-                    title={stateName(t, state)}
-                    value={
-                      stored === undefined
-                        ? t('season.words.default')
-                        : textIn(stored.headline, locale)
-                    }
-                    open={
-                      posted?.action === 'words.set' ? posted.key === state : state === season.state
-                    }
-                  >
-                    {missingIn(stored).length > 0 && (
-                      <Badge slot="state" tone="warn">
-                        {t('panel.translations.missing', {
-                          languages: missingIn(stored)
-                            .map((language) => languageName(t, language))
-                            .join(', '),
-                        })}
-                      </Badge>
-                    )}
-                    <form
-                      method="post"
-                      action={self}
-                      class="se-form"
-                      aria-labelledby={`${prefix}-title`}
-                    >
-                      <input type="hidden" name="action" value="words.set" />
-                      <input type="hidden" name="expected" value={expected} />
-                      <input type="hidden" name="state" value={state} />
-                      <Translated
-                        prefix="season"
-                        id={`${prefix}-headline`}
-                        name="headline"
-                        legend={fieldName(t, 'headline')}
-                        values={values}
-                        faults={faults}
-                        locale={locale}
-                        max={HEADLINE_MAX}
-                        required
-                      />
-                      <Translated
-                        prefix="season"
-                        id={`${prefix}-sentence`}
-                        name="sentence"
-                        legend={t('season.words.sentence')}
-                        values={values}
-                        faults={faults}
-                        locale={locale}
-                        max={SENTENCE_MAX}
-                        multiline
-                      />
-                      <div class="mk-actions">
-                        <Action describedby={`${prefix}-title`}>
-                          {t('season.button.saveWords')}
-                        </Action>
-                      </div>
-                    </form>
-                  </Part>
-                );
-              })}
-            </div>
-          </Part>
-
-          <Part
-            id="hero"
-            title={t('season.section.hero')}
-            value={
-              season.hero === null
-                ? t('season.hero.none')
-                : page.hero === null
-                  ? undefined
-                  : t(`season.hero.asset.${page.hero.state}`)
-            }
-            open={isOpen('hero', ['hero.alt', 'hero.remove']) || (isPublic && page.stored !== null)}
-          >
-            {preview !== undefined && (
-              <img
-                slot="lead"
-                src={preview.src}
-                alt=""
-                width={preview.width}
-                height={preview.height}
-              />
-            )}
-            {season.hero !== null && (
-              <div class="se-hero">
-                {preview !== undefined && (
-                  <img
-                    class="se-picture"
-                    src={preview.src}
-                    alt={t('season.hero.preview')}
-                    width={preview.width}
-                    height={preview.height}
-                  />
-                )}
-                {(() => {
-                  const values = valuesOf('hero.alt', '', altValues(season.hero.alt));
-                  const faults = faultsOf(['hero.alt'], '');
-                  // The box and the text are one choice (ruling 46): a refusal of both is drawn beside the box.
-                  const both = faults.get('decorative');
-                  return (
-                    <div class="se-hero-words">
-                      <form method="post" action={self} class="se-form" id="hero-alt-form">
-                        <input type="hidden" name="action" value="hero.alt" />
-                        <input type="hidden" name="expected" value={expected} />
-                        <Translated
-                          prefix="season"
-                          id="hero-hero_alt"
-                          name="hero_alt"
-                          legend={fieldName(t, 'hero_alt')}
-                          values={values}
-                          faults={faults}
-                          locale={locale}
-                          max={ALT_MAX}
-                          multiline
-                          hint={t('season.hint.alt')}
-                        />
-                        <div class="se-field">
-                          <label class="se-check">
-                            <input
-                              id="hero-decorative"
-                              type="checkbox"
-                              name="decorative"
-                              value="yes"
-                              checked={values['decorative'] === 'yes'}
-                              aria-describedby={
-                                both === undefined ? undefined : 'hero-decorative-fault'
-                              }
-                              aria-invalid={both === undefined ? undefined : 'true'}
-                            />
-                            <span>{t('season.hero.decorative')}</span>
-                          </label>
-                          {both !== undefined && (
-                            <p id="hero-decorative-fault" class="se-fault">
-                              {t(`season.fault.${both}`)}
-                            </p>
-                          )}
-                        </div>
-                      </form>
-                      <div class="mk-actions">
-                        <Action form="hero-alt-form">{t('season.button.saveAlt')}</Action>
-                        <form method="post" action={self} class="se-inline">
-                          <input type="hidden" name="action" value="hero.remove" />
-                          <input type="hidden" name="expected" value={expected} />
-                          <Action kind="quiet" icon="minusCircle">
-                            {t('season.button.removeHero')}
-                          </Action>
-                        </form>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
-
-            <form
-              method="post"
-              action={withQuery(heroPath(season.id), Astro.url)}
-              enctype="multipart/form-data"
-              class="se-upload"
-            >
-              <input type="hidden" name="expected" value={expected} />
-              <div class="se-field">
-                <label class="se-label" for="hero-file">
-                  {season.hero === null
-                    ? t('season.hero.uploadTitle')
-                    : t('season.hero.uploadAnother')}
-                </label>
-                <input
-                  id="hero-file"
-                  type="file"
-                  name="file"
-                  accept="image/jpeg,image/png,image/webp,image/avif"
-                  required
-                  aria-describedby="hero-file-hint hero-file-after"
-                />
-                <p id="hero-file-hint" class="se-hint">
-                  {t('season.hint.file')}
-                </p>
-                <p id="hero-file-after" class="se-hint">
-                  {isPublic ? t('season.hero.uploadPublic') : t('season.hero.uploadDraft')}
-                </p>
-              </div>
-              <div class="mk-actions">
-                <Action icon="upload">{t('season.button.upload')}</Action>
-              </div>
-            </form>
-
-            {isPublic && page.stored !== null && (
-              <div class="se-part">
-                <h3 id="hero-stored">{t('season.hero.stored')}</h3>
-                <p>
-                  <Badge>{t(`season.hero.asset.${page.stored.state}`)}</Badge>
-                </p>
-                {page.stored.state === 'pending' && (
-                  <p class="se-hint">{t('season.hero.waiting')}</p>
-                )}
-                {page.stored.state === 'ready' && (
-                  <form
-                    method="post"
-                    action={withQuery(heroPath(season.id), Astro.url)}
-                    class="se-inline"
-                    aria-labelledby="hero-stored"
-                  >
-                    <input type="hidden" name="action" value="use" />
-                    <input type="hidden" name="asset" value={page.stored.id} />
-                    <input type="hidden" name="expected" value={expected} />
-                    <Action>{t('season.button.useHero')}</Action>
-                  </form>
-                )}
-              </div>
-            )}
-          </Part>
-
-          {pictures !== null && (
-            <SeasonPictures
-              season={season}
-              pictures={pictures}
-              locale={locale}
-              url={Astro.url}
-              organisation={Astro.locals.settings.organisation}
-              host={new URL(Astro.locals.settings.webOrigin).host}
-              gallery={sees(actor, GALLERY_PATH, {}) ? GALLERY_PATH : undefined}
-            />
-          )}
-
-          {/* An archived season has no next state, so its dates no longer move it. */}
-          {season.state !== 'archived' && (
-            <Part
-              id="advance"
-              title={t('season.section.advance')}
-              value={season.autoAdvance ? t('season.advance.isOn') : t('season.advance.isOff')}
-              open={isOpen('advance', ['auto_advance'])}
-            >
-              <form method="post" action={self} class="mk-line">
-                <input type="hidden" name="action" value="auto_advance" />
-                <input type="hidden" name="expected" value={expected} />
-                <input
-                  type="hidden"
-                  name="auto_advance"
-                  value={season.autoAdvance ? 'false' : 'true'}
-                />
-                <p>{season.autoAdvance ? t('season.advance.on') : t('season.advance.off')}</p>
-                <Action>
-                  {season.autoAdvance
-                    ? t('season.button.advanceOff')
-                    : t('season.button.advanceOn')}
-                </Action>
-              </form>
-            </Part>
-          )}
-        </Parts>
-      </div>
-    )}
-  </Panel>
+  />
+)}
+{missing !== undefined && (
+  <SettingsFrame section="dates" place={SEASON} read={missing} season={undefined} locale={locale} />
 )}

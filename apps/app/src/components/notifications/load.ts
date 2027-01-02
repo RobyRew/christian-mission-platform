@@ -24,7 +24,8 @@ import { asOwn } from '../../applicant.ts';
 import { APPLICATIONS_PATH, OWN_APPLICATIONS, SEASON_PARAMETER } from '../application/paths.ts';
 import { DOOR_PATH } from '../door/paths.ts';
 import { ownSurveyPath } from '../surveys/paths.ts';
-import { portalTaskPath } from '../tasks/paths.ts';
+import { portalTaskPath, TEAM_TASKS_PATH } from '../tasks/paths.ts';
+import { PORTAL_TEAM_PATH } from '../teams/paths.ts';
 
 import { type Subject, subjectsOf } from './subjects.ts';
 
@@ -51,10 +52,10 @@ export function openPath(id: string): string {
 export const TARGETS: Readonly<Record<NotifyKind, string>> = {
   announcement: DOOR_PATH,
   application_status: OWN_APPLICATIONS,
-  team_ready: '/portal/team',
+  team_ready: PORTAL_TEAM_PATH,
   chat_message: DOOR_PATH,
-  task_assigned: '/portal/tasks',
-  task_due: '/portal/tasks',
+  task_assigned: TEAM_TASKS_PATH,
+  task_due: TEAM_TASKS_PATH,
   event_reminder: '/calendar',
   event_changed: '/calendar',
   survey_open: DOOR_PATH,

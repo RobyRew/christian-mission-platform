@@ -1,0 +1,170 @@
+---
+/**
+ * One thing of the day of a leader's own team (docs/slices/P1-22.md, question 7), or a new one: what, between which hours and
+ * where, and a description behind "More". What was written for more teams is changed for this one alone, and the others
+ * keep theirs; the leader may leave it out, or take their own change back.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { wordsIn, wordsLang } from '@platform/season/events/calendar';
+import { DESCRIPTION_MOST, PLACE_MOST, TITLE_MOST } from '@platform/season/events/input';
+import type { TeamHour } from '@platform/season/events/programme';
+
+import Fold from '../makers/Fold.astro';
+import Action from '../panel/Action.astro';
+import Field from '../staff/Field.astro';
+import type { Values } from '../staff/form.ts';
+import Translated from '../staff/Translated.astro';
+
+import Lines from './Lines.astro';
+import type { Refusal } from './refusal.ts';
+import Sheet from './Sheet.astro';
+import { controlOf } from './words.ts';
+import '../staff/editor.css';
+import './event-form.css';
+
+interface Props {
+  /** The thing that is there; without one the sheet is of a new one. */
+  hour: TeamHour | undefined;
+  /** The day in words, for the title of a new one. */
+  day: string;
+  /** The hour a new one begins: where the last thing of the day ends. */
+  after: string | undefined;
+  /** What was typed in a form that was refused. */
+  typed: Values | undefined;
+  refusal: Refusal | undefined;
+  action: string;
+  back: string;
+  /** The question before one of the team's own is removed. */
+  remove: string;
+  locale: Locale;
+}
+
+const { hour, day, after, typed, refusal, action, back, remove, locale } = Astro.props;
+const t = translator(locale);
+const faults = refusal?.kind === 'refused' ? refusal.fields : [];
+const faultMap = new Map(faults.map((field) => [controlOf(field).replace('-', '.'), 'invalid']));
+const values: Values =
+  typed ??
+  (hour === undefined
+    ? { startTime: after ?? '09:00' }
+    : {
+        'title.en': hour.title.en,
+        'title.ro': hour.title.ro ?? '',
+        'title.es': hour.title.es ?? '',
+        place: hour.place ?? '',
+        startTime: hour.startTime,
+        endTime: hour.endTime === hour.startTime ? '' : hour.endTime,
+        'description.en': hour.description?.en ?? '',
+        'description.ro': hour.description?.ro ?? '',
+        'description.es': hour.description?.es ?? '',
+      });
+const field = (name: string, label: string) => ({
+  prefix: 'season' as const,
+  id: `hour-${name}`,
+  name,
+  label,
+  value: values[name] ?? '',
+  locale,
+  fault: faults.includes(name) ? 'invalid' : undefined,
+});
+const kept = [
+  ['hour', hour?.id ?? ''],
+  ['expected', String(hour?.version ?? '')],
+] as const;
+const instead = hour?.instead ?? null;
+---
+
+<Sheet
+  id="hour-title"
+  title={hour === undefined ? t('events.new.on', { day }) : wordsIn(hour.title, locale)}
+  titleLang={hour === undefined ? undefined : wordsLang(hour.title, locale)}
+  back={back}
+  locale={locale}
+>
+  {instead !== null && (
+    <p class="oc-none">
+      {t('events.programme.instead', {
+        when: `${instead.startTime}, ${wordsIn(instead.title, locale)}`,
+      })}
+    </p>
+  )}
+  {refusal !== undefined && <Lines url={Astro.url} locale={locale} refusal={refusal} form="hour" />}
+  <form method="post" action={action} class="oc-form">
+    {hour !== undefined &&
+      kept.map(([name, value]) => <input type="hidden" name={name} value={value} />)}
+    <div class="se-page evf">
+      <Translated
+        prefix="season"
+        id="hour-title-field"
+        name="title"
+        legend={t('events.field.title')}
+        values={values}
+        faults={faultMap}
+        locale={locale}
+        max={TITLE_MOST}
+        required
+      />
+      <div class="evf-when evf-when--hours">
+        <Field {...field('startTime', t('events.form.from'))} type="time" required />
+        <Field {...field('endTime', t('events.form.to'))} type="time" />
+      </div>
+      <Field {...field('place', t('events.form.where'))} maxlength={PLACE_MOST} />
+      <Fold
+        title={t('events.form.more')}
+        value={(values['description.en'] ?? '') === '' ? undefined : t('events.field.description')}
+        open={faults.includes('description')}
+      >
+        <Translated
+          prefix="season"
+          id="hour-description"
+          name="description"
+          legend={t('events.field.description')}
+          values={values}
+          faults={faultMap}
+          locale={locale}
+          max={DESCRIPTION_MOST}
+          multiline
+        />
+      </Fold>
+    </div>
+    <div class="pk-question-answers">
+      <Action kind="primary" name="action" value={hour === undefined ? 'hour.add' : 'hour.save'}>
+        {hour === undefined ? t('events.form.give') : t('events.button.save')}
+      </Action>
+      <Action kind="quiet" href={back}>
+        {t('panel.question.no')}
+      </Action>
+    </div>
+  </form>
+  {hour !== undefined && (
+    <div class="oc-acts">
+      <div class="oc-pair">
+        {hour.from !== 'own' && !hour.cancelled && (
+          <form method="post" action={action}>
+            {kept.map(([name, value]) => (
+              <input type="hidden" name={name} value={value} />
+            ))}
+            <Action kind="quiet" icon="xCircle" name="action" value="hour.out">
+              {t('events.programme.leaveOut')}
+            </Action>
+          </form>
+        )}
+        {hour.from === 'changed' && (
+          <form method="post" action={action}>
+            {kept.map(([name, value]) => (
+              <input type="hidden" name={name} value={value} />
+            ))}
+            <Action kind="quiet" icon="undo" name="action" value="hour.back">
+              {t('events.programme.back')}
+            </Action>
+          </form>
+        )}
+        {hour.from === 'own' && (
+          <Action kind="quiet" icon="trash" href={remove}>
+            {t('events.remove.do')}
+          </Action>
+        )}
+      </div>
+    </div>
+  )}
+</Sheet>

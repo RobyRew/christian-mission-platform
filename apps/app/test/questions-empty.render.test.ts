@@ -1,8 +1,8 @@
-// Hardening review H6 (docs/hardening.md), P1-18-pages.1: the empty state of a season's questions, of a
-// version and of its preview, drawn with the container API. With no page to show (the stand-in connection
-// has no season, so each reading finds none), the empty state links the list of seasons only for someone
-// its guard lets in (the Director), and the season's own page for a Coordinator of that season alone, whom
-// the list refuses. Every value is invented.
+// Hardening review H6 (docs/hardening.md), P1-18-pages.1: the empty state of a version of a season's questions and of
+// its preview, drawn with the container API. With no page to show (the stand-in connection has no season, so each
+// reading finds none), the empty state links the settings of a season, which open for the Director and for a Coordinator
+// of one season alike (docs/slices/P1-23.md, section 5), and never the list of seasons, which refused the Coordinator.
+// The questions themselves are drawn in those settings: a read of their old address leads on. Every value is invented.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -84,13 +84,20 @@ beforeEach(() => {
 
 type Page = Parameters<AstroContainer['renderToResponse']>[0];
 
-const PAGES: { name: string; page: Page; path: string; params: Record<string, string> }[] = [
-  {
-    name: 'the questions',
-    page: QuestionsPage,
-    path: `/admin/seasons/${SEASON}/questions`,
-    params: { season: SEASON },
-  },
+interface Drawn {
+  name: string;
+  page: Page;
+  path: string;
+  params: Record<string, string>;
+}
+
+const QUESTIONS: Drawn = {
+  name: 'the questions',
+  page: QuestionsPage,
+  path: `/admin/seasons/${SEASON}/questions`,
+  params: { season: SEASON },
+};
+const PAGES: Drawn[] = [
   {
     name: 'a version',
     page: VersionPage,
@@ -105,11 +112,11 @@ const PAGES: { name: string; page: Page; path: string; params: Record<string, st
   },
 ];
 
-/** The page drawn for `actor`, and the addresses the links of its empty state lead to. */
-async function emptyLinks(
+/** The page as `actor` is answered: its status, its text and where it leads. */
+async function open(
   actor: Actor,
-  drawn: (typeof PAGES)[number],
-): Promise<{ status: number; links: string[]; all: string[] }> {
+  drawn: Drawn,
+): Promise<{ status: number; body: string; to: string | undefined }> {
   const access: Access = { session: SESSION, person: actor.person, actor, decision: undefined };
   const locals: App.Locals = {
     settings: loadSettings(FULL),
@@ -126,28 +133,26 @@ async function emptyLinks(
     locals,
     partial: false,
   });
-  const body = await response.text();
-  const hrefs = (markup: string): string[] =>
-    [...markup.matchAll(/<a\b[^>]*\bhref="([^"]*)"/gi)].map((match) => match[1] ?? '');
-  const empty = /<div class="pk-empty"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/i.exec(body)?.[1] ?? '';
-  expect(empty, 'the page draws its empty state').not.toBe('');
-  return { status: response.status, links: hrefs(empty), all: hrefs(body) };
+  return { status: response.status, body: await response.text(), to: locals.seeOther };
 }
 
-describe('hardening H6, P1-18-pages.1: the empty state of the questions links only pages the person sees', () => {
-  test.each(PAGES)(
-    'on $name, a Coordinator of one season is led to the season, never to the list of seasons',
-    async (drawn) => {
-      const { status, links, all } = await emptyLinks(persona('coordinator of season A'), drawn);
-      expect(status).toBe(404);
-      expect(links).toEqual([`/admin/seasons/${SEASON}`]);
-      expect(all).not.toContain('/admin/seasons');
-    },
-  );
+const hrefs = (markup: string): string[] =>
+  [...markup.matchAll(/<a\b[^>]*\bhref="([^"]*)"/gi)].map((match) => match[1] ?? '');
 
-  test.each(PAGES)('on $name, the Director is led to the list of seasons', async (drawn) => {
-    const { status, links } = await emptyLinks(persona('director'), drawn);
-    expect(status).toBe(404);
-    expect(links).toEqual(['/admin/seasons']);
+describe('hardening H6, P1-18-pages.1: the empty state of the questions links only pages the person sees', () => {
+  describe.each(['director', 'coordinator of season A'])('the %s', (name) => {
+    test.each(PAGES)('on $name is led to the settings of a season', async (drawn) => {
+      const { status, body } = await open(persona(name), drawn);
+      const empty = /<div class="pk-empty"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/i.exec(body)?.[1] ?? '';
+      expect(empty, 'the page draws its empty state').not.toBe('');
+      expect(status).toBe(404);
+      expect(hrefs(empty)).toEqual(['/season']);
+      expect(hrefs(body)).not.toContain('/admin/seasons');
+    });
+
+    test('on the address of the questions is led on to the settings', async () => {
+      const { to } = await open(persona(name), QUESTIONS);
+      expect(new URL(to ?? '', APP_ORIGIN).pathname).toBe('/season/form');
+    });
   });
 });

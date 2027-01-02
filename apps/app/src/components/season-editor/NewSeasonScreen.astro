@@ -1,0 +1,106 @@
+---
+/**
+ * A new season (docs/slices/P1-01.md, part 2, "The pieces"; SEA-06): from an earlier one or empty, one page for both
+ * (docs/slices/P1-23.md, section 5). What it starts from is a link each, so that the choice stands in the address and
+ * nothing here needs a script; the form under it is the clone's, or the one of an empty season.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Panel from '../../layouts/Panel.astro';
+import type { FrameSeason } from '../../panel/season.ts';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import SaveBar from '../panel/SaveBar.astro';
+import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import { textIn } from '../staff/words.ts';
+
+import type { ClonePage } from './clone.ts';
+import CloneForm from './CloneForm.astro';
+import { NO_FAULTS } from './form.ts';
+import { FROM_PARAMETER, NEW_SEASON_PATH } from './paths.ts';
+import type { Refusal } from './refusal.ts';
+import RefusalLine from './RefusalLine.astro';
+import SeasonFields from './SeasonFields.astro';
+import { newSeasonValues } from './values.ts';
+import '../staff/editor.css';
+import './editor.css';
+import './settings.css';
+
+interface Props {
+  /** The seasons one can start from. */
+  seasons: readonly FrameSeason[];
+  /** The one it is cloned from; none for an empty season. */
+  from?: ClonePage | undefined;
+  /** What a refused post had in its fields. */
+  posted?: Values | undefined;
+  refusal: Refusal | undefined;
+  locale: Locale;
+}
+
+const { seasons, from, posted, refusal, locale } = Astro.props;
+const t = translator(locale);
+const failed = refusal?.kind === 'failed';
+const faults = refusal?.kind === 'invalid' ? refusal.faults : NO_FAULTS;
+/** The id of the control of a field at fault: the English text for the name as a whole. */
+const fieldId = (name: string): string =>
+  `${from === undefined ? 'season' : 'clone'}-${(['name', 'place'].includes(name) ? `${name}.en` : name).replace('.', '-')}`;
+const starts = [
+  {
+    href: withQuery(NEW_SEASON_PATH, Astro.url),
+    label: t('season.settings.startEmpty'),
+    current: from === undefined,
+  },
+  ...seasons.map((season) => ({
+    href: withQuery(NEW_SEASON_PATH, Astro.url, { [FROM_PARAMETER]: season.id }),
+    label: textIn({ en: '', ...season.name }, locale),
+    current: from?.season.id === season.id,
+  })),
+];
+---
+
+<Panel
+  title={failed ? t('error.server.title') : t('season.new.title')}
+  help={t(from === undefined ? 'season.new.intro' : 'season.clone.intro')}
+  locale={locale}
+  place={NEW_SEASON_PATH}
+>
+  {failed ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <div class="se-page">
+      {seasons.length > 0 && (
+        <nav class="sd-start" aria-labelledby="sd-start">
+          <h2 class="sd-block-title" id="sd-start">
+            {t('season.settings.startFrom')}
+          </h2>
+          <ul role="list">
+            {starts.map(({ href, label, current }) => (
+              <li>
+                <a href={href} aria-current={current ? 'page' : undefined}>
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} />
+      {from !== undefined ? (
+        <CloneForm page={from} posted={posted} refusal={refusal} locale={locale} />
+      ) : (
+        <form method="post" action={withQuery(NEW_SEASON_PATH, Astro.url)} class="se-form se-card">
+          <SeasonFields
+            values={posted ?? newSeasonValues()}
+            faults={faults}
+            locale={locale}
+            slugFixed={false}
+          />
+          <SaveBar>
+            <Action kind="primary">{t('season.button.create')}</Action>
+          </SaveBar>
+        </form>
+      )}
+    </div>
+  )}
+</Panel>

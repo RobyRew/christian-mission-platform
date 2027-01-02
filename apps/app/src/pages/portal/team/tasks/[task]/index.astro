@@ -1,126 +1,60 @@
 ---
 /**
- * `/portal/team/tasks/[task]` (docs/slices/P3-05.md; TSK-01, TSK-02), behind the session guard: one task of
- * the person's published teams, its facts, description, checklist and file. An assignee moves its state and
- * ticks its items here (`task.state`, `task.item`, posted in their own context); a leader of the team gets
- * the way to its page of changes. A task the person does not read is 404. No script. A post a device sent
- * with a key runs once for that key (docs/slices/P3-06.md, components/sync/actions.ts).
+ * `/portal/team/tasks/[task]` (docs/slices/P3-05.md; TSK-01, TSK-02), behind the session guard: the address one task of
+ * the person's teams had, and where its posts are sent (docs/slices/P1-23.md, section 4). A read leads on to
+ * `/team/tasks/[task]`.
+ *
+ * Whoever the task is given to moves its state and ticks its items here (`task.state`, `task.item`, in their own
+ * context); a post names the task of the address and no other. One a device sent with a key runs once for that key
+ * (docs/slices/P3-06.md, components/sync/actions.ts). It leads back to the task; a refused one has it drawn here with why.
+ * No script.
  */
-import type { Actor } from '@platform/core/access/authorize';
 import { normalId } from '@platform/core/access/scopes';
-import type { TaskDetail } from '@platform/season/tasks/tasks';
 
 import { applicantRequest } from '../../../../../applicant.ts';
-import Action from '../../../../../components/panel/Action.astro';
-import Empty from '../../../../../components/panel/Empty.astro';
+import { keptOf } from '../../../../../components/leader/paths.ts';
 import { withQuery } from '../../../../../components/staff/paths.ts';
 import { ownTaskWrite } from '../../../../../components/sync/actions.ts';
 import { SYNC_PATH } from '../../../../../components/sync/paths.ts';
-import Lines from '../../../../../components/tasks/Lines.astro';
-import { loadOwnTask } from '../../../../../components/tasks/load.ts';
-import { doneParameters, movedOf } from '../../../../../components/tasks/moved.ts';
+import { doneParameters } from '../../../../../components/tasks/moved.ts';
 import {
-  portalAttachmentPath,
-  portalEditPath,
-  portalTaskPath,
-  TEAM_TASKS_PATH,
-} from '../../../../../components/tasks/paths.ts';
-import { type Refusal, refusalOf } from '../../../../../components/tasks/refusal.ts';
-import TaskView from '../../../../../components/tasks/TaskView.astro';
-import Portal from '../../../../../layouts/Portal.astro';
+  KEPT_PARAMETERS,
+  type OwnTask as Read,
+  readOwnTask,
+} from '../../../../../components/tasks/own.ts';
+import OwnTask from '../../../../../components/tasks/OwnTask.astro';
+import { portalTaskPath } from '../../../../../components/tasks/paths.ts';
+import { refusalOf } from '../../../../../components/tasks/refusal.ts';
 import { readForm } from '../../../../../staff.ts';
-import '../../../../../components/tasks/tasks.css';
 
 export const prerender = false;
 
-const { person, locale, t } = await applicantRequest(Astro);
+const { person, locale } = await applicantRequest(Astro);
+const { url } = Astro;
 const id = normalId(Astro.params['task'] ?? '');
-const where = { requestId: Astro.locals.requestId, page: 'tasks.task' };
 
-let refusal: Refusal | undefined;
-if (Astro.request.method === 'POST' && id !== undefined) {
+let read: Read | undefined;
+if (id === undefined) {
+  // A text that is no id names no task, and is written into no address.
+  read = await readOwnTask(Astro, person, undefined);
+} else if (Astro.request.method === 'POST') {
   try {
     const form = await readForm(Astro.request);
     if (person === undefined) throw new Error('A post of a task without a person');
-    const { pool } = Astro.locals.services();
     // A post of this page acts on its task only.
-    const done = await ownTaskWrite(pool, person, form, Astro, id);
+    const done = await ownTaskWrite(Astro.locals.services().pool, person, form, Astro, id);
     Astro.locals.seeOther =
       done === undefined
         ? SYNC_PATH
-        : withQuery(portalTaskPath(id), Astro.url, doneParameters(form, done));
+        : withQuery(portalTaskPath(id), url, doneParameters(form, done));
   } catch (error) {
-    refusal = refusalOf(error, where);
+    const refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'tasks.task' });
+    read = await readOwnTask(Astro, person, id, refusal);
   }
+} else {
+  Astro.locals.seeOther = withQuery(portalTaskPath(id), url, keptOf(url, KEPT_PARAMETERS));
 }
-
-let task: TaskDetail | undefined;
-let actor: Actor | undefined;
-let manages = false;
-let missing = id === undefined || person === undefined;
-if (Astro.locals.seeOther === undefined && !missing && id !== undefined && person !== undefined) {
-  try {
-    const found = await loadOwnTask(Astro.locals.services().pool, person, id);
-    task = found.task;
-    actor = found.actor;
-    manages = found.manages;
-  } catch (error) {
-    const read = refusalOf(error, where);
-    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
-    else refusal = read;
-  }
-}
-if (missing) Astro.response.status = 404;
-else if (refusal !== undefined) Astro.response.status = refusal.status;
-const moved = movedOf(Astro.url, task === undefined || !task.mine ? [] : [task]);
+if (read !== undefined) Astro.response.status = read.status;
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Portal
-    title={
-      missing ? t('tasks.task.missing') : task === undefined ? t('error.server.title') : task.title
-    }
-    documentTitle={task === undefined ? undefined : t('tasks.task.page')}
-    locale={locale}
-    actor={actor}
-  >
-    <Fragment slot="actions">
-      {manages && task !== undefined && task.seasonState !== 'archived' && (
-        <Action icon="pencil" href={withQuery(portalEditPath(task.id), Astro.url)}>
-          {t('tasks.task.edit')}
-        </Action>
-      )}
-    </Fragment>
-    {missing ? (
-      <Empty title={t('tasks.task.missing')} icon="flag">
-        <Action href={withQuery(TEAM_TASKS_PATH, Astro.url)}>{t('tasks.task.back')}</Action>
-      </Empty>
-    ) : task === undefined ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <>
-        <Lines
-          url={Astro.url}
-          locale={locale}
-          refusal={refusal}
-          moved={
-            moved === undefined
-              ? undefined
-              : {
-                  task: moved,
-                  action: withQuery(portalTaskPath(task.id), Astro.url),
-                  owner: person,
-                }
-          }
-        />
-        <TaskView
-          task={task}
-          locale={locale}
-          post={withQuery(portalTaskPath(task.id), Astro.url)}
-          fileHref={portalAttachmentPath(task.id)}
-          owner={person}
-        />
-      </>
-    )}
-  </Portal>
-)}
+{read !== undefined && <OwnTask read={read} locale={locale} person={person} />}

@@ -27,7 +27,7 @@ if (found === undefined)
   throw new Error('The stand-in provider has no account of somebody in a team');
 const NADIA: FakeAccount = found;
 const TEAM = '5eed0203-0021-4000-8000-000000000001';
-const PATH = '/portal/team?lang=en';
+const PATH = '/team?lang=en';
 const CLIENT = { closed: 61, button: 62, keys: 63, hand: 64, still: 65, ended: 68 } as const;
 
 type Row = Record<string, unknown>;
@@ -275,7 +275,7 @@ test.describe('the team is a secret until it is opened', { tag: HOME_TAG }, () =
     await signIn(page, NADIA, PATH);
     await page.context().clearCookies();
     await page.getByRole('button', { name: en['reveal.open'], exact: true }).click();
-    await expect(page).toHaveURL((url) => url.pathname !== '/portal/team');
+    await expect(page).toHaveURL((url) => url.pathname !== '/team');
     await expect(village(page)).toHaveCount(0);
   });
 

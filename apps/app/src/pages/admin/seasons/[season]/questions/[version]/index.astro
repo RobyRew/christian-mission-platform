@@ -12,7 +12,7 @@
  */
 import { normalId } from '@platform/core/access/scopes';
 
-import { emptyBack } from '../../../../../../components/form-builder/empty-back.ts';
+import { listBack } from '../../../../../../components/form-builder/empty-back.ts';
 import { loadVersion, type VersionPage } from '../../../../../../components/form-builder/load.ts';
 import { previewPath, versionNumberOf } from '../../../../../../components/form-builder/paths.ts';
 import QuestionFacts from '../../../../../../components/form-builder/QuestionFacts.astro';
@@ -61,7 +61,7 @@ const title =
         ? t('questions.refused.not_allowed')
         : t('questions.version.notFound')
       : t('questions.versions.number', { number: String(page.version.version) });
-const back = emptyBack(actor, Astro.params['season']);
+const back = listBack(actor);
 ---
 
 <Panel

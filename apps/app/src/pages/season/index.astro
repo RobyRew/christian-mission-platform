@@ -1,0 +1,24 @@
+---
+/**
+ * The settings of the season in hand (docs/slices/P1-23.md, sections 4 and 5; picture 21): its dates, ages and price,
+ * with the list of the other sections beside them. Behind `seasons.manage` in any place, for the address names no
+ * season; the page shows one the person may change (components/season-editor/office.ts). Its post goes to the season's
+ * own address, which leads back here.
+ */
+import DatesScreen from '../../components/season-editor/DatesScreen.astro';
+import { loadSettingsPage } from '../../components/season-editor/load.ts';
+import { openSection, teamsDay } from '../../components/season-editor/office.ts';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const opened = await openSection(Astro, actor, { page: 'season.dates', load: loadSettingsPage });
+if (opened.leads === undefined) Astro.response.status = opened.read.status;
+else Astro.locals.seeOther = opened.leads;
+const read = opened.leads === undefined ? opened.read : undefined;
+const teams =
+  read?.page === undefined ? undefined : await teamsDay(Astro, actor, read.page.season, read.said);
+---
+
+{read !== undefined && <DatesScreen read={read} teams={teams} locale={locale} />}

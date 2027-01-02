@@ -1,0 +1,239 @@
+---
+/**
+ * The rows of All people (docs/slices/P1-23.md, section 7; the picture 23-all-people-light): the box, who it is and
+ * where they are from, the years they came as small marks, their last team, their languages, and where they stand now.
+ *
+ * - A mark is a small round piece of the sea of that season, in the colour of its year, so that it is never taken for
+ *   the square of a team. A ring is an application that waits for an answer, a dot a year without them, and a line
+ *   joins two years in a row. Each sea is drawn once and used by every row. What the marks say is written beside them
+ *   for whoever does not see them.
+ * - A team is of a season that is over, or of the one that stands once it is out; until then the row says "Placed" and
+ *   the face keeps no colour (docs/slices/P1-24.md, 2.3, rule 5).
+ * - Whoever only left an email is their address, masked, with the day; no page is behind it. The envelope is drawn here,
+ *   since the set of drawings (@robyrew/ui) has none. A word joiner keeps the mask and the sign after it on one line.
+ *
+ * It is a table for a reader of tables, though its cells stand on a grid: on a phone a row is the name, where they stand
+ * now, and the years they came.
+ */
+import type { EveryoneEntry } from '@platform/apply/people/everyone';
+import { type Locale, translator } from '@platform/i18n';
+import Tick from '@platform/ui/components/Tick.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { initialsOf } from '../../../portal/person.ts';
+import { languagesText, shortDayText } from '../../applications/words.ts';
+import Badge from '../../panel/Badge.astro';
+import Face from '../../panel/Face.astro';
+import { teamColour } from '../../panel/faces.ts';
+import { seaOf } from '../../portal/sea.ts';
+import { type EveryoneScreen, seasonsDrawn } from './load.ts';
+import { ITEM, itemOf, personFrom } from './paths.ts';
+import { marksOf, marksText, nameOf, standingOf, teamOf, yearText } from './words.ts';
+
+interface Props {
+  screen: EveryoneScreen;
+  /** Whether a row can be ticked. */
+  selectable: boolean;
+  /** The boxes that are ticked, as they post (`itemOf`). */
+  ticked: ReadonlySet<string>;
+  url: URL;
+  locale: Locale;
+}
+
+const { screen, selectable, ticked, url, locale } = Astro.props;
+const t = translator(locale);
+const { page, now, teams } = screen;
+const years = seasonsDrawn(screen.seasons);
+/** The part of the sea a mark shows: under the sky, down to the near wave. */
+const SEA = { width: 44, height: 44, step: 7, stretch: 0.75 } as const;
+const seas = years.map((season, index) => ({
+  id: `ev-sea-${String(index)}`,
+  waves: seaOf(season.slug, { ...SEA, sun: { x: SEA.width / 2, radius: 1, rise: 0 } }).waves,
+}));
+
+const sayOf = (entry: EveryoneEntry) => {
+  const marks = marksOf(entry, years, now);
+  return {
+    marks,
+    said: marksText(t, locale, marks, now),
+    team: entry.kind === 'person' ? teamOf(entry, screen) : undefined,
+    standing: standingOf(t, entry, screen),
+  };
+};
+---
+
+{seas.length > 0 && (
+  <svg class="ev-seas" width="0" height="0" aria-hidden="true" focusable="false">
+    {seas.map(({ id, waves }) => (
+      <symbol
+        id={id}
+        viewBox={`0 14 ${String(SEA.width)} ${String(SEA.height - 14)}`}
+        preserveAspectRatio="none"
+      >
+        {waves.map((path, wave) => (
+          <path class={`ev-wave ev-wave--${String(wave + 1)}`} d={path} />
+        ))}
+      </symbol>
+    ))}
+  </svg>
+)}
+<div class="ev-room">
+  <table
+    role="table"
+    aria-label={t('panel.page.people')}
+    class:list={['ev', !selectable && 'ev--read', teams === null && 'ev--teamless']}
+    style={`--ev-years: ${String(Math.max(1, years.length))}`}
+  >
+    <thead role="rowgroup">
+      <tr role="row" class="ev-head">
+        {selectable && (
+          <th role="columnheader" scope="col">
+            <span class="app-sr">{t('pick.label')}</span>
+          </th>
+        )}
+        <th role="columnheader" scope="col" class="ev-by" aria-sort="ascending">
+          {t('applications.column.name')}
+          <Icon name="chevronUp" size={14} />
+        </th>
+        <th role="columnheader" scope="col" class="ev-years">
+          <span class="app-sr">{t('everyone.column.years')}</span>
+          {years.map((season) => (
+            <span aria-hidden="true">{yearText(season)}</span>
+          ))}
+        </th>
+        {teams !== null && (
+          <th role="columnheader" scope="col" class="ev-team">
+            {t('everyone.column.team')}
+          </th>
+        )}
+        <th role="columnheader" scope="col" class="ev-language">
+          {t('everyone.column.language')}
+        </th>
+        <th role="columnheader" scope="col" class="ev-now">
+          {t('everyone.column.now')}
+        </th>
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
+      {page.rows.map((entry) => {
+        const { marks, said, team, standing } = sayOf(entry);
+        const name = nameOf(entry);
+        const item = itemOf(entry);
+        const id = `ev-${entry.id}`;
+        const own = entry.id === screen.actor;
+        const colour =
+          team !== undefined && team !== 'placed' && team.now && !own
+            ? teamColour(team.order)
+            : undefined;
+        return (
+          <tr
+            role="row"
+            class:list={['ev-row', entry.kind === 'address' && 'ev-row--address']}
+            data-pick-row
+            data-name={name}
+          >
+            {selectable && (
+              <td role="cell" class="ev-tick">
+                <Tick
+                  id={`${id}-tick`}
+                  name={ITEM}
+                  value={item}
+                  form="ev-selection"
+                  label={t('applications.select.row', { name })}
+                  labelHidden
+                  checked={ticked.has(item)}
+                />
+              </td>
+            )}
+            <th role="rowheader" scope="row" class:list={['ev-who', own && 'ev-who--own']}>
+              {entry.kind === 'person' ? (
+                <Face
+                  initials={initialsOf({ given: entry.givenName, family: entry.familyName })}
+                  team={colour}
+                />
+              ) : (
+                <span class="pk-face pk-face--none" aria-hidden="true">
+                  <svg
+                    class="rw-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <rect x="3" y="5" width="18" height="14" rx="3" />
+                    <path d="m4 7.5 8 5.5 8-5.5" />
+                  </svg>
+                </span>
+              )}
+              <span class="ev-name">
+                {entry.kind === 'person' ? (
+                  <>
+                    <a href={personFrom(url, screen.asked, entry.id)}>{name}</a>
+                    {entry.place !== null && <span>{entry.place}</span>}
+                  </>
+                ) : (
+                  <>
+                    <b>{name.replace('…', '…\u2060')}</b>
+                    <span>{t('everyone.left', { date: shortDayText(locale, entry.since) })}</span>
+                  </>
+                )}
+              </span>
+            </th>
+            <td role="cell" class="ev-years" data-none={marks.every(({ mark }) => mark === 'none')}>
+              <span class="app-sr">{said}</span>
+              {marks.map(({ season, mark }, index) => (
+                <span class="ev-year" data-season={season.colour ?? 'orange'} aria-hidden="true">
+                  {mark === 'none' ? (
+                    <i class="ev-no" />
+                  ) : (
+                    <>
+                      {marks[index + 1] !== undefined && marks[index + 1]?.mark !== 'none' && (
+                        <i class="ev-join" />
+                      )}
+                      <i class:list={['ev-coin', mark === 'waits' && 'ev-coin--waits']}>
+                        {mark === 'came' && (
+                          <svg width="100%" height="100%">
+                            <use href={`#ev-sea-${String(index)}`} />
+                          </svg>
+                        )}
+                      </i>
+                      <b>{yearText(season)}</b>
+                    </>
+                  )}
+                </span>
+              ))}
+            </td>
+            {teams !== null && (
+              <td role="cell" class="ev-team">
+                {team === 'placed' ? (
+                  <span class="ev-quiet">{t('applications.list.placed')}</span>
+                ) : (
+                  team !== undefined && (
+                    <>
+                      <span class="pk-team" data-team={teamColour(team.order)}>
+                        {team.name}
+                      </span>{' '}
+                      <span class="ev-quiet">{team.year}</span>
+                    </>
+                  )
+                )}
+              </td>
+            )}
+            <td role="cell" class="ev-language">
+              {languagesText(t, entry.languages)}
+            </td>
+            <td role="cell" class="ev-now">
+              {standing === undefined ? null : standing.tone === 'quiet' ? (
+                <span class="ev-quiet">{standing.text}</span>
+              ) : (
+                <Badge tone={standing.tone}>{standing.text}</Badge>
+              )}
+            </td>
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+</div>

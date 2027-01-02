@@ -1,8 +1,8 @@
 // docs/hardening.md, "P2-07 — events, calendar views, feeds", and docs/slices/P1-24.md, section 6: the rules of
 // `app`'s side, each written from its sentence: the calendar file of events (status, id and words of an event, a
 // moment without an end, a calendar without an event), the route /feeds/<token>.ics and the page /calendar/feed
-// drawn with the container API over stand-ins of the feed's store and of the transaction, and the tick "Tell them now" of
-// an event's page.
+// drawn with the container API over stand-ins of the feed's store and of the transaction, and the notice "Tell them now"
+// makes.
 // Names, addresses and tokens are invented.
 import { readFileSync } from 'node:fs';
 
@@ -15,7 +15,6 @@ import { withContext } from '@platform/db/context';
 import { translator } from '@platform/i18n';
 import type { SeasonDate } from '@platform/season/events/dates';
 import { EventError } from '@platform/season/events/errors';
-import { eventChoices, type EventRecord, readEvent } from '@platform/season/events/events';
 import {
   type FeedLink,
   feedTokenHash,
@@ -30,7 +29,6 @@ import { emptyFile, eventsFile, type FileEvent } from '../src/components/events/
 import TripDates from '../src/components/trip-steps/TripDates.astro';
 import type { Session } from '../src/guard.ts';
 import type { AppServices } from '../src/middleware.ts';
-import EventPage from '../src/pages/admin/events/[event].astro';
 import FeedPage from '../src/pages/calendar/feed.astro';
 import { GET as feedFile } from '../src/pages/feeds/[token].ics.ts';
 import type * as WaitingModule from '../src/panel/waiting.ts';
@@ -60,11 +58,6 @@ vi.mock('@platform/db/context', async (importOriginal) => {
 vi.mock('../src/panel/waiting.ts', async (importOriginal) => {
   const original = await importOriginal<typeof WaitingModule>();
   return { ...original, readWaits: () => Promise.resolve(undefined) };
-});
-
-vi.mock('@platform/season/events/events', async (importOriginal) => {
-  const actual: object = await importOriginal();
-  return { ...actual, eventChoices: vi.fn(), readEvent: vi.fn() };
 });
 
 vi.mock('@platform/season/events/feed', async (importOriginal) => {
@@ -576,81 +569,8 @@ describe('/calendar/feed', () => {
 // One button, one meaning
 // ---------------------------------------------------------------------------
 
-describe('"Tell them now" on the page of an event', () => {
-  const EVENT: EventRecord = {
-    id: '5eed0007-0000-4000-8000-000000000102',
-    kind: 'meeting',
-    visibility: 'season',
-    title: { en: 'Example gathering' },
-    description: null,
-    place: null,
-    season: SEASON_ID,
-    region: null,
-    team: null,
-    role: null,
-    allDay: false,
-    startsOn: '2027-07-10',
-    endsOn: '2027-07-10',
-    startTime: '18:00',
-    endTime: '20:00',
-    startsAt: new Date('2027-07-10T15:00:00Z'),
-    endsAt: new Date('2027-07-10T17:00:00Z'),
-    timeZone: 'Europe/Bucharest',
-    cancelled: false,
-    version: 4,
-    seasonName: { en: 'Example Camps 2027' },
-    regionName: null,
-    teamName: null,
-  };
-
-  /** The forms of the page: the acts each can post, and whether the tick stands in it. */
-  async function forms(event: EventRecord): Promise<{ acts: string[]; tick: boolean }[]> {
-    vi.mocked(withContext).mockImplementation((async (
-      _pool: unknown,
-      _context: unknown,
-      work: (client: unknown) => Promise<unknown>,
-    ) => work(standIn.client)) as unknown as typeof withContext);
-    vi.mocked(eventChoices).mockResolvedValue({
-      seasons: [
-        { id: SEASON_ID, name: { en: 'Example Camps 2027' }, timeZone: 'Europe/Bucharest' },
-      ],
-      regions: [],
-      teams: [],
-    });
-    vi.mocked(readEvent).mockResolvedValue(event);
-    const locals: App.Locals = {
-      settings: loadSettings(FULL),
-      requestId: 'example-request-id',
-      access: { session: SESSION, person: MEMBER.person, actor: MEMBER, decision: undefined },
-      services: () => ({ pool: standIn.pool }) as unknown as AppServices,
-    };
-    const container = await AstroContainer.create();
-    const page = await container.renderToString(EventPage, {
-      request: new Request(new URL(`/admin/events/${event.id}`, APP_ORIGIN)),
-      params: { event: event.id },
-      locals,
-      partial: false,
-    });
-    return [...page.matchAll(/<form\b[\s\S]*?<\/form>/g)]
-      .map(([form]) => ({
-        acts: [...form.matchAll(/value="(event\.[a-zA-Z]+)"/g)].map(([, act = '']) => act),
-        tick: /<input\b[^>]*name="tell"/.test(form),
-      }))
-      .filter(({ acts }) => acts.length > 0);
-  }
-
-  test('stands beside Save, Cancel and Restore, and not beside a removal, which tells nobody', async () => {
-    expect(await forms(EVENT)).toEqual([
-      { acts: ['event.save'], tick: true },
-      { acts: ['event.cancel'], tick: true },
-      { acts: ['event.remove'], tick: false },
-    ]);
-    expect((await forms({ ...EVENT, cancelled: true })).slice(1)).toEqual([
-      { acts: ['event.restore'], tick: true },
-      { acts: ['event.remove'], tick: false },
-    ]);
-  });
-
+// Where the tick stands is asked of the calendar itself (calendar.render.test.ts).
+describe('"Tell them now" of an event', () => {
   test('its notice calls a new event no change, in any language', () => {
     for (const locale of ['en', 'ro', 'es'] as const) {
       const t = translator(locale);

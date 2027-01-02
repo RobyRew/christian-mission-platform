@@ -1,97 +1,71 @@
 ---
 /**
- * `/portal/team/tasks/new` (docs/slices/P3-05.md; TSK-02, A-22), behind `tasks.manage` in any place: a new
- * task of the teams the leader makes tasks for (`?team=` chooses the first), what, for whom and by when
- * (components/tasks/NewTask.astro). Posted here as `task.add` under `tasks.manage`, it leads to the task's page of
- * changes, where it gets its checklist and file. A refused post is drawn again with what was typed. No script.
+ * `/portal/team/tasks/new` (docs/slices/P3-05.md; TSK-02, A-22), behind `tasks.manage` in any place: the address the page
+ * of a leader's new task had, and where its form is posted (docs/slices/P1-23.md, section 4). A read leads on to the
+ * team's tasks with the sheet of a new task open.
+ *
+ * The post is `task.add` under `tasks.manage`, with whom the task is given to in the same form (docs/slices/P1-22.md,
+ * 3.13), and leads back to the list. A refused one is drawn here, the sheet open with what was typed. No script.
  *
  * docs/hardening.md, review H4, P3-05.2: the page passed its post to every manager's action, so a hand-made
  * `task.remove` or `task.detach` posted here removed a task or cleared its file and left the file with nothing
- * naming it. The page draws `task.add` alone and now holds its post to that action (`DRAWN`); another is
+ * naming it. The form is of `task.add` alone, and the post is held to that action (`DRAWN`); another is
  * `UnknownAction` (400). No season is named in its address, so the post is held to the leader's reach alone.
  */
-import { normalId } from '@platform/core/access/scopes';
-
-import Empty from '../../../../components/panel/Empty.astro';
+import { keptOf } from '../../../../components/leader/paths.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import { performManageAction } from '../../../../components/tasks/actions.ts';
-import Lines from '../../../../components/tasks/Lines.astro';
-import { leaderRequest, loadNewTask, type NewTaskPage } from '../../../../components/tasks/load.ts';
-import NewTask from '../../../../components/tasks/NewTask.astro';
-import { NEW_TASK_PATH, portalEditPath } from '../../../../components/tasks/paths.ts';
-import { type Refusal, refusalOf } from '../../../../components/tasks/refusal.ts';
-import { nameIn } from '../../../../components/teams/words.ts';
-import Portal from '../../../../layouts/Portal.astro';
+import { leaderRequest } from '../../../../components/tasks/load.ts';
+import { NEW_PARAMETER } from '../../../../components/tasks/office.ts';
+import {
+  KEPT_PARAMETERS,
+  listOf,
+  type OwnTasks as Read,
+  readOwnTasks,
+} from '../../../../components/tasks/own.ts';
+import OwnTasks from '../../../../components/tasks/OwnTasks.astro';
+import { SHOW_PARAMETER, TEAM_TASKS_PATH } from '../../../../components/tasks/paths.ts';
+import { refusalOf } from '../../../../components/tasks/refusal.ts';
 import { asStaff, readForm } from '../../../../staff.ts';
-import '../../../../components/tasks/tasks.css';
 
 export const prerender = false;
 
-/** The one action the page draws: a new task. */
+/** The one action the form is of: a new task. */
 const DRAWN = ['task.add'] as const;
 
-const { actor, locale, t } = await leaderRequest(Astro);
-const where = { requestId: Astro.locals.requestId, page: 'tasks.new' };
-const pool = Astro.locals.services().pool;
-const team = normalId(Astro.url.searchParams.get('team') ?? '');
+const { actor, locale } = await leaderRequest(Astro);
+const { url } = Astro;
 
-let refusal: Refusal | undefined;
+let read: Read | undefined;
 let posted: URLSearchParams | undefined;
 if (Astro.request.method === 'POST') {
   let form: URLSearchParams | undefined;
   try {
     form = await readForm(Astro.request);
     const body = form;
-    const done = await asStaff(pool, actor, 'tasks.manage', (client) =>
+    const done = await asStaff(Astro.locals.services().pool, actor, 'tasks.manage', (client) =>
       performManageAction(client, body, { actions: DRAWN }),
     );
-    Astro.locals.seeOther = withQuery(portalEditPath(done.task ?? ''), Astro.url, {
+    // A new task of somebody else is among all of them, and not among one's own.
+    Astro.locals.seeOther = withQuery(TEAM_TASKS_PATH, url, {
+      ...listOf(url),
+      [SHOW_PARAMETER]: 'all',
       done: done.done,
     });
   } catch (error) {
-    refusal = refusalOf(error, where);
-    posted = form;
+    const refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'tasks.new' });
+    if (form?.get('action') === 'task.add') posted = form;
+    read = await readOwnTasks(Astro, actor.person, refusal);
+    Astro.response.status = read.status;
   }
+} else {
+  Astro.locals.seeOther = withQuery(TEAM_TASKS_PATH, url, {
+    ...keptOf(url, KEPT_PARAMETERS),
+    [NEW_PARAMETER]: 'yes',
+  });
 }
-
-let page: NewTaskPage | undefined;
-if (Astro.locals.seeOther === undefined) {
-  try {
-    page = await loadNewTask(pool, actor);
-  } catch (error) {
-    refusal = refusalOf(error, where);
-  }
-}
-if (refusal !== undefined) Astro.response.status = refusal.status;
-const post = withQuery(NEW_TASK_PATH, Astro.url, team === undefined ? {} : { team });
-const seasons = new Set((page?.teams ?? []).map((each) => each.season.id));
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Portal title={t('tasks.new.title')} locale={locale} actor={actor}>
-    {page === undefined ? (
-      <>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
-        <Empty title={t('error.server.text')} icon="alert" />
-      </>
-    ) : page.teams.length === 0 ? (
-      <Empty title={t('tasks.new.noTeam')} icon="users" />
-    ) : (
-      <NewTask
-        teams={page.teams}
-        people={page.people}
-        days={page.days}
-        post={post}
-        locale={locale}
-        team={team}
-        posted={posted}
-        refusal={refusal}
-        teamName={
-          seasons.size > 1
-            ? (each) => `${each.name} (${nameIn(each.season.name, locale)})`
-            : undefined
-        }
-      />
-    )}
-  </Portal>
+{read !== undefined && (
+  <OwnTasks read={read} locale={locale} person={actor.person} posted={posted} />
 )}

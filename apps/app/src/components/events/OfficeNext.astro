@@ -1,0 +1,147 @@
+---
+/**
+ * Beside the month (docs/slices/P1-23.md, picture 33): the season's tasks that are late and those of this week, each with
+ * its box, for whoever gives them, and the next things of the calendar. The list of all the tasks is the view beside.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import type { TaskGroup } from '@platform/season/tasks/tasks';
+
+import { initialsOf } from '../../portal/person.ts';
+import { countText } from '../applications/words.ts';
+import Face from '../panel/Face.astro';
+import type { TeamColour } from '../panel/faces.ts';
+import { partsOf, type TaskLine } from '../tasks/lists.ts';
+import TaskTick from '../tasks/TaskTick.astro';
+import { firstOf, groupText, teamsText, whenText, whoText } from '../tasks/words.ts';
+import '../tasks/tasks.css';
+
+import { type Entry, lineOf, monthName } from './office.ts';
+
+interface Props {
+  /** The season's tasks; none for whoever does not give them. */
+  tasks:
+    | {
+        list: Parameters<typeof partsOf>[0];
+        colours: ReadonlyMap<string, TeamColour>;
+        /** Where a box posts; nothing where no task can be moved. */
+        action: string | undefined;
+        href: (task: string) => string;
+        all: string;
+      }
+    | undefined;
+  next: readonly Entry[];
+  nextHref: (entry: Entry) => string;
+  locale: Locale;
+  /** The person who reads, called "You". */
+  reader: string;
+}
+
+const { tasks, next, nextHref, locale, reader } = Astro.props;
+const t = translator(locale);
+/** How many tasks a group shows before the way to the list. */
+const MOST = 4;
+const SHOWN: readonly TaskGroup[] = ['late', 'week'];
+const groups =
+  tasks === undefined
+    ? []
+    : partsOf(tasks.list).open.flatMap(({ group, lines }) =>
+        SHOWN.includes(group)
+          ? [{ group, count: lines.length, lines: lines.slice(0, MOST), more: lines.length - MOST }]
+          : [],
+      );
+const lineText = ({ task, teams }: TaskLine): string =>
+  [
+    task.shared !== null && teams.length > 1
+      ? teamsText(t, task.shared, locale)
+      : task.namesPeople
+        ? whoText(t, task.assignees, locale, reader)
+        : task.teamName,
+    whenText(t, task, locale),
+  ]
+    .filter((part) => part !== undefined)
+    .join(', ');
+---
+
+<aside class="oc-side" aria-label={t('events.next')}>
+  {tasks !== undefined &&
+    groups.map(({ group, count, lines, more }) => (
+      <section aria-labelledby={`oc-${group}`} class="oc-part">
+        <h2 id={`oc-${group}`}>
+          {groupText(t, group)}
+          {group === 'late' && <span class="oc-late">{countText(locale, count)}</span>}
+        </h2>
+        <ul role="list">
+          {lines.map((line) => {
+            const first = firstOf(line.task.assignees, reader);
+            const shared = line.teams.length > 1;
+            const id = `oc-task-${line.task.id}`;
+            return (
+              <li class="oc-task">
+                {tasks.action !== undefined && !shared ? (
+                  <TaskTick
+                    task={line.task}
+                    locale={locale}
+                    action={tasks.action}
+                    describedby={id}
+                  />
+                ) : (
+                  <span class="oc-task-none" aria-hidden="true" />
+                )}
+                <div>
+                  <a id={id} href={tasks.href(line.task.id)}>
+                    {line.task.title}
+                  </a>
+                  <span class="oc-by">
+                    {!shared &&
+                      line.task.namesPeople &&
+                      (first === undefined ? (
+                        <Face small none />
+                      ) : (
+                        <Face
+                          initials={initialsOf({
+                            given: first.givenName,
+                            family: first.familyName,
+                          })}
+                          team={tasks.colours.get(line.task.team)}
+                          plain
+                          small
+                        />
+                      ))}
+                    <span>{lineText(line)}</span>
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        {more > 0 && (
+          <a class="oc-more oc-more--side" href={tasks.all}>
+            {t(plural(locale, 'events.more', more), { count: countText(locale, more) })}
+          </a>
+        )}
+      </section>
+    ))}
+  {next.length > 0 && (
+    <section aria-labelledby="oc-next" class="oc-part oc-part--next">
+      <h2 id="oc-next">{t('events.next')}</h2>
+      <ul role="list">
+        {next.map((entry) => {
+          const [day = ''] = entry.days;
+          return (
+            <li>
+              <a class="oc-ahead" href={nextHref(entry)}>
+                <time class="oc-when" datetime={day}>
+                  <b>{Number(day.slice(8))}</b> <span>{monthName(day, locale)}</span>
+                </time>
+                <span class="oc-what">
+                  <b lang={entry.lang}>{entry.title}</b>
+                  {lineOf(entry) !== undefined && <span>{lineOf(entry)}</span>}
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  )}
+</aside>

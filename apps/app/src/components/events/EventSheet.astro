@@ -1,0 +1,126 @@
+---
+/**
+ * The sheet of an event of the office's calendar (docs/slices/P1-22.md, 3.3): a new one, or one that is there, whose fields
+ * are its own to change. One that is there can be cancelled, brought back or removed, each behind its own question
+ * (EventQuestion.astro), and a public one that has not begun be told to the newsletter's subscribers, once. After a post
+ * that was refused it is drawn again with what was typed.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { wordsIn, wordsLang } from '@platform/season/events/calendar';
+
+import Action from '../panel/Action.astro';
+import { utcText } from '../staff/words.ts';
+
+import EventForm from './EventForm.astro';
+import Lines from './Lines.astro';
+import type { FormChoices } from './load.ts';
+import { dayName, NEW_TITLE } from './office.ts';
+import type { Refusal } from './refusal.ts';
+import type { OpenEvent } from './screen.ts';
+import Sheet from './Sheet.astro';
+import { type EventFields, recordFields } from './values.ts';
+
+interface Props {
+  /** The event that is there; without one the sheet is of a new one. */
+  opened: OpenEvent | undefined;
+  /** The fields of a new one, or what was typed. */
+  fields: EventFields | undefined;
+  /** The version the typed words were written on: drawn again unsaved, they do not take a later one for theirs. */
+  typedOn: string | null;
+  choices: FormChoices;
+  refusal: Refusal | undefined;
+  /** The day a new one is of, when it was opened from it. */
+  day: string | undefined;
+  today: string;
+  action: string;
+  back: string;
+  ask: (question: 'cancel' | 'restore' | 'remove' | 'newsletter') => string;
+  locale: Locale;
+}
+
+const { opened, fields, typedOn, choices, refusal, day, today, action, back, ask, locale } =
+  Astro.props;
+const t = translator(locale);
+const event = opened?.event;
+const faults = refusal?.kind === 'refused' ? refusal.fields : [];
+const form = event === undefined ? 'new' : 'edit';
+const drawn: EventFields =
+  fields ?? (event === undefined ? { values: {}, teams: [] } : recordFields(event));
+const title =
+  event === undefined
+    ? day === undefined
+      ? t('events.new.title')
+      : t('events.new.on', { day: dayName(day, locale, today) })
+    : wordsIn(event.title, locale);
+const told = opened?.notice ?? null;
+const toldAt = told?.sentAt ?? told?.scheduledAt ?? null;
+---
+
+<Sheet
+  id={event === undefined ? NEW_TITLE : 'event-title'}
+  title={title}
+  titleLang={event === undefined ? undefined : wordsLang(event.title, locale)}
+  back={back}
+  locale={locale}
+>
+  {event?.cancelled === true && <p class="oc-off">{t('events.cancelled')}</p>}
+  <slot />
+  {refusal !== undefined && <Lines url={Astro.url} locale={locale} refusal={refusal} form={form} />}
+  <form method="post" action={action} class="oc-form">
+    {event !== undefined && (
+      <input type="hidden" name="expected" value={typedOn ?? String(event.version)} />
+    )}
+    <EventForm
+      id={form}
+      values={drawn.values}
+      teams={drawn.teams}
+      choices={choices}
+      locale={locale}
+      faults={faults}
+      dayInTitle={event === undefined && day !== undefined}
+    />
+    <div class="pk-question-answers">
+      <Action kind="primary" name="action" value={event === undefined ? 'event.add' : 'event.save'}>
+        {event === undefined ? t('events.form.give') : t('events.button.save')}
+      </Action>
+      <Action kind="quiet" href={back}>
+        {t('panel.question.no')}
+      </Action>
+    </div>
+  </form>
+  {opened !== undefined && event !== undefined && (
+    <div class="oc-acts">
+      {told !== null ? (
+        <p>
+          {t(told.state === 'sent' ? 'events.newsletter.sent' : 'events.newsletter.asked', {
+            date: toldAt === null ? '' : utcText(locale, toldAt),
+            count: String(told.recipients),
+          })}
+        </p>
+      ) : (
+        opened.offered && (
+          <p>
+            <span>{t('events.subscribers')}</span>
+            <Action kind="quiet" icon="send" href={ask('newsletter')}>
+              {t('events.subscribers.tell')}
+            </Action>
+          </p>
+        )
+      )}
+      <div class="oc-pair">
+        {event.cancelled ? (
+          <Action kind="quiet" icon="undo" href={ask('restore')}>
+            {t('events.restore.do')}
+          </Action>
+        ) : (
+          <Action kind="quiet" icon="xCircle" href={ask('cancel')}>
+            {t('events.cancel.do')}
+          </Action>
+        )}
+        <Action kind="quiet" icon="trash" href={ask('remove')}>
+          {t('events.remove.do')}
+        </Action>
+      </div>
+    </div>
+  )}
+</Sheet>

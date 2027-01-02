@@ -1,0 +1,63 @@
+---
+/**
+ * All people (docs/slices/P1-23.md, sections 4 and 7), behind `applications.read` for the organisation: everybody over
+ * all the years, in pieces of fifty. The address holds the chip, the filters, the page and the search, whose words are
+ * sealed in it; the search and the filters are posted to the address the list had (pages/admin/people/index.astro).
+ * What the ticked rows can have done are posts of their own beside this page, each behind its own guard.
+ *
+ * `?select=page` ticks every row, `?tick=` the ones it names; `?export=1` draws the sheet of the export over them, for
+ * whoever may export, as after the step of the second factor. No script.
+ */
+import { EXPORT_IDS } from '@platform/apply/staff/export';
+
+import EveryoneScreen from '../../components/people/directory/EveryoneScreen.astro';
+import {
+  type EveryoneScreen as Screen,
+  readScreen,
+  tickedOf,
+} from '../../components/people/directory/load.ts';
+import { TICK } from '../../components/people/directory/paths.ts';
+import { invitedText } from '../../components/people/directory/words.ts';
+import { failure } from '../../components/staff/refusal.ts';
+import { staffRequest } from '../../staff.ts';
+import { isRecentSignIn } from '../../step-up.ts';
+
+export const prerender = false;
+
+const { session, actor, locale, t } = staffRequest(Astro);
+const { url, locals } = Astro;
+
+let screen: Screen | undefined;
+try {
+  screen = await readScreen({ locals, actor, url });
+} catch (error) {
+  const { status } = failure(error, 'all people not read', {
+    requestId: locals.requestId,
+    page: 'everyone',
+  });
+  Astro.response.status = status;
+}
+
+const count = Number(url.searchParams.get('count') ?? '');
+const done =
+  url.searchParams.get('done') === 'invite' &&
+  Number.isInteger(count) &&
+  count > 0 &&
+  count <= EXPORT_IDS
+    ? invitedText(t, locale, count)
+    : undefined;
+const exporting =
+  url.searchParams.get('export') === '1' && screen?.rights.export === true
+    ? { recent: isRecentSignIn(session, Date.now()) }
+    : undefined;
+---
+
+<EveryoneScreen
+  screen={screen}
+  url={url}
+  locale={locale}
+  ticked={screen && tickedOf(screen, url.searchParams.getAll(TICK))}
+  all={url.searchParams.get('select') === 'page'}
+  done={done}
+  exporting={exporting}
+/>

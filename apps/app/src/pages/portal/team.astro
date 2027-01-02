@@ -1,56 +1,28 @@
 ---
 /**
- * `/portal/team` (docs/slices/P1-24.md, section 3; docs/slices/P2-03.md, TEA-05), behind the session guard: the team of
- * the person's season, drawn from the state `own_team_doors` gives and from nothing else of theirs.
+ * `/portal/team` (docs/slices/P1-24.md, section 3), the address the page of the team had (docs/slices/P1-23.md,
+ * section 4), behind the session guard. It leads on to `/team` with the season and what else its address names.
  *
- * - `closed`: the sea before sunrise and how long it is until the office opens the teams, where the office shows it. The
- *   same for whoever has a team and whoever has none.
- * - `ready`: the sun at the horizon. The press is a post with the season alone; `openOwnTeam` asks and opens in one
- *   statement, and its answer leads back here: to the morning when it is open, and otherwise to "Not yet", whatever the
- *   cause was.
- * - `open`: the team's page, or with `?see=sunrise` the morning its village rises in. Only here a team is read.
- * - `none`: the hour has come for everybody and they have no team.
- *
- * With several seasons the one that waits to be opened comes first, then the season at hand; the others are links. An
- * account without a person and somebody who goes with no season read the empty page. A leader whose role waits for the
- * second sign-in step is told so, and a leader's list has the travel of their people (docs/slices/P2-15.md, choices 3
- * and 4). Read in the person's own context; the reading of an open team is recorded (`readOwnTeams`).
+ * The press that opens a team is posted here still: a post with the season alone, and `openOwnTeam` asks and opens in one
+ * statement. Its answer leads to `/team`: to the morning when the team is open, and otherwise to "Not yet", whatever the
+ * cause was. A post that failed is answered here.
  */
 import { openOwnTeam } from '@platform/season/teams/opening';
 
 import { applicantRequest, asOwn } from '../../applicant.ts';
 import { failureStatus } from '../../components/application/failure.ts';
-import { CHAT_PATH } from '../../components/chat/load.ts';
+import { keptOf } from '../../components/leader/paths.ts';
 import Empty from '../../components/panel/Empty.astro';
-import List from '../../components/panel/List.astro';
-import ListRow from '../../components/panel/ListRow.astro';
-import { loadTeamDoor, type OwnDoor, type TeamPage } from '../../components/reveal/load.ts';
-import Morning from '../../components/reveal/Morning.astro';
-import Open from '../../components/reveal/Open.astro';
-import Ready from '../../components/reveal/Ready.astro';
-import Waits from '../../components/reveal/Waits.astro';
 import { EARLY, SEASON, SEE, SUNRISE, TEAM_PATH } from '../../components/reveal/words.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure } from '../../components/staff/refusal.ts';
-import { nameIn } from '../../components/teams/words.ts';
-import { webAddress } from '../../layouts/frame.ts';
 import Portal from '../../layouts/Portal.astro';
-import { PORTAL_HOME, portalSees } from '../../portal/nav.ts';
-import { portalPerson } from '../../portal/person.ts';
 import { FormRefusal, readForm } from '../../staff.ts';
 
 export const prerender = false;
 
 const { person, locale, t } = await applicantRequest(Astro);
-const { searchParams } = Astro.url;
-const named = searchParams.get(SEASON);
-const where = { requestId: Astro.locals.requestId, page: 'portal.team' };
 
-/** The address of this page, at the season its address names. */
-const at = (more: Readonly<Record<string, string>> = {}, season: string | null = named): string =>
-  withQuery(TEAM_PATH, Astro.url, { ...(season === null ? {} : { [SEASON]: season }), ...more });
-
-let refused: number | undefined;
 if (Astro.request.method === 'POST') {
   try {
     const form = await readForm(Astro.request);
@@ -58,110 +30,25 @@ if (Astro.request.method === 'POST') {
     const season = form.get('season') ?? '';
     const open =
       person !== undefined && (await asOwn(pool, person, (client) => openOwnTeam(client, season)));
-    Astro.locals.seeOther = at(open ? { [SEE]: SUNRISE } : { [EARLY]: '1' });
+    Astro.locals.seeOther = withQuery(TEAM_PATH, Astro.url, {
+      ...keptOf(Astro.url, [SEASON]),
+      ...(open ? { [SEE]: SUNRISE } : { [EARLY]: '1' }),
+    });
   } catch (error) {
-    failure(error, 'team not opened', where);
-    refused = error instanceof FormRefusal ? error.status : failureStatus(error);
+    failure(error, 'team not opened', { requestId: Astro.locals.requestId, page: 'portal.team' });
+    Astro.response.status = error instanceof FormRefusal ? error.status : failureStatus(error);
   }
+} else {
+  Astro.locals.seeOther = withQuery(TEAM_PATH, Astro.url, keptOf(Astro.url, [SEASON, SEE, EARLY]));
 }
-
-const sunrise = searchParams.get(SEE) === SUNRISE;
-let page: TeamPage | undefined;
-if (Astro.locals.seeOther === undefined && refused === undefined) {
-  try {
-    page =
-      person === undefined
-        ? {
-            doors: [],
-            door: undefined,
-            teams: [],
-            actor: undefined,
-            travel: new Map(),
-            meeting: undefined,
-          }
-        : await loadTeamDoor(Astro.locals.services().pool, person, named, { more: !sunrise });
-  } catch (error) {
-    failure(error, 'team page failed', where);
-    refused = failureStatus(error);
-  }
-}
-if (refused !== undefined) Astro.response.status = refused;
-
-const door = page?.door;
-const [team] = page?.teams ?? [];
-const given = door?.state === 'ready' ? (await portalPerson(Astro.locals))?.name?.given : undefined;
-
-function titleOf(): string {
-  if (refused !== undefined) return t('guardian.unavailable.title');
-  if (team !== undefined) return team.location.name;
-  if (door === undefined) return t('teams.portal.title');
-  if (door.state === 'ready') {
-    return given === undefined ? t('reveal.time.plain') : t('reveal.time', { name: given });
-  }
-  return t(door.state === 'none' ? 'reveal.choosing' : 'reveal.secret');
-}
-const title = titleOf();
-const ask = webAddress(Astro.locals.settings.webOrigin, '/about#write', locale);
-const others: OwnDoor[] = (page?.doors ?? []).filter((each) => each !== door);
 ---
 
 {Astro.locals.seeOther === undefined && (
   <Portal
-    title={title}
+    title={t('guardian.unavailable.title')}
     documentTitle={t('portal.tab.team')}
     locale={locale}
-    actor={page?.actor}
-    width="wide"
   >
-    {refused !== undefined && <Empty title={t('guardian.unavailable.text')} icon="alert" />}
-    {page !== undefined && door === undefined && (
-      <Empty title={t('teams.portal.empty')} text={t('teams.portal.emptyText')} icon="users" />
-    )}
-    {door !== undefined && door.state === 'ready' && (
-      <Ready
-        door={door}
-        locale={locale}
-        t={t}
-        title={title}
-        action={at()}
-        later={withQuery(PORTAL_HOME, Astro.url)}
-      />
-    )}
-    {door !== undefined && (door.state === 'closed' || door.state === 'none') && (
-      <Waits
-        door={door}
-        locale={locale}
-        t={t}
-        early={searchParams.has(EARLY)}
-        ask={ask}
-        others={others}
-        lead={(season) => at({}, season)}
-      />
-    )}
-    {door !== undefined && team !== undefined && sunrise && (
-      <Morning door={door} team={team} locale={locale} t={t} meet={at()} />
-    )}
-    {page !== undefined && door !== undefined && team !== undefined && !sunrise && (
-      <Open
-        door={door}
-        team={team}
-        locale={locale}
-        t={t}
-        travel={page.travel.get(team.team)}
-        meeting={page.meeting}
-        chat={portalSees(page.actor, CHAT_PATH, {}) ? withQuery(CHAT_PATH, Astro.url) : undefined}
-        meet={at()}
-        again={at({ [SEE]: SUNRISE })}
-        ask={ask}
-      >
-        {others.length > 0 && (
-          <List label={t('thanks.past.list')} id="rv-seasons" level={2}>
-            {others.map((each) => (
-              <ListRow label={nameIn(each.name, locale)} href={at({}, each.slug)} />
-            ))}
-          </List>
-        )}
-      </Open>
-    )}
+    <Empty title={t('guardian.unavailable.text')} icon="alert" />
   </Portal>
 )}

@@ -1,0 +1,54 @@
+---
+/**
+ * The bar a section saves its changes from (docs/slices/P1-23.md, section 5; picture 21): how many there are, Undo and
+ * Save. It stands as the last child of its form. Where a script runs it comes with the first change (./changes.ts);
+ * without one it stands there with Save, and Undo is the page as it is stored. After a refused save it says so, until
+ * something is changed.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { formsOf } from '../panel/said.ts';
+
+interface Props {
+  /** The page as it is stored. */
+  back: string;
+  /** Why the last save was not made, in a few words. */
+  refused?: string | undefined;
+  locale: Locale;
+}
+
+const { back, refused, locale } = Astro.props;
+const t = translator(locale);
+const words = {
+  changes: formsOf(t, 'season.settings.changes'),
+  wrong: formsOf(t, 'season.settings.wrong'),
+};
+---
+
+<div
+  class="sd-save"
+  data-save={refused === undefined ? 'open' : 'refused'}
+  data-words={JSON.stringify(words)}
+>
+  <p class="sd-save-count" data-save-count role="status">
+    {refused}
+  </p>
+  <div class="sd-save-do">
+    <a href={back} data-save-undo>
+      {t('season.settings.undo')}
+    </a>
+    <button type="submit" class="sd-save-main">
+      {t('season.button.save')}
+    </button>
+  </div>
+</div>
+
+<script>
+  import { holdChanges } from './changes.ts';
+  import { holdLine } from './dates-line.ts';
+
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-changes]')) {
+    holdLine(form);
+    holdChanges(form);
+  }
+</script>

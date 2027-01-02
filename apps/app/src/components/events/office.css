@@ -1,0 +1,962 @@
+/*
+ * The office's calendar (OfficeCalendar.astro; docs/slices/P1-23.md, picture 33): the month with its days, the list of days
+ * of a phone, what stands beside, and the sheets over it. `oc-` names a class of it. Tokens of packages/ui only, and no
+ * rule here needs a script. The room is asked of the calendar itself (`@container`), so that larger text leads to the list
+ * of days of a phone.
+ */
+
+.oc {
+  container: oc / inline-size;
+  min-width: 0;
+}
+
+/* What was done, or could not be, stands over the month and what is beside it. */
+.oc > :has(+ .oc-both) {
+  margin-block-end: 1rem;
+}
+
+/* Where the text is large Undo goes under the words, which keep a width that can be read, as in the foot of a record. */
+@media (max-width: 47.999rem) {
+  .oc .pk-done--undo {
+    flex-wrap: wrap;
+  }
+
+  .pn .oc .pk-done--undo .pk-done-words {
+    flex: 1 1 6rem;
+  }
+}
+
+.oc-ofday > .oc-head:has(+ :not(.oc-rows, .oc-none)) {
+  margin-block-end: 0.75rem;
+}
+
+.oc-both {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.75rem;
+  min-width: 0;
+}
+
+.oc-month {
+  display: none;
+  min-width: 0;
+}
+
+/* What waits is the first thing of a phone only when it is late: the rest is the list itself, or the view beside. */
+.oc-side {
+  display: none;
+}
+
+/* "Add to my calendar" at the title's end: quiet beside the one main button. */
+.pn:has(.oc) .pn-actions > .pk-button--secondary {
+  border-color: transparent;
+  background: var(--mp-press);
+}
+
+/* ---- Over the month ------------------------------------------------------------------------------------- */
+
+.oc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+}
+
+.pn .oc-head h2 {
+  margin: 0;
+  margin-inline-end: 0.375rem;
+  font-size: 1.3125rem;
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: var(--mp-leading-heading);
+}
+
+/* The two ways through the days stay beside one another where the line is full. */
+.oc-turn {
+  display: inline-flex;
+  flex: none;
+  gap: 0.5rem;
+}
+
+.oc-round {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  border-radius: 9999rem;
+  color: var(--ink);
+}
+
+.oc-round--ground {
+  background: var(--mp-press);
+}
+
+@media (width >= 80rem) {
+  .oc-head .oc-round {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+}
+
+.oc-today,
+.oc-shows a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--mp-target);
+  padding-inline: 0.5rem;
+  border-radius: var(--rw-r-ctl);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 590;
+  text-decoration: none;
+}
+
+.oc-shows {
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+
+.oc-shows a {
+  color: var(--ink-2);
+}
+
+@media (hover: hover) {
+  :is(.oc-round, .oc-today, .oc-shows a):hover {
+    background: var(--mp-press);
+    color: var(--ink);
+  }
+}
+
+/* A box that is only seen: what it says is in the words beside it. */
+.oc-box {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 0.09375rem solid var(--ink-3);
+  border-radius: 0.40625rem;
+  color: var(--panel);
+}
+
+.oc-box[data-on] {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+/* ---- The month ------------------------------------------------------------------------------------------ */
+
+.oc-area {
+  margin-block-start: 0.5rem;
+}
+
+.oc-grid {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.oc-grid th {
+  padding: 0 0.5rem 0.375rem;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  text-align: start;
+  text-overflow: ellipsis;
+}
+
+.oc-day {
+  position: relative;
+  box-sizing: border-box;
+  height: 7.375rem;
+  padding: 0.4375rem 0.3125rem;
+  border: 0 solid var(--hair-soft);
+  border-block-start-width: 0.0625rem;
+  border-inline-start-width: 0.0625rem;
+  vertical-align: top;
+}
+
+.oc-day:last-child {
+  border-inline-end-width: 0.0625rem;
+}
+
+.oc-grid tbody tr:last-child .oc-day {
+  border-block-end-width: 0.0625rem;
+}
+
+.oc-grid tbody tr:first-child .oc-day:first-child {
+  border-start-start-radius: 1.125rem;
+}
+
+.oc-grid tbody tr:first-child .oc-day:last-child {
+  border-start-end-radius: 1.125rem;
+}
+
+.oc-grid tbody tr:last-child .oc-day:first-child {
+  border-end-start-radius: 1.125rem;
+}
+
+.oc-grid tbody tr:last-child .oc-day:last-child {
+  border-end-end-radius: 1.125rem;
+}
+
+.oc-day--rest {
+  background: color-mix(in srgb, var(--mp-well) 55%, transparent);
+}
+
+/* The number is the way to the day, and the whole of the day presses it. */
+.oc-number {
+  display: block;
+  padding: 0 0.25rem 0.3125rem;
+  color: var(--ink);
+  font-size: 0.84375rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 640;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.oc-number::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 0.625rem;
+  content: '';
+}
+
+.oc-number:focus-visible {
+  outline: none;
+}
+
+.oc-number:focus-visible::after {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: -0.1875rem;
+}
+
+.oc-day--off .oc-number {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.oc-day--today .oc-number time {
+  display: inline-block;
+  min-width: 1.125rem;
+  margin: -0.25rem -0.3125rem;
+  padding: 0.25rem 0.3125rem;
+  border-radius: 9999rem;
+  background: var(--mp-brand);
+  color: var(--mp-on-brand);
+  text-align: center;
+}
+
+.oc-things {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.oc-things > li {
+  min-width: 0;
+  pointer-events: auto;
+}
+
+.oc-ev {
+  display: block;
+  overflow: hidden;
+  padding: 0.375rem 0.4375rem 0.4375rem;
+  border-radius: 0.6875rem;
+  background: var(--mp-press);
+  color: var(--ink);
+  font-size: 0.78125rem;
+  line-height: 1.28;
+  text-decoration: none;
+}
+
+.oc-ev > b {
+  overflow: hidden;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.oc-ev > span:not(.pn-hidden) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  color: var(--ink-2);
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.oc-ev--big {
+  background: var(--mp-sea-1);
+  color: var(--ink);
+}
+
+.oc-ev--big > b {
+  font-size: 0.875rem;
+}
+
+.oc-ev--team,
+.oc-dot {
+  --oc-team: var(--pk-team, var(--mp-team-none));
+}
+
+.oc-ev--team {
+  background: color-mix(in srgb, var(--oc-team) 14%, var(--panel));
+}
+
+.oc-ev--team > b::before,
+.oc-dot {
+  display: inline-block;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  margin-inline-end: 0.3125rem;
+  border-radius: 0.21875rem;
+  background: var(--oc-team);
+  content: '';
+}
+
+.oc-ev--other {
+  background: none;
+  box-shadow: inset 0 0 0 0.0625rem var(--hair);
+}
+
+.oc-ev--arrival {
+  background: var(--mp-brand-soft);
+}
+
+/* A cancelled one stays where it was, struck. */
+.oc-ev--gone {
+  background: none;
+  box-shadow: inset 0 0 0 0.0625rem var(--hair-soft);
+}
+
+.oc-ev--gone > :is(b, span) {
+  color: var(--ink-2);
+  text-decoration: line-through;
+}
+
+.oc-todo {
+  display: flex;
+  gap: 0.4375rem;
+  min-height: 1.5rem;
+  padding: 0.1875rem 0.1875rem 0;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 560;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.oc-todo .oc-box {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 0.34375rem;
+}
+
+@media (hover: hover) {
+  .oc-ev:not(.oc-ev--gone):hover > b,
+  .oc-todo:hover > span:last-child {
+    text-decoration: underline;
+    text-decoration-thickness: 0.0625rem;
+    text-underline-offset: 0.15em;
+  }
+}
+
+.oc-more {
+  position: relative;
+  display: inline-block;
+  min-height: 1.5rem;
+  padding: 0.1875rem 0.4375rem;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+
+/* An event over a day: the day has an edge, and a place that says what letting go does. */
+.pn .oc-day[data-over='takes'] {
+  border-color: transparent;
+  border-radius: 0.625rem;
+  background: var(--mp-press);
+  box-shadow: inset 0 0 0 0.15625rem var(--ink);
+}
+
+.oc-drop:not([hidden]) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-height: 2.875rem;
+  margin-block-start: 0.25rem;
+  padding: 0.25rem 0.375rem;
+  border: 0.125rem dashed var(--ink-3);
+  border-radius: 0.6875rem;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+/* ---- The mission over its weeks -------------------------------------------------------------------------- */
+
+.oc-day--band {
+  padding-block-end: 4.5rem;
+}
+
+.oc-band {
+  --oc-days: 1;
+  --oc-from: 0rem;
+  --oc-to: 0rem;
+  position: absolute;
+  z-index: 1;
+  inset-inline-start: var(--oc-from);
+  inset-block-end: 0.625rem;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  /* As wide as its days with the lines between them, a little in from the first and from the last. */
+  width: calc(var(--oc-days) * (100% + 0.0625rem) - 0.0625rem - var(--oc-from) - var(--oc-to));
+  height: 3.5rem;
+  overflow: hidden;
+  /* The days under it are pressed, and an event is let go on them. */
+  pointer-events: none;
+}
+
+.oc-band[data-span='2'] {
+  --oc-days: 2;
+}
+
+.oc-band[data-span='3'] {
+  --oc-days: 3;
+}
+
+.oc-band[data-span='4'] {
+  --oc-days: 4;
+}
+
+.oc-band[data-span='5'] {
+  --oc-days: 5;
+}
+
+.oc-band[data-span='6'] {
+  --oc-days: 6;
+}
+
+.oc-band[data-span='7'] {
+  --oc-days: 7;
+}
+
+.oc-band--begins {
+  --oc-from: 0.5rem;
+  border-start-start-radius: 0.9375rem;
+  border-end-start-radius: 0.9375rem;
+}
+
+.oc-band--ends {
+  --oc-to: 0.5rem;
+  border-start-end-radius: 0.9375rem;
+  border-end-end-radius: 0.9375rem;
+}
+
+/* The sun stands at the first day, before the words. */
+.oc-band .sh-sun {
+  cx: 2.125rem;
+}
+
+.oc-band:not(.oc-band--begins) .sh-sun {
+  display: none;
+}
+
+.oc-band .sh-sea {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+
+.pn .oc-band p {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0 0.75rem 0.8125rem 1rem;
+  color: var(--ink);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.pn .oc-band--begins p {
+  padding-inline-start: 4.125rem;
+}
+
+.oc-band p b {
+  font-size: 1.0625rem;
+  font-weight: 740;
+  letter-spacing: -0.02em;
+}
+
+/* ---- Beside the month ------------------------------------------------------------------------------------ */
+
+.oc-side {
+  align-content: start;
+  font-size: 0.9375rem;
+}
+
+.pn .oc-part h2,
+.pn .oc-heading {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: var(--mp-leading-heading);
+}
+
+.oc-late {
+  margin-inline-start: 0.375rem;
+  color: var(--rw-warn);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.oc-part ul,
+.oc-rows,
+.oc-own,
+.oc-days,
+.oc-of ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oc-part ul {
+  margin-block-start: 0.125rem;
+}
+
+.oc-part li {
+  min-height: 3.75rem;
+  box-sizing: border-box;
+}
+
+.oc-part li + li,
+.oc-rows > li + li {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.oc-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding-block: 0.375rem;
+}
+
+.oc-task .tk-tick {
+  width: 2rem;
+  min-height: 2rem;
+  justify-content: flex-start;
+}
+
+.oc-task .ck-box {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-inline: 0;
+}
+
+.oc-task-none {
+  flex: none;
+  width: 2rem;
+}
+
+.oc-task > div {
+  flex: 1;
+  min-width: 0;
+  padding-block-start: 0.25rem;
+  line-height: 1.35;
+}
+
+.oc-task a {
+  color: var(--ink);
+  font-weight: 640;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.oc-by {
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  margin-block-start: 0.1875rem;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.oc-ahead {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  min-height: 3.75rem;
+  padding-block: 0.375rem;
+  color: var(--ink);
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.oc-when {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  min-width: 2.75rem;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.2;
+}
+
+.oc-when b {
+  color: var(--ink);
+  font-size: 1.1875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.oc-what {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.oc-what > b {
+  font-weight: 640;
+  overflow-wrap: anywhere;
+}
+
+.oc-what > span {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.oc-more--side {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  padding-inline: 0;
+  font-weight: 590;
+}
+
+@media (hover: hover) {
+  :is(.oc-task a, .oc-more, .oc-ahead .oc-what > b):hover,
+  .oc-ahead:hover .oc-what > b {
+    text-decoration: underline;
+    text-decoration-thickness: 0.0625rem;
+    text-underline-offset: 0.15em;
+  }
+}
+
+/* ---- The days of a phone --------------------------------------------------------------------------------- */
+
+.oc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.oc-earlier {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: var(--mp-target);
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  text-decoration: none;
+}
+
+.oc-of {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  padding-block: 0.375rem;
+  scroll-margin-block-start: 5rem;
+}
+
+.oc-of + .oc-of {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.oc-date {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  align-content: center;
+  width: var(--mp-target);
+  min-height: 3.25rem;
+  color: var(--ink);
+  line-height: 1.15;
+  text-decoration: none;
+}
+
+.oc-date > span {
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.oc-date > b {
+  display: grid;
+  place-items: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  border-radius: 9999rem;
+  font-size: 1.1875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.oc-of--today .oc-date > b {
+  background: var(--mp-brand);
+  color: var(--mp-on-brand);
+}
+
+.oc-of > ul {
+  flex: 1;
+  min-width: 0;
+}
+
+.oc-thing {
+  display: grid;
+  align-content: center;
+  min-height: 3.25rem;
+  padding-block: 0.25rem;
+  color: var(--ink);
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.oc-title {
+  font-weight: 640;
+  overflow-wrap: anywhere;
+}
+
+.oc-title--gone > span:last-child {
+  color: var(--ink-2);
+  text-decoration: line-through;
+}
+
+.oc-line {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.pn .oc-none {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.oc-of > .oc-none {
+  align-self: center;
+}
+
+/* ---- The room it has: a month from 40 rem, and what stands beside it from 58 ------------------------------- */
+
+@container oc (width >= 40rem) {
+  .oc-month {
+    display: block;
+  }
+
+  .oc-list {
+    display: none;
+  }
+
+  .oc-side {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    align-items: start;
+    gap: 1.5rem 1.75rem;
+  }
+}
+
+/* In a narrow month a long word takes a hyphen before it is cut in two. */
+@container oc (width < 48rem) {
+  :is(.oc-ev, .oc-todo) {
+    hyphenate-limit-chars: 7 4 3;
+    hyphens: auto;
+  }
+
+  .oc-todo {
+    gap: 0.3125rem;
+    padding-inline: 0;
+  }
+}
+
+@container oc (width >= 58rem) {
+  /* With nothing to say beside it the month has the whole width. */
+  .oc-both:has(.oc-part) {
+    grid-template-columns: minmax(0, 1fr) 15.375rem;
+  }
+
+  .oc-side {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.625rem;
+  }
+}
+
+/* ---- The sheets ------------------------------------------------------------------------------------------ */
+
+.oc-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.oc-sheet-head .pk-question-title {
+  flex: 1;
+  min-width: 0;
+  padding-block: 0.4375rem;
+  hyphens: auto;
+}
+
+.oc-sheet-head .oc-round:last-child {
+  margin-inline-end: -0.5rem;
+}
+
+.oc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.oc-own {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 1rem;
+  background: var(--mp-well);
+}
+
+.oc-own > li {
+  display: grid;
+  line-height: 1.35;
+}
+
+.oc-own span,
+.oc-own a {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.pn .oc-sub {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: var(--mp-weight-heading);
+}
+
+.oc-sub > span {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: 400;
+}
+
+.oc-row {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.125rem 0.75rem;
+  box-sizing: border-box;
+  min-height: 3.25rem;
+  padding-block: 0.625rem;
+  color: var(--ink);
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.oc-hour {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.oc-whom {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.oc-row--gone .oc-what > b {
+  color: var(--ink-2);
+  text-decoration: line-through;
+}
+
+@media (width < 36rem) {
+  .oc-row {
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+  }
+
+  .oc-whom {
+    grid-column: 2;
+  }
+}
+
+/* What was written of an event that is read here and not changed, with its own lines. */
+.pn .oc-said {
+  max-width: none;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.pn .oc-off {
+  margin: 0;
+  color: var(--rw-warn);
+  font-weight: 590;
+}
+
+/* What is done with the event itself, under its form and apart from it. */
+.oc-acts {
+  display: grid;
+  gap: 0.25rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.pn .oc-acts p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  max-width: none;
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.oc-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin-inline-start: -0.75rem;
+}

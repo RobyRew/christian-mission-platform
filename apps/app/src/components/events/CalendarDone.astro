@@ -1,0 +1,102 @@
+---
+/**
+ * What was just done on the calendar, under its title or in the sheet it was done in (docs/slices/P1-22.md, 3.1): an event
+ * let go on another day, with Undo; the programme of a day taken; a task ticked, with Undo; or one sentence for any
+ * other act. A refusal of a post that no sheet draws says why.
+ *
+ * The address says it, and anybody can write an address: an event is said to have moved only while it stands on the day the
+ * address names, and the line names the day Undo takes it back to, so that no press does what was not read.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import { eventDays, wordsIn } from '@platform/season/events/calendar';
+import { isSeasonDate } from '@platform/season/events/dates';
+import { isId } from '@platform/core/access/scopes';
+import { readDay } from '@platform/season/events/input';
+
+import { countText } from '../applications/words.ts';
+import DoneLine from '../panel/DoneLine.astro';
+import { movedOf } from '../tasks/moved.ts';
+import { doneText as taskText } from '../tasks/words.ts';
+
+import { inHand } from './actions.ts';
+import { dayName, isSeen } from './office.ts';
+import { EVENTS_PATH } from './paths.ts';
+import type { OfficeScreen } from './screen.ts';
+import { doneText } from './words.ts';
+
+interface Props {
+  screen: OfficeScreen;
+  url: URL;
+  locale: Locale;
+}
+
+const { screen, url, locale } = Astro.props;
+const { calendar, open, tasks, today, to } = screen;
+const t = translator(locale);
+const said = url.searchParams;
+const done = said.get('done');
+const action = to({}, { path: EVENTS_PATH });
+
+const event = said.get('moved') ?? '';
+const from = readDay(said.get('from'));
+const day = readDay(said.get('to'));
+const moved =
+  done !== 'event.move' || !open || !isId(event) || from === undefined || from === day
+    ? undefined
+    : [...(calendar?.month ?? []), ...(calendar?.list ?? [])]
+        .filter((each) => !isSeasonDate(each) && !isSeen(each))
+        .find((each) => each.id === event && eventDays(each)[0] === day);
+const count = Number(said.get('count') ?? '');
+const ticked = tasks === undefined ? undefined : movedOf(url, tasks.tasks);
+const other = doneText(t, done) ?? taskText(t, done);
+---
+
+{done === 'event.move' ? (
+  moved !== undefined &&
+  !isSeasonDate(moved) &&
+  day !== undefined &&
+  from !== undefined && (
+    <DoneLine
+      done={t('events.done.move', {
+        title: wordsIn(moved.title, locale),
+        from: dayName(from, locale, today),
+        day: dayName(day, locale, today),
+      })}
+      undo={{
+        action,
+        fields: [
+          ['action', 'event.move'],
+          ['event', inHand(moved)],
+          ['day', from],
+        ],
+      }}
+    />
+  )
+) : done === 'day.take' ? (
+  <DoneLine
+    done={
+      Number.isInteger(count) && count > 0
+        ? t(plural(locale, 'events.done.take', count), { count: countText(locale, count) })
+        : t('events.done.takeNone')
+    }
+  />
+) : ticked !== undefined ? (
+  <DoneLine
+    done={
+      ticked.state === 'done'
+        ? t('tasks.done.marked', { title: ticked.title })
+        : t('tasks.done.state')
+    }
+    undo={{
+      action,
+      fields: [
+        ['action', 'task.state'],
+        ['task', ticked.id],
+        ['expected', String(ticked.version)],
+        ['state', ticked.from],
+      ],
+    }}
+  />
+) : (
+  other !== undefined && <DoneLine done={other} />
+)}

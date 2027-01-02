@@ -1,0 +1,54 @@
+---
+/**
+ * What was just done with a task of the person's own team, under the title: "“Buy bread” is done." with Undo for 30
+ * seconds, one sentence for any other act, and the reason of a post that was refused. Undo is a post a device may keep,
+ * as the press before it (docs/slices/P3-06.md), so its form says whose it is.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { SYNC_FIELDS } from '@platform/season/sync/input';
+
+import DoneLine from '../panel/DoneLine.astro';
+import { taskLabel } from '../sync/words.ts';
+
+import Lines from './Lines.astro';
+import type { Moved } from './moved.ts';
+import type { Refusal } from './refusal.ts';
+import { doneText } from './words.ts';
+
+interface Props {
+  url: URL;
+  locale: Locale;
+  refusal?: Refusal | undefined;
+  /** The task a press has just moved, where Undo posts, and the person whose post it is. */
+  moved?: { task: Moved; action: string; owner: string } | undefined;
+}
+
+const { url, locale, refusal, moved } = Astro.props;
+const t = translator(locale);
+const said = doneText(t, url.searchParams.get('done'));
+---
+
+{refusal !== undefined || url.searchParams.has('error') ? (
+  <Lines url={url} locale={locale} refusal={refusal} />
+) : moved !== undefined ? (
+  <DoneLine
+    done={
+      moved.task.state === 'done'
+        ? t('tasks.done.marked', { title: moved.task.title })
+        : (said ?? '')
+    }
+    undo={{
+      action: moved.action,
+      fields: [
+        ['action', 'task.state'],
+        ['task', moved.task.id],
+        ['expected', String(moved.task.version)],
+        ['state', moved.task.from],
+        [SYNC_FIELDS.owner, moved.owner],
+        [SYNC_FIELDS.label, taskLabel(t, moved.task.title)],
+      ],
+    }}
+  />
+) : (
+  said !== undefined && <DoneLine done={said} />
+)}

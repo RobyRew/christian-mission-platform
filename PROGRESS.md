@@ -1599,3 +1599,28 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   closed while its work is undone; the history of changes is written in sentences.
 - Not done: no page uses the new record and list yet (step 2). Search is not drawn until its page exists. A round of
   pictures was measured on a Mac alone, not under the worker's memory limit.
+
+### 2026-12-25 to 2026-12-27: the one app (P1-23), the secret of the teams (P1-24), steps A to D5
+
+- Home, People, Calendar, Teams, Materials, Messages and Money stand behind one menu, drawn from what each person may do;
+  the settings of a season and of oneself are apart from it. The addresses of before lead on in one step, after their own
+  guard.
+- A team, its village and who leads it are a secret of its people until the office opens it (0087 to 0096): in pages,
+  emails, calendar links, notifications, searches and files. The opening is set for an hour or pressed, and is shown
+  piece by piece; the participants and the leaders are told apart or together.
+- Teams are arranged by hand or proposed, and a board moves several people at once.
+- Money, messages and materials are one place each (0097 to 0099).
+- On staging at `c54f9f6`, its database at 0099.
+
+### 2027-01-02: a leader's day, the calendar, the settings of a season, All people (0100 to 0102)
+
+- 0100: "How was today?" for a team and a day, the numbers of a team for its own leader while the mission lasts, and the
+  health answers of the team for its leader, each opening written in the record of reads.
+- 0101: the programme of a day, written for all the teams, for some of them or taken from another day; a leader changes
+  the day of their own team alone.
+- 0102: everybody over the years in one list, and the invitation to a season, one a person and a season.
+- The dates, the ages and the price of a season are one form with one save, drawn along a line of the year.
+- Numbering: the three migrations were 0100, 0101 and 0103 while they were written; a gap is refused by the reader of the
+  migrations, so the last took 0102.
+- Not done: the settings of the organisation (step D6), the pages that manage the website, the browser tests of a
+  leader's day on a phone without a signal.

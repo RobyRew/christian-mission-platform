@@ -1,0 +1,71 @@
+---
+/**
+ * The question before an invitation (docs/slices/P1-23.md, section 7), the second step of the same form: to which
+ * season and to how many it goes, how many of them are written to through a parent, and who is left out and why. The
+ * address of a parent is shown to nobody.
+ */
+import type { AskedInvitation } from '@platform/apply/people/invite';
+import { type Locale, plural, translator } from '@platform/i18n';
+
+import type { FrameSeason } from '../../../panel/season.ts';
+import { countText, nameIn } from '../../applications/words.ts';
+import type { Kept } from '../../panel/question.ts';
+import Question from '../../panel/Question.astro';
+import LeftOut from './LeftOut.astro';
+import { leftText } from './words.ts';
+
+interface Props {
+  asked: readonly AskedInvitation[];
+  season: FrameSeason;
+  action: string;
+  fields: readonly Kept[];
+  locale: Locale;
+}
+
+const { asked, season, action, fields, locale } = Astro.props;
+const t = translator(locale);
+const invited = asked.filter(({ left }) => left === null);
+const left = asked.flatMap((each) =>
+  each.left === null ? [] : [leftText(t, { name: each.name, reason: each.left })],
+);
+const parents = invited.filter(({ parent }) => parent).length;
+const [only] = invited.length === 1 ? invited : [];
+const name = nameIn(season.name, locale);
+const count = countText(locale, invited.length);
+const lines =
+  only === undefined
+    ? [
+        t('everyone.invite.each'),
+        ...(parents === 0
+          ? []
+          : [
+              t(plural(locale, 'everyone.invite.parents', parents), {
+                count: countText(locale, parents),
+              }),
+            ]),
+      ]
+    : [
+        t(only.parent ? 'everyone.invite.parent' : 'everyone.invite.eachOne', {
+          name: only.givenName === '' ? only.name : only.givenName,
+        }),
+      ];
+---
+
+<Question
+  title={
+    only === undefined
+      ? t(plural(locale, 'everyone.invite.title', invited.length), { count, season: name })
+      : t('everyone.invite.titleOne', { name: only.name, season: name })
+  }
+  lines={lines}
+  does={
+    only === undefined
+      ? t('applications.remind.sendMany', { count })
+      : t('applications.remind.send')
+  }
+  action={action}
+  fields={fields}
+  locale={locale}
+>
+  <LeftOut title={t('applications.remind.left')} lines={left} locale={locale} />
+</Question>

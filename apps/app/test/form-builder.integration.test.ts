@@ -641,9 +641,18 @@ function post(
   });
 }
 
-/** The path of the builder of a season. */
+/** The season's own address of its questions, which takes the posts and holds the versions. */
 function editor(season: string): string {
   return `/admin/seasons/${season}/questions`;
+}
+
+/**
+ * Where a page of a season's questions is read: a version at the season's own address (`/1`, `/1/preview`), and the
+ * builder among the season's settings (docs/slices/P1-23.md, section 4), with what `path` asks of it (`?add=…`).
+ */
+function pageOf(season: string, path = ''): string {
+  if (path.startsWith('/')) return `${editor(season)}${path}`;
+  return `/season/form?season=${season}${path.replace('?', '&')}`;
 }
 
 /** The path a form posts to: its `action` attribute against the page it was drawn on. */
@@ -762,7 +771,9 @@ async function expectDone(answer: Answer, season: string, action: string): Promi
   expect(headerOf(answer, 'cache-control')).toContain('no-store');
   const url = new URL(headerOf(answer, 'location'), app.origin);
   expect(url.origin).toBe(app.origin);
-  expect(url.pathname).toBe(editor(season));
+  expect(url.pathname).toBe('/season/form');
+  // The season in hand, which is the seed's, is said in no address (src/panel/season.ts).
+  expect(url.searchParams.get('season') ?? SEASON_A).toBe(season);
   expect(url.searchParams.get('done')).toBe(action);
   const drawn = await view(ana, `${url.pathname}${url.search}`);
   expect(drawn.status).toBe(200);
@@ -845,9 +856,9 @@ describe('43. who reaches the builder of a season', () => {
   });
 
   const pages = (season: string): string[] => [
-    editor(season),
-    `${editor(season)}/1`,
-    `${editor(season)}/1/preview`,
+    pageOf(season),
+    pageOf(season, '/1'),
+    pageOf(season, '/1/preview'),
   ];
 
   test("43. the season's Coordinator and a System Admin read its three pages, stored by no one and indexed by none", async () => {
@@ -863,12 +874,17 @@ describe('43. who reaches the builder of a season', () => {
 
   test('43. the Coordinator of another season reads none of them and posts nothing; a System Admin does', async () => {
     const before = await rowsOf(other);
-    for (const path of pages(other)) {
+    for (const path of ['', '/1', '/1/preview'].map((each) => `${editor(other)}${each}`)) {
       const answer = await view(sam, path);
       expect([403, 404], path).toContain(answer.status);
       expect(answer.body, path).not.toContain('Example words asked');
-      expect((await view(ana, path)).status, path).toBe(200);
     }
+    for (const path of pages(other)) expect((await view(ana, path)).status, path).toBe(200);
+    // The settings open on a season of the person: one that is not theirs is as one that is not there.
+    const own = await view(sam, pageOf(other));
+    expect(own.status).toBe(200);
+    expect(mainOf(own.body)).not.toContain('Example words asked');
+    expect(mainOf(own.body)).not.toContain(editor(other));
     const named = await naming(other);
     for (const fields of [
       { action: 'open-draft' },
@@ -974,7 +990,7 @@ describe('34, 45. a season without questions, from its first draft to its second
   });
 
   test('34. open-draft makes version 1 with no questions, by the person', async () => {
-    await expectDone(await submit(ana, editor(season), 'open-draft'), season, 'open-draft');
+    await expectDone(await submit(ana, pageOf(season), 'open-draft'), season, 'open-draft');
     const rows = await rowsOf(season);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
@@ -995,7 +1011,7 @@ describe('34, 45. a season without questions, from its first draft to its second
         changes['options.1.label.ro'] = `Exemplu beta ${type}`;
         changes['options.2.label.en'] = `Example gamma of ${type}`;
       }
-      const page = `${editor(season)}?add=${type}`;
+      const page = pageOf(season, `?add=${type}`);
       await expectDone(await submit(ana, page, 'add', changes, having(type)), season, 'add');
     }
     const { schema } = await draftOf(season);
@@ -1021,7 +1037,7 @@ describe('34, 45. a season without questions, from its first draft to its second
     const before = await ofType('number');
     const set = await submit(
       ana,
-      editor(season),
+      pageOf(season),
       'update',
       (form) => ({
         'label.ro': 'Un număr de exemplu',
@@ -1045,7 +1061,7 @@ describe('34, 45. a season without questions, from its first draft to its second
     });
     const cleared = await submit(
       ana,
-      editor(season),
+      pageOf(season),
       'update',
       (form) => ({
         'label.ro': '',
@@ -1069,7 +1085,7 @@ describe('34, 45. a season without questions, from its first draft to its second
     }
     const answer = await submit(
       ana,
-      editor(season),
+      pageOf(season),
       'update',
       { 'options.3.label.en': 'Example delta', minSelected: '1', maxSelected: '3' },
       having(before.key),
@@ -1078,7 +1094,7 @@ describe('34, 45. a season without questions, from its first draft to its second
     await expectDone(answer, season, 'update');
     const moved = await submit(
       ana,
-      editor(season),
+      pageOf(season),
       'update',
       {},
       having(before.key),
@@ -1104,10 +1120,10 @@ describe('34, 45. a season without questions, from its first draft to its second
     const keys = async (): Promise<string[]> =>
       (await draftOf(season)).schema.questions.map((each) => each.key);
     const [first = '', second = '', ...others] = await keys();
-    const moved = await submit(ana, editor(season), 'move', {}, having(first, 'down'));
+    const moved = await submit(ana, pageOf(season), 'move', {}, having(first, 'down'));
     await expectDone(moved, season, 'move');
     expect(await keys()).toEqual([second, first, ...others]);
-    const removed = await submit(ana, editor(season), 'remove', {}, having(second));
+    const removed = await submit(ana, pageOf(season), 'remove', {}, having(second));
     await expectDone(removed, season, 'remove');
     expect(await keys()).toEqual([first, ...others]);
   });
@@ -1118,7 +1134,7 @@ describe('34, 45. a season without questions, from its first draft to its second
 
   test('34, 45. publish asks first; confirmed, the version is published by the person, with one entry that holds no text', async () => {
     const draft = await draftOf(season);
-    const asked = await submit(ana, editor(season), 'publish');
+    const asked = await submit(ana, pageOf(season), 'publish');
     expect(asked.status).toBe(200);
     expect(await rowsOf(season)).toEqual([draft]);
     expect(await auditRows()).toEqual(audit);
@@ -1134,7 +1150,7 @@ describe('34, 45. a season without questions, from its first draft to its second
       ).toBe(true);
     });
 
-    const answer = await post(ana, targetOf(form, editor(season)), bodyOf(form));
+    const answer = await post(ana, targetOf(form, pageOf(season)), bodyOf(form));
     await expectDone(answer, season, 'publish');
     const [row, ...more] = await rowsOf(season);
     expect(more).toEqual([]);
@@ -1162,16 +1178,16 @@ describe('34, 45. a season without questions, from its first draft to its second
   test('34. a new draft is version 2 with the same questions and keys; discard asks first, and leaves version 1', async () => {
     const [published] = await rowsOf(season);
     const entries = await auditRows();
-    await expectDone(await submit(ana, editor(season), 'open-draft'), season, 'open-draft');
+    await expectDone(await submit(ana, pageOf(season), 'open-draft'), season, 'open-draft');
     const draft = await draftOf(season);
     expect(draft.version).toBe(2);
     expect(draft.schema).toEqual(published?.schema);
 
-    const asked = await submit(ana, editor(season), 'discard');
+    const asked = await submit(ana, pageOf(season), 'discard');
     expect(asked.status).toBe(200);
     expect(await rowsOf(season)).toEqual([published, draft]);
     const { form } = questionAsked(asked.body, 'discard');
-    const answer = await post(ana, targetOf(form, editor(season)), bodyOf(form));
+    const answer = await post(ana, targetOf(form, pageOf(season)), bodyOf(form));
     await expectDone(answer, season, 'discard');
     expect(await rowsOf(season)).toEqual([published]);
     expect(await auditRows()).toEqual(entries);
@@ -1180,13 +1196,13 @@ describe('34, 45. a season without questions, from its first draft to its second
   test("34. the season's own Coordinator does it too, and is the person of the version and of its entry", async () => {
     const entries = await auditRows();
     const before = await rowsOf(SEASON_A);
-    await expectDone(await submit(sam, editor(SEASON_A), 'open-draft'), SEASON_A, 'open-draft');
+    await expectDone(await submit(sam, pageOf(SEASON_A), 'open-draft'), SEASON_A, 'open-draft');
     const draft = await draftOf(SEASON_A);
     expect(draft.created_by).toBe(SAM);
     expect(draft.schema).toEqual(before.at(-1)?.schema);
-    const asked = await submit(sam, editor(SEASON_A), 'publish');
+    const asked = await submit(sam, pageOf(SEASON_A), 'publish');
     const { form } = questionAsked(asked.body, 'publish');
-    const answer = await post(sam, targetOf(form, editor(SEASON_A)), bodyOf(form));
+    const answer = await post(sam, targetOf(form, pageOf(SEASON_A)), bodyOf(form));
     await expectDone(answer, SEASON_A, 'publish');
     expect((await rowsOf(SEASON_A)).at(-1)).toMatchObject({
       id: draft.id,
@@ -1230,7 +1246,7 @@ describe('35, 44. a post that is refused changes nothing', () => {
     '44. update: %s is 422, its field marked and the value kept',
     async (_, key, name, changes) => {
       const before = await rowsOf(season);
-      const answer = await submit(ana, editor(season), 'update', changes, having(key));
+      const answer = await submit(ana, pageOf(season), 'update', changes, having(key));
       await expectRefused(answer, 422, season, before);
       const form = formFor(answer.body, 'update', having(key));
       for (const [field, value] of Object.entries(changes))
@@ -1242,12 +1258,12 @@ describe('35, 44. a post that is refused changes nothing', () => {
   test('44. update: one option left is 422; add: one option is 422', async () => {
     // The question keeps two of its options, then loses one of the two.
     const drawnRows = optionRows(
-      formFor((await view(ana, editor(season))).body, 'update', having(CHOICE)),
+      formFor((await view(ana, pageOf(season))).body, 'update', having(CHOICE)),
     ).filter((row) => (row.get('key')?.value ?? '') !== '');
     for (let count = drawnRows.length; count > 2; count -= 1) {
       const one = await submit(
         ana,
-        editor(season),
+        pageOf(season),
         'update',
         {},
         having(CHOICE),
@@ -1258,14 +1274,14 @@ describe('35, 44. a post that is refused changes nothing', () => {
     const before = await rowsOf(season);
     const left = await submit(
       ana,
-      editor(season),
+      pageOf(season),
       'update',
       {},
       having(CHOICE),
       'options.0.remove',
     );
     await expectRefused(left, 422, season, before);
-    const page = `${editor(season)}?add=single_choice`;
+    const page = pageOf(season, '?add=single_choice');
     const added = await submit(
       ana,
       page,
@@ -1306,7 +1322,7 @@ describe('35, 44. a post that is refused changes nothing', () => {
   });
 
   test('33. expected of an older save is 409 with the newer draft, for every action on a draft', async () => {
-    const drawn = await view(ana, editor(season));
+    const drawn = await view(ana, pageOf(season));
     const older = {
       update: bodyOf(formFor(drawn.body, 'update', having(WORDS)), {
         'label.en': 'Words of the older window',
@@ -1318,7 +1334,7 @@ describe('35, 44. a post that is refused changes nothing', () => {
     };
     const later = await submit(
       ana,
-      editor(season),
+      pageOf(season),
       'update',
       { 'label.en': 'Words of the later save' },
       having(WORDS),
@@ -1368,7 +1384,7 @@ describe('35, 44. a post that is refused changes nothing', () => {
   }
 
   test('33. two posts of one form at once: one is saved, the other is 409', async () => {
-    const drawn = await view(ana, editor(season));
+    const drawn = await view(ana, pageOf(season));
     const form = formFor(drawn.body, 'update', having(COUNT));
     const texts = ['Example count of one window', 'Example count of another'];
     const answers = await whileHeld(
@@ -1387,7 +1403,7 @@ describe('35, 44. a post that is refused changes nothing', () => {
       const own = await newSeason();
       await putVersion(own, 1, 'draft', questions());
       const audit = await auditRows();
-      const drawn = await view(ana, editor(own));
+      const drawn = await view(ana, pageOf(own));
       const save = bodyOf(formFor(drawn.body, 'update', having(WORDS)), {
         'label.en': 'Words of the save',
       });
@@ -1420,7 +1436,7 @@ describe('35, 44. a post that is refused changes nothing', () => {
     const published = await newSeason();
     await putVersion(published, 1, 'draft', questions());
     const named = await naming(published);
-    const asked = await submit(ana, editor(published), 'publish');
+    const asked = await submit(ana, pageOf(published), 'publish');
     const { form } = questionAsked(asked.body, 'publish');
     await expectDone(await post(ana, editor(published), bodyOf(form)), published, 'publish');
     const before = await rowsOf(published);
@@ -1455,7 +1471,7 @@ describe('36. the questions of an archived season are read only', () => {
     await putVersion(ARCHIVED, 2, 'draft', questions());
     const before = await rowsOf(ARCHIVED);
     for (const path of ['', '/1', '/2']) {
-      const answer = await view(ana, `${editor(ARCHIVED)}${path}`);
+      const answer = await view(ana, pageOf(ARCHIVED, path));
       expect(answer.status, path).toBe(200);
       expect(formsOf(mainOf(answer.body)), path).toEqual([]);
     }
@@ -1493,7 +1509,7 @@ describe('37. the preview is the one page with a script of its own', () => {
   // (docs/slices/P1-22.md, 3.2; search.render.test.ts).
   test('37. the editor and the versions carry no script of their own', async () => {
     for (const path of ['', '?add=single_choice', '/1', '/2']) {
-      const answer = await view(ana, `${editor(season)}${path}`);
+      const answer = await view(ana, pageOf(season, path));
       expect(answer.status, path).toBe(200);
       expect(scriptsOf(mainOf(answer.body)), path).toEqual([]);
     }
@@ -1628,7 +1644,7 @@ describe('37. the preview is the one page with a script of its own', () => {
     // a colour on `.rw-field`, so that class alone would tell no page from another.
     const utilities = ['.gap-8', '.text-danger'];
     const styles = async (path: string): Promise<string> => {
-      const answer = await view(ana, `${editor(season)}${path}`);
+      const answer = await view(ana, pageOf(season, path));
       expect(answer.status, path).toBe(200);
       const sheets = elementsOf(answer.body, (tag, attributes) =>
         tag === 'link' ? attributes.get('rel') === 'stylesheet' : tag === 'style',
@@ -1683,7 +1699,7 @@ describe('35. a question of 30 options at their limits, in three languages', () 
   test('35. it is added in one post', async () => {
     const season = await newSeason();
     await putVersion(season, 1, 'draft', []);
-    const page = `${editor(season)}?add=multiple_choice`;
+    const page = pageOf(season, '?add=multiple_choice');
     const answer = await submit(ana, page, 'add', largest(), having('multiple_choice'));
     await expectDone(answer, season, 'add');
     const [question] = (await draftOf(season)).schema.questions;
@@ -1698,7 +1714,7 @@ describe('35. a question of 30 options at their limits, in three languages', () 
     await putVersion(season, 1, 'draft', questions());
     const saved = await submit(
       ana,
-      editor(season),
+      pageOf(season),
       'update',
       () => {
         const fields = largest();
@@ -1717,7 +1733,7 @@ describe('35. a question of 30 options at their limits, in three languages', () 
     expect(options.map((each) => each.label)).toEqual(texts);
     expect(options.slice(0, 2).map((each) => each.key)).toEqual(['oexample001', 'oexample002']);
 
-    const again = await submit(ana, editor(season), 'update', {}, having(CHOICE));
+    const again = await submit(ana, pageOf(season), 'update', {}, having(CHOICE));
     await expectDone(again, season, 'update');
     expect((await draftOf(season)).schema).toEqual(stored);
   });

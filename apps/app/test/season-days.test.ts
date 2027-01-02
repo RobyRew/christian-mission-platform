@@ -1,10 +1,12 @@
 // docs/slices/P1-22.md, P-297: a day a season promises is said while it is ahead, counted in the season's own zone,
-// and what a form of its editor posts for its days and its ages. The ages are made up for the test.
+// and what the form of its settings posts for its days and its ages. The ages are made up for the test.
 import { describe, expect, test } from 'vitest';
 
 import { daysAhead } from '../src/components/apply/season.ts';
-import { parseAction } from '../src/components/season-editor/actions.ts';
-import { FieldFaults } from '../src/components/staff/form.ts';
+import { agesFaults, agesInputOf } from '../src/components/season-editor/form.ts';
+import { mergedSeason } from '../src/components/season-editor/settings.ts';
+
+import { settingsSeason } from './support/season-settings-world.ts';
 
 describe('the days that are ahead', () => {
   const PROMISED = {
@@ -33,51 +35,40 @@ describe('the days that are ahead', () => {
   });
 });
 
-describe("the editor's form", () => {
-  const posted = (fields: Record<string, string>) => parseAction(new URLSearchParams(fields));
-  const SEASON = {
-    action: 'save',
-    expected: '7',
-    slug: 'example-summer',
-    'name.en': 'Example Summer',
-    time_zone: 'Europe/Madrid',
-    registration_closes_on: '2031-05-01',
-    starts_on: '2031-07-01',
-    ends_on: '2031-07-10',
-  };
+describe("the form of the season's dates and ages", () => {
+  const SEASON = settingsSeason();
+  const faultsOf = (fields: Record<string, string>): [string, unknown][] => [
+    ...mergedSeason(new URLSearchParams(fields), SEASON).faults,
+  ];
 
-  function faultsOf(fields: Record<string, string>): [string, unknown][] {
-    try {
-      posted(fields);
-    } catch (error) {
-      if (error instanceof FieldFaults) return [...error.faults];
-      throw error;
-    }
-    return [];
-  }
-
-  test('the days are read by their columns, and one out of order is named by its own', () => {
-    expect(
-      posted({ ...SEASON, answers_on: '2031-05-20', contribution_due_on: '2031-06-01' }),
-    ).toMatchObject({
-      action: 'save',
-      input: { answersOn: '2031-05-20', contributionDueOn: '2031-06-01', travelDueOn: '' },
+  test('the days are read by their columns over those that are stored', () => {
+    const { input, changed, faults } = mergedSeason(
+      new URLSearchParams({ answers_on: '2027-06-12', travel_due_on: '2027-07-20' }),
+      SEASON,
+    );
+    expect(faults.size).toBe(0);
+    expect(changed).toBe(true);
+    expect(input).toMatchObject({
+      answersOn: '2027-06-12',
+      travelDueOn: '2027-07-20',
+      startsOn: SEASON.startsOn,
+      contributionDueOn: SEASON.contributionDueOn,
+      name: SEASON.name,
     });
-    expect(faultsOf({ ...SEASON, answers_on: '2031-04-01' })).toEqual([['answers_on', 'order']]);
-    expect(faultsOf({ ...SEASON, travel_due_on: '2031-07-02' })).toEqual([
-      ['travel_due_on', 'order'],
-    ]);
   });
 
-  test('the ages are an action of their own', () => {
-    expect(posted({ action: 'ages.set', expected: '7', stated_age: '40' })).toEqual({
-      action: 'ages.set',
-      expected: 7,
-      input: { statedAge: '40', lowestAge: '' },
-    });
-    expect(faultsOf({ action: 'ages.set', stated_age: '40', lowest_age: '41' })).toEqual([
+  test('a day out of order is named by its own field, with the rule it breaks', () => {
+    expect(faultsOf({ answers_on: '2027-05-01' })).toEqual([['answers_on', 'before_closes']]);
+    expect(faultsOf({ travel_due_on: '2027-08-03' })).toEqual([['travel_due_on', 'after_begins']]);
+    expect(faultsOf({ ends_on: '2027-07-13' })).toContainEqual(['ends_on', 'before_begins']);
+  });
+
+  test('the ages are read together, and the lowest is no higher than the one the website says', () => {
+    const read = (fields: Record<string, string>) => agesInputOf(new URLSearchParams(fields));
+    expect(read({ stated_age: '40' })).toEqual({ statedAge: '40', lowestAge: '' });
+    expect([...agesFaults(read({ stated_age: '40', lowest_age: '41' }))]).toEqual([
       ['lowest_age', 'above'],
     ]);
-    expect(faultsOf({ action: 'ages.set', lowest_age: '38' })).toEqual([['stated_age', 'blank']]);
+    expect([...agesFaults(read({ lowest_age: '38' }))]).toEqual([['stated_age', 'blank']]);
   });
 });

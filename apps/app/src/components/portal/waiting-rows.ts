@@ -25,7 +25,7 @@ import { withQuery } from '../staff/paths.ts';
 import { ownSurveyPath } from '../surveys/paths.ts';
 import { SYNC_PATH } from '../sync/paths.ts';
 import { reasonKey, writeName } from '../sync/words.ts';
-import { MY_TASKS_PATH, portalTaskPath } from '../tasks/paths.ts';
+import { portalTaskPath, SHOW_PARAMETER, TEAM_TASKS_PATH } from '../tasks/paths.ts';
 import { tripPartPath } from '../trip-steps/paths.ts';
 import { travelFormPath } from '../trip/paths.ts';
 import { plainMoneyText } from '../trip/words.ts';
@@ -238,7 +238,7 @@ export function waitingRows(
   if (waiting.moreTasks) {
     rows.push({
       label: t('portal.waiting.allTasks'),
-      href: withQuery(MY_TASKS_PATH, url),
+      href: withQuery(TEAM_TASKS_PATH, url, { [SHOW_PARAMETER]: 'mine' }),
     });
   }
   return rows;

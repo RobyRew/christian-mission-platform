@@ -75,7 +75,7 @@ const SEASON = '5eed0002-0000-4000-8000-000000000001';
 const NORTH = '5eed0203-0021-4000-8000-000000000001';
 const RIVERSIDE = '5eed0203-0021-4000-8000-000000000002';
 /** The addresses that say how the season's door stands for the person: their team, their Today and their trip. */
-const DOOR_ADDRESSES = ['/', '/home', '/portal/team', '/trip/summer-camps-2027'];
+const DOOR_ADDRESSES = ['/', '/home', '/team', '/trip/summer-camps-2027'];
 /** A person of the seed who is accepted and in no team: the three of this file are copies of them. */
 const PATTERN = '5eed0203-0001-4000-8000-000000000009';
 const NOBODY = '5eed0000-0000-4000-8000-00000000dead';
@@ -614,8 +614,9 @@ async function sinceAnHour(): Promise<void> {
 const AHEAD = { way: `'hour'`, opens_at: `now() + interval '9 days'`, countdown: 'true' };
 const CAME = { way: `'now'`, opens_at: `now() - interval '1 hour'` };
 
-/** The page of one's own team, whose post is the press. */
-const TEAM = '/portal/team';
+/** The page of one's own team, and the address it had, whose post is the press (docs/slices/P1-23.md, section 4). */
+const TEAM = '/team';
+const PRESS = '/portal/team';
 /** My trip of the season, whose slug `readKnown` gives `/trip/[season]`. */
 const MY_TRIP = '/trip/summer-camps-2027';
 
@@ -692,14 +693,18 @@ function addressesOf(pattern: string, known: Record<string, readonly string[]>):
 async function readAddresses(): Promise<void> {
   const known = await readKnown();
   const read = new Set<string>([
+    `/team?team=${NORTH}`,
+    `/team/tasks?show=all&team=${NORTH}`,
+    `/team/tasks?show=mine&team=${NORTH}`,
     `/portal/team?team=${NORTH}`,
     `/portal/team/tasks?team=${NORTH}`,
     `/portal/tasks?team=${NORTH}`,
     '/calendar?view=month',
     '/?lang=ro',
-    '/portal/team?lang=es',
+    '/team?lang=es',
+    '/team?see=sunrise',
+    '/team?early=1',
     '/portal/team?see=sunrise',
-    '/portal/team?early=1',
   ]);
   const [task = NOBODY] = known['task'] ?? [];
   const [{ version } = {}] = await sql('select version from task where id = $1', [task]);
@@ -732,8 +737,8 @@ async function readAddresses(): Promise<void> {
     }
   }
   // The press goes last, for the walk is of the time before it.
-  posts.delete(TEAM);
-  posts.set(TEAM, forms);
+  posts.delete(PRESS);
+  posts.set(PRESS, forms);
   addresses = [...read];
 }
 
@@ -959,7 +964,7 @@ const SEEN_AT: readonly { name: string; when: Readonly<Record<string, string>>; 
   { name: 'own_team_open', when: AHEAD, at: TEAM },
   { name: 'own_teams', when: AHEAD, at: TEAM },
   { name: 'event_visible_to', when: AHEAD, at: '/' },
-  { name: 'task_member', when: AHEAD, at: '/portal/tasks' },
+  { name: 'task_member', when: AHEAD, at: '/team/tasks' },
   { name: 'own_arrival_fetchers', when: AHEAD, at: MY_TRIP },
   { name: 'guardian_village', when: AHEAD, at: '/guardian/own-link' },
   { name: 'lifecycle_waits', when: AHEAD, at: '/account/data/own-copy' },
@@ -1052,8 +1057,9 @@ describe('a closed team at every address', () => {
       expect(saidOf(round).sort()).toEqual(await saidByDesign());
       const none = toldApart(asked, WITHOUT, PLACED);
       expect(none).toContain(TEAM);
-      // The copy of one's own data was made while the notice was there, and holds it.
-      const may = [...DOOR_ADDRESSES, PARENT, '/account/data/own-copy'];
+      // The press opens the team of whoever has one, now that its hour has come. The copy of one's own data was made
+      // while the notice was there, and holds it.
+      const may = [...DOOR_ADDRESSES, PRESS, PARENT, '/account/data/own-copy'];
       expect(none.map(addressOf).filter((path) => !may.includes(path))).toEqual([]);
     },
     LONG_TIMEOUT,

@@ -1,6 +1,10 @@
 ---
 /**
- * The portal's calendar (docs/slices/P2-07.md, choices 2, 3, 6 and 9; POR-05), behind the session guard. Whoever goes with
+ * Calendar (docs/slices/P1-23.md, section 4), one address for everybody behind the session alone. Whoever keeps the events
+ * has the season's, asked here as the guard of `/admin/events` asks (components/events/screen.ts), drawn by
+ * components/events/OfficeCalendar.astro. Everybody else has their own.
+ *
+ * Their own calendar (docs/slices/P2-07.md, choices 2, 3, 6 and 9; POR-05): whoever goes with
  * a season has its dates in My trip and is led there in one step (docs/slices/P1-23.md, section 4), until the season is
  * archived; an address that names an event (`#event-<id>`) keeps its fragment on the way, which names the same event
  * there. For anybody else, whoever is between two seasons among them, it is the events the person may see and the days
@@ -26,7 +30,9 @@ import { applicantRequest } from '../../applicant.ts';
 import DayList from '../../components/events/DayList.astro';
 import { loadCalendarPage } from '../../components/events/load.ts';
 import MonthGrid from '../../components/events/MonthGrid.astro';
+import OfficeCalendar from '../../components/events/OfficeCalendar.astro';
 import { CALENDAR_PATH, FEED_PATH } from '../../components/events/paths.ts';
+import { calendarActor, type OfficeScreen, readOffice } from '../../components/events/screen.ts';
 import { monthsOf, type OwnEntry } from '../../components/events/view.ts';
 import Empty from '../../components/panel/Empty.astro';
 import Tabs from '../../components/panel/Tabs.astro';
@@ -43,6 +49,12 @@ import '../../components/events/events.css';
 export const prerender = false;
 
 const { person, locale, t } = await applicantRequest(Astro);
+const keeper = await calendarActor(Astro.locals);
+let office: OfficeScreen | undefined;
+if (keeper !== undefined) {
+  office = await readOffice(Astro, keeper);
+  Astro.response.status = office.status;
+}
 const now = new Date();
 // Today is the organisation's: the portal knows no zone of the person's own.
 const today = dayIn(now, DEFAULT_TIME_ZONE) ?? now.toISOString().slice(0, 10);
@@ -56,7 +68,7 @@ const span =
   view === 'month' ? monthSpan(shown) : { from: now, to: new Date(now.getTime() + AHEAD_MS) };
 
 let events: OwnEntry[] | undefined = [];
-if (person !== undefined) {
+if (person !== undefined && office === undefined) {
   try {
     const { pool } = Astro.locals.services();
     const trip = goesNow(await loadTripSeasons(pool, person, now));
@@ -94,7 +106,10 @@ const tabs = [
 ];
 ---
 
-{Astro.locals.seeOther === undefined && (
+{office !== undefined && keeper !== undefined && (
+  <OfficeCalendar screen={office} locale={locale} reader={keeper.person} />
+)}
+{office === undefined && Astro.locals.seeOther === undefined && (
   <Portal title={t('events.portal.title')} locale={locale}>
     {person !== undefined && events !== undefined && (
       <Fragment slot="actions">

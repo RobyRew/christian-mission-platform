@@ -1,0 +1,149 @@
+---
+/**
+ * The post of "Invite to a season" on the ticked rows of All people (docs/slices/P1-23.md, section 7), behind
+ * `campaigns.send` for the organisation, by somebody who reads the list. The address takes no other method.
+ *
+ * The first press sends nothing and draws the question over the list (InviteQuestion.astro): to which season and to how
+ * many it goes, and who is left out and why. `confirm=yes` sends it to the season the question named, and answers 303 to
+ * the list with `done=invite` and how many invitations are on their way. `confirm=no` draws the list with the same rows
+ * ticked.
+ *
+ * With nobody to invite there is nothing to ask, and somebody can turn out to be left out only once it is sent: both are
+ * said here with 409, by name, beside how many did leave. A post with no row, more than 50, a row twice or one out of
+ * form is 422 and sends nothing. The store reads each again when it sends, and writes to nobody twice.
+ */
+import type { AskedInvitation, Entry } from '@platform/apply/people/invite';
+
+import { refusalOf } from '../../components/applications/refusal.ts';
+import { answerOf, type Kept } from '../../components/panel/question.ts';
+import EveryoneScreen from '../../components/people/directory/EveryoneScreen.astro';
+import {
+  askInvite,
+  firstRows,
+  inviteAll,
+  invitedTo,
+  keptRows,
+  postedRows,
+  TO_FIELD,
+} from '../../components/people/directory/invite.ts';
+import InviteQuestion from '../../components/people/directory/InviteQuestion.astro';
+import {
+  type EveryoneScreen as Screen,
+  readScreen,
+  readsEveryone,
+  tickedOf,
+} from '../../components/people/directory/load.ts';
+import {
+  askedOf,
+  everyoneAddress,
+  INVITE_PATH,
+  itemOf,
+} from '../../components/people/directory/paths.ts';
+import { invitedText, leftText } from '../../components/people/directory/words.ts';
+import type { FrameSeason } from '../../panel/season.ts';
+import { readForm, staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const { locals, url } = Astro;
+const { pool } = locals.services();
+const where = { requestId: locals.requestId, page: 'everyone.invite' };
+const allowed = readsEveryone(actor);
+const read = (): Promise<Screen> => readScreen({ locals, actor, url });
+
+let screen: Screen | undefined;
+let ticked: Entry[] = [];
+let question: { asked: AskedInvitation[]; season: FrameSeason; fields: Kept[] } | undefined;
+let refused: { title: string; lines: string[] } | undefined;
+let done: string | undefined;
+
+try {
+  if (allowed) {
+    const form = await readForm(Astro.request);
+    const answer = answerOf(form);
+    if (answer === 'no') {
+      ticked = firstRows(form);
+    } else if (answer === 'yes') {
+      const season = invitedTo(form);
+      const outcome = await inviteAll(pool, actor, locals.settings, {
+        season,
+        entries: postedRows(form),
+      });
+      if (outcome.left.length === 0) {
+        locals.seeOther = everyoneAddress(url, askedOf(url), {
+          done: 'invite',
+          count: String(outcome.sent),
+        });
+      } else {
+        // Their names are read again: the answer of a post holds the ids alone.
+        const named = await askInvite(pool, actor, {
+          season,
+          entries: outcome.left.map(({ entry }) => entry),
+        });
+        done = outcome.sent === 0 ? undefined : invitedText(t, locale, outcome.sent);
+        refused = {
+          title: t(outcome.sent === 0 ? 'everyone.invite.nobody' : 'applications.remind.left'),
+          lines: outcome.left.map(({ reason }, index) =>
+            leftText(t, { name: named[index]?.name ?? '', reason }),
+          ),
+        };
+      }
+    } else {
+      ticked = postedRows(form);
+      screen = await read();
+      const season = screen.invites;
+      const asked =
+        season === undefined
+          ? undefined
+          : await askInvite(pool, actor, { season: season.id, entries: ticked });
+      if (season === undefined || asked === undefined) {
+        refused = { title: t('everyone.invite.closed'), lines: [] };
+      } else if (asked.every(({ left }) => left !== null)) {
+        refused = {
+          title: t('everyone.invite.nobody'),
+          lines: asked.map(({ name, left }) => leftText(t, { name, reason: left ?? '' })),
+        };
+      } else {
+        const goes = new Set(asked.flatMap((each) => (each.left === null ? [itemOf(each)] : [])));
+        question = {
+          asked,
+          season,
+          fields: [[TO_FIELD, season.id], ...keptRows(ticked, (entry) => goes.has(itemOf(entry)))],
+        };
+      }
+    }
+    if (refused !== undefined) Astro.response.status = 409;
+    if (locals.seeOther === undefined) screen ??= await read();
+  } else {
+    Astro.response.status = 403;
+  }
+} catch (error) {
+  const refusal = refusalOf(error, where);
+  Astro.response.status = refusal.status;
+  question = undefined;
+  if (refusal.kind === 'invalid') {
+    refused = { title: t('applications.remind.selection'), lines: [] };
+    screen ??= await read().catch(() => undefined);
+  } else {
+    screen = undefined;
+  }
+}
+const action = everyoneAddress(url, askedOf(url), {}, INVITE_PATH);
+---
+
+{locals.seeOther === undefined && (
+  <EveryoneScreen
+    screen={screen}
+    url={url}
+    locale={locale}
+    ticked={screen && tickedOf(screen, ticked.map(itemOf))}
+    done={done}
+    refused={refused}
+    forbidden={!allowed}
+  >
+    {question !== undefined && (
+      <InviteQuestion slot="question" {...question} action={action} locale={locale} />
+    )}
+  </EveryoneScreen>
+)}

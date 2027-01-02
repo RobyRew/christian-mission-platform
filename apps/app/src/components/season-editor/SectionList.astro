@@ -1,0 +1,40 @@
+---
+/**
+ * The sections of a season's settings (docs/slices/P1-23.md, section 5): each a link to its page, the one that is open
+ * marked, what cannot be taken back last and set off. With `foot` it is the list a phone ends the first section with,
+ * without the one that is open.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { Section, SectionLink } from './office.ts';
+
+interface Props {
+  sections: readonly SectionLink[];
+  current: Section;
+  locale: Locale;
+  foot?: boolean;
+}
+
+const { sections, current, locale, foot = false } = Astro.props;
+const t = translator(locale);
+const drawn = foot ? sections.filter(({ section }) => section !== current) : sections;
+---
+
+{drawn.length > (foot ? 0 : 1) && (
+  <nav
+    class:list={['sd-list', foot && 'sd-list--foot']}
+    aria-label={t(foot ? 'season.settings.more' : 'season.settings.sections')}
+  >
+    <ul role="list">
+      {drawn.map(({ section, label, href }) => (
+        <li class:list={[section === 'erase' && 'sd-erase']}>
+          <a href={href} aria-current={section === current ? 'page' : undefined}>
+            <span>{t(label)}</span>
+            {foot && <Icon name="chevronRight" size={18} />}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+)}

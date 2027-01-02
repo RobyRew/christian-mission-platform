@@ -7,12 +7,16 @@
  * Its ages, languages and experience are counted over the people. Whoever holds `teams.manage` ticks people here and
  * moves them as on the page of the teams, and changes what the team is called and has in a sheet behind Edit; a team with
  * nobody in it is removed there.
+ *
+ * What its leader wrote of each day of the mission ("How was today?") stands under the people, for whoever reads the
+ * season's teams (docs/slices/P1-22.md, 3.11; ../leader/load.ts, `loadTeamDays`); without a note the part is not drawn.
  */
 import type { Actor } from '@platform/core/access/authorize';
 import { type Locale, plural, translator } from '@platform/i18n';
 import type { Candidate } from '@platform/season/teams/board';
 import { ageGroupsText } from '@platform/season/teams/input';
 import type { ListedTask } from '@platform/season/tasks/tasks';
+import type { DayNote } from '@platform/season/teams/day';
 import PlaceIcon from '@platform/ui/components/PlaceIcon.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
@@ -21,6 +25,7 @@ import { sees } from '../../panel/nav.ts';
 import Sheet from '../applications/Sheet.astro';
 import { teamReconciliationPath } from '../finance/closing/paths.ts';
 import { moneyText } from '../finance/words.ts';
+import Days from '../leader/Days.astro';
 import Action from '../panel/Action.astro';
 import Empty from '../panel/Empty.astro';
 import { teamColour } from '../panel/faces.ts';
@@ -54,9 +59,11 @@ interface Props {
   locale: Locale;
   /** The post that was refused, when it was of the team's own fields. */
   posted?: Values | undefined;
+  /** The notes of the days, the newest first. */
+  days?: readonly DayNote[] | undefined;
 }
 
-const { read, work, actor, locale, posted } = Astro.props;
+const { read, work, actor, locale, posted, days = [] } = Astro.props;
 const { page, season, said, missing, refusal } = read;
 const t = translator(locale);
 const { url } = Astro;
@@ -353,6 +360,12 @@ const seasonName = page === undefined ? undefined : nameIn(page.board.season.nam
           </PickBar>
         )}
       </section>
+      {days.length > 0 && (
+        <section class="tm-part" aria-labelledby="team-days">
+          <h2 id="team-days">{t('teamDay.days')}</h2>
+          <Days notes={days} locale={locale} labelledby="team-days" />
+        </section>
+      )}
       {tasks !== undefined && (
         <section class="tm-part" aria-labelledby="team-tasks">
           <h2 id="team-tasks">

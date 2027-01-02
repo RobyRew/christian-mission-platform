@@ -1,6 +1,7 @@
 /**
  * The state each season's dates give it, and what holds it there (docs/slices/P1-01.md, decision 8: "the
- * editor shows it; it computes the due state when it draws"). The due state is the database's
+ * editor shows it; it computes the due state when it draws"): the section where a season stands says it beside the next
+ * step, and Today among what holds the season back. The due state is the database's
  * `season_due_state(s, now())`, the function the worker asks. A season whose due state is past its state
  * is held when its auto-advance is off, or by the blocking items of the readiness check for the next step,
  * which the worker runs before each step; otherwise the worker moves it at its next run.

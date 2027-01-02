@@ -1,0 +1,112 @@
+---
+/**
+ * `/team/day` (docs/slices/P1-22.md, 3.11 and 3.13), behind the session guard: the note of a day a leader writes of their
+ * team, sent from the card of Today or of Team (components/leader/TeamDay.astro). Whose it is, whether the day may still
+ * be written of and what of it may be read is the database's (0100_leader_day.sql), in the person's own context.
+ *
+ * A note that was kept leads back to the page it was sent from, at the card. A refused one is drawn here, the card alone
+ * with what was typed and why; for a team the person does not lead there is no card (404). The address has no page of its
+ * own: a read leads on to Team.
+ */
+import {
+  type DayForm,
+  type DayRefusal,
+  saveDayNote,
+  type TeamDays,
+} from '@platform/season/teams/day';
+
+import { applicantRequest, asOwn } from '../../applicant.ts';
+import { loadDayAgain } from '../../components/leader/load.ts';
+import { DAY_BACKS, DAY_PATH, DAY_PLACE, keptOf } from '../../components/leader/paths.ts';
+import TeamDay from '../../components/leader/TeamDay.astro';
+import { askText } from '../../components/leader/words.ts';
+import Empty from '../../components/panel/Empty.astro';
+import { SEASON, TEAM_PATH } from '../../components/reveal/words.ts';
+import { versionOf } from '../../components/staff/form.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import Portal from '../../layouts/Portal.astro';
+import { PORTAL_HOME } from '../../portal/nav.ts';
+import { readForm } from '../../staff.ts';
+
+export const prerender = false;
+
+const { person, locale, t } = await applicantRequest(Astro);
+const { url } = Astro;
+const where = { requestId: Astro.locals.requestId, page: 'team.day' };
+const team = withQuery(TEAM_PATH, url, keptOf(url, [SEASON]));
+
+interface Again {
+  days: TeamDays;
+  timeZone: string;
+  now: Date;
+  team: string;
+  posted: { day: string; mood: string; words: string };
+  back: (typeof DAY_BACKS)[number];
+  refusal: DayRefusal;
+}
+let again: Again | undefined;
+let status = 200;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    const text = (name: string): string => form.get(name) ?? '';
+    const back = DAY_BACKS.find((each) => each === text('back')) ?? 'team';
+    const note: DayForm = {
+      team: text('team'),
+      day: text('day'),
+      mood: text('mood'),
+      words: text('words'),
+      version: versionOf(form) ?? 0,
+    };
+    if (person === undefined) {
+      status = 404;
+    } else {
+      const { pool } = Astro.locals.services();
+      const refusal = await asOwn(pool, person, (client) => saveDayNote(client, note));
+      if (refusal === null) {
+        Astro.locals.seeOther = `${back === 'today' ? withQuery(PORTAL_HOME, url) : team}${DAY_PLACE}`;
+      } else {
+        const read = await loadDayAgain(pool, person, note.team);
+        status = read === undefined ? 404 : refusal === 'changed' ? 409 : 422;
+        const posted = { day: note.day, mood: text('mood'), words: text('words') };
+        if (read !== undefined) again = { ...read, team: note.team, posted, back, refusal };
+      }
+    }
+  } catch (error) {
+    status = formRefusalOf(error)?.status ?? failure(error, 'day of a team not kept', where).status;
+  }
+  Astro.response.status = status;
+} else {
+  Astro.locals.seeOther = team;
+}
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal
+    title={
+      again === undefined
+        ? t(status === 404 ? 'teams.portal.empty' : 'error.server.title')
+        : askText(t, again.posted.day, again.now, again.timeZone)
+    }
+    documentTitle={t('teamDay.title')}
+    locale={locale}
+  >
+    {again === undefined ? (
+      status !== 404 && <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <TeamDay
+        team={again.team}
+        days={again.days}
+        now={again.now}
+        timeZone={again.timeZone}
+        locale={locale}
+        action={withQuery(DAY_PATH, url, keptOf(url, [SEASON]))}
+        back={again.back}
+        posted={again.posted}
+        refusal={again.refusal}
+        alone
+      />
+    )}
+  </Portal>
+)}

@@ -1,37 +1,37 @@
 ---
 /**
- * A new season (docs/slices/P1-01.md, part 2, "The pieces"): the identity and dates form, behind
- * `seasons.manage` for the organisation. `POST` checks the fields with the store's schema, creates the
- * season as a draft (`createSeason`) and sends the browser to its page with `?done=create`; a post the
- * schema or the database refuses draws the form again with each field's fault and the values posted
- * (ruling 26). Drawn in the control panel (docs/slices/P1-18.md): the trail and, on a phone, the link back
- * lead to the seasons. No script.
+ * A new season (docs/slices/P1-01.md, part 2, "The pieces"), behind `seasons.manage` for the organisation: empty, or
+ * from an earlier one (`?from=<season>`), whose form posts to the clone of that season. `POST` here checks the fields
+ * with the store's schema, creates the season as a draft (`createSeason`) and sends the browser to its settings with
+ * `?done=create`; a post the schema or the database refuses draws the form again with each field's fault and the values
+ * posted (ruling 26). A season to clone that is not there is 404, over the empty form. No script.
  */
+import { normalId } from '@platform/core/access/scopes';
 import { createSeason } from '@platform/season/store';
 
-import Action from '../../../components/panel/Action.astro';
-import Empty from '../../../components/panel/Empty.astro';
-import SaveBar from '../../../components/panel/SaveBar.astro';
-import { NO_FAULTS, seasonFaults, seasonInputOf } from '../../../components/season-editor/form.ts';
-import { FieldFaults } from '../../../components/staff/form.ts';
-import { seasonPath } from '../../../components/season-editor/paths.ts';
-import { withQuery } from '../../../components/staff/paths.ts';
-import RefusalLine from '../../../components/season-editor/RefusalLine.astro';
+import { type ClonePage, loadClone } from '../../../components/season-editor/clone.ts';
+import { seasonFaults, seasonInputOf } from '../../../components/season-editor/form.ts';
+import NewSeasonScreen from '../../../components/season-editor/NewSeasonScreen.astro';
+import {
+  FROM_PARAMETER,
+  NEW_SEASON_PATH,
+  SETTINGS_PATH,
+} from '../../../components/season-editor/paths.ts';
 import { type Refusal, refusalOf } from '../../../components/season-editor/refusal.ts';
-import SeasonFields from '../../../components/season-editor/SeasonFields.astro';
-import { newSeasonValues, type Values } from '../../../components/season-editor/values.ts';
-import { postedValues } from '../../../components/staff/form.ts';
-import Panel from '../../../layouts/Panel.astro';
+import { FieldFaults, postedValues, type Values } from '../../../components/staff/form.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import { panelFrame } from '../../../panel/season.ts';
 import { asStaff, readForm, staffRequest } from '../../../staff.ts';
-import '../../../components/staff/editor.css';
-import '../../../components/season-editor/editor.css';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
+const { actor, locale } = staffRequest(Astro);
+const { pool } = Astro.locals.services();
 
 let refusal: Refusal | undefined;
-let values: Values = newSeasonValues();
+let posted: Values | undefined;
+let from: ClonePage | undefined;
+const asked = Astro.url.searchParams.get(FROM_PARAMETER);
 if (Astro.request.method === 'POST') {
   let form: URLSearchParams | undefined;
   try {
@@ -39,45 +39,43 @@ if (Astro.request.method === 'POST') {
     const input = seasonInputOf(form);
     const faults = seasonFaults(input);
     if (faults.size > 0) throw new FieldFaults(faults);
-    const { pool } = Astro.locals.services();
     const season = await asStaff(pool, actor, 'seasons.manage', (client) =>
       createSeason(client, input),
     );
-    Astro.locals.seeOther = withQuery(seasonPath(season.id), Astro.url, { done: 'create' });
+    Astro.locals.seeOther = withQuery(SETTINGS_PATH, Astro.url, {
+      season: season.id,
+      done: 'create',
+    });
   } catch (error) {
     refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'season.new' });
-    Astro.response.status = refusal.status;
-    if (refusal.kind === 'invalid' && form !== undefined) values = postedValues(form);
+    if (refusal.kind === 'invalid' && form !== undefined) posted = postedValues(form);
+  }
+} else if (asked !== null) {
+  const id = normalId(asked);
+  try {
+    from =
+      id === undefined
+        ? undefined
+        : await asStaff(pool, actor, 'seasons.manage', (client) => loadClone(client, id));
+    if (from === undefined) refusal = { kind: 'not_found', status: 404 };
+  } catch (error) {
+    refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'season.new' });
   }
 }
-const faults = refusal?.kind === 'invalid' ? refusal.faults : NO_FAULTS;
-/** The id of the control of a field at fault: the English text for the name as a whole. */
-const fieldId = (name: string): string =>
-  `season-${(['name', 'place'].includes(name) ? `${name}.en` : name).replace('.', '-')}`;
+if (refusal !== undefined) Astro.response.status = refusal.status;
+const seasons =
+  Astro.locals.seeOther === undefined
+    ? (await panelFrame(Astro.locals, actor, { pattern: NEW_SEASON_PATH, params: {} }, Astro.url))
+        .seasons
+    : [];
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <Panel
-    title={refusal?.kind === 'failed' ? t('error.server.title') : t('season.new.title')}
-    help={t('season.new.intro')}
+  <NewSeasonScreen
+    seasons={seasons}
+    from={from}
+    posted={posted}
+    refusal={refusal}
     locale={locale}
-  >
-    {refusal?.kind === 'failed' ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <div class="se-page">
-        <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} />
-        <form
-          method="post"
-          action={withQuery(Astro.url.pathname, Astro.url)}
-          class="se-form se-card"
-        >
-          <SeasonFields values={values} faults={faults} locale={locale} slugFixed={false} />
-          <SaveBar>
-            <Action kind="primary">{t('season.button.create')}</Action>
-          </SaveBar>
-        </form>
-      </div>
-    )}
-  </Panel>
+  />
 )}

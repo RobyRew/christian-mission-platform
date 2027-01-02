@@ -1,0 +1,173 @@
+---
+/**
+ * The page Tasks of Team (docs/slices/P1-22.md, 3.13; docs/slices/P1-23.md, section 4): Mine and All as two chips with how
+ * many are still to do, then the list in its groups, Late, This week and Later, the done ones folded. Mine is across the
+ * person's teams, All is of one, which somebody of several chooses. The box of a task of one's own marks it done, with
+ * Undo. A leader has New task at the title's end, a sheet that asks for whom too and is saved by one post.
+ *
+ * Drawn at `/team/tasks`, and after a refused post at the address of the post, with what was typed (./own.ts).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { ListedTask, TaskTeam } from '@platform/season/tasks/tasks';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Portal from '../../layouts/Portal.astro';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import { withQuery } from '../staff/paths.ts';
+import { nameIn } from '../teams/words.ts';
+
+import Board from './Board.astro';
+import { movedOf } from './moved.ts';
+import NewTask from './NewTask.astro';
+import { NEW_PARAMETER } from './office.ts';
+import { listOf, type OwnTasks } from './own.ts';
+import OwnDone from './OwnDone.astro';
+import {
+  MY_TASKS_POST,
+  NEW_TASK_POST,
+  portalTaskPath,
+  SHOW_PARAMETER,
+  type Show,
+  TEAM_TASKS_PATH,
+} from './paths.ts';
+// The Receipt button of the bar is quiet beside New task.
+import '../leader/leader.css';
+
+interface Props {
+  read: OwnTasks;
+  locale: Locale;
+  /** The person who reads, whose posts a device may keep. */
+  person: string | undefined;
+  /** The form of a new task that was refused. */
+  posted?: URLSearchParams | undefined;
+}
+
+const { read, locale, person, posted } = Astro.props;
+const { show, teams, team, mine, all, give, refusal } = read;
+const t = translator(locale);
+const { url } = Astro;
+const shown = show === 'mine' ? mine : all;
+const toDo = (tasks: readonly ListedTask[]): string =>
+  String(tasks.filter((task) => task.state !== 'done').length);
+/** The list as `more` has it; the team is said only when the address says one. */
+const at = (more: Record<string, string>): string =>
+  withQuery(TEAM_TASKS_PATH, url, { ...listOf(url), ...more });
+const list = at({});
+/** Both lists post to the one address a device keeps the posts of, and come back as they are drawn. */
+const post = withQuery(MY_TASKS_POST, url, listOf(url));
+const showing = (each: Show) => ({
+  value: each,
+  label: t(`tasks.show.${each}`, { count: toDo(each === 'mine' ? mine : all) }),
+  href: at({ [SHOW_PARAMETER]: each }),
+  checked: each === show,
+});
+const moved = movedOf(url, shown);
+const archived = show === 'all' && team?.season.state === 'archived';
+
+const givesTo = give !== undefined && give.teams.length > 0 ? give : undefined;
+const sheetOpen =
+  givesTo !== undefined && (posted !== undefined || url.searchParams.has(NEW_PARAMETER));
+const SHEET = 'new-task-sheet';
+const seasons = new Set((givesTo?.teams ?? []).map((each) => each.season.id));
+const nameOf = (each: TaskTeam): string => `${each.name}, ${nameIn(each.season.name, locale)}`;
+---
+
+<Portal title={t('teams.portal.tasks')} locale={locale} actor={read.actor} width="wide">
+  <Fragment slot="actions">
+    {givesTo !== undefined &&
+      (sheetOpen ? (
+        <Action kind="primary" icon="plus" href={at({ [NEW_PARAMETER]: 'yes' })}>
+          {t('tasks.new.title')}
+        </Action>
+      ) : (
+        <button
+          type="button"
+          class="se-button pk-button pk-button--primary rw-btn--primary"
+          popovertarget={SHEET}
+        >
+          <Icon name="plus" size={18} />
+          <span>{t('tasks.new.title')}</span>
+        </button>
+      ))}
+  </Fragment>
+  <OwnDone
+    url={url}
+    locale={locale}
+    refusal={givesTo !== undefined && posted !== undefined ? undefined : refusal}
+    moved={
+      moved === undefined || person === undefined
+        ? undefined
+        : { task: moved, action: post, owner: person }
+    }
+  />
+  {read.failed ? (
+    <Empty title={t('error.server.text')} icon="alert">
+      <Action href={list}>{t('panel.today.again')}</Action>
+    </Empty>
+  ) : team === undefined ? (
+    <Empty title={t('tasks.team.empty')} text={t('tasks.team.emptyText')} icon="users" />
+  ) : (
+    <>
+      <ChoiceChips
+        name="show"
+        legend={t('tasks.show')}
+        options={[showing('mine'), showing('all')]}
+        steady
+        wrap
+      />
+      {show === 'all' && teams.length > 1 && (
+        <ChoiceChips
+          name="team"
+          legend={t('tasks.field.team')}
+          options={teams.map((each) => ({
+            value: each.id,
+            label: nameOf(each),
+            href: at({ [SHOW_PARAMETER]: 'all', team: each.id }),
+            checked: each.id === team.id,
+          }))}
+          steady
+          wrap
+        />
+      )}
+      {shown.length > 0 ? (
+        <Board
+          id="own"
+          tasks={shown}
+          locale={locale}
+          href={(task) => withQuery(portalTaskPath(task.id), url)}
+          move={archived ? undefined : { action: post, may: (task) => task.mine, owner: person }}
+          reader={person}
+          names={show === 'mine' ? 'team' : 'who'}
+        />
+      ) : show === 'mine' ? (
+        <Empty title={t('tasks.mine.empty')} text={t('tasks.mine.emptyText')} icon="checklist" />
+      ) : (
+        <Empty
+          title={t('tasks.team.none')}
+          text={givesTo === undefined ? t('tasks.team.noneText') : undefined}
+          icon="checklist"
+        />
+      )}
+    </>
+  )}
+  {givesTo !== undefined && (
+    <NewTask
+      teams={givesTo.teams}
+      people={givesTo.people}
+      days={givesTo.days}
+      post={withQuery(NEW_TASK_POST, url, listOf(url))}
+      locale={locale}
+      team={team?.id}
+      posted={posted}
+      refusal={posted === undefined ? undefined : refusal}
+      teamName={
+        seasons.size > 1
+          ? (each) => `${each.name} (${nameIn(each.season.name, locale)})`
+          : undefined
+      }
+      sheet={{ id: SHEET, back: sheetOpen ? list : undefined }}
+    />
+  )}
+</Portal>

@@ -148,7 +148,8 @@ describe('the route guards of the teams (routes.ts)', () => {
     expect(guardOf('/admin/seasons/[season]/teams/move', 'GET')).toBeUndefined();
   });
 
-  test("a member's own team page, and the press on its envelope, are behind the session alone", () => {
+  test("a member's own team page, and the press that opens it, are behind the session alone", () => {
+    expect(guardOf('/team', 'GET')?.kind).toBe('session');
     for (const method of ['GET', 'POST']) {
       expect(guardOf('/portal/team', method)?.kind, method).toBe('session');
     }

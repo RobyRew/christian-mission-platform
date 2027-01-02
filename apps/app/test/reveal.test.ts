@@ -99,7 +99,7 @@ describe('the number while the page stands open', () => {
     const page = {
       visibilityState: 'visible',
       documentElement: { lang: 'en' },
-      location: { href: 'https://app.example.org/portal/team', reload: vi.fn() },
+      location: { href: 'https://app.example.org/team', reload: vi.fn() },
       querySelector: (name: string) => (name === '[data-rv-clock]' ? clock : null),
       addEventListener: (_: string, listener: () => void) => {
         wake = listener;

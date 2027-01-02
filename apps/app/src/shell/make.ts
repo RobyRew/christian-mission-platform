@@ -25,7 +25,12 @@ const MADE: readonly Made[] = [
     page: '/messages/new',
     drawing: 'messages',
   },
-  { label: 'panel.page.newEvent', page: '/admin/events/new', drawing: 'calendar' },
+  {
+    label: 'panel.page.newEvent',
+    page: '/admin/events',
+    add: { name: 'event', at: 'event-new' },
+    drawing: 'calendar',
+  },
   {
     label: 'app.make.team',
     page: '/admin/seasons/[season]/teams',

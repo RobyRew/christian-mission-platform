@@ -185,7 +185,8 @@ describe('the place a page is in', () => {
     expect(placeOf('/home', who)).toBe('today');
     expect(placeOf('/trip/[season]', who)).toBe('trip');
     expect(placeOf('/calendar/feed', who)).toBe('trip');
-    expect(placeOf('/portal/team/tasks/[task]', who)).toBe('teams');
+    expect(placeOf('/team', who)).toBe('teams');
+    expect(placeOf('/team/tasks/[task]', who)).toBe('teams');
     expect(placeOf('/portal/resources/[resource]', who)).toBe('materials');
     expect(placeOf('/notifications', who)).toBe('messages');
     expect(placeOf('/chat', who)).toBe('messages');
@@ -300,7 +301,7 @@ describe('the way back', () => {
   const back = (pattern: string, whose = who) => backOf(at(pattern, whose), {}, undefined);
 
   test('a page of the menu has none', () => {
-    for (const pattern of ['/home', '/trip', '/portal/team', '/portal/resources', '/chat']) {
+    for (const pattern of ['/home', '/trip', '/team', '/portal/resources', '/chat']) {
       expect([pattern, back(pattern)]).toEqual([pattern, undefined]);
     }
   });

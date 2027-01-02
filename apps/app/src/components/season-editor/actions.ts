@@ -8,53 +8,37 @@
  */
 import type { Queryable } from '@platform/db/context';
 import { SeasonError } from '@platform/season/errors';
-import {
-  type AgesInput,
-  costNoteSchema,
-  headlineSchema,
-  heroAltSchema,
-  sentenceSchema,
-} from '@platform/season/input';
+import { headlineSchema, heroAltSchema, sentenceSchema } from '@platform/season/input';
 import {
   getSeason,
   removeContact,
-  removeCost,
-  type SeasonInput,
-  setAges,
-  setAutoAdvance,
   setContact,
-  setCost,
   setHeroAsset,
   setWords,
-  updateSeason,
 } from '@platform/season/store';
 import type { SeasonState } from '@platform/core/season/states';
 
 import { FieldFaults, UnknownAction, versionOf } from '../staff/form.ts';
 
 import {
-  agesFaults,
-  agesInputOf,
-  costAmountOf,
   type FaultCode,
   isBlank,
-  optionalTranslatedOf,
-  seasonFaults,
-  seasonInputOf,
   textOf,
   translatedFaults,
   type TranslatedFields,
   translatedLineOf,
   translatedOf,
 } from './form.ts';
+import { saveIdentity, saveSettings } from './settings.ts';
 
-/** The actions of a season's page, in the order of its sections. */
+/**
+ * The actions of a season's settings, in the order of its sections. `settings.save` is the one save of the dates, the
+ * ages and the price, and `identity.save` that of the name and the address (./settings.ts): they are read against what
+ * is stored. The others change one thing each.
+ */
 export const SEASON_ACTIONS = [
-  'save',
-  'auto_advance',
-  'ages.set',
-  'cost.set',
-  'cost.remove',
+  'settings.save',
+  'identity.save',
   'contact.set',
   'contact.remove',
   'words.set',
@@ -68,18 +52,13 @@ export function isSeasonAction(value: unknown): value is SeasonAction {
   return typeof value === 'string' && (SEASON_ACTIONS as readonly string[]).includes(value);
 }
 
+/** The section an action belongs to, where its page is drawn again: the first one for a post that names none. */
+export function sectionOf(action: string | null | undefined): 'dates' | 'website' {
+  return isSeasonAction(action) && action !== 'settings.save' ? 'website' : 'dates';
+}
+
 /** A post read into what the store takes. `expected` is 0 for a form without a version: `stale`. */
 export type ParsedAction = { expected: number } & (
-  | { action: 'save'; input: SeasonInput }
-  | { action: 'ages.set'; input: AgesInput }
-  | {
-      action: 'cost.set';
-      region: string;
-      amountMinor: number | null;
-      currency: string | null;
-      note: TranslatedFields | null;
-    }
-  | { action: 'cost.remove'; region: string }
   | { action: 'contact.set'; region: string; person: string }
   | { action: 'contact.remove'; region: string }
   | {
@@ -90,7 +69,7 @@ export type ParsedAction = { expected: number } & (
     }
   | { action: 'hero.alt'; alt: TranslatedFields | null }
   | { action: 'hero.remove' }
-  | { action: 'auto_advance'; on: boolean }
+  | { action: 'settings.save' | 'identity.save'; form: URLSearchParams }
 );
 
 /** The faults of several checks in one map, the first found for a field kept. */
@@ -116,30 +95,9 @@ export function parseAction(form: URLSearchParams): ParsedAction {
   const expected = versionOf(form) ?? 0;
   if (!isSeasonAction(action)) throw new UnknownAction();
   switch (action) {
-    case 'save': {
-      const input = seasonInputOf(form);
-      refuseFaults(seasonFaults(input));
-      return { action, expected, input };
-    }
-    case 'ages.set': {
-      const input = agesInputOf(form);
-      refuseFaults(agesFaults(input));
-      return { action, expected, input };
-    }
-    case 'cost.set': {
-      const amount = costAmountOf(textOf(form, 'amount_minor'), textOf(form, 'currency'));
-      const note = optionalTranslatedOf(form, 'note');
-      const noteFaults = translatedFaults(costNoteSchema, 'note', note);
-      if ('faults' in amount) throw new FieldFaults(merged(amount.faults, noteFaults));
-      // A cost holds an amount or a note (decision 5): with neither, the amount is what is missing.
-      const empty: Map<string, FaultCode> =
-        amount.amountMinor === null && note === null
-          ? new Map([['amount_minor', 'blank']])
-          : new Map<string, FaultCode>();
-      refuseFaults(empty, noteFaults);
-      return { action, expected, region: textOf(form, 'region'), ...amount, note };
-    }
-    case 'cost.remove':
+    case 'settings.save':
+    case 'identity.save':
+      return { action, expected, form };
     case 'contact.remove':
       return { action, expected, region: textOf(form, 'region') };
     case 'contact.set': {
@@ -173,15 +131,6 @@ export function parseAction(form: URLSearchParams): ParsedAction {
     }
     case 'hero.remove':
       return { action, expected };
-    case 'auto_advance': {
-      const on = form.get('auto_advance');
-      // A value the switch does not draw is refused as the store refuses it: invalid, with its field
-      // (ruling 26, 422).
-      if (on !== 'true' && on !== 'false') {
-        throw new FieldFaults(new Map<string, FaultCode>([['auto_advance', 'format']]));
-      }
-      return { action, expected, on: on === 'true' };
-    }
   }
 }
 
@@ -199,27 +148,11 @@ export async function performAction(
 ): Promise<ActionOutcome> {
   const { expected } = parsed;
   switch (parsed.action) {
-    case 'save':
-      await updateSeason(client, { id, input: parsed.input, expected });
+    case 'settings.save':
+      await saveSettings(client, id, parsed.form);
       break;
-    case 'ages.set':
-      await setAges(client, { id, input: parsed.input, expected });
-      break;
-    case 'auto_advance':
-      await setAutoAdvance(client, { id, on: parsed.on, expected });
-      break;
-    case 'cost.set':
-      await setCost(client, {
-        season: id,
-        region: parsed.region,
-        amountMinor: parsed.amountMinor,
-        currency: parsed.currency,
-        note: parsed.note,
-        expected,
-      });
-      break;
-    case 'cost.remove':
-      await removeCost(client, { season: id, region: parsed.region, expected });
+    case 'identity.save':
+      await saveIdentity(client, id, parsed.form);
       break;
     case 'contact.set':
       await setContact(client, {

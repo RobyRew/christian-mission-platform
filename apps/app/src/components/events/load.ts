@@ -4,20 +4,21 @@
  * calendar and calendar links; by a token's digest, under the system context `calendar-feed`, for a feed; and the
  * views of public events and of public seasons' days for the public file. The rules are `@platform/season/events/*`; nothing here decides access.
  */
-import type { Actor } from '@platform/core/access/authorize';
+import { type Actor, authorize, isPlain, plainContext } from '@platform/core/access/authorize';
 import { withContext } from '@platform/db/context';
+import { type ArrivalCount, countArrivals } from '@platform/season/events/arrivals';
 import {
   type EventChoices,
   eventChoices,
-  type EventFilter,
   type EventRecord,
   type EventRow,
-  listEvents,
+  listCalendar,
   readEvent,
 } from '@platform/season/events/events';
 import {
   readOwnSeasonDates,
   readPublicSeasonDates,
+  readSeasonDays,
   type SeasonDate,
   withSeasonDates,
 } from '@platform/season/events/dates';
@@ -28,8 +29,10 @@ import {
   readFeed,
   readFeedLinks,
 } from '@platform/season/events/feed';
+import type { Audience } from '@platform/season/events/input';
 import { type EventNotice, readEventNotice } from '@platform/season/events/newsletter';
 import { type OwnEvent, readOwnEvents } from '@platform/season/events/portal';
+import { programmeDays } from '@platform/season/events/programme';
 import { type PublicEvent, readPublicEvents } from '@platform/season/events/public';
 import type pg from 'pg';
 
@@ -37,26 +40,128 @@ import { asOwn } from '../../applicant.ts';
 import { asStaff } from '../../staff.ts';
 import { DEFAULT_TIME_ZONE } from '../season-editor/values.ts';
 
-export interface EventsPage {
-  events: EventRow[];
-  choices: EventChoices;
+import { seenEvent } from './office.ts';
+
+/** A span of moments; without an end, whatever comes after. */
+interface Span {
+  from: Date;
+  to: Date | null;
 }
 
-/** The events within the actor's reach as the filter asks, and the seasons to filter by. */
-export async function loadEventsPage(
+/** The office's calendar of a season: the month drawn, and the days of its list. */
+export interface OfficeCalendar {
+  /** The events and the season's own days that touch the month. */
+  month: (EventRow | SeasonDate)[];
+  /** Those that touch the days of the list. */
+  list: (EventRow | SeasonDate)[];
+  choices: FormChoices;
+  /** The days that have a programme, with how many things each holds. */
+  programmes: { day: string; count: number }[];
+}
+
+/** Where a span without an end stops for a reader who asks for one: the last day an event may be on. */
+const LAST_MOMENT = new Date('9999-12-31T23:59:59Z');
+
+/**
+ * What whoever keeps the events of a season or of a region alone sees beside those: the events of their own calendar
+ * that are of the season in hand or of none, by the rule of who sees an event. Nothing for whoever keeps them all.
+ */
+async function seenBeside(
   pool: pg.Pool,
   actor: Actor,
-  filter: EventFilter,
-): Promise<EventsPage> {
-  return asStaff(pool, actor, 'events.manage', async (client) => ({
-    events: await listEvents(client, filter),
-    choices: await eventChoices(client),
-  }));
+  season: string | null,
+  spans: readonly Span[],
+): Promise<OwnEvent[][]> {
+  if (plainContext(actor, 'events.manage').permissions.length > 0) return spans.map(() => []);
+  return asOwn(pool, actor.person, async (client) => {
+    const read: OwnEvent[][] = [];
+    for (const { from, to } of spans) {
+      const events = await readOwnEvents(client, { from, to: to ?? LAST_MOMENT });
+      read.push(withoutProgramme(events).filter((event) => (event.season ?? season) === season));
+    }
+    return read;
+  });
 }
 
-/** What a new event's form offers. */
-export async function loadChoices(pool: pg.Pool, actor: Actor): Promise<EventChoices> {
-  return asStaff(pool, actor, 'events.manage', (client) => eventChoices(client));
+/** Every answer to whom an event is for, from those who come to everybody. */
+const EVERY_AUDIENCE: readonly Audience[] = ['season', 'team', 'region', 'role', 'public'];
+
+/** What a form of an event offers its reader. */
+export interface FormChoices extends EventChoices {
+  audiences: readonly Audience[];
+}
+
+/**
+ * What the form offers within the actor's reach, as `event_in_reach` of 0038_events.sql draws it: whoever keeps the events
+ * of a region writes for its people, or for everybody in its name, and whoever keeps those of a season writes in that
+ * season. Any other answer would be refused once it is posted.
+ */
+export function choicesOf(
+  actor: Actor,
+  choices: EventChoices,
+  keep: string | null = null,
+): FormChoices {
+  const { permissions, seasons, regions } = plainContext(actor, 'events.manage');
+  if (permissions.length === 0 && seasons.length === 0) {
+    return {
+      ...choices,
+      regions: choices.regions.filter(({ id }) => regions.includes(id)),
+      audiences: ['region', 'public'],
+    };
+  }
+  const inAll = permissions.length > 0 || regions.length > 0;
+  return {
+    ...choices,
+    seasons: inAll
+      ? choices.seasons
+      : choices.seasons.filter(({ id }) => id === keep || seasons.includes(id)),
+    audiences: EVERY_AUDIENCE,
+  };
+}
+
+/**
+ * The events of `season` within the actor's reach, those of no season, and the season's own days, for the two spans;
+ * without a season the events of none alone. What the actor sees and does not keep is among them (`seenBeside`). An
+ * event for the training day of the whole season stands for that date, as in everybody's own calendar.
+ */
+export async function loadOfficeCalendar(
+  pool: pg.Pool,
+  actor: Actor,
+  { season, month, list }: { season: string | null; month: Span; list: Span },
+): Promise<OfficeCalendar> {
+  const [monthSeen = [], listSeen = []] = await seenBeside(pool, actor, season, [month, list]);
+  return asStaff(pool, actor, 'events.manage', async (client) => {
+    const read = async (
+      span: Span,
+      seen: readonly OwnEvent[],
+    ): Promise<(EventRow | SeasonDate)[]> => {
+      const kept = await listCalendar(client, { season, ...span });
+      const ids = new Set(kept.map(({ id }) => id));
+      return withSeasonDates(
+        [...kept, ...seen.filter(({ id }) => !ids.has(id)).map(seenEvent)],
+        season === null ? [] : await readSeasonDays(client, season, span),
+      );
+    };
+    return {
+      month: await read(month, monthSeen),
+      list: await read(list, listSeen),
+      choices: choicesOf(actor, await eventChoices(client, season)),
+      programmes: season === null ? [] : await programmeDays(client, season),
+    };
+  });
+}
+
+/**
+ * How many arrive on the days `from` to `to`, for whoever reads the applications of the season; none for anybody
+ * else.
+ */
+export async function loadArrivalCounts(
+  pool: pg.Pool,
+  actor: Actor,
+  span: { season: string; from: string; to: string },
+): Promise<ArrivalCount[]> {
+  if (!isPlain(authorize(actor, 'applications.read', { season: span.season }))) return [];
+  return asStaff(pool, actor, 'applications.read', (client) => countArrivals(client, span));
 }
 
 /** One event within reach and what its form offers; `not_found` otherwise. */
@@ -64,12 +169,12 @@ export async function loadEventPage(
   pool: pg.Pool,
   actor: Actor,
   id: string,
-): Promise<{ event: EventRecord; choices: EventChoices; notice: EventNotice | null }> {
+): Promise<{ event: EventRecord; choices: FormChoices; notice: EventNotice | null }> {
   return asStaff(pool, actor, 'events.manage', async (client) => {
     const event = await readEvent(client, id);
     return {
       event,
-      choices: await eventChoices(client, event.season),
+      choices: choicesOf(actor, await eventChoices(client, event.season), event.season),
       // The newsletter's notice of a public event (docs/slices/P4-07.md, choice 9).
       notice: event.visibility === 'public' ? await readEventNotice(client, id) : null,
     };
@@ -93,13 +198,23 @@ export function offersNotice(
   );
 }
 
-/** The events the person may see that touch the span, in their own context. */
+/** The events without the programme of the days, which is the day at camp's (docs/slices/P1-22.md, question 7). */
+function withoutProgramme(events: OwnEvent[]): OwnEvent[] {
+  return events.filter((event) => event.kind !== 'programme');
+}
+
+/**
+ * The events the person may see that touch the span, in their own context; with `programme` the things of their days
+ * too, which the day at camp says and no other list of dates does.
+ */
 export async function loadOwnCalendar(
   pool: pg.Pool,
   person: string,
   span: { from: Date; to: Date },
+  { programme = false }: { programme?: boolean } = {},
 ): Promise<OwnEvent[]> {
-  return asOwn(pool, person, (client) => readOwnEvents(client, span));
+  const events = await asOwn(pool, person, (client) => readOwnEvents(client, span));
+  return programme ? events : withoutProgramme(events);
 }
 
 /**
@@ -112,7 +227,10 @@ export async function loadCalendarPage(
   span: { from: Date; to: Date },
 ): Promise<(OwnEvent | SeasonDate)[]> {
   return asOwn(pool, person, async (client) =>
-    withSeasonDates(await readOwnEvents(client, span), await readOwnSeasonDates(client, span)),
+    withSeasonDates(
+      withoutProgramme(await readOwnEvents(client, span)),
+      await readOwnSeasonDates(client, span),
+    ),
   );
 }
 

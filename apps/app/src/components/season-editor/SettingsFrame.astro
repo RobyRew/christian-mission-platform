@@ -1,0 +1,108 @@
+---
+/**
+ * One section of a season's settings in the frame of the app (docs/slices/P1-23.md, section 5; picture 21): the
+ * season's name in the title and its sea over the head, so that nobody changes the wrong one, then the list of the
+ * sections beside the one that is open. From 80 rem the list stands beside it, on a narrower desk over it in one row,
+ * and on a phone the first section ends with it, where the others lead back.
+ *
+ * A section that was not read, or a season that is not there, says so here for all of them.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import type { SeasonState } from '@platform/core/season/states';
+
+import Panel from '../../layouts/Panel.astro';
+import { staffRequest } from '../../staff.ts';
+import { listBack } from '../form-builder/empty-back.ts';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import { withQuery } from '../staff/paths.ts';
+import { textIn } from '../staff/words.ts';
+
+import { headSea, type Section, SECTION_LABELS, type SectionHead, sectionsOf } from './office.ts';
+import SectionList from './SectionList.astro';
+import SettingsSea from './SettingsSea.astro';
+import { stateName } from './words.ts';
+import '../staff/editor.css';
+import './editor.css';
+import './settings.css';
+
+interface Props {
+  section: Section;
+  /** Where the page stands in the frame (src/shell/places.ts). */
+  place: string;
+  /** What it was read from, and what was refused of it, by the kind of the refusal alone. */
+  read: SectionHead & { refusal: { kind: string } | undefined };
+  /** The season as it was read; none when it is not there. */
+  season:
+    | { slug: string; name: { en: string; ro?: string; es?: string }; state: SeasonState }
+    | undefined;
+  locale: Locale;
+}
+
+const { section, place, read, season, locale } = Astro.props;
+const { actor } = staffRequest(Astro);
+const t = translator(locale);
+const failed = read.refusal?.kind === 'failed';
+const name = season === undefined ? undefined : textIn(season.name, locale);
+const title = failed
+  ? t('error.server.title')
+  : name === undefined
+    ? t(
+        read.refusal?.kind === 'not_allowed'
+          ? 'season.error.not_allowed'
+          : 'season.refused.missing',
+      )
+    : t('season.settings.of', { name });
+const back = listBack(actor);
+const sections = sectionsOf(actor, read.season, Astro.url, read.said);
+const sea = season === undefined ? undefined : headSea(season, read.shown);
+const coming = read.coming?.all ?? 0;
+const state = season === undefined ? '' : stateName(t, season.state);
+const line =
+  coming === 0
+    ? state
+    : t('season.settings.line', {
+        state,
+        coming: t(plural(locale, 'season.settings.coming', coming), {
+          count: new Intl.NumberFormat(locale).format(coming),
+        }),
+      });
+---
+
+<Panel
+  title={title}
+  documentTitle={
+    name === undefined
+      ? undefined
+      : t('season.tab.title', { tab: t(SECTION_LABELS[section]), name })
+  }
+  locale={locale}
+  place={place}
+  names={name === undefined ? {} : { '/admin/seasons/[season]': t('app.place.season') }}
+>
+  {failed ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : season === undefined ? (
+    <Empty title={title} icon="calendar">
+      {back !== undefined && (
+        <Action href={withQuery(back.path, Astro.url)}>{t(back.words)}</Action>
+      )}
+    </Empty>
+  ) : (
+    <div class="sd" data-section={section} data-season={sea?.colour}>
+      <div class="sd-head">
+        {sea !== undefined && <SettingsSea sea={sea} />}
+        <p class="sd-line">{line}</p>
+      </div>
+      <div class="sd-body">
+        <SectionList sections={sections} current={section} locale={locale} />
+        <div class="sd-main">
+          <slot />
+        </div>
+      </div>
+      {section === 'dates' && (
+        <SectionList sections={sections} current={section} locale={locale} foot />
+      )}
+    </div>
+  )}
+</Panel>

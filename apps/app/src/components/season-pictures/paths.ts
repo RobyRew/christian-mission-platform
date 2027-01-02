@@ -3,7 +3,7 @@
  * its forms post to and what gives it its images. The links of the part and the redirect after a post both take
  * `partPath`, so a part drawn on another page changes that function and nothing else.
  */
-import { seasonPath } from '../season-editor/paths.ts';
+import { seasonPath, WEBSITE_PATH } from '../season-editor/paths.ts';
 import { withQuery } from '../staff/paths.ts';
 
 /** The id of the part on its page, and the value of `?open=` that draws it open. */
@@ -18,7 +18,7 @@ export function partPath(
   url: URL,
   parameters: Readonly<Record<string, string>> = {},
 ): string {
-  const page = withQuery(seasonPath(season), url, { open: PICTURES_PART, ...parameters });
+  const page = withQuery(WEBSITE_PATH, url, { season, open: PICTURES_PART, ...parameters });
   return `${page}#${PICTURES_PART}`;
 }
 

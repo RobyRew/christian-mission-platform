@@ -1,0 +1,81 @@
+---
+/**
+ * Who may know the teams of a season, and when (docs/slices/P1-24.md, section 2.1; docs/slices/P1-23.md, section 5).
+ * The guard of the address lets the staff in, for the choice belongs to two rights: this page asks for `teams.manage` or
+ * `seasons.manage` of the season itself (`mayChooseKnowing`), and answers 403 to whoever holds neither for any season.
+ *
+ * It is read and posted here. A post names its season; anything but a season the person may choose for is answered as
+ * one that is not there. What was chosen is saved with the version it was drawn with, and a refused post is drawn again
+ * with its status.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import {
+  type KnowsPost,
+  type KnowsRead,
+  postKnows,
+  readKnows,
+} from '../../components/season-editor/knows.ts';
+import KnowsScreen from '../../components/season-editor/KnowsScreen.astro';
+import {
+  mayChooseKnowing,
+  openSeason,
+  readHead,
+  saidOf,
+  settingsFrame,
+} from '../../components/season-editor/office.ts';
+import { KNOWS_PATH } from '../../components/season-editor/paths.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { type Refusal, refusalOf } from '../../components/teams/refusal.ts';
+import { readForm, staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const PAGE = 'season.teams';
+const { actor, locale } = staffRequest(Astro);
+const may = (season: string): boolean => mayChooseKnowing(actor, season);
+
+let read: KnowsRead | undefined;
+let post: KnowsPost = {};
+if (Astro.request.method === 'POST') {
+  const frame = await settingsFrame(Astro, actor);
+  let form: URLSearchParams | undefined;
+  let unread: Refusal | undefined;
+  try {
+    form = await readForm(Astro.request);
+  } catch (error) {
+    unread = refusalOf(error, { requestId: Astro.locals.requestId, page: PAGE });
+  }
+  const season = normalId(form?.get('season') ?? '');
+  if (form === undefined || season === undefined || !may(season)) {
+    const head = await readHead(Astro, actor, { season: '', frame, page: PAGE });
+    read = { ...head, page: undefined, refusal: unread, status: unread?.status ?? 404 };
+  } else {
+    post = await postKnows(Astro, actor, season, form);
+    if (post.saved === true) {
+      Astro.locals.seeOther = withQuery(KNOWS_PATH, Astro.url, {
+        ...saidOf(frame, season),
+        done: 'knows',
+      });
+    } else {
+      read = await readKnows(Astro, actor, { season, frame }, post.refusal);
+    }
+  }
+} else {
+  const opened = await openSeason(Astro, actor, may);
+  if (opened.kind === 'leads') Astro.locals.seeOther = opened.to;
+  else if (opened.kind === 'season') read = await readKnows(Astro, actor, opened);
+  else {
+    const refusal: KnowsRead['refusal'] =
+      opened.read.refusal?.kind === 'failed'
+        ? { kind: 'failed', status: 500 }
+        : { kind: 'not_allowed', status: 403 };
+    read = { ...opened.read, refusal, status: refusal.status };
+  }
+}
+if (read !== undefined) Astro.response.status = read.status;
+---
+
+{read !== undefined && (
+  <KnowsScreen read={read} ask={post.ask} chosen={post.chosen} locale={locale} />
+)}

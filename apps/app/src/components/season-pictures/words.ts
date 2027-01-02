@@ -40,7 +40,7 @@ export function picturesText(
     );
   }
   if (featured) parts.push(progressText(t, counts));
-  return parts.length === 0 ? t('season.hero.none') : parts.join(' · ');
+  return parts.length === 0 ? t('season.hero.none') : parts.join(', ');
 }
 
 /**

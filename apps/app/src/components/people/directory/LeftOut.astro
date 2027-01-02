@@ -1,0 +1,33 @@
+---
+/** Whoever is left out of what is asked or was done, a line each; more than five fold. */
+import type { Locale } from '@platform/i18n';
+
+import { countText } from '../../applications/words.ts';
+import Fold from '../../makers/Fold.astro';
+import { NAMES } from '../../panel/question.ts';
+import '../../applications/remind.css';
+
+interface Props {
+  title: string;
+  lines: readonly string[];
+  locale: Locale;
+}
+
+const { title, lines, locale } = Astro.props;
+---
+
+{lines.length > NAMES ? (
+  <Fold title={title} value={countText(locale, lines.length)}>
+    <ul class="rm-left">
+      {lines.map((line) => (
+        <li>{line}</li>
+      ))}
+    </ul>
+  </Fold>
+) : lines.length > 0 ? (
+  <ul class="rm-left">
+    {lines.map((line) => (
+      <li>{line}</li>
+    ))}
+  </ul>
+) : null}

@@ -32,6 +32,7 @@ import { createLogger } from '@platform/core/log';
 import { plural } from '@platform/i18n';
 import type { Cash } from '@platform/season/finance/summary';
 import { SYNC_FIELDS } from '@platform/season/sync/input';
+import type { TeamDays } from '@platform/season/teams/day';
 import type { OwnTeam } from '@platform/season/teams/portal';
 
 import PlaceIcon from '@platform/ui/components/PlaceIcon.astro';
@@ -48,6 +49,9 @@ import { CHAT_PATH, chatServiceFor } from '../components/chat/load.ts';
 import Worker from '../components/door/Worker.astro';
 import { FEED_PATH } from '../components/events/paths.ts';
 import { PORTAL_MONEY_PATH, teamMoneyPath } from '../components/finance/paths.ts';
+import { loadEvening } from '../components/leader/load.ts';
+import { DAY_PATH } from '../components/leader/paths.ts';
+import TeamDay from '../components/leader/TeamDay.astro';
 import Action from '../components/panel/Action.astro';
 import DoneLine from '../components/panel/DoneLine.astro';
 import Empty from '../components/panel/Empty.astro';
@@ -152,6 +156,8 @@ let frame: OwnFrame | undefined;
 let status: OwnStatus | undefined;
 let before: BeforeCamp | undefined;
 let camp: Camp = NO_CAMP;
+/** For the leader of a team, the note of the day while it may be written. */
+let evening: TeamDays | undefined;
 let after: After | undefined;
 let ownTeams: OwnTeam[] = [];
 let teams: string[] = [];
@@ -206,6 +212,14 @@ if (Astro.locals.seeOther === undefined && person !== undefined) {
         break;
       case undefined:
         ownTeams = await part('teams', [], { requestId }, () => loadOwnTeams(pool, person));
+    }
+    // The note of the last day is written until the morning after it, when the season says its thanks already.
+    const led =
+      near?.team?.leads === true ? { team: near.team.id, view: todayView(near) } : undefined;
+    if (led?.view === 'camp' || led?.view === 'after') {
+      evening = await part('evening', undefined, { requestId }, () =>
+        loadEvening(pool, person, led.team),
+      );
     }
     teams = receiptTeams(page.actor, who);
     const [only, ...others] = teams;
@@ -326,7 +340,7 @@ const door =
   !ahead.some((each) => each.kind === 'team')
     ? await ownDoor(Astro.locals, season.id)
     : undefined;
-/** The person's words are still asked for: that card has the page's orange button. */
+/** The person's words are still asked for, once the note of the last day is sent: that card has the page's orange button. */
 const wordsAsked = after?.voice !== undefined && after.voice.testimonial === null;
 
 /** The weekday with a capital, as a title writes it: Romanian and Spanish write it small in a sentence. */
@@ -404,9 +418,15 @@ const todo =
         colour: camp.team?.order === undefined ? undefined : teamColour(camp.team.order),
       }
     : undefined;
+/** "How was today?" is still to be answered. */
+const eveningAsked =
+  evening !== undefined &&
+  evening.open !== null &&
+  !evening.notes.some((note) => note.day === evening?.open);
 /** The page has its one orange button, so the camera's is quiet. */
 const orange =
   first !== undefined ||
+  eveningAsked ||
   (view === 'camp' && call !== undefined && !leads) ||
   (view === 'after' && wordsAsked) ||
   (between && nextHref !== undefined);
@@ -492,6 +512,17 @@ const orange =
                     act={leader ? t('door.step.act') : first.act}
                   />
                 )}
+                {evening !== undefined && season?.team !== undefined && season.team !== null && (
+                  <TeamDay
+                    team={season.team.id}
+                    days={evening}
+                    now={now}
+                    timeZone={season.timeZone}
+                    locale={locale}
+                    action={withQuery(DAY_PATH, Astro.url)}
+                    back="today"
+                  />
+                )}
                 {view === 'camp' && (
                   <CampDay locale={locale} now={now} hours={camp.hours} announcement={word} />
                 )}
@@ -500,7 +531,7 @@ const orange =
                   <AfterCamp
                     season={season}
                     thanks={after.thanks}
-                    voice={after.voice}
+                    voice={eveningAsked ? undefined : after.voice}
                     locale={locale}
                     url={Astro.url}
                     given={given}

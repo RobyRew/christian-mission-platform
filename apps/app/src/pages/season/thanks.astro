@@ -1,0 +1,26 @@
+---
+/**
+ * The thank-you of the season in hand (docs/slices/P1-23.md, section 5), behind `seasons.manage` in any place. Its forms
+ * post to the season's own address (pages/admin/seasons/[season]/thanks.astro), which leads back here.
+ */
+import { openSeason } from '../../components/season-editor/office.ts';
+import { readThanks, type ThanksRead } from '../../components/season-editor/thanks.ts';
+import ThanksScreen from '../../components/season-editor/ThanksScreen.astro';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const opened = await openSeason(Astro, actor);
+let read: ThanksRead | undefined;
+if (opened.kind === 'leads') Astro.locals.seeOther = opened.to;
+else if (opened.kind === 'season') read = await readThanks(Astro, actor, opened);
+else {
+  const failed =
+    opened.read.refusal === undefined ? undefined : ({ kind: 'failed', status: 500 } as const);
+  read = { ...opened.read, refusal: failed };
+}
+if (read !== undefined) Astro.response.status = read.status;
+---
+
+{read !== undefined && <ThanksScreen read={read} locale={locale} />}

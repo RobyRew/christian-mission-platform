@@ -104,8 +104,11 @@ async function drawn(of: string, bytes = 'a drawn picture'): Promise<string> {
   return name;
 }
 
-const page = (of: TestSeason, query = ''): string => `/admin/seasons/${of.id}${query}`;
-const OPEN = '?open=pictures';
+/** The season's own address, which takes the posts and gives the images. */
+const page = (of: TestSeason): string => `/admin/seasons/${of.id}`;
+/** The page the part stands on (docs/slices/P1-23.md, section 5): the season's name and its website. */
+const website = (of: TestSeason, query = ''): string => `/season/website?season=${of.id}${query}`;
+const OPEN = '&open=pictures';
 
 const post = (
   by: Member,
@@ -199,11 +202,11 @@ describe('the part on the page of the season', () => {
     await drawn(ours.id);
     let answer: Answer | undefined;
     const { reads } = await recorded(async () => {
-      answer = await coordinator.get(page(ours));
+      answer = await coordinator.get(website(ours));
     });
     expect(answer?.status).toBe(200);
     const markup = answer?.body ?? '';
-    expect(textOf(mainOf(markup))).toContain('1 photograph · 1 of 39 drawn');
+    expect(textOf(mainOf(markup))).toContain('1 photograph, 1 of 39 drawn');
     expect(markup).not.toContain('/pictures/photo/');
     expect(reads).toEqual([]);
   });
@@ -214,7 +217,7 @@ describe('the part on the page of the season', () => {
     const name = await drawn(ours.id);
     let answer: Answer | undefined;
     const { reads } = await recorded(async () => {
-      answer = await coordinator.get(page(ours, OPEN));
+      answer = await coordinator.get(website(ours, OPEN));
     });
     const markup = answer?.body ?? '';
     expect(answer?.status).toBe(200);
@@ -236,7 +239,7 @@ describe('what the part reads for a season', () => {
     return asStaff(world.pool, actor, 'seasons.manage', (client) =>
       loadSeasonPictures(client, {
         season: { id: of.id, state },
-        url: new URL(page(of, OPEN), world.app.origin),
+        url: new URL(website(of, OPEN), world.app.origin),
         locale: 'en',
       }),
     );
@@ -277,8 +280,8 @@ describe('the post', () => {
       expect(await chosen(ours)).toEqual([]);
     });
     expect(answers.map((answer) => [answer.status, headerOf(answer, 'location')])).toEqual([
-      [303, `${page(ours)}?open=pictures&done=pictures.add&lang=es#pictures`],
-      [303, `${page(ours)}?open=pictures&done=pictures.remove#pictures`],
+      [303, website(ours, `${OPEN}&done=pictures.add&lang=es#pictures`)],
+      [303, website(ours, `${OPEN}&done=pictures.remove#pictures`)],
     ]);
     expect(changes).toEqual(
       ['season.photo_add', 'season.photo_remove'].map((action) => ({
@@ -287,7 +290,7 @@ describe('the post', () => {
         actor_person: coordinator.person,
       })),
     );
-    const after = await director.get(page(ours, `${OPEN}&done=pictures.remove`));
+    const after = await director.get(website(ours, `${OPEN}&done=pictures.remove`));
     expect(textOf(mainOf(after.body))).toContain(t('season.pictures.done.remove'));
   });
 
@@ -301,7 +304,7 @@ describe('the post', () => {
     const { changes } = await recorded(async () => {
       for (const asset of [hidden, randomUUID(), 'no id', '']) {
         expect(await refused(asset), asset).toBe(
-          `${page(ours)}?open=pictures&error=pictures.asset#pictures`,
+          website(ours, `${OPEN}&error=pictures.asset#pictures`),
         );
       }
     });
@@ -309,10 +312,10 @@ describe('the post', () => {
     const three = [await photograph(), await photograph(), await photograph()];
     for (const asset of three) await post(director, ours, { action: 'add', asset });
     expect(await refused(await photograph())).toBe(
-      `${page(ours)}?open=pictures&error=pictures.position#pictures`,
+      website(ours, `${OPEN}&error=pictures.position#pictures`),
     );
     expect(await chosen(ours)).toEqual(three);
-    const answer = await director.get(page(ours, `${OPEN}&error=pictures.asset`));
+    const answer = await director.get(website(ours, `${OPEN}&error=pictures.asset`));
     expect(textOf(mainOf(answer.body))).toContain(t('season.pictures.refused.asset'));
   });
 
@@ -361,8 +364,8 @@ describe('the post', () => {
           .toBe(2);
         await other.query('commit');
         expect(await pressed).toEqual([
-          '?open=pictures&done=pictures.add',
-          '?open=pictures&done=pictures.add',
+          `?season=${ours.id}&open=pictures&done=pictures.add`,
+          `?season=${ours.id}&open=pictures&done=pictures.add`,
         ]);
       }),
     );

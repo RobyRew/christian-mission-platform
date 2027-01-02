@@ -1,0 +1,40 @@
+---
+/**
+ * The month in which an event is let go on another day (docs/slices/P1-23.md, section 8): the area of ../panel/drag.ts, as
+ * ../panel/DragArea.astro makes one, with the words of a calendar in the place of those of people and their teams.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import type { DragWords } from '../panel/drag.ts';
+import '../panel/drag.css';
+
+interface Props {
+  locale: Locale;
+  /** The name an event is posted under. */
+  field: string;
+  class?: string | undefined;
+}
+
+const { locale, field, class: extra } = Astro.props;
+const t = translator(locale);
+const words: DragWords = {
+  here: t('events.drag.here'),
+  // One event is in hand at a time: none has a box to tick.
+  hereMany: t('events.drag.here'),
+  then: t('drag.then'),
+  drop: t('events.drag.drop'),
+  taken: t('drag.taken'),
+  back: t('events.drag.back'),
+  already: t('drag.already'),
+};
+---
+
+<div class={extra} data-drag-area data-drag-field={field} data-words={JSON.stringify(words)}>
+  <slot />
+</div>
+
+<script>
+  import { startDrag } from '../panel/drag.ts';
+
+  startDrag(document);
+</script>

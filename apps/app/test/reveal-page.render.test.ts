@@ -1,5 +1,6 @@
 /**
- * The page of the team in each of its states (src/pages/portal/team.astro; docs/slices/P1-24.md, section 3). What the
+ * The page of the team in each of its states (src/pages/team/index.astro; docs/slices/P1-24.md, section 3), and the
+ * address it had, where the press that opens a team is posted (src/pages/portal/team.astro; docs/slices/P1-23.md, 4). What the
  * person may read stands in place of the database: the rules of what is read are those of reveal.integration.test.ts.
  *
  * Before the press nothing of a team is on the page, wherever one looks: not its name, its village, its people, its ids
@@ -15,7 +16,8 @@ import { applicantRequest } from '../src/applicant.ts';
 import { loadTeamDoor, type TeamPage } from '../src/components/reveal/load.ts';
 import { unitText } from '../src/components/reveal/words.ts';
 import type { AppServices } from '../src/middleware.ts';
-import Page from '../src/pages/portal/team.astro';
+import Before from '../src/pages/portal/team.astro';
+import Page from '../src/pages/team/index.astro';
 import type { AppSettings } from '../src/settings.ts';
 import {
   door,
@@ -58,7 +60,9 @@ vi.mock('../src/portal/person.ts', async (original) => ({
     }),
 }));
 
-const ADDRESS = 'https://app.example.org/portal/team';
+const ADDRESS = 'https://app.example.org/team';
+/** The address the page had, which takes the press. */
+const POSTED = 'https://app.example.org/portal/team';
 const HOUR = 3_600_000;
 /** What the page of the open team says of it, and the ids of its people, which no page of theirs says. */
 const SECRETS = [
@@ -88,7 +92,8 @@ async function draw(
     query = '',
     locale = 'en',
     post,
-  }: { query?: string; locale?: Locale; post?: URLSearchParams } = {},
+    old = post !== undefined,
+  }: { query?: string; locale?: Locale; post?: URLSearchParams; old?: boolean } = {},
 ): Promise<Drawn> {
   vi.mocked(applicantRequest).mockResolvedValue({
     session: {} as never,
@@ -118,8 +123,8 @@ async function draw(
     },
     services: () => ({ pool: {} }) as unknown as AppServices,
   } as unknown as App.Locals;
-  const answer = await container.renderToResponse(Page, {
-    request: new Request(`${ADDRESS}${query}`, {
+  const answer = await container.renderToResponse(old ? Before : Page, {
+    request: new Request(`${old ? POSTED : ADDRESS}${query}`, {
       ...(post === undefined
         ? {}
         : {
@@ -211,6 +216,7 @@ describe('before the press', () => {
     const forms = [...html.matchAll(/<form\b[^>]*data-rv-form[^>]*>([^]*?)<\/form>/g)];
     expect(forms).toHaveLength(1);
     expect(forms[0]?.[0]).toMatch(/method="post"/);
+    expect(forms[0]?.[0]).toContain('action="/portal/team"');
     const fields = [...(forms[0]?.[1] ?? '').matchAll(/<input\b[^>]*>/g)].map(([field]) => field);
     expect(fields).toHaveLength(1);
     expect(fields[0]).toContain('name="season"');
@@ -231,7 +237,7 @@ describe('the press', () => {
     expect(vi.mocked(openOwnTeam).mock.calls.map(([, season]) => season)).toEqual([SEASON_ID]);
     expect(loadTeamDoor).not.toHaveBeenCalled();
     const to = new URL(drawn.seeOther ?? '', ADDRESS);
-    expect(to.pathname).toBe('/portal/team');
+    expect(to.pathname).toBe('/team');
     expect(Object.fromEntries(to.searchParams)).toEqual({
       season: 'example-summer',
       lang: 'ro',
@@ -243,7 +249,7 @@ describe('the press', () => {
   test('too early, without a team or for another season: one answer, which says "Not yet"', async () => {
     vi.mocked(openOwnTeam).mockResolvedValue(false);
     const drawn = await press();
-    expect(drawn.seeOther).toBe('/portal/team?early=1');
+    expect(drawn.seeOther).toBe('/team?early=1');
     expect(textOf((await draw(CLOSED, { query: '?early=1' })).html)).toContain(
       translator('en')('reveal.notYet'),
     );
@@ -259,6 +265,26 @@ describe('the press', () => {
   });
 });
 
+describe('the address before', () => {
+  test('leads on in one step with what it asked for, and reads nothing', async () => {
+    for (const [query, to] of [
+      ['', '/team'],
+      ['?early=1', '/team?early=1'],
+      [
+        '?see=sunrise&season=example-summer&lang=ro',
+        '/team?season=example-summer&see=sunrise&lang=ro',
+      ],
+    ] as const) {
+      const drawn = await draw(OPEN, { query, old: true });
+      expect(drawn.seeOther).toBe(to);
+      const all = allOf(drawn);
+      for (const secret of SECRETS) expect(all).not.toContain(secret);
+    }
+    expect(loadTeamDoor).not.toHaveBeenCalled();
+    expect(openOwnTeam).not.toHaveBeenCalled();
+  });
+});
+
 describe('once it is open', () => {
   test('the morning: the village, the days, whom one goes with, and the way to the page', async () => {
     const { html } = await draw(OPEN, { query: '?see=sunrise' });
@@ -266,7 +292,7 @@ describe('once it is open', () => {
     expect(text).toContain('Trei Fântâni');
     expect(text).toContain('Your village, from 2 to 13 August.');
     expect(text).toContain('You go with Iris Pădure, who leads, and 6 more.');
-    expect(html).toMatch(/href="\/portal\/team"/);
+    expect(html).toMatch(/href="\/team"/);
     // What the page of the team has beside it is not read for the morning.
     expect(vi.mocked(loadTeamDoor).mock.lastCall?.[3]).toEqual({ more: false });
   });
@@ -282,7 +308,7 @@ describe('once it is open', () => {
     expect(textOf(html)).toContain('Tuesday, 19:00, online');
     // The morning again, asked of nobody: it is kept in a template, and the link leads to it without a script.
     expect(html).toContain('data-rv-morning');
-    expect(html).toContain('href="/portal/team?see=sunrise"');
+    expect(html).toContain('href="/team?see=sunrise"');
   });
 
   test('the morning again: it stands in a template, and the script that plays it stands outside of it', async () => {
@@ -317,8 +343,8 @@ describe('once it is open', () => {
     expect(text).toContain(t('reveal.early'));
     expect(text).toContain(t('reveal.ask'));
     expect(text).toMatch(/T-shirts\s+M\s+4\s+L\s+1/);
-    expect(html).not.toContain('/portal/team/tasks');
+    expect(html).not.toContain('/team/tasks');
     // The control: the tasks of a team that is out.
-    expect((await draw(OPEN)).html).toContain('/portal/team/tasks');
+    expect((await draw(OPEN)).html).toContain('/team/tasks');
   });
 });

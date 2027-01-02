@@ -1,0 +1,1630 @@
+/*
+ * The settings of a season (docs/slices/P1-23.md, section 5; picture 21): its sea over the head (SettingsSea.astro), the
+ * list of its sections (SectionList.astro), the line of its dates (DatesLine.astro), its price, its ages, and the bar the
+ * changes are saved from (SaveChanges.astro). Tokens of packages/ui only.
+ */
+
+/* ---- The head ---------------------------------------------------------------------------------------------------- */
+
+/*
+ * The sky fills the head from edge to edge of the sheet, behind the title of the frame and the line of the page, and
+ * goes on under that line by `--sd-water`, where the waves are. The other two are the room beside the page.
+ */
+.sh .pn-main:has(.sd-sky) {
+  --sd-water: 5rem;
+  --sd-start: max(var(--gutter), env(safe-area-inset-left));
+  --sd-end: max(var(--gutter), env(safe-area-inset-right));
+
+  position: relative;
+  max-width: none;
+  isolation: isolate;
+  overflow: clip;
+}
+
+/* A browser that keeps a container's layers to itself draws the sky with the page, so the title stands over the page. */
+.pn-main:has(.sd-sky) .pn-head {
+  position: relative;
+  z-index: 1;
+  margin-block-end: 0;
+}
+
+.sd-head {
+  position: relative;
+  margin-block-end: var(--sd-water);
+}
+
+.sd-line {
+  position: relative;
+  margin: 0;
+  color: var(--mp-on-sky);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.sd-sky {
+  position: absolute;
+  z-index: -1;
+  inset-block: -100rem calc(-1 * var(--sd-water));
+  inset-inline: calc(-1 * var(--sd-start)) calc(-1 * var(--sd-end));
+  overflow: hidden;
+  background: linear-gradient(var(--mp-sea-sky-a), var(--mp-sea-sky-b)) bottom / 100% 11rem
+    no-repeat var(--mp-sea-sky-a);
+  pointer-events: none;
+}
+
+/* An open question lifts the page over the edge of its sheet (../panel/question.css), and the sea would run past it. One
+   that a script has opened stands over everything by itself, so the page keeps its layer. */
+.pn-main:has(.sd .pk-question:modal) {
+  z-index: auto;
+}
+
+.sd-waves {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  width: 100%;
+  height: 4.375rem;
+  overflow: visible;
+}
+
+.sd-waves path:nth-of-type(1) {
+  fill: var(--mp-sea-1);
+}
+
+.sd-waves path:nth-of-type(2) {
+  fill: var(--mp-sea-2);
+}
+
+.sd-waves path:nth-of-type(3) {
+  fill: var(--mp-sea-3);
+}
+
+/*
+ * The way of the sun over the waves, from its first place to its last; SettingsSea.astro says where on it the sun stands.
+ * It begins beside the longest line of the title, so that no word is written over the sun.
+ */
+.sd-sun {
+  --sd-half: 1.5625rem;
+
+  position: absolute;
+  inset-block-end: 3.5rem;
+  inset-inline-start: calc(var(--sd-start) + var(--sd-title) + 1rem + var(--sd-half));
+  width: calc(100% - var(--sd-start) - var(--sd-end) - var(--sd-title) - 1rem - 2 * var(--sd-half));
+  height: 4.875rem;
+  overflow: visible;
+  fill: var(--mp-sea-sun);
+}
+
+@media (max-width: 63.999rem) {
+  .sh .pn-main:has(.sd-sky) {
+    --sd-water: 2.75rem;
+  }
+
+  .sd-waves {
+    height: 2.625rem;
+  }
+
+  /* The title has the whole line here. */
+  .sd-sun {
+    display: none;
+  }
+}
+
+@media (min-width: 64rem) {
+  .sh .pn-main:has(.sd-sky) {
+    --sd-start: var(--sh-pad);
+    --sd-end: calc(var(--sh-edge) + var(--sh-pad));
+    --sd-title: 36rem;
+  }
+
+  .pn-main:has(.sd-sky) .pn-titled {
+    max-inline-size: var(--sd-title);
+  }
+
+  /* The list of the sections leads back to the first one, so the head has the title alone. */
+  .pn-main:has(.sd-list) .pn-head > .pn-back {
+    display: none;
+  }
+}
+
+/* ---- The sections ------------------------------------------------------------------------------------------------ */
+
+.sd {
+  container: sd / inline-size;
+  min-width: 0;
+}
+
+/* With larger letters the title has the whole line. */
+@container sd (max-width: 41.999rem) {
+  .sd-sun {
+    display: none;
+  }
+}
+
+/* Padding: a margin would fall into that of the head, and the page would touch the water. */
+.sd-body {
+  padding-block-start: 1.25rem;
+}
+
+.sd-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  min-width: 0;
+}
+
+.sd-list ul {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sd-list a {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.75rem;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.sd-list a[aria-current='page'] {
+  background: var(--mp-brand-soft);
+  color: var(--ink);
+  font-weight: 680;
+}
+
+.sd-list .sd-erase a {
+  color: var(--rw-danger);
+}
+
+@media (hover: hover) {
+  .sd-list a:not([aria-current]):hover {
+    background: var(--mp-press);
+  }
+}
+
+/* On a narrow desk they stand in rows over the section, as wide as their words. */
+.sd-list:not(.sd-list--foot) {
+  margin-block-end: 1.5rem;
+  margin-inline: -0.75rem;
+}
+
+.sd-list:not(.sd-list--foot) ul {
+  flex-wrap: wrap;
+  gap: 0.125rem 0.25rem;
+}
+
+/* On a phone the first section ends with them, one under the other, and the others lead back to it. */
+.sd-list--foot {
+  margin-block-start: 2rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 0.0625rem solid var(--hair);
+}
+
+.sd-list--foot ul {
+  flex-direction: column;
+}
+
+.sd-list--foot a {
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 3rem;
+  margin-inline: -0.75rem;
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.sd-list--foot .rw-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+@media (max-width: 63.999rem) {
+  .sd-list:not(.sd-list--foot) {
+    display: none;
+  }
+}
+
+@media (min-width: 64rem) {
+  .sd-list--foot {
+    display: none;
+  }
+}
+
+@container sd (min-width: 60rem) {
+  .sd-body {
+    display: grid;
+    grid-template-columns: 13rem minmax(0, 1fr);
+    align-items: start;
+    gap: 2.75rem;
+  }
+
+  .sd-list:not(.sd-list--foot) {
+    margin: 0 0 0 -0.75rem;
+  }
+
+  .sd-list:not(.sd-list--foot) ul {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .sd-list .sd-erase {
+    margin-block-start: 0.5rem;
+    padding-block-start: 0.5rem;
+    border-block-start: 0.0625rem solid var(--hair);
+  }
+}
+
+/* ---- What a section is made of ----------------------------------------------------------------------------------- */
+
+.sd-form {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+}
+
+@media (min-width: 64rem) {
+  .sd-form {
+    font-size: 0.9375rem;
+  }
+}
+
+.sd-block {
+  min-width: 0;
+}
+
+.sd-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  min-height: 2.5rem;
+}
+
+.sd-block-title {
+  margin: 0;
+  outline: none;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+.sd-block-text {
+  max-width: var(--mp-measure);
+  margin: 0 0 0.75rem;
+  color: var(--ink-2);
+}
+
+/* A quiet button at the end of a title: "Add a date". */
+.sd-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 620;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* Its words end with the line above it, and begin with it where there is no room beside the title. */
+.sd-block-head > :last-child:is(.sd-quiet, .sl-add) {
+  margin-inline: -0.75rem;
+}
+
+@media (hover: hover) {
+  .sd-quiet:hover {
+    background: var(--mp-press);
+  }
+}
+
+@media (max-width: 63.999rem) {
+  .sd-quiet {
+    min-height: var(--mp-target);
+  }
+}
+
+/* A field with its line, as the ones of the line of dates. */
+.sd :is(.sd-price, .sd-side, .sl, .sl-more) :is(input:not([type='checkbox']), select) {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--mp-target);
+  margin: 0;
+  /* On a phone with the text at twice its size the year of a date needs the room at the ends of the field. */
+  padding: 0 min(0.875rem, 4vw);
+  border: 0;
+  border-radius: 0.8125rem;
+  background-color: var(--mp-sheet);
+  box-shadow: inset 0 0 0 0.0625rem var(--mp-control-line);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+}
+
+.sd .sd-form [data-changed] > :is(input, select) {
+  box-shadow: inset 0 0 0 0.125rem var(--ink);
+}
+
+.sd .sd-form :is(input, select)[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 0.125rem var(--rw-danger);
+}
+
+.sd-fault {
+  margin: 0.375rem 0 0;
+  color: var(--rw-danger);
+  font-size: var(--mp-text-small);
+  font-weight: 560;
+  line-height: 1.35;
+}
+
+/* ---- The dates ---------------------------------------------------------------------------------------------------- */
+
+/*
+ * Under each other along a line that runs down: on a phone, in a narrow window, with large letters, and where no script
+ * runs. Each field is the browser's own; a period has its two days side by side.
+ */
+.sl {
+  --sl-field: 3.125rem;
+
+  position: relative;
+  margin-block-start: 0.5rem;
+}
+
+.sl-across {
+  display: none;
+}
+
+.sl-items,
+.sl-more {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sl-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0 0 1rem 1.875rem;
+}
+
+/* The line between a date and the next; what is over is drawn full. */
+.sl-items > .sl-item::before {
+  content: '';
+  position: absolute;
+  inset-block: 1.625rem -1.625rem;
+  inset-inline-start: 0.46875rem;
+  width: 0.1875rem;
+  background: var(--hair);
+}
+
+.sl-items > .sl-item[data-past]::before {
+  background: var(--ink);
+}
+
+.sl-items > .sl-item:last-child::before {
+  content: none;
+}
+
+.sl-stem {
+  display: none;
+}
+
+.sl-mark {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 1.03125rem;
+  inset-inline-start: 0;
+  box-sizing: border-box;
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 0.15625rem solid var(--ink);
+  border-radius: 50%;
+  background: var(--panel);
+}
+
+.sl-item[data-period] .sl-mark {
+  background: var(--mp-sea-1);
+}
+
+.sl-item[data-past] .sl-mark {
+  background: var(--ink);
+}
+
+.sl-item[data-wrong] .sl-mark {
+  border-color: var(--rw-danger);
+}
+
+.sl-more > .sl-item {
+  padding-inline-start: 0;
+}
+
+.sl-more .sl-mark {
+  display: none;
+}
+
+.sl-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.125rem 1rem;
+  min-height: 3.125rem;
+}
+
+.sl-name {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.sl-said {
+  display: none;
+}
+
+.sl-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.sl .sl-days input,
+.sl-more .sl-days input {
+  width: 9.125rem;
+  max-width: 100%;
+  font-size: 1rem;
+}
+
+.sl-link {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.125rem 1rem;
+  min-height: 3.125rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.sl-link .sl-said {
+  display: block;
+  font-weight: 620;
+  text-decoration: underline;
+  text-decoration-color: var(--mp-control-line);
+  text-underline-offset: 0.2em;
+}
+
+.sl-under {
+  font-size: var(--mp-text-small);
+  line-height: 1.35;
+}
+
+.sl-under p {
+  margin: 0.125rem 0 0;
+}
+
+.sl-was {
+  color: var(--ink-3);
+}
+
+.sl-fault {
+  color: var(--rw-danger);
+  font-weight: 560;
+}
+
+.sl-fault:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.625rem;
+}
+
+.sl-use {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 640;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.sl-use[hidden] {
+  display: none;
+}
+
+/*
+ * Until the script has drawn the line across its room is kept, so that nothing under it moves. Where the script does not
+ * come the dates stand there under each other after a while.
+ */
+.sl-box {
+  container: dates / inline-size;
+}
+
+.sl-box[data-drawn] {
+  container-name: dates line;
+}
+
+@keyframes sl-late {
+  to {
+    height: auto;
+    overflow: visible;
+    visibility: visible;
+  }
+}
+
+@media (scripting: enabled) {
+  @container dates (min-width: 42rem) {
+    .sl-box:not([data-drawn]) > .sl:not([data-empty]) {
+      height: 14.75rem;
+      margin-block-start: 0;
+      overflow: clip;
+      visibility: hidden;
+      animation: sl-late 0s 4s forwards;
+    }
+  }
+}
+
+/*
+ * The line across (./line.ts says where each stands): 42 rem of room at the least, and the script that puts each date at
+ * its day. The axis is at 5.875 rem, the fields hang over and under it.
+ */
+@media (scripting: enabled) {
+  @container line (min-width: 42rem) {
+    .sl {
+      height: 14.75rem;
+      margin-block-start: 0;
+    }
+
+    /* No date yet: there is no line to draw, and "Add a date" stands open with all of them. */
+    .sl[data-empty] {
+      display: none;
+    }
+
+    .sl-across {
+      display: block;
+    }
+
+    .sl-across > * {
+      position: absolute;
+      inset-inline-start: var(--at);
+    }
+
+    .sl-across > .sl-axis {
+      inset-block-start: 5.8125rem;
+      inset-inline: 0;
+      height: 0.1875rem;
+      border-radius: 0.125rem;
+      background: var(--hair);
+    }
+
+    .sl-across > .sl-axis--past {
+      inset-inline-end: auto;
+      width: var(--today);
+      background: var(--ink);
+    }
+
+    .sl-tick {
+      inset-block-start: 6.25rem;
+      width: 0.125rem;
+      height: 0.4375rem;
+      background: var(--hair);
+    }
+
+    .sl-month {
+      inset-block-start: 6.8125rem;
+      color: var(--ink-3);
+      font-size: 0.78125rem;
+      line-height: 1.2;
+      white-space: nowrap;
+      transform: translateX(-50%);
+    }
+
+    .sl-today {
+      inset-block-start: 3.75rem;
+      font-size: 0.8125rem;
+      font-weight: 640;
+      line-height: 1.2;
+      white-space: nowrap;
+      transform: translateX(-50%);
+    }
+
+    .sl-today--under {
+      inset-block-start: 6.8125rem;
+      padding-inline: 0.25rem;
+      background: var(--panel);
+    }
+
+    .sl-sun {
+      z-index: 1;
+      inset-block-start: 5.25rem;
+      width: 1.3125rem;
+      height: 1.3125rem;
+      border-radius: 50%;
+      background: var(--mp-sea-sun);
+      box-shadow: 0 0 0 0.1875rem var(--panel);
+      transform: translateX(-50%);
+    }
+
+    .sl-items {
+      display: block;
+    }
+
+    .sl-items > .sl-item {
+      position: static;
+      display: block;
+      padding: 0;
+    }
+
+    .sl-items > .sl-item::before {
+      content: none;
+    }
+
+    /* From its field to its mark, leaning where the field had to give way to another. */
+    .sl-items .sl-stem {
+      position: absolute;
+      inset-block-start: 6.25rem;
+      inset-inline-start: var(--stem);
+      display: block;
+      width: 0.0625rem;
+      height: 2.5rem;
+      overflow: visible;
+      stroke: var(--mp-control-line);
+      stroke-width: 0.125rem;
+      transform: scaleY(-1);
+    }
+
+    .sl-items [data-up] .sl-stem {
+      inset-block-start: 3.125rem;
+      transform: none;
+    }
+
+    .sl-items [data-up][data-period] .sl-stem {
+      height: 0.625rem;
+    }
+
+    .sl-items [data-wrong] .sl-stem {
+      stroke: var(--rw-danger);
+    }
+
+    .sl-items .sl-mark {
+      z-index: 2;
+      inset-block-start: 5.375rem;
+      inset-inline-start: calc(var(--from) - 0.53125rem);
+      width: 1.0625rem;
+      height: 1.0625rem;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    /* Something to take hold of that is larger than what is drawn. */
+    .sl-items .sl-mark::after {
+      content: '';
+      position: absolute;
+      inset: -0.625rem -0.5rem;
+    }
+
+    .sl-items [data-period] .sl-mark {
+      inset-block-start: 3.75rem;
+      inset-inline-start: var(--from);
+      width: max(1.25rem, var(--to) - var(--from));
+      height: 1rem;
+      border-width: 0.125rem;
+      border-radius: 0.5rem;
+      background:
+        linear-gradient(var(--sl-grip), var(--sl-grip)) 0.3125rem center / 0.125rem 0.5rem no-repeat,
+        linear-gradient(var(--sl-grip), var(--sl-grip)) calc(100% - 0.3125rem) center / 0.125rem
+          0.5rem no-repeat,
+        var(--sl-bar);
+
+      --sl-grip: var(--ink);
+      --sl-bar: var(--mp-sea-1);
+    }
+
+    .sl-items [data-period]:not([data-up]) .sl-mark {
+      inset-block-start: 7.75rem;
+      height: 0.75rem;
+      border-radius: 0.375rem;
+      background-size:
+        0.125rem 0.375rem,
+        0.125rem 0.375rem,
+        auto;
+    }
+
+    .sl-items [data-period][data-past] .sl-mark {
+      --sl-grip: var(--panel);
+      --sl-bar: var(--ink);
+    }
+
+    .sl-items [data-item='teams'] .sl-mark {
+      cursor: default;
+    }
+
+    .sl-items [data-held] .sl-mark {
+      cursor: grabbing;
+      box-shadow: 0 0 0 0.25rem var(--ink);
+    }
+
+    .sl-items [data-held] .sl-field {
+      z-index: 5;
+    }
+
+    .sl-items .sl-field {
+      position: absolute;
+      z-index: 3;
+      inset-block-start: 8.75rem;
+      inset-inline-start: calc(var(--stem) + var(--lean));
+      display: block;
+      box-sizing: border-box;
+      width: max-content;
+      min-width: 5.75rem;
+      height: var(--sl-field);
+      min-height: 0;
+      padding: 0.4375rem 0.8125rem;
+      border-radius: 0.875rem;
+      background: var(--mp-sheet);
+      box-shadow: inset 0 0 0 0.0625rem var(--mp-control-line);
+      line-height: 1.25;
+      white-space: nowrap;
+      transform: translateX(calc(var(--hold) * -100%));
+    }
+
+    .sl-items [data-up] .sl-field {
+      inset-block-start: 0;
+    }
+
+    .sl-items [data-changed] .sl-field {
+      box-shadow: inset 0 0 0 0.125rem var(--ink);
+    }
+
+    .sl-items [data-wrong] .sl-field {
+      box-shadow: inset 0 0 0 0.125rem var(--rw-danger);
+    }
+
+    .sl-items .sl-field:focus-within {
+      z-index: 6;
+      box-shadow:
+        inset 0 0 0 0.125rem var(--ink),
+        var(--mp-lift);
+    }
+
+    .sl-items .sl-name {
+      display: block;
+      color: var(--ink-3);
+      font-size: 0.8125rem;
+      font-weight: 450;
+    }
+
+    .sl-items .sl-said {
+      display: block;
+      color: var(--ink);
+      font-size: 0.9375rem;
+      font-weight: 620;
+      text-decoration: none;
+    }
+
+    .sl-items .sl-link {
+      display: block;
+      min-height: 0;
+    }
+
+    /* A press anywhere on the field follows it. */
+    .sl-items .sl-link::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+    }
+
+    /*
+     * The browser's own field lies over the words and is seen once it is in hand; a press anywhere on it opens its
+     * calendar.
+     */
+    .sl-items .sl-days {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 0;
+      opacity: 0;
+    }
+
+    .sd .sl-items .sl-days input {
+      position: relative;
+      flex: 1 1 0;
+      width: 0;
+      min-height: 0;
+      height: 100%;
+      padding: 0;
+      background: none;
+      box-shadow: none;
+      cursor: pointer;
+    }
+
+    .sl-items .sl-days input::-webkit-calendar-picker-indicator {
+      position: absolute;
+      inset: 0;
+      width: auto;
+      height: auto;
+      margin: 0;
+      padding: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .sl-items .sl-field:focus-within:has(input:focus-visible) {
+      width: auto;
+    }
+
+    .sl-items .sl-field:has(input:focus-visible) .sl-said {
+      visibility: hidden;
+    }
+
+    .sl-items .sl-days:has(input:focus-visible) {
+      inset-block: auto 0.3125rem;
+      inset-inline: 0.8125rem 0.5rem;
+      height: 1.375rem;
+      gap: 0.5rem;
+      opacity: 1;
+    }
+
+    .sl-items [data-period] .sl-field:has(input:focus-visible) {
+      min-width: 13rem;
+    }
+
+    .sl-items .sl-item:not([data-period]) .sl-field:has(input:focus-visible) {
+      min-width: 8.25rem;
+    }
+
+    /* What is said of a date stands under its field, and over the line under one that hangs above it. */
+    .sl-items .sl-under {
+      --sl-wide: 6.25rem;
+
+      position: absolute;
+      z-index: 4;
+      inset-block-start: 12rem;
+      inset-inline-start: min(
+        var(--stem) + var(--lean) - var(--hold) * var(--sl-wide) + 0.8125rem,
+        100% - 13rem
+      );
+      max-width: 13rem;
+      font-size: 0.8125rem;
+    }
+
+    .sl-items [data-period] .sl-under {
+      --sl-wide: 9.75rem;
+    }
+
+    .sl-items [data-up] .sl-under {
+      inset-block-start: 3.25rem;
+      padding-inline: 0.25rem;
+      background: var(--panel);
+    }
+
+    .sl-items [data-up] .sl-under:not(:has(> p:not([hidden]))) {
+      display: none;
+    }
+  }
+}
+
+/* The dates that are not set, behind "Add a date". */
+.sl-add {
+  position: relative;
+}
+
+.sl-add[hidden] {
+  display: none;
+}
+
+.sl-add > summary {
+  list-style: none;
+}
+
+.sl-add > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sl-more {
+  position: absolute;
+  z-index: 12;
+  inset-block-start: calc(100% + 0.25rem);
+  inset-inline-end: 0;
+  box-sizing: border-box;
+  width: min(26rem, 100vw - 2 * var(--gutter));
+  padding: 0.5rem 1.125rem;
+  border-radius: 1.375rem;
+  background: var(--panel);
+  box-shadow:
+    var(--mp-lift),
+    inset 0 0 0 0.0625rem var(--hair-soft);
+}
+
+.sl-more > .sl-item {
+  padding-block: 0.375rem;
+}
+
+/* Before there is a first date they stand on the page itself, not over it. */
+.sd-block:has(.sl[data-empty]) .sl-add {
+  flex: 1 1 100%;
+  margin-inline: 0;
+}
+
+.sd-block:has(.sl[data-empty]) .sl-add > summary {
+  display: none;
+}
+
+.sd-block:has(.sl[data-empty]) .sl-more {
+  position: static;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 0 2.75rem;
+  width: auto;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* ---- The season moves by itself ---------------------------------------------------------------------------------- */
+
+.sd-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  min-height: 3.25rem;
+  font-weight: 500;
+}
+
+.sd-switch input {
+  flex: none;
+  box-sizing: border-box;
+  width: 2.75rem;
+  height: 1.625rem;
+  margin: 0;
+  padding: 0.1875rem;
+  border: 0;
+  border-radius: 9999rem;
+  background: var(--mp-control-line);
+  appearance: none;
+  cursor: pointer;
+  transition: background-color var(--rw-dur-2) var(--rw-ease);
+}
+
+/* Every box draws a tick there (packages/ui/src/tokens.css): the knob takes its place. */
+.sd-switch input::before,
+.sd-switch input:checked::before {
+  content: '';
+  position: static;
+  display: block;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  border: 0;
+  border-radius: 9999rem;
+  background: var(--rw-knob);
+  transform: none;
+  transition: transform var(--rw-dur-2) var(--rw-ease);
+}
+
+.sd-switch input:checked {
+  background: var(--mp-switch-on);
+}
+
+.sd-switch input:checked::before {
+  transform: translateX(1.125rem);
+}
+
+@media (forced-colors: active) {
+  .sd-switch input {
+    appearance: auto;
+  }
+
+  .sd-switch input::before {
+    content: none;
+  }
+}
+
+/* ---- The price, and what stands beside it ------------------------------------------------------------------------ */
+
+.sd-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+  margin-block-start: 1.75rem;
+}
+
+.sd-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  min-width: 0;
+}
+
+.sd-price-box {
+  container: price / inline-size;
+}
+
+.sd-price {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sd-price > li {
+  display: grid;
+  grid-template-areas: 'name name' 'amount currency' 'was was' 'fault fault';
+  grid-template-columns: minmax(0, 1fr) 6.25rem;
+  align-items: center;
+  gap: 0.25rem 0.625rem;
+  padding-block: 0.375rem;
+}
+
+.sd-price-name {
+  grid-area: name;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.sd-price-name b {
+  font-weight: 500;
+}
+
+.sd-price :is(.sd-coming, .sd-was) {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.sd-price .sd-was {
+  grid-area: was;
+}
+
+.sd-price .sd-fault,
+.sd-price .sd-fault p {
+  margin: 0;
+}
+
+/* An amount and its currency each say what is wrong with them, one under the other. */
+.sd-price .sd-fault {
+  grid-area: fault;
+}
+
+.sd-price-amount {
+  grid-area: amount;
+}
+
+.sd-price-currency {
+  grid-area: currency;
+}
+
+.sd .sd-price :is(.sd-price-amount, .sd-price-currency) > :is(input, select) {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.sd .sd-price .sd-price-amount > input {
+  padding-inline: 0.75rem;
+  text-align: end;
+}
+
+.sd-notes {
+  margin-block-start: 0.5rem;
+}
+
+.sd-notes-region {
+  margin: 0;
+  padding: 0.75rem 0;
+  border: 0;
+}
+
+/* On a phone with the text at twice its size the currency stands under the amount, which would be cut beside it. */
+@container price (max-width: 13.999rem) {
+  .sd-price > li {
+    grid-template-areas: 'name' 'amount' 'currency' 'was' 'fault';
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* One line a region. Where the page is narrow, what a price was before stands under it, and else beside it. */
+@container price (min-width: 23rem) {
+  .sd-price > li {
+    grid-template-areas: 'name amount currency' 'was was was' 'fault fault fault';
+    grid-template-columns: minmax(0, 1fr) 5.75rem 5.5rem;
+    gap: 0 0.5rem;
+    min-height: 3.125rem;
+    padding-block: 0.1875rem;
+  }
+
+  .sd-price .sd-was {
+    text-align: end;
+  }
+
+  .sd-price .sd-fault {
+    padding-block: 0.25rem 0.375rem;
+  }
+
+  .sd-price-name {
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+  }
+
+  .sd-coming {
+    min-width: 4rem;
+  }
+
+  .sd-price .sd-fault {
+    text-align: end;
+  }
+}
+
+@container price (min-width: 29rem) {
+  .sd-price > li {
+    grid-template-areas: 'name amount currency was' 'fault fault fault fault';
+    grid-template-columns: minmax(0, 1fr) 5.75rem 5.5rem 4.5rem;
+  }
+
+  .sd-price .sd-was {
+    text-align: start;
+  }
+}
+
+@container sd (min-width: 42rem) {
+  .sd-two {
+    grid-template-columns: minmax(0, 1fr) 17rem;
+    gap: 2.5rem;
+  }
+}
+
+@container sd (min-width: 64rem) {
+  .sd-two {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    gap: 3rem;
+  }
+}
+
+/* The age that is said, with a button to each side. */
+.sd-age {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 13.125rem;
+  max-width: 100%;
+  min-height: 3rem;
+  padding: 0.1875rem;
+  border-radius: 1.5rem;
+  box-shadow: inset 0 0 0 0.0625rem var(--mp-control-line);
+}
+
+.sd-age[data-changed] {
+  box-shadow: inset 0 0 0 0.125rem var(--ink);
+}
+
+.sd-age button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.625rem;
+  height: 2.625rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mp-press);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.sd-age-said {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.375rem;
+  min-width: 0;
+  font-size: 1.0625rem;
+  font-weight: 640;
+}
+
+.sd .sd-side .sd-age input {
+  width: 2.25rem;
+  min-height: 2.5rem;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  font-weight: 640;
+}
+
+@media (scripting: none) {
+  .sd-age button {
+    display: none;
+  }
+}
+
+.sd-lowest {
+  margin-block-start: 0.75rem;
+}
+
+.sd-lowest p:not(.sd-fault) {
+  margin: 0 0 0.5rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  line-height: 1.4;
+}
+
+.sd-note {
+  margin-block-start: 0.625rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  line-height: 1.4;
+}
+
+.sd-note p {
+  margin: 0.375rem 0 0;
+}
+
+.sd .sd-side .sd-lowest input {
+  width: 5.5rem;
+}
+
+.sd-place {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: 0.75rem 0.5rem;
+}
+
+/* The hour is typed: the button of its list would stand over it in a field as short as this one. */
+.sd-place input[type='time']::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+.sd-place > :nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+.sd-place label {
+  display: block;
+  margin-block-end: 0.25rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.sd .sd-place input {
+  width: 100%;
+  padding-inline: 0.75rem;
+}
+
+/* ---- Who may know the teams -------------------------------------------------------------------------------------- */
+
+.sd-knows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.75rem 3.25rem;
+  margin-block-start: 0.75rem;
+}
+
+.sd-choices {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sd-choices legend {
+  margin-block-end: 0.25rem;
+  padding: 0;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.sd-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  min-height: 3rem;
+  margin-inline: -0.75rem;
+  padding: 0.6875rem 0.75rem;
+  border-radius: 0.875rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.sd-choice b {
+  display: block;
+  font-weight: 500;
+}
+
+.sd-choice:has(input:checked) {
+  background: var(--mp-brand-soft);
+}
+
+.sd-choice:has(input:checked) b {
+  font-weight: 680;
+}
+
+.sd-choice:has(input:disabled) {
+  cursor: default;
+}
+
+.sd-choice:has(input:disabled:not(:checked)) b {
+  color: var(--ink-3);
+}
+
+.sd-choice input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.0625rem 0 0;
+  accent-color: var(--ink);
+}
+
+.sd-choice-note {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.sd-choice-closed {
+  margin: 0.25rem 0 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  line-height: 1.4;
+}
+
+@media (hover: hover) {
+  .sd-choice:not(:has(input:disabled), :has(input:checked)):hover {
+    background: var(--mp-press);
+  }
+}
+
+@container sd (min-width: 42rem) {
+  .sd-knows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---- What the website shows, and what a new season starts from --------------------------------------------------- */
+
+.sd-shown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.sd-shown p {
+  margin: 0;
+  font-weight: 500;
+}
+
+.sd-start ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The staff editors underline every link of `.se-page` and size its headings: these weigh more. */
+.sd .mk-part > a.sp-row {
+  text-decoration: none;
+}
+
+.sd-start .sd-block-title {
+  margin: 0;
+  font-size: 1.1875rem;
+}
+
+.se-page .sd-start li a {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  padding: 0.375rem 1rem;
+  border-radius: 1.25rem;
+  box-shadow: inset 0 0 0 0.0625rem var(--mp-control-line);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.se-page .sd-start li a[aria-current='page'] {
+  background: var(--mp-brand-soft);
+  box-shadow: inset 0 0 0 0.125rem var(--ink);
+  font-weight: 680;
+}
+
+@media (max-width: 63.999rem) {
+  .se-page .sd-start li a {
+    min-height: var(--mp-target);
+  }
+}
+
+/* ---- The bar of the changes -------------------------------------------------------------------------------------- */
+
+.sd-save {
+  position: sticky;
+  z-index: 13;
+  bottom: calc(env(safe-area-inset-bottom) + 1.25rem);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  margin-block-start: 2.25rem;
+  margin-inline: auto;
+  padding: 0.5rem 0.5rem 0.5rem 1.375rem;
+  border-radius: 1.75rem;
+  background: var(--ink);
+  box-shadow: var(--mp-lift);
+  color: var(--ground);
+  font-weight: 640;
+}
+
+.sd-save[hidden] {
+  display: none;
+}
+
+.sd-save-count {
+  flex: 1 1 auto;
+  margin: 0;
+  min-width: min-content;
+}
+
+.sd-save-count:empty {
+  display: none;
+}
+
+.sd-save:has(.sd-save-count:empty) {
+  padding-inline-start: 0.5rem;
+}
+
+/* With larger text the two buttons stand under each other on a phone. */
+.sd-save-do {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+.sd-save :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  margin: 0;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 1.25rem;
+  background: color-mix(in srgb, var(--ground) 18%, transparent);
+  color: var(--ground);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.sd-save .sd-save-main {
+  background: var(--mp-brand);
+  color: var(--mp-on-brand);
+}
+
+.sd-save :is(button, a):focus-visible {
+  outline: 0.1875rem solid var(--mp-brand);
+  outline-offset: 0.125rem;
+}
+
+/* What takes the focus comes to rest clear of the bar (WCAG 2.2, 2.4.11; layouts/one.css keeps the rest on a phone). */
+.sd form[data-changes] :is(input, select, textarea, summary, button, a) {
+  scroll-margin-block-end: 6rem;
+}
+
+@media (max-width: 63.999rem) {
+  .sd form[data-changes] :is(input, select, textarea, summary, button, a) {
+    scroll-margin-block-end: 2rem;
+  }
+}
+
+/* Where the frame has its bar at the foot, this one stands in its place: one bar, never two (layouts/one.css). */
+@media (max-width: 63.999rem) {
+  .sd-save :is(button, a) {
+    min-height: var(--mp-target);
+  }
+
+  /* Without the script it stands at the end of the form: held to the foot it would lie under the bar of the frame. */
+  .sd-save:not([data-held]) {
+    position: static;
+  }
+
+  .sd-save[data-held]:not([hidden]) {
+    position: fixed;
+    z-index: 30;
+    inset-inline: max(0.75rem, env(safe-area-inset-left)) max(0.75rem, env(safe-area-inset-right));
+    bottom: calc(env(safe-area-inset-bottom) + 0.625rem);
+    width: auto;
+    max-width: 30rem;
+    margin-block-start: 0;
+  }
+
+  .sh:has(.sd-save[data-held]:not([hidden])) .sh-dock {
+    display: none;
+  }
+}
+
+/* With the text at twice its size the bar would cover half of a phone: it stands at the end of the form there. */
+@container sd (max-width: 14.999rem) {
+  .sd .sd-save[data-held]:not([hidden]) {
+    position: static;
+    margin-block-start: 2.25rem;
+  }
+}
+
+/* The panel's lists and tables, as the pictures of one app have them: no word in capitals, no facts joined by a dot
+   (docs/slices/P1-23.md, section 2). */
+.sd .pk-list-group .pk-list-label,
+.sd .pk-table thead th {
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.sd .pk-list-group .pk-list-label {
+  color: var(--ink-2);
+}
+
+@media (max-width: 47.999rem) {
+  .sd
+    .pk-table
+    .pk-td--sub:not(.pk-td--empty):has(~ .pk-td--sub:not(.pk-td--empty))
+    .pk-td-value::after {
+    content: ',\00a0';
+  }
+}
+
+@media print {
+  .sd-save,
+  .sd-list {
+    display: none;
+  }
+}

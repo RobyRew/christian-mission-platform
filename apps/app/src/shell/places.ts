@@ -111,11 +111,12 @@ export const PLACE: Readonly<Record<PlaceName, PlaceEntry>> = {
     drawing: 'calendar',
     group: 'season',
     pages: [
-      { page: '/admin/events', view: 'panel.tab.calendar' },
+      // One address for two pages (pages/calendar/index.astro): the season's calendar for whoever keeps the events, and
+      // their own for everybody else.
+      { page: '/admin/events', at: '/calendar', view: 'panel.tab.calendar' },
+      { page: '/calendar', view: 'panel.tab.calendar', ofTrip: true, stead: true },
       // Its guard asks for the season's; the short address says the season as `?season=` (pages/calendar/tasks).
       { page: '/admin/seasons/[season]/tasks', at: '/calendar/tasks', view: 'panel.page.tasks' },
-      { page: '/calendar', also: 'app.also.ownCalendar', ofTrip: true },
-      { page: '/portal/tasks', ofTrip: true },
     ],
   },
   people: {
@@ -137,7 +138,7 @@ export const PLACE: Readonly<Record<PlaceName, PlaceEntry>> = {
       // The teams are one page without views: the board is its cards, the T-shirts a sheet over it. Its guard asks for
       // the season's teams; the short address says the season as `?season=` (pages/teams).
       { page: '/admin/seasons/[season]/teams', at: '/teams' },
-      { page: '/portal/team', also: 'app.also.ownTeam', place: 'portal.tab.team' },
+      { page: '/team', also: 'app.also.ownTeam', place: 'portal.tab.team' },
     ],
   },
   money: {
@@ -176,14 +177,15 @@ export const PLACE: Readonly<Record<PlaceName, PlaceEntry>> = {
     drawing: 'season',
     group: 'season',
     pages: [
-      { page: '/admin/seasons/[season]', view: 'panel.page.season' },
-      { page: '/admin/seasons/[season]/questions', view: 'panel.page.questions' },
-      { page: '/admin/seasons/[season]/roles', view: 'app.view.whoRuns' },
-      { page: '/admin/seasons/[season]/state', view: 'panel.page.seasonState' },
-      { page: '/admin/seasons/[season]/email-templates', also: 'app.also.seasonEmails' },
-      { page: '/admin/seasons/[season]/thanks' },
-      { page: '/admin/seasons/[season]/clone' },
-      { page: '/admin/seasons', also: 'app.also.allSeasons', place: 'app.also.allSeasons' },
+      // Its sections stand in a list of the page (src/components/season-editor/office.ts): no views and nothing beside
+      // them. Who runs it is the first page for whoever gives the season's roles and may not change the season.
+      { page: '/admin/seasons/[season]', at: '/season' },
+      { page: '/season/website' },
+      { page: '/admin/seasons/[season]/questions', at: '/season/form' },
+      { page: '/admin/seasons/[season]/email-templates' },
+      { page: '/admin/seasons/[season]/roles' },
+      { page: '/admin/seasons/[season]/state', at: '/season/state' },
+      { page: '/admin/seasons/[season]/thanks', at: '/season/thanks' },
     ],
   },
 
@@ -192,7 +194,7 @@ export const PLACE: Readonly<Record<PlaceName, PlaceEntry>> = {
     label: 'panel.page.people',
     drawing: 'everyone',
     group: 'organisation',
-    pages: [{ page: '/admin/people' }],
+    pages: [{ page: '/everyone' }],
   },
   website: {
     label: 'panel.place.website',

@@ -1,0 +1,213 @@
+---
+/**
+ * `/team` (docs/slices/P1-23.md, section 4; docs/slices/P1-24.md, section 3; docs/slices/P2-03.md, TEA-05), behind the
+ * session guard: the team of the person's season, drawn from the state `own_team_doors` gives and from nothing else of
+ * theirs.
+ *
+ * - `closed`: the sea before sunrise and how long it is until the office opens the teams, where the office shows it. The
+ *   same for whoever has a team and whoever has none.
+ * - `ready`: the sun at the horizon. The press is a post with the season alone, to the address the page had
+ *   (../portal/team.astro), whose answer leads back here: to the morning when the team is open, and otherwise to "Not
+ *   yet", whatever the cause was.
+ * - `open`: the team's page, or with `?see=sunrise` the morning its village rises in. Only here a team is read.
+ * - `none`: the hour has come for everybody and they have no team.
+ *
+ * With several seasons the one that waits to be opened comes first, then the season at hand; the others are links. An
+ * account without a person and somebody who goes with no season read the empty page. A leader whose role waits for the
+ * second sign-in step is told so. Read in the person's own context; the reading of an open team is recorded
+ * (`readOwnTeams`).
+ *
+ * The leader of an open team has more of it (docs/slices/P1-22.md, 3.13; components/leader/load.ts): the travel and the
+ * phone number of each person, the note of the day from 20:00, and one row for the health of the team. That row reads
+ * nothing. Its button is the post of this page (`health.open`), behind `applications.read_medical` for a team in a season
+ * in preparation or in mission; what it opens is in the answer to the post and in no address, and `applicantRequest`
+ * has said of the answer that nobody may keep it. A post of another action is 400, and one for a team that is not the
+ * reader's own opens nothing (403).
+ */
+import { applicantRequest } from '../../applicant.ts';
+import { failureStatus } from '../../components/application/failure.ts';
+import { CHAT_PATH } from '../../components/chat/load.ts';
+import { TEAM_DAY_PATH } from '../../components/events/paths.ts';
+import {
+  type LeaderPart,
+  loadLeaderPart,
+  NO_LEADER_PART,
+  type OpenedHealth,
+  openTeamHealth,
+} from '../../components/leader/load.ts';
+import { DAY_PATH, HEALTH_OPEN } from '../../components/leader/paths.ts';
+import Empty from '../../components/panel/Empty.astro';
+import List from '../../components/panel/List.astro';
+import ListRow from '../../components/panel/ListRow.astro';
+import { loadTeamDoor, type OwnDoor, type TeamPage } from '../../components/reveal/load.ts';
+import Morning from '../../components/reveal/Morning.astro';
+import Open from '../../components/reveal/Open.astro';
+import Ready from '../../components/reveal/Ready.astro';
+import Waits from '../../components/reveal/Waits.astro';
+import {
+  EARLY,
+  OPENING_POST,
+  SEASON,
+  SEE,
+  SUNRISE,
+  TEAM_PATH,
+} from '../../components/reveal/words.ts';
+import { UnknownAction } from '../../components/staff/form.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import { nameIn } from '../../components/teams/words.ts';
+import { webAddress } from '../../layouts/frame.ts';
+import Portal from '../../layouts/Portal.astro';
+import { PORTAL_HOME, portalSees } from '../../portal/nav.ts';
+import { portalPerson } from '../../portal/person.ts';
+import { readForm } from '../../staff.ts';
+
+export const prerender = false;
+
+const { person, locale, t } = await applicantRequest(Astro);
+const { searchParams } = Astro.url;
+const named = searchParams.get(SEASON);
+const where = { requestId: Astro.locals.requestId, page: 'portal.team' };
+const ofSeason = (season: string | null): Record<string, string> =>
+  season === null ? {} : { [SEASON]: season };
+
+/** The address of this page, at the season its address names. */
+const at = (more: Readonly<Record<string, string>> = {}, season: string | null = named): string =>
+  withQuery(TEAM_PATH, Astro.url, { ...ofSeason(season), ...more });
+
+let refused: number | undefined;
+/** The team whose health the post asks for. */
+let asked: string | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    if (form.get('action') !== HEALTH_OPEN) throw new UnknownAction();
+    asked = form.get('team') ?? '';
+  } catch (error) {
+    refused = formRefusalOf(error)?.status ?? failure(error, 'team post not read', where).status;
+  }
+}
+
+const sunrise = searchParams.get(SEE) === SUNRISE;
+let page: TeamPage | undefined;
+let part: LeaderPart = NO_LEADER_PART;
+let health: OpenedHealth | undefined;
+if (refused === undefined) {
+  const { settings, services } = Astro.locals;
+  try {
+    const { pool } = services();
+    page =
+      person === undefined
+        ? {
+            doors: [],
+            door: undefined,
+            teams: [],
+            actor: undefined,
+            travel: new Map(),
+            meeting: undefined,
+          }
+        : await loadTeamDoor(pool, person, named, { more: !sunrise });
+    const [own] = page.teams;
+    if (person !== undefined && own !== undefined && !sunrise) {
+      part = await loadLeaderPart(pool, person, page.actor, own, where);
+      if (asked === own.team) {
+        health = await openTeamHealth(pool, settings, page.actor, own, where);
+      }
+    }
+    if (asked !== undefined && (health === undefined || health.state === 'refused')) {
+      Astro.response.status = 403;
+    } else if (health?.state === 'failed') {
+      Astro.response.status = 500;
+    }
+  } catch (error) {
+    failure(error, 'team page failed', where);
+    refused = failureStatus(error);
+    page = undefined;
+  }
+}
+if (refused !== undefined) Astro.response.status = refused;
+
+const door = page?.door;
+const [team] = page?.teams ?? [];
+const given = door?.state === 'ready' ? (await portalPerson(Astro.locals))?.name?.given : undefined;
+
+function titleOf(): string {
+  if (refused !== undefined) return t('guardian.unavailable.title');
+  if (team !== undefined) return team.location.name;
+  if (door === undefined) return t('teams.portal.title');
+  if (door.state === 'ready') {
+    return given === undefined ? t('reveal.time.plain') : t('reveal.time', { name: given });
+  }
+  return t(door.state === 'none' ? 'reveal.choosing' : 'reveal.secret');
+}
+const title = titleOf();
+const ask = webAddress(Astro.locals.settings.webOrigin, '/about#write', locale);
+const others: OwnDoor[] = (page?.doors ?? []).filter((each) => each !== door);
+---
+
+<Portal
+  title={title}
+  documentTitle={t('portal.tab.team')}
+  locale={locale}
+  actor={page?.actor}
+  width="wide"
+>
+  {refused !== undefined && <Empty title={t('guardian.unavailable.text')} icon="alert" />}
+  {page !== undefined && door === undefined && (
+    <Empty title={t('teams.portal.empty')} text={t('teams.portal.emptyText')} icon="users" />
+  )}
+  {door !== undefined && door.state === 'ready' && (
+    <Ready
+      door={door}
+      locale={locale}
+      t={t}
+      title={title}
+      action={withQuery(OPENING_POST, Astro.url, ofSeason(named))}
+      later={withQuery(PORTAL_HOME, Astro.url)}
+    />
+  )}
+  {door !== undefined && (door.state === 'closed' || door.state === 'none') && (
+    <Waits
+      door={door}
+      locale={locale}
+      t={t}
+      early={searchParams.has(EARLY)}
+      ask={ask}
+      others={others}
+      lead={(season) => at({}, season)}
+    />
+  )}
+  {door !== undefined && team !== undefined && sunrise && (
+    <Morning door={door} team={team} locale={locale} t={t} meet={at()} />
+  )}
+  {page !== undefined && door !== undefined && team !== undefined && !sunrise && (
+    <Open
+      door={door}
+      team={team}
+      locale={locale}
+      t={t}
+      travel={page.travel.get(team.team)}
+      meeting={page.meeting}
+      chat={portalSees(page.actor, CHAT_PATH, {}) ? withQuery(CHAT_PATH, Astro.url) : undefined}
+      meet={at()}
+      again={at({ [SEE]: SUNRISE })}
+      ask={ask}
+      leader={{
+        ...part,
+        opened: health,
+        write: withQuery(DAY_PATH, Astro.url, ofSeason(named)),
+        programme: portalSees(page.actor, TEAM_DAY_PATH, {})
+          ? withQuery(TEAM_DAY_PATH, Astro.url, { team: team.team })
+          : undefined,
+      }}
+    >
+      {others.length > 0 && (
+        <List label={t('thanks.past.list')} id="rv-seasons" level={2}>
+          {others.map((each) => (
+            <ListRow label={nameIn(each.name, locale)} href={at({}, each.slug)} />
+          ))}
+        </List>
+      )}
+    </Open>
+  )}
+</Portal>

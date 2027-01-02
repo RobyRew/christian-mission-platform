@@ -43,7 +43,7 @@ export function withSessionFactor<T>(ask: SessionFactor, work: () => T): T {
 /**
  * The person's actor, with the second factor the session has (docs/hardening.md, review H4, P2-15.1). It was
  * read as if a second factor were present, whatever the session held, and two reads took that actor: the
- * team's travel on /portal/team (under the Team Leader's `applications.read`) and the teams' money on the
+ * team's travel on /team (under the Team Leader's `applications.read`) and the teams' money on the
  * dashboard (under `money.view`), both staff permissions. A person whose session has no second factor, or
  * whose factor the provider could not answer, then read what the control panel refuses them. The actor is
  * now read as the guard reads it: as without a second factor, and with one only when it holds a staff role

@@ -85,7 +85,7 @@ describe('the pages by their names', () => {
   test('a group of the old menu that was parted leads to both its parts', () => {
     expect(
       pages('system admin', 'people and access').map((line) => line.href.split('?')[0]),
-    ).toEqual(['/admin/people', '/admin/roles']);
+    ).toEqual(['/everyone', '/admin/roles']);
   });
 
   test('every page it leads to keeps the season of the frame when the address names it', () => {

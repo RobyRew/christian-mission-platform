@@ -1299,12 +1299,24 @@ li:first-child > .rv-disc {
     font-size: 1.125rem;
   }
 
+  /* Two columns while both have room for their words; with larger text the second goes under the first. */
   .rv-paper {
-    grid-template-columns: minmax(0, 40rem) minmax(0, 26rem);
+    display: flex;
+    flex-wrap: wrap;
     align-items: start;
     justify-content: space-between;
     gap: 2.5rem;
     padding-block-start: 1.75rem;
+  }
+
+  .rv-people {
+    flex: 1 1 20rem;
+    max-width: 40rem;
+  }
+
+  .rv-more {
+    flex: 1 1 18rem;
+    max-width: 26rem;
   }
 
   /* The first face stands under those of the leaders: half of what its column is wider than a face. */

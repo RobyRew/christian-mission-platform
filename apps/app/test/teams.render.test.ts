@@ -9,6 +9,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { PLACES } from '@platform/core/access/harness';
 import { translator } from '@platform/i18n';
 
+import type * as LeaderOf from '../src/components/leader/load.ts';
+import { loadTeamDays } from '../src/components/leader/load.ts';
 import type * as LoadOf from '../src/components/teams/load.ts';
 import {
   loadMoveTargets,
@@ -72,6 +74,10 @@ vi.mock('../src/components/teams/load.ts', async (importOriginal) => ({
   loadTeamPage: vi.fn(),
   loadTeamsPage: vi.fn(),
   loadTeamWork: vi.fn(),
+}));
+vi.mock('../src/components/leader/load.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof LeaderOf>()),
+  loadTeamDays: vi.fn(),
 }));
 vi.mock('../src/components/teams/moving.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof MovingOf>()),
@@ -255,7 +261,7 @@ describe('the teams', () => {
 
   test('whoever reads one team alone is led on to their own', async () => {
     const drawn = await teams('', { who: LEADER });
-    expect(drawn.to).toBe('/portal/team');
+    expect(drawn.to).toBe('/team');
     expect(loadTeamsPage).not.toHaveBeenCalled();
   });
 });
@@ -531,6 +537,24 @@ describe('one team', () => {
     const { text } = await one();
     expect(text).toContain('Agree the programme with the host');
     expect(text).toMatch(/Radu Campeanu .*€680/);
+  });
+
+  // docs/slices/P1-22.md, 3.11: the note a leader writes of a day is read by the coordinators where they see the team.
+  test('says how the days went, in the words of whoever leads, and has no such part without a note', async () => {
+    expect((await one()).html).not.toContain('id="team-days"');
+
+    const at = new Date('2027-08-04T17:14:00Z');
+    vi.mocked(loadTeamDays).mockResolvedValue([
+      { day: '2027-08-04', mood: 'hard', words: 'Rain <all> afternoon.', version: 2, at },
+      { day: '2027-08-03', mood: 'good', words: null, version: 1, at },
+    ]);
+    const { html, text } = await one('', false);
+    expect(text).toMatch(
+      /How the days went Wednesday 4 August Hard Rain &lt;all&gt; afternoon\. Tuesday 3 August Good/,
+    );
+    // It is read here and written by the leader alone.
+    expect(html).not.toContain('action="/team/day');
+    expect(vi.mocked(loadTeamDays).mock.lastCall?.[2]).toBe(teamId(2));
   });
 
   test('whoever does not manage it changes nothing on it', async () => {

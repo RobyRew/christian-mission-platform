@@ -203,23 +203,27 @@ describe('setTabs', () => {
 describe('tabsUnderTitle', () => {
   const season = { season: PLACES.seasonA };
 
-  test('a season’s settings: four views at most, its own page first, the one drawn marked', () => {
-    const tabs = tabsUnderTitle(contextOf(DIRECTOR, '/admin/seasons/[season]/state', season));
+  test('the views of a place: four at most, its own page first, the one drawn marked', () => {
+    const tabs = tabsUnderTitle(contextOf(DIRECTOR, '/admin/seasons/[season]/tasks', season));
     expect(tabs.length).toBeLessThanOrEqual(4);
-    expect(tabs[0]?.pattern).toBe('/admin/seasons/[season]');
+    expect(tabs[0]?.pattern).toBe('/admin/events');
     expect(tabs.filter((tab) => tab.current).map((tab) => tab.pattern)).toEqual([
-      '/admin/seasons/[season]/state',
+      '/admin/seasons/[season]/tasks',
     ]);
   });
 
+  // The sections of a season's settings stand in a list of the page (docs/slices/P1-23.md, section 5).
+  test('a season’s settings have none', () => {
+    const settings = contextOf(DIRECTOR, '/admin/seasons/[season]/state', season);
+    expect(tabsUnderTitle(settings)).toEqual([]);
+  });
+
   test('keeps the tabs the person sees for the season the address names', () => {
-    const own = tabsUnderTitle(contextOf(COORDINATOR_A, '/admin/seasons/[season]', season));
+    const own = tabsUnderTitle(contextOf(COORDINATOR_A, '/admin/seasons/[season]/tasks', season));
     expect(own.length).toBeGreaterThan(1);
-    // The list of every season is for the organisation.
-    expect(own.map((tab) => tab.pattern)).not.toContain('/admin/seasons');
     // The same pages for a season the Coordinator holds nothing in: no tab of it is drawn.
     const other = tabsUnderTitle(
-      contextOf(COORDINATOR_A, '/admin/seasons/[season]', { season: PLACES.seasonB }),
+      contextOf(COORDINATOR_A, '/admin/seasons/[season]/tasks', { season: PLACES.seasonB }),
     );
     expect(other.filter((tab) => tab.pattern.includes('[season]'))).toEqual([]);
   });

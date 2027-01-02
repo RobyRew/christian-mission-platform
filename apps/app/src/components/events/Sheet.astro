@@ -1,0 +1,68 @@
+---
+/**
+ * A sheet over the calendar (docs/slices/P1-22.md, 3.0 and 3.3): the day, an event, a new one. It is the sheet of a
+ * question (../panel/question.css), with a form of its own in it or none: a question's form always answers "yes", which
+ * here would answer the question about a secret name before it was asked.
+ *
+ * The server draws it open, over everything, so nothing here needs a script. Where one runs, it opens the same sheet as a
+ * modal one, which puts the page behind it out of the reach of the keyboard and of a screen reader, and Escape goes
+ * where `back` leads. Its title takes the focus, or the first field that has to be looked at again.
+ */
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import '../panel/question.css';
+import './office.css';
+
+interface Props {
+  title: string;
+  titleLang?: string | undefined;
+  /** The id of the title. */
+  id: string;
+  /** The calendar behind it. */
+  back: string;
+  locale: Locale;
+}
+
+const { title, titleLang, id, back, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<dialog class="pk-question oc-sheet" open aria-labelledby={id}>
+  <div class="pk-question-sheet">
+    <div class="oc-sheet-head">
+      <h2 class="pk-question-title" id={id} lang={titleLang} tabindex="-1" autofocus>
+        {title}
+      </h2>
+      <slot name="head" />
+      <a class="oc-round" href={back} aria-label={t('panel.close')} data-sheet-back>
+        <Icon name="x" size={20} />
+      </a>
+    </div>
+    <slot />
+  </div>
+</dialog>
+
+<script>
+  const sheet = document.querySelector<HTMLDialogElement>('dialog.oc-sheet[open]');
+  if (sheet !== null) {
+    const back = sheet.querySelector<HTMLElement>('[data-sheet-back]');
+    // Once a form is on its way Escape leads nowhere: what it does may be done, and the page would not say so.
+    let sent = false;
+    window.addEventListener('pageshow', () => (sent = false));
+    sheet.addEventListener('submit', () => (sent = true));
+    sheet.addEventListener('cancel', (event) => {
+      if (event.target !== sheet) return;
+      event.preventDefault();
+      if (!sent) back?.click();
+    });
+    // A browser may close the sheet without asking; the way back is the same.
+    sheet.addEventListener('close', () => {
+      if (!sent) back?.click();
+    });
+    sheet.removeAttribute('open');
+    sheet.showModal();
+    sheet.querySelector<HTMLElement>("[aria-invalid='true']")?.focus();
+  }
+</script>

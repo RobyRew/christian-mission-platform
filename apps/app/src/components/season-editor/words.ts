@@ -15,23 +15,7 @@ import { materialPath } from '../portal-resources/paths.ts';
 import { resourcePath } from '../resource-editor/paths.ts';
 import { isMessageKey, languageLabel } from '../staff/words.ts';
 
-import { seasonPath } from './paths.ts';
-
-/** The tone of a state's badge in the control panel (components/panel/Badge.astro): its word says it. */
-export function stateTone(state: SeasonState): 'neutral' | 'ok' | 'warn' | 'info' {
-  switch (state) {
-    case 'draft':
-    case 'archived':
-      return 'neutral';
-    case 'announced':
-    case 'thanks':
-      return 'info';
-    case 'registration_open':
-    case 'preparation':
-    case 'in_mission':
-      return 'ok';
-  }
-}
+import { FORM_PATH, SETTINGS_PATH, WEBSITE_PATH } from './paths.ts';
 
 /** The name of a state, as the editor shows it. */
 export function stateName(t: Translate, state: SeasonState): string {
@@ -92,20 +76,24 @@ export interface ItemRow {
   details: string[];
 }
 
-/** The part of a season's page that holds what an item is about (`?open=` of the page). */
+/** The part of the page of the website that holds what an item is about (`?open=` of the page). */
 const PART_OF_CODE: Readonly<Record<string, string>> = {
-  date_missing: 'identity',
-  name_untranslated: 'identity',
-  training_missing: 'identity',
-  evaluation_missing: 'identity',
-  start_hour_default: 'identity',
+  name_untranslated: 'name',
   words_missing: 'words',
   words_untranslated: 'words',
-  cost_missing: 'costs',
   contact_missing: 'contacts',
   hero_missing: 'hero',
   hero_not_ready: 'hero',
 };
+
+/** What the page of the dates holds. */
+const DATE_CODES: ReadonlySet<string> = new Set([
+  'date_missing',
+  'training_missing',
+  'evaluation_missing',
+  'start_hour_default',
+  'cost_missing',
+]);
 
 /** Whether the reader may open the page of a pattern: `sees` of ../../staff.ts, for one actor. */
 export type Opens = (pattern: string, params: Readonly<Record<string, string>>) => boolean;
@@ -131,11 +119,12 @@ function mendPath(
   if (season === undefined) return undefined;
   if (item.code.startsWith('form_')) {
     return opens('/admin/seasons/[season]/questions', { season })
-      ? `${seasonPath(season)}/questions`
+      ? `${FORM_PATH}?season=${season}`
       : undefined;
   }
+  if (DATE_CODES.has(item.code)) return `${SETTINGS_PATH}?season=${season}`;
   const part = PART_OF_CODE[item.code];
-  return part === undefined ? undefined : `${seasonPath(season)}?open=${part}`;
+  return part === undefined ? undefined : `${WEBSITE_PATH}?season=${season}&open=${part}`;
 }
 
 /** What an item names, by its name in the page's language. */
@@ -216,26 +205,6 @@ export function dayText(locale: Locale, day: string): string {
     dateStyle: 'medium',
     timeZone: 'UTC',
   }).format(new Date(`${day}T00:00:00Z`));
-}
-
-/** An instant written in the page's language, in the season's time zone. */
-export function instantText(locale: Locale, at: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat(siteDateLocale(locale), {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone,
-  }).format(at);
-}
-
-/** An amount in minor units written as the currency is written in the page's language, "€100" when it is whole. */
-export function amountText(locale: Locale, amountMinor: number, currency: string): string {
-  const format = new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency,
-    trailingZeroDisplay: 'stripIfInteger',
-  });
-  const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
-  return format.format(amountMinor / 10 ** digits);
 }
 
 /** The routes whose refusals come back as `?error=<route>.<code>`: the hero upload and the feature. */

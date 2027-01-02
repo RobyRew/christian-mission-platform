@@ -253,27 +253,6 @@ form:is([data-waits='done'], [data-waits='yes']) .ck-box:not([data-done='true'])
   margin: 0;
 }
 
-/* The line after a tap, with the way back at its end. */
-.tk-moved {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-}
-
-.tk-moved form {
-  margin: 0;
-}
-
-.pk-notice:has(.tk-moved) {
-  align-items: center;
-}
-
-.pk-notice-body:has(.tk-moved) {
-  flex: 1;
-}
-
 /* One task: its state, its date and its people in a line or two under its title. */
 .tk-facts {
   display: flex;

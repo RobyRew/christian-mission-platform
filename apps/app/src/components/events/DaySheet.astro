@@ -1,0 +1,140 @@
+---
+/**
+ * A day of the office's calendar (docs/slices/P1-22.md, 3.3; drawings/messages, section 5): what is of the season itself, the
+ * things of the day by their hours, then its programme, each leading to its own sheet with whom it is for; the tasks due
+ * and who arrives. From here a thing is added to the day, and the programme of another day is taken for it.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { countText } from '../applications/words.ts';
+import Action from '../panel/Action.astro';
+
+import { dayName, type Entry, headed, lineOf } from './office.ts';
+import Sheet from './Sheet.astro';
+
+interface Props {
+  day: string;
+  today: string;
+  locale: Locale;
+  entries: readonly Entry[];
+  /** The mission is on: its days in words. */
+  mission: string | undefined;
+  entryHref: (entry: Entry) => string;
+  back: string;
+  previous: string;
+  next: string;
+  /** Where a thing is added, and where another day is chosen; nothing where nothing may be changed. */
+  add: string | undefined;
+  take: string | undefined;
+  /** The settings of the season, for whoever opens them. */
+  settings: string | undefined;
+}
+
+const props = Astro.props;
+const { day, today, locale, entries, mission, entryHref, back, previous, next, settings } = props;
+const { add, take } = props;
+const t = translator(locale);
+const programme = entries.find((entry) => entry.kind === 'programme')?.things ?? [];
+const dates = entries.filter((entry) => entry.kind === 'date');
+const others = entries.filter((entry) => entry.kind !== 'programme' && entry.kind !== 'date');
+const moves = t('events.day.moves', { place: t('app.place.season') });
+
+/** What a row says under its title: its hours stand before it. */
+const under = (entry: Entry): string | undefined => {
+  if (entry.cancelled) return t('events.cancelled');
+  const said = lineOf({ ...entry, hour: undefined, hours: undefined }, { whom: false });
+  const until = entry.end !== undefined && entry.until === undefined && entry.end !== entry.hour;
+  return [until ? entry.hours : undefined, said].filter((part) => part !== undefined).join(', ');
+};
+const rows = [
+  { id: 'day-things', title: undefined, entries: others },
+  { id: 'day-programme', title: t('events.programme.title'), entries: programme },
+].filter((part) => part.entries.length > 0);
+---
+
+<Sheet
+  id="day-title"
+  title={headed(dayName(day, locale, today), locale)}
+  back={back}
+  locale={locale}
+>
+  <Fragment slot="head">
+    <a class="oc-round" href={previous} aria-label={t('events.day.previous')}>
+      <Icon name="chevronLeft" size={20} />
+    </a>
+    <a class="oc-round" href={next} aria-label={t('events.day.next')}>
+      <Icon name="chevronRight" size={20} />
+    </a>
+  </Fragment>
+  <slot />
+  {(dates.length > 0 || mission !== undefined) && (
+    <ul class="oc-own" role="list">
+      {mission !== undefined && (
+        <li>
+          <b>{t('events.mission')}</b>
+          <span>{mission}</span>
+        </li>
+      )}
+      {dates.map((entry) => (
+        <li>
+          <b lang={entry.lang}>{entry.title}</b>
+          {lineOf(entry) !== undefined && <span>{lineOf(entry)}</span>}
+          {settings === undefined ? (
+            <span>{t('events.day.season')}</span>
+          ) : (
+            <a href={settings}>{moves}</a>
+          )}
+        </li>
+      ))}
+    </ul>
+  )}
+  {rows.map((part) => (
+    <section aria-labelledby={part.title === undefined ? 'day-title' : part.id}>
+      {part.title !== undefined && (
+        <h3 class="oc-sub" id={part.id}>
+          {part.title}
+          <span>
+            {t(plural(locale, 'events.things', part.entries.length), {
+              count: countText(locale, part.entries.length),
+            })}
+          </span>
+        </h3>
+      )}
+      <ul class="oc-rows" role="list">
+        {part.entries.map((entry) => (
+          <li>
+            <a class:list={['oc-row', entry.cancelled && 'oc-row--gone']} href={entryHref(entry)}>
+              <span class="oc-hour">
+                {entry.kind === 'task' ? t('tasks.task.page') : (entry.hour ?? t('events.allDay'))}
+              </span>
+              <span class="oc-what">
+                <b lang={entry.lang}>{entry.title}</b>
+                {under(entry) !== '' && <span>{under(entry)}</span>}
+              </span>
+              {entry.whom !== undefined && (
+                <span
+                  class:list={['oc-whom', entry.whom.team && 'pk-team']}
+                  data-team={entry.whom.team ? (entry.whom.colour ?? 'none') : undefined}
+                >
+                  {entry.whom.text}
+                </span>
+              )}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+  {rows.length + dates.length === 0 && mission === undefined && (
+    <p class="oc-none">{t('events.nothing.day')}</p>
+  )}
+  {add !== undefined && (
+    <div class="pk-question-answers oc-foot">
+      <Action kind="primary" icon="plus" href={add}>
+        {t('events.day.add')}
+      </Action>
+      {take !== undefined && <Action href={take}>{t('events.day.take')}</Action>}
+    </div>
+  )}
+</Sheet>

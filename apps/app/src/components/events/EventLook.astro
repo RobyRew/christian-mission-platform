@@ -1,0 +1,77 @@
+---
+/**
+ * The sheet of an event that is read here and not changed: one the reader sees and does not keep (./office.ts,
+ * `SeenEvent`), and one of a season that is archived. It says its day and hours, its place, who it is for and what was
+ * written of it, and leads to its call or to the map as a person's own calendar does (./DayList.astro).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { wordsIn, wordsLang } from '@platform/season/events/calendar';
+import type { EventRow } from '@platform/season/events/events';
+import type { Words } from '@platform/season/events/input';
+
+import Action from '../panel/Action.astro';
+
+import { dayName, type Entry, headed } from './office.ts';
+import Sheet from './Sheet.astro';
+import { joinOf, mapOf } from './view.ts';
+
+interface Props {
+  event: EventRow & { description: Words | null };
+  /** The same event as an entry of the calendar, with its hours, its place and whom it is for in words. */
+  entry: Entry;
+  today: string;
+  back: string;
+  locale: Locale;
+}
+
+const { event, entry, today, back, locale } = Astro.props;
+const t = translator(locale);
+const { description } = event;
+const [day = today] = entry.days;
+const when = [entry.hours ?? t('events.allDay'), entry.until]
+  .filter((part) => part !== undefined)
+  .join(', ');
+const join = joinOf(event.place, description === null ? null : wordsIn(description, locale));
+const map = join === undefined ? mapOf(event.place) : undefined;
+---
+
+<Sheet id="event-title" title={entry.title} titleLang={entry.lang} back={back} locale={locale}>
+  {event.cancelled && <p class="oc-off">{t('events.cancelled')}</p>}
+  <slot />
+  <ul class="oc-own" role="list">
+    <li>
+      <b>{headed(dayName(day, locale, today), locale)}</b>
+      <span>{when}</span>
+    </li>
+    {entry.place !== undefined && (
+      <li>
+        <b>{entry.place}</b>
+        {entry.whom !== undefined && <span>{entry.whom.text}</span>}
+      </li>
+    )}
+    {entry.place === undefined && entry.whom !== undefined && (
+      <li>
+        <span>{entry.whom.text}</span>
+      </li>
+    )}
+  </ul>
+  {description !== null && (
+    <p class="oc-said" lang={wordsLang(description, locale)}>
+      {wordsIn(description, locale)}
+    </p>
+  )}
+  {!event.cancelled && (join !== undefined || map !== undefined) && (
+    <div class="pk-question-answers">
+      {join !== undefined && (
+        <Action icon="video" href={join}>
+          {t('events.join')}
+        </Action>
+      )}
+      {map !== undefined && (
+        <Action icon="pin" href={map}>
+          {t('events.map')}
+        </Action>
+      )}
+    </div>
+  )}
+</Sheet>

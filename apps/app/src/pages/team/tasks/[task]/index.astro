@@ -1,0 +1,20 @@
+---
+/**
+ * `/team/tasks/[task]` (docs/slices/P1-23.md, section 4; docs/slices/P3-05.md, TSK-01 and TSK-02), behind the session
+ * guard: one task of the person's own teams, in their own context (components/tasks/OwnTask.astro). Its posts go to
+ * `/portal/team/tasks/[task]`, which leads back here. A task the person does not read is 404. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import { applicantRequest } from '../../../../applicant.ts';
+import { readOwnTask } from '../../../../components/tasks/own.ts';
+import OwnTask from '../../../../components/tasks/OwnTask.astro';
+
+export const prerender = false;
+
+const { person, locale } = await applicantRequest(Astro);
+const read = await readOwnTask(Astro, person, normalId(Astro.params['task'] ?? ''));
+Astro.response.status = read.status;
+---
+
+<OwnTask read={read} locale={locale} person={person} />

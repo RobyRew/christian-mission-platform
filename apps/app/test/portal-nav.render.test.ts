@@ -122,8 +122,8 @@ describe('the app draws one menu for one person, whatever the page', () => {
   const sideOf = (markup: string) => linksOf(markup, '<nav class="pn-nav"');
 
   const MESSAGES = '/messages';
-  const BAR_OF_A_LEADER = ['/', '/portal/team', '/money', '/materials', MESSAGES];
-  const SIDE_OF_A_LEADER = ['/', MESSAGES, '/trip', '/portal/team', '/money', '/materials'];
+  const BAR_OF_A_LEADER = ['/', '/team', '/money', '/materials', MESSAGES];
+  const SIDE_OF_A_LEADER = ['/', MESSAGES, '/trip', '/team', '/money', '/materials'];
 
   test('a leader is drawn the same places on every page, My trip in the side bar alone', async () => {
     reads(LEADER);
@@ -139,7 +139,7 @@ describe('the app draws one menu for one person, whatever the page', () => {
   test('a missionary has My trip in the bar, and neither a page called More nor Menu', async () => {
     reads(MISSIONARY);
     const home = await draw('/home');
-    expect(tabsOf(home)).toEqual(['/', '/trip', '/portal/team', '/materials', MESSAGES]);
+    expect(tabsOf(home)).toEqual(['/', '/trip', '/team', '/materials', MESSAGES]);
     expect(home).not.toContain('href="/more');
     expect(home).not.toContain('popovertarget="sh-menu"');
   });
@@ -187,7 +187,7 @@ describe('the app draws one menu for one person, whatever the page', () => {
   test('a read that fails draws what a session alone opens', async () => {
     vi.mocked(readActor).mockRejectedValue(new Error('example'));
     vi.mocked(portalPerson).mockResolvedValue(undefined);
-    expect(tabsOf(await draw('/calendar'))).toEqual(['/', '/trip', '/portal/team', MESSAGES]);
+    expect(tabsOf(await draw('/calendar'))).toEqual(['/', '/trip', '/team', MESSAGES]);
   });
 
   test('between two seasons the card says so, with the next date, and under it stand their own years', async () => {
@@ -214,14 +214,14 @@ describe('the app draws one menu for one person, whatever the page', () => {
   test('the Receipt button stands at the end of the bar of whoever may enter expenses', async () => {
     const receipt = `class="pt-receipt" href="/portal/money/${PLACES.teamA}/new"`;
     reads(LEADER, true);
-    const page = await draw('/portal/team');
+    const page = await draw('/team');
     expect(page).toContain(receipt);
     expect(page.indexOf(receipt)).toBeGreaterThan(page.indexOf('pn-tabbar'));
     // A session without the second step may enter none, and neither may a missionary.
     reads(LEADER);
-    expect(await draw('/portal/team')).not.toContain('pt-receipt');
+    expect(await draw('/team')).not.toContain('pt-receipt');
     reads(MISSIONARY, true);
-    expect(await draw('/portal/team')).not.toContain('pt-receipt');
+    expect(await draw('/team')).not.toContain('pt-receipt');
   });
 
   test('the person stands at the foot of the menu and opens their own settings, not a menu of things', async () => {
@@ -257,7 +257,7 @@ describe('the app draws one menu for one person, whatever the page', () => {
     reads(LEADER);
     expect(await draw('/portal/tasks/offline', { offline: true })).not.toContain('class="pn-back"');
     // The control: the page it stands in for has one.
-    expect(await draw('/portal/tasks')).toContain('class="pn-back"');
+    expect(await draw('/team/tasks')).toContain('class="pn-back"');
   });
 
   test('a step of a page leads back to the page it was opened from', async () => {

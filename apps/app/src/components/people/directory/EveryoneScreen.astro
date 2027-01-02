@@ -1,0 +1,244 @@
+---
+/**
+ * All people (docs/slices/P1-23.md, sections 4 and 7; the picture 23-all-people-light): everybody over all the years,
+ * by the chips of where they stand, a search and one sheet of filters; the rows (Table.astro); and the bar of what the
+ * ticked ones can have done (Bar.astro). Drawn by the page of the list and again by the posts of its rows, with the
+ * same rows ticked, a question over it, or what was refused.
+ *
+ * The chip, the filters, the page and the sealed search stand in the address, so every part of it is a link or a form
+ * and none needs a script.
+ */
+import {
+  DEFAULT_EVERYONE_VIEW,
+  EVERYONE_GROUPS,
+  everyoneFilters,
+} from '@platform/apply/people/everyone';
+import type { Entry } from '@platform/apply/people/invite';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Panel from '../../../layouts/Panel.astro';
+import { countText } from '../../applications/words.ts';
+import Sheet from '../../applications/Sheet.astro';
+import Action from '../../panel/Action.astro';
+import DoneLine from '../../panel/DoneLine.astro';
+import Empty from '../../panel/Empty.astro';
+import Notice from '../../panel/Notice.astro';
+import Bar from './Bar.astro';
+import ExportSheet from './ExportSheet.astro';
+import Find from './Find.astro';
+import type { EveryoneScreen } from './load.ts';
+import Narrow from './Narrow.astro';
+import { everyoneAddress, EVERYONE_PATH, itemOf } from './paths.ts';
+import Table from './Table.astro';
+import '../../applications/applications.css';
+import '../../applications/people.css';
+import '../../applications/remind.css';
+import './everyone.css';
+
+interface Props {
+  /** What was read; nothing where it could not be. */
+  screen: EveryoneScreen | undefined;
+  url: URL;
+  locale: Locale;
+  ticked?: readonly Entry[] | undefined;
+  /** Every row is ticked. */
+  all?: boolean | undefined;
+  /** A line of what was just done. */
+  done?: string | undefined;
+  /** What was asked for and not done, with who it is about. */
+  refused?: { title: string; lines: readonly string[] } | undefined;
+  /** The text of a search that was refused, kept in its field. */
+  refusedSearch?: string | undefined;
+  /** The sheet of the export, drawn open; whether the reader signed in lately. */
+  exporting?: { recent: boolean } | undefined;
+  /** The post is not the reader's to make, since they read nobody of the list. */
+  forbidden?: boolean | undefined;
+}
+
+const {
+  screen,
+  url,
+  locale,
+  ticked = [],
+  all = false,
+  done,
+  refused,
+  refusedSearch,
+  exporting,
+  forbidden = false,
+} = Astro.props;
+const t = translator(locale);
+const FAULT = 'ev-fault';
+const items = new Set(
+  all ? (screen?.page.rows ?? []).map(itemOf) : ticked.map((entry) => itemOf(entry)),
+);
+const asked = screen?.asked ?? { view: DEFAULT_EVERYONE_VIEW, find: undefined };
+const { view } = asked;
+const narrowed = everyoneFilters(view).length;
+const searched = screen !== undefined && screen.search !== '';
+/** A record that was merged into another stands for nobody any more: nothing is sent to it, and no file holds it. */
+const selectable =
+  screen !== undefined &&
+  view.state !== 'merged' &&
+  (screen.rights.write || screen.rights.export || screen.invites !== undefined);
+const counts = screen?.page.counts;
+/** The chip of the roles is for whoever is told who holds one. */
+const groups = EVERYONE_GROUPS.filter((group) => group !== 'role' || screen?.rights.roles === true);
+const chips = [null, ...groups].map((group) => ({
+  group,
+  words: group === null ? t('applications.list.everyone') : t(`everyone.group.${group}`),
+  count: counts?.[group ?? 'everyone'] ?? 0,
+}));
+const pages = screen?.page.pages ?? 1;
+const pageAt = (page: number): string =>
+  everyoneAddress(url, { ...asked, view: { ...view, page } });
+const find = {
+  asked,
+  text: refusedSearch ?? screen?.search ?? '',
+  fault: refusedSearch === undefined ? undefined : FAULT,
+  url,
+  locale,
+};
+---
+
+<Panel
+  title={screen === undefined && !forbidden ? t('error.server.title') : t('panel.page.people')}
+  locale={locale}
+  place={EVERYONE_PATH}
+>
+  {screen !== undefined && (
+    <Fragment slot="actions">
+      <Find {...find} at="title" />
+      <button type="button" class="se-button pk-button ap-soft ev-filter" popovertarget="ap-narrow">
+        <Icon name="filter" size={18} />
+        <span>{t('applications.list.filter')}</span>
+        {narrowed > 0 && <b class="ap-narrowed">{countText(locale, narrowed)}</b>}
+      </button>
+    </Fragment>
+  )}
+  {screen === undefined ? (
+    <Empty title={t(forbidden ? 'season.error.not_allowed' : 'error.server.text')} icon="alert" />
+  ) : (
+    <div class="ap ap-list">
+      {done !== undefined && <DoneLine done={done} />}
+      {refusedSearch !== undefined && (
+        <Notice tone="refused" role="alert">
+          <p id={FAULT}>{t('applications.search.fault')}</p>
+        </Notice>
+      )}
+      {refused !== undefined && (
+        <Notice tone="refused" role="alert">
+          <p>{refused.title}</p>
+          {refused.lines.length > 0 && (
+            <ul class="ap-refused">
+              {refused.lines.map((line) => (
+                <li>{line}</li>
+              ))}
+            </ul>
+          )}
+        </Notice>
+      )}
+      <Find {...find} at="page" />
+      <nav class="ap-chips" aria-label={t('applications.list.show')}>
+        <ul>
+          {chips.map(({ group, words, count }) => (
+            <li>
+              <a
+                class="ap-chip"
+                href={everyoneAddress(url, { ...asked, view: { ...view, group, page: 1 } })}
+                aria-current={view.group === group ? 'true' : undefined}
+              >
+                <span>{words}</span>
+                <b>{countText(locale, count)}</b>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      {searched && (
+        <p class="ap-found" role="status">
+          {t('applications.search.found', { count: countText(locale, screen.page.total) })}
+          <a class="ap-link" href={everyoneAddress(url, { view, find: undefined })}>
+            {t('applications.search.clear')}
+          </a>
+        </p>
+      )}
+      {screen.page.rows.length === 0 ? (
+        searched || narrowed > 0 || view.group !== null ? (
+          <Empty title={t('applications.list.none')} icon="search">
+            <Action href={everyoneAddress(url, { view: DEFAULT_EVERYONE_VIEW, find: undefined })}>
+              {t('applications.list.all')}
+            </Action>
+          </Empty>
+        ) : (
+          <Empty title={t('people.empty')} icon="users" />
+        )
+      ) : (
+        <div class="pk-hold" data-pick>
+          <Table screen={screen} selectable={selectable} ticked={items} url={url} locale={locale} />
+          {(selectable || pages > 1) && (
+            <div class="ap-foot ev-foot">
+              {selectable && (
+                <a
+                  class="ap-link"
+                  href={everyoneAddress(url, asked, all ? {} : { select: 'page' })}
+                >
+                  {t(all ? 'applications.select.none' : 'applications.select.page')}
+                </a>
+              )}
+              {pages > 1 && (
+                <nav class="ap-pages" aria-label={t('applications.pages.label')}>
+                  {view.page > 1 && (
+                    <Action kind="quiet" href={pageAt(view.page - 1)}>
+                      {t('applications.pages.previous')}
+                    </Action>
+                  )}
+                  <span>
+                    {t('applications.pages.of', {
+                      page: countText(locale, view.page),
+                      pages: countText(locale, pages),
+                    })}
+                  </span>
+                  {view.page < pages && (
+                    <Action kind="quiet" href={pageAt(view.page + 1)}>
+                      {t('applications.pages.next')}
+                    </Action>
+                  )}
+                </nav>
+              )}
+            </div>
+          )}
+          {selectable && <Bar screen={screen} ticked={items.size} url={url} locale={locale} />}
+        </div>
+      )}
+      <Sheet
+        id="ap-narrow"
+        title={t('applications.list.filter')}
+        back={everyoneAddress(url, asked)}
+        wide
+        locale={locale}
+      >
+        <Narrow screen={screen} url={url} locale={locale} />
+      </Sheet>
+      {exporting !== undefined && ticked.length > 0 && (
+        <Sheet
+          id="ev-export"
+          title={t('applications.list.export')}
+          open
+          back={everyoneAddress(url, asked)}
+          locale={locale}
+        >
+          <ExportSheet
+            screen={screen}
+            ticked={ticked}
+            recent={exporting.recent}
+            url={url}
+            locale={locale}
+          />
+        </Sheet>
+      )}
+      <slot name="question" />
+    </div>
+  )}
+</Panel>

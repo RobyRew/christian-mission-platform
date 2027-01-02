@@ -25,9 +25,11 @@ interface Props {
   locale: Locale;
   /** Whether the address name is fixed: the season has left draft. */
   slugFixed: boolean;
+  /** The name, the place, the address and the time zone alone: the dates of a season stand on its line. */
+  only?: 'identity';
 }
 
-const { values, faults, locale, slugFixed } = Astro.props;
+const { values, faults, locale, slugFixed, only } = Astro.props;
 const t = translator(locale);
 const ZONES = [...Intl.supportedValuesOf('timeZone'), 'UTC'].sort();
 const zone = values['time_zone'] ?? '';
@@ -75,7 +77,7 @@ const field = (column: string, type: 'date' | 'time' | 'text' = 'date') => ({
   }
   <Fold
     title={t('season.section.address')}
-    value={[values['slug'] ?? '', zone].filter((part) => part !== '').join(' · ')}
+    value={[values['slug'] ?? '', zone].filter((part) => part !== '').join(', ')}
     open={!slugFixed || zoneFault !== undefined || faults.has('slug')}
   >
     <div class="se-grid">
@@ -132,48 +134,56 @@ const field = (column: string, type: 'date' | 'time' | 'text' = 'date') => ({
   </Fold>
 </fieldset>
 
-<fieldset class="se-fieldset se-section">
-  <legend class="se-section-legend">{t('season.section.dates')}</legend>
-  <div class="mk-fields">
-    {
-      // The morning after the first day stands for the press of whoever has not opened their team, once the office has
-      // opened it (docs/slices/P1-24.md, section 2). A draft has no team.
-    }
-    <Field
-      prefix="season"
-      {...field('starts_on')}
-      {...(slugFixed ? { hint: t('season.hint.starts_on') } : {})}
-    />
-    <Field prefix="season" {...field('ends_on')} />
-    <Field prefix="season" {...field('start_hour', 'time')} hint={t('season.hint.start_hour')} />
-    <Field prefix="season" {...field('evaluation_day')} />
-    <Field prefix="season" {...field('registration_opens_on')} />
-    <Field prefix="season" {...field('registration_closes_on')} />
-  </div>
-</fieldset>
+{only === undefined && (
+  <Fragment>
+    <fieldset class="se-fieldset se-section">
+      <legend class="se-section-legend">{t('season.section.dates')}</legend>
+      <div class="mk-fields">
+        {
+          // The morning after the first day stands for the press of whoever has not opened their team, once the office has
+          // opened it (docs/slices/P1-24.md, section 2). A draft has no team.
+        }
+        <Field
+          prefix="season"
+          {...field('starts_on')}
+          {...(slugFixed ? { hint: t('season.hint.starts_on') } : {})}
+        />
+        <Field prefix="season" {...field('ends_on')} />
+        <Field
+          prefix="season"
+          {...field('start_hour', 'time')}
+          hint={t('season.hint.start_hour')}
+        />
+        <Field prefix="season" {...field('evaluation_day')} />
+        <Field prefix="season" {...field('registration_opens_on')} />
+        <Field prefix="season" {...field('registration_closes_on')} />
+      </div>
+    </fieldset>
 
-<fieldset class="se-fieldset se-section" aria-describedby="season-promises-note">
-  <legend class="se-section-legend">{t('season.section.promises')}</legend>
-  <p id="season-promises-note" class="se-hint">
-    {t('season.hint.promises')}
-  </p>
-  <div class="mk-fields">
-    <Field prefix="season" {...field('answers_on')} />
-    <Field prefix="season" {...field('contribution_due_on')} />
-    <Field prefix="season" {...field('travel_due_on')} />
-  </div>
-</fieldset>
+    <fieldset class="se-fieldset se-section" aria-describedby="season-promises-note">
+      <legend class="se-section-legend">{t('season.section.promises')}</legend>
+      <p id="season-promises-note" class="se-hint">
+        {t('season.hint.promises')}
+      </p>
+      <div class="mk-fields">
+        <Field prefix="season" {...field('answers_on')} />
+        <Field prefix="season" {...field('contribution_due_on')} />
+        <Field prefix="season" {...field('travel_due_on')} />
+      </div>
+    </fieldset>
 
-<fieldset class="se-fieldset se-section">
-  <legend class="se-section-legend">{t('season.section.training')}</legend>
-  <div class="mk-fields">
-    <Field prefix="season" {...field('training_day')} />
-    <Field prefix="season" {...field('training_hour', 'time')} />
-    <div class="mk-wide">
-      <Field prefix="season" {...field('training_venue', 'text')} maxlength={VENUE_MAX} />
-    </div>
-    <div class="mk-wide">
-      <Field prefix="season" {...field('training_address', 'text')} maxlength={ADDRESS_MAX} />
-    </div>
-  </div>
-</fieldset>
+    <fieldset class="se-fieldset se-section">
+      <legend class="se-section-legend">{t('season.section.training')}</legend>
+      <div class="mk-fields">
+        <Field prefix="season" {...field('training_day')} />
+        <Field prefix="season" {...field('training_hour', 'time')} />
+        <div class="mk-wide">
+          <Field prefix="season" {...field('training_venue', 'text')} maxlength={VENUE_MAX} />
+        </div>
+        <div class="mk-wide">
+          <Field prefix="season" {...field('training_address', 'text')} maxlength={ADDRESS_MAX} />
+        </div>
+      </div>
+    </fieldset>
+  </Fragment>
+)}

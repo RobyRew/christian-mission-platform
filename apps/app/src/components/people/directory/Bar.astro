@@ -1,0 +1,89 @@
+---
+/**
+ * What the ticked rows of All people can have done (docs/slices/P1-23.md, section 7), in the bar under every list
+ * (components/panel/PickBar.astro): Write, Export, and the one main button, Invite to a season. Each posts the boxes,
+ * which name its form, to an address of its own behind its own guard, and is drawn for whoever that guard lets pass. An
+ * invitation is not offered while no season takes applications.
+ *
+ * On a phone the first two stand behind the three dots, so that the bar is one row.
+ *
+ * The form begins with a button that does nothing: Enter on a ticked row presses the first one of a form, and none of
+ * these is pressed by a hand that meant a box.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import PickBar from '../../panel/PickBar.astro';
+import type { EveryoneScreen } from './load.ts';
+import { everyoneAddress, EXPORT_PATH, INVITE_PATH, WRITE_PATH } from './paths.ts';
+
+interface Props {
+  screen: EveryoneScreen;
+  /** How many boxes the page was drawn with ticked. */
+  ticked: number;
+  url: URL;
+  locale: Locale;
+}
+
+const { screen, ticked, url, locale } = Astro.props;
+const t = translator(locale);
+const { asked, rights, invites } = screen;
+const at = (path: string): string => everyoneAddress(url, asked, {}, path);
+---
+
+<form
+  id="ev-selection"
+  method="post"
+  action={everyoneAddress(url, asked)}
+  aria-label={t('applications.selection.title')}
+>
+  <button type="submit" hidden disabled></button>
+</form>
+<PickBar locale={locale} count={ticked} clear={everyoneAddress(url, asked)}>
+  {(rights.write || rights.export) && (
+    <>
+      <button
+        type="button"
+        class="pk-hold-round ap-acts-open"
+        popovertarget="ap-acts"
+        aria-label={t('panel.page.more')}
+      >
+        <Icon name="more" size={20} />
+      </button>
+      <div class="ap-acts" id="ap-acts" popover="auto">
+        {rights.write && (
+          <button
+            type="submit"
+            class="ap-act ev-act"
+            form="ev-selection"
+            formaction={at(WRITE_PATH)}
+          >
+            <Icon name="message" size={18} />
+            {t('everyone.write')}
+          </button>
+        )}
+        {rights.export && (
+          <button
+            type="submit"
+            class="ap-act ev-act"
+            form="ev-selection"
+            formaction={at(EXPORT_PATH)}
+          >
+            <Icon name="download" size={18} />
+            {t('applications.list.export')}
+          </button>
+        )}
+      </div>
+    </>
+  )}
+  {invites !== undefined && (
+    <button
+      type="submit"
+      class="se-button pk-button pk-button--primary rw-btn--primary"
+      form="ev-selection"
+      formaction={at(INVITE_PATH)}
+    >
+      <span>{t('everyone.invite')}</span>
+    </button>
+  )}
+</PickBar>

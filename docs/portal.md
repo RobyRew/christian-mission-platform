@@ -143,8 +143,12 @@ first.
     stored. A reading under way at that moment puts nothing back. A session that ended elsewhere empties both caches
     when a reading is answered with the sign-in, also half way, or when the door is next opened with its sign-in on it;
     what waits in the queue stays.
-  - The page of a person's team is in none of them. A post to `/portal/team` makes both lists due again, so that pages
-    kept while the team was a secret are read anew at the next page opened online.
+  - The page of a person's team is in none of them, nor the answer to a post of it. The press that opens the team, a post
+    to `/portal/team`, makes both lists due again, so that pages kept while the team was a secret are read anew at the
+    next page opened online.
+  - The kept tasks (`/portal/tasks/offline`) answer `/team/tasks` and one task of it, and the addresses both had. A post
+    of a task goes where it always went (`/portal/tasks`, `/portal/team/tasks/[task]`), and one that waits leads to the
+    page at its short address.
   - "Empty this phone" of the person's own settings (`components/you/device.ts`) lets go of both caches but for the mark
     of whose device it is, and writes the moment of each as one far ahead, so that the worker does not fill them again
     until "Keep them again" or "Save the rest" takes the moment away; the worker asks for that moment before each thing
@@ -184,9 +188,9 @@ first.
   kept, with how the person helps and their T-shirt (`readKept`), and names nobody of them. What waits is a row of
   `waiting-rows.ts` with the words of its button, since the first is drawn large; a date of the calendar is no such row. A tick of one's own task is posted to `/home`; without a connection the worker
   keeps that post as those of "My tasks", and leads there, since no device keeps Today.
-- The team (`/portal/team`; docs/slices/P1-24.md, section 3) is drawn from the state its season's door has for the
-  person, which `own_team_doors` alone says; `components/reveal/` holds the parts, and `loadTeamDoor` reads a team only
-  when that state is `open`.
+- The team (`/team`; docs/slices/P1-24.md, section 3) is drawn from the state its season's door has for the person, which
+  `own_team_doors` alone says; `components/reveal/` holds the parts, and `loadTeamDoor` reads a team only when that state
+  is `open`. `/portal/team` leads on to it and takes the press that opens it.
   - `closed`: the sea before sunrise and "Your team is still a secret", with the time that is left where the office shows
     the hour. The number is the server's text; `clock.ts` keeps it moving from the server's `now`, and once the hour has
     come asks the server again, spread over twenty seconds, at most ten times.
@@ -202,6 +206,26 @@ first.
   - Today, before the camp and at it, and My trip say the state in one line (`DoorLine.astro`) that leads there, until
     the team is open. On Today it is the first line once the hour has come. While the day of the opening stands among the
     days ahead, that card says it in place of the line; whoever may open theirs before the others has no such card.
+- Whoever leads an open team has more on its page (`components/leader/`, docs/slices/P1-22.md, 3.11 and 3.13), read by
+  `loadLeaderPart` for a team that is no secret and whose leader waits for no second step:
+  - The number of each person, from the opening of the team to the last day of the mission. `team_phones`
+    (0100_leader_day.sql) gives it under the Team Leader's `applications.read`, and `readTeamPhones` records the reading.
+    A member and an assistant have the number of whoever leads, as before.
+  - "How was today?" (`TeamDay.astro`), the same card here and first on Today, from 20:00 to 6:00 in the season's time
+    zone, with nothing chosen beforehand; the note of the last day until the morning after it, when Today is the page of
+    who is just back. It is posted to `/team/day`, which leads back to where it was sent from; the database says which day
+    may be written of, and asks that the role of whoever writes stands (`team_day_leads`). While it is asked it is the
+    orange thing of the page. The season's coordinators read the notes on the page of the team (`/teams/[team]`, "How the
+    days went"), and a reading of somebody else's words is recorded.
+  - The health of the team (`Health.astro`): one row, the same for every team, that reads nothing. Its button is a post
+    of `/team` behind `applications.read_medical`, in preparation and in mission alone; the answers are in the answer to
+    that post and at no address, a line of the record is written for each person opened (`readTeamHealth`), and the
+    script takes them out of a page that is left.
+  - No device keeps the note or the health. Before either is sent the script asks for a file of the app that says nothing
+    of anybody (`signal.ts`): without an answer the page stays, with what was typed, and says that there is no signal.
+- The tasks of the person's team are one page, `/team/tasks` (`components/tasks/OwnTasks.astro`, read by `own.ts`), with
+  Mine and All and how many are to do; whoever leads reads All first. A new task is a sheet of that page, which asks what,
+  for whom and by when and is saved by one post. `/portal/tasks` and `/portal/team/tasks` lead on to it and take the posts.
 - On a page of a person's own `Face` takes a colour only from a team `own_teams` or `team_roster` gave, and `plain`
   draws everybody else in quiet ink: the ring of "no team" is for the office's lists.
 - One orange thing a page. On Today it is the first thing to do, and at camp or with nothing to do the camera
@@ -217,6 +241,9 @@ first.
   tick is posted to `/checklists/[season]`, the confirmation to `/checklists/rules`, the travel to `/travel/[season]`, and
   each comes back to its part. The day of "Accepted" is that of the application's own event. A season that is not the
   person's is a 404 in the words of one that does not exist.
+- `/calendar` is the season's for whoever keeps the events (`docs/panel.md`, "The calendar"), also when they go with a
+  season themselves. `/calendar/programme` is the day of a leader's own team, reached from the page of the team; before
+  the team is open for its members there is nothing to change, and the page does not say why.
 - Money of whoever leads a team (`components/finance/LeaderMoneyScreen.astro`, read by `readLeaderScreen` of `leader.ts`)
   is drawn at `/money`, which is the season's money for the office: the page chooses by `opensPanel`. The leader of
   several teams has the list of them there and each at `/money/teams/[team]`, which leads the leader of one team to

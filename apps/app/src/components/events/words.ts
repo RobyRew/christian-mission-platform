@@ -64,6 +64,9 @@ const REASONS: Readonly<Record<string, MessageKey>> = {
   startsOn: 'events.fault.startsOn',
   endsOn: 'events.fault.endsOn',
   startTime: 'events.fault.startTime',
+  endTime: 'events.fault.endTime',
+  team: 'events.fault.team',
+  visibility: 'events.fault.audience',
 };
 
 /** A field of a refusal in words with what is wrong with it, or its name alone. */
@@ -99,6 +102,10 @@ const DONE: Readonly<Record<string, MessageKey>> = {
   'event.untold': 'events.done.untold',
   'event.newsletter': 'events.done.newsletter',
   'event.newsletterBefore': 'events.done.newsletterBefore',
+  'hour.add': 'events.done.hourAdd',
+  'hour.save': 'events.done.hourSave',
+  'hour.out': 'events.done.hourOut',
+  'hour.back': 'events.done.hourBack',
 };
 
 /** The line of `?done=`, or nothing for a value that names no action. */

@@ -1,0 +1,143 @@
+---
+/**
+ * The health of a leader's own team (docs/plan/03-data-and-permissions.md, note 1; docs/plan/04-security-privacy.md): one
+ * row under the people with one button. It is the same row for every team, and says neither how many have a need nor that
+ * nobody does; the page that has it holds nothing of an answer, for none was read (./load.ts, `mayOpenHealth`).
+ *
+ * The button is a post, whose answer is the page itself: no address opens it, no cache keeps it, and a page the browser
+ * goes back to is asked for again. What it opens is who has a need, an allergy or a diet, in their own words; the others
+ * are counted, and whoever has not answered is named. Whoever leads is left out of their own list.
+ *
+ * As the page is left the script takes the answers out of it, since a browser may put a whole page aside and show it
+ * again. Pressed without a connection it says that a signal is needed (./signal.ts); the row is not on the offline pages.
+ */
+import { type Locale, type MessageKey, plural, translator } from '@platform/i18n';
+import type { HealthAnswers } from '@platform/apply/staff/sensitive';
+import type { RosterEntry } from '@platform/season/teams/portal';
+
+import Action from '../panel/Action.astro';
+import { fullName } from '../reveal/words.ts';
+
+import type { OpenedHealth } from './load.ts';
+import { HEALTH_OPEN, HEALTH_PLACE } from './paths.ts';
+import './leader.css';
+
+interface Props {
+  team: string;
+  people: readonly RosterEntry[];
+  locale: Locale;
+  /** The address of the page, which answers the press. */
+  action: string;
+  /** What a press opened; without it nothing was read. */
+  opened?: OpenedHealth | undefined;
+}
+
+const { team, people, locale, action, opened } = Astro.props;
+const t = translator(locale);
+
+const WORDS = [
+  ['needs', 'apply.field.medical.needs.label'],
+  ['allergies', 'apply.field.medical.allergies.label'],
+  ['diet', 'apply.field.medical.diet.label'],
+] as const satisfies readonly (readonly [string, MessageKey])[];
+
+/** What somebody wrote, each under its name. */
+function writtenBy(answers: HealthAnswers): { label: string; text: string }[] {
+  return WORDS.flatMap(([key, label]) => {
+    const text = answers[key];
+    return typeof text === 'string' && text.trim() !== '' ? [{ label: t(label), text }] : [];
+  });
+}
+
+const answersOf = new Map(
+  opened?.state === 'open' ? opened.people.map((each) => [each.person, each.answers]) : [],
+);
+// In the order of the people over it, which names everybody the database opens.
+const listed = people.flatMap((entry) => {
+  const answers = answersOf.get(entry.person);
+  if (answers === undefined) return [];
+  const written = answers === null ? [] : writtenBy(answers);
+  const said = answers?.['hasNeeds'];
+  const state =
+    said === true || written.length > 0 ? 'needs' : said === false ? 'nothing' : 'waits';
+  return [{ name: fullName(entry), state, written }];
+});
+const withNeeds = listed.filter((each) => each.state === 'needs');
+const waiting = listed.filter((each) => each.state === 'waits').map((each) => each.name);
+const nothing = listed.length - withNeeds.length - waiting.length;
+---
+
+<section
+  class="ld-health"
+  id={HEALTH_PLACE.slice(1)}
+  aria-labelledby="team-health-title"
+  data-ld-part="health"
+>
+  <div class="ld-health-head">
+    <h2 class="ld-health-title" id="team-health-title">
+      {t('teamHealth.title')}
+    </h2>
+    {opened?.state !== 'open' && (
+      <form method="post" action={`${action}${HEALTH_PLACE}`} class="ld-health-form">
+        <input type="hidden" name="action" value={HEALTH_OPEN} />
+        <input type="hidden" name="team" value={team} />
+        <Action describedby="team-health-title">{t('teamHealth.open')}</Action>
+      </form>
+    )}
+  </div>
+  {opened?.state === 'open' ? (
+    <div data-ld-opened>
+      {withNeeds.length > 0 && (
+        <ul class="ld-health-people" role="list">
+          {withNeeds.map(({ name, written }) => (
+            <li>
+              <b>{name}</b>
+              <dl>
+                {(written.length > 0
+                  ? written
+                  : [{ label: t('apply.field.medical.needs.label'), text: t('forms.yes') }]
+                ).map((each) => (
+                  <div>
+                    <dt>{each.label}</dt>
+                    <dd>{each.text}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(nothing > 0 || listed.length === 0) && (
+        <p class="ld-said">
+          {t(
+            plural(
+              locale,
+              withNeeds.length > 0 ? 'teamHealth.others' : 'teamHealth.nothing',
+              nothing,
+            ),
+            {
+              count: String(nothing),
+            },
+          )}
+        </p>
+      )}
+      {waiting.length > 0 && (
+        <p class="ld-said">{t('teamHealth.unanswered', { names: waiting.join(', ') })}</p>
+      )}
+    </div>
+  ) : (
+    <p class="ld-said" role="status" data-ld-said data-offline={t('teamHealth.offline')}>
+      {opened?.state === 'failed' ? t('error.server.text') : ''}
+    </p>
+  )}
+</section>
+
+<script>
+  import { startSignal } from './signal.ts';
+
+  // A page put aside as it is left would show the answers again at a step back.
+  addEventListener('pagehide', () => {
+    document.querySelector('[data-ld-opened]')?.remove();
+  });
+  startSignal('health');
+</script>

@@ -60,6 +60,8 @@ const TEAM_WORDS: Readonly<Record<EventKind, MessageKey>> = {
   meeting: 'events.yourTeam.meeting',
   training: 'events.yourTeam.training',
   deadline: 'events.yourTeam.deadline',
+  // The programme of a day stands in no file (0101_day_programme.sql).
+  programme: 'events.yourTeam.other',
   other: 'events.yourTeam.other',
 };
 

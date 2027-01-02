@@ -13,6 +13,8 @@ import type { z } from 'zod';
 
 import { type Faults as StaffFaults, oneLine } from '../staff/form.ts';
 
+import type { DayFault } from './days.ts';
+
 /** What is wrong with a field, as a message of `season.fault.*` says it. */
 export type FaultCode =
   | 'blank'
@@ -27,6 +29,8 @@ export type FaultCode =
   // (docs/slices/P1-22.md, P-297).
   | 'range'
   | 'above'
+  // Which of the other days a day does not fit (./days.ts).
+  | DayFault
   // A region's key another region has (part 2, ruling 41).
   | 'taken'
   // The decorative box ticked with an alternative text written (part 2, ruling 46).

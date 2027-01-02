@@ -6,8 +6,8 @@
 /** The catalogue of locations. */
 export const LOCATIONS_PATH = '/admin/locations';
 
-/** A member's own teams, drawn in the frame of App.astro until the portal's shell takes it in. */
-export const PORTAL_TEAM_PATH = '/portal/team';
+/** A person's own team (docs/slices/P1-23.md, section 4). */
+export const PORTAL_TEAM_PATH = '/team';
 
 /** The second-factor page, where a waiting Team Leader role becomes active. */
 export const SECOND_FACTOR_PATH = '/account/second-factor';

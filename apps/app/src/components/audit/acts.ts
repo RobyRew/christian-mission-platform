@@ -125,6 +125,7 @@ export const CHANGES: Readonly<Record<string, Act>> = {
   'event.add': act('added', 'event'),
   'event.cancel': act('cancelled', 'event'),
   'event.change': act('changed', 'event'),
+  'event.move': act('moved', 'event'),
   'event.remove': act('removed', 'event'),
   'event.restore': act('restored', 'event'),
   'expense.accepted': act('accepted', 'expense'),
@@ -212,6 +213,7 @@ export const CHANGES: Readonly<Record<string, Act>> = {
   'season.change_state': act('changed', 'seasonState', SEASON),
   'season.clone': act('copied', 'season', SEASON),
   'season.create': act('added', 'season', SEASON),
+  'season.invite': act('sent', 'seasonInvitation', PERSON),
   'season.photo_add': act('added', 'seasonPhoto', SEASON),
   'season.photo_remove': act('removed', 'seasonPhoto', SEASON),
   'season.set_ages': act('changed', 'seasonAges', SEASON),
@@ -255,6 +257,8 @@ export const CHANGES: Readonly<Record<string, Act>> = {
   'team.change': act('changed', 'team'),
   'team.open': act('opened', 'team'),
   'team.remove': act('removed', 'team'),
+  // docs/slices/P1-22.md, 3.13: what a leader wrote of a day of the mission.
+  'team_day_note.save': act('wrote', 'teamDay'),
   'team_member.function': act('changed', 'teamPart', MEMBER),
   'team_member.move': act('changed', 'teamOf', MEMBER),
   'team_member.open': act('opened', 'teamOwn', { ...MEMBER, own: true }),
@@ -440,6 +444,7 @@ export const SUBJECTS: Readonly<Record<string, Subject>> = {
   survey_response: { whole: 'surveyAnswers' },
   task_people: { whole: 'taskChoices' },
   team_candidate: { whole: 'teamless', one: OF_SEASON('teamless') },
+  team_day_note: { whole: 'teamDays' },
   // The place of one person is recorded with its season: the person is looked for first, so that it is not told as the
   // list of everybody.
   team_member: {
@@ -447,6 +452,7 @@ export const SUBJECTS: Readonly<Record<string, Subject>> = {
     sought: 'soughtPeople',
     one: { person_id: { what: 'teamPlace', behind: 'person' }, ...OF_SEASON('teamPeople') },
   },
+  team_phones: { whole: 'teamPhones' },
   team_reconciliation: { whole: 'teamAccounts', one: OF_SEASON('teamAccounts') },
   team_roster: { whole: 'teamList' },
   testimonial: { whole: 'testimonials', one: { id: { what: 'testimonial' } } },

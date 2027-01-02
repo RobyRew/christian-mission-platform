@@ -1,0 +1,470 @@
+---
+/**
+ * The first section of a season's settings (docs/slices/P1-23.md, section 5; docs/slices/P1-22.md, 3.9; picture 21): its
+ * dates on its own line, the price one line a region, the age that is said, the lowest that is taken, and where the
+ * training is. One form, and one save for all that was changed (./settings.ts).
+ *
+ * The lowest age is told to whoever may change the season and to nobody else (P-297): it stands folded, its fold does
+ * not say it, and neither do the bar, a fault or the address.
+ */
+import { siteDateLocale } from '@platform/content/dates';
+import { dayIn } from '@platform/core/season/time';
+import { type Locale, plural, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { sees } from '../../panel/nav.ts';
+import { staffRequest } from '../../staff.ts';
+import Fold from '../makers/Fold.astro';
+import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import StatusLine from '../staff/StatusLine.astro';
+import Translated from '../staff/Translated.astro';
+import { faultText, textIn } from '../staff/words.ts';
+
+import DateItem from './DateItem.astro';
+import DatesLine from './DatesLine.astro';
+import { DAY_FIELDS, wrongDays } from './days.ts';
+import { ITEMS, type LineDays, TEAMS_DAY } from './line.ts';
+import type { SettingsPage } from './load.ts';
+import { SEASON, type SectionRead } from './office.ts';
+import { REGIONS_PATH, seasonPath, SETTINGS_PATH } from './paths.ts';
+import RefusalLine from './RefusalLine.astro';
+import SaveChanges from './SaveChanges.astro';
+import { costField, daysOf, settingsValues } from './settings.ts';
+import SettingsFrame from './SettingsFrame.astro';
+import { currencyChoices } from './summary.ts';
+import { ERROR_SOURCES } from './words.ts';
+
+interface Props {
+  read: SectionRead<SettingsPage>;
+  /** What a refused save had in its fields. */
+  posted?: Values | undefined;
+  /** The day the teams open, and where it is set, for whoever may read it. */
+  teams?: { day: string; href: string } | undefined;
+  locale: Locale;
+}
+
+const { read, posted, teams, locale } = Astro.props;
+const { actor } = staffRequest(Astro);
+const t = translator(locale);
+const { page, refusal, said } = read;
+const season = page?.season;
+const LANGUAGES = ['en', 'ro', 'es'] as const;
+
+const stored =
+  page === undefined
+    ? {}
+    : settingsValues(
+        page.season,
+        page.lowestAge,
+        page.regions.map(({ region, cost }) => ({ region: region.key, cost })),
+      );
+const typed = refusal?.kind === 'invalid' ? (posted ?? {}) : {};
+const values: Record<string, string> = { ...stored, ...typed };
+// The box of the switch is over a hidden field of the same name: the form keeps the last of the two.
+const advances = values['auto_advance'] === 'true';
+const faults = refusal?.kind === 'invalid' ? refusal.faults : new Map<string, never>();
+const wrong = wrongDays(daysOf(values), daysOf(stored));
+const badDays = DAY_FIELDS.filter((field) => faults.has(field));
+const onLine: LineDays = { ...values, [TEAMS_DAY]: teams?.day ?? '' };
+const unset = ITEMS.filter(
+  (item) =>
+    item.key !== 'teams' &&
+    (onLine[item.from] ?? '') === '' &&
+    (!('to' in item) || (onLine[item.to] ?? '') === ''),
+);
+/** The dates a season may have; that of the teams is set elsewhere. */
+const DATED = ITEMS.length - 1;
+const today =
+  read.shown?.today ?? (season === undefined ? '' : (dayIn(new Date(), season.timeZone) ?? ''));
+const number = (count: number): string => new Intl.NumberFormat(locale).format(count);
+const faultOf = (name: string): string | undefined => {
+  const code = faults.get(name);
+  return code === undefined ? undefined : faultText(t, 'season', code);
+};
+const changed = (...names: string[]): '' | undefined =>
+  names.some((name) => (values[name] ?? '') !== (stored[name] ?? '')) ? '' : undefined;
+const refused =
+  badDays.length === 0
+    ? undefined
+    : t('season.settings.notSaved', {
+        why: t(plural(locale, 'season.settings.wrong', badDays.length), {
+          count: number(badDays.length),
+        }),
+      });
+/** The other faults have a line of their own, with a way to each field; the days say theirs where they stand. */
+const others =
+  refusal?.kind === 'invalid'
+    ? {
+        ...refusal,
+        faults: new Map(
+          [...refusal.faults].filter(([name]) => !badDays.some((day) => day === name)),
+        ),
+      }
+    : refusal;
+const self = withQuery(SETTINGS_PATH, Astro.url, said);
+const regions = page?.regions ?? [];
+const notes = regions.map(({ region }) => costField(region.key, 'note'));
+const openNotes = [...faults.keys()].some((name) => notes.some((note) => name.startsWith(note)));
+const written = notes.filter((note) =>
+  LANGUAGES.some((each) => (values[`${note}.${each}`] ?? '') !== ''),
+).length;
+/**
+ * What the first day does beside being the first: the hour it has when none is given, and the teams it opens the morning
+ * after (docs/slices/P1-24.md, section 4), which a draft has none of.
+ */
+const firstNotes = [
+  ...((values['start_hour'] ?? '') === '' ? (['season.hint.start_hour'] as const) : []),
+  ...(season === undefined || season.state === 'draft' ? [] : (['season.hint.starts_on'] as const)),
+];
+/** The price of a region is called by the region: its fields have the key of one in their name. */
+const nameOf = (name: string): string | undefined => {
+  const region = regions.find((each) => name.startsWith(`cost.${each.region.key}.`));
+  return region === undefined
+    ? undefined
+    : t('season.settings.priceOf', { region: textIn(region.region.name, locale) });
+};
+const fieldId = (name: string): string => `season-${name.replaceAll('.', '-')}`;
+/** The language of numbers and dates: an amount stands as it is typed, without a mark at the thousands. */
+const lang = siteDateLocale(locale);
+---
+
+<SettingsFrame section="dates" place={SEASON} read={read} season={season} locale={locale}>
+  {season !== undefined && (
+    <Fragment>
+      <StatusLine url={Astro.url} locale={locale} prefix="season" sources={ERROR_SOURCES} />
+      {others !== undefined && (others.kind !== 'invalid' || others.faults.size > 0) && (
+        <RefusalLine refusal={others} locale={locale} fieldId={fieldId} nameOf={nameOf} />
+      )}
+      <form
+        method="post"
+        action={withQuery(seasonPath(season.id), Astro.url)}
+        class="sd-form"
+        data-changes
+        data-stored={JSON.stringify(
+          Object.fromEntries(
+            notes.flatMap((note) =>
+              LANGUAGES.map((each) => [`${note}.${each}`, stored[`${note}.${each}`] ?? '']),
+            ),
+          ),
+        )}
+        novalidate
+      >
+        <input type="hidden" name="action" value="settings.save" />
+        <input type="hidden" name="expected" value={String(season.version)} />
+
+        <section class="sd-block" aria-labelledby="sd-dates">
+          <div class="sd-block-head">
+            <h2 class="sd-block-title" id="sd-dates" tabindex="-1">
+              {t('season.section.dates')}
+            </h2>
+            <details
+              class="sl-add"
+              data-line-add
+              hidden={unset.length === 0}
+              open={unset.length === DATED}
+            >
+              <summary class="sd-quiet">
+                <Icon name="plus" size={18} />
+                {t('season.settings.addDate')}
+              </summary>
+              <ul class="sl-more" data-line-more role="list">
+                {unset.map((item) => (
+                  <DateItem
+                    item={item}
+                    values={values}
+                    stored={stored}
+                    faults={faults}
+                    wrong={wrong}
+                    locale={locale}
+                  />
+                ))}
+              </ul>
+            </details>
+          </div>
+          <DatesLine
+            values={{ ...values, [TEAMS_DAY]: teams?.day ?? '' }}
+            stored={stored}
+            faults={faults}
+            wrong={wrong}
+            today={today}
+            locale={locale}
+            teams={teams?.href}
+          />
+          {season.state !== 'archived' && (
+            <label class="sd-switch">
+              <span>{t('season.settings.itself')}</span>
+              <input type="hidden" name="auto_advance" value="false" />
+              <input
+                type="checkbox"
+                role="switch"
+                name="auto_advance"
+                value="true"
+                checked={advances}
+                data-was={String(season.autoAdvance)}
+              />
+            </label>
+          )}
+        </section>
+
+        <div class="sd-two">
+          <section class="sd-block sd-price-box" aria-labelledby="sd-price">
+            <div class="sd-block-head">
+              <h2 class="sd-block-title" id="sd-price">
+                {t('season.settings.price')}
+              </h2>
+              {sees(actor, '/admin/regions', {}) && (
+                <a class="sd-quiet" href={withQuery(REGIONS_PATH, Astro.url)}>
+                  <Icon name="plus" size={18} />
+                  {t('season.settings.addRegion')}
+                </a>
+              )}
+            </div>
+            <ul class="sd-price" role="list">
+              {regions.map(({ region }) => {
+                const amount = costField(region.key, 'amount');
+                const currency = costField(region.key, 'currency');
+                const name = textIn(region.name, locale);
+                const coming = read.coming?.regions.get(region.key) ?? 0;
+                const wrongs = [amount, currency].filter((field) => faults.has(field));
+                const before =
+                  `${stored[amount] ?? ''} ${stored[amount] === '' ? '' : (stored[currency] ?? '')}`.trim();
+                const chosen = values[currency] ?? '';
+                return (
+                  <li>
+                    <p class="sd-price-name">
+                      <b>{name}</b>
+                      {coming > 0 && (
+                        <span class="sd-coming">
+                          {t(plural(locale, 'season.settings.regionComing', coming), {
+                            count: number(coming),
+                          })}
+                        </span>
+                      )}
+                    </p>
+                    <span class="sd-price-amount" data-holds data-changed={changed(amount)}>
+                      <input
+                        id={fieldId(amount)}
+                        name={amount}
+                        value={values[amount] ?? ''}
+                        inputmode="decimal"
+                        autocomplete="off"
+                        lang={lang}
+                        aria-label={t('season.settings.priceOf', { region: name })}
+                        aria-invalid={faults.has(amount) ? 'true' : undefined}
+                        aria-describedby={
+                          faults.has(amount) ? `${fieldId(amount)}-fault` : undefined
+                        }
+                        data-was={stored[amount] ?? ''}
+                        data-group={`cost.${region.key}`}
+                      />
+                    </span>
+                    <span class="sd-price-currency" data-holds data-changed={changed(currency)}>
+                      <select
+                        id={fieldId(currency)}
+                        name={currency}
+                        aria-label={t('season.settings.currencyOf', { region: name })}
+                        aria-invalid={faults.has(currency) ? 'true' : undefined}
+                        aria-describedby={
+                          faults.has(currency) ? `${fieldId(currency)}-fault` : undefined
+                        }
+                        data-was={stored[currency] ?? ''}
+                        data-group={`cost.${region.key}`}
+                      >
+                        <option value="" selected={chosen === ''} />
+                        {currencyChoices(chosen).map((code) => (
+                          <option value={code} selected={code === chosen}>
+                            {code}
+                          </option>
+                        ))}
+                      </select>
+                    </span>
+                    {before !== '' && (
+                      <span
+                        class="sd-was"
+                        data-was-of={amount}
+                        hidden={changed(amount) === undefined}
+                      >
+                        {t('season.line.was', { was: stored[amount] ?? '' })}
+                      </span>
+                    )}
+                    {wrongs.length > 0 && (
+                      <div class="sd-fault">
+                        {wrongs.map((field) => (
+                          <p id={`${fieldId(field)}-fault`}>{faultOf(field)}</p>
+                        ))}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {regions.length > 0 && (
+              <Fold
+                class="sd-notes"
+                title={t('season.settings.notes')}
+                value={written === 0 ? undefined : number(written)}
+                open={openNotes}
+              >
+                {regions.map(({ region }) => (
+                  <Translated
+                    id={fieldId(costField(region.key, 'note'))}
+                    name={costField(region.key, 'note')}
+                    legend={textIn(region.name, locale)}
+                    values={values}
+                    faults={faults}
+                    locale={locale}
+                    prefix="season"
+                    max={120}
+                  />
+                ))}
+              </Fold>
+            )}
+          </section>
+
+          <div class="sd-side">
+            <section class="sd-block" aria-labelledby="sd-age">
+              <div class="sd-block-head">
+                <h2 class="sd-block-title" id="sd-age">
+                  {t('season.settings.age')}
+                </h2>
+              </div>
+              <div class="sd-age" data-holds data-changed={changed('stated_age')}>
+                <button type="button" data-step="-1" data-for="stated_age">
+                  <Icon name="minus" size={18} />
+                  <span class="pn-hidden">{t('season.settings.younger')}</span>
+                </button>
+                <label class="sd-age-said">
+                  {t('season.settings.fromAge')}
+                  <input
+                    id={fieldId('stated_age')}
+                    name="stated_age"
+                    value={values['stated_age'] ?? ''}
+                    inputmode="numeric"
+                    autocomplete="off"
+                    maxlength="2"
+                    aria-invalid={faults.has('stated_age') ? 'true' : undefined}
+                    aria-describedby={faults.has('stated_age') ? 'sd-age-fault' : undefined}
+                    data-was={stored['stated_age'] ?? ''}
+                  />
+                </label>
+                <button type="button" data-step="1" data-for="stated_age">
+                  <Icon name="plus" size={18} />
+                  <span class="pn-hidden">{t('season.settings.older')}</span>
+                </button>
+              </div>
+              {faults.has('stated_age') && (
+                <p class="sd-fault" id="sd-age-fault">
+                  {faultOf('stated_age')}
+                </p>
+              )}
+              <Fold
+                class="sd-lowest"
+                title={t('season.field.lowest_age')}
+                open={faults.has('lowest_age')}
+              >
+                <p id="sd-lowest-note">{t('season.hint.lowest_age')}</p>
+                <input
+                  id={fieldId('lowest_age')}
+                  name="lowest_age"
+                  value={values['lowest_age'] ?? ''}
+                  inputmode="numeric"
+                  autocomplete="off"
+                  maxlength="2"
+                  aria-label={t('season.field.lowest_age')}
+                  aria-invalid={faults.has('lowest_age') ? 'true' : undefined}
+                  aria-describedby={
+                    faults.has('lowest_age') ? 'sd-lowest-note sd-lowest-fault' : 'sd-lowest-note'
+                  }
+                  data-was={stored['lowest_age'] ?? ''}
+                />
+                {faults.has('lowest_age') && (
+                  <p class="sd-fault" id="sd-lowest-fault">
+                    {faultOf('lowest_age')}
+                  </p>
+                )}
+              </Fold>
+            </section>
+
+            <section class="sd-block" aria-labelledby="sd-training">
+              <div class="sd-block-head">
+                <h2 class="sd-block-title" id="sd-training">
+                  {t('season.field.training_day')}
+                </h2>
+              </div>
+              <div class="sd-place">
+                {(['training_hour', 'training_venue', 'training_address'] as const).map((name) => (
+                  <div data-holds data-changed={changed(name)}>
+                    <label for={fieldId(name)}>{t(`season.settings.${name}`)}</label>
+                    <input
+                      id={fieldId(name)}
+                      name={name}
+                      type={name === 'training_hour' ? 'time' : 'text'}
+                      value={values[name] ?? ''}
+                      maxlength={
+                        { training_hour: undefined, training_venue: 200, training_address: 300 }[
+                          name
+                        ]
+                      }
+                      autocomplete="off"
+                      aria-invalid={faults.has(name) ? 'true' : undefined}
+                      aria-describedby={faults.has(name) ? `${fieldId(name)}-fault` : undefined}
+                      data-was={stored[name] ?? ''}
+                    />
+                    {faults.has(name) && (
+                      <p class="sd-fault" id={`${fieldId(name)}-fault`}>
+                        {faultOf(name)}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section class="sd-block" aria-labelledby="sd-first">
+              <div class="sd-block-head">
+                <h2 class="sd-block-title" id="sd-first">
+                  {t('season.settings.first')}
+                </h2>
+              </div>
+              <div class="sd-place">
+                <div data-holds data-changed={changed('start_hour')}>
+                  <label for={fieldId('start_hour')}>{t('season.settings.training_hour')}</label>
+                  <input
+                    id={fieldId('start_hour')}
+                    name="start_hour"
+                    type="time"
+                    value={values['start_hour'] ?? ''}
+                    aria-invalid={faults.has('start_hour') ? 'true' : undefined}
+                    aria-describedby={
+                      [
+                        faults.has('start_hour') && `${fieldId('start_hour')}-fault`,
+                        firstNotes.length > 0 && 'sd-first-note',
+                      ]
+                        .filter((id) => id !== false)
+                        .join(' ') || undefined
+                    }
+                    data-was={stored['start_hour'] ?? ''}
+                  />
+                  {faults.has('start_hour') && (
+                    <p class="sd-fault" id={`${fieldId('start_hour')}-fault`}>
+                      {faultOf('start_hour')}
+                    </p>
+                  )}
+                </div>
+              </div>
+              {firstNotes.length > 0 && (
+                <div class="sd-note" id="sd-first-note">
+                  {firstNotes.map((key) => (
+                    <p>{t(key)}</p>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+        <SaveChanges back={self} refused={refused} locale={locale} />
+      </form>
+    </Fragment>
+  )}
+</SettingsFrame>

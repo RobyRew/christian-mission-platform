@@ -1,0 +1,48 @@
+---
+/**
+ * The questions of the form of the season in hand, and its consents (docs/slices/P1-23.md, section 5), behind
+ * `seasons.manage` in any place. Its forms post to the season's own address (pages/admin/seasons/[season]/questions),
+ * which leads back here.
+ */
+import { questionsPath } from '../../components/form-builder/paths.ts';
+import { questionsRequest } from '../../components/form-builder/request.ts';
+import FormScreen from '../../components/season-editor/FormScreen.astro';
+import { openSeason, readHead } from '../../components/season-editor/office.ts';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const PAGE = 'season.questions';
+const { actor, locale } = staffRequest(Astro);
+const opened = await openSeason(Astro, actor);
+if (opened.kind === 'leads') Astro.locals.seeOther = opened.to;
+if (opened.kind === 'none') Astro.response.status = opened.read.status;
+const shown =
+  opened.kind !== 'season'
+    ? undefined
+    : {
+        head: await readHead(Astro, actor, { ...opened, page: PAGE }),
+        request: await questionsRequest({
+          request: Astro.request,
+          url: Astro.url,
+          pool: Astro.locals.services().pool,
+          actor,
+          permission: 'seasons.manage',
+          kind: 'application',
+          base: questionsPath(opened.season),
+          where: { requestId: Astro.locals.requestId, page: PAGE },
+          season: () => Promise.resolve(opened.season),
+        }),
+      };
+if (shown?.request.status !== undefined) Astro.response.status = shown.request.status;
+---
+
+{shown !== undefined && <FormScreen head={shown.head} request={shown.request} locale={locale} />}
+{opened.kind === 'none' && (
+  <FormScreen
+    head={opened.read}
+    request={undefined}
+    refusal={opened.read.refusal}
+    locale={locale}
+  />
+)}

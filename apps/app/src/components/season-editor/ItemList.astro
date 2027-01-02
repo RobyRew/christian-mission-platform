@@ -33,6 +33,11 @@ const { items, locale, names, level, season } = Astro.props;
 const t = translator(locale);
 const { actor } = Astro.locals.access;
 const opens: Opens = (pattern, params) => actor !== undefined && sees(actor, pattern, params);
+/** The address of a line in the page's language: a section of a season's settings says its season itself. */
+const linkOf = (href: string): string => {
+  const [path = href, query = ''] = href.split('?');
+  return withQuery(path, Astro.url, Object.fromEntries(new URLSearchParams(query)));
+};
 const Heading = level === undefined ? 'p' : (`h${String(level)}` as 'h3' | 'h4' | 'h5');
 const groups = groupsOf(items).map((group) => ({
   sentence: itemText(t, group),
@@ -50,12 +55,12 @@ const groups = groupsOf(items).map((group) => ({
             {row.href === undefined ? (
               row.subject !== '' && <span class="se-item-subject">{row.subject}</span>
             ) : (
-              <a class="se-link se-item-subject" href={withQuery(row.href, Astro.url)}>
+              <a class="se-link se-item-subject" href={linkOf(row.href)}>
                 {row.subject === '' ? t('season.item.mend') : row.subject}
               </a>
             )}
             {row.details.length > 0 && (
-              <span class="se-item-details">{row.details.join(' · ')}</span>
+              <span class="se-item-details">{row.details.join('; ')}</span>
             )}
           </li>
         ))}

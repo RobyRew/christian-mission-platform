@@ -1,0 +1,21 @@
+---
+/**
+ * `/team/tasks/[task]/edit` (docs/slices/P1-23.md, section 4; docs/slices/P3-05.md, TSK-01, TSK-02 and A-22), behind
+ * `tasks.manage` in any place: the page of changes of a task of a team the reader leads
+ * (components/tasks/OwnEditor.astro). Its posts go to `/portal/team/tasks/[task]/edit`, which leads back here. A task out
+ * of reach is 404. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import { leaderRequest } from '../../../../components/tasks/load.ts';
+import { readTaskToChange } from '../../../../components/tasks/own.ts';
+import OwnEditor from '../../../../components/tasks/OwnEditor.astro';
+
+export const prerender = false;
+
+const { actor, locale } = await leaderRequest(Astro);
+const read = await readTaskToChange(Astro, actor, normalId(Astro.params['task'] ?? ''));
+Astro.response.status = read.status;
+---
+
+<OwnEditor read={read} locale={locale} />

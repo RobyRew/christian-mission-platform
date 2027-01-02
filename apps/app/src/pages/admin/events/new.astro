@@ -1,112 +1,63 @@
 ---
 /**
- * A new event (docs/slices/P2-07.md, choices 1 to 4), behind `events.manage` held anywhere: its form, whose
- * post adds it under `events.manage` (components/events/actions.ts) within the reader's reach and sends the
- * browser to the event's page with `?done=event.add`. A refused post is drawn again with its status, the form
- * holding what was typed and the fields at fault named. Words that name a village still a secret are asked about
- * before the event is added (docs/slices/P1-24.md, rule 6). No script.
+ * Where a new event is posted (docs/slices/P2-07.md, choices 1 to 4), behind `events.manage` held anywhere: its sheet
+ * stands over `/calendar` (docs/slices/P1-23.md, section 4), where a read leads on to in one step.
+ *
+ * The post adds it under `events.manage` (components/events/actions.ts) within the reader's reach and leads back to the
+ * calendar: to the sheet of the day it was added from, or to the month it is in. A refused one is drawn again here with
+ * its status, the sheet holding what was typed and the fields at fault named. Words that name a village still a secret
+ * are asked about before the event is added (docs/slices/P1-24.md, rule 6). No script.
  */
-import type { EventChoices } from '@platform/season/events/events';
-
-import EventForm from '../../../components/events/EventForm.astro';
-import Lines from '../../../components/events/Lines.astro';
 import { performNewEvent } from '../../../components/events/actions.ts';
-import { loadChoices } from '../../../components/events/load.ts';
-import { eventPath, NEW_EVENT_PATH } from '../../../components/events/paths.ts';
-import { type Refusal, refusalOf } from '../../../components/events/refusal.ts';
-import { newValues } from '../../../components/events/values.ts';
-import Action from '../../../components/panel/Action.astro';
-import Empty from '../../../components/panel/Empty.astro';
-import { answerOf, keptFields } from '../../../components/panel/question.ts';
-import SaveBar from '../../../components/panel/SaveBar.astro';
-import type { SecretWords } from '../../../components/panel/secret-words.ts';
-import SecretQuestion from '../../../components/panel/SecretQuestion.astro';
-import { postedValues, type Values } from '../../../components/staff/form.ts';
-import { withQuery } from '../../../components/staff/paths.ts';
-import Panel from '../../../layouts/Panel.astro';
+import {
+  ADD_EVENT,
+  ADD_PARAMETER,
+  backTo,
+  NEW_TITLE,
+  onMonthOf,
+} from '../../../components/events/office.ts';
+import OfficeCalendar from '../../../components/events/OfficeCalendar.astro';
+import { refusalOf } from '../../../components/events/refusal.ts';
+import { type OfficeScreen, type Posted, readOffice } from '../../../components/events/screen.ts';
+import { answerOf } from '../../../components/panel/question.ts';
 import { asStaff, readForm, staffRequest } from '../../../staff.ts';
-import '../../../components/events/events.css';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
-const where = { requestId: Astro.locals.requestId, page: 'events.new' };
+const { actor, locale } = staffRequest(Astro);
 
-let refusal: Refusal | undefined;
-let posted: Values | undefined;
-/** The question about a secret name, with the fields it posts again. */
-let question: { words: SecretWords; form: URLSearchParams } | undefined;
+let screen: OfficeScreen | undefined;
 if (Astro.request.method === 'POST') {
-  let form: URLSearchParams | undefined;
+  let posted: Posted = { adds: true };
   try {
-    const body = await readForm(Astro.request);
-    form = body;
+    const form = await readForm(Astro.request);
+    posted = { adds: true, form };
     // "Change it" does nothing but draw the form as it was typed.
-    if (answerOf(body) === 'no') {
-      posted = postedValues(body);
-    } else {
+    if (answerOf(form) !== 'no') {
       const outcome = await asStaff(
         Astro.locals.services().pool,
         actor,
         'events.manage',
-        (client) => performNewEvent(client, body),
+        (client) => performNewEvent(client, form),
       );
-      if ('asks' in outcome) {
-        question = { words: outcome.asks, form: body };
-        posted = postedValues(body);
-      } else {
-        const { done, id } = outcome;
-        Astro.locals.seeOther = withQuery(eventPath(id), Astro.url, { done });
+      if ('asks' in outcome) posted = { ...posted, asks: outcome.asks };
+      else {
+        const { done, day } = outcome;
+        Astro.locals.seeOther = backTo(Astro.url, { ...onMonthOf(Astro.url, day), done });
       }
     }
   } catch (error) {
-    refusal = refusalOf(error, where);
-    if (form !== undefined) posted = postedValues(form);
+    const where = { requestId: Astro.locals.requestId, page: 'events.new' };
+    posted = { ...posted, refusal: refusalOf(error, where) };
   }
-}
-
-let choices: EventChoices | undefined;
-if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
-  try {
-    choices = await loadChoices(Astro.locals.services().pool, actor);
-  } catch (error) {
-    refusal = refusalOf(error, where);
+  if (Astro.locals.seeOther === undefined) {
+    screen = await readOffice(Astro, actor, posted);
+    Astro.response.status = screen.status;
   }
+} else {
+  const sheet = backTo(Astro.url, { [ADD_PARAMETER]: ADD_EVENT });
+  Astro.locals.seeOther = `${sheet}#${NEW_TITLE}`;
 }
-if (refusal !== undefined) Astro.response.status = refusal.status;
-const values =
-  posted ??
-  (choices === undefined ? {} : newValues(choices, new Date().toISOString().slice(0, 10)));
-const faults = refusal?.kind === 'refused' ? refusal.fields : [];
 ---
 
-{Astro.locals.seeOther === undefined && (
-  <Panel
-    title={choices === undefined ? t('error.server.title') : t('events.new.title')}
-    locale={locale}
-  >
-    {choices === undefined ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <div class="se-page">
-        <Lines url={Astro.url} locale={locale} refusal={refusal} form="new" />
-        {question !== undefined && (
-          <SecretQuestion
-            words={question.words}
-            action={withQuery(NEW_EVENT_PATH, Astro.url)}
-            fields={keptFields(question.form)}
-            locale={locale}
-          />
-        )}
-        <form method="post" action={withQuery(NEW_EVENT_PATH, Astro.url)} class="se-form">
-          <EventForm id="new" values={values} choices={choices} locale={locale} faults={faults} />
-          <SaveBar>
-            <Action kind="primary" name="action" value="event.add">
-              {t('events.button.add')}
-            </Action>
-          </SaveBar>
-        </form>
-      </div>
-    )}
-  </Panel>
-)}
+{screen !== undefined && <OfficeCalendar screen={screen} locale={locale} reader={actor.person} />}

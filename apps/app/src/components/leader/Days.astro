@@ -1,0 +1,34 @@
+---
+/**
+ * The days a team has had (docs/slices/P1-22.md, 3.13; the drawing team-evening, "The days before"): how each one went
+ * and the one thing its leader wrote, the newest first. The leader reads them on their team's page, and whoever reads
+ * the season's teams on the page of that team in the office.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { DayNote } from '@platform/season/teams/day';
+
+import { dayText, moodText } from './words.ts';
+import './leader.css';
+
+interface Props {
+  notes: readonly DayNote[];
+  locale: Locale;
+  /** The id of the heading the page draws over it. */
+  labelledby: string;
+}
+
+const { notes, locale, labelledby } = Astro.props;
+const t = translator(locale);
+---
+
+<ol class="ld-days" role="list" aria-labelledby={labelledby}>
+  {notes.map((note) => (
+    <li>
+      <p class="ld-day">
+        <b>{dayText(note.day, locale)}</b>
+        <span class="ld-day-mood">{moodText(t, note.mood)}</span>
+      </p>
+      {note.words !== null && <p class="ld-words">{note.words}</p>}
+    </li>
+  ))}
+</ol>

@@ -398,7 +398,9 @@ export async function loadCampDay(
     from: new Date(a.now.getTime() - DAY),
     to: new Date(a.now.getTime() + DAY),
   };
-  const events = await part('hours', [], where, () => loadOwnCalendar(pool, person, around));
+  const events = await part('hours', [], where, () =>
+    loadOwnCalendar(pool, person, around, { programme: true }),
+  );
   const hours = hoursToday(events, a.now);
   const { team } = season;
   const late =

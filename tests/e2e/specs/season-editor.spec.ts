@@ -12,6 +12,7 @@ import { en } from '../../../packages/i18n/src/messages/en.ts';
 import { setFactorEntries } from '../support/fake-factors.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { HOME_SEASON, withHomeAdmin } from '../support/home-fixture.ts';
+import { watchRefusals } from '../support/policy.ts';
 import {
   APP_ORIGIN,
   clientHeaders,
@@ -23,8 +24,9 @@ import {
 } from '../support/servers.ts';
 import { openRow, openTranslations, screenRules } from '../support/staff-browser.ts';
 
-// docs/slices/P1-01.md, part 2, acceptance test 30: a Coordinator of the organisation creates a draft,
-// fills its dates, a cost and the words of a state, reads the readiness items, announces the season and
+// docs/slices/P1-01.md, part 2, acceptance test 30, on the sections of the season's settings (docs/slices/P1-23.md,
+// section 5): a Coordinator of the organisation creates a draft, fills its dates and a price in one save, then the
+// words of a state, reads the readiness items, announces the season and
 // reads the change in its history, in WebKit on a phone, with script turned off in the browser and every
 // control reached and pressed with the keyboard (ruling 29). Announcing the season and showing it on the website
 // each ask first, in a sheet over the page (docs/slices/P1-22.md, 3.1). The second test draws each screen of the
@@ -32,10 +34,13 @@ import { openRow, openTranslations, screenRules } from '../support/staff-browser
 // `SEASON_EDITOR_SHOTS` set it also saves a picture of each for the design pass (gate 8).
 //
 // The person is Sam of the seed, whose account the stand-in provider holds. The seed makes him the
-// Coordinator of the seeded season only, which opens neither the list nor `new` (acceptance test 26), so
+// Coordinator of the seeded season only, which does not open `new` (acceptance test 26), so
 // the tests give him the role in the organisation's scope for their run and revoke it after the last. The
 // stand-in of the factor list answers a TOTP entry for him, made before his sign-in, since the guard asks a
 // person with a staff role for a second factor (docs/slices/P0-02c.md, decision 21).
+//
+// The third test runs with the script: on a wide page the season's line is drawn across, a date is taken along it before
+// anything else was changed, and what takes the focus stands clear of the bar of the changes. It saves nothing.
 //
 // Tagged `@home`: the tests write a season, an assignment and a cost in the home database, so they run in
 // the invocation of one worker. The season of the first test is archived after the run, so that no other
@@ -72,7 +77,11 @@ const REGION_NAME = (() => {
   return name.en;
 })();
 
-const SEASONS_PATH = '/admin/seasons';
+/** The settings of the season in hand: its dates, ages and price first, and each other section at an address of its own. */
+const SETTINGS_PATH = '/season';
+const WEBSITE_PATH = '/season/website';
+const STATE_PATH = '/season/state';
+const NEW_PATH = '/admin/seasons/new';
 const REGIONS_PATH = '/admin/regions';
 
 /** The review widths of docs/plan/05-design.md §10, each with its height. */
@@ -92,7 +101,7 @@ const SHOTS_DIR = fileURLToPath(new URL('../test-results/season-editor-shots/', 
  * The test clients of the sign-in's limit (docs/slices/P0-02c.md, decision 26), one per test and attempt,
  * so that a retried test spends no tokens of the first attempt (support/servers.ts, `clientHeaders`).
  */
-const CLIENT = { flow: 141, screens: 143 } as const;
+const CLIENT = { flow: 141, screens: 143, line: 145 } as const;
 
 function clientOf(testInfo: TestInfo, base: number): Record<string, string> {
   return clientHeaders(base + testInfo.retry);
@@ -221,41 +230,27 @@ async function enterDate(page: Page, field: Locator, iso: string): Promise<void>
   await expect(field).toHaveValue(iso);
 }
 
-/** Reaches a link or a button with the keyboard, presses Enter and waits for the page it leads to. */
 /**
- * The views of Season settings, on the line of its title (docs/slices/P1-23.md, section 3): the details, the questions,
- * who runs it and the state, each a link named as the menu names it. The list of the seasons is in the row "Also here".
+ * A section of the season's settings: on a phone the first of them, the dates, ends with the others
+ * (components/season-editor/SectionList.astro).
  */
-function detailsView(page: Page): Locator {
+function sectionLink(page: Page, name: string): Locator {
   return page
-    .getByRole('navigation', { name: en['app.place.season'], exact: true })
-    .getByRole('link', { name: en['panel.page.season'], exact: true });
+    .getByRole('navigation', { name: en['season.settings.more'], exact: true })
+    .getByRole('link', { name, exact: true });
 }
 
-function stateView(page: Page): Locator {
-  return page
-    .getByRole('navigation', { name: en['app.place.season'], exact: true })
-    .getByRole('link', { name: en['panel.page.seasonState'], exact: true });
+/** The way back to the first section, which the frame of a phone has on the others. */
+function backToDates(page: Page): Locator {
+  return page.locator('a.pn-back');
 }
 
-function allSeasons(page: Page): Locator {
-  return page
-    .getByRole('navigation', { name: en['panel.also'], exact: true })
-    .getByRole('link', { name: en['app.also.allSeasons'], exact: true });
+/** What the head of the settings says under the season's name: where it stands. */
+function headLine(page: Page): Locator {
+  return page.locator('.sd-head .sd-line');
 }
 
-/** Opens the views with the keyboard: on a phone they are one button with the name of the page drawn. */
-async function openViews(page: Page): Promise<void> {
-  await keyTo(page, page.locator('button.sh-views-button'));
-  await page.keyboard.press('Enter');
-}
-
-/** Opens the row "Also here" the same way. */
-async function openAlsoHere(page: Page): Promise<void> {
-  await keyTo(page, page.locator('button.sh-also-button'));
-  await page.keyboard.press('Enter');
-}
-
+/** Reaches a link or a button with the keyboard, presses Enter and waits for the page it leads to. */
 async function press(page: Page, control: Locator, path: string | RegExp): Promise<void> {
   await keyTo(page, control);
   await page.keyboard.press('Enter');
@@ -291,9 +286,9 @@ async function expectNoScript(page: Page): Promise<void> {
   await expect(page.locator('main script')).toHaveCount(0);
 }
 
-/** The status line of `?done` (ruling 26). */
+/** The status line of `?done` (ruling 26), above whatever else a section tells in the same way. */
 function statusLine(page: Page): Locator {
-  return page.getByRole('status');
+  return page.getByRole('status').first();
 }
 
 /** One step of the state page: the part under the heading of the state it moves into. */
@@ -322,18 +317,8 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
   }, testInfo) => {
     await page.context().setExtraHTTPHeaders(clientOf(testInfo, CLIENT.flow));
     await enrolSam(page);
-    await signIn(page, SAM, SEASONS_PATH);
-
-    // The list, and the way to a new season.
-    await expect(
-      page.getByRole('heading', { level: 1, name: en['season.list.title'] }),
-    ).toBeVisible();
-    await expectNoScript(page);
-    await press(
-      page,
-      page.getByRole('link', { name: en['season.button.new'] }),
-      `${SEASONS_PATH}/new`,
-    );
+    // The way to it stands in the menu of the seasons, which has a spec of its own (language-menus.spec.ts).
+    await signIn(page, SAM, NEW_PATH);
 
     // The draft: its name in the three languages and its address name, no date yet.
     const suffix = randomBytes(3).toString('hex');
@@ -367,20 +352,23 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     await press(
       page,
       page.getByRole('button', { name: en['season.button.create'] }),
-      /^\/admin\/seasons\/[0-9a-f-]{36}$/,
+      SETTINGS_PATH,
     );
-    made = new URL(page.url()).pathname.split('/').at(-1);
-    const seasonPath = new URL(page.url()).pathname;
-    const statePath = `${seasonPath}/state`;
+    made = new URL(page.url()).searchParams.get('season') ?? undefined;
+    if (made === undefined) throw new Error('The creation led to the settings of no season');
+    /** Where a step is posted, and asked about: the state's own address (pages/admin/seasons/[season]/state.astro). */
+    const stepPath = `/admin/seasons/${made}/state`;
     await expect(statusLine(page)).toHaveText(en['season.done.create']);
     await expect(
-      page.locator('.mk-head-state').getByText(en['season.state.draft'], { exact: true }),
+      page.getByRole('heading', {
+        level: 1,
+        name: en['season.settings.of'].replace('{name}', name),
+      }),
     ).toBeVisible();
-    await expectNoScript(page);
+    await expect(headLine(page)).toHaveText(en['season.state.draft']);
 
     // The readiness before the announcement: the three public dates are missing and block it.
-    await openViews(page);
-    await press(page, stateView(page), statePath);
+    await press(page, sectionLink(page, en['season.settings.state']), STATE_PATH);
     await expectNoScript(page);
     const announce = step(page, en['season.state.announced']);
     await expect(
@@ -399,74 +387,49 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     );
     await expect(page.getByText(en['season.statePage.noHistory'])).toBeVisible();
 
-    // The dates.
-    await openViews(page);
-    await press(page, detailsView(page), seasonPath);
-    const identity = page.getByRole('region', { name: en['season.section.season'] });
-    const place = identity.getByRole('group', { name: en['season.field.place'], exact: true });
-    await expect(place.getByLabel(en['season.language.en'])).toHaveValue('Example Valley');
-    await expect(place.getByLabel(en['season.language.ro'])).toHaveValue('Valea Exemplu');
-    await enterDate(
-      page,
-      identity.getByLabel(en['season.field.registration_opens_on'], { exact: true }),
-      '2027-12-01',
-    );
-    await enterDate(
-      page,
-      identity.getByLabel(en['season.field.registration_closes_on'], { exact: true }),
-      '2028-05-31',
-    );
-    await enterDate(
-      page,
-      identity.getByLabel(en['season.field.starts_on'], { exact: true }),
-      '2028-08-07',
-    );
-    await enterDate(
-      page,
-      identity.getByLabel(en['season.field.ends_on'], { exact: true }),
-      '2028-08-18',
-    );
-    await press(page, identity.getByRole('button', { name: en['season.button.save'] }), seasonPath);
-    await expect(statusLine(page)).toHaveText(en['season.done.save']);
-    await expect(
-      page
-        .getByRole('region', { name: en['season.section.season'] })
-        .getByLabel(en['season.field.starts_on'], { exact: true }),
-    ).toHaveValue('2028-08-07');
-
-    // A cost in the first region: its part opens, then the region's row.
-    const costs = page.locator('details#costs');
-    await openRow(page, costs);
-    await openRow(page, costs.locator('details').filter({ hasText: REGION_NAME }).first());
-    const cost = page
-      .getByRole('region', { name: en['season.section.costs'] })
-      .getByRole('form', { name: REGION_NAME });
-    await typeInto(page, cost.getByLabel(en['season.field.amount_minor'], { exact: true }), '150');
-    const currency = cost.getByLabel(en['season.field.currency'], { exact: true });
+    // The dates, each a field of the season's line, and the price of the first region with its note: one save has them all.
+    await press(page, backToDates(page), SETTINGS_PATH);
+    for (const [label, day] of [
+      [en['season.field.registration_opens_on'], '2027-12-01'],
+      [en['season.field.registration_closes_on'], '2028-05-31'],
+      [en['season.field.starts_on'], '2028-08-07'],
+      [en['season.field.ends_on'], '2028-08-18'],
+    ] as const) {
+      await enterDate(page, page.getByLabel(label, { exact: true }), day);
+    }
+    const ofRegion = (text: string): string => text.replace('{region}', REGION_NAME);
+    const amount = page.getByLabel(ofRegion(en['season.settings.priceOf']), { exact: true });
+    await typeInto(page, amount, '150');
+    const currency = page.getByLabel(ofRegion(en['season.settings.currencyOf']), { exact: true });
     await keyTo(page, currency);
     await currency.selectOption('EUR');
+    await openRow(page, page.locator('details.sd-notes'));
     await typeInto(
       page,
-      cost
-        .getByRole('group', { name: en['season.field.note'] })
+      page
+        .getByRole('group', { name: REGION_NAME, exact: true })
         .getByLabel(en['season.language.en']),
       'Travel and meals included.',
     );
-    // The button stands under the form, beside the one that removes a cost.
-    const region = page
-      .getByRole('region', { name: en['season.section.costs'] })
-      .getByRole('group', { name: REGION_NAME, exact: true });
     await press(
       page,
-      region.getByRole('button', { name: en['season.button.saveCost'], exact: true }),
-      seasonPath,
+      page.getByRole('button', { name: en['season.button.save'], exact: true }),
+      SETTINGS_PATH,
     );
-    await expect(statusLine(page)).toHaveText(en['season.done.cost.set']);
-    await expect(
-      page
-        .getByRole('region', { name: en['season.section.costs'] })
-        .getByText(/150.* · Travel and meals included\./u),
-    ).toBeVisible();
+    await expect(statusLine(page)).toHaveText(en['season.done.settings.save']);
+    await expect(page.getByLabel(en['season.field.starts_on'], { exact: true })).toHaveValue(
+      '2028-08-07',
+    );
+    await expect(amount).toHaveValue('150');
+    await expect(currency).toHaveValue('EUR');
+
+    // The place given to the new season stands with its name.
+    await press(page, sectionLink(page, en['season.settings.website']), WEBSITE_PATH);
+    await expectNoScript(page);
+    await openRow(page, page.locator('details#name'));
+    const place = page.getByRole('group', { name: en['season.field.place'], exact: true });
+    await expect(place.getByLabel(en['season.language.en'])).toHaveValue('Example Valley');
+    await expect(place.getByLabel(en['season.language.ro'])).toHaveValue('Valea Exemplu');
 
     // The words of the announced state, in the three languages: its part opens, then the state's row.
     await openRow(page, page.locator('details#words'));
@@ -484,7 +447,7 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     await press(
       page,
       words.getByRole('button', { name: en['season.button.saveWords'] }),
-      seasonPath,
+      WEBSITE_PATH,
     );
     await expect(statusLine(page)).toHaveText(en['season.done.words.set']);
     await openRow(page, page.locator('details#words'));
@@ -498,8 +461,8 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     ).toHaveValue('Example camps are coming');
 
     // The readiness now: nothing blocks; the warnings are listed, and the announcement is offered.
-    await openViews(page);
-    await press(page, stateView(page), statePath);
+    await press(page, backToDates(page), SETTINGS_PATH);
+    await press(page, sectionLink(page, en['season.settings.state']), STATE_PATH);
     const ready = step(page, en['season.state.announced']);
     await expect(
       ready.getByRole('heading', { level: 4, name: en['season.statePage.blocking'] }),
@@ -522,11 +485,7 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     expect(missing.length).toBeGreaterThan(2);
 
     // The announcement, and the history that records it.
-    await press(
-      page,
-      ready.getByRole('button', { name: en['season.button.announced'] }),
-      statePath,
-    );
+    await press(page, ready.getByRole('button', { name: en['season.button.announced'] }), stepPath);
     // The first press asks (docs/panel.md, "Asking before it is done"): the question names the season and its title
     // holds the focus, so that a second Enter answers nothing. It says what is missing, over the page it was asked
     // from: the first two kinds by name, and how many more that page lists (docs/slices/P1-22.md, 3.1;
@@ -546,16 +505,14 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     await press(
       page,
       question.getByRole('button', { name: en['season.button.announced'] }),
-      statePath,
+      STATE_PATH,
     );
     await expectNoScript(page);
     // The box of the newsletter's notice is left ticked (docs/slices/P2-08.md, choice 6): the change asks for
     // the notice too, and a second line says so.
-    await expect(statusLine(page).first()).toHaveText(en['season.done.state']);
-    await expect(statusLine(page).nth(1)).toHaveText(en['season.statePage.noticeSent']);
-    await expect(
-      page.locator('.mk-head-state').getByText(en['season.state.announced']),
-    ).toBeVisible();
+    await expect(statusLine(page)).toHaveText(en['season.done.state']);
+    await expect(page.getByRole('status').nth(1)).toHaveText(en['season.statePage.noticeSent']);
+    await expect(headLine(page)).toHaveText(en['season.state.announced']);
     await expect(page.getByRole('region', { name: en['season.statePage.changed'] })).toBeVisible();
     const history = page.getByRole('region', { name: en['season.statePage.history'] });
     // The rows of the history; the row of the columns' names is not drawn on a phone, where each row is a card.
@@ -566,16 +523,11 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     await expect(cells.nth(0)).toHaveText(en['season.state.draft']);
     await expect(cells.nth(1)).toHaveText(en['season.statePage.person']);
 
-    // The list shows the season in its new state.
-    await openViews(page);
-    await press(page, detailsView(page), seasonPath);
-    await openAlsoHere(page);
-    await press(page, allSeasons(page), SEASONS_PATH);
-    const row = page.getByRole('row').filter({ has: page.getByRole('link', { name }) });
-    await expect(row.getByRole('cell').first()).toHaveText(en['season.state.announced']);
-
-    // Showing it on the website asks first; the sheet stands over the list, and the way back changes nothing.
-    const shows = row.getByRole('button', { name: en['season.button.feature'], exact: true });
+    // Showing it on the website asks first; the sheet stands over the section, and the way back changes nothing.
+    await press(page, backToDates(page), SETTINGS_PATH);
+    await press(page, sectionLink(page, en['season.settings.website']), WEBSITE_PATH);
+    await expect(page.getByText(en['season.settings.notShown'], { exact: true })).toBeVisible();
+    const shows = page.getByRole('button', { name: en['season.button.feature'], exact: true });
     const onSite = page.getByRole('dialog', {
       name: en['season.ask.show'].replace('{name}', name),
     });
@@ -587,7 +539,7 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     await page.keyboard.press('Escape');
     await expect(onSite).toBeHidden();
     await expect(shows).toBeFocused();
-    await expect(row.getByText(en['season.list.isFeatured'], { exact: true })).toHaveCount(0);
+    await expect(page.getByText(en['season.settings.shown'], { exact: true })).toHaveCount(0);
     expect(blockedRequests).toEqual([]);
   });
 
@@ -599,19 +551,24 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     if (shots) await mkdir(SHOTS_DIR, { recursive: true });
     await page.context().setExtraHTTPHeaders(clientOf(testInfo, CLIENT.screens));
     await enrolSam(page);
-    await signIn(page, SAM, SEASONS_PATH);
+    await signIn(page, SAM, NEW_PATH);
 
-    // Each screen, its address and the main buttons in sight as it opens. The rows of a season with its dates are closed,
-    // and its Save comes with the row that is changed (docs/slices/P1-22.md, 3.9; docs/slices/P1-23.md, section 4); a
-    // save of another row is secondary (P1-01, ruling 48). The regions are rows too, a section of Settings, which has no
-    // main button of its own. The state page has none when its step forward is blocked.
+    // Each screen, its address and the main buttons in sight as it opens. The dates and who may know the teams are saved
+    // from the bar of their changes, which is none of these (components/season-editor/SaveChanges.astro). The rows of the
+    // website are closed, and the Save of a season's name comes with its row; a save of another row is secondary (P1-01,
+    // ruling 48). The regions are rows too, a section of Settings, which has no main button of its own. A section has none
+    // where its step forward is blocked or nothing of it may be done.
+    const of = `season=${HOME_SEASON.id}`;
     const screens = [
-      ['list', SEASONS_PATH, 1],
-      ['new', `${SEASONS_PATH}/new`, 1],
-      ['season', `${SEASONS_PATH}/${HOME_SEASON.id}`, 0],
-      ['season-dates', `${SEASONS_PATH}/${HOME_SEASON.id}?open=identity`, 1],
-      ['season-pictures', `${SEASONS_PATH}/${HOME_SEASON.id}?open=pictures`, 0],
-      ['state', `${SEASONS_PATH}/${HOME_SEASON.id}/state`, 'one at most'],
+      ['new', NEW_PATH, 1],
+      ['season', `${SETTINGS_PATH}?${of}`, 'none'],
+      ['season-website', `${WEBSITE_PATH}?${of}`, 0],
+      ['season-name', `${WEBSITE_PATH}?${of}&open=name`, 1],
+      ['season-pictures', `${WEBSITE_PATH}?${of}&open=pictures`, 0],
+      ['season-form', `/season/form?${of}`, 'one at most'],
+      ['season-teams', `/season/teams?${of}`, 'none'],
+      ['season-state', `${STATE_PATH}?${of}`, 'one at most'],
+      ['season-thanks', `/season/thanks?${of}`, 'one at most'],
       ['regions', REGIONS_PATH, 0],
     ] as const;
 
@@ -638,9 +595,6 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
           expect(marked, `a label with a marker against one without, ${at}`).toBeCloseTo(plain, 1);
         }
       }
-      if (screen === 'list') {
-        expect(rules.cells.length, `the cells of ${at}`).toBeGreaterThan(0);
-      }
       for (const align of rules.cells) expect(align, `a cell of ${at}`).toBe('middle');
       const [label] = rules.labels;
       for (const check of rules.checks) {
@@ -659,7 +613,9 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       width: number,
       main: (typeof screens)[number][2],
     ): Promise<void> {
-      await expectNoScript(page);
+      // The bar of the changes brings its script; no other section has one of its own.
+      const holds = screen === 'season' || screen === 'season-teams';
+      await expect(page.locator('main script'), screen).toHaveCount(holds ? 1 : 0);
       await expectScreenRules(screen, width);
       const selects = await page
         .locator('main select')
@@ -674,8 +630,13 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       const drawn = await primaries.count();
       const seen = await page.locator('main .rw-btn--primary').filter({ visible: true }).count();
       const at = `${screen} at ${String(width)}`;
-      expect(drawn, `the primaries of ${at}`).toBe(main === 'one at most' ? Math.min(drawn, 1) : 1);
-      expect(seen, `the primaries in sight of ${at}`).toBe(main === 'one at most' ? drawn : main);
+      if (main === 'none' || main === 'one at most') {
+        expect(drawn, `the primaries of ${at}`).toBeLessThanOrEqual(main === 'none' ? 0 : 1);
+        expect(seen, `the primaries in sight of ${at}`).toBe(drawn);
+      } else {
+        expect(drawn, `the primaries of ${at}`).toBe(1);
+        expect(seen, `the primaries in sight of ${at}`).toBe(main);
+      }
       if (main === 0) {
         await expect(
           page.locator('main details:not([open]) .rw-btn--primary'),
@@ -705,7 +666,7 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
 
       // The error state of a form (§9, item 11): a new season whose address name the schema refuses is
       // drawn again with 422, the fault beside the field and the values posted kept (ruling 26).
-      await page.goto(`${APP_ORIGIN}${SEASONS_PATH}/new`);
+      await page.goto(`${APP_ORIGIN}${NEW_PATH}`);
       const nameGroup = nameGroupOf(page);
       await typeInto(page, nameGroup.getByLabel(en['season.language.en']), 'Example Winter');
       await typeInto(page, page.getByLabel(en['season.field.slug'], { exact: true }), 'Not a slug');
@@ -721,6 +682,69 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       await expect(slug).toHaveAccessibleDescription(new RegExp(en['season.fault.format'], 'u'));
       await review('new-refused', width, 1);
     }
+    expect(blockedRequests).toEqual([]);
+  });
+});
+
+test.describe(`the season's line across the page (season-line) ${HOME_TAG}`, () => {
+  let given: string | undefined;
+
+  test.beforeAll(async () => {
+    given = await grantCoordinator();
+  });
+
+  test.afterAll(async () => {
+    if (given !== undefined) await revokeCoordinator(given);
+  });
+
+  test('each date stands at its day, is taken along the line at once, and Undo puts it back', async ({
+    page,
+    blockedRequests,
+  }, testInfo) => {
+    const refusals = await watchRefusals(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.context().setExtraHTTPHeaders(clientOf(testInfo, CLIENT.line));
+    await enrolSam(page);
+    await signIn(page, SAM, `${SETTINGS_PATH}?season=${HOME_SEASON.id}`);
+
+    // The policy of the pages refuses a `style` attribute: with the places in one, every mark stood at the line's start.
+    await expect(page.locator('[data-line-box][data-drawn]')).toHaveCount(1);
+    const places = await page
+      .locator('[data-line-items] [data-mark]')
+      .evaluateAll((marks) => marks.map((mark) => Math.round(mark.getBoundingClientRect().left)));
+    expect(places.length).toBeGreaterThan(2);
+    expect(new Set(places).size).toBeGreaterThan(2);
+
+    // The first thing done on the page is a drag.
+    const day = page.locator('[name="training_day"]');
+    const before = await day.inputValue();
+    const mark = page.locator('[data-item="training"] [data-mark]');
+    const box = await mark.boundingBox();
+    if (box === null) throw new Error('The training day has no mark on the line');
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y, { steps: 5 });
+    await page.mouse.up();
+    await expect(day).not.toHaveValue(before);
+    const bar = page.locator('.sd-save');
+    await expect(bar).toBeVisible();
+
+    // Each field that takes the focus comes to rest clear of the bar (WCAG 2.2, 2.4.11).
+    const fields = page.locator('.sd-price input, .sd-place input');
+    for (const field of await fields.all()) {
+      await field.focus();
+      const [its, over] = [await field.boundingBox(), await bar.boundingBox()];
+      if (its === null || over === null) throw new Error('A field or the bar is not drawn');
+      const clear =
+        its.y + its.height <= over.y || its.x >= over.x + over.width || its.x + its.width <= over.x;
+      expect(clear, (await field.getAttribute('name')) ?? '').toBe(true);
+    }
+
+    await bar.getByText(en['season.settings.undo'], { exact: true }).click();
+    await expect(day).toHaveValue(before);
+    await expect(bar).toBeHidden();
+    expect(refusals).toEqual([]);
     expect(blockedRequests).toEqual([]);
   });
 });

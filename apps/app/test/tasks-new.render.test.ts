@@ -1,7 +1,10 @@
-// docs/hardening.md, review H4, P3-05.2: the leader's page of a new task (/portal/team/tasks/new) passed its
+// docs/hardening.md, review H4, P3-05.2: the address a leader's new task is posted to (/portal/team/tasks/new) passed its
 // post to every manager's action, so a hand-made `task.remove` or `task.detach` posted there removed a task or
-// cleared its file and left the file with nothing naming it. The page draws `task.add` alone and now holds its
-// post to that action.
+// cleared its file and left the file with nothing naming it. The form is of `task.add` alone, and the post is held to
+// that action.
+//
+// docs/slices/P1-23.md, section 4: the page became a sheet over the team's tasks (/team/tasks). A new task leads back to
+// that list, where a made one led to a page of its own, for whom it is given to is in the same form.
 //
 // The page is drawn with the container API; its loaders, its transaction and the task functions of
 // @platform/season are stand-ins, so what is checked is which of them a post reaches. Every id and name is
@@ -14,7 +17,12 @@ import { actorOf, PERSONAS } from '@platform/core/access/harness';
 import { translator } from '@platform/i18n';
 import { createTask, removeTask, setAttachment } from '@platform/season/tasks/tasks';
 
-import { leaderRequest, loadNewTask } from '../src/components/tasks/load.ts';
+import {
+  leaderRequest,
+  loadMyTasks,
+  loadNewTask,
+  loadTeamTasks,
+} from '../src/components/tasks/load.ts';
 import type { Session } from '../src/guard.ts';
 import type { AppServices } from '../src/middleware.ts';
 import NewTaskPage from '../src/pages/portal/team/tasks/new.astro';
@@ -27,7 +35,13 @@ vi.mock('@platform/season/tasks/tasks', async (importOriginal) => {
 
 vi.mock('../src/components/tasks/load.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, leaderRequest: vi.fn(), loadNewTask: vi.fn() };
+  return {
+    ...actual,
+    leaderRequest: vi.fn(),
+    loadMyTasks: vi.fn(),
+    loadNewTask: vi.fn(),
+    loadTeamTasks: vi.fn(),
+  };
 });
 
 vi.mock('../src/staff.ts', async (importOriginal) => {
@@ -118,13 +132,21 @@ beforeEach(() => {
     t: translator('en'),
     actor,
   });
+  vi.mocked(loadTeamTasks).mockResolvedValue({
+    teams: [],
+    team: undefined,
+    tasks: [],
+    actor,
+    manages: false,
+  });
+  vi.mocked(loadMyTasks).mockResolvedValue({ tasks: [], actor });
   vi.mocked(loadNewTask).mockResolvedValue({ teams: [], people: new Map(), days: [] });
   vi.mocked(removeTask).mockResolvedValue([FILE]);
   vi.mocked(setAttachment).mockResolvedValue(FILE);
   vi.mocked(createTask).mockResolvedValue(TASK);
 });
 
-describe("the leader's new-task page takes the action it draws (P3-05.2)", () => {
+describe("the post of a leader's new task takes the one action it is of (P3-05.2)", () => {
   test.each([
     ['task.remove', { action: 'task.remove', task: TASK, expected: '1' }],
     ['task.detach', { action: 'task.detach', task: TASK }],
@@ -140,10 +162,10 @@ describe("the leader's new-task page takes the action it draws (P3-05.2)", () =>
     },
   );
 
-  test('a new task is still made and leads to its page (the control)', async () => {
+  test('a new task is still made and leads to the list it is on (the control)', async () => {
     const answer = await post({ action: 'task.add', team: TEAM, title: 'Paint the hall' });
 
     expect(createTask).toHaveBeenCalledOnce();
-    expect(answer.seeOther).toContain(TASK);
+    expect(answer.seeOther).toBe('/team/tasks?show=all&done=task.add');
   });
 });

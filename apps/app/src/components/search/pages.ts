@@ -38,7 +38,7 @@ export const OLD_NAMES: Readonly<Record<string, readonly MessageKey[]>> = {
   '/admin/pages': ['search.old.content'],
   '/admin/audit': ['search.old.audit'],
   '/admin/audit/access': ['search.old.auditAccess'],
-  '/admin/people': ['search.old.people'],
+  '/everyone': ['search.old.people'],
   '/admin/roles': ['search.old.people'],
 };
 

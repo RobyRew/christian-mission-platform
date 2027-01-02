@@ -1,0 +1,70 @@
+---
+/**
+ * The question before an event is cancelled, brought back or removed, and before the newsletter's subscribers are told of
+ * it (docs/slices/P1-22.md, 3.3; docs/panel.md, "Asking before it is done"). A cancellation and its return offer "Tell them
+ * now" (docs/slices/P1-24.md, section 6); a removal tells nobody, so it offers nothing.
+ */
+import { type Locale, type MessageKey, translator } from '@platform/i18n';
+import { wordsIn } from '@platform/season/events/calendar';
+import type { EventRecord } from '@platform/season/events/events';
+
+import Question from '../panel/Question.astro';
+
+import type { Ask } from './office.ts';
+
+interface Props {
+  ask: Ask;
+  event: EventRecord;
+  action: string;
+  back: string;
+  locale: Locale;
+}
+
+const { ask, event, action, back, locale } = Astro.props;
+const t = translator(locale);
+const ASKED: Readonly<
+  Record<Ask, { action: string; title: MessageKey; line?: MessageKey; does: MessageKey }>
+> = {
+  cancel: {
+    action: 'event.cancel',
+    title: 'events.cancel.ask',
+    line: 'events.cancel.text',
+    does: 'events.cancel.do',
+  },
+  restore: { action: 'event.restore', title: 'events.restore.ask', does: 'events.restore.do' },
+  remove: {
+    action: 'event.remove',
+    title: 'events.remove.ask',
+    line: 'events.remove.text',
+    does: 'events.remove.do',
+  },
+  newsletter: {
+    action: 'event.newsletter',
+    title: 'events.subscribers.ask',
+    line: 'events.subscribers.text',
+    does: 'events.subscribers.tell',
+  },
+};
+const asked = ASKED[ask];
+---
+
+<Question
+  title={t(asked.title, { title: wordsIn(event.title, locale) })}
+  lines={asked.line === undefined ? [] : [t(asked.line)]}
+  does={t(asked.does)}
+  kind={ask === 'remove' || ask === 'cancel' ? 'danger' : 'primary'}
+  action={action}
+  fields={[
+    ['action', asked.action],
+    ['expected', String(event.version)],
+  ]}
+  back={back}
+  locale={locale}
+>
+  {(ask === 'cancel' || ask === 'restore') && (
+    <label class="se-check">
+      <input name="tell" type="checkbox" value="yes" />
+      <span>{t('events.tell')}</span>
+    </label>
+  )}
+</Question>

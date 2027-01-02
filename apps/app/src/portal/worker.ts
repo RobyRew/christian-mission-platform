@@ -80,7 +80,7 @@ import { DOOR_PATH, OFFICE_TODAY, OWN_TODAY } from '../components/door/paths.ts'
 import { SHELF } from '../components/finance/photo-shelf.ts';
 import { SESSIONS_PATH } from '../components/portal/words.ts';
 import { RETURN_PARAMETER } from '../components/second-factor/words.ts';
-import { TEAM_PATH } from '../components/reveal/words.ts';
+import { OPENING_POST, TEAM_PATH } from '../components/reveal/words.ts';
 import { DEFAULT_TIME_ZONE } from '../components/season-editor/values.ts';
 import {
   SYNC_COPY,
@@ -152,6 +152,7 @@ export const OFFLINE_PATHS: readonly string[] = [
   '/me',
   '/account',
   '/settings/notifications',
+  TEAM_PATH,
   '/portal/team',
   '/portal/tasks',
   '/money',
@@ -272,12 +273,15 @@ const WRITES = new RegExp(
   '^(/home|/checklists/' + ID + '|/portal/money/' + ID + '/(new|offline)|/portal/tasks(/offline)?|' +
   '/portal/team/tasks/' + ID + ')$');
 const NEW_EXPENSE = new RegExp('^/portal/money/(' + ID + ')/new$');
-const TASK_PAGES = new RegExp('^/portal/(tasks|team/tasks/' + ID + ')$');
+// The tasks of the person's team and one of them, and the addresses they had (docs/slices/P1-23.md, section 4).
+const TASK_PAGES = new RegExp('^(?:/team/tasks(?:/' + ID + ')?|/portal/(?:tasks|team/tasks/' + ID + '))$');
 // Today at camp draws the person's tasks with their boxes and posts them here; no device keeps it, so a tick made there
 // leads to "My tasks".
 const TODAY = '/home';
 const TASKS_KEPT = '/portal/tasks/offline';
-const MY_TASKS = '/portal/tasks';
+// Where a tick is posted, whose page is at the short address.
+const OLD_TASKS = new RegExp('^/portal/(?:tasks|team/tasks(/' + ID + '))$');
+const MY_TASKS = '/team/tasks';
 // My trip is kept as one page a season, under the address of what to bring; the addresses its parts had are answered with
 // that of the season kept first, and /trip/<slug> with that of its own season, which the copy names (data-kept-trip).
 const TRIP = '/trip';
@@ -295,8 +299,8 @@ const TO_BRING = new RegExp('^i[a-z0-9]{10}$');
 // The person whose list was read last, and when, kept as entries of the writing cache.
 const OWNER = SYNC + '/owner';
 const WRITING_STAMP = SYNC + '/read-at';
-// Where a person opens their team (docs/slices/P1-24.md, section 3).
-const TEAM = ${JSON.stringify(TEAM_PATH)};
+// Where the press that opens a team is posted (docs/slices/P1-24.md, section 3).
+const TEAM = ${JSON.stringify(OPENING_POST)};
 const OWNER_MARK = new RegExp('data-owner="(' + ID + ')"');
 const DEVICE_LIST = new RegExp('(<ul[^>]*data-sync-device[^>]*>)[^]*?(</ul>)');
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -736,6 +740,12 @@ function send(path, type, fields, replay) {
   });
 }
 
+// The page of tasks whose posts go to 'path'.
+function tasksAt(path) {
+  const found = OLD_TASKS.exec(path);
+  return found ? MY_TASKS + (found[1] || '') : undefined;
+}
+
 // Where a write kept on the device leads: the page of the task it changed, at that task, which says that it waits; the
 // kept copy of My trip, at the item that was ticked; for any other, /portal/sync.
 function afterKept(url, form) {
@@ -744,7 +754,7 @@ function afterKept(url, form) {
   const task = 'task-' + String(form.get('task') || '');
   const own = [TODAY, TASKS_KEPT].includes(url.pathname) || TASK_PAGES.test(url.pathname);
   if (!own || !ONE_TASK.test(task)) return SYNC + '#sync-device';
-  return (TASK_PAGES.test(url.pathname) ? url.pathname : MY_TASKS) + url.search + '#' + task;
+  return (tasksAt(url.pathname) || MY_TASKS) + url.search + '#' + task;
 }
 
 // A post of a page that writes: sent with a key made here; kept with that key when the network fails.
@@ -957,7 +967,8 @@ async function heldMark(page) {
 // The page a held write was made on, where it is written again: the usual address of a kept page.
 function pageOf(path) {
   const page = path.split('?')[0];
-  if (page === TASKS_KEPT) return '/portal/tasks';
+  const tasks = page === TASKS_KEPT ? MY_TASKS : tasksAt(page);
+  if (tasks) return tasks;
   return page.replace(new RegExp('^(/portal/money/' + ID + ')/offline$'), '$1/new');
 }
 

@@ -1,0 +1,103 @@
+---
+/**
+ * The office's calendar on a phone (docs/slices/P1-22.md, 3.3): the days that have something, from today, under the names of
+ * their months. A day opens its sheet by its number, and each thing its own. The programme of a day is one line, and an
+ * event of several days stands on its first. An event has the place a notification and a calendar file name, as in a
+ * person's own calendar.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { monthOfDay, monthTitle } from '@platform/season/events/calendar';
+
+import { dayName, type Entry, headed, lineOf, weekdayShort } from './office.ts';
+
+interface Props {
+  entries: readonly Entry[];
+  /** The first day of the list. */
+  from: string;
+  today: string;
+  locale: Locale;
+  dayHref: (day: string) => string;
+  entryHref: (entry: Entry) => string;
+  /** The way to the days before today, or back from them. */
+  earlier: { href: string; label: string };
+}
+
+const { entries, from, today, locale, dayHref, entryHref, earlier } = Astro.props;
+const t = translator(locale);
+/** What began before the list stands on the first day of it. */
+const dayOf = (entry: Entry): string | undefined => {
+  const [first] = entry.days;
+  if (first === undefined || first >= from) return first;
+  return entry.days.includes(from) ? from : undefined;
+};
+const days = new Map<string, Entry[]>([[today, []]]);
+for (const entry of entries) {
+  const day = dayOf(entry);
+  if (day !== undefined) days.set(day, [...(days.get(day) ?? []), entry]);
+}
+/** Its hours in full with its place; of a cancelled one when it was, and of a task whose it is. */
+function lineIn(entry: Entry): string | undefined {
+  if (entry.kind === 'task') return `${t('tasks.task.page')}, ${entry.whom?.text ?? ''}`;
+  if (!entry.cancelled) return lineOf({ ...entry, hour: entry.hours });
+  return entry.hour === undefined
+    ? t('events.cancelled')
+    : t('events.wasAt', { when: lineOf(entry) ?? '' });
+}
+const months = [
+  ...Map.groupBy(
+    [...days].toSorted(([one], [other]) => (one < other ? -1 : 1)),
+    ([day]) => day.slice(0, 7),
+  ),
+];
+---
+
+<div class="oc-list">
+  <a class="oc-earlier" href={earlier.href}>
+    {earlier.label}
+  </a>
+  {months.map(([month, of]) => (
+    <section aria-labelledby={`oc-${month}`}>
+      <h2 class="oc-heading" id={`oc-${month}`}>
+        {headed(monthTitle(monthOfDay(`${month}-01`), locale), locale)}
+      </h2>
+      <ol class="oc-days" role="list">
+        {of.map(([day, things]) => (
+          <li class:list={['oc-of', day === today && 'oc-of--today']} id={`day-${day}`}>
+            <a
+              class="oc-date"
+              href={dayHref(day)}
+              aria-label={t('events.day.open', { day: dayName(day, locale, today) })}
+              aria-current={day === today ? 'date' : undefined}
+            >
+              <span>{weekdayShort(day, locale)}</span>
+              <b>{Number(day.slice(8))}</b>
+            </a>
+            {things.length === 0 ? (
+              <p class="oc-none">{t('events.nothing.today')}</p>
+            ) : (
+              <ul role="list">
+                {things.map((entry) => (
+                  <li id={(entry.event?.id ?? entry.seen) === undefined ? undefined : entry.key}>
+                    <a class="oc-thing" href={entryHref(entry)}>
+                      <span class:list={['oc-title', entry.cancelled && 'oc-title--gone']}>
+                        {entry.look === 'team' && (
+                          <span
+                            class="oc-dot"
+                            data-team={entry.whom?.colour ?? 'none'}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span lang={entry.lang}>{entry.title}</span>
+                      </span>
+                      <span class="oc-line">{lineIn(entry)}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
+  ))}
+</div>

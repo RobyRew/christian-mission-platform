@@ -82,13 +82,13 @@ function form(pairs: Record<string, string>): URLSearchParams {
 const WORDS = { 'title.en': 'Thank you', 'body.en': 'A paragraph of thanks.' };
 
 describe('performThanksAction', () => {
-  test('save without a version inserts a new thank-you and goes back to the tab', async () => {
+  test('save without a version inserts a new thank-you', async () => {
     const { client, sql } = scripted();
     const done = await performThanksAction(client, {
       season: SEASON,
       form: form({ action: 'save', ...WORDS }),
     });
-    expect(done).toEqual({ done: 'save', path: `/admin/seasons/${SEASON}/thanks` });
+    expect(done).toEqual({ done: 'save' });
     expect(sql.some((text) => text.includes('insert into season_thanks'))).toBe(true);
     expect(sql.some((text) => text.includes('update season_thanks'))).toBe(false);
   });
@@ -120,7 +120,7 @@ describe('performThanksAction', () => {
       season: SEASON,
       form: form({ action: 'remove', expected: '3' }),
     });
-    expect(done).toEqual({ done: 'remove', path: `/admin/seasons/${SEASON}/thanks` });
+    expect(done).toEqual({ done: 'remove' });
     const at = sql.findIndex((text) => text.includes('delete from season_thanks'));
     expect(values[at]?.at(-1)).toBe(3);
   });

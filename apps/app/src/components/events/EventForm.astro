@@ -1,55 +1,59 @@
 ---
 /**
- * An event's form (docs/slices/P2-07.md, choices 1 to 3), for a new event and for one being changed, in the
- * order a person thinks of one: what it is, when and where, who it is for. The audience is a row of chips, and
- * only the choice that audience needs is drawn under it; the hours leave when the event lasts all day; the
- * time zone, which comes from the season, folds. A style sheet does it with `:has()`, so there is no script,
- * and a browser without it draws every field. What is not drawn is posted as it was, and the store keeps of
- * it only what the audience names. A field a refusal names carries its sentence. "Tell them now" at its foot
- * is of this save alone and never kept (docs/slices/P1-24.md, section 6).
+ * What is asked of an event (docs/slices/P1-22.md, 3.3), in the sheet of a new one and in that of one that is there: its
+ * title, what it is, the day and its hours, where, and who it is for. The rest waits behind one line, "More": a whole day,
+ * the last of several days, the season, a description and the time zone, which comes from the season.
+ *
+ * Who it is for is a row of chips, and only what that answer needs is drawn under it: the teams, one or several of them;
+ * a region; a role. A thing of a day's programme is for all who come or for teams, and lasts no whole day, so the other
+ * answers leave. A style sheet does it with `:has()`, so there is no script, and a browser without it draws every
+ * field; the store keeps of what is posted only what the answer names. A field a refusal names carries its sentence.
+ *
+ * "Tell them now" is of this press alone and never kept (docs/slices/P1-24.md, section 6).
  */
 import { ROLE_KEYS } from '@platform/core/access/catalogue';
+import { type Locale, type MessageKey, translator } from '@platform/i18n';
 import { wordsIn } from '@platform/season/events/calendar';
-import type { EventChoices } from '@platform/season/events/events';
 import {
-  AUDIENCES,
+  type Audience,
   DESCRIPTION_MOST,
-  EVENT_KINDS,
+  type EventKind,
   PLACE_MOST,
   TITLE_MOST,
 } from '@platform/season/events/input';
-import { type Locale, translator } from '@platform/i18n';
 import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
 import Fold from '../makers/Fold.astro';
-import Card from '../panel/Card.astro';
-import Help from '../panel/Help.astro';
 import Field from '../staff/Field.astro';
 import type { Values } from '../staff/form.ts';
 import Translated from '../staff/Translated.astro';
 
 import '../staff/editor.css';
-import { AUDIENCE_WORDS, controlOf, KIND_WORDS, ROLE_WORDS } from './words.ts';
+import type { FormChoices } from './load.ts';
+import { controlOf, KIND_WORDS, ROLE_WORDS } from './words.ts';
+import './event-form.css';
 
 interface Props {
   /** Unique on the page, the start of each field's id. */
   id: string;
   values: Values;
-  choices: EventChoices;
+  /** The teams chosen, which a form posts one by one. */
+  teams: readonly string[];
+  choices: FormChoices;
   locale: Locale;
   /** The fields a refusal named. */
   faults: readonly string[];
+  /** The day stands in the title of the sheet, and is not asked again. */
+  dayInTitle?: boolean;
 }
 
-const { id, values, choices, locale, faults } = Astro.props;
+const { id, values, teams, choices, locale, faults, dayInTitle = false } = Astro.props;
 const t = translator(locale);
 const value = (field: string): string => values[field] ?? '';
-const fault = (field: string): 'invalid' | undefined =>
-  faults.includes(field) ? 'invalid' : undefined;
+const fault = (...fields: string[]): 'invalid' | undefined =>
+  fields.some((field) => faults.includes(field)) ? 'invalid' : undefined;
 /** A text in three languages is refused for its English, the one that must be there. */
 const faultMap = new Map(faults.map((field) => [controlOf(field).replace('-', '.'), 'invalid']));
-const seasonName = (season: string): string =>
-  wordsIn(choices.seasons.find((each) => each.id === season)?.name ?? { en: '' }, locale);
 const field = (name: string, label: string) => ({
   prefix: 'season' as const,
   id: `${id}-${name}`,
@@ -60,125 +64,240 @@ const field = (name: string, label: string) => ({
   fault: fault(name),
 });
 
+/** What it is, the everyday ones first. */
+const KINDS: readonly EventKind[] = ['meeting', 'programme', 'training', 'deadline', 'other'];
+/** Who it is for, from those who come to everybody. */
+const WHOM: Readonly<Record<Audience, MessageKey>> = {
+  season: 'events.who.season',
+  team: 'events.who.team',
+  region: 'events.who.region',
+  role: 'events.who.role',
+  public: 'events.who.public',
+};
+/** Those the reader may write for, and one that stands already. */
+const audiences = (Object.keys(WHOM) as Audience[]).filter(
+  (audience) => choices.audiences.includes(audience) || value('visibility') === audience,
+);
+/** A programme is of a season, for all who come or for teams: nobody who writes for a region alone has one to write. */
+const kinds = KINDS.filter(
+  (kind) => kind !== 'programme' || choices.audiences.includes('season') || value('kind') === kind,
+);
+
+const season = value('season');
+/** The teams of the season it is of; every one in reach before it is of any. */
+const seasonTeams = choices.teams.filter((team) => season === '' || team.season === season);
+const several = new Set(choices.teams.map((team) => team.season)).size > 1 && season === '';
+const seasonName = (of: string): string =>
+  wordsIn(choices.seasons.find((each) => each.id === of)?.name ?? { en: '' }, locale);
+
 const ZONES = [...Intl.supportedValuesOf('timeZone'), 'UTC'].sort();
 const zone = value('timeZone');
 /** The zones offered, and one the list does not hold, as a refused post gave it. */
 const zones = zone === '' || ZONES.includes(zone) ? ZONES : [zone, ...ZONES];
 
-/** The menus of the audience: each is drawn for the audiences named in `when`. */
-const places = [
-  {
-    name: 'region',
-    label: t('events.field.region'),
-    none: t('events.choice.noRegion'),
-    options: choices.regions.map((region) => ({
-      value: region.id,
-      label: wordsIn(region.name, locale),
-    })),
-  },
-  {
-    name: 'team',
-    label: t('events.field.team'),
-    none: t('events.choice.noTeam'),
-    options: choices.teams.map((team) => ({
-      value: team.id,
-      label: `${team.name}, ${seasonName(team.season)}`,
-    })),
-  },
-  {
-    name: 'role',
-    label: t('events.field.role'),
-    none: t('events.choice.noRole'),
-    options: ROLE_KEYS.map((role) => ({ value: role, label: t(ROLE_WORDS[role]) })),
-  },
-  {
-    name: 'season',
-    label: t('events.field.season'),
-    none: t('events.choice.noSeason'),
-    options: choices.seasons.map((season) => ({
-      value: season.id,
-      label: wordsIn(season.name, locale),
-    })),
-  },
+const last = value('endsOn');
+/** What "More" holds now, read without opening it. */
+const held = [
+  value('allDay') === 'yes' ? t('events.field.allDay') : undefined,
+  last !== '' && last !== value('startsOn') ? t('events.form.until') : undefined,
+  value('description.en') === '' ? undefined : t('events.field.description'),
+]
+  .filter((part) => part !== undefined)
+  .join(', ');
+
+/** A menu of the form: the places the audience names, and the season behind "More". */
+interface Menu {
+  name: string;
+  label: string;
+  none: string;
+  options: readonly { value: string; label: string }[];
+}
+const regions: Menu = {
+  name: 'region',
+  label: t('events.field.region'),
+  none: t('events.choice.noRegion'),
+  options: choices.regions.map((region) => ({
+    value: region.id,
+    label: wordsIn(region.name, locale),
+  })),
+};
+const roles: Menu = {
+  name: 'role',
+  label: t('events.field.role'),
+  none: t('events.choice.noRole'),
+  options: ROLE_KEYS.map((role) => ({ value: role, label: t(ROLE_WORDS[role]) })),
+};
+const seasons: Menu = {
+  name: 'season',
+  label: t('events.field.season'),
+  none: t('events.choice.noSeason'),
+  options: choices.seasons.map((each) => ({ value: each.id, label: wordsIn(each.name, locale) })),
+};
+const menus = [
+  { ...regions, more: false },
+  { ...roles, more: false },
 ];
 ---
 
-<div class="evf">
-  <Card>
-    <Translated
-      prefix="season"
-      id={`${id}-title`}
-      name="title"
-      legend={t('events.field.title')}
-      values={values}
-      faults={faultMap}
-      locale={locale}
-      max={TITLE_MOST}
-      required
+<div class="se-page evf">
+  <Translated
+    prefix="season"
+    id={`${id}-title`}
+    name="title"
+    legend={t('events.field.title')}
+    values={values}
+    faults={faultMap}
+    locale={locale}
+    max={TITLE_MOST}
+    required
+  />
+  <div id={`${id}-kind`}>
+    <ChoiceChips
+      type="radio"
+      name="kind"
+      legend={t('events.form.what')}
+      steady
+      invalid={fault('kind') !== undefined}
+      options={kinds.map((kind) => ({
+        value: kind,
+        label: t(KIND_WORDS[kind]),
+        checked: value('kind') === kind,
+      }))}
     />
-    <div id={`${id}-kind`}>
+  </div>
+  <div class:list={['evf-when', dayInTitle && 'evf-when--hours']}>
+    {dayInTitle ? (
+      <input type="hidden" name="startsOn" value={value('startsOn')} />
+    ) : (
+      <div class="evf-day">
+        <Field {...field('startsOn', t('events.form.day'))} type="date" required />
+      </div>
+    )}
+    <div class="evf-hour">
+      <Field {...field('startTime', t('events.form.from'))} type="time" />
+    </div>
+    <div class="evf-hour">
+      <Field {...field('endTime', t('events.form.to'))} type="time" />
+    </div>
+  </div>
+  <Field {...field('place', t('events.form.where'))} maxlength={PLACE_MOST} />
+  <div class="evf-who" id={`${id}-visibility`}>
+    <ChoiceChips
+      type="radio"
+      name="visibility"
+      legend={t('events.field.audience')}
+      steady
+      invalid={fault('visibility') !== undefined}
+      options={audiences.map((audience) => ({
+        value: audience,
+        label: t(WHOM[audience]),
+        checked: value('visibility') === audience,
+      }))}
+    />
+    <div
+      class="evf-teams"
+      id={`${id}-team`}
+      role="group"
+      aria-describedby={fault('team') === undefined ? undefined : `${id}-team-fault`}
+    >
       <ChoiceChips
-        type="radio"
-        name="kind"
-        legend={t('events.field.kind')}
-        invalid={fault('kind') !== undefined}
-        options={EVENT_KINDS.map((kind) => ({
-          value: kind,
-          label: t(KIND_WORDS[kind]),
-          checked: value('kind') === kind,
+        type="checkbox"
+        name="team"
+        legend={t('events.who.teams')}
+        steady
+        invalid={fault('team') !== undefined}
+        options={seasonTeams.map((team) => ({
+          value: team.id,
+          label: several ? `${team.name}, ${seasonName(team.season)}` : team.name,
+          checked: teams.includes(team.id),
         }))}
       />
+      {fault('team') !== undefined && (
+        <p class="se-fault" id={`${id}-team-fault`}>
+          {t('events.fault.field')}
+        </p>
+      )}
     </div>
-    <Translated
-      prefix="season"
-      id={`${id}-description`}
-      name="description"
-      legend={t('events.field.descriptionOptional')}
-      values={values}
-      faults={faultMap}
-      locale={locale}
-      max={DESCRIPTION_MOST}
-      multiline
-    />
-  </Card>
-
-  <Card title={t('events.group.when')} id={`${id}-when`}>
-    <div class="evf-when">
-      <Field {...field('startsOn', t('events.field.startsOn'))} type="date" required />
-      <div class="evf-hour">
-        <Field {...field('startTime', t('events.field.startTime'))} type="time" />
+    {menus.map((menu) => (
+      <div class={`se-field evf-place evf-place--${menu.name}`}>
+        <label class="se-label" for={`${id}-${menu.name}`}>
+          {menu.label}
+        </label>
+        <select
+          id={`${id}-${menu.name}`}
+          name={menu.name}
+          aria-describedby={fault(menu.name) === undefined ? undefined : `${id}-${menu.name}-fault`}
+          aria-invalid={fault(menu.name) === undefined ? undefined : 'true'}
+        >
+          <option value="" selected={value(menu.name) === ''}>
+            {menu.none}
+          </option>
+          {menu.options.map((option) => (
+            <option value={option.value} selected={value(menu.name) === option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        {fault(menu.name) !== undefined && (
+          <p id={`${id}-${menu.name}-fault`} class="se-fault">
+            {t('events.fault.field')}
+          </p>
+        )}
       </div>
-      <Field
-        {...field('endsOn', t('events.field.endsOn'))}
-        type="date"
-        hint={t('events.hint.endsOn')}
-      />
-      <div class="evf-hour">
-        <Field {...field('endTime', t('events.field.endTime'))} type="time" />
+    ))}
+  </div>
+  <Fold
+    title={t('events.form.more')}
+    value={held}
+    open={fault('timeZone', 'endsOn', 'description', 'season') !== undefined || zone === ''}
+    class="evf-more"
+  >
+    <div class="evf-rest">
+      <label class="se-check evf-whole">
+        <input
+          id={`${id}-allDay`}
+          name="allDay"
+          type="checkbox"
+          value="yes"
+          checked={value('allDay') === 'yes'}
+        />
+        <span>{t('events.field.allDay')}</span>
+      </label>
+      <div class="evf-until">
+        <Field {...field('endsOn', t('events.form.until'))} type="date" />
       </div>
-    </div>
-    <label class="se-check">
-      <input
-        id={`${id}-allDay`}
-        name="allDay"
-        type="checkbox"
-        value="yes"
-        checked={value('allDay') === 'yes'}
+      <div class="se-field evf-place--season">
+        <label class="se-label" for={`${id}-season`}>
+          {seasons.label}
+        </label>
+        <select
+          id={`${id}-season`}
+          name="season"
+          aria-invalid={fault('season') === undefined ? undefined : 'true'}
+        >
+          <option value="" selected={season === ''}>
+            {seasons.none}
+          </option>
+          {seasons.options.map((option) => (
+            <option value={option.value} selected={season === option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <Translated
+        prefix="season"
+        id={`${id}-description`}
+        name="description"
+        legend={t('events.field.description')}
+        values={values}
+        faults={faultMap}
+        locale={locale}
+        max={DESCRIPTION_MOST}
+        multiline
       />
-      <span>{t('events.field.allDay')}</span>
-    </label>
-    <Field
-      {...field('place', t('events.field.place'))}
-      hint={t('events.hint.place')}
-      maxlength={PLACE_MOST}
-    />
-    <Fold
-      title={t('events.field.timeZone')}
-      value={zone}
-      open={fault('timeZone') !== undefined || zone === ''}
-    >
       <div class="se-field">
-        <label class="app-sr" for={`${id}-timeZone`}>
+        <label class="se-label" for={`${id}-timeZone`}>
           {t('events.field.timeZone')}
         </label>
         <select
@@ -200,141 +319,22 @@ const places = [
           </p>
         )}
       </div>
-    </Fold>
-  </Card>
-
-  <Card>
-    <div class="pk-helped evf-who" id={`${id}-visibility`}>
-      <div class="pk-help-head">
-        <h2 class="pk-card-title">{t('events.field.audience')}</h2>
-        <Help about={t('events.field.audience')} open={fault('visibility') !== undefined} />
-      </div>
-      <p id={`${id}-visibility-hint`} class="se-hint pk-help-text">
-        {t('events.hint.who')}
-      </p>
-      <ChoiceChips
-        type="radio"
-        name="visibility"
-        legend={t('events.field.audience')}
-        legendHidden
-        describedby={`${id}-visibility-hint`}
-        invalid={fault('visibility') !== undefined}
-        options={AUDIENCES.map((audience) => ({
-          value: audience,
-          label: t(AUDIENCE_WORDS[audience]),
-          checked: value('visibility') === audience,
-        }))}
+    </div>
+  </Fold>
+  <div class="evf-tell">
+    <label class="se-check">
+      <input
+        id={`${id}-tell`}
+        name="tell"
+        type="checkbox"
+        value="yes"
+        checked={value('tell') === 'yes'}
+        aria-describedby={`${id}-tell-hint`}
       />
-    </div>
-    <div class="evf-places">
-      {places.map((place) => (
-        <div class={`se-field evf-place evf-place--${place.name}`}>
-          <label class="se-label" for={`${id}-${place.name}`}>
-            {place.label}
-          </label>
-          <select
-            id={`${id}-${place.name}`}
-            name={place.name}
-            aria-describedby={
-              fault(place.name) === undefined ? undefined : `${id}-${place.name}-fault`
-            }
-            aria-invalid={fault(place.name) === undefined ? undefined : 'true'}
-          >
-            <option value="" selected={value(place.name) === ''}>
-              {place.none}
-            </option>
-            {place.options.map((option) => (
-              <option value={option.value} selected={value(place.name) === option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          {fault(place.name) !== undefined && (
-            <p id={`${id}-${place.name}-fault`} class="se-fault">
-              {t('events.fault.field')}
-            </p>
-          )}
-        </div>
-      ))}
-    </div>
-    <div class="evf-tell">
-      <label class="se-check">
-        <input
-          id={`${id}-tell`}
-          name="tell"
-          type="checkbox"
-          value="yes"
-          checked={value('tell') === 'yes'}
-          aria-describedby={`${id}-tell-hint`}
-        />
-        <span>{t('events.tell')}</span>
-      </label>
-      <p id={`${id}-tell-hint`} class="se-hint">
-        {t('events.tell.hint')}
-      </p>
-    </div>
-  </Card>
+      <span>{t('events.tell')}</span>
+    </label>
+    <p id={`${id}-tell-hint`} class="se-hint">
+      {t('events.tell.hint')}
+    </p>
+  </div>
 </div>
-
-<style>
-  .evf {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    min-width: 0;
-  }
-
-  /* The day and the hour of each end on one line, on a phone too. */
-  .evf-when {
-    display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    align-items: start;
-    gap: 0.875rem 0.75rem;
-  }
-
-  @media (min-width: 64rem) {
-    .evf-when {
-      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 3fr) minmax(0, 2fr);
-    }
-  }
-
-  .evf-who {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-  }
-
-  .evf-places {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
-    gap: 0.875rem 1rem;
-  }
-
-  .evf-tell {
-    display: grid;
-    gap: 0.125rem;
-  }
-
-  /* An all-day event has no hours: its two days share the line. */
-  .evf:has(input[name='allDay']:checked) .evf-hour {
-    display: none;
-  }
-
-  .evf:has(input[name='allDay']:checked) .evf-when {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  /*
-   * The menu of a place is drawn for the audience that needs it. A public event may name a region of its own:
-   * one that does keeps it in sight.
-   */
-  .evf:has(input[name='visibility'][value='team']:checked) .evf-place--season,
-  .evf:has(input[name='visibility']:not([value='team']):checked) .evf-place--team,
-  .evf:has(input[name='visibility']:not([value='role']):checked) .evf-place--role,
-  .evf:has(input[name='visibility']:is([value='season'], [value='team'], [value='role']):checked)
-    .evf-place--region,
-  .evf:has(input[name='visibility'][value='public']:checked)
-    .evf-place--region:has(option[value='']:checked) {
-    display: none;
-  }
-</style>

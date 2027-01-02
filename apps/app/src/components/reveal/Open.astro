@@ -4,8 +4,10 @@
  * to reach, who else goes, the next meeting with the way to keep the dates, and what is true of the village. The frame
  * draws the village's name as the page's heading.
  *
- * A leader who may read the travel of their people has them as a list with when each one arrives. A leader who knows
- * before the others reads that it is a secret for them, how many go and who leads, and one button, to the office: the
+ * A leader has their people as a list, with when each one arrives and a button that calls them, from 20:00 the note of the
+ * day over it, under it the row of the team's health, and in the second column the days before and the programme of a day
+ * (docs/slices/P1-22.md, 3.13; ../leader/load.ts, which reads them for the leader alone). A leader who knows before the
+ * others reads that it is a secret for them, how many go and who leads, and one button, to the office: the
  * names of the others, chat and tasks come when the office opens the team (P1-24, 2.3, rule 3).
  *
  * The morning can be played again from here: it stands in a template, which no browser draws, and asks nothing of the
@@ -19,6 +21,10 @@ import Icon from '@robyrew/ui/components/Icon.astro';
 
 import { initialsOf } from '../../portal/person.ts';
 import { FEED_PATH } from '../events/paths.ts';
+import Days from '../leader/Days.astro';
+import Health from '../leader/Health.astro';
+import type { LeaderPart, OpenedHealth } from '../leader/load.ts';
+import TeamDay from '../leader/TeamDay.astro';
 import Action from '../panel/Action.astro';
 import Badge from '../panel/Badge.astro';
 import Face from '../panel/Face.astro';
@@ -53,15 +59,31 @@ interface Props {
   again: string;
   /** Where the office is asked. */
   ask: string;
+  /** What the leader of the team has beside it, and nobody else. */
+  leader: LeaderPart & {
+    /** The health of the team, once a press opened it. */
+    opened: OpenedHealth | undefined;
+    /** Where the note of a day is posted. */
+    write: string;
+    /** The programme of a day of the team, for whoever may write it. */
+    programme: string | undefined;
+  };
 }
 
-const { door, team, locale, t, travel, meeting, chat, meet, again, ask } = Astro.props;
+const { door, team, locale, t, travel, meeting, chat, meet, again, ask, leader } = Astro.props;
 const colour = teamColour(team.order ?? 0);
 const people = peopleOf(team);
 /** Whoever can be called or written to has a line; the others stand as faces. */
 const REACHED: ReadonlySet<string> = new Set(['leader', 'assistant_leader']);
 const heads = people.filter((entry) => REACHED.has(entry.function));
 const rest = people.filter((entry) => !REACHED.has(entry.function));
+/** The whole list, a line for each: whoever leads calls their people and sees when they come. */
+const whole = travel !== undefined || leader.phones.size > 0;
+const notes = leader.days?.notes ?? [];
+const evening = leader.days?.open ?? null;
+/** The note of today is still to be written, and has the page's one orange button. */
+const asks = evening !== null && !notes.some((note) => note.day === evening);
+const daysBefore = notes.filter((note) => note.day !== evening);
 const days = spanText(t, locale, door.startsOn, door.endsOn);
 const named = team.name !== team.location.name;
 const line =
@@ -108,6 +130,17 @@ const figures = figuresOf(t, team);
   </div>
   <div class="rv-paper">
     <div class="rv-people">
+      {leader.days !== undefined && (
+        <TeamDay
+          team={team.team}
+          days={leader.days}
+          now={door.now}
+          timeZone={door.timeZone}
+          locale={locale}
+          action={leader.write}
+          back="team"
+        />
+      )}
       {team.secret && (
         <Notice tone="info">
           <p>{t('reveal.early')}</p>
@@ -128,10 +161,11 @@ const figures = figuresOf(t, team);
         {t('teams.portal.people', { count: String(team.numbers?.people ?? team.roster.length) })}
       </h2>
       <ul class="rv-heads" aria-labelledby="rv-people">
-        {(travel === undefined ? heads : people).map((entry) => {
+        {(whole ? people : heads).map((entry) => {
           const name = fullName(entry);
           const own = travel?.get(entry.person);
-          const call = entry.own ? undefined : callTo(entry.phone);
+          const phone = leader.phones.get(entry.person) ?? entry.phone;
+          const call = entry.own ? undefined : callTo(phone);
           const letter = entry.own ? undefined : letterTo(entry.email);
           return (
             <li class="rv-head">
@@ -165,8 +199,8 @@ const figures = figuresOf(t, team);
                     <a
                       class="rv-round"
                       href={call}
-                      title={entry.phone}
-                      aria-label={`${t('teams.portal.call', { name })}, ${entry.phone ?? ''}`}
+                      title={phone}
+                      aria-label={`${t('teams.portal.call', { name })}, ${phone ?? ''}`}
                     >
                       <Icon name="phone" size={20} />
                     </a>
@@ -187,7 +221,7 @@ const figures = figuresOf(t, team);
           );
         })}
       </ul>
-      {travel === undefined && rest.length > 0 && (
+      {!whole && rest.length > 0 && (
         <ul class="rv-faces" aria-labelledby="rv-people">
           {rest.map((entry) => (
             <li class:list={[entry.own && 'rv-own']}>
@@ -201,6 +235,15 @@ const figures = figuresOf(t, team);
         </ul>
       )}
       {travel !== undefined && <p class="pk-list-footer">{t('teams.portal.travelHint')}</p>}
+      {leader.health && (
+        <Health
+          team={team.team}
+          people={people}
+          locale={locale}
+          action={meet}
+          opened={leader.opened}
+        />
+      )}
       {figures.length > 0 && (
         <dl class="rv-figures">
           {figures.map((figure) => (
@@ -220,6 +263,14 @@ const figures = figuresOf(t, team);
       {team.secret && <Action href={ask}>{t('reveal.ask')}</Action>}
     </div>
     <div class="rv-more">
+      {daysBefore.length > 0 && (
+        <section class="ld-part" aria-labelledby="team-days">
+          <h2 class="ld-part-title" id="team-days">
+            {t('teamDay.before')}
+          </h2>
+          <Days notes={daysBefore} locale={locale} labelledby="team-days" />
+        </section>
+      )}
       {meeting !== undefined && (
         <section class="rv-meeting" aria-labelledby="rv-meeting">
           <p class="rv-day" aria-hidden="true">
@@ -235,7 +286,7 @@ const figures = figuresOf(t, team);
               {meets(meeting)}
             </p>
           </div>
-          <Action kind="primary" href={withQuery(FEED_PATH, Astro.url)}>
+          <Action kind={asks ? 'secondary' : 'primary'} href={withQuery(FEED_PATH, Astro.url)}>
             {t('events.feed.open')}
           </Action>
         </section>
@@ -260,6 +311,9 @@ const figures = figuresOf(t, team);
             label={t('teams.portal.tasks')}
             href={withQuery(TEAM_TASKS_PATH, Astro.url, { team: team.team })}
           />
+        )}
+        {leader.programme !== undefined && !team.secret && !team.leaderWaits && (
+          <ListRow icon="calendar" label={t('events.programme.title')} href={leader.programme} />
         )}
         {team.albumUrl !== null && (
           <ListRow icon="image" label={t('teams.portal.photos')} href={team.albumUrl} />

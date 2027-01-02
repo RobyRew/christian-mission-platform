@@ -377,8 +377,8 @@ describe('the title', () => {
   });
 
   test('of a page inside a place has the way back before it, and no views', async () => {
-    const { body } = await draw({ path: `/admin/people/${PLACES.seasonA}` });
-    expect(body).toMatch(/<a class="pn-back" href="\/admin\/people"[^>]*title="All people"/);
+    const { body } = await draw({ path: `/everyone/${PLACES.seasonA}` });
+    expect(body).toMatch(/<a class="pn-back" href="\/everyone"[^>]*title="All people"/);
     expect(body).not.toContain('id="sh-views"');
     expect((await draw()).body).not.toContain('class="pn-back"');
   });

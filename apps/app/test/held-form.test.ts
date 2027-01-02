@@ -268,9 +268,10 @@ describe('what may be held', () => {
       .filter(([, route]) => (route.methods.POST as { recent?: true } | undefined)?.recent === true)
       .map(([pattern]) => pattern);
     const without = asking.filter((pattern) => !Object.hasOwn(HELD_FORMS, pattern));
-    // Two routes that answer a post alone: a file, and a button of a person's page.
+    // Three routes that answer a post alone: two files, and a button of a person's page.
     expect(without).toEqual([
       '/admin/applications/export/file',
+      '/everyone/export/file',
       '/admin/people/[person]/suspension',
     ]);
     for (const pattern of without) expect(ROUTES[pattern]?.methods.GET, pattern).toBeUndefined();

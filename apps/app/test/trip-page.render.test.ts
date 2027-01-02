@@ -523,7 +523,7 @@ describe('/trip/[season], for somebody who goes', () => {
 
   test('the team is under the mission once it is open, and its door while it is not', async () => {
     const open = await seasonPage(SEASON.slug);
-    expect(open.html).toMatch(/href="\/portal\/team\?season=example-summer&(?:amp;|#38;)?lang=en"/);
+    expect(open.html).toMatch(/href="\/team\?season=example-summer&(?:amp;|#38;)?lang=en"/);
     expect(open.html).toContain('Example Village');
     vi.mocked(loadTripSeasons).mockResolvedValue([{ ...SEASON, team: null }]);
     vi.mocked(ownDoor).mockResolvedValue({

@@ -118,7 +118,7 @@ describe('the page it comes back to', () => {
       '',
       '/home',
       '/administration',
-      '/calendar/tasksmith',
+      '/calendarsmith',
       '/admin/../home',
       '/people/%zz',
       'https://evil.example/admin',

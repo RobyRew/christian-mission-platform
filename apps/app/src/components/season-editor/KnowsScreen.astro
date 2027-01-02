@@ -1,0 +1,243 @@
+---
+/**
+ * "The teams" of a season's settings (docs/slices/P1-24.md, section 2.1): who may know their team, and when. Two
+ * choices, saved with one press; a way to the sheet where the teams are opened, whose words these are. That everybody
+ * is told as soon as they are placed is asked about first, with how many that is at this moment. Without a script the
+ * radios and Save are a form like any other.
+ */
+import { type Locale, type MessageKey, plural, translator } from '@platform/i18n';
+
+import { staffRequest } from '../../staff.ts';
+import Question from '../panel/Question.astro';
+import type { Kept } from '../panel/question.ts';
+import { withQuery } from '../staff/paths.ts';
+import { isOut } from '../teams/load.ts';
+import { isPlanned, OPENING } from '../teams/opening-plan.ts';
+import { atText } from '../teams/opening-words.ts';
+import { TEAMS_PATH } from '../teams/paths.ts';
+import { refusalCode } from '../teams/refusal.ts';
+
+import { closedChoices, type Knows, type KnowsRead, LEADERS, PARTICIPANTS } from './knows.ts';
+import { holdsFor, SEASON_KNOWS } from './office.ts';
+import { KNOWS_PATH } from './paths.ts';
+import SaveChanges from './SaveChanges.astro';
+import SettingsFrame from './SettingsFrame.astro';
+
+interface Props {
+  read: KnowsRead;
+  /** The question over the page: what was chosen, before it is saved. */
+  ask?: Knows | undefined;
+  /** What a refused post had chosen. */
+  chosen?: Knows | undefined;
+  locale: Locale;
+}
+
+const { read, ask, chosen, locale } = Astro.props;
+const { actor } = staffRequest(Astro);
+const t = translator(locale);
+const { page, refusal, said } = read;
+const season = page?.season;
+const opening = page?.opening;
+const archived = season?.state === 'archived';
+const closed = page === undefined ? undefined : closedChoices(page);
+const known = refusal?.kind === 'refused' && refusal.code === 'known';
+const self = withQuery(KNOWS_PATH, Astro.url, said);
+const fields: Kept[] = [
+  ['season', read.season],
+  ['version', String(opening?.version ?? 0)],
+];
+
+interface Choice {
+  value: string;
+  label: string;
+  note?: string | undefined;
+  closed: boolean;
+}
+
+interface Group {
+  name: 'participants' | 'leaders';
+  title: MessageKey;
+  stored: string;
+  value: string;
+  choices: Choice[];
+  /** One sentence for the choices that are closed. */
+  closed: boolean;
+}
+
+/** The hour that is set, as the sheet of the opening says it. */
+const hour =
+  season === undefined || opening === undefined || opening.opensAt === null || !isPlanned(opening)
+    ? undefined
+    : atText(t, locale, opening.opensAt, { now: opening.now, timeZone: season.timeZone });
+const leadersHour =
+  season === undefined || opening === undefined || opening.leadersAt === null
+    ? undefined
+    : atText(t, locale, opening.leadersAt, { now: opening.now, timeZone: season.timeZone });
+
+const NOTES: Readonly<Record<string, string | undefined>> = {
+  secret: hour === undefined ? undefined : t('season.knows.at', { at: hour }),
+  before:
+    leadersHour === undefined
+      ? t('season.knows.leaders.beforeNote')
+      : t('season.knows.at', { at: leadersHour }),
+};
+
+const groups: Group[] =
+  opening === undefined || closed === undefined
+    ? []
+    : [
+        {
+          name: 'participants',
+          title: 'season.knows.participants',
+          stored: opening.participants,
+          value: (ask ?? chosen)?.participants ?? opening.participants,
+          closed: closed.participants || (known && opening.participants === 'placed'),
+          choices: PARTICIPANTS.map((value) => ({
+            value,
+            label: t(
+              value === 'secret' ? 'season.knows.participants.secret' : 'season.knows.placed',
+            ),
+            note: NOTES[value],
+            closed: false,
+          })),
+        },
+        {
+          name: 'leaders',
+          title: 'season.knows.leaders',
+          stored: opening.leaders,
+          value: (ask ?? chosen)?.leaders ?? opening.leaders,
+          closed: closed.leaders || (known && opening.participants === 'secret'),
+          choices: LEADERS.map((value) => ({
+            value,
+            label: t(value === 'placed' ? 'season.knows.placed' : `season.knows.leaders.${value}`),
+            note: NOTES[value],
+            closed: false,
+          })),
+        },
+      ];
+for (const group of groups) {
+  if (!group.closed) continue;
+  for (const choice of group.choices) {
+    // Of whoever knows already nothing is taken back; as soon as they are placed stays to be chosen.
+    choice.closed = choice.value !== group.stored && choice.value !== 'placed';
+  }
+  if (group.choices.some((choice) => choice.closed && choice.value === group.value)) {
+    group.value = group.stored;
+  }
+}
+
+const people = opening?.people ?? 0;
+const lines =
+  ask === undefined
+    ? []
+    : [
+        people === 0
+          ? t('season.knows.ask.nobody')
+          : t(plural(locale, 'season.knows.ask.now', people), {
+              count: new Intl.NumberFormat(locale).format(people),
+            }),
+        t('season.knows.ask.final'),
+      ];
+/** The sheet opens nothing in a season that has no secret, once they are open, or for whoever may not open them. */
+const opens =
+  opening !== undefined &&
+  !archived &&
+  !isOut(opening) &&
+  holdsFor(actor, 'teams.manage', read.season);
+const refused =
+  refusal === undefined || refusal.kind === 'failed' || refusal.kind === 'not_allowed'
+    ? undefined
+    : t(
+        `teams.refused.${refusalCode(refusal) as Exclude<ReturnType<typeof refusalCode>, 'failed'>}`,
+      );
+---
+
+<SettingsFrame section="teams" place={SEASON_KNOWS} read={read} season={season} locale={locale}>
+  {opening !== undefined && (
+    <Fragment>
+      {Astro.url.searchParams.get('done') === 'knows' && Astro.request.method !== 'POST' && (
+        <div class="se-status" role="status">
+          <p>{t('season.knows.done')}</p>
+        </div>
+      )}
+      {refused !== undefined && (
+        <div class="se-alert" role="alert">
+          <p>{refused}</p>
+        </div>
+      )}
+      <form method="post" action={withQuery(KNOWS_PATH, Astro.url)} class="sd-form" data-changes>
+        {fields.map(([name, value]) => (
+          <input type="hidden" name={name} value={value} />
+        ))}
+        <div class="sd-block-head">
+          <h2 class="sd-block-title" id="sd-knows" tabindex="-1">
+            {t('season.knows.title')}
+          </h2>
+          {opens && (
+            <a
+              class="sd-quiet"
+              href={withQuery(TEAMS_PATH, Astro.url, { ...said, [OPENING]: 'open' })}
+            >
+              {t('season.knows.open')}
+            </a>
+          )}
+        </div>
+        <div class="sd-knows">
+          {groups.map((group) => (
+            <fieldset
+              class="sd-choices"
+              disabled={archived}
+              aria-describedby={group.closed ? `sd-${group.name}-closed` : undefined}
+            >
+              <legend>{t(group.title)}</legend>
+              {group.choices.map((choice) => (
+                <label class="sd-choice">
+                  <input
+                    type="radio"
+                    name={group.name}
+                    value={choice.value}
+                    checked={choice.value === group.value}
+                    disabled={choice.closed}
+                    data-was={group.stored}
+                    aria-describedby={
+                      choice.note === undefined ? undefined : `sd-${group.name}-${choice.value}`
+                    }
+                  />
+                  <span>
+                    <b>{choice.label}</b>
+                    {choice.note !== undefined && (
+                      <span class="sd-choice-note" id={`sd-${group.name}-${choice.value}`}>
+                        {choice.note}
+                      </span>
+                    )}
+                  </span>
+                </label>
+              ))}
+              {group.closed && (
+                <p class="sd-choice-closed" id={`sd-${group.name}-closed`}>
+                  {t('season.knows.closed')}
+                </p>
+              )}
+            </fieldset>
+          ))}
+        </div>
+        {archived ? (
+          <p class="sd-block-text">{t('season.knows.archived')}</p>
+        ) : (
+          <SaveChanges back={self} locale={locale} />
+        )}
+      </form>
+      {ask !== undefined && (
+        <Question
+          title={t('season.knows.ask')}
+          lines={lines}
+          does={t('season.knows.ask.does')}
+          back={self}
+          action={withQuery(KNOWS_PATH, Astro.url)}
+          fields={[...fields, ['participants', ask.participants], ['leaders', ask.leaders]]}
+          locale={locale}
+        />
+      )}
+    </Fragment>
+  )}
+</SettingsFrame>

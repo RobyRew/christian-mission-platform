@@ -124,7 +124,7 @@ gone. Its rules as they hold now:
 - The separator defaults to ';' for ro and es and ',' for en; XLSX is checked first — ExportForm.astro
 - The detail lists no medical answer in C2 (health step rows filtered by the medical labels) — answers.ts staffRows
 - The names of skipped applications are read only within applications.read reach and only for sent rows — load.ts namesOf
-- The season editor's Applications action is drawn only when applications.read opens that season — pages/admin/seasons/[season]/index.astro
+- The settings of a season say how many are coming, in all and from each region, only to whoever applications.read opens that season to — components/season-editor/office.ts readHead
 
 ### P1-18 — the pages moved into the panel (pages, resources, inbox, questions)
 
@@ -136,7 +136,7 @@ gone. Its rules as they hold now:
 - The message page's h1 and title name the kind only; the .in-title line names the visitor: pages/admin/inbox/[id].astro
 - Inbox and resource tables draw as cards below 1024 px (64rem): components/inbox/inbox.css, components/resource-editor/editor.css
 - One primary per screen: Publish on the page editor with a draft, open-draft without one; Publish or else Save on a resource; New resource on the list; Add route on routes: the respective pages
-- The questions publish is primary only when the draft changed: pages/admin/seasons/[season]/questions/index.astro
+- The questions publish is primary only when the draft changed: components/form-builder/QuestionsScreen.astro
 - The trail names: page name under /admin/pages/[key], resource title under /admin/resources/[resource], season name and 'Version N' under questions: the respective pages' names prop
 
 ### P1-14 part 2c — notices and the template editor
@@ -355,7 +355,12 @@ Not built in this part, as its builder listed it:
 - calendar_feed_token: five live tokens per person at most, two posts at once included (calendar_feed_token_count); revoked once; besides that only last_read_on moves, once a day, under calendar-feed; no other column changes; no delete or truncate; the person acts only in their own context (0094_calendar_links.sql)
 - event_change_tell: once a version, to whoever event_visible_to admits but the one who tells; nobody for an event that ended, a season that is a draft or archived, a team that is not out, an evening on the big screen that lasts; refused out of the reach of events.manage (0094_calendar_links.sql)
 - season_dates_public lists the seasons in announced..thanks and has no hour of the teams (0094_calendar_links.sql)
-- event_audience check: season events need a season, region events a region, team events exactly a team in the team's own season, role events exactly a role (0038_events.sql)
+- event_audience check: season events need a season, region events a region, team events one team or a list of two to a hundred, all of the event's own season, role events exactly a role (0038_events.sql, event_teams in 0101_day_programme.sql)
+- programme.manage reads the programme (kind programme) of a team within reach and writes the rows of that team alone, for a Team Leader their own, once the team is out for its members and while the season runs (programme_teams and event_day_read, _add, _change, _remove in 0101_day_programme.sql; asLeader in apps/app/src/components/events/team-day.ts). A programme is for a season or for teams, has hours, is never public, is not reminded of and stands in no calendar link
+- A leader's row stands in the place of one written for more teams than theirs, once for a row and a team (event_replaces_once, event_shared_with, 0101_day_programme.sql); whoever has opened that team reads the leader's, everybody else the office's (event_visible_to)
+- An event for several teams loses the team that is deleted, and goes with the last (event_team_gone, 0101_day_programme.sql)
+- An event of an archived season is neither added nor changed (inOpenSeason, packages/season/src/events/season.ts), and the programme of a day is taken once a season at a time, under a lock (takeDay, packages/season/src/events/programme.ts)
+- A post of the leader's page changes the team it names, and is not_found for another's or for none where the leader has several (teamPosted, apps/app/src/components/events/team-day.ts)
 - event_public lists only public events of no season or of a season in announced..thanks (0038_events.sql)
 - readEvent rules: a translation without English is refused; a region/team/role is kept only for its audience; a team event takes the team's season; endsOn earlier than startsOn is refused; a timed event needs startTime; a timed event with no end hour ends at its start hour (packages/season/src/events/input.ts)
 - Instants are made in SQL from day + time in the zone; all-day runs midnight to the midnight after its last day (STARTS/ENDS in packages/season/src/events/events.ts)

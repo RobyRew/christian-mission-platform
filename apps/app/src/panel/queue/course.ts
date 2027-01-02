@@ -175,6 +175,7 @@ async function readEvents(client: pg.PoolClient, season: string): Promise<EventA
             e.time_zone as "timeZone", t.name as team
        from event e left join event_choices_teams() t on t.id = e.team_id
       where (e.season_id = $1 or e.season_id is null) and not e.cancelled and e.starts_at >= now()
+            and e.kind <> 'programme'
       order by e.starts_at, e.id limit ${String(EVENTS_AHEAD)}`,
     [season],
   );
@@ -246,18 +247,24 @@ async function readCash(client: pg.PoolClient, season: string): Promise<Map<stri
   return cash;
 }
 
-/** What each team is at now: an event of its own in the Calendar, begun and not ended, with an hour. */
+/**
+ * What each team is at now: what the Calendar has begun and not ended, with an hour, for the team, for several of them or
+ * in the programme of the day for all of them. What a team has in the place of a programme stands before it, and one
+ * it leaves out is not what it is at (0101_day_programme.sql).
+ */
 async function readNow(
   client: pg.PoolClient,
   season: string,
 ): Promise<Map<string, { title: Name; until: Date; timeZone: string }>> {
   const rows = await rowsOf<{ team: string; title: Name; until: Date; timeZone: string }>(
     client,
-    `select distinct on (team_id) team_id::text as team, title, ends_at as until, time_zone as "timeZone"
-       from event
-      where season_id = $1 and team_id is not null and not cancelled and not all_day
-            and starts_at <= now() and ends_at > now()
-      order by team_id, starts_at desc, id`,
+    `select distinct on (t.id) t.id::text as team, e.title, e.ends_at as until, e.time_zone as "timeZone"
+       from event_choices_teams() t
+       join event e on e.season_id = t.season
+        and (e.team_id = t.id or t.id = any (e.teams) or (e.kind = 'programme' and e.visibility = 'season'))
+      where t.season = $1 and not e.cancelled and not e.all_day and e.starts_at <= now() and e.ends_at > now()
+        and not exists (select from event r where r.replaces = e.id and r.team_id = t.id)
+      order by t.id, e.starts_at desc, e.id`,
     [season],
   );
   return new Map(rows.map(({ team, ...event }) => [team, event]));

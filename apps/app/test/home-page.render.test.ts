@@ -13,11 +13,13 @@ import { translator } from '@platform/i18n';
 import type { OwnEvent } from '@platform/season/events/portal';
 import { TaskError } from '@platform/season/tasks/errors';
 import type { TaskCard } from '@platform/season/tasks/tasks';
+import type { TeamDays } from '@platform/season/teams/day';
 import type { OwnTeam, RosterEntry } from '@platform/season/teams/portal';
 
 import { applicantRequest, asOwn } from '../src/applicant.ts';
 import { type After, loadAfter } from '../src/components/application/after.ts';
 import { loadOwnStatus } from '../src/components/application/load.ts';
+import { loadEvening } from '../src/components/leader/load.ts';
 import { type BeforeCamp, loadBefore } from '../src/components/portal/before.ts';
 import type { HomePage } from '../src/components/portal/load.ts';
 import { ownDoor } from '../src/components/reveal/own-doors.ts';
@@ -65,6 +67,10 @@ vi.mock('../src/components/application/after.ts', async (importOriginal) => {
 vi.mock('../src/components/application/load.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
   return { ...actual, loadOwnStatus: vi.fn() };
+});
+vi.mock('../src/components/leader/load.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, loadEvening: vi.fn() };
 });
 vi.mock('../src/components/teams/load.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
@@ -320,6 +326,8 @@ interface Shown {
   leads?: boolean;
   /** Who the session is, in place of the leader or of nobody. */
   as?: Actor;
+  /** The notes of the leader's team, and the day that may be written of. */
+  evening?: TeamDays;
   /** The chat's service is there. */
   chat?: boolean;
   /** What holds a role of staff back, as the door says it. */
@@ -375,6 +383,7 @@ async function open(shown: Shown): Promise<Drawn> {
   vi.mocked(loadBefore).mockResolvedValue({ ...NO_BEFORE, ...shown.before });
   vi.mocked(loadAfter).mockResolvedValue(shown.after ?? { thanks: null, voice: undefined });
   vi.mocked(loadOwnTeams).mockResolvedValue(shown.teams ?? []);
+  vi.mocked(loadEvening).mockResolvedValue(shown.evening ?? { open: null, notes: [] });
   vi.mocked(ownFrame).mockResolvedValue({
     standing: undefined,
     season: undefined,
@@ -418,6 +427,7 @@ function orangeOf(html: string): number {
 
 beforeEach(() => {
   vi.mocked(loadBefore).mockReset();
+  vi.mocked(loadEvening).mockReset();
   vi.mocked(loadCampDay).mockReset();
   vi.stubEnv('CHAT_SERVICE_SECRET', 'example-chat-service-secret-of-this-test-0001');
   vi.mocked(applicantRequest).mockResolvedValue({
@@ -537,9 +547,7 @@ describe('before camp', () => {
     });
     expect(opened.html).toContain('Example Village');
     expect(opened.html).not.toContain(t('reveal.secret'));
-    expect(opened.html).toMatch(
-      /href="\/portal\/team\?season=example-season&(?:amp;|#38;)?lang=en"/,
-    );
+    expect(opened.html).toMatch(/href="\/team\?season=example-season&(?:amp;|#38;)?lang=en"/);
   });
 
   test('of a larger team two rows of faces are drawn, the person among them, and how many more there are', async () => {
@@ -686,6 +694,48 @@ describe('at camp', () => {
     const page = await open({ applied: APPLIED, season: CAMP });
     expect(titleOf(page.html)).toMatch(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$/);
     expect(page.html).toContain(t('portal.today.day', { date: '4 August', day: '3', days: '12' }));
+  });
+
+  test('in the evening a leader is asked how it was, first and as the one orange thing, until it is sent', async () => {
+    const { html: day } = await open({ applied: APPLIED, season: { ...CAMP, team: TEAM } });
+    expect(day).not.toContain('id="team-day"');
+
+    const shown = {
+      applied: APPLIED,
+      season: { ...CAMP, team: TEAM },
+      camp: { hours: [event('songs', 3, 'The yard')] },
+      leads: true,
+    };
+    const asked = await open({ ...shown, evening: { open: '2027-08-04', notes: [] } });
+    expect(asked.html).toContain('id="team-day"');
+    expect(asked.html).toMatch(/name="back" value="today"/);
+    expect(asked.html).toContain('action="/team/day?lang=en"');
+    expect(asked.html.indexOf('id="team-day"')).toBeLessThan(asked.html.indexOf('Event songs'));
+    expect(orangeOf(asked.html)).toBe(1);
+    // The control: the camera has it by day, and again once the note is sent.
+    expect(asked.html).toContain('class="pe-drop pe-drop--quiet"');
+    const note = {
+      day: '2027-08-04',
+      mood: 'good',
+      words: 'Forty-one came.',
+      version: 1,
+      at: new Date('2027-08-04T17:14:00Z'),
+    } as const;
+    const sent = await open({ ...shown, evening: { open: '2027-08-04', notes: [note] } });
+    expect(sent.html).toContain('Forty-one came.');
+    expect(sent.html).toContain('class="pe-drop"');
+    expect(orangeOf(sent.html)).toBe(1);
+  });
+
+  test('nobody else is asked for the note, and nothing of it is read', async () => {
+    const evening = { open: '2027-08-04', notes: [] };
+    const member = { ...CAMP, team: { ...TEAM, leads: false } };
+    const { html } = await open({ applied: APPLIED, season: member, evening });
+    expect(html).not.toContain('id="team-day"');
+    expect((await open({ applied: APPLIED, season: { team: TEAM }, evening })).html).not.toContain(
+      'id="team-day"',
+    );
+    expect(loadEvening).not.toHaveBeenCalled();
   });
 
   test('without an event of today no hours are drawn', async () => {
@@ -945,6 +995,27 @@ describe('just back', () => {
     expect(page.html).toContain('<textarea');
     expect(loadCampDay).not.toHaveBeenCalled();
   });
+
+  test('the morning after the last day a leader still has its note, and their own words are asked for after it', async () => {
+    const after = {
+      thanks: { title: { en: 'Two weeks to keep' }, body: { en: 'Many songs.' } },
+      voice: { season: { id: 'season-a' }, testimonial: null, guardianConsent: false },
+    } as unknown as After;
+    const shown = {
+      applied: APPLIED,
+      season: { state: 'thanks', today: '2027-08-14', daysLeft: null, team: TEAM } as const,
+      after,
+    };
+    const asked = await open({ ...shown, evening: { open: '2027-08-13', notes: [] } });
+    expect(asked.html).toContain('id="team-day"');
+    expect(asked.html).toContain('Two weeks to keep');
+    expect(asked.html).not.toContain('own-voice');
+    expect(orangeOf(asked.html)).toBe(1);
+    // The control: by day the note is closed, and their own words are asked for.
+    const day = await open(shown);
+    expect(day.html).not.toContain('id="team-day"');
+    expect(day.html).toContain('<textarea');
+  });
 });
 
 describe('between two seasons', () => {
@@ -975,7 +1046,7 @@ describe('between two seasons', () => {
       expect(page.html).toContain(`data-season="${colour}"`);
     }
     expect(page.html).toContain('Example Village');
-    expect(page.html).toMatch(/href="\/portal\/team\?season=summer-2027&(?:amp;|#38;)?lang=en"/);
+    expect(page.html).toMatch(/href="\/team\?season=summer-2027&(?:amp;|#38;)?lang=en"/);
     // Nobody can apply yet, so nothing asks for it.
     expect(page.html).not.toContain('href="/apply');
     expect(orangeOf(page.html)).toBe(0);

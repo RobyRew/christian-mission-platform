@@ -1,0 +1,27 @@
+---
+/**
+ * Where the season in hand stands (docs/slices/P1-23.md, section 5), behind `seasons.manage` in any place. Its steps
+ * post to the season's own address (pages/admin/seasons/[season]/state.astro), which leads back here.
+ */
+import { loadStatePage } from '../../components/season-editor/load.ts';
+import { openSection } from '../../components/season-editor/office.ts';
+import StateScreen from '../../components/season-editor/StateScreen.astro';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const opened = await openSection(Astro, actor, {
+  page: 'season.state',
+  load: (client, id) =>
+    loadStatePage(client, {
+      id,
+      locale,
+      changed: Astro.url.searchParams.get('done') === 'state',
+    }),
+});
+if (opened.leads === undefined) Astro.response.status = opened.read.status;
+else Astro.locals.seeOther = opened.leads;
+---
+
+{opened.leads === undefined && <StateScreen read={opened.read} locale={locale} />}

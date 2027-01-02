@@ -428,7 +428,8 @@ password; `PLATFORM_PGDATA`, `PLATFORM_PGBIN` and `PLATFORM_PGPORT` move the dat
   locale `C.UTF-8`, so that text compares the same here and in CI. Two bootstraps at once take turns.
 - **A test that needs the database** is named `*.integration.test.ts` and takes its database from
   `packages/db/test/support/database.ts`. `npm run check` runs these tests after the unit tests, so the
-  server has to be running: `npm run db:start`.
+  server has to be running: `npm run db:start`. `migratedDatabase` copies a prepared database (`prepared_…`, one for each
+  state of the files of the migrations, the last six kept) in place of applying the migrations for every file of tests.
 
 ## Files and images
 
@@ -504,11 +505,11 @@ from that data.
   code points. No component draws a text as markup: none uses `set:html`, and the script writes through
   `textContent`.
 - **The builder** of a season's questions (`apps/app`, docs/slices/P1-11.md part 2, rulings 31 to 51) is
-  linked from the season's page, behind `seasons.manage` for that season, and edits the season's
-  `application` form. `/admin/seasons/<id>/questions` lists the versions beside the draft's editor, or
-  beside "Edit questions" without a draft; `…/questions/<version>` is a version read only, by its number;
+  a section of the season's settings (`/season/form`), behind `seasons.manage` for that season, and edits the season's
+  `application` form. It lists the versions beside the draft's editor, or beside "Edit questions" without a draft; a read
+  of `/admin/seasons/<id>/questions` leads there. `…/questions/<version>` is a version read only, by its number;
   `…/questions/<version>/preview?lang=` draws it through `FormFields`. Every action is a form of its own
-  that posts `action` to the first address, and for all but `open-draft` the draft's id (`draft`) and its
+  that posts `action` to `/admin/seasons/<id>/questions`, and for all but `open-draft` the draft's id (`draft`) and its
   `updated_at` in milliseconds (`expected`): `add` (after a `GET` step that chooses the type, `?add=<type>`),
   `update` (one question), `move`, `remove`, `discard` and `publish`. The last two draw a question first and
   act on `confirm=yes`. A field is named by its path in the question (`label.ro`, `options.2.label.es`); an
@@ -1713,30 +1714,31 @@ auto-advance and what the public site reads; the editor in `app` comes after par
 
 **The season editor** is part 2 of the slice, in `app`: the pages under `apps/app/src/pages/admin/seasons/`
 and `apps/app/src/pages/admin/regions.astro`, the cards and fields in
-`apps/app/src/components/season-editor/`. `/admin/seasons` lists every season with its state, its feature, its dates and the state its dates give it (`season_due_state`), with
-what holds it there: auto-advance off, or the blocking items the worker would meet. `/admin/seasons/new`
-creates a draft. A season's page has one form per action (`save`, `ages.set`, `auto_advance`, `cost.set`, `cost.remove`,
-`contact.set`, `contact.remove`, `words.set`, `hero.alt`, `hero.remove`), each carrying the version it was
-drawn with (`expected`); the hero's upload and the use of a picture uploaded on a public season post to
-`/admin/seasons/<id>/hero`. `/admin/seasons/<id>/state` lists the states a person may choose with the
-readiness items before each, blocking first, and the history; `/admin/seasons/<id>/feature` features or
-unfeatures from the list; `/admin/regions` keeps the regions and their countries (`saveRegion`). A page reads
+`apps/app/src/components/season-editor/`. Since docs/slices/P1-23.md the season's settings are drawn at `/season` and the
+sections beside it (docs/panel.md, "The settings of a season"), and the old addresses lead there. `/admin/seasons/new`
+creates a draft. `/season` has one form for the dates, the ages, the prices and the switch (`settings.save`), and
+`/season/website` one per action (`identity.save`, `contact.set`, `contact.remove`, `words.set`, `hero.alt`,
+`hero.remove`), all posted to `/admin/seasons/<id>`, each carrying the version it was drawn with (`expected`); the hero's
+upload and the use of a picture uploaded on a public season post to `/admin/seasons/<id>/hero`. `/season/state` lists the
+states a person may choose with the readiness items before each, blocking first, whether the dates move the season there
+by themselves (`season_due_state`) and the history; `/admin/seasons/<id>/feature` features or unfeatures;
+`/admin/regions` keeps the regions and their countries (`saveRegion`). A page reads
 and writes through `asStaff` (src/staff.ts) and reads a post with `readForm`; the state page alone takes a
 connection of the pool for `changeState`, which opens its own transactions. A form names each field by the
 column it is stored in (`name.en` for a language), and the store's own schemas check a post before the store
-is called, so each fault is drawn beside its field. After a change the page answers 303 to itself with
+is called, so each fault is drawn beside its field. After a change the answer is a 303 to the section with
 `?done=<action>`, shown in a status line; a refused post draws the page again: 422 with the faults and the
 values posted, 409 for `stale` (read again, nothing kept), 403, 404, and 500 with the frame's sentence for any
-other failure, logged by its name and code. No page loads a script. The words are `season.*` and `region.*`
+other failure, logged by its name and code. The dates and the teams load the script that gathers the changes, and the
+page has all of its fields without it. The words are `season.*` and `region.*`
 in packages/i18n; a key under `season.button.` or `region.button.` is drawn as a button and keeps to 18
 characters. The hero's alternative text and its decorative box are one choice: the box ticked with any text
 written is 422 with the fault `both` beside the box and the texts kept. The sentences of a state and the
 alternative text are one-line texts drawn in text areas; the page turns each line break into one space before
-it checks them, and refuses any other control character. Each view has one primary button (the season page's
-"Save season", the state page's step forward once its date is near; archiving is secondary; an act that is asked
+it checks them, and refuses any other control character. Each view has one primary button (the one Save of the
+gathered changes, the state page's step forward once its date is near; archiving is secondary; an act that is asked
 about first has its one button in the question, docs/panel.md); the page draws its selects itself so
-that they keep the 44-point target in WebKit; the list of seasons becomes cards below 600 px; every page of
-the editor keeps one column width. The state page groups its readiness items by code, one heading each, and
+that they keep the 44-point target in WebKit. The state page groups its readiness items by code, one heading each, and
 names a block by its heading and a resource by its title where the store gives one, by its key otherwise.
 
 ## The home page

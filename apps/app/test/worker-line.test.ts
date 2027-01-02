@@ -127,29 +127,29 @@ describe('the mark under the title of a page', () => {
 
   test('offline, a kept page says so, and how many writes wait, in the language of the page', async () => {
     // Nothing else is kept: the mark is a word, and leads nowhere.
-    const alone = (await open('/portal/tasks', { kept })).text;
+    const alone = (await open('/team/tasks', { kept })).text;
     expect(alone).toMatch(
       /<p class="pt-mark" role="status"><span class="pt-pill">.*<span>Offline<\/span><\/span><\/p>/,
     );
     expect(alone).not.toContain('href="/portal/sync');
-    const one = await open('/portal/tasks', { kept, writes: [write('a')] });
+    const one = await open('/team/tasks', { kept, writes: [write('a')] });
     expect(one.text).toContain('<span>Offline, 1 to send</span>');
     expect(one.text).toContain('<a class="pt-pill" href="/portal/sync#sync-device">');
     const romanian = { '/portal/tasks/offline': page('<p>sarcini</p>', 'ro') };
     const many = Array.from({ length: 3 }, (_, index) => write(String(index)));
-    expect((await open('/portal/tasks', { kept: romanian, writes: many })).text).toContain(
+    expect((await open('/team/tasks', { kept: romanian, writes: many })).text).toContain(
       '<span>Fără semnal, 3 de trimis</span>',
     );
   });
 
   test('it stands before all the page holds and is not written into the kept copy', async () => {
-    const opened = await open('/portal/tasks', { kept, writes: [write('a')] });
+    const opened = await open('/team/tasks', { kept, writes: [write('a')] });
     expect(opened.text.indexOf('Offline')).toBeLessThan(opened.text.indexOf('<p>tasks</p>'));
     expect(opened.kept).toBe(kept['/portal/tasks/offline']);
   });
 
   test('the writes of another person are not counted', async () => {
-    const opened = await open('/portal/tasks', { kept, writes: [write('a', { owner: OTHER })] });
+    const opened = await open('/team/tasks', { kept, writes: [write('a', { owner: OTHER })] });
     expect(opened.text).toContain('<span>Offline</span>');
   });
 
@@ -160,7 +160,7 @@ describe('the mark under the title of a page', () => {
         '<template data-kept-row="/portal/tasks/offline"><li>My tasks</li></template>',
       ),
     };
-    const opened = await open('/portal/tasks', { kept: both });
+    const opened = await open('/team/tasks', { kept: both });
     expect(opened.text).toContain('<a class="pt-pill" href="/portal/sync#sync-kept">');
     // What the press opens is read out and not drawn.
     expect(opened.text).toContain(
@@ -197,7 +197,7 @@ test('a kept task is drawn with what waits, and takes no second move', async () 
     ['action', action],
     ...more,
   ];
-  const opened = await open('/portal/tasks', {
+  const opened = await open('/team/tasks', {
     kept,
     writes: [
       write('a', {
@@ -282,6 +282,23 @@ describe('the kept copy of My trip', () => {
     ]);
     expect(rows?.join('')).toBe(row(ITEM, false) + row(OTHER_ITEM, true));
   });
+});
+
+test('the tasks of the team, one of them, and the addresses they had are answered with the kept tasks', async () => {
+  const kept = { '/portal/tasks/offline': page('<p>tasks</p>') };
+  for (const path of [
+    '/team/tasks',
+    '/team/tasks?show=all',
+    `/team/tasks/${TASK}`,
+    '/portal/tasks',
+    `/portal/team/tasks/${TASK}`,
+  ]) {
+    expect((await open(path, { kept })).text, path).toContain('<p>tasks</p>');
+  }
+  // The control: the page of the team itself is not kept, and neither is a page of changes.
+  for (const path of ['/team', `/team/tasks/${TASK}/edit`]) {
+    expect((await open(path, { kept })).text, path).not.toContain('<p>tasks</p>');
+  }
 });
 
 describe('without a connection the pages the device holds are found', () => {

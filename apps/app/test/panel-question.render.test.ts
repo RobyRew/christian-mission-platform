@@ -821,10 +821,13 @@ describe('the state of a season', () => {
       steps: [{ target, items, blocked }],
       warnings: [],
       history: [],
+      due: { kind: 'current' },
       names: { regions: new Map(), blocks: new Map(), resources: new Map() },
     });
   }
 
+  /** Where the season stands in its settings: a change made leads there (docs/slices/P1-23.md, section 4). */
+  const DONE = `/season/state?season=${SEASON}&done=state`;
   const step = (target: string, version = VERSION): URLSearchParams =>
     new URLSearchParams({ target, expected: String(version) });
   const at = (day: string): void => {
@@ -858,7 +861,7 @@ describe('the state of a season', () => {
     expect(question.buttons.map((button) => button.words)).toEqual([
       t('season.button.preparation'),
     ]);
-    expect(question.back).toBe(PATH);
+    expect(question.back).toBe(`/season/state?season=${SEASON}`);
 
     const done = await post(StatePage, PATH, params, question.answer('yes'));
     expect(vi.mocked(changeState).mock.calls[0]?.[0]).toMatchObject({
@@ -866,7 +869,7 @@ describe('the state of a season', () => {
       target: 'preparation',
       expected: VERSION,
     });
-    expect(done.seeOther).toBe(`${PATH}?done=state`);
+    expect(done.seeOther).toBe(DONE);
     expect(requestNewsletterNotice).not.toHaveBeenCalled();
   });
 
@@ -875,10 +878,10 @@ describe('the state of a season', () => {
     const question = asked(await post(StatePage, PATH, params, step('announced')));
     expect(question.text).toContain(t('season.ask.subscribers.other', { count: '24' }));
     const told = await post(StatePage, PATH, params, question.answer('yes'));
-    expect(told.seeOther).toBe(`${PATH}?done=state&notice=sent`);
+    expect(told.seeOther).toBe(`${DONE}&notice=sent`);
     expect(requestNewsletterNotice).toHaveBeenCalledTimes(1);
     const quiet = await post(StatePage, PATH, params, question.answer('yes', { untick: 'notify' }));
-    expect(quiet.seeOther).toBe(`${PATH}?done=state`);
+    expect(quiet.seeOther).toBe(DONE);
     expect(requestNewsletterNotice).toHaveBeenCalledTimes(1);
   });
 
@@ -989,7 +992,7 @@ describe('the state of a season', () => {
     right.set('name', ' vara  exemplu ');
     const done = await post(StatePage, PATH, params, right);
     expect(changeState).toHaveBeenCalledTimes(1);
-    expect(done.seeOther).toBe(`${PATH}?done=state`);
+    expect(done.seeOther).toBe(DONE);
   });
 
   test('the name to archive by is read by its letters and figures, and no name is none', async () => {
@@ -1010,7 +1013,7 @@ describe('the state of a season', () => {
     }
     expect(changeState).not.toHaveBeenCalled();
     for (const right of ["children's week - 2027", 'saptamana exemplu']) {
-      expect((await typed(right)).seeOther, right).toBe(`${PATH}?done=state`);
+      expect((await typed(right)).seeOther, right).toBe(DONE);
     }
   });
 
