@@ -1,142 +1,51 @@
-// The two pages of the history (docs/slices/P1-22.md, section 3.9 and repair 11), drawn with the container API and a
-// stand-in of their readers: a record is a sentence and its identifiers stand in a fold that opens without a script;
-// records of one act are one row with their count; the reason stands under the sentence; the filter is chosen in words
-// and keeps a value of an older link.
+// The history (docs/slices/P1-22.md, section 3.9 and repair 11; docs/slices/P1-23.md, section 4), drawn with the container
+// API and a stand-in of its reader: a record is a sentence with its names, and its identifiers stand in a fold that opens
+// without a script; records of one act are one row with their count; the reason stands under the sentence; the chips say
+// what is shown, and what the list is narrowed to stands under them, each with the way to take it off; the file is offered
+// to whoever may take it. The three addresses the history had lead on with what their filter named.
 //
 // Every name is invented.
-import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { actorOf, PERSONAS } from '@platform/core/access/harness';
 import { ReportError } from '@platform/db/reports/errors';
 import { type Locale, translator } from '@platform/i18n';
-import { LOGTO_ACR } from '@robyrew/astro-logto';
 
-import { changeTold, readTold } from '../src/components/audit/acts.ts';
-import { type Entry, type Found, loadChanges, loadReads } from '../src/components/audit/load.ts';
-import type { Session } from '../src/guard.ts';
-import type { AppServices } from '../src/middleware.ts';
-import AccessPage from '../src/pages/admin/audit/access.astro';
-import ChangesPage from '../src/pages/admin/audit/index.astro';
-import { loadSettings } from '../src/settings.ts';
+import { loadHistory } from '../src/components/audit/load.ts';
+import ReasonsBefore from '../src/pages/admin/applications/reasons.astro';
+import AccessBefore from '../src/pages/admin/audit/access.astro';
+import ChangesBefore from '../src/pages/admin/audit/index.astro';
+import HistoryPage from '../src/pages/settings/history/index.astro';
+import {
+  ANA,
+  changed,
+  DAN,
+  type Drawn,
+  drawPage,
+  historyDay,
+  historyView,
+  MEDICAL,
+  MIHAI,
+  NADIA,
+  NOW,
+  opened,
+  words,
+} from './support/data-world.ts';
+import { actorNamed, DIRECTOR, personOf } from './support/shell-world.ts';
 
+vi.mock('../src/portal/person.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, portalPerson: () => Promise.resolve(personOf(DIRECTOR)) };
+});
 vi.mock('../src/components/audit/load.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, loadChanges: vi.fn(), loadReads: vi.fn() };
+  return { ...actual, loadHistory: vi.fn() };
 });
 
-const APP_ORIGIN = 'https://app.example.org';
+const PATH = '/settings/history';
+const t = translator('en');
 
-/** Every setting of `app` with invented values. */
-const FULL: Readonly<Record<string, string>> = {
-  APP_ORIGIN,
-  APP_SESSION_SECRET: 'session-secret-of-an-example-0001',
-  IDP_ENDPOINT: 'https://id.example.org',
-  IDP_APP_ID: 'example-app-id',
-  IDP_APP_SECRET: 'example-app-secret-0001',
-  IDP_WEBHOOK_SIGNING_KEY: 'example-signing-key-0001',
-  IDP_READER_APP_ID: 'example-reader-id',
-  IDP_READER_APP_SECRET: 'example-reader-secret-0001',
-  WEB_ORIGIN: 'https://example.org',
-  DATABASE_APP_URL: 'postgresql://app_rw:database-password-0001@db.example.org:5432/platform',
-  ORG_NAME: 'Example Mission',
-};
-
-const persona = PERSONAS.find((each) => each.name === 'system admin');
-const ADMIN = persona === undefined ? undefined : actorOf(persona);
-if (ADMIN === undefined) throw new Error('The harness has no system admin');
-
-const SESSION: Session = {
-  sub: 'user-example',
-  signedInAt: Date.now(),
-  handle: 'example_reader',
-  verifiedEmail: undefined,
-  authenticatedAt: Date.now(),
-  acr: LOGTO_ACR.mfa,
-  amr: ['pwd', 'mfa'],
-};
-
-const id = (n: number) => `5eed0303-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const ANA = { person: id(1), givenName: 'Ana', familyName: 'Example', system: null };
-const APPLICATION = id(13);
-const MEDICAL = id(61);
-
-const MIHAI = { person: id(3), name: 'Mihai Example', application: APPLICATION };
-/** The same person as whoever did something. */
-const ACTING_MIHAI = { person: MIHAI.person, givenName: 'Mihai', familyName: 'Example' };
-
-const FOUND: Found = {
-  people: new Map([
-    [APPLICATION, MIHAI],
-    [MEDICAL, MIHAI],
-  ]),
-  roles: new Map(),
-  seasons: new Map(),
-  reasons: [
-    {
-      id: id(80),
-      person: ANA.person,
-      application: APPLICATION,
-      reason: 'His parent called about an allergy',
-      at: new Date('2026-12-02T09:00:00Z'),
-      until: new Date('2026-12-02T09:30:00Z'),
-    },
-  ],
-  applications: new Map([[MEDICAL, APPLICATION]]),
-};
-
-function opened(time: string, subject: string, filter: Record<string, unknown>): Entry {
-  return {
-    ...ANA,
-    id: time,
-    at: new Date(`2026-12-02T${time}:00Z`),
-    told: readTold({ kind: 'read', subject, filter }),
-    key: `read.${subject}`,
-    entityId: undefined,
-    fields: [],
-    filter,
-    rowCount: 1,
-    private: subject === 'application_medical',
-  };
-}
-
-function viewOf(entries: Entry[], filter: object = {}) {
-  return {
-    filter,
-    entries,
-    next: '41',
-    actors: [{ id: ANA.person, givenName: 'Ana', familyName: 'Example' }],
-    found: FOUND,
-  };
-}
-
-async function draw(
-  path: string,
-  locale: Locale = 'en',
-): Promise<{ status: number; body: string }> {
-  if (ADMIN === undefined) throw new Error('no reader');
-  const container = await AstroContainer.create();
-  const page = path.startsWith('/admin/audit/access') ? AccessPage : ChangesPage;
-  const response = await container.renderToResponse(page, {
-    request: new Request(new URL(path, APP_ORIGIN), { headers: { 'accept-language': locale } }),
-    locals: {
-      settings: loadSettings(FULL),
-      requestId: 'example-request-id',
-      access: { session: SESSION, person: ADMIN.person, actor: ADMIN, decision: undefined },
-      services: () => ({ pool: {} }) as unknown as AppServices,
-    },
-    partial: false,
-  });
-  return { status: response.status, body: await response.text() };
-}
-
-/** The words of a piece of markup, the spaces as one. */
-const words = (markup: string) =>
-  markup
-    .replace(/<[^>]*>/g, ' ')
-    .replaceAll('&#39;', "'")
-    .replace(/\s+/g, ' ')
-    .trim();
+const draw = (query = '', given: Parameters<typeof drawPage>[2] = {}): Promise<Drawn> =>
+  drawPage(HistoryPage, `${PATH}${query}`, given);
 
 /** The rows of the history, each what stands on it and what its fold holds. */
 function rows(body: string): { shown: string; fold: string }[] {
@@ -146,171 +55,276 @@ function rows(body: string): { shown: string; fold: string }[] {
     .map((piece) => {
       const [shown = '', fold = ''] = piece.split('</summary>');
       return {
-        shown: words(shown.slice(shown.indexOf('<summary'))),
+        shown: words(shown.slice(shown.indexOf('<summary')))
+          .replace(/ '/g, "'")
+          .replace(/ \./g, '.'),
         fold: fold.split('</details>')[0] ?? '',
       };
     });
 }
 
+/** The address a link of the page leads to, by its words or its label. */
+function linkOf(body: string, text: string): URL | undefined {
+  const found = [...body.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].find(
+    ([, attributes = '', inner = '']) =>
+      words(inner) === text || attributes.includes(`aria-label="${text}"`),
+  );
+  const href = /href="([^"]*)"/.exec(found?.[1] ?? '')?.[1];
+  return href === undefined
+    ? undefined
+    : new URL(href.replaceAll(/&(?:#38|amp);/g, '&'), 'https://app.example.org');
+}
+
+const asked = (link: URL | undefined): object => Object.fromEntries(link?.searchParams ?? []);
+
 beforeEach(() => {
-  vi.mocked(loadChanges).mockReset();
-  vi.mocked(loadReads).mockReset();
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+  vi.mocked(loadHistory).mockReset();
 });
 
-describe('what was opened and exported', () => {
-  const ENTRIES = [
-    opened('09:20', 'application_medical', { id: MEDICAL }),
-    opened('09:14', 'application', { id: APPLICATION }),
-    opened('09:12', 'application', { id: APPLICATION }),
-  ];
-
-  test('is a sentence for each act, with its reason and its count, in the three languages', async () => {
-    vi.mocked(loadReads).mockResolvedValue(viewOf(ENTRIES));
-    const shown = async (locale: Locale) =>
-      rows((await draw('/admin/audit/access', locale)).body).map((row) => row.shown);
-    expect(await shown('en')).toEqual([
-      "Ana Example opened Mihai Example's health answers Reason: His parent called about an allergy 11:20",
-      "Ana Example opened Mihai Example's application 11:14 2 times",
+describe('the lines of the history', () => {
+  test('are sentences, each with its hour, its count and the reason given, in the three languages', async () => {
+    vi.mocked(loadHistory).mockResolvedValue(historyView(historyDay()));
+    const shown = async (locale: Locale): Promise<string[]> =>
+      rows((await draw('', { locale })).body).map((row) => row.shown);
+    expect((await shown('en')).slice(0, 5)).toEqual([
+      "10:12 Ana Example opened Nadia Example's health answers. Reason: the leader of her team asked",
+      "10:04 Dan Example changed the state of Mihai Example's application.",
+      "19:31 Dan Example opened Mihai Example's application. 2 times",
+      '18:02 Ana Example searched the applications.',
+      '12:40 Dan Example exported the list of applications.',
     ]);
-    expect(await shown('ro')).toEqual([
-      'Ana Example a deschis răspunsurile despre sănătate ale persoanei Mihai Example Motiv: His parent called about an allergy 11:20',
-      'Ana Example a deschis înscrierea persoanei Mihai Example 11:14 de 2 ori',
+    expect((await shown('ro')).slice(0, 4)).toEqual([
+      '10:12 Ana Example a deschis răspunsurile despre sănătate ale persoanei Nadia Example. Motiv: the leader of her team asked',
+      '10:04 Dan Example a modificat starea înscrierii persoanei Mihai Example.',
+      '19:31 Dan Example a deschis înscrierea persoanei Mihai Example. de 2 ori',
+      '18:02 Ana Example a căutat în înscrieri.',
     ]);
-    expect(await shown('es')).toEqual([
-      'Ana Example abrió las respuestas de salud de Mihai Example Motivo: His parent called about an allergy 11:20',
-      'Ana Example abrió la solicitud de Mihai Example 11:14 2 veces',
+    expect((await shown('es')).slice(0, 4)).toEqual([
+      '10:12 Ana Example abrió las respuestas de salud de Nadia Example. Motivo: the leader of her team asked',
+      '10:04 Dan Example modificó el estado de la solicitud de Mihai Example.',
+      '19:31 Dan Example abrió la solicitud de Mihai Example. 2 veces',
+      '18:02 Ana Example buscó en las solicitudes.',
     ]);
   });
 
-  test('has its keys and identifiers in the fold and nowhere else', async () => {
-    vi.mocked(loadReads).mockResolvedValue(viewOf(ENTRIES));
-    const { status, body } = await draw('/admin/audit/access');
+  test('stand under their days', async () => {
+    vi.mocked(loadHistory).mockResolvedValue(historyView(historyDay()));
+    const { body } = await draw();
+    const days = [...body.matchAll(/<h2 class="au-day-name"[^>]*>([\s\S]*?)<\/h2>/g)].map(
+      ([, text = '']) => words(text),
+    );
+    expect(days).toEqual(['Today', 'Yesterday, 17 May', 'Sunday 16 May']);
+  });
+
+  test('have their keys and identifiers in the fold and nowhere else', async () => {
+    vi.mocked(loadHistory).mockResolvedValue(historyView(historyDay()));
+    const { status, body } = await draw();
     expect(status).toBe(200);
     expect(body).not.toContain('<table');
-    expect(body).not.toContain('rp-link');
-    const [, twice] = rows(body);
+    const twice = rows(body)[2];
     expect(twice?.shown).not.toMatch(/5eed|read\./);
     expect(twice?.fold.match(/<code>read\.application<\/code>/g)).toHaveLength(2);
-    expect(twice?.fold).toContain(APPLICATION);
-    expect(twice?.fold).toContain(ANA.person);
+    expect(twice?.fold).toContain(MIHAI.application);
+    expect(twice?.fold).toContain(DAN.person);
     // The ways on from a row: the same list for that person, and the application it was about.
-    expect(twice?.fold).toMatch(new RegExp(`href="/admin/audit/access\\?person=${ANA.person}"`));
-    expect(words(twice?.fold ?? '')).toContain('Only Ana Example');
-    expect(twice?.fold).toMatch(new RegExp(`href="/people/${APPLICATION}"`));
+    expect(asked(linkOf(twice?.fold ?? '', 'Only Dan Example'))).toEqual({ who: DAN.person });
+    expect(twice?.fold).toMatch(new RegExp(`href="/people/${MIHAI.application}"`));
     // The rows open without a script: each is a `details` element.
-    expect(body.match(/<li class="au-line"[^>]*>\s*<details/g)).toHaveLength(2);
+    expect(body.match(/<li class="au-line"[^>]*>\s*<details/g)).toHaveLength(6);
   });
 
-  test('is narrowed in words, and the way to the older ones keeps the filter', async () => {
-    vi.mocked(loadReads).mockResolvedValue(
-      viewOf(ENTRIES, { subject: 'application_medical', kind: 'read', days: 30 }),
+  test('name nobody whose data was erased since, and nobody the reader may not see', async () => {
+    const erased = { ...DAN, givenName: 'Erased', familyName: 'person' };
+    const stranger = '5eed0309-0000-4000-8000-000000000099';
+    vi.mocked(loadHistory).mockResolvedValue(
+      historyView([
+        opened('2027-05-18T07:12:00Z', 'application', { id: stranger }),
+        opened('2027-05-18T07:10:00Z', 'application', { id: MIHAI.application }, erased),
+      ]),
     );
-    const { body } = await draw(
-      '/admin/audit/access?subject=application_medical&kind=read&days=30',
-    );
-    const when = body.slice(body.indexOf('id="filter-days"')).split('</select>')[0] ?? '';
-    expect(words(when.slice(when.indexOf('>') + 1))).toBe(
-      'Any time 1 day 7 days 30 days 90 days 365 days',
-    );
-    const what = body.slice(body.indexOf('id="filter-what"'));
-    const select = what.slice(0, what.indexOf('</select>'));
-    expect(select).toMatch(/<option value="application_medical" selected[^>]*>\s*Health\s*</);
-    expect(words(select.slice(select.indexOf('>') + 1))).not.toMatch(/_/);
-    const older = /href="([^"]*before=41[^"]*)"/.exec(body)?.[1]?.replaceAll(/&(?:#38|amp);/g, '&');
-    expect(Object.fromEntries(new URL(older ?? '', APP_ORIGIN).searchParams)).toEqual({
-      subject: 'application_medical',
-      kind: 'read',
-      days: '30',
-      before: '41',
-    });
+    const [first, second] = rows((await draw()).body);
+    expect(first?.shown).toBe('10:12 Ana Example opened an application.');
+    expect(second?.shown).toBe("10:10 Somebody who was erased opened Mihai Example's application.");
   });
 });
 
 describe('a list narrowed', () => {
-  const t = translator('en');
-  /** The menu of who acted: each choice with its words, and the one chosen. */
-  const people = (body: string) => {
-    const select = body.slice(body.indexOf('id="filter-person"')).split('</select>')[0] ?? '';
-    return [...select.matchAll(/<option value="([^"]*)"( selected)?[^>]*>([^<]*)</g)].map(
-      ([, value, chosen, label]) => [value, words(label ?? ''), chosen !== undefined],
-    );
-  };
+  const ENTRIES = [opened('2027-05-18T07:12:00Z', 'application_medical', { id: MEDICAL })];
 
-  test('to someone who is not of the staff names them in the menu, so that the next choice keeps them', async () => {
-    const own = { ...opened('09:20', 'application', { id: APPLICATION }), ...ACTING_MIHAI };
-    vi.mocked(loadReads).mockResolvedValue(viewOf([own], { person: MIHAI.person }));
-    const { body } = await draw(`/admin/audit/access?person=${MIHAI.person}`);
-    expect(people(body)).toEqual([
-      ['', 'Everyone', false],
-      [ANA.person, 'Ana Example', false],
-      [MIHAI.person, 'Mihai Example', true],
+  test('has a chip for each thing shown, the chosen one said, and each keeps the rest of the filter', async () => {
+    vi.mocked(loadHistory).mockResolvedValue(
+      historyView(ENTRIES, { show: 'opened', what: 'health' }),
+    );
+    const { body } = await draw('?show=opened&what=health');
+    const chips = [...body.matchAll(/<a class="ap-chip"([^>]*)>([\s\S]*?)<\/a>/g)].map(
+      ([, attributes = '', text = '']) => [words(text), attributes.includes('aria-current="true"')],
+    );
+    expect(chips).toEqual([
+      ['Everything', false],
+      ['Changes', false],
+      ['Opened', true],
+      ['Exported', false],
+      ['With a reason', false],
     ]);
-    // With no record of theirs there is no name to give: whose list it is is still said.
-    vi.mocked(loadReads).mockResolvedValue(viewOf([], { person: MIHAI.person }));
-    const empty = await draw(`/admin/audit/access?person=${MIHAI.person}`);
-    expect(people(empty.body).at(-1)).toEqual([MIHAI.person, t('audit.filter.other'), true]);
-    // One of the staff is offered once.
-    vi.mocked(loadReads).mockResolvedValue(viewOf([], { person: ANA.person }));
-    const staff = await draw(`/admin/audit/access?person=${ANA.person}`);
-    expect(people(staff.body)).toHaveLength(2);
+    expect(asked(linkOf(body, 'With a reason'))).toEqual({ show: 'reasons', what: 'health' });
+    expect(asked(linkOf(body, 'Everything'))).toEqual({ what: 'health' });
   });
 
-  test('has the way to the whole list beside its menus and outside their sheet, and one that is not has none', async () => {
-    vi.mocked(loadReads).mockResolvedValue(viewOf([], { days: 30 }));
-    const { body } = await draw('/admin/audit/access?days=30&lang=ro');
-    const sheet = body.slice(body.indexOf('id="pk-filters"'));
-    const [inside = '', outside = ''] = sheet.split('</form>');
-    for (const [part, place] of [
-      [inside, 'au-clear-row'],
-      [outside, 'au-clear-phone'],
-    ] as const) {
-      expect(part).toContain(`class="${place}"`);
-      expect(part).toContain(translator('ro')('statistics.filter.clear'));
-      expect(part).toMatch(/<a class="se-button[^>]* href="\/admin\/audit\/access\?lang=ro"/);
+  test('to somebody says who opened their record, and each part of the filter comes off alone', async () => {
+    const filter = { show: 'opened', about: NADIA.person, from: '2027-05-01', to: '2027-05-18' };
+    vi.mocked(loadHistory).mockResolvedValue(historyView(ENTRIES, filter as never));
+    const { body } = await draw(`?${new URLSearchParams(filter).toString()}`);
+    expect(words(/<h2 class="au-about">[\s\S]*?<\/h2>/.exec(body)?.[0] ?? '')).toBe(
+      'Who opened the record of Nadia Example',
+    );
+    const off = (what: string): object => asked(linkOf(body, t('history.narrow.remove', { what })));
+    expect(off('About Nadia Example')).toEqual({
+      show: 'opened',
+      from: '2027-05-01',
+      to: '2027-05-18',
+    });
+    expect(off('1 May to 18 May')).toEqual({ show: 'opened', about: NADIA.person });
+    expect(asked(linkOf(body, 'Earlier'))).toEqual({ ...filter, before: 'c41' });
+  });
+
+  test('to somebody erased since says so in the language of the page, in its heading and in its sheet', async () => {
+    const view = historyView([], { show: 'opened', about: NADIA.person });
+    vi.mocked(loadHistory).mockResolvedValue({ ...view, about: 'Erased person' });
+    const { body } = await draw(`?show=opened&about=${NADIA.person}`, { locale: 'ro' });
+    expect(body).not.toContain('Erased person');
+    expect(body.split(translator('ro')('history.erased')).length).toBeGreaterThan(3);
+  });
+
+  test('says when it leaves out who opened private answers, under rows and under none', async () => {
+    const query = `?show=opened&about=${NADIA.person}`;
+    for (const entries of [historyDay().slice(0, 1), []]) {
+      for (const partly of [true, false]) {
+        const view = historyView(entries, { show: 'opened', about: NADIA.person });
+        vi.mocked(loadHistory).mockResolvedValue({ ...view, partly });
+        const { body } = await draw(query);
+        expect(body.includes(translator('en')('history.partly'))).toBe(partly);
+      }
     }
-    vi.mocked(loadReads).mockResolvedValue(viewOf([]));
-    expect((await draw('/admin/audit/access')).body).not.toContain(t('statistics.filter.clear'));
+  });
+
+  test('gives no name for a person the reader may not see', async () => {
+    const about = MIHAI.person;
+    vi.mocked(loadHistory).mockResolvedValue({
+      ...historyView([], { show: 'opened', about }),
+      next: undefined,
+    });
+    const { body } = await draw(`?show=opened&about=${about}`);
+    expect(body).not.toContain('au-about');
+    expect(body).toContain(t('history.narrow.of', { name: t('audit.filter.other') }));
+  });
+
+  test('offers identifiers alone in its form, sent by address, and keeps the language of the address', async () => {
+    vi.mocked(loadHistory).mockResolvedValue(historyView(ENTRIES, { who: ANA.person }));
+    const { body } = await draw(`?who=${ANA.person}&lang=ro`, { locale: 'ro' });
+    const form = /<form class="ap-narrow"[\s\S]*?<\/form>/.exec(body)?.[0] ?? '';
+    expect(form).toMatch(/method="get"/);
+    expect(form).toMatch(/name="lang" value="ro"/);
+    expect(form).toMatch(new RegExp(`<option value="${ANA.person}" selected`));
+    // The people of the page are there without a script; the field that completes asks the route of its own.
+    expect(form).toMatch(new RegExp(`<option value="${NADIA.person}"`));
+    expect(form).toContain('/settings/history/people');
+    // Whoever may not read everybody has the people of the page alone.
+    const limited = await draw('', {
+      actor: {
+        ...actorNamed('director'),
+        secondFactor: true,
+        assignments: actorNamed('director').assignments.map((each) => ({
+          ...each,
+          grants: each.grants.filter(({ permission }) => permission !== 'applications.read'),
+        })),
+      },
+    });
+    expect(limited.body).not.toContain('/settings/history/people');
+  });
+
+  test('without a record says so, with the way back only when something was narrowed', async () => {
+    vi.mocked(loadHistory).mockResolvedValue({ ...historyView([]), next: undefined });
+    const none = await draw();
+    expect(none.body).toContain(t('audit.empty'));
+    expect(none.body).not.toContain(t('history.empty'));
+    vi.mocked(loadHistory).mockResolvedValue({
+      ...historyView([], { what: 'health' }),
+      next: undefined,
+    });
+    const some = await draw('?what=health');
+    expect(some.body).toContain(t('history.empty'));
+    expect(asked(linkOf(some.body, t('history.all')))).toEqual({});
+  });
+
+  test('that cannot be read is refused, with the way to everything', async () => {
+    vi.mocked(loadHistory).mockRejectedValue(new ReportError('invalid', ['from']));
+    const refused = await draw('?from=yesterday');
+    expect(refused.status).toBe(422);
+    expect(linkOf(refused.body, t('history.all'))?.pathname).toBe(PATH);
   });
 });
 
-describe('the changes', () => {
-  test('are sentences too, and a thing an older link names stays chosen', async () => {
-    const entry: Entry = {
-      ...ANA,
-      id: '1',
-      at: new Date('2026-12-02T09:12:00Z'),
-      told: changeTold({
-        system: null,
-        action: 'application.status',
-        entityId: APPLICATION,
-        fields: ['status'],
-      }),
-      key: 'application.status',
-      entityId: APPLICATION,
-      fields: ['status', 'decided_at'],
-      filter: undefined,
-      rowCount: undefined,
-      private: false,
-    };
-    vi.mocked(loadChanges).mockResolvedValue(viewOf([entry], { action: 'church.merge' }));
-    const { body } = await draw('/admin/audit?action=church.merge');
-    const [row] = rows(body);
-    expect(row?.shown).toBe("Ana Example changed the state of Mihai Example's application 11:12");
-    expect(row?.fold).toContain('status, decided_at');
-    expect(body).toMatch(/<option value="church\.merge" selected/);
+describe('the file of the list', () => {
+  const FILE = '/settings/history/file';
+
+  test('is offered with the filter to whoever may export, and to nobody else', async () => {
+    vi.mocked(loadHistory).mockResolvedValue(historyView(historyDay(), { show: 'changes' }));
+    const { body } = await draw('?show=changes&before=c90');
+    const link = linkOf(body, t('applications.list.export'));
+    // The file begins at the newest, whatever piece the page is at.
+    expect([link?.pathname, asked(link)]).toEqual([FILE, { show: 'changes' }]);
+    const actor = actorNamed('director');
+    const limited = await draw('', {
+      actor: {
+        ...actor,
+        secondFactor: true,
+        assignments: actor.assignments.map((each) => ({
+          ...each,
+          grants: each.grants.filter(({ permission }) => permission !== 'exports.people'),
+        })),
+      },
+    });
+    expect(limited.body).not.toContain(FILE);
+  });
+});
+
+describe('the addresses the history had', () => {
+  const on = async (page: unknown, path: string): Promise<unknown> => {
+    const { seeOther, body } = await drawPage(page as never, path);
+    expect(body).not.toContain('au-line');
+    const to = new URL(seeOther ?? '', 'https://app.example.org');
+    return [to.pathname, asked(to)];
+  };
+
+  test('lead on with the person, the thing and the days they were narrowed to', async () => {
+    expect(await on(ChangesBefore, '/admin/audit')).toEqual([PATH, { show: 'changes' }]);
+    expect(
+      await on(ChangesBefore, `/admin/audit?person=${ANA.person}&action=church.merge&days=7`),
+    ).toEqual([PATH, { show: 'changes', who: ANA.person, what: 'churches', from: '2027-05-11' }]);
+    expect(await on(AccessBefore, '/admin/audit/access')).toEqual([PATH, { show: 'opened' }]);
+    expect(
+      await on(AccessBefore, '/admin/audit/access?kind=export&subject=application_medical&lang=ro'),
+    ).toEqual([PATH, { show: 'exported', what: 'health', lang: 'ro' }]);
+    expect(await on(ReasonsBefore, '/admin/applications/reasons')).toEqual([
+      PATH,
+      { show: 'reasons' },
+    ]);
   });
 
-  test('without a record say so, by the filter only when there is one, and a filter that cannot be read is refused', async () => {
-    const t = translator('en');
-    vi.mocked(loadChanges).mockResolvedValue({ ...viewOf([]), next: undefined });
-    const none = await draw('/admin/audit');
-    expect(none.body).toContain(t('audit.empty'));
-    expect(none.body).not.toContain(t('audit.emptyText'));
-    vi.mocked(loadChanges).mockResolvedValue({ ...viewOf([], { days: 7 }), next: undefined });
-    expect((await draw('/admin/audit?days=7')).body).toContain(t('audit.emptyText'));
-    vi.mocked(loadChanges).mockRejectedValue(new ReportError('invalid', ['days']));
-    const refused = await draw('/admin/audit?days=3');
-    expect(refused.status).toBe(422);
-    expect(refused.body).toContain(t('statistics.filter.clear'));
+  test('lead on without days or a thing that were none; the person is read, or refused, by the list', async () => {
+    expect(await on(ChangesBefore, '/admin/audit?person=nobody&action=nothing&days=soon')).toEqual([
+      PATH,
+      { show: 'changes', who: 'nobody' },
+    ]);
   });
+});
+
+test('a change says what was changed by the names of its fields', async () => {
+  vi.mocked(loadHistory).mockResolvedValue(
+    historyView([
+      changed('2027-05-18T07:12:00Z', 'application.status', MIHAI.application, ['status', 'note']),
+    ]),
+  );
+  expect(rows((await draw()).body)[0]?.fold).toContain('status, note');
 });

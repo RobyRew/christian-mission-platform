@@ -1,5 +1,20 @@
 /* A sheet of the list of people (Sheet.astro), over the measures of the question's sheet (../panel/question.css). */
 
+/* The dimmed page beside the sheet, whose press closes it; the cross is the way for a keyboard and a screen reader. */
+.ap-sheet-beside {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: default;
+}
+
+.ap-sheet > .pk-question-sheet {
+  position: relative;
+}
+
 .ap-sheet-head {
   display: flex;
   align-items: center;

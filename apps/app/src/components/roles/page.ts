@@ -1,16 +1,16 @@
 /**
- * The request of a roles screen (docs/slices/P1-02.md, part 2, rulings 15, 20, 21 and 25), the same for the
- * organisation's screen and a season's: a post runs its action and leaves the redirect in
- * `locals.seeOther`; a refused post is drawn again with its status; a read lists the assignments.
+ * The request of Access or of "Who runs it" (docs/slices/P1-02.md, part 2, rulings 15, 20, 21 and 25;
+ * docs/slices/P1-23.md, section 5): a post runs its action and leaves the redirect in
+ * `locals.seeOther`; a refused post is drawn again with its status; a read lists the assignments. The posts have an
+ * address of their own, where a read leads on to the screen, but for a form that is held for it.
  *
  * A post the screen refuses (403, 409, 422) is drawn again with the values it was posted with, so that a
  * granter types nothing twice (ruling 39 after the review of part 2); the email stays in its field and in
  * no address. A failure of the server (500), and a form the page could not read, draw the forms empty.
  *
- * The forms are drawn for a session with a recent sign-in (`isRecentSignIn`); the guard asks the same of every
- * post (`recent: true` in the manifest), so a post reaches this module only from one. A form whose sign-in grew old
- * while it was filled in is held through the second step (src/held-form.ts): it is drawn again with its values,
- * under the question and after it.
+ * The guard asks every post for a recent sign-in (`recent: true` in the manifest). The forms are drawn without one:
+ * a post whose sign-in is old is held through the second step (src/held-form.ts) and drawn again with its values, under
+ * the question and after it.
  */
 import { tooManyRequests } from '@platform/core/http/rate-limit';
 import { createLogger } from '@platform/core/log';
@@ -19,13 +19,12 @@ import type { AstroGlobal } from 'astro';
 import { findAccountByEmail } from '../../factors.ts';
 import { readForm, type StaffRequest } from '../../staff.ts';
 import { heldForm } from '../../held-form.ts';
-import { isRecentSignIn } from '../../step-up.ts';
 import { postedValues, type Values } from '../staff/form.ts';
 
 import { act, postedOf } from './actions.ts';
-import { loadScreen, type ScreenData } from './load.ts';
+import { loadScreen, nameOf, type ScreenData } from './load.ts';
 import { LookupLimited } from './lookup.ts';
-import { type Screen, screenAddress, showsAll } from './paths.ts';
+import { ledOn, type Screen, screenAddress, showsAll } from './paths.ts';
 import { type Posted, type Refusal, refusalOf } from './refusal.ts';
 
 const log = createLogger({ service: 'app' });
@@ -55,21 +54,23 @@ export type RolesPage =
       /** The form of a refused post, and the values it was posted with. */
       posted: Posted | undefined;
       values: Values;
-      /** Whether the forms are drawn: a recent sign-in with a second factor, or a form held for one. */
-      recent: boolean;
       /** The moment the page was drawn at, for the state of each assignment. */
       now: Date;
     };
 
-/** Runs the request of a roles page for `screen`, and sets the answer's status of a refusal. */
+/**
+ * Runs the request of a roles page for `screen`, and sets the answer's status of a refusal. `season` is the one in hand
+ * on the organisation's screen; `posts` says that this is the address the acts are posted to.
+ */
 export async function rolesPage(
   astro: Pick<AstroGlobal, 'cookies' | 'locals' | 'request' | 'response' | 'routePattern' | 'url'>,
   staff: StaffRequest,
   screen: Screen,
   page: string,
+  { season, posts = false }: { season?: string | undefined; posts?: boolean } = {},
 ): Promise<RolesPage> {
   const where = { requestId: astro.locals.requestId, page };
-  const { actor, session } = staff;
+  const { actor } = staff;
   let refusal: Refusal | undefined;
   let posted: Posted | undefined;
   let values: Values = {};
@@ -110,13 +111,22 @@ export async function rolesPage(
     } catch {
       // A post that named no action of the screen has no form to draw.
     }
+  } else if (posts && astro.request.method !== 'POST') {
+    astro.locals.seeOther = ledOn(screen, astro.url);
+    return { kind: 'redirect' };
   }
 
   let data: ScreenData | undefined;
   if (refusal?.kind !== 'failed') {
     try {
       const { pool } = astro.locals.services();
-      data = await loadScreen(pool, actor, screen, showsAll(astro.url));
+      data = await loadScreen(pool, actor, screen, { all: showsAll(astro.url), season });
+      const { person = '' } = values;
+      if (person !== '' && !data.people.has(person)) {
+        const name = await nameOf(pool, actor, person);
+        if (name !== undefined)
+          data = { ...data, people: new Map([...data.people, [person, name]]) };
+      }
     } catch (error) {
       refusal = refusalOf(error, undefined, where);
     }
@@ -129,7 +139,6 @@ export async function rolesPage(
     refusal,
     posted,
     values,
-    recent: held !== undefined || isRecentSignIn(session, now.getTime()),
     now,
   };
 }

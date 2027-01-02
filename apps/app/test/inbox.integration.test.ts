@@ -66,7 +66,9 @@ const t = translator('en');
 const LIST = '/messages';
 /** Where the inbox stood before, which leads on, and where the forms of a message post. */
 const POSTS = '/admin/inbox';
-const ROUTES_PATH = '/admin/inbox/routes';
+/** The section Contact form of Settings, and where its forms post, which leads on when it is read. */
+const ROUTES_PATH = '/settings/contact';
+const ROUTES_POST = '/admin/inbox/routes';
 
 // ---------------------------------------------------------------------------------------------------------
 // The people
@@ -849,10 +851,10 @@ const PILAR = seededMessage('Pilar');
 
 describe('25. the guards of the inbox, end to end', () => {
   const add = new URLSearchParams({
-    action: 'remove',
+    action: 'save',
+    do: 'remove',
     key: TREASURY,
     expected: '1',
-    confirm: 'yes',
   });
 
   test('25. a Director reads the list, a message and the routes', async () => {
@@ -861,7 +863,8 @@ describe('25. the guards of the inbox, end to end', () => {
       expect(answer.status, `GET ${path}: ${textOf(answer.body).slice(0, 300)}`).toBe(200);
       expect(headerOf(answer, 'cache-control'), path).toContain('no-store');
       expect(headerOf(answer, 'x-robots-tag'), path).toContain('noindex');
-      expect(mainOf(answer.body), path).not.toMatch(/<script\b/i);
+      // The list of the routes counts its changes with a script.
+      if (path !== ROUTES_PATH) expect(mainOf(answer.body), path).not.toMatch(/<script\b/i);
     }
   });
 
@@ -869,6 +872,7 @@ describe('25. the guards of the inbox, end to end', () => {
     for (const [path, to] of [
       [`${POSTS}?spam=yes`, `${LIST}?spam=yes`],
       [`${POSTS}/${NORA}?assignee=me`, `${LIST}/${NORA}?assignee=me`],
+      [`${ROUTES_POST}?done=save&subject=general`, `${ROUTES_PATH}?done=save&subject=general`],
     ] as const) {
       const answer = await view('dan', path);
       expect(answer.status, path).toBe(303);
@@ -896,13 +900,19 @@ describe('25. the guards of the inbox, end to end', () => {
   test('25. a Coordinator of one season alone, and an account without a role, are refused a message and the routes', async () => {
     const { changes, reads } = await recorded(async () => {
       for (const who of ['sam', 'ola'] as const) {
-        for (const path of [POSTS, `${POSTS}/${NORA}`, `${LIST}/${NORA}`, ROUTES_PATH]) {
+        for (const path of [
+          POSTS,
+          `${POSTS}/${NORA}`,
+          `${LIST}/${NORA}`,
+          ROUTES_PATH,
+          ROUTES_POST,
+        ]) {
           const answer = await view(who, path);
           expect(answer.status, `GET ${path} as ${who}`).toBe(403);
           expect(answer.body, `GET ${path} as ${who}`).toContain('forbidden');
           expect(answer.body).not.toContain('Nora');
         }
-        for (const path of [`${POSTS}/${NORA}`, ROUTES_PATH]) {
+        for (const path of [`${POSTS}/${NORA}`, ROUTES_POST]) {
           expect((await post(who, path, add)).status, `POST ${path} as ${who}`).toBe(403);
         }
       }
@@ -941,7 +951,7 @@ describe('25. the guards of the inbox, end to end', () => {
   test('25. a Treasurer is refused the routes, by a read and by a post, and nothing is removed', async () => {
     for (const who of ['tess', 'theo'] as const) {
       expect((await view(who, ROUTES_PATH)).status, who).toBe(403);
-      expect((await post(who, ROUTES_PATH, add)).status, who).toBe(403);
+      expect((await post(who, ROUTES_POST, add)).status, who).toBe(403);
     }
     expect(await admin('select key from contact_route where key = $1', [TREASURY])).toHaveLength(1);
   });
@@ -1633,34 +1643,20 @@ async function routesForms(): Promise<Form[]> {
   return formsOf(answer.body);
 }
 
-/** The form that changes a route: it posts the route's key and its version, and is no removal. */
+/** The form of the row of a route: it saves it, moves it and takes it away (`do`). */
 function changing(forms: readonly Form[], key: string): Form {
   return only(
-    forms.filter(
-      (form) =>
-        form.action !== 'remove' &&
-        valueOf(form, 'key') === key &&
-        valueOf(form, 'expected') !== undefined,
-    ),
+    forms.filter((form) => form.action === 'save' && valueOf(form, 'key') === key),
     `forms that change the route ${key}`,
   );
 }
 
-/** The form that adds a route: it posts a key and no version. */
+/** The form that adds a route. */
 function adding(forms: readonly Form[]): Form {
   return only(
-    forms.filter(
-      (form) =>
-        form.action !== 'remove' &&
-        valueOf(form, 'key') !== undefined &&
-        valueOf(form, 'expected') === undefined,
-    ),
+    forms.filter((form) => form.action === 'add'),
     'forms that add a route',
   );
-}
-
-function removing(forms: readonly Form[], key: string): Form[] {
-  return forms.filter((form) => form.action === 'remove' && valueOf(form, 'key') === key);
 }
 
 /** The name of the addressee's select, the one that offers Dan. */
@@ -1718,34 +1714,43 @@ function expectRoutesDone(answer: Answer): void {
 }
 
 describe('28. the routes, over the database', () => {
-  test('28. a route is added to a person, changed to a role, and removed after its question', async () => {
-    const key = 'projects';
+  const label = {
+    'label.en': 'Write about a project',
+    'label.ro': 'Scrie despre un proiect',
+    'label.es': '',
+  };
+  /** The place after the last one, where a new subject stands. */
+  const afterLast = async (): Promise<number> => {
+    const [row] = await admin<{ last: number }>(
+      'select max(position)::int as last from contact_route',
+    );
+    return Math.min(99, (row?.last ?? -1) + 1);
+  };
+
+  test('28. a route is added to a person, changed to a role, taken away, and put back by Undo', async () => {
+    // Out of its English name: nobody is asked for a key, or for a place in the order (docs/slices/P1-23.md, section 5).
+    const key = 'write_about_a_project';
+    const position = await afterLast();
     const add = adding(await routesForms());
+    for (const name of ['key', 'position']) expect(named(add, name), name).toEqual([]);
     const added = await recorded(() =>
       post(
         'dan',
-        ROUTES_PATH,
-        bodyOf(add, {
-          key,
-          'label.en': 'Write about a project',
-          'label.ro': 'Scrie despre un proiect',
-          'label.es': '',
-          position: '7',
-          ...addressedTo(add, TESS),
-          ...listing(add),
-        }),
+        ROUTES_POST,
+        bodyOf(add, { ...label, ...addressedTo(add, TESS), ...listing(add) }),
       ),
     );
     expectRoutesDone(added.result);
-    expect(await routeOf(key)).toEqual({
+    const first = {
       key,
       label: { en: 'Write about a project', ro: 'Scrie despre un proiect' },
       addressed_person: TESS,
       addressed_role: null,
       listed: true,
-      position: 7,
+      position,
       version: 1,
-    });
+    };
+    expect(await routeOf(key)).toEqual(first);
     expect(only(added.changes, 'entries')).toMatchObject({
       actor_person: DAN,
       action: 'contact_route.create',
@@ -1756,51 +1761,55 @@ describe('28. the routes, over the database', () => {
 
     const change = changing(await routesForms(), key);
     const changed = await recorded(() =>
-      post(
-        'dan',
-        ROUTES_PATH,
-        bodyOf(change, { position: '8', ...addressedToRole(change, 'treasurer') }),
-      ),
+      post('dan', ROUTES_POST, bodyOf(change, addressedToRole(change, 'treasurer'))),
     );
     expectRoutesDone(changed.result);
-    expect(await routeOf(key)).toMatchObject({
-      label: { en: 'Write about a project', ro: 'Scrie despre un proiect' },
+    const second = {
+      ...first,
       addressed_person: null,
       addressed_role: 'treasurer',
-      listed: true,
-      position: 8,
       version: 2,
-    });
+    };
+    expect(await routeOf(key)).toEqual(second);
     const entry = only(changed.changes, 'entries');
     expect(entry.action).toBe('contact_route.update');
-    expect([...entry.fields].sort()).toEqual(['addressed_person', 'addressed_role', 'position']);
+    expect([...entry.fields].sort()).toEqual(['addressed_person', 'addressed_role']);
 
-    const remove = only(removing(await routesForms(), key), 'forms that remove the route');
-    const asked = await recorded(() => post('dan', ROUTES_PATH, bodyOf(remove)));
-    expect(asked.result.status).toBe(200);
-    expect(asked.changes).toEqual([]);
-    expect(await routeOf(key)).toBeDefined();
-    const confirm = only(
-      removing(formsOf(asked.result.body), key).filter(
-        (form) => valueOf(form, 'confirm') === 'yes',
-      ),
-      'forms that confirm the removal',
+    // No question comes first: the list is drawn right after the post, with an Undo that holds all there was.
+    const row = changing(await routesForms(), key);
+    const removed = await recorded(() => post('dan', ROUTES_POST, bodyOf(row, { do: 'remove' })));
+    expect(removed.result.status).toBe(200);
+    expect(textOfId(removed.result.body, 'done-line')).toBe(
+      t('lists.done.remove', { name: 'Write about a project' }),
     );
-    const removed = await recorded(() => post('dan', ROUTES_PATH, bodyOf(confirm)));
-    expectRoutesDone(removed.result);
     expect(await routeOf(key)).toBeUndefined();
     expect(await choices()).not.toContain(key);
     expect(only(removed.changes, 'entries')).toMatchObject({
       action: 'contact_route.remove',
       entity_id: key,
     });
+    const undo = only(
+      formsOf(removed.result.body).filter(({ action }) => action === 'restore'),
+      'forms that put the route back',
+    );
+    const back = await recorded(() => post('dan', ROUTES_POST, bodyOf(undo)));
+    expectRoutesDone(back.result);
+    expect(await routeOf(key)).toEqual({ ...second, version: 1 });
+    expect(only(back.changes, 'entries')).toMatchObject({
+      action: 'contact_route.create',
+      entity_id: key,
+    });
+
+    const again = changing(await routesForms(), key);
+    expect((await post('dan', ROUTES_POST, bodyOf(again, { do: 'remove' }))).status).toBe(200);
+    expect(await routeOf(key)).toBeUndefined();
   });
 
   test('28. a changed addressee moves no message already sent', async () => {
     const id = await write({ route: 'director' });
     const change = changing(await routesForms(), 'director');
     expectRoutesDone(
-      await post('dan', ROUTES_PATH, bodyOf(change, addressedToRole(change, 'treasurer'))),
+      await post('dan', ROUTES_POST, bodyOf(change, addressedToRole(change, 'treasurer'))),
     );
     expect(await routeOf('director')).toMatchObject({ addressed_role: 'treasurer' });
     expect(await stateOf(id)).toMatchObject({ addressed_role: 'director', addressed_person: null });
@@ -1808,7 +1817,7 @@ describe('28. the routes, over the database', () => {
     // Put back as the seed has it.
     const back = changing(await routesForms(), 'director');
     expectRoutesDone(
-      await post('dan', ROUTES_PATH, bodyOf(back, addressedToRole(back, 'director'))),
+      await post('dan', ROUTES_POST, bodyOf(back, addressedToRole(back, 'director'))),
     );
     expect(await routeOf('director')).toMatchObject({ addressed_role: 'director' });
   });
@@ -1818,7 +1827,7 @@ describe('28. the routes, over the database', () => {
     const stored = (): Promise<StoredRoute[]> =>
       admin<StoredRoute>('select * from contact_route order by key');
     const before = await stored();
-    const { result, changes } = await recorded(() => post('dan', ROUTES_PATH, body));
+    const { result, changes } = await recorded(() => post('dan', ROUTES_POST, body));
     expect(result.status, textOf(mainOf(result.body)).slice(0, 400)).toBe(status);
     expect(headerOf(result, 'location')).toBe('');
     expect(changes).toEqual([]);
@@ -1829,7 +1838,7 @@ describe('28. the routes, over the database', () => {
   test('28. an addressee who does not hold the inbox is 422 beside the field, the rest kept', async () => {
     const form = adding(await routesForms());
     const name = addresseeName(form);
-    const fields = { key: 'example_route', 'label.en': 'Example words', position: '4' };
+    const fields = { 'label.en': 'Example route', 'label.ro': 'Cuvinte de exemplu' };
     for (const addressee of [
       // Sam coordinates one season, Ola holds no role, and an Editor reads no message.
       addressedTo(form, SAM),
@@ -1845,76 +1854,88 @@ describe('28. the routes, over the database', () => {
     }
     // The same fields with a Treasurer are taken: the addressee was the fault.
     expectRoutesDone(
-      await post('dan', ROUTES_PATH, bodyOf(form, { ...fields, ...addressedTo(form, TESS) })),
+      await post('dan', ROUTES_POST, bodyOf(form, { ...fields, ...addressedTo(form, TESS) })),
     );
     expect(await routeOf('example_route')).toMatchObject({ addressed_person: TESS });
   });
 
-  test('28. a key taken, a key out of form and a missing English label are 422', async () => {
+  test('28. the name of another route and a missing English label are 422 beside the label', async () => {
     const form = adding(await routesForms());
-    const fields = { 'label.en': 'Example words', position: '4', ...addressedTo(form, TESS) };
     for (const changed of [
-      { ...fields, key: 'general' },
-      { ...fields, key: 'Not a key' },
-      { ...fields, key: 'another_route', 'label.en': '', 'label.ro': 'Cuvinte de exemplu' },
-      { ...fields, key: 'another_route', position: '100' },
+      // The route the test before added.
+      { 'label.en': 'example ROUTE' },
+      { 'label.en': '', 'label.ro': 'Cuvinte de exemplu' },
+      { 'label.en': 'x'.repeat(61) },
     ]) {
-      await expectRefused(bodyOf(form, changed), 422);
+      const answer = await expectRefused(
+        bodyOf(form, { ...changed, ...addressedTo(form, TESS) }),
+        422,
+      );
+      const again = adding(formsOf(answer.body));
+      expectFault(answer.body, named(again, 'label.en')[0], 'the English label');
     }
   });
 
-  test('28. a change made against an older version is 409', async () => {
+  test('28. a change made against an older version is 409, and so is a removal', async () => {
     const form = changing(await routesForms(), TO_TESS);
-    expectRoutesDone(await post('dan', ROUTES_PATH, bodyOf(form, { position: '31' })));
-    await expectRefused(bodyOf(form, { position: '32' }), 409);
+    expectRoutesDone(await post('dan', ROUTES_POST, bodyOf(form, { 'label.es': 'Ejemplo uno' })));
+    await expectRefused(bodyOf(form, { 'label.es': 'Ejemplo dos' }), 409);
+    const answer = await expectRefused(bodyOf(form, { do: 'remove' }), 409);
+    expect(roleText(mainOf(answer.body), 'alert')).toBe(t('inbox.refused.routeStale'));
   });
 
   test('28. a built-in route is not removed, by its page or by a post made by hand', async () => {
     const forms = await routesForms();
-    const remove = only(removing(forms, 'director'), 'forms that remove the route director');
+    const removes = (form: Form): boolean =>
+      named(form, 'do').some((control) => control.value === 'remove');
+    expect(removes(changing(forms, 'director'))).toBe(true);
     for (const key of ['general', 'location']) {
-      expect(removing(forms, key), key).toEqual([]);
-      const version = valueOf(changing(forms, key), 'expected') ?? '';
-      await expectRefused(bodyOf(remove, { key, expected: version, confirm: 'yes' }), 409);
+      const form = changing(forms, key);
+      expect(removes(form), key).toBe(false);
+      const answer = await expectRefused(bodyOf(form, { do: 'remove' }), 409);
+      expect(roleText(mainOf(answer.body), 'alert')).toBe(t('inbox.refused.routeBuiltIn'));
     }
   });
 
-  test('36. a removal that could not follow is refused before its question', async () => {
-    const forms = await routesForms();
-    const remove = only(removing(forms, TO_TESS), 'forms that remove the route');
-    expect(valueOf(remove, 'confirm')).toBeUndefined();
-    const version = Number(valueOf(remove, 'expected'));
-    const refused: [Record<string, string>, string][] = [
-      [{ expected: String(version - 1) }, t('inbox.refused.routeStale')],
-      ...['general', 'location'].map((key): [Record<string, string>, string] => [
-        { key, expected: valueOf(changing(forms, key), 'expected') ?? '' },
-        t('inbox.refused.routeBuiltIn'),
-      ]),
-    ];
-    for (const [changes, sentence] of refused) {
-      const answer = await expectRefused(bodyOf(remove, changes), 409);
-      expect(roleText(mainOf(answer.body), 'alert')).toBe(sentence);
-      const questions = formsOf(answer.body).filter((form) => valueOf(form, 'confirm') === 'yes');
-      expect(questions, sentence).toEqual([]);
-    }
-  });
-
-  test('28. a built-in route keeps its empty label and its place in the form', async () => {
+  test('28. a built-in route saved from its form keeps its empty label and whether the form offers it', async () => {
     const forms = await routesForms();
     for (const [key, listed] of [
       ['general', true],
       ['location', false],
     ] as const) {
-      expectRoutesDone(
-        await post('dan', ROUTES_PATH, bodyOf(changing(forms, key), { position: '12' })),
-      );
-      expect(await routeOf(key), key).toMatchObject({ label: null, listed, position: 12 });
+      const before = await routeOf(key);
+      expectRoutesDone(await post('dan', ROUTES_POST, bodyOf(changing(forms, key))));
+      expect(await routeOf(key), key).toMatchObject({
+        label: null,
+        listed,
+        position: before?.position,
+      });
     }
   });
 
-  test('28. a route that messages name is not removed: 409 after the question', async () => {
+  test('28. a route moved up stands before its neighbour, and its row is open again', async () => {
+    const order = async (): Promise<string[]> =>
+      (
+        await admin<{ key: string }>(
+          "select key from contact_route where key <> 'location' order by position, key",
+        )
+      ).map(({ key }) => key);
+    const before = await order();
+    const last = before.at(-1) ?? '';
+    const form = changing(await routesForms(), last);
+    const answer = await post('dan', ROUTES_POST, bodyOf(form, { do: 'up' }));
+    expectRoutesDone(answer);
+    const to = new URL(headerOf(answer, 'location'), app.origin);
+    expect(to.searchParams.get('open')).toBe('1');
+    expect(await order()).toEqual([...before.slice(0, -2), last, ...before.slice(-2, -1)]);
+    const back = changing(await routesForms(), last);
+    expectRoutesDone(await post('dan', ROUTES_POST, bodyOf(back, { do: 'down' })));
+    expect(await order()).toEqual(before);
+  });
+
+  test('28. a route that messages name is not removed: 409', async () => {
     await write({ route: TO_TESS });
-    const remove = only(removing(await routesForms(), TO_TESS), 'forms that remove the route');
-    await expectRefused(bodyOf(remove, { confirm: 'yes' }), 409);
+    const form = changing(await routesForms(), TO_TESS);
+    await expectRefused(bodyOf(form, { do: 'remove' }), 409);
   });
 });

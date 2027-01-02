@@ -13,6 +13,7 @@ import { APPLICATIONS, Bindings, conditionsOf } from '@platform/apply/staff/list
 import type { View } from '@platform/apply/staff/view';
 import type { Currency, Money } from '@platform/season/finance/money';
 
+import { DEFAULT_TIME_ZONE } from '../../components/season-editor/values.ts';
 import {
   CASH_TO_CONFIRM,
   CONSENT_MISSING,
@@ -100,15 +101,16 @@ async function rowsOf<R>(
   return (await client.query(text, values)).rows as R[];
 }
 
+/** The month of each is counted by the organisation's days, as the page of personal data counts it. */
 export function requestRows(client: Queryable): Promise<RequestRow[]> {
   return rowsOf<RequestRow>(
     client,
     `select r.id::text as id, r.kind, p.given_name || ' ' || p.family_name as name, r.created_at as "askedOn",
-            to_char(r.created_at + interval '1 month', 'YYYY-MM-DD') as "dueOn"
+            to_char(r.created_at at time zone $2 + interval '1 month', 'YYYY-MM-DD') as "dueOn"
        from data_request r join person p on p.id = r.person_id
       where ${OPEN_REQUESTS}
       order by r.created_at, r.id limit $1`,
-    [SHOWN],
+    [SHOWN, DEFAULT_TIME_ZONE],
   );
 }
 

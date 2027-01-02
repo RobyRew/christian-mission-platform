@@ -23,7 +23,7 @@ import ListRow from '../../../../components/panel/ListRow.astro';
 import Notice from '../../../../components/panel/Notice.astro';
 import { performErasure } from '../../../../components/lifecycle/actions.ts';
 import { type ErasePage, loadErasePage } from '../../../../components/lifecycle/load.ts';
-import { erasePath, requestPath } from '../../../../components/lifecycle/paths.ts';
+import { erasePath, requestAddress } from '../../../../components/lifecycle/paths.ts';
 import {
   ERASURE_TONE,
   ERASURE_WORDS,
@@ -143,7 +143,7 @@ const name = subject?.name ?? '';
                 kind: t(KIND_WORDS[page.request.kind].name),
                 date: utcText(locale, new Date(page.request.createdAt)),
               })}{' '}
-              <a href={withQuery(requestPath(page.request.id), Astro.url)}>
+              <a href={requestAddress(Astro.url, page.request.id)}>
                 {t('lifecycle.erase.toRequest')}
               </a>
             </p>
@@ -221,7 +221,14 @@ const name = subject?.name ?? '';
                     <Action kind="danger" icon="trash">
                       {t('lifecycle.erase.button')}
                     </Action>
-                    <Action kind="quiet" href={withQuery(personPath(subject.id), Astro.url)}>
+                    <Action
+                      kind="quiet"
+                      href={
+                        page.request === undefined
+                          ? withQuery(personPath(subject.id), Astro.url)
+                          : requestAddress(Astro.url, page.request.id)
+                      }
+                    >
                       {t('lifecycle.erase.cancel')}
                     </Action>
                   </div>

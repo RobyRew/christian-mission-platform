@@ -209,8 +209,8 @@ describe('the season', () => {
     for (const href of links) expect(href, href).toContain(SEASON);
     // Unasked the season that stands anyway is not written into the pages of the organisation.
     const plain = linksOf(elementOf(await draw(), 'div', 'class="of"'));
-    expect(plain.filter((href) => href.startsWith('/admin/requests'))).toEqual([
-      '/admin/requests/5eed0118-0000-4000-8000-0000000000b1',
+    expect(plain.filter((href) => href.startsWith('/settings/data'))).toEqual([
+      '/settings/data?request=5eed0118-0000-4000-8000-0000000000b1#request-5eed0118-0000-4000-8000-0000000000b1',
     ]);
   });
 });

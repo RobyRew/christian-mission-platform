@@ -1,0 +1,323 @@
+---
+/**
+ * What a part of the server is made of, under its line (docs/slices/P1-23.md, section 5; docs/slices/P2-13.md): the
+ * checks of the addresses, the backup and its age, the emails of 30 days with the addresses that take none, the queue,
+ * the disk, the files by kind and by person, the accounts and the versions. Aggregates only; the list of who uploaded
+ * the most names people, and its reading is recorded.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Bars from '../reports/Bars.astro';
+import Columns from '../reports/Columns.astro';
+import {
+  countryText,
+  dayText,
+  longDayText,
+  numberText,
+  shareText,
+  storageKindText,
+} from '../reports/words.ts';
+import Cell from '../panel/Cell.astro';
+import Row from '../panel/Row.astro';
+import Table from '../panel/Table.astro';
+import { DEFAULT_TIME_ZONE } from '../season-editor/values.ts';
+import When from '../staff/When.astro';
+import { whenText } from '../staff/words.ts';
+
+import { usedShare } from './disk.ts';
+import Facts from './Facts.astro';
+import type { ServerPage } from './load.ts';
+import type { Part } from './verdict.ts';
+import { familyName, sizeText, workName } from './words.ts';
+
+interface Props {
+  part: Exclude<Part, 'chat'>;
+  page: ServerPage;
+  locale: Locale;
+}
+
+const { part, page, locale } = Astro.props;
+const t = translator(locale);
+const count = (value: number): string => numberText(locale, value);
+const when = (at: Date): string => whenText(locale, at, DEFAULT_TIME_ZONE, page.now);
+const uptime = page.probes.filter((probe) => probe.kind === 'uptime');
+const certificates = page.probes.filter((probe) => probe.kind === 'certificate');
+const { backup, disk, versions } = page;
+/** Work that waits less than a minute is on time. */
+const isLate = (seconds: number | null): boolean => seconds !== null && seconds >= 60;
+/** The most countries the accounts are listed of. */
+const MOST_COUNTRIES = 15;
+
+const backupFacts =
+  backup === undefined
+    ? []
+    : [
+        ...(backup.good === undefined
+          ? []
+          : [
+              { name: t('server.backup.good'), value: when(backup.good.at) },
+              ...(backup.good.bytes === null
+                ? []
+                : [{ name: t('server.size'), value: sizeText(locale, backup.good.bytes) }]),
+              ...(backup.good.copy === null
+                ? []
+                : [{ name: t('server.backup.name'), value: backup.good.copy }]),
+            ]),
+        ...(backup.latest.ok
+          ? []
+          : [
+              {
+                name: t('server.backup.latest'),
+                value: t('server.backup.latestFailed', { when: when(backup.latest.at) }),
+              },
+            ]),
+      ];
+const versionFacts = [
+  {
+    name: t('system.versions.database'),
+    value: versions?.database ?? t('system.notMeasured'),
+  },
+  {
+    name: t('system.versions.migrations'),
+    value: versions?.latest ?? t('system.notMeasured'),
+  },
+  { name: t('system.versions.runtime'), value: process.version },
+];
+---
+
+{part === 'site' &&
+  (uptime.length === 0 ? (
+    <p class="srv-quiet">{t('system.uptime.emptyText')}</p>
+  ) : (
+    <Table
+      caption={t('server.part.site')}
+      captionHidden
+      columns={[
+        { label: t('system.col.target') },
+        { label: t('system.col.latest') },
+        { label: t('system.col.day') },
+        { label: t('system.col.when') },
+      ]}
+    >
+      {uptime.map((probe) => (
+        <Row>
+          <Cell label={t('system.col.target')} head>
+            {probe.target}
+          </Cell>
+          <Cell label={t('system.col.latest')} phone="end">
+            {probe.latestOk
+              ? t('system.answered', { ms: count(probe.latestValue ?? 0) }).replace(
+                  ' ms',
+                  '\u00a0ms',
+                )
+              : t('system.noAnswer')}
+          </Cell>
+          <Cell label={t('system.col.day')}>
+            {probe.probes === 0
+              ? t('system.notMeasured')
+              : shareText(locale, probe.ok / probe.probes)}
+          </Cell>
+          <Cell label={t('system.col.when')}>
+            <When at={probe.latestAt} locale={locale} />
+          </Cell>
+        </Row>
+      ))}
+    </Table>
+  ))}
+{part === 'certificates' &&
+  (certificates.length === 0 ? (
+    <p class="srv-quiet">{t('server.certificates.none')}</p>
+  ) : (
+    <Facts
+      rows={certificates.map((probe) => ({
+        name: probe.target,
+        value:
+          probe.latestValue === null
+            ? t('system.certificate.unread')
+            : t('server.certificates.until', {
+                day: longDayText(
+                  locale,
+                  new Date(probe.latestAt.getTime() + probe.latestValue * 86_400_000)
+                    .toISOString()
+                    .slice(0, 10),
+                ),
+              }),
+      }))}
+    />
+  ))}
+{part === 'backup' &&
+  (backup === undefined ? (
+    <p class="srv-quiet">{t('system.backup.emptyText')}</p>
+  ) : (
+    <Facts rows={backupFacts} />
+  ))}
+{part === 'mail' && (
+  <>
+    {page.mail.total > 0 && (
+      <div class="srv-charts">
+        <Columns
+          caption={t('system.mail.byDay')}
+          points={page.mail.days.map((day) => ({
+            label: dayText(locale, day.day),
+            value: day.total,
+          }))}
+          mostText={count}
+        />
+        <div>
+          <h3 class="srv-sub">{t('system.mail.byKind')}</h3>
+          <Bars
+            caption={t('system.mail.byKind')}
+            labelHead={t('system.col.kind')}
+            valueHead={t('system.col.count')}
+            rows={page.mail.families.map((family) => ({
+              label:
+                family.undelivered === 0
+                  ? familyName(t, family.family)
+                  : t('system.mail.familyCounts', {
+                      family: familyName(t, family.family),
+                      undelivered: count(family.undelivered),
+                    }),
+              value: family.total,
+              text: count(family.total),
+            }))}
+          />
+        </div>
+      </div>
+    )}
+    <div>
+      <h3 class="srv-sub">{t('system.suppression.title')}</h3>
+      {page.suppressions.length === 0 ? (
+        <p class="srv-quiet">{t('system.suppression.empty')}</p>
+      ) : (
+        <Facts
+          rows={page.suppressions.map((row) => ({
+            name: t(`system.suppression.${row.reason}`, { source: row.source }),
+            value: count(row.total),
+          }))}
+        />
+      )}
+    </div>
+  </>
+)}
+{part === 'work' &&
+  (page.jobs.kinds.length === 0 ? (
+    <p class="srv-quiet">{t('system.jobs.empty')}</p>
+  ) : (
+    <Table
+      caption={t('server.part.work')}
+      captionHidden
+      columns={[
+        { label: t('system.col.kind') },
+        { label: t('system.jobs.pending'), numeric: true },
+        { label: t('system.jobs.running'), numeric: true },
+        { label: t('system.jobs.done'), numeric: true },
+        { label: t('system.jobs.dead'), numeric: true },
+        { label: t('system.jobs.late') },
+      ]}
+    >
+      {page.jobs.kinds.map((kind) => (
+        <Row>
+          <Cell label={t('system.col.kind')} head>
+            {workName(t, kind.kind)}
+          </Cell>
+          <Cell
+            label={t('system.jobs.pending')}
+            numeric
+            phone={kind.pending === 0 ? 'hide' : 'line'}
+          >
+            {count(kind.pending)}
+          </Cell>
+          <Cell
+            label={t('system.jobs.running')}
+            numeric
+            phone={kind.running === 0 ? 'hide' : 'line'}
+          >
+            {count(kind.running)}
+          </Cell>
+          <Cell label={t('system.jobs.done')} numeric>
+            {count(kind.done)}
+          </Cell>
+          <Cell label={t('system.jobs.dead')} numeric phone={kind.dead === 0 ? 'hide' : 'line'}>
+            {count(kind.dead)}
+          </Cell>
+          <Cell label={t('system.jobs.late')} phone={isLate(kind.lateSeconds) ? 'line' : 'hide'}>
+            {!isLate(kind.lateSeconds)
+              ? t('system.jobs.onTime')
+              : t('system.jobs.lateBy', {
+                  minutes: count(Math.floor((kind.lateSeconds ?? 0) / 60)),
+                })}
+          </Cell>
+        </Row>
+      ))}
+    </Table>
+  ))}
+{part === 'disk' &&
+  (disk === undefined ? (
+    <p class="srv-quiet">{t('server.disk.none')}</p>
+  ) : (
+    <Facts
+      rows={[
+        {
+          name: t('server.disk.inUse'),
+          value: `${sizeText(locale, disk.used)} (${shareText(locale, usedShare(disk))})`,
+        },
+        { name: t('server.disk.free'), value: sizeText(locale, disk.free) },
+        { name: t('server.size'), value: sizeText(locale, disk.size) },
+      ]}
+    />
+  ))}
+{part === 'files' &&
+  (page.storage.length === 0 ? (
+    <p class="srv-quiet">{t('system.storage.empty')}</p>
+  ) : (
+    <div class="srv-charts">
+      <div>
+        <h3 class="srv-sub">{t('system.storage.byKind')}</h3>
+        <Bars
+          caption={t('system.storage.byKind')}
+          labelHead={t('system.col.kind')}
+          valueHead={t('system.col.size')}
+          rows={page.storage.map((row) => ({
+            label: storageKindText(t, row.kind, row.visibility),
+            value: row.bytes,
+            text: sizeText(locale, row.bytes),
+          }))}
+        />
+      </div>
+      <div>
+        <h3 class="srv-sub">{t('system.storage.byPerson')}</h3>
+        <Bars
+          caption={t('system.storage.byPerson')}
+          labelHead={t('system.col.person')}
+          valueHead={t('system.col.size')}
+          rows={page.storagePeople.map((row) => ({
+            label:
+              row.givenName === null || row.familyName === null
+                ? t('audit.gone')
+                : `${row.givenName} ${row.familyName}`,
+            value: row.bytes,
+            text: sizeText(locale, row.bytes),
+          }))}
+        />
+        <p class="srv-quiet">{t('system.storage.recorded')}</p>
+      </div>
+    </div>
+  ))}
+{part === 'accounts' && (
+  <>
+    <Facts rows={[{ name: t('system.signedIn'), value: count(page.signedIn) }]} />
+    {page.accounts.length > 0 && (
+      <Bars
+        caption={t('system.accounts.title')}
+        labelHead={t('statistics.col.country')}
+        valueHead={t('system.col.count')}
+        rows={page.accounts.slice(0, MOST_COUNTRIES).map((row) => ({
+          label: countryText(t, row.country, locale),
+          value: row.accounts,
+          text: count(row.accounts),
+        }))}
+      />
+    )}
+  </>
+)}
+{part === 'versions' && <Facts rows={versionFacts} />}

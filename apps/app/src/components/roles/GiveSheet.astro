@@ -1,0 +1,352 @@
+---
+/**
+ * Giving access (docs/slices/P1-23.md, section 5; picture 22): the person, who completes as one types or is invited by
+ * an address, the role with one line of what it opens, and how long. The line is made from the permissions of the role
+ * (lines.ts), and a role the person may not give is not drawn. How long is asked of a role that is given both for good
+ * and for a season, the region of one of a region, and neither of the others; the server asks the same (`asksOf`).
+ *
+ * Without a script the field is the list of whoever holds something already, and an address beside it. A browser that
+ * does not know `:has()` shows every question, and the server leaves aside what the role is not asked.
+ */
+import { ROLE_KEYS } from '@platform/core/access/catalogue';
+import { translator } from '@platform/i18n';
+
+import { initialsOf } from '../../portal/person.ts';
+import Sheet from '../applications/Sheet.astro';
+import Action from '../panel/Action.astro';
+import Complete from '../panel/Complete.astro';
+import { withQuery } from '../staff/paths.ts';
+import { textIn } from '../staff/words.ts';
+import StepDone from '../step-up/StepDone.astro';
+
+import { asksOf, REASON_MAX } from './actions.ts';
+import { type Drawn, todayIn } from './drawn.ts';
+import { roleLine } from './lines.ts';
+import { type GrantChoice, zoneOf } from './load.ts';
+import { FIND_PATH, GIVE_PARAMETER, postAddress, ROLE_PARAMETER, screenAddress } from './paths.ts';
+import RefusalLine from './RefusalLine.astro';
+import { faultText, type FaultCode, personLine, roleName } from './words.ts';
+
+interface Props {
+  drawn: Drawn;
+}
+
+const { drawn } = Astro.props;
+const { screen, data, actor, url, locale, now, refusal, posted } = drawn;
+const t = translator(locale);
+const values = posted?.action === 'grant' ? drawn.values : {};
+const faults =
+  posted?.action === 'grant' && refusal?.kind === 'invalid'
+    ? refusal.faults
+    : new Map<string, FaultCode>();
+
+/** The kinds of place a role is given in here. */
+const typesOf = (choice: GrantChoice) => choice.scopes.map((scope) => scope.type);
+
+/** Whoever works in a season or a region first, then those of the whole organisation, what reaches furthest last. */
+const wide = ({ role }: GrantChoice): number => {
+  const scopes = data.roles.get(role)?.scopes ?? [];
+  return scopes.every((scope) => scope === 'org') ? (data.roles.get(role)?.grants.length ?? 0) : 0;
+};
+/** The place among the platform's own, and a role that was added after them. */
+const rank = ({ role }: GrantChoice): number => {
+  const at = (ROLE_KEYS as readonly string[]).indexOf(role);
+  return at < 0 ? ROLE_KEYS.length : at;
+};
+const choices = [...data.choices].sort(
+  (one, other) => wide(one) - wide(other) || rank(one) - rank(other),
+);
+
+const seasonName = data.inHand === undefined ? undefined : data.places.seasons.get(data.inHand);
+const onlySeason =
+  screen.kind === 'org' && seasonName !== undefined
+    ? t('access.long.season', { season: textIn(seasonName, locale) })
+    : undefined;
+const offersSeason =
+  onlySeason !== undefined && choices.some((choice) => typesOf(choice).includes('season'));
+/** Whether the reader gives a role for the season in hand alone: nothing is asked then, and its row names the season. */
+const ofSeason = (choice: GrantChoice): boolean =>
+  onlySeason !== undefined && typesOf(choice).every((type) => type === 'season');
+const role = values['role'] ?? url.searchParams.get(ROLE_PARAMETER) ?? '';
+const long = values['long'] ?? (offersSeason ? 'season' : 'always');
+const LONG_CHOICES = [
+  ...(offersSeason ? [{ value: 'season', label: onlySeason }] : []),
+  { value: 'always', label: t('access.long.always') },
+  { value: 'day', label: t('access.long.day') },
+];
+/** Whether the three do not fit on one line of the sheet: about forty letters do. */
+const wideSeason =
+  LONG_CHOICES.length > 2 && LONG_CHOICES.map(({ label }) => label).join('').length > 40;
+const regionsAsked = choices.some((choice) => typesOf(choice).includes('region'));
+
+const person = values['person'] ?? '';
+const typed = values['email'] ?? '';
+/** An address that was refused stands in a field of its own, to be put right. */
+const byAddress = typed !== '';
+const holders = new Map(
+  data.assignments
+    .filter((view) => view.person !== actor.person)
+    .map((view) => [
+      view.person,
+      {
+        name: personLine(t, data.people.get(view.person)),
+        initials: initialsOf({ given: view.givenName, family: view.familyName }),
+      },
+    ]),
+);
+const chosen = person === '' || holders.has(person) ? undefined : data.people.get(person);
+const whoFault = faults.get('person') ?? faults.get('email');
+
+/** The control of a field at fault: a person and their address share one, and a place is no question of its own. */
+function fieldId(name: string): string | undefined {
+  switch (name) {
+    case 'person':
+    case 'email':
+      return byAddress ? 'grant-email' : 'grant-person';
+    case 'long':
+    case 'scope':
+      return screen.kind === 'org' ? 'grant-long' : undefined;
+    default:
+      return `grant-${name}`;
+  }
+}
+function fieldLabel(name: string): string {
+  switch (name) {
+    case 'person':
+    case 'email':
+      return byAddress ? t('roles.field.email') : t('access.give.who');
+    case 'role':
+      return t('access.role');
+    case 'region':
+      return t('access.give.region');
+    case 'reason':
+      return t('roles.field.reason');
+    case 'end':
+      return t('access.lastDay');
+    case 'scope':
+      return t(screen.kind === 'org' ? 'access.long' : 'access.fact.where');
+    default:
+      return t('access.long');
+  }
+}
+const refusedHere = posted?.action === 'grant' ? refusal : undefined;
+const zone = zoneOf(
+  data.inHand === undefined ? { type: 'org' } : { type: 'season', id: data.inHand },
+  data.zones,
+);
+const back = screenAddress(screen, url);
+---
+
+<Sheet id="give" title={t('access.give')} open back={back} locale={locale}>
+  <form
+    method="post"
+    action={postAddress(screen, url)}
+    class="ro-sheet ro-give"
+    id="grant"
+    aria-labelledby="give-title"
+  >
+    <input type="hidden" name="action" value="grant" />
+    {screen.kind === 'season' ? (
+      <input type="hidden" name="scope" value={`season:${screen.season}`} />
+    ) : (
+      offersSeason && <input type="hidden" name="season" value={data.inHand} />
+    )}
+    <RefusalLine refusal={refusedHere} locale={locale} fieldId={fieldId} fieldLabel={fieldLabel} />
+    {posted?.action === 'grant' && <StepDone locale={locale} />}
+
+    {byAddress ? (
+      <div class="ro-field">
+        <label for="grant-email">{t('roles.field.email')}</label>
+        <input
+          id="grant-email"
+          name="email"
+          type="email"
+          class="ro-input"
+          value={typed}
+          required
+          maxlength={254}
+          autocomplete="off"
+          inputmode="email"
+          aria-invalid={whoFault === undefined ? undefined : 'true'}
+          aria-describedby={whoFault === undefined ? undefined : 'grant-email-fault'}
+        />
+        {whoFault !== undefined && (
+          <p class="se-fault" id="grant-email-fault">
+            {faultText(t, whoFault)}
+          </p>
+        )}
+        <a class="ro-quiet" href={screenAddress(screen, url, { [GIVE_PARAMETER]: '1' })}>
+          {t('access.give.choose')}
+        </a>
+      </div>
+    ) : (
+      <>
+        <div class="ro-field">
+          <label class="pn-hidden" for="grant-person">
+            {t('access.give.who')}
+          </label>
+          <Complete
+            locale={locale}
+            source={withQuery(
+              FIND_PATH,
+              url,
+              data.inHand === undefined ? {} : { season: data.inHand },
+            )}
+            icon="search"
+            placeholder={t('access.give.name')}
+            add={{ name: 'email', text: t('access.give.invite') }}
+            label={t('access.give.who')}
+            inline
+          >
+            <select
+              id="grant-person"
+              name="person"
+              aria-invalid={whoFault === undefined ? undefined : 'true'}
+              aria-describedby={whoFault === undefined ? undefined : 'grant-person-fault'}
+            >
+              <option value="">{t('access.give.who')}</option>
+              {chosen !== undefined && (
+                <option value={person} selected>
+                  {personLine(t, chosen)}
+                </option>
+              )}
+              {[...holders].map(([id, holder]) => (
+                <option value={id} data-initials={holder.initials} selected={id === person}>
+                  {holder.name}
+                </option>
+              ))}
+            </select>
+          </Complete>
+          {whoFault !== undefined && (
+            <p class="se-fault" id="grant-person-fault">
+              {faultText(t, whoFault)}
+            </p>
+          )}
+        </div>
+        <noscript>
+          <div class="ro-field">
+            <label for="grant-email">{t('access.give.byEmail')}</label>
+            <input
+              id="grant-email"
+              name="email"
+              type="email"
+              class="ro-input"
+              maxlength="254"
+              autocomplete="off"
+            />
+          </div>
+        </noscript>
+      </>
+    )}
+
+    <fieldset class="ro-choices" id="grant-role">
+      <legend>{t('access.role')}</legend>
+      {choices.map((choice) => {
+        const asks = asksOf(typesOf(choice));
+        const gives = data.roles.get(choice.role);
+        return (
+          <label class="ro-choice">
+            <input
+              type="radio"
+              name="role"
+              value={choice.role}
+              checked={choice.role === role}
+              required
+              data-long={asks.long ? '' : undefined}
+              data-region={asks.region ? '' : undefined}
+            />
+            <span>
+              <b>{roleName(t, choice.role, data.roleNames)}</b>
+              {gives !== undefined && <small>{roleLine(t, locale, gives)}</small>}
+              {ofSeason(choice) && <small>{onlySeason}</small>}
+            </span>
+          </label>
+        );
+      })}
+      {faults.has('role') && <p class="se-fault">{faultText(t, 'role')}</p>}
+    </fieldset>
+
+    {regionsAsked && (
+      <div class="ro-field ro-ask ro-ask--region">
+        <label for="grant-region">{t('access.give.region')}</label>
+        <select
+          id="grant-region"
+          name="region"
+          class="ro-input"
+          aria-invalid={faults.has('region') ? 'true' : undefined}
+          aria-describedby={faults.has('region') ? 'grant-region-fault' : undefined}
+        >
+          <option value="">{t('access.give.chooseRegion')}</option>
+          {data.regions.map((region) => (
+            <option value={region.id} selected={region.id === values['region']}>
+              {textIn(region.name, locale)}
+            </option>
+          ))}
+        </select>
+        {faults.has('region') && (
+          <p class="se-fault" id="grant-region-fault">
+            {faultText(t, 'region')}
+          </p>
+        )}
+      </div>
+    )}
+
+    {screen.kind === 'org' && (
+      <fieldset class="ro-choices ro-ask ro-ask--long" id="grant-long">
+        <legend>{t('access.long')}</legend>
+        <div class:list={['ro-seg', wideSeason && 'ro-seg--two']}>
+          {LONG_CHOICES.map((each) => (
+            <label>
+              <input type="radio" name="long" value={each.value} checked={each.value === long} />
+              <span>{each.label}</span>
+            </label>
+          ))}
+        </div>
+        {(faults.has('long') || faults.has('scope')) && (
+          <p class="se-fault">{faultText(t, faults.get('long') ?? 'scope')}</p>
+        )}
+        <div class="ro-field ro-ask ro-ask--day">
+          <label for="grant-end">{t('access.lastDay')}</label>
+          <input
+            id="grant-end"
+            name="end"
+            type="date"
+            class="ro-input"
+            min={todayIn(now, zone)}
+            value={values['end'] ?? ''}
+            aria-invalid={faults.has('end') ? 'true' : undefined}
+            aria-describedby={faults.has('end') ? 'grant-end-fault' : undefined}
+          />
+          {faults.has('end') && (
+            <p class="se-fault" id="grant-end-fault">
+              {faultText(t, faults.get('end') ?? 'day')}
+            </p>
+          )}
+        </div>
+      </fieldset>
+    )}
+
+    <div class="ro-field">
+      <label for="grant-reason">{t('roles.field.reason')}</label>
+      <input
+        id="grant-reason"
+        name="reason"
+        class="ro-input"
+        maxlength={REASON_MAX}
+        autocomplete="off"
+        value={values['reason'] ?? ''}
+        aria-invalid={faults.has('reason') ? 'true' : undefined}
+        aria-describedby={faults.has('reason') ? 'grant-reason-fault' : undefined}
+      />
+      {faults.has('reason') && (
+        <p class="se-fault" id="grant-reason-fault">
+          {faultText(t, 'reason')}
+        </p>
+      )}
+    </div>
+
+    <div class="ro-foot">
+      <Action kind="primary">{t('access.give')}</Action>
+    </div>
+  </form>
+</Sheet>

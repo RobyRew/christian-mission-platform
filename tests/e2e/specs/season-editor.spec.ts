@@ -82,7 +82,8 @@ const SETTINGS_PATH = '/season';
 const WEBSITE_PATH = '/season/website';
 const STATE_PATH = '/season/state';
 const NEW_PATH = '/admin/seasons/new';
-const REGIONS_PATH = '/admin/regions';
+/** The regions stand over the churches, on a section of Settings. */
+const REGIONS_PATH = '/settings/churches';
 
 /** The review widths of docs/plan/05-design.md §10, each with its height. */
 const WIDTHS = [
@@ -556,8 +557,9 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     // Each screen, its address and the main buttons in sight as it opens. The dates and who may know the teams are saved
     // from the bar of their changes, which is none of these (components/season-editor/SaveChanges.astro). The rows of the
     // website are closed, and the Save of a season's name comes with its row; a save of another row is secondary (P1-01,
-    // ruling 48). The regions are rows too, a section of Settings, which has no main button of its own. A section has none
-    // where its step forward is blocked or nothing of it may be done.
+    // ruling 48). The regions are rows too, on a section of Settings with the churches: a row is saved from the bar of its
+    // changes, and the two forms that add one, each closed, have the main button of their own. A section has none where its
+    // step forward is blocked or nothing of it may be done.
     const of = `season=${HOME_SEASON.id}`;
     const screens = [
       ['new', NEW_PATH, 1],
@@ -569,7 +571,7 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       ['season-teams', `/season/teams?${of}`, 'none'],
       ['season-state', `${STATE_PATH}?${of}`, 'one at most'],
       ['season-thanks', `/season/thanks?${of}`, 'one at most'],
-      ['regions', REGIONS_PATH, 0],
+      ['regions', REGIONS_PATH, 'in two closed forms'],
     ] as const;
 
     /**
@@ -613,9 +615,11 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       width: number,
       main: (typeof screens)[number][2],
     ): Promise<void> {
-      // The bar of the changes brings its script; no other section has one of its own.
-      const holds = screen === 'season' || screen === 'season-teams';
-      await expect(page.locator('main script'), screen).toHaveCount(holds ? 1 : 0);
+      // The bar of the changes brings its script. The page of the churches has that one,
+      // the rows of its list, and the name of a church that completes itself. No other section has one of its own.
+      const scripts =
+        screen === 'regions' ? 3 : screen === 'season' || screen === 'season-teams' ? 1 : 0;
+      await expect(page.locator('main script'), screen).toHaveCount(scripts);
       await expectScreenRules(screen, width);
       const selects = await page
         .locator('main select')
@@ -633,6 +637,13 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       if (main === 'none' || main === 'one at most') {
         expect(drawn, `the primaries of ${at}`).toBeLessThanOrEqual(main === 'none' ? 0 : 1);
         expect(seen, `the primaries in sight of ${at}`).toBe(drawn);
+      } else if (main === 'in two closed forms') {
+        expect(seen, `the primaries in sight of ${at}`).toBe(0);
+        await expect(
+          page.locator('main details.ls-add:not([open]) .rw-btn--primary'),
+          `the primaries of ${at} in closed forms`,
+        ).toHaveCount(drawn);
+        expect(drawn, `the primaries of ${at}`).toBe(2);
       } else {
         expect(drawn, `the primaries of ${at}`).toBe(1);
         expect(seen, `the primaries in sight of ${at}`).toBe(main);

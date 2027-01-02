@@ -1,0 +1,51 @@
+/*
+ * The list of Settings (docs/slices/P1-23.md, section 5). `sx-` names a part of it; tokens of packages/ui only.
+ */
+
+.sx-rows {
+  max-width: 40rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sx-rows > :not(:last-child) {
+  border-block-end: 0.0625rem solid var(--hair-soft);
+}
+
+.sx-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  box-sizing: border-box;
+  min-height: 3.25rem;
+  padding: 0.375rem 0;
+  color: var(--ink);
+  font-size: var(--sh-text);
+  text-decoration: none;
+}
+
+.sx-name {
+  flex: 1 1 0;
+  min-width: 0;
+  font-weight: 620;
+  overflow-wrap: anywhere;
+}
+
+.sx-value {
+  color: var(--ink-3);
+  text-align: end;
+}
+
+.sx-end {
+  flex: none;
+  color: var(--ink-3);
+}
+
+@media (hover: hover) {
+  .sx-row:hover .sx-name {
+    text-decoration: underline;
+    text-underline-offset: 0.25rem;
+  }
+}

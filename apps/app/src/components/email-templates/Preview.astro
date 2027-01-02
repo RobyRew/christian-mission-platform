@@ -1,68 +1,73 @@
 ---
 /**
- * The preview of one language (docs/slices/P1-14.md, decision 26): the subject and the preview line a mail
- * program lists, then the email drawn as the base template of packages/email lays it out (layout.ts: the
- * organisation's name as a wordmark, the heading, the paragraphs, one button, the footer), from the parts
- * `renderPreview` gave that template, and the plain text part as it is sent.
+ * The letter of one language as the person will read it (docs/slices/P1-22.md, section 3.9): the subject and the line
+ * under it, as a list of mail shows them, then the email as the base template of packages/email lays it out (layout.ts:
+ * the organisation's name, the heading, the paragraphs, one button, the foot), and folded the plain text it carries.
+ * What is filled in for each person stands on a tint of its own. ./editor.ts writes the same parts again while somebody
+ * types.
  *
- * The HTML of the email itself is not put in the page: it carries its styles in `style` attributes, which
- * this service's policy refuses, and a frame of it would take the page's policy. The page's sheet
- * (templates.css) draws the same column from the theme's tokens, which are the values the email writes out
- * (`LAYOUT_COLOURS`): those of the light set on a dark page too, since an email has no other.
+ * The HTML of the email itself is not put in the page: it carries its styles in `style` attributes, which this
+ * service's policy refuses, and a frame of it would take the page's policy. The page's sheet (emails.css) draws the
+ * same column from the theme's tokens, which are the values the email writes out (`LAYOUT_COLOURS`): those of the light
+ * set on a dark page too, since an email has no other.
  */
-import type { Preview } from '@platform/email/templates/render';
-import { type Locale, translate, translator } from '@platform/i18n';
+import { type Locale, translator } from '@platform/i18n';
 
+import { type Letter, type LetterFill, plainOf } from './letter.ts';
+import Pieces from './Pieces.astro';
 import { languageName } from './words.ts';
 
 interface Props {
-  preview: Preview;
+  letter: Letter;
+  fill: LetterFill;
   /** The language of the email. */
   language: Locale;
   /** The page's language. */
   locale: Locale;
 }
 
-const { preview, language, locale } = Astro.props;
+const { letter, fill, language, locale } = Astro.props;
 const t = translator(locale);
-const { message, layout } = preview;
-const footer = translate(language, 'email.footer.automatic', { organisation: layout.orgName });
 const id = `preview-${language}`;
 ---
 
-<section class="et-preview" data-language={language} aria-labelledby={id}>
+<section class="em-letter" data-language={language} data-letter={language} aria-labelledby={id}>
   <h3 class="app-sr" id={id}>
     {t('templates.editor.preview.language', { language: languageName(t, language) })}
   </h3>
-  <div class="et-preview-body">
-    <dl class="et-envelope">
-      <div>
-        <dt>{t('templates.editor.preview.subject')}</dt>
-        <dd lang={language}>{message.subject}</dd>
+  <div class="em-sheet">
+    <div class="em-envelope" lang={language}>
+      <p class="em-subject" data-at="subject">
+        <Pieces pieces={letter.subject} />
+      </p>
+      <p class="em-quiet" data-at="preheader" hidden={letter.preheader === undefined}>
+        <Pieces pieces={letter.preheader ?? []} />
+      </p>
+    </div>
+    <div class="em-mail" data-theme="light" lang={language}>
+      <p class="em-mark">{fill.organisation}</p>
+      <p class="em-heading" data-at="heading">
+        <Pieces pieces={letter.heading} />
+      </p>
+      <div class="em-text" data-at="paragraphs">
+        {letter.paragraphs.map((paragraph) => (
+          <p>
+            <Pieces pieces={paragraph} />
+          </p>
+        ))}
       </div>
-      {layout.preheader !== undefined && (
-        <div>
-          <dt>{t('templates.editor.preview.preheader')}</dt>
-          <dd lang={language}>{layout.preheader}</dd>
-        </div>
-      )}
-    </dl>
-    <div class="et-mail" data-theme="light" lang={language} role="group" aria-labelledby={id}>
-      <p class="et-mail-mark">{layout.orgName}</p>
-      <p class="et-mail-heading">{layout.heading}</p>
-      {layout.paragraphs.map((paragraph) => (
-        <p class="et-mail-text">{paragraph}</p>
-      ))}
-      {layout.action !== undefined && (
-        <p class="et-mail-action">
-          <span class="et-mail-button">{layout.action.label}</span>
+      {letter.action !== undefined && (
+        <p class="em-action">
+          <span class="em-button" data-at="action">
+            <Pieces pieces={letter.action} />
+          </span>
         </p>
       )}
-      <p class="et-mail-foot">{footer}</p>
+      <p class="em-foot">{fill.foot}</p>
     </div>
-    <details class="et-plain">
-      <summary>{t('templates.editor.preview.plain')}</summary>
-      <pre lang={language}>{message.text}</pre>
-    </details>
   </div>
+  <details class="em-plain">
+    <summary>{t('templates.editor.preview.plain')}</summary>
+    <pre lang={language} data-at="plain">{plainOf(letter, fill)}</pre>
+  </details>
 </section>

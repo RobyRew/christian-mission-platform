@@ -1,0 +1,115 @@
+---
+/**
+ * People and what they hold, a row a person (docs/slices/P1-23.md, section 5; picture 22): under the name how they stand
+ * to it (you, since when, the region, the last day), then each role, which says the same of itself where there are
+ * several, then whether they have a second step. That one is missing is said
+ * in words beside its mark. A role that may be changed opens its sheet, and one that may not is a link to what is known
+ * of it, without the mark of a choice.
+ *
+ * `small` is the list of a season under that of the office.
+ */
+import { mayChange } from '@platform/core/access/assignments';
+import type { AssignmentView } from '@platform/db/roles';
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { initialsOf } from '../../portal/person.ts';
+import Face from '../panel/Face.astro';
+
+import { type Drawn, lastDayText, nameOfPlace, sheetAddress, sinceText } from './drawn.ts';
+import type { PersonRow } from './rows.ts';
+import { personLine, personName, roleName } from './words.ts';
+import { withQuery } from '../staff/paths.ts';
+import { onScreen } from './load.ts';
+import { OPEN_PARAMETER, RUNS_PATH } from './paths.ts';
+
+interface Props {
+  drawn: Drawn;
+  people: readonly PersonRow[];
+  small?: boolean;
+}
+
+const { drawn, people, small = false } = Astro.props;
+const { screen, data, actor, url, locale } = drawn;
+const t = translator(locale);
+
+/** How somebody stands to a role, a line each: its region and its last day, or else since when, where there is room. */
+function about(view: AssignmentView, since = !small): string[] {
+  const last = lastDayText(drawn, view);
+  const lines = [
+    view.scope.type === 'region' ? nameOfPlace(drawn, view) : undefined,
+    last === undefined ? undefined : t('access.until', { day: last }),
+  ].filter((line) => line !== undefined);
+  return lines.length > 0 || !since ? lines : [sinceText(t, drawn, view)];
+}
+
+/** What stands under a name: that it is the reader, or how they stand to their one role. Of several each says its own. */
+function under(row: PersonRow): string[] {
+  const [first] = row.roles;
+  const lines =
+    first === undefined || row.roles.length > 1 ? [] : about(first, !small && !row.self);
+  return row.self ? [t('access.you'), ...lines] : lines;
+}
+
+const mayOpen = (view: AssignmentView): boolean =>
+  mayChange(actor, view, data.added.get(view.role)).allowed;
+
+/** The sheet of a role: on its own page, which is that of its season for a season's. */
+function sheetOf(view: AssignmentView): string {
+  return view.scope.type === 'season' && !onScreen(view.scope, screen)
+    ? withQuery(RUNS_PATH, url, { season: view.scope.id, [OPEN_PARAMETER]: view.id })
+    : sheetAddress(drawn, view.id);
+}
+---
+
+<ul class:list={['ro-people', small && 'ro-people--small']} role="list">
+  {people.map((row) => {
+    const name = personLine(t, personName(row));
+    const id = `person-${row.roles[0]?.id ?? row.person}`;
+    return (
+      <li class:list={['ro-person', row.self && 'ro-person--self']}>
+        <Face
+          initials={initialsOf({ given: row.givenName, family: row.familyName })}
+          small={small}
+        />
+        <span class="ro-who">
+          <span class="ro-name" id={id}>
+            {name}
+          </span>
+          {under(row).map((line) => (
+            <span class="ro-under">{line}</span>
+          ))}
+        </span>
+        <span class="ro-roles">
+          {row.roles.map((view) => (
+            <a
+              class:list={['ro-role', mayOpen(view) && 'ro-role--pick']}
+              href={sheetOf(view)}
+              aria-describedby={id}
+              data-role={view.role}
+            >
+              <span>
+                {roleName(t, view.role, data.roleNames)}
+                {row.roles.length > 1 &&
+                  about(view).map((line) => <span class="ro-under">{line}</span>)}
+              </span>
+              {mayOpen(view) && <Icon name="chevronDown" size={16} />}
+            </a>
+          ))}
+        </span>
+        <span class:list={['ro-second', row.missing ? 'ro-second--missing' : 'ro-second--on']}>
+          <span class="pn-hidden ro-second-name">{t('access.second')}: </span>
+          <span class="ro-second-state">
+            {row.missing ? (
+              <i class="ro-ring" aria-hidden="true" />
+            ) : (
+              <Icon name="check" size={16} />
+            )}
+            {t(row.missing ? 'access.second.missing' : 'access.second.on')}
+          </span>
+        </span>
+      </li>
+    );
+  })}
+  <slot />
+</ul>

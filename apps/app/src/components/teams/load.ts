@@ -10,7 +10,12 @@
 import { type Actor, authorize, contextsFor, isPlain } from '@platform/core/access/authorize';
 import { type Board, type BoardTeam, readBoard } from '@platform/season/teams/board';
 import { TeamError } from '@platform/season/teams/errors';
-import { listLocations, type Location } from '@platform/season/teams/locations';
+import {
+  listLocations,
+  type Location,
+  type PlaceSeason,
+  seasonsOfLocations,
+} from '@platform/season/teams/locations';
 import { placesBefore } from '@platform/season/teams/make';
 import { readOpening, type TeamOpening } from '@platform/season/teams/opening';
 import { type OwnTeam, readOwnTeams } from '@platform/season/teams/portal';
@@ -235,9 +240,20 @@ export async function loadTeamWork(
   };
 }
 
-/** The catalogue of locations, under `teams.manage` where the actor holds it. */
-export async function loadLocations(pool: pg.Pool, actor: Actor): Promise<Location[]> {
-  return asStaff(pool, actor, 'teams.manage', (client) => listLocations(client));
+/** A place of the settings, with the seasons it had a team in, the latest first. */
+export interface PlaceRow extends Location {
+  seasons: readonly PlaceSeason[];
+}
+
+/** The places the teams go to, under `teams.manage` where the actor holds it. */
+export async function loadPlaces(pool: pg.Pool, actor: Actor): Promise<PlaceRow[]> {
+  return asStaff(pool, actor, 'teams.manage', async (client) => {
+    const seasons = await seasonsOfLocations(client);
+    return (await listLocations(client)).map((place) => ({
+      ...place,
+      seasons: seasons.get(place.id) ?? [],
+    }));
+  });
 }
 
 /** The person's own teams that are open to them, in their own context. */

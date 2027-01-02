@@ -1,0 +1,117 @@
+---
+/**
+ * The section Churches and regions of Settings (docs/slices/P1-23.md, section 5): where people come from, the regions
+ * first and the churches under them. It is drawn at `/settings/churches`, and by the two addresses that take its posts,
+ * `/admin/regions` and `/admin/churches`, over what was typed when a post was refused.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+
+import Panel from '../../layouts/Panel.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import Empty from '../panel/Empty.astro';
+import Notice from '../panel/Notice.astro';
+import { type ChurchOutcome, NEW_CHURCH } from '../people/actions.ts';
+import { CHURCHES_PATH, CHURCHES_POST } from '../people/paths.ts';
+import { refusedText } from '../people/words.ts';
+import { withQuery } from '../staff/paths.ts';
+import { textIn } from '../staff/words.ts';
+import Churches from './Churches.astro';
+import type { RegionPosted } from './regions.ts';
+import Regions from './Regions.astro';
+import {
+  ALIAS_PARAMETER,
+  CHURCH_PARAMETER,
+  MOVED_PARAMETER,
+  OPEN_PARAMETER,
+  REGION_PARAMETER,
+  type ScreenRead,
+} from './screen.ts';
+import { doneText, regionRefusal } from './words.ts';
+
+interface Props {
+  read: ScreenRead | undefined;
+  actor: Actor;
+  region?: RegionPosted | undefined;
+  church?: ChurchOutcome | undefined;
+  /** What was posted could not be read as a form. */
+  unread?: boolean;
+  locale: Locale;
+}
+
+const { read, actor, region, church, unread = false, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const asked = (name: string): string | null => url.searchParams.get(name);
+
+const refused = church !== undefined && 'refused' in church.outcome ? church : undefined;
+/** The form that was refused stands in the list; that of a church merged in the meantime does not. */
+const drawn =
+  refused?.typed?.church === NEW_CHURCH ||
+  read?.churches.some(({ id }) => id === refused?.typed?.church) === true;
+/** A refusal that no field says stands over the lists. */
+const said = unread
+  ? t('season.refused.form')
+  : region !== undefined
+    ? regionRefusal(t, region.refusal)
+    : refused !== undefined && !drawn && 'refused' in refused.outcome
+      ? refusedText(t, 'churches', refused.outcome.refused)
+      : undefined;
+
+const done =
+  said === undefined && region === undefined && refused === undefined ? asked('done') : null;
+const changedRegion = read?.regions.find(({ key }) => key === asked(REGION_PARAMETER));
+const changedChurch = read?.churches.find(({ id }) => id === asked(CHURCH_PARAMETER));
+const about =
+  changedRegion === undefined ? changedChurch?.name : textIn(changedRegion.name, locale);
+const sentence = done === null || about === undefined ? undefined : doneText(t, done, about);
+/** The spelling a merge made is there still, so the merge can be taken back. */
+const alias =
+  done === 'merge'
+    ? changedChurch?.aliases.find(({ id }) => id === asked(ALIAS_PARAMETER))
+    : undefined;
+---
+
+<Panel
+  title={read === undefined ? t('error.server.title') : t('panel.section.churches')}
+  place={CHURCHES_PATH}
+  locale={locale}
+>
+  {read === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <div class="ls">
+      {said !== undefined && (
+        <Notice tone="refused" role="alert">
+          <p>{said}</p>
+        </Notice>
+      )}
+      {sentence !== undefined && (
+        <DoneLine
+          done={sentence}
+          undo={
+            alias === undefined
+              ? undefined
+              : {
+                  action: withQuery(CHURCHES_POST, url),
+                  fields: [
+                    ['action', 'unmerge'],
+                    ['alias', alias.id],
+                    ['moved', asked(MOVED_PARAMETER) ?? ''],
+                  ],
+                }
+          }
+        />
+      )}
+      <Regions
+        read={read}
+        actor={actor}
+        posted={region}
+        open={asked(OPEN_PARAMETER) === null ? undefined : changedRegion?.key}
+        locale={locale}
+      />
+      <Churches read={read} posted={refused} locale={locale} />
+    </div>
+  )}
+</Panel>

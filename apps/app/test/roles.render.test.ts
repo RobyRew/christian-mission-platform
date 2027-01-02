@@ -8,6 +8,9 @@
 //   reaches `/account/second-factor`.
 // - Test 24 (no recent sign-in): the guard refuses a grant, a change and a revocation with `recent-sign-in`
 //   before the page runs, after every other check (ruling 25), and lets the reads through.
+// - docs/slices/P1-23.md, section 5: the screen is Access (`/settings/access`) and, of a season, "Who runs it"
+//   (`/season/roles`); the posts of both stay at the addresses of part 2, where a read leads on. What they draw is read
+//   in access.render.test.ts.
 // - Ruling 20: the roles screen drawn with the container API, with stand-ins of the store
 //   (packages/db/src/roles.ts), of the transaction under a context and of the lookup by email: what each
 //   refusal answers, that a success leaves the path with `?done=` and the assignment's id for the
@@ -65,6 +68,8 @@ import { guard, type Loaders, type Outcome, type Session } from '../src/guard.ts
 import type { AppServices } from '../src/middleware.ts';
 import RolesPage from '../src/pages/admin/roles/index.astro';
 import SeasonRolesPage from '../src/pages/admin/seasons/[season]/roles.astro';
+import RunsPage from '../src/pages/season/roles.astro';
+import AccessPage from '../src/pages/settings/access/index.astro';
 import { type Guard, type RouteEntry, ROUTES } from '../src/routes.ts';
 import { loadSettings } from '../src/settings.ts';
 import { RECENT_SIGN_IN_MS, SIGN_IN_FAILED_PATH, STEP_UP_PATH } from '../src/step-up.ts';
@@ -87,7 +92,19 @@ const standIn = vi.hoisted(() => {
     /** The scope of the invitation a cancel or a resend names, or nothing for none. */
     invitation:
       { scope_type: string; season_id: string | null; region_id: string | null } | undefined;
-  } = { person: null, suspended: false, scope: undefined, people: [], invitation: undefined };
+    /** The rows of the frame's seasons. */
+    seasons: Record<string, unknown>[];
+    /** The address and the account of somebody who is chosen by their id, or nothing for one out of reach. */
+    contact: { email: string; account: string | null } | undefined;
+  } = {
+    person: null,
+    suspended: false,
+    scope: undefined,
+    people: [],
+    invitation: undefined,
+    seasons: [],
+    contact: undefined,
+  };
   const client = {
     query: (text: unknown, values?: unknown[]): Promise<{ rows: unknown[]; rowCount: number }> => {
       const statement = typeof text === 'string' ? text : '';
@@ -97,6 +114,16 @@ const standIn = vi.hoisted(() => {
       if (statement.includes('account_person_suspended')) {
         return Promise.resolve({ rows: [{ suspended: state.suspended }], rowCount: 1 });
       }
+      // The frame's own reads: the person's name, and the seasons whose settings and roles they may open.
+      if (statement.startsWith('select given_name, family_name from person')) {
+        return Promise.resolve({
+          rows: [{ given_name: 'Ana', family_name: 'Example' }],
+          rowCount: 1,
+        });
+      }
+      if (statement.includes('select id::text as id, slug, name, state, featured')) {
+        return Promise.resolve({ rows: state.seasons, rowCount: state.seasons.length });
+      }
       if (statement.includes('from role_assignment a where a.id') && state.scope !== undefined) {
         return Promise.resolve({ rows: [state.scope], rowCount: 1 });
       }
@@ -105,6 +132,10 @@ const standIn = vi.hoisted(() => {
         state.invitation !== undefined
       ) {
         return Promise.resolve({ rows: [state.invitation], rowCount: 1 });
+      }
+      if (statement.includes('join person_contact c on c.person_id = p.id')) {
+        const rows = state.contact === undefined ? [] : [state.contact];
+        return Promise.resolve({ rows, rowCount: rows.length });
       }
       if (/\bfrom person p where p\.id = any\b/.test(statement)) {
         // As the database does: only the people whose ids the read names.
@@ -177,6 +208,9 @@ vi.mock('../src/database.ts', async (importOriginal) => {
 const APP_ORIGIN = 'https://app.example.org';
 const ORG_PATH = '/admin/roles';
 const SEASON_PATTERN = '/admin/seasons/[season]/roles';
+/** Where both are read, and where a post that was taken leads (docs/slices/P1-23.md, section 4). */
+const ACCESS_PATH = '/settings/access';
+const RUNS_PATH = '/season/roles';
 const SECOND_FACTOR_PATH = '/account/second-factor';
 
 /** Every setting of `app` with invented values. */
@@ -612,6 +646,16 @@ const SEASON_A: Season = {
   updatedAt: new Date('2026-01-01T00:00:00.000Z'),
 } as unknown as Season;
 
+/** The same season as the frame reads it. */
+const FRAME_ROW = {
+  id: SEASON_A.id,
+  slug: SEASON_A.slug,
+  name: SEASON_A.name,
+  state: SEASON_A.state,
+  featured: SEASON_A.featured,
+  today: '2026-12-26',
+};
+
 /** One assignment the list shows: an Editor of the organisation, changed by the Director. */
 function assignmentOf(scope: AssignmentView['scope']): AssignmentView {
   return {
@@ -643,6 +687,8 @@ beforeEach(() => {
   standIn.state.suspended = false;
   standIn.state.scope = { scope_type: 'org', season_id: null, region_id: null };
   standIn.state.people = [];
+  standIn.state.seasons = [FRAME_ROW];
+  standIn.state.contact = undefined;
   standIn.state.invitation = { scope_type: 'org', season_id: null, region_id: null };
   vi.mocked(listOpenInvitations).mockResolvedValue([]);
   vi.mocked(withContext).mockImplementation(((
@@ -685,16 +731,29 @@ interface Drawn {
   seeOther: string | undefined;
 }
 
-/** The answer of the organisation's screen, or of season A's, to a read or to a post of `body`. */
+/**
+ * The answer of the organisation's screen, or of season A's: a read of it at its address, or, with a `body`, the post at
+ * the address of its acts. `old` reads that address.
+ */
 async function draw(options: {
   actor: Actor;
   season?: string;
   body?: URLSearchParams | string;
   stepUp?: boolean;
   query?: string;
+  old?: boolean;
 }): Promise<Drawn> {
-  const path = options.season === undefined ? ORG_PATH : `/admin/seasons/${options.season}/roles`;
+  const { season } = options;
+  const acts = options.body !== undefined || options.old === true;
+  const [page, path] = acts
+    ? season === undefined
+      ? ([RolesPage, ORG_PATH] as const)
+      : ([SeasonRolesPage, `/admin/seasons/${season}/roles`] as const)
+    : season === undefined
+      ? ([AccessPage, ACCESS_PATH] as const)
+      : ([RunsPage, RUNS_PATH] as const);
   const url = new URL(`${path}${options.query ?? ''}`, APP_ORIGIN);
+  if (!acts && season !== undefined) url.searchParams.set('season', season);
   const headers = new Headers({ 'accept-language': 'en' });
   let init: RequestInit = { method: 'GET', headers };
   if (options.body !== undefined) {
@@ -712,15 +771,12 @@ async function draw(options: {
     services: () => ({ pool: standIn.pool }) as unknown as AppServices,
   };
   const container = await AstroContainer.create();
-  const response = await container.renderToResponse(
-    options.season === undefined ? RolesPage : SeasonRolesPage,
-    {
-      request: new Request(url, init),
-      locals,
-      partial: false,
-      ...(options.season === undefined ? {} : { params: { season: options.season } }),
-    },
-  );
+  const response = await container.renderToResponse(page, {
+    request: new Request(url, init),
+    locals,
+    partial: false,
+    ...(acts && season !== undefined ? { params: { season } } : {}),
+  });
   return {
     status: response.status,
     headers: response.headers,
@@ -760,6 +816,15 @@ function faultOf(markup: string, id: string): string | undefined {
   const field = new RegExp(`<(?:input|select|textarea)\\b[^>]*\\bid="${id}"[^>]*>`, 'i').exec(
     markup,
   )?.[0];
+  // The roles stand as choices in a field set of their own, with the fault under them.
+  const choices = new RegExp(
+    `<fieldset\\b[^>]*\\bid="${id}"[^>]*>([\\s\\S]*?)</fieldset>`,
+    'i',
+  ).exec(markup)?.[1];
+  if (choices !== undefined) {
+    const said = /<p\b[^>]*class="se-fault"[^>]*>([\s\S]*?)<\/p>/.exec(choices)?.[1];
+    return said === undefined ? undefined : textOf(said);
+  }
   if (!field?.includes('aria-invalid="true"')) return undefined;
   const described = /aria-describedby="([^"]*)"/.exec(field)?.[1] ?? '';
   if (!described.split(' ').includes(`${id}-fault`)) return undefined;
@@ -774,12 +839,15 @@ function grantBody(changes: Record<string, string> = {}): URLSearchParams {
     action: 'grant',
     email: EMAIL,
     role: 'editor',
-    scope: 'org',
+    long: 'always',
     end: '',
     reason: '',
     ...changes,
   });
 }
+
+/** "Until a day", which is asked of a role that is given for good and for a season alike, with a season in hand. */
+const UNTIL = { role: 'treasurer', long: 'day', season: TARGET_A.season ?? '' };
 
 const endBody = (): URLSearchParams =>
   new URLSearchParams({ action: 'end', id: ASSIGNMENT, end: '2030-01-01' });
@@ -792,18 +860,30 @@ function carriesEmail(text: string): boolean {
 }
 
 describe('ruling 20: post, redirect, get, and the statuses', () => {
-  test('the screen draws its forms for a recent sign-in, and a link to the step-up in their place otherwise', async () => {
+  // A post without a recent sign-in is refused by the guard (test 24) and held through the question of the second step
+  // (src/held-form.ts), so nobody is asked for it before there is something to do.
+  test('the forms are drawn whatever the age of the sign-in, and post to the address of the acts', async () => {
     const actor = granter(1);
-    const recent = await draw({ actor, stepUp: true });
-    expect(recent.status).toBe(200);
-    expect(recent.body).toMatch(
-      /<form\b[^>]*action="\/admin\/roles"[^>]*>[\s\S]*name="action" value="grant"/,
+    for (const stepUp of [true, false]) {
+      const give = await draw({ actor, stepUp, query: '?give=1' });
+      expect(give.status).toBe(200);
+      expect(give.body).toMatch(
+        /<form\b[^>]*action="\/admin\/roles"[^>]*>[\s\S]*name="action" value="grant"/,
+      );
+      const open = await draw({ actor, stepUp, query: `?open=${ASSIGNMENT}` });
+      expect(open.body).toMatch(/name="action" value="end"/);
+      expect(open.body).toMatch(/name="action" value="revoke"/);
+    }
+  });
+
+  test('a read of the address of the acts leads on to the screen, and keeps its question', async () => {
+    const actor = granter(1);
+    expect((await draw({ actor, old: true, query: '?all=1' })).seeOther).toBe(
+      `${ACCESS_PATH}?all=1`,
     );
-    const plain = await draw({ actor, stepUp: false });
-    expect(plain.status).toBe(200);
-    expect(plain.body).not.toMatch(/<form\b[^>]*action="\/admin\/roles"/);
-    expect(plain.body).toContain(`href="${STEP_UP_PATH}?returnTo=${encodeURIComponent(ORG_PATH)}"`);
-    expect(textOf(plain.body)).toContain(t('roles.stepUp.link'));
+    expect((await draw({ actor, old: true, season: SEASON_A.id })).seeOther).toBe(
+      `${RUNS_PATH}?season=${SEASON_A.id}`,
+    );
   });
 
   test('a grant, a change of the end and a revocation that succeed leave the path with ?done= and the id, and no email', async () => {
@@ -811,7 +891,7 @@ describe('ruling 20: post, redirect, get, and the statuses', () => {
     const grant = await draw({ actor, body: grantBody() });
     expect(grant.status).toBe(200);
     const granted = new URL(grant.seeOther ?? '/nowhere', APP_ORIGIN);
-    expect(granted.pathname).toBe(ORG_PATH);
+    expect(granted.pathname).toBe(ACCESS_PATH);
     // `grantUnsent` when `role.waiting` could not be queued (ruling 26); the stand-in database queues nothing.
     expect(['grant', 'grantWaiting', 'grantUnsent']).toContain(granted.searchParams.get('done'));
     expect(granted.searchParams.get('id')).toBe(GRANTED);
@@ -826,9 +906,9 @@ describe('ruling 20: post, redirect, get, and the statuses', () => {
     });
 
     const end = await draw({ actor, body: endBody() });
-    expect(end.seeOther).toBe(`${ORG_PATH}?done=end&id=${ASSIGNMENT}`);
+    expect(end.seeOther).toBe(`${ACCESS_PATH}?done=end&id=${ASSIGNMENT}`);
     const revoke = await draw({ actor, body: revokeBody() });
-    expect(revoke.seeOther).toBe(`${ORG_PATH}?done=revoke&id=${ASSIGNMENT}`);
+    expect(revoke.seeOther).toBe(`${ACCESS_PATH}?done=revoke&id=${ASSIGNMENT}`);
   });
 
   test('a grant on the season screen leaves that screen with ?done=', async () => {
@@ -837,17 +917,18 @@ describe('ruling 20: post, redirect, get, and the statuses', () => {
     vi.mocked(listAssignments).mockResolvedValue([
       assignmentOf({ type: 'season', id: SEASON_A.id }),
     ]);
-    const page = `/admin/seasons/${SEASON_A.id}/roles`;
-    const drawn = await draw({ actor, season: SEASON_A.id });
+    const acts = `/admin/seasons/${SEASON_A.id}/roles`;
+    const drawn = await draw({ actor, season: SEASON_A.id, query: '?give=1' });
     expect(drawn.status).toBe(200);
-    expect(drawn.body).toContain(`action="${page}"`);
+    expect(drawn.body).toContain(`action="${acts}"`);
     const grant = await draw({
       actor,
       season: SEASON_A.id,
       body: grantBody({ role: 'treasurer', scope: `season:${SEASON_A.id}` }),
     });
     const granted = new URL(grant.seeOther ?? '/nowhere', APP_ORIGIN);
-    expect(granted.pathname).toBe(page);
+    expect(granted.pathname).toBe(RUNS_PATH);
+    expect(granted.searchParams.get('season')).toBe(SEASON_A.id);
     expect(['grant', 'grantWaiting', 'grantUnsent']).toContain(granted.searchParams.get('done'));
     expect(granted.searchParams.get('id')).toBe(GRANTED);
     const [, , request] = vi.mocked(grantRole).mock.calls[0] ?? [];
@@ -856,15 +937,15 @@ describe('ruling 20: post, redirect, get, and the statuses', () => {
       scope: { type: 'season', id: SEASON_A.id },
     });
     const revoke = await draw({ actor, season: SEASON_A.id, body: revokeBody() });
-    expect(revoke.seeOther).toBe(`${page}?done=revoke&id=${ASSIGNMENT}`);
+    expect(revoke.seeOther).toBe(`${RUNS_PATH}?season=${SEASON_A.id}&done=revoke&id=${ASSIGNMENT}`);
     // A season's screen grants in its own season only: the organisation is out of its form.
     const elsewhere = await draw({
       actor,
       season: SEASON_A.id,
-      body: grantBody({ role: 'treasurer' }),
+      body: grantBody({ role: 'treasurer', scope: 'org' }),
     });
     expect(elsewhere.status).toBe(422);
-    expect(faultOf(elsewhere.body, 'grant-scope')).toBe(t('roles.fault.scope'));
+    expect(alertOf(elsewhere.body)).toContain(t('roles.fault.scope'));
   });
 
   const STATUS: readonly (readonly [string, number])[] = [
@@ -988,13 +1069,14 @@ describe('ruling 20: post, redirect, get, and the statuses', () => {
   test('a field out of its form is 422 with its fault beside the field, and nothing is looked up or granted', async () => {
     const actor = granter(23);
     const cases: readonly (readonly [Record<string, string>, string, MessageKey])[] = [
-      [{ email: '' }, 'grant-email', 'roles.fault.email'],
+      [{ email: '', person: '' }, 'grant-person', 'roles.fault.who'],
       [{ email: 'not an address' }, 'grant-email', 'roles.fault.email'],
       [{ role: 'missionary' }, 'grant-role', 'roles.fault.role'],
       [{ role: 'no_such_role' }, 'grant-role', 'roles.fault.role'],
-      [{ scope: 'team' }, 'grant-scope', 'roles.fault.scope'],
-      [{ end: 'tomorrow' }, 'grant-end', 'roles.fault.day'],
-      [{ end: '2020-01-01' }, 'grant-end', 'roles.fault.end'],
+      [{ scope: 'team' }, 'grant-long', 'roles.fault.scope'],
+      [{ ...UNTIL, end: 'tomorrow' }, 'grant-end', 'roles.fault.day'],
+      [{ ...UNTIL, end: '' }, 'grant-end', 'roles.fault.day'],
+      [{ ...UNTIL, end: '2020-01-01' }, 'grant-end', 'roles.fault.end'],
       [{ reason: 'x'.repeat(501) }, 'grant-reason', 'roles.fault.reason'],
     ];
     for (const [changes, field, key] of cases) {
@@ -1012,10 +1094,72 @@ describe('ruling 20: post, redirect, get, and the statuses', () => {
     expect(vi.mocked(changeAssignmentEnd)).not.toHaveBeenCalled();
   });
 
+  // docs/slices/P1-23.md, section 5: "only this season, always, or until a day".
+  test('how long decides the place and the end: this season alone, for good, or until a day', async () => {
+    const actor = granter(120);
+    const given = async (changes: Record<string, string>): Promise<unknown> => {
+      vi.mocked(grantRole).mockClear();
+      const drawn = await draw({ actor, body: grantBody({ role: 'treasurer', ...changes }) });
+      expect(drawn.seeOther, JSON.stringify(changes)).toBeDefined();
+      const { scope, endsAt } = vi.mocked(grantRole).mock.calls[0]?.[2] ?? {};
+      return { scope, endsAt: endsAt?.toISOString() ?? null };
+    };
+    const season = SEASON_A.id;
+    expect(await given({ long: 'season', season })).toEqual({
+      scope: { type: 'season', id: season },
+      endsAt: null,
+    });
+    // A day left in the field that its choice hides is left aside.
+    expect(await given({ long: 'always', season, end: '2020-01-01' })).toEqual({
+      scope: { type: 'org' },
+      endsAt: null,
+    });
+    expect(await given({ long: 'day', season, end: '2099-01-01' })).toEqual({
+      scope: { type: 'org' },
+      endsAt: '2099-01-02T00:00:00.000Z',
+    });
+  });
+
+  test('a role asked for one season is never given for good: with a season that is gone the form is refused', async () => {
+    const actor = granter(121);
+    for (const season of ['', '5eed0001-0000-4000-8000-00000000ffff']) {
+      const drawn = await draw({
+        actor,
+        body: grantBody({ role: 'treasurer', long: 'season', season }),
+      });
+      expect(drawn.status).toBe(422);
+      // The question at fault is how long: there is no field of a place on the sheet.
+      expect(faultOf(drawn.body, 'grant-long')).toBe(t('roles.fault.long'));
+    }
+    expect(vi.mocked(grantRole)).not.toHaveBeenCalled();
+    expect(vi.mocked(createInvitation)).not.toHaveBeenCalled();
+  });
+
+  test('somebody chosen is given the role by the address known here, and nobody else ever is', async () => {
+    const actor = granter(122);
+    const body = grantBody({ person: EVE, email: '' });
+    standIn.state.contact = { email: EMAIL, account: 'account-of-eve' };
+    expect((await draw({ actor, body })).seeOther).toBeDefined();
+    expect(vi.mocked(findAccountByEmail).mock.calls.at(-1)?.[1]).toBe(EMAIL);
+    expect(vi.mocked(grantRole).mock.calls.at(-1)?.[2]).toMatchObject({ to: EVE });
+
+    vi.mocked(grantRole).mockClear();
+    // The address leads to somebody else's account, and to nobody within reach.
+    standIn.state.person = GRANTED;
+    const other = await draw({ actor, body });
+    expect(other.status).toBe(422);
+    expect(faultOf(other.body, 'grant-person')).toBe(t('roles.fault.noAddress'));
+    standIn.state.contact = undefined;
+    const unknown = await draw({ actor, body });
+    expect(faultOf(unknown.body, 'grant-person')).toBe(t('roles.fault.noAddress'));
+    expect(vi.mocked(grantRole)).not.toHaveBeenCalled();
+    expect(vi.mocked(createInvitation)).not.toHaveBeenCalled();
+  });
+
   test('an end the store refuses with end is 422 beside the end field', async () => {
     const actor = granter(24);
     vi.mocked(grantRole).mockRejectedValue(new RoleError('end'));
-    const drawn = await draw({ actor, body: grantBody({ end: '2099-01-01' }) });
+    const drawn = await draw({ actor, body: grantBody({ ...UNTIL, end: '2099-01-01' }) });
     expect(drawn.status).toBe(422);
     expect(faultOf(drawn.body, 'grant-end')).toBe(t('roles.fault.end'));
   });
@@ -1043,8 +1187,18 @@ describe('ruling 20: post, redirect, get, and the statuses', () => {
 // The rulings after the review of part 2 that the screen draws: 29, 37, 38 and 39
 // ---------------------------------------------------------------------------------------------------------
 
-/** The value a field of the markup holds: an input's `value`, or a select's chosen option. */
+/** The value a field of the markup holds: an input's `value`, a select's chosen option, or the choice of a field set. */
 function valueOf(markup: string, id: string): string | undefined {
+  const choices = new RegExp(
+    `<fieldset\\b[^>]*\\bid="${id}"[^>]*>([\\s\\S]*?)</fieldset>`,
+    'i',
+  ).exec(markup)?.[1];
+  if (choices !== undefined) {
+    const checked = [...choices.matchAll(/<input\b[^>]*>/gi)]
+      .map(([input]) => input)
+      .find((input) => /\schecked(?=[\s>/=])/.test(input));
+    return /\bvalue="([^"]*)"/.exec(checked ?? '')?.[1];
+  }
   const input = new RegExp(`<input\\b[^>]*\\bid="${id}"[^>]*>`, 'i').exec(markup)?.[0];
   if (input !== undefined) {
     const value = /\bvalue="([^"]*)"/.exec(input)?.[1];
@@ -1062,6 +1216,13 @@ function valueOf(markup: string, id: string): string | undefined {
 function addressesOf(markup: string): string[] {
   return [...markup.matchAll(/\b(?:href|action)="([^"]*)"/gi)].map((found) =>
     decoded(found[1] ?? ''),
+  );
+}
+
+/** The lists of people of the markup, in their order. */
+function lists(markup: string): string[] {
+  return [...markup.matchAll(/<ul\b[^>]*class="ro-people[^>]*>([\s\S]*?)<\/ul>/g)].map(
+    ([, list]) => list ?? '',
   );
 }
 
@@ -1100,29 +1261,24 @@ describe('the rulings after the review of part 2, drawn', () => {
     ]);
     const drawn = await draw({ actor, query: '?all=1' });
     expect(drawn.status).toBe(200);
-    const text = textOf(drawn.body);
-    const list = /<section\b[^>]*aria-labelledby="assignments"[^>]*>([\s\S]*?)<\/section>/.exec(
-      drawn.body,
-    )?.[1];
-    expect(text).toContain('Eve Example');
-    expect(text).toContain('Gil Granter');
-    expect(text).toContain('Ron Revoker');
-    const heading = new RegExp(
-      `<h3\\b[^>]*id="assignment-${ASSIGNMENT}"[^>]*>([\\s\\S]*?)</h3>`,
-    ).exec(drawn.body)?.[1];
-    expect(textOf(heading ?? '')).toBe('Eve Example');
+    const [office = '', over = ''] = lists(drawn.body);
+    expect(textOf(office)).toContain('Eve Example');
+    expect(textOf(over)).toContain('Eve Example');
+    expect(textOf(over)).toContain('Ron Revoker');
+    const sheet = await draw({ actor, query: `?all=1&open=${GRANTED}` });
+    expect(textOf(sheet.body)).toContain('Gil Granter');
     // No handle is drawn, and no five characters running of any account's id, in the text or the markup.
-    expect(textOf(list ?? '')).toContain('Ron Revoker');
-    expect(textOf(list ?? '')).not.toMatch(/@\S/);
+    for (const list of [office, over]) expect(textOf(list)).not.toMatch(/@\S/);
     for (const account of accounts) {
       for (let start = 0; start + 5 <= account.length; start += 1) {
         const part = account.slice(start, start + 5);
         expect(drawn.body.toLowerCase(), `a part of ${account}`).not.toContain(part);
+        expect(sheet.body.toLowerCase(), `a part of ${account}`).not.toContain(part);
       }
     }
   });
 
-  test('ruling 37: an assignment of a season, on the organisation’s screen, links to its screen by the season’s name', async () => {
+  test('ruling 37: an assignment of a season, on the organisation’s screen, stands under the season’s name with the way to its screen', async () => {
     const actor = granter(31);
     const unseen = '5eed0001-0000-4000-8000-00000000ffff';
     vi.mocked(listSeasons).mockResolvedValue([
@@ -1140,12 +1296,11 @@ describe('the rulings after the review of part 2, drawn', () => {
       const said = translator(locale);
       const drawn = await draw({ actor, query: `?lang=${locale}` });
       expect(drawn.status).toBe(200);
-      const named = linksTo(drawn.body, `/admin/seasons/${SEASON_A.id}/roles`);
-      expect(named, locale).toEqual([said('roles.list.toSeason', { season: name })]);
-      expect(named[0], locale).not.toContain(said('roles.scope.season', { name }));
-      expect(linksTo(drawn.body, `/admin/seasons/${unseen}/roles`), locale).toEqual([
-        said('roles.list.toSeasonUnnamed'),
-      ]);
+      expect(textOf(drawn.body), locale).toContain(said('access.only', { season: name }));
+      expect(linksTo(drawn.body, RUNS_PATH), locale).toContain(said('access.seasonSettings'));
+      // The role leads to its sheet there, and one of a season the person cannot see is not drawn.
+      expect(linksTo(drawn.body, RUNS_PATH), locale).toContain(said('roles.role.editor'));
+      expect(drawn.body, locale).not.toContain(unseen);
     }
   });
 
@@ -1157,11 +1312,12 @@ describe('the rulings after the review of part 2, drawn', () => {
     vi.mocked(listAssignments).mockResolvedValue([
       { ...assignmentOf({ type: 'season', id: SEASON_A.id }), role: 'treasurer', endsAt: end },
     ]);
-    const drawn = await draw({ actor, season: SEASON_A.id });
+    const open = `?open=${ASSIGNMENT}`;
+    const drawn = await draw({ actor, season: SEASON_A.id, query: open });
     expect(drawn.status).toBe(200);
-    expect(valueOf(drawn.body, `assignment-${ASSIGNMENT}-end`)).toBe('2031-06-30');
-    // The list still says the moment the end is, in the zone of the season.
-    expect(textOf(drawn.body)).toContain('Europe/Madrid');
+    expect(valueOf(drawn.body, 'held-end')).toBe('2031-06-30');
+    // The list says the same day.
+    expect(textOf(drawn.body)).toContain(t('access.until', { day: '30 Jun 2031' }));
 
     // An end at a midnight of the zone is drawn as its last day, as before.
     vi.mocked(listAssignments).mockResolvedValue([
@@ -1171,8 +1327,8 @@ describe('the rulings after the review of part 2, drawn', () => {
         endsAt: new Date('2031-06-30T22:00:00.000Z'),
       },
     ]);
-    const boundary = await draw({ actor, season: SEASON_A.id });
-    expect(valueOf(boundary.body, `assignment-${ASSIGNMENT}-end`)).toBe('2031-06-30');
+    const boundary = await draw({ actor, season: SEASON_A.id, query: open });
+    expect(valueOf(boundary.body, 'held-end')).toBe('2031-06-30');
 
     // Saving the day the form holds sets the end to the first moment of the next day in Madrid.
     standIn.state.scope = { scope_type: 'season', season_id: SEASON_A.id, region_id: null };
@@ -1181,7 +1337,7 @@ describe('the rulings after the review of part 2, drawn', () => {
       season: SEASON_A.id,
       body: new URLSearchParams({ action: 'end', id: ASSIGNMENT, end: '2031-06-30' }),
     });
-    expect(saved.seeOther).toBe(`/admin/seasons/${SEASON_A.id}/roles?done=end&id=${ASSIGNMENT}`);
+    expect(saved.seeOther).toBe(`${RUNS_PATH}?season=${SEASON_A.id}&done=end&id=${ASSIGNMENT}`);
     const [, , request] = vi.mocked(changeAssignmentEnd).mock.calls[0] ?? [];
     expect(request?.endsAt?.toISOString()).toBe('2031-06-30T22:00:00.000Z');
   });
@@ -1194,11 +1350,11 @@ describe('the rulings after the review of part 2, drawn', () => {
 
   test('ruling 39: a grant refused with 403, 409 or 422 is drawn again with what was posted, the email in its field only', async () => {
     const actor = granter(33);
-    const posted = grantBody({ role: 'treasurer', end: '2031-03-31', reason: 'Example reason' });
+    const posted = grantBody({ ...UNTIL, end: '2031-03-31', reason: 'Example reason' });
     const expectKept = (drawn: Drawn, label: string): void => {
       expect(valueOf(drawn.body, 'grant-email'), label).toBe(EMAIL);
       expect(valueOf(drawn.body, 'grant-role'), label).toBe('treasurer');
-      expect(valueOf(drawn.body, 'grant-scope'), label).toBe('org');
+      expect(valueOf(drawn.body, 'grant-long'), label).toBe('day');
       expect(valueOf(drawn.body, 'grant-end'), label).toBe('2031-03-31');
       expect(valueOf(drawn.body, 'grant-reason'), label).toBe('Example reason');
       for (const address of addressesOf(drawn.body)) {
@@ -1224,7 +1380,7 @@ describe('the rulings after the review of part 2, drawn', () => {
     );
     const drawn = await draw({
       actor,
-      body: grantBody({ role: 'treasurer', end: '2031-03-31', reason: 'Example reason' }),
+      body: grantBody({ ...UNTIL, end: '2031-03-31', reason: 'Example reason' }),
     });
     expect(drawn.status).toBe(500);
     expect(carriesEmail(drawn.body)).toBe(false);
@@ -1436,7 +1592,7 @@ describe('test 39: the lookup by email', () => {
     expect(other.status).toBe(422);
     // A change and a revocation look nothing up and are not held by the limit.
     expect((await draw({ actor, body: revokeBody() })).seeOther).toBe(
-      `${ORG_PATH}?done=revoke&id=${ASSIGNMENT}`,
+      `${ACCESS_PATH}?done=revoke&id=${ASSIGNMENT}`,
     );
   });
 
@@ -1476,21 +1632,24 @@ describe('the rules the mutation check of part 2 found untested', () => {
     standIn.state.scope = { scope_type: 'season', season_id: SEASON_A.id, region_id: null };
     const revoked = await draw({ actor, season: SEASON_A.id, body: revokeBody() });
     expect(revoked.seeOther).toBe(
-      `/admin/seasons/${SEASON_A.id}/roles?done=revoke&id=${ASSIGNMENT}`,
+      `${RUNS_PATH}?season=${SEASON_A.id}&done=revoke&id=${ASSIGNMENT}`,
     );
     expect(vi.mocked(revokeAssignment)).toHaveBeenCalledTimes(1);
   });
 
-  test("the grant form names beside its last day the season's zone, and on the organisation's screen UTC (ruling 19)", async () => {
+  test("the last day of a season's role is read by the clock of the season, and the organisation's by UTC (ruling 19)", async () => {
     const actor = granter(36);
-    const hint = (markup: string): string =>
-      textOf(/<p\b[^>]*id="grant-end-hint"[^>]*>([\s\S]*?)<\/p>/.exec(markup)?.[1] ?? '');
-    const season = await draw({ actor, season: SEASON_A.id });
-    expect(season.status).toBe(200);
-    expect(hint(season.body)).toBe(t('roles.field.endHint', { zone: 'Europe/Madrid' }));
-    const organisation = await draw({ actor });
-    expect(organisation.status).toBe(200);
-    expect(hint(organisation.body)).toBe(t('roles.field.endHint', { zone: 'UTC' }));
+    const ends = async (season: string | undefined): Promise<string | undefined> => {
+      vi.mocked(changeAssignmentEnd).mockClear();
+      standIn.state.scope =
+        season === undefined
+          ? { scope_type: 'org', season_id: null, region_id: null }
+          : { scope_type: 'season', season_id: season, region_id: null };
+      await draw({ actor, ...(season === undefined ? {} : { season }), body: endBody() });
+      return vi.mocked(changeAssignmentEnd).mock.calls[0]?.[2].endsAt?.toISOString();
+    };
+    expect(await ends(SEASON_A.id)).toBe('2030-01-01T23:00:00.000Z');
+    expect(await ends(undefined)).toBe('2030-01-02T00:00:00.000Z');
   });
 });
 
@@ -1527,63 +1686,55 @@ describe('the open invitations, drawn and posted', () => {
 
   /** The markup of one invitation of the list, by its id. */
   function itemOf(markup: string, id: string): string {
-    const start = markup.indexOf(`<h3 id="invitation-${id}"`);
+    const start = markup.indexOf(`id="invited-${id}"`);
     if (start < 0) return '';
     const open = markup.lastIndexOf('<li', start);
     const end = markup.indexOf('</li>', start);
     return markup.slice(open, end);
   }
 
-  test('the list draws each open invitation by its masked address, its role, place, inviter and end of link', async () => {
+  test('the list draws each open invitation by its masked address and its role, and its sheet who sent it and until when it opens', async () => {
     vi.mocked(listOpenInvitations).mockResolvedValue([
       invitationOf(INVITATION, { type: 'org' }),
       invitationOf(SEASON_INVITATION, { type: 'season', id: SEASON_A.id }),
     ]);
     const drawn = await draw({ actor: granter(140) });
     expect(drawn.status).toBe(200);
-    expect(textOf(drawn.body)).toContain(t('roles.invitations.title'));
     const item = itemOf(drawn.body, INVITATION);
-    const text = textOf(item);
-    expect(text).toContain('r…@example.org');
-    expect(text).toContain(`${t('roles.role.editor')} · ${t('roles.scope.org')}`);
-    expect(text).toContain(`${t('roles.invitations.invitedBy')} Ana Example`);
-    expect(text).toContain(`${t('roles.list.end')} ${t('roles.list.noEnd')}`);
-    expect(text).toContain(t('roles.invitations.expires'));
-    expect(text).toContain('17 Dec 2026');
-    expect(item).toMatch(/name="action" value="resend"/);
-    expect(item).toMatch(/name="action" value="cancel"/);
-    expect(item).not.toContain('rw-btn--primary');
-    // One of a season, on the organisation's screen, links to that season's screen and carries no form.
-    const season = itemOf(drawn.body, SEASON_INVITATION);
-    expect(linksTo(season, `/admin/seasons/${SEASON_A.id}/roles`)).toEqual([
-      t('roles.list.toSeason', { season: 'Example Season A' }),
+    expect(textOf(item).replaceAll(' ', '')).toContain('r…@example.org');
+    expect(textOf(item)).toContain(t('access.invited', { day: '17 Dec 2026' }));
+    expect(textOf(item)).toContain(t('roles.role.editor'));
+    expect(item).not.toContain('<form');
+    // One of a season, on the organisation's screen, opens on that season's screen.
+    expect(linksTo(itemOf(drawn.body, SEASON_INVITATION), RUNS_PATH)).toEqual([
+      t('roles.role.treasurer'),
     ]);
-    expect(season).not.toContain('<form');
     expect(drawn.body).not.toContain('rosa.example');
+
+    const { body } = await draw({ actor: granter(140), query: `?open=${INVITATION}` });
+    const sheet = textOf(
+      body.slice(body.indexOf(`id="invitation-${INVITATION}"`), body.indexOf('ro-access')),
+    );
+    expect(sheet).toContain(`${t('access.fact.invitedBy')} Ana Example`);
+    expect(sheet).toContain(`${t('access.fact.opens')} 17 Dec 2026`);
+    expect(body).toMatch(/name="action" value="resend"/);
+    expect(body).toMatch(/name="action" value="cancel"/);
+    expect(body).not.toContain('rosa.example');
+    // One of a season has no sheet on the organisation's screen: its acts are the season's.
+    const elsewhere = await draw({ actor: granter(140), query: `?open=${SEASON_INVITATION}` });
+    expect(elsewhere.body).not.toMatch(/name="action" value="cancel"/);
     // The list is read under the actor, of every scope here and of its season on a season's screen.
     expect(vi.mocked(listOpenInvitations).mock.calls[0]?.[2]).toEqual({});
+    vi.mocked(listOpenInvitations).mockClear();
     await draw({ actor: granter(141), season: SEASON_A.id });
-    expect(vi.mocked(listOpenInvitations).mock.calls[1]?.[2]).toEqual({ season: SEASON_A.id });
-  });
-
-  test('without a recent sign-in the list is drawn without its forms; an empty list is one quiet line', async () => {
-    vi.mocked(listOpenInvitations).mockResolvedValue([invitationOf(INVITATION, { type: 'org' })]);
-    const plain = await draw({ actor: granter(142), stepUp: false });
-    const item = itemOf(plain.body, INVITATION);
-    expect(textOf(item)).toContain('r…@example.org');
-    expect(item).not.toContain('<form');
-    vi.mocked(listOpenInvitations).mockResolvedValue([]);
-    const empty = await draw({ actor: granter(143) });
-    expect(empty.body).toMatch(
-      new RegExp(`<p class="se-hint"[^>]*>\\s*${t('roles.invitations.empty')}\\s*</p>`),
-    );
+    expect(vi.mocked(listOpenInvitations).mock.calls[0]?.[2]).toEqual({ season: SEASON_A.id });
   });
 
   test('a cancel and a resend that succeed leave the path with ?done= and the id, and no email', async () => {
     const actor = granter(144);
     vi.mocked(revokeInvitation).mockResolvedValue(undefined);
     const cancelled = await draw({ actor, body: cancelBody() });
-    expect(cancelled.seeOther).toBe(`${ORG_PATH}?done=inviteCancelled&id=${INVITATION}`);
+    expect(cancelled.seeOther).toBe(`${ACCESS_PATH}?done=inviteCancelled&id=${INVITATION}`);
     expect(vi.mocked(revokeInvitation).mock.calls[0]?.[2]).toBe(INVITATION);
 
     vi.mocked(queueInvitation).mockResolvedValue('queued');
@@ -1599,7 +1750,7 @@ describe('the open invitations, drawn and posted', () => {
       return made;
     });
     const resent = await draw({ actor, body: resendBody(`  ${SENT_TO.toUpperCase()} `) });
-    expect(resent.seeOther).toBe(`${ORG_PATH}?done=inviteResent&id=${RESENT}`);
+    expect(resent.seeOther).toBe(`${ACCESS_PATH}?done=inviteResent&id=${RESENT}`);
     expect(resent.seeOther).not.toContain('rosa');
     const [, , request] = vi.mocked(resendInvitation).mock.calls[0] ?? [];
     expect(request).toMatchObject({ id: INVITATION, address: SENT_TO });
@@ -1621,15 +1772,13 @@ describe('the open invitations, drawn and posted', () => {
       body: resendBody('other.example@example.org'),
     });
     expect(drawn.status).toBe(422);
-    expect(faultOf(drawn.body, `invitation-${INVITATION}-email`)).toBe(
-      t('roles.fault.inviteAddress'),
-    );
-    expect(valueOf(drawn.body, `invitation-${INVITATION}-email`)).toBe('other.example@example.org');
-    expect(alertOf(drawn.body)).toContain(t('roles.invitations.resendEmail'));
+    expect(faultOf(drawn.body, 'invited-email')).toBe(t('roles.fault.inviteAddress'));
+    expect(valueOf(drawn.body, 'invited-email')).toBe('other.example@example.org');
+    expect(alertOf(drawn.body)).toContain(t('access.sameAddress'));
     expect(drawn.body).not.toContain('rosa.example');
     const blank = await draw({ actor: granter(146), body: resendBody('not an address') });
     expect(blank.status).toBe(422);
-    expect(faultOf(blank.body, `invitation-${INVITATION}-email`)).toBe(t('roles.fault.email'));
+    expect(faultOf(blank.body, 'invited-email')).toBe(t('roles.fault.email'));
     expect(vi.mocked(resendInvitation)).toHaveBeenCalledTimes(1);
   });
 

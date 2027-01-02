@@ -1,0 +1,57 @@
+---
+/**
+ * The form of a row, or of a new one (Block.astro, Row.astro). It posts `fields`, and what the slot asks. Its Save comes
+ * with the first change and goes with the last, with how many there are and Undo beside it, as in the settings of a
+ * season (../season-editor/SaveChanges.astro); without a script it stands there. What is stored of each field is in
+ * `stored`, by the names of the fields.
+ *
+ * The slot `acts` holds what else the row can do, each a button of this form (Act.astro). The form begins with an unseen
+ * button that saves (../makers/Enter.astro), or Enter in a field would press the first of them.
+ */
+import type { Locale } from '@platform/i18n';
+
+import Enter from '../makers/Enter.astro';
+import type { Kept } from '../panel/question.ts';
+import SaveChanges from '../season-editor/SaveChanges.astro';
+import type { Values } from '../staff/form.ts';
+import '../season-editor/settings.css';
+import '../staff/editor.css';
+import './lists.css';
+
+interface Props {
+  /** Where it posts. */
+  action: string;
+  fields: readonly Kept[];
+  stored: Values;
+  /** The page as it is stored: the way back without a script. */
+  back: string;
+  /** Why the last save was not made, in a few words. */
+  refused?: string | undefined;
+  labelledby: string;
+  locale: Locale;
+}
+
+const { action, fields, stored, back, refused, labelledby, locale } = Astro.props;
+---
+
+<form
+  method="post"
+  action={action}
+  class="ls-form se-page"
+  aria-labelledby={labelledby}
+  data-changes
+  data-row-form
+  data-stored={JSON.stringify(stored)}
+>
+  {Astro.slots.has('acts') && <Enter />}
+  {fields.map(([name, value]) => (
+    <input type="hidden" name={name} value={value} />
+  ))}
+  <slot />
+  {Astro.slots.has('acts') && (
+    <div class="ls-acts">
+      <slot name="acts" />
+    </div>
+  )}
+  <SaveChanges back={back} refused={refused} locale={locale} />
+</form>

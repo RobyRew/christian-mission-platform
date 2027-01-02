@@ -1,79 +1,41 @@
 ---
 /**
- * The roles screen of one season (docs/slices/P1-02.md, part 2, rulings 15 and 17 to 25), behind
- * `roles.assign` for the season the address names: the season's assignments the actor can see, the
- * waiting ones marked; `?all=1` adds the ended and the revoked, with who revoked them. A season that does
- * not exist is 404.
+ * Where the acts on the roles of one season are posted (docs/slices/P1-02.md, part 2, rulings 15 and 17 to 25), behind
+ * `roles.assign` for the season the address names. A read leads on to `/season/roles` in one step (docs/slices/P1-23.md,
+ * section 4), but for a form that is held for this address through the second step, which is drawn here. A season that
+ * does not exist is 404.
  *
- * `POST` takes `action=grant` (a grant in this season), `action=end` with the assignment's `id`, and
- * `action=revoke` with the assignment's `id`, and `action=cancel` or `action=resend` with an open
- * invitation's `id`; the guard asks a recent sign-in of each (`recent: true`). A
- * post naming an assignment of another scope than this season is 404. An end date is a day of the
- * season's time zone (ruling 19). After a change the browser comes back here with `?done=<action>` and the
- * assignment's id; a refused post draws the screen again with its status (ruling 20). Drawn in the control
- * panel (docs/slices/P1-18.md), a tab of the season's pages, the season's name on the trail. No script.
+ * `POST` takes `action=grant` (a grant in this season), `action=end` and `action=revoke` with the assignment's `id`, and
+ * `action=cancel` or `action=resend` with an open invitation's `id`; the guard asks a recent sign-in of each
+ * (`recent: true`). A post naming an assignment of another scope than this season is 404. An end date is a day of the
+ * season's time zone (ruling 19). After a change the browser goes to "Who runs it" with `?done=<action>` and the
+ * assignment's id; a refused post is drawn again with its status (ruling 20). No script.
  */
 import { normalId } from '@platform/core/access/scopes';
 
-import Empty from '../../../../components/panel/Empty.astro';
-import type { Screen as RolesScreen } from '../../../../components/roles/paths.ts';
+import type { Screen } from '../../../../components/roles/paths.ts';
 import { rolesPage } from '../../../../components/roles/page.ts';
-import Screen from '../../../../components/roles/Screen.astro';
-import Panel from '../../../../layouts/Panel.astro';
+import RunsPage from '../../../../components/roles/RunsPage.astro';
+import { readHead, settingsFrame } from '../../../../components/season-editor/office.ts';
 import { staffRequest } from '../../../../staff.ts';
-import '../../../../components/staff/editor.css';
-import '../../../../components/roles/roles.css';
-import { textIn } from '../../../../components/staff/words.ts';
 
 export const prerender = false;
 
 const staff = staffRequest(Astro);
-const { actor, locale, t } = staff;
+const { actor, locale } = staff;
 const season = normalId(Astro.params['season'] ?? '');
 // The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
 if (season === undefined) throw new Error('A season roles page was reached without a season id');
-const screen: RolesScreen = { kind: 'season', season };
-const page = await rolesPage(Astro, staff, screen, 'season.roles');
+const screen: Screen = { kind: 'season', season };
+const frame = await settingsFrame(Astro, actor);
+// A season that is not there has nowhere to lead: it is said here, with its status.
+const known = frame.name === undefined || frame.seasons.some((each) => each.id === season);
+const page = await rolesPage(Astro, staff, screen, 'season.roles', { posts: known });
 if (page.kind === 'answer') return page.response;
-const missing =
-  page.kind === 'draw' && page.data === undefined && page.refusal?.kind === 'not_found';
-const stored = page.kind === 'draw' ? page.data?.season?.name : undefined;
-const name = stored === undefined ? undefined : textIn(stored, locale);
-const failed = page.kind === 'draw' && page.data === undefined && !missing;
-const title = failed
-  ? t('error.server.title')
-  : name === undefined
-    ? t('roles.seasonMissing')
-    : name;
+const head =
+  page.kind === 'draw'
+    ? await readHead(Astro, actor, { season, frame, page: 'season.roles' })
+    : undefined;
 ---
 
-{page.kind === 'draw' && (
-  <Panel
-    title={title}
-    documentTitle={
-      name === undefined ? undefined : t('season.tab.title', { tab: t('roles.title'), name })
-    }
-    locale={locale}
-    names={name === undefined ? {} : { '/admin/seasons/[season]': name }}
-  >
-    {missing ? (
-      <Empty title={t('roles.seasonMissingText')} icon="calendar" />
-    ) : page.data === undefined ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <Screen
-        screen={screen}
-        data={page.data}
-        actor={actor}
-        url={Astro.url}
-        locale={locale}
-        intro={t('roles.seasonIntro')}
-        recent={page.recent}
-        now={page.now}
-        refusal={page.refusal}
-        posted={page.posted}
-        values={page.values}
-      />
-    )}
-  </Panel>
-)}
+{page.kind === 'draw' && head !== undefined && <RunsPage page={page} head={head} locale={locale} />}

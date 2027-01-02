@@ -42,7 +42,6 @@ import {
   follow,
   keyTo,
   openRow,
-  openTranslations,
   screenRules,
   signIn,
   submit,
@@ -54,7 +53,7 @@ import {
 // pressed with the keyboard. 26: a Coordinator of the organisation opens an offer of a place from the inbox, takes it,
 // answers, sees the answer under it and the row saying who answered, marks another message spam and finds it only under
 // the chip Spam; the address holds every list, and the audit trail one entry per action. 27: a Director adds a route to
-// a person, sees it in the choice of the public contact form, and removes it.
+// a person, sees it in the choice of the public contact form, removes it, and takes the removal back.
 //
 // The tests after them draw each screen at the review widths of docs/plan/05-design.md §10, in English,
 // Romanian and Spanish, and check the rules of ruling 30 and of §9 that a page can be measured for; with
@@ -100,12 +99,16 @@ function holderOf(role: string): string {
 }
 
 const LIST_PATH = '/messages';
-const ROUTES_PATH = '/admin/inbox/routes';
+/** The section Contact form of Settings: whom a message of each subject goes to. */
+const ROUTES_PATH = '/settings/contact';
 /** The page with the form for a message, and its list of subjects. */
 const CONTACT_PAGE = `${WEB_HOME_ORIGIN}/about`;
 
-/** The key of the route test 27 adds and removes. */
+/** The key of the route test 27 adds and removes, out of its English name. */
 const ROUTE_KEY = 'example_camps';
+/** The name of the route the drawn screens add, close to the 60 characters it may have, and the key out of it. */
+const LONG_ROUTE = 'A longer example of a name, close to its limit';
+const LONG_ROUTE_KEY = 'a_longer_example_of_a_name_close_to_i';
 
 /** The reason of every assignment these tests write, by which the clean-up finds them. */
 const MARK = 'Example: the inbox browser test';
@@ -297,21 +300,20 @@ async function actOn(
 }
 
 /**
- * Presses a button with the keyboard and checks that the post is answered 303 and that the page it leads
- * to, at `path`, says in its status line that `action` was done.
+ * Presses a button of the routes with the keyboard and checks that the post is answered 303 and that the list, open again,
+ * says `words`.
  */
 async function act(
   page: Page,
   button: Locator,
-  action: 'add' | 'remove',
-  path: string,
+  action: 'add' | 'restore',
+  words: string,
 ): Promise<void> {
   expect((await submit(page, button)).status(), action).toBe(303);
   await expect(page).toHaveURL(
-    (url) => url.pathname === path && url.searchParams.get('done') === action,
+    (url) => url.pathname === ROUTES_PATH && url.searchParams.get('done') === action,
   );
-  await expect(page.getByRole('status')).toHaveText(en[`inbox.done.${action}`]);
-  await expectNoScript(page);
+  await expect(page.locator('#done-line')).toHaveText(words);
 }
 
 /**
@@ -339,14 +341,14 @@ async function offeredRoutes(page: Page, lang: 'en' | 'ro'): Promise<string[]> {
 test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
   test.beforeEach(async ({ request }) => {
     await emptyStoredMessages();
-    await removeTestRoute(ROUTE_KEY);
+    for (const key of [ROUTE_KEY, LONG_ROUTE_KEY]) await removeTestRoute(key);
     await endProviderSessions(request);
   });
 
   test.afterAll(async ({ request }) => {
     await takeBack();
     await emptyStoredMessages();
-    await removeTestRoute(ROUTE_KEY);
+    for (const key of [ROUTE_KEY, LONG_ROUTE_KEY]) await removeTestRoute(key);
     await endProviderSessions(request);
     await setFactorEntries(request, FACTORS_ORIGIN, SAM.id, []);
     await accountChanged(request, SAM);
@@ -521,7 +523,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       expect(blockedRequests).toEqual([]);
     });
 
-    test('a Director adds a route to a person, finds it in the contact form, and removes it', async ({
+    test('a Director adds a route to a person, finds it in the contact form, removes it and takes that back', async ({
       page,
       blockedRequests,
     }, testInfo) => {
@@ -536,46 +538,29 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       };
       expect(before.en).not.toContain(label.en);
 
-      // The routes stand in Settings (docs/slices/P1-22.md, 3.7).
+      // The routes are a section of Settings (docs/slices/P1-23.md, section 5). Its rows count their changes with a script,
+      // which this browser does not run.
       await signIn(page, SAM, ROUTES_PATH);
-      await expectNoScript(page);
-      const adding = page.getByRole('region', { name: en['inbox.routes.add'] });
-      await openRow(page, adding.locator('> details'));
-      const add = adding.getByRole('button', { name: en['inbox.button.addRoute'] });
+      const adding = page.locator('#subjects-new');
+      await openRow(page, adding);
+      const add = adding.getByRole('button', { name: en['lists.add'], exact: true });
       await expect(page.locator('main .rw-btn--primary')).toHaveCount(1);
       await expect(add).toHaveClass(/rw-btn--primary/u);
 
-      // The route: its key, its label in two languages, its person; offered, and last, as it is proposed.
-      const labels = adding.getByRole('group', { name: en['inbox.routes.label'] });
-      await typeInto(page, adding.getByLabel(en['inbox.routes.key'], { exact: true }), ROUTE_KEY);
-      await typeInto(
-        page,
-        labels.getByLabel(new RegExp(`^${en['inbox.language.en']}`, 'u')),
-        label.en,
-      );
-      await openTranslations(page, labels);
-      await typeInto(
-        page,
-        labels.getByLabel(new RegExp(`^${en['inbox.language.ro']}`, 'u')),
-        label.ro,
-      );
-      await choose(
-        page,
-        adding.getByLabel(en['inbox.routes.addressee'], { exact: true }),
-        DAN_NAME,
-        `person:${DAN_PERSON}`,
-      );
-      await expect(adding.getByRole('checkbox', { name: en['inbox.routes.listed'] })).toBeChecked();
-      await act(page, add, 'add', ROUTES_PATH);
-      const card = page.getByRole('region', { name: label.en, exact: true });
-      await expect(card).toBeVisible();
-      await expect(card.locator('.mk-part-value')).toHaveText(DAN_NAME);
-      await openRow(page, card.locator('> details'));
-      await expect(card.locator(`[id="route-${ROUTE_KEY}"] input[name="key"]`).first()).toHaveValue(
-        ROUTE_KEY,
-      );
+      // The route: its name in two languages and its person; offered, as it is proposed. Nobody is asked for a key or a
+      // place in the order.
+      await typeInto(page, adding.locator('#subject-new-en'), label.en);
+      await typeInto(page, adding.locator('#subject-new-ro'), label.ro);
+      const addressee = adding.getByLabel(en['subjects.who'], { exact: true });
+      await choose(page, addressee, DAN_NAME, `person:${DAN_PERSON}`);
+      await expect(adding.getByRole('checkbox', { name: en['subjects.listed'] })).toBeChecked();
+      await act(page, add, 'add', fill(en['lists.done.add'], { name: label.en }));
+      const row = page.locator(`#subject-${ROUTE_KEY}`);
+      await expect(row.locator('.ls-name')).toHaveText(label.en);
+      await expect(row.locator('.ls-value')).toHaveText(DAN_NAME);
+      await openRow(page, row);
       await expect(
-        card.getByLabel(en['inbox.routes.addressee'], { exact: true }).locator('option:checked'),
+        row.getByLabel(en['subjects.who'], { exact: true }).locator('option:checked'),
       ).toHaveText(DAN_NAME);
 
       // The public contact form offers it after the others, by its label in the page's language, never with
@@ -589,21 +574,27 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       await expect(radio).toBeChecked();
       await expect(radio).toHaveValue(ROUTE_KEY);
 
-      // Its removal: the first post changes nothing and draws the question, the second removes it.
+      // Its removal asks nothing: the list says it, and Undo puts the route back as it was. Then it is removed for good.
       await page.goto(`${APP_ORIGIN}${ROUTES_PATH}`);
-      const remove = en['inbox.button.removeRoute'];
-      await openRow(page, card.locator('> details'));
-      const asked = await submit(page, card.getByRole('button', { name: remove }));
-      expect(asked.status()).toBe(200);
-      await expectNoScript(page);
-      const question = page.getByRole('alert');
-      await expect(question).toContainText(fill(en['inbox.routes.confirm'], { name: label.en }));
-      await expect(card).toBeVisible();
-      await act(page, question.getByRole('button', { name: remove }), 'remove', ROUTES_PATH);
-      await expect(card).toHaveCount(0);
+      const removal = row.getByRole('button', { name: en['lists.remove'], exact: true });
+      const removed = fill(en['lists.done.remove'], { name: label.en });
+      await openRow(page, row);
+      expect((await submit(page, removal)).status()).toBe(200);
+      await expect(page.locator('#done-line')).toHaveText(removed);
+      await expect(row).toHaveCount(0);
+      const undo = page
+        .locator('main')
+        .getByRole('button', { name: en['panel.undo'], exact: true });
+      await act(page, undo, 'restore', fill(en['lists.done.restore'], { name: label.en }));
+      await expect(row.locator('.ls-value')).toHaveText(DAN_NAME);
+      await openRow(page, row);
+      expect((await submit(page, removal)).status()).toBe(200);
+      await expect(page.locator('#done-line')).toHaveText(removed);
       expect(await offeredRoutes(page, 'en')).toEqual(before.en);
 
       expect(await auditOfRoute(ROUTE_KEY, since)).toEqual([
+        { action: 'contact_route.create', actor: SAM_PERSON },
+        { action: 'contact_route.remove', actor: SAM_PERSON },
         { action: 'contact_route.create', actor: SAM_PERSON },
         { action: 'contact_route.remove', actor: SAM_PERSON },
       ]);
@@ -612,7 +603,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
   });
 
   // With script turned on in the browser, which the rules of WCAG are measured by (support/a11y.ts); the
-  // pages carry none.
+  // pages carry none but the list of the routes, which counts its changes.
   for (const [lang, words] of [
     ['en', en],
     ['ro', ro],
@@ -654,13 +645,13 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       }
 
       /**
-       * Draws the open page at each review width, with no script, as many primaries as the screen has, every
+       * Draws the open page at each review width, with no script but the list of the routes', as many primaries as the screen has, every
        * control at 44 points or more on a phone and a tablet and 24 at a desk, nothing wider than the screen, no
        * chosen option wider than its select, a control at fault in the danger colour, and no rule of WCAG 2.2 AA
        * broken at the narrowest and the widest; saves its picture when asked.
        */
       async function review(screen: string, primaries: number): Promise<void> {
-        await expectNoScript(page);
+        if (!screen.startsWith('routes')) await expectNoScript(page);
         // Counted on a phone, where the list stands alone: beside it a desk draws the button to the first that waits.
         const [[narrow, low]] = WIDTHS;
         await page.setViewportSize({ width: narrow, height: low });
@@ -677,7 +668,8 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
             );
             // Nor is the button that Return presses in a dialog, which nobody sees and no keyboard reaches.
             const drawn = [...controls].filter(
-              (control) => control.getClientRects().length > 0 && !control.matches('.pn-hidden'),
+              (control) =>
+                control.getClientRects().length > 0 && !control.matches('.pn-hidden, .mk-enter'),
             );
             // The words of a select's chosen option, measured in a probe set as the select is.
             const cut = drawn
@@ -803,36 +795,34 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       await open(`${LIST_PATH}/${randomUUID()}`, '', 404);
       await review('missing', 0);
 
-      // The routes: as they are, an addition refused with its faults and its values, one done, and the
-      // question before a removal.
+      // The routes: as they are, an addition refused with its fault and its values, one done, its row open, and the
+      // list after its removal, with the Undo.
       await open(ROUTES_PATH);
       await review('routes', 0);
-      const adding = page.getByRole('region', { name: words['inbox.routes.add'] });
-      await openRow(page, adding.locator('> details'));
+      const adding = page.locator('#subjects-new');
+      await openRow(page, adding);
       await review('routes-adding', 1);
-      await adding.locator('#add-key').fill('Example Camps');
-      await adding.locator('#add-label-en').fill('<b>Example</b>');
-      await adding.locator('#add-addressee').selectOption(`person:${DAN_PERSON}`);
-      await adding.locator('#add-position').fill('x');
-      expect((await submit(page, button('inbox.button.addRoute'))).status()).toBe(422);
-      await expect(page.getByRole('alert')).toContainText(words['inbox.refused.invalid']);
-      await expect(adding.locator('#add-key')).toHaveValue('Example Camps');
-      await expect(adding.locator('> details')).toHaveAttribute('open', '');
+      const english = adding.locator('#subject-new-en');
+      const add = adding.getByRole('button', { name: words['lists.add'], exact: true });
+      await english.fill('<b>Example</b>');
+      await adding.locator('#subject-new-addressee').selectOption(`person:${DAN_PERSON}`);
+      expect((await submit(page, add)).status()).toBe(422);
+      await expect(english).toHaveValue('<b>Example</b>');
+      await expect(english).toHaveAttribute('aria-invalid', 'true');
+      await expect(adding).toHaveAttribute('open', '');
       await review('routes-refused', 1);
-      await adding.locator('#add-key').fill(ROUTE_KEY);
-      await adding.locator('#add-label-en').fill('A longer example of a label, close to its limit');
-      await adding.locator('#add-position').fill('2');
-      expect((await submit(page, button('inbox.button.addRoute'))).status()).toBe(303);
-      await expect(page.getByRole('status')).toHaveText(words['inbox.done.add']);
+      await english.fill(LONG_ROUTE);
+      expect((await submit(page, add)).status()).toBe(303);
+      await expect(page.locator('#done-line')).toContainText(LONG_ROUTE);
       await review('routes-added', 0);
-      const added = page
-        .locator('main .mk-part')
-        .filter({ has: page.locator(`details[id="route-${ROUTE_KEY}"]`) });
-      await openRow(page, added.locator('> details'));
-      const remove = added.getByRole('button', { name: words['inbox.button.removeRoute'] });
-      expect((await submit(page, remove)).status()).toBe(200);
-      await expect(page.getByRole('alert')).toBeVisible();
-      await review('routes-question', 0);
+      const added = page.locator('main details.ls-row').filter({ hasText: LONG_ROUTE });
+      await openRow(page, added);
+      await review('routes-open', 0);
+      await submit(page, added.getByRole('button', { name: words['lists.remove'], exact: true }));
+      await expect(
+        page.locator('main').getByRole('button', { name: words['panel.undo'], exact: true }),
+      ).toBeVisible();
+      await review('routes-removed', 0);
 
       // The second page of a longer list, and an inbox that holds nothing: a Treasurer's, to whom nothing
       // is addressed.

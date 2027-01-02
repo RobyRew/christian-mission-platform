@@ -40,12 +40,13 @@ export const PLACE_LABELS = Object.fromEntries(
 /** The sections of Settings, in their order: the organisation's alone. Those of a season are its place's views. */
 export const SETTINGS_SECTIONS = [
   'access',
-  'lists',
+  'places',
+  'churches',
   'emails',
   'contact',
   'data',
   'history',
-  'health',
+  'server',
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
@@ -58,6 +59,13 @@ interface SectionEntry {
    * the others' pages stand in their stead.
    */
   whole?: true;
+  /** Its one page draws a part of what its words name for whoever opens `page` too; the others read `words`. */
+  part?: { page: string; words: MessageKey };
+  /**
+   * The page of a part of it that is no section for whoever opens nothing else there: Settings has no row for them, and
+   * the page stands in the place that uses the section, in the row "Also here".
+   */
+  apart?: string;
   /** The place it is reached from by someone for whom it is the only section, who has no Settings. */
   usedBy: PanelPlace;
 }
@@ -68,7 +76,8 @@ export const SECTIONS: Readonly<Record<SettingsSection, SectionEntry>> = {
     about: 'panel.section.access.about',
     usedBy: 'season',
   },
-  lists: { label: 'panel.section.lists', usedBy: 'people' },
+  places: { label: 'panel.section.places', usedBy: 'teams' },
+  churches: { label: 'panel.section.churches', usedBy: 'people' },
   emails: {
     label: 'panel.section.emails',
     about: 'panel.section.emails.about',
@@ -82,7 +91,7 @@ export const SECTIONS: Readonly<Record<SettingsSection, SectionEntry>> = {
   data: {
     label: 'panel.section.data',
     about: 'panel.section.data.about',
-    whole: true,
+    part: { page: '/settings/data/seasons/[season]', words: 'panel.page.requests' },
     usedBy: 'people',
   },
   history: {
@@ -90,10 +99,11 @@ export const SECTIONS: Readonly<Record<SettingsSection, SectionEntry>> = {
     about: 'panel.section.history.about',
     usedBy: 'people',
   },
-  health: {
-    label: 'panel.section.health',
-    about: 'panel.section.health.about',
+  server: {
+    label: 'panel.section.server',
+    about: 'panel.section.server.about',
     whole: true,
+    apart: '/admin/chat',
     usedBy: 'messages',
   },
 };
@@ -132,8 +142,6 @@ export interface PanelPage extends AppPage {
    * it again. Whoever may open it and not its parent finds it in that row.
    */
   button?: true;
-  /** The place it is reached from without Settings, when it is not its section's. */
-  usedBy?: PanelPlace;
   /** It shows one season, which its address names as `?season=`; every link to it carries the one in the frame. */
   follows?: true;
   /** It is opened from the person's own page and belongs to no place. */
@@ -154,7 +162,7 @@ export interface PanelPage extends AppPage {
 /** Today, under which every other page stands. */
 export const PANEL_HOME = '/admin';
 /** The list of the sections of Settings. */
-export const PANEL_SETTINGS = '/admin/settings';
+export const PANEL_SETTINGS = '/settings';
 /** The page a season's own settings begin at, its name, its dates and its places. */
 export const SEASON_SETTINGS = '/admin/seasons/[season]';
 /** Every season, and a new one. */
@@ -372,6 +380,23 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
   },
   '/admin/money/export': { label: 'panel.page.moneyExport', parent: '/money', leadsOn: true },
   '/admin/money/export/packs': { label: 'panel.page.moneyPacks', parent: '/money', leadsOn: true },
+  // docs/slices/P3-01.md and P3-03.md: the kinds of expense and the exchange rates, two links of the overview. They are
+  // no section of Settings (docs/slices/P1-23.md, section 5).
+  '/money/kinds': {
+    label: 'finance.money.kindsName',
+    parent: '/money',
+    button: true,
+    follows: true,
+    icon: 'folder',
+  },
+  '/admin/money/categories': { label: 'finance.money.kindsName', parent: '/money', leadsOn: true },
+  '/money/rates': {
+    label: 'panel.page.rates',
+    parent: '/money',
+    button: true,
+    icon: 'refresh',
+  },
+  '/admin/money/rates': { label: 'panel.page.rates', parent: '/money', leadsOn: true },
 
   // ---- Messages ----
   // docs/slices/P1-09.md: the inbox and one message.
@@ -546,7 +571,10 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
   },
 
   // ---- Settings ----
-  '/admin/settings': { label: 'panel.place.settings', parent: '/admin' },
+  // docs/slices/P1-23.md, sections 4 and 5: the list of the sections. A section has one page, at a short address under
+  // `/settings`; the address it had leads on behind its own guard and keeps the posts.
+  '/settings': { label: 'panel.place.settings', parent: '/admin' },
+  '/admin/settings': { label: 'panel.place.settings', parent: '/admin', leadsOn: true },
 
   // This season: docs/slices/P1-01.md, P1-11.md, P1-02.md; its thank-you (P4-01) and its clone (P2-10).
   // The settings of the season in hand (docs/slices/P1-23.md, section 5): its sections stand in a list the page itself
@@ -605,148 +633,158 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
     icon: 'layers',
   },
 
-  // Access: docs/slices/P1-02.md; the role editor of docs/slices/P2-11.md.
-  '/admin/roles': {
-    label: 'roles.title',
-    parent: '/admin/settings',
+  // Access: docs/slices/P1-02.md; what each role may do, with the editor of a role (docs/slices/P2-11.md). Whoever changes
+  // roles and gives none has the table at the address it had, which stands in for the section (`sectionPages`).
+  '/settings/access': {
+    label: 'panel.section.access',
+    parent: '/settings',
     section: 'access',
-    tab: 'roles.title',
     icon: 'users',
   },
+  '/settings/access/roles': {
+    label: 'access.table',
+    parent: '/settings/access',
+    button: true,
+    icon: 'shield',
+  },
+  '/admin/roles': { label: 'panel.section.access', parent: '/settings', leadsOn: true },
   '/admin/seasons/[season]/roles': {
-    label: 'roles.title',
+    label: 'app.view.whoRuns',
     parent: '/admin/seasons/[season]',
     button: true,
   },
   '/admin/roles/definitions': {
-    label: 'panel.page.roleDefinitions',
-    parent: '/admin/settings',
+    label: 'access.table',
+    parent: '/settings',
     section: 'access',
-    tab: 'panel.tab.roles',
     icon: 'shield',
+    leadsOn: true,
   },
   '/admin/roles/definitions/[role]': {
     label: 'panel.page.roleDefinition',
-    parent: '/admin/roles/definitions',
+    parent: '/settings/access/roles',
   },
 
-  // Lists: the places and the regions of docs/slices/P2-03.md and P1-01.md, the churches of docs/slices/P2-01.md,
-  // the categories and the rates of docs/slices/P3-01.md and P3-03.md.
-  '/admin/locations': {
-    label: 'panel.page.locations',
-    parent: '/admin/settings',
-    section: 'lists',
-    usedBy: 'teams',
+  // Places: docs/slices/P2-03.md. Churches and regions: docs/slices/P2-01.md and P1-01.md.
+  '/settings/places': {
+    label: 'panel.section.places',
+    parent: '/settings',
+    section: 'places',
     icon: 'pin',
   },
-  '/admin/regions': {
-    label: 'panel.page.regions',
-    parent: '/admin/settings',
-    section: 'lists',
-    icon: 'pin',
-  },
-  '/admin/churches': {
-    label: 'panel.page.churches',
-    parent: '/admin/settings',
-    section: 'lists',
+  '/admin/locations': { label: 'panel.section.places', parent: '/settings', leadsOn: true },
+  '/settings/churches': {
+    label: 'panel.section.churches',
+    parent: '/settings',
+    section: 'churches',
     icon: 'list',
   },
-  '/admin/money/categories': {
-    label: 'panel.page.categories',
-    parent: '/admin/settings',
-    section: 'lists',
-    usedBy: 'money',
-    follows: true,
-    icon: 'folder',
-  },
-  '/admin/money/rates': {
-    label: 'panel.page.rates',
-    parent: '/admin/settings',
-    section: 'lists',
-    usedBy: 'money',
-    icon: 'refresh',
-  },
+  '/admin/churches': { label: 'panel.section.churches', parent: '/settings', leadsOn: true },
+  '/admin/regions': { label: 'panel.section.churches', parent: '/settings', leadsOn: true },
 
   // Automatic emails: docs/slices/P1-14.md, part 2c (ruling 21), the organisation's words and a season's own.
-  '/admin/email-templates': {
-    label: 'templates.editor.nav.list',
-    parent: '/admin/settings',
+  '/settings/emails': {
+    label: 'panel.section.emails',
+    parent: '/settings',
     section: 'emails',
     icon: 'pencil',
   },
+  '/settings/emails/[key]': { label: 'templates.editor.nav.key', parent: '/settings/emails' },
+  '/admin/email-templates': { label: 'panel.section.emails', parent: '/settings', leadsOn: true },
   '/admin/email-templates/[key]': {
     label: 'templates.editor.nav.key',
-    parent: '/admin/email-templates',
+    parent: '/settings/emails',
+    leadsOn: true,
   },
   '/admin/seasons/[season]/email-templates': {
-    label: 'templates.editor.nav.list',
+    label: 'app.also.seasonEmails',
     parent: '/admin/seasons/[season]',
     button: true,
+  },
+  '/season/emails/[key]': {
+    label: 'templates.editor.nav.key',
+    parent: '/admin/seasons/[season]/email-templates',
   },
   '/admin/seasons/[season]/email-templates/[key]': {
     label: 'templates.editor.nav.key',
     parent: '/admin/seasons/[season]/email-templates',
+    leadsOn: true,
   },
 
   // The contact form: the routes a visitor chooses among (docs/slices/P1-09.md).
-  '/admin/inbox/routes': {
-    label: 'panel.page.inboxRoutes',
-    parent: '/admin/settings',
+  '/settings/contact': {
+    label: 'panel.section.contact',
+    parent: '/settings',
     section: 'contact',
     icon: 'forward',
   },
+  '/admin/inbox/routes': { label: 'panel.section.contact', parent: '/settings', leadsOn: true },
 
-  // Personal data: docs/slices/P2-02.md (decision 8), P4-02.md and P4-06.md.
-  '/admin/requests': {
-    label: 'panel.page.requests',
-    parent: '/admin/settings',
+  // Personal data: docs/slices/P2-02.md (decision 8), P4-02.md and P4-06.md: the requests, the seasons due to go and how
+  // long everything is kept, on one page, and one season's data. The addresses these had lead on and keep the posts; that
+  // of the lifecycle stands in for the section (`sectionPages`) for whoever deletes data and does not see the requests.
+  '/settings/data': {
+    label: 'panel.section.data',
+    parent: '/settings',
     section: 'data',
     icon: 'archive',
   },
-  '/admin/requests/[request]': { label: 'panel.page.request', parent: '/admin/requests' },
+  '/settings/data/seasons/[season]': {
+    label: 'panel.page.seasonErase',
+    parent: '/settings/data',
+  },
+  '/admin/requests': { label: 'panel.section.data', parent: '/settings', leadsOn: true },
+  '/admin/requests/[request]': {
+    label: 'panel.section.data',
+    parent: '/settings',
+    leadsOn: true,
+  },
   '/admin/lifecycle': {
-    label: 'panel.page.lifecycle',
-    parent: '/admin/settings',
+    label: 'panel.section.data',
+    parent: '/settings',
     section: 'data',
-    icon: 'clock',
+    tab: 'data.kept',
+    icon: 'archive',
+    leadsOn: true,
   },
   '/admin/lifecycle/seasons/[season]': {
     label: 'panel.page.seasonErase',
-    parent: '/admin/lifecycle',
+    parent: '/settings/data',
+    leadsOn: true,
   },
 
-  // History: the audit explorer's two lists (docs/slices/P2-13.md) and the reasons of the reads (P1-13).
-  '/admin/audit': {
-    label: 'panel.page.audit',
-    parent: '/admin/settings',
+  // History: the changes, the reads and the exports (docs/slices/P2-13.md) with the reasons given for them (P1-13), as
+  // one list. The three addresses these had lead on.
+  '/settings/history': {
+    label: 'panel.section.history',
+    parent: '/settings',
     section: 'history',
     icon: 'history',
   },
-  '/admin/audit/access': {
-    label: 'panel.page.auditAccess',
-    parent: '/admin/settings',
-    section: 'history',
-    icon: 'eye',
-  },
+  '/admin/audit': { label: 'panel.section.history', parent: '/settings', leadsOn: true },
+  '/admin/audit/access': { label: 'panel.section.history', parent: '/settings', leadsOn: true },
   '/admin/applications/reasons': {
-    label: 'panel.page.reasons',
-    parent: '/admin/settings',
-    section: 'history',
-    icon: 'shield',
+    label: 'panel.section.history',
+    parent: '/settings',
+    leadsOn: true,
   },
 
-  // Health: the system panels (docs/slices/P2-13.md) and the chat's rosters and requests (docs/slices/P2-14.md).
-  '/admin/system': {
-    label: 'panel.page.system',
-    parent: '/admin/settings',
-    section: 'health',
+  // Server: the system panels (docs/slices/P2-13.md) with the chat's rosters and requests (docs/slices/P2-14.md) on the
+  // same page. Whoever restores access to the chat and does not keep the server has the part of the chat alone, at the
+  // address it had, beside Messages: it is no section of Settings for them (`hasApart`).
+  '/settings/server': {
+    label: 'panel.section.server',
+    parent: '/settings',
+    section: 'server',
     icon: 'server',
   },
+  '/admin/system': { label: 'panel.section.server', parent: '/settings', leadsOn: true },
   '/admin/chat': {
-    label: 'panel.page.chat',
-    parent: '/admin/settings',
-    section: 'health',
+    label: 'app.also.chatAccess',
+    parent: '/settings',
+    section: 'server',
     icon: 'message',
+    leadsOn: true,
   },
 
   // ---- The field in the frame ----
@@ -754,9 +792,9 @@ const PAGES: Readonly<Record<string, PanelPage>> = {
   '/admin/search': { label: 'search.title', parent: '/admin', field: true, icon: 'search' },
 
   // ---- The menu of the person's picture ----
-  // docs/slices/P2-11.md: a holder's delegations.
+  // docs/slices/P2-11.md: whoever stands in for the person, reached from `/me`.
   '/admin/delegations': {
-    label: 'panel.page.delegations',
+    label: 'you.standIn',
     parent: '/admin',
     menu: true,
     icon: 'swap',
@@ -1082,24 +1120,42 @@ function holderOf(context: NavContext): string | undefined {
     .find((pattern) => isFirst(context, pattern));
 }
 
-/** The pages of a section the person sees, in the season of the frame. */
+/**
+ * The pages of a section the person sees, in the season of the frame: one that leads on (`leadsOn`) for whoever is let
+ * in at none of the others alone.
+ */
 function sectionPages(context: NavContext, section: SettingsSection): NavLink[] {
   const holder = holderOf(context);
-  return Object.entries(PANEL_PAGES).flatMap(([pattern, page]) => {
-    if (page.section !== section || !opensTo(context, pattern, paramsOf(context))) return [];
-    return linkOf(context, pattern, pattern === holder) ?? [];
-  });
+  const open = Object.entries(PANEL_PAGES).filter(
+    ([pattern, page]) => page.section === section && opensTo(context, pattern, paramsOf(context)),
+  );
+  const own = open.filter(([, page]) => page.leadsOn !== true);
+  return (own.length > 0 ? own : open).flatMap(
+    ([pattern]) => linkOf(context, pattern, pattern === holder) ?? [],
+  );
+}
+
+/**
+ * Whether the person opens of a section the part alone that has a place of its own (`apart`): a Director, who restores
+ * access to the chat and has no Server (docs/slices/P1-23.md, section 3).
+ */
+export function hasApart(context: NavContext, section: SettingsSection): boolean {
+  const { apart } = SECTIONS[section];
+  const pages = sectionPages(context, section);
+  return apart !== undefined && pages.length > 0 && pages.every((each) => each.pattern === apart);
 }
 
 /** The sections of Settings that open for the person. */
 function openSections(context: NavContext): SettingsSection[] {
-  return SETTINGS_SECTIONS.filter((section) => sectionPages(context, section).length > 0);
+  return SETTINGS_SECTIONS.filter(
+    (section) => sectionPages(context, section).length > 0 && !hasApart(context, section),
+  );
 }
 
 /**
  * Whether the person has Settings (docs/slices/P1-22.md, section 2): when two of its sections open for them. The
- * pages of a single one stand in the place that uses them (`usedBy`), in the row "Also here": the exchange rates of
- * a Treasurer under Money.
+ * pages of a single one stand in the place that uses them (`usedBy`), in the row "Also here": the places of a
+ * Coordinator of one season under Teams.
  */
 export function hasSettings(context: NavContext): boolean {
   return openSections(context).length > 1;
@@ -1123,14 +1179,12 @@ function pagesOf(context: NavContext, place: PanelPlace): PlacePage[] {
   );
 }
 
-/** The pages of the one section a person without Settings has, for the place that uses them. */
+/** What the place that uses a section has of it: its pages without Settings, and with them a part that stands apart. */
 function borrowedOf(context: NavContext, place: PanelPlace): NavLink[] {
-  if (hasSettings(context)) return [];
-  return openSections(context).flatMap((section) =>
-    sectionPages(context, section).filter(
-      ({ pattern }) => (panelPageOf(pattern)?.usedBy ?? SECTIONS[section].usedBy) === place,
-    ),
-  );
+  const settings = hasSettings(context);
+  return SETTINGS_SECTIONS.filter(
+    (section) => SECTIONS[section].usedBy === place && (!settings || hasApart(context, section)),
+  ).flatMap((section) => sectionPages(context, section));
 }
 
 /** The place the page drawn stands in; none for a page behind the person's name. */
@@ -1143,7 +1197,9 @@ export function currentPlace(context: NavContext): PanelPlace | undefined {
   if (home !== undefined) return home.in;
   const page = panelPageOf(holder);
   if (page?.section === undefined) return undefined;
-  return hasSettings(context) ? 'settings' : (page.usedBy ?? SECTIONS[page.section].usedBy);
+  return hasSettings(context) && !hasApart(context, page.section)
+    ? 'settings'
+    : SECTIONS[page.section].usedBy;
 }
 
 /** What a place is called for the person: "Team" for whoever has one team and no list of them. */
@@ -1232,7 +1288,7 @@ export function tabsUnderTitle(context: NavContext): NavLink[] {
     return [];
   }
   const tabs =
-    page?.section !== undefined && hasSettings(context)
+    page?.section !== undefined && place === 'settings'
       ? sectionPages(context, page.section)
       : place === undefined || place === 'settings'
         ? []
@@ -1267,19 +1323,24 @@ export function settingsSections(context: NavContext): SectionLink[] {
   const holder = holderOf(context);
   const current = holder === undefined ? undefined : panelPageOf(holder)?.section;
   const sections: SectionLink[] = [];
-  for (const section of SETTINGS_SECTIONS) {
+  for (const section of openSections(context)) {
     const pages = sectionPages(context, section);
     const [first] = pages;
     if (first === undefined) continue;
-    const { label, about, whole } = SECTIONS[section];
-    const all = Object.values(PANEL_PAGES).filter((page) => page.section === section).length;
+    const { label, about, whole, part } = SECTIONS[section];
+    const partly = part !== undefined && !opensTo(context, part.page, paramsOf(context));
+    // One that stands in for the section holds a part of it, and is none of its pages.
+    const all = Object.values(PANEL_PAGES).filter(
+      (page) => page.section === section && page.leadsOn !== true,
+    ).length;
+    const open = pages.filter((page) => PANEL_PAGES[page.pattern]?.leadsOn !== true).length;
     sections.push({
       section,
       label: context.t(label),
       about:
-        about === undefined || (whole === true && pages.length < all)
+        about === undefined || open === 0 || (whole === true && open < all)
           ? pages.map((page) => page.label).join(', ')
-          : context.t(about),
+          : context.t(partly ? part.words : about),
       href: first.href,
       current: section === current,
     });
@@ -1355,7 +1416,9 @@ export function backOf(
   if (menu === true && context.own?.opens(ME_PATH, {}) === true) {
     return { label: nameOf(context, ME_PATH, names), href: withQuery(ME_PATH, context.url) };
   }
-  if (isFirstLevel(context) && (section === undefined || !hasSettings(context))) return undefined;
+  if (isFirstLevel(context) && (section === undefined || currentPlace(context) !== 'settings')) {
+    return undefined;
+  }
   const above = chainIn(context).slice(0, -1).reverse();
   for (const pattern of above) {
     if (pattern === PANEL_SETTINGS && !hasSettings(context)) continue;
@@ -1408,7 +1471,7 @@ export function directory(context: NavContext): NavGroup[] {
     const items = (
       place === 'settings'
         ? settings
-          ? SETTINGS_SECTIONS.flatMap((section) => sectionPages(context, section))
+          ? openSections(context).flatMap((section) => sectionPages(context, section))
           : []
         : [...views, ...also]
     ).filter((link) => link.pattern !== PANEL_HOME);

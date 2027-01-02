@@ -7,7 +7,13 @@
  */
 import type { Actor } from '@platform/core/access/authorize';
 import { createLogger } from '@platform/core/log';
-import { addChurch, mergeChurch, renameChurch } from '@platform/apply/people/churches';
+import {
+  addChurch,
+  churchNamed,
+  mergeChurch,
+  renameChurch,
+  unmergeChurch,
+} from '@platform/apply/people/churches';
 import {
   isLowerId,
   isPeopleError,
@@ -112,58 +118,99 @@ export async function performSuspension(
 }
 
 /** The actions of the list of churches. */
-export type ChurchAction = 'add' | 'rename' | 'merge';
+export type ChurchAction = 'add' | 'rename' | 'merge' | 'unmerge';
+
+/** The form of a new church, among those a refused post may have come from. */
+export const NEW_CHURCH = 'new';
 
 /** What a post to the list of churches came to, with what was typed into the form that was refused. */
 export interface ChurchOutcome {
   action: ChurchAction | undefined;
   outcome: Outcome<ChurchAction>;
-  /** The name typed into the form of `church` (`new` for the form that adds one). */
-  typed?: { church: string; name: string };
+  /**
+   * What the line after it names, by ids: the church it was about, and, after a merge, the spelling the name became with
+   * those that moved along, by which it is taken back.
+   */
+  about?: { church: string; alias?: string; moved?: string };
+  /** The form that was refused, `NEW_CHURCH` or the id of its church, and what was typed there. */
+  typed?: { church: string; name?: string; version?: string; into?: string };
 }
 
-/** Adds a church, renames one or merges one into another, by the form's `action`. */
+/** The ids of a field that holds several, with commas between them. */
+const idsOf = (text: string): string[] => text.split(',').filter((id) => id !== '');
+
+/**
+ * Adds a church, renames one, merges one into another, or takes a merge back, by the form's `action`. The church another
+ * is merged into is named as people write it, by its own name or a spelling of it: the field completes the names of the
+ * list, and a name the list does not have is refused beside it.
+ */
 export async function performChurch(
   pool: pg.Pool,
   actor: Actor,
   form: URLSearchParams,
 ): Promise<ChurchOutcome> {
   const action = form.get('action');
-  const name = form.get('name') ?? '';
-  try {
-    if (action === 'add') {
-      await asStaff(pool, actor, 'seasons.manage', (client) => addChurch(client, { name }));
-      return { action, outcome: { done: 'add' } };
-    }
-    if (action === 'rename') {
-      const church = form.get('church') ?? '';
-      const version = Number(form.get('version'));
-      if (!Number.isInteger(version) || version < 1) throw new PeopleError('stale');
+  const church = form.get('church') ?? '';
+  const change = <T>(work: (client: pg.PoolClient) => Promise<T>): Promise<T> =>
+    asStaff(pool, actor, 'seasons.manage', work);
+  switch (action) {
+    case 'add': {
+      const name = form.get('name') ?? '';
       try {
-        await asStaff(pool, actor, 'seasons.manage', (client) =>
-          renameChurch(client, { church, version, name }),
-        );
+        const added = await change((client) => addChurch(client, { name }));
+        return { action, outcome: { done: action }, about: { church: added } };
       } catch (error) {
-        if (isPeopleError(error) && ['invalid', 'taken'].includes(error.reason)) {
-          return { action, outcome: { refused: error.reason }, typed: { church, name } };
-        }
-        throw error;
+        return {
+          action,
+          outcome: refusedOr(error, 'churches'),
+          typed: { church: NEW_CHURCH, name },
+        };
       }
-      return { action, outcome: { done: 'rename' } };
     }
-    if (action === 'merge') {
-      const church = form.get('church') ?? '';
-      const into = form.get('into') ?? '';
-      await asStaff(pool, actor, 'seasons.manage', (client) =>
-        mergeChurch(client, { church, into }),
-      );
-      return { action, outcome: { done: 'merge' } };
+    case 'rename': {
+      const name = form.get('name') ?? '';
+      const version = Number(form.get('version'));
+      try {
+        if (!Number.isInteger(version) || version < 1) throw new PeopleError('stale');
+        await change((client) => renameChurch(client, { church, version, name }));
+        return { action, outcome: { done: action }, about: { church } };
+      } catch (error) {
+        const outcome = refusedOr(error, 'churches');
+        // A name at fault is sent again at the version it was read at; one refused as stale at the one it has now.
+        const read = outcome.refused === 'stale' ? {} : { version: String(version) };
+        return { action, outcome, typed: { church, name, ...read } };
+      }
     }
-    return { action: undefined, outcome: { refused: 'not_found' } };
-  } catch (error) {
-    const outcome = refusedOr(error, 'churches');
-    return action === 'add'
-      ? { action, outcome, typed: { church: 'new', name } }
-      : { action: action === 'rename' || action === 'merge' ? action : undefined, outcome };
+    case 'merge': {
+      const typed = form.get('into') ?? '';
+      try {
+        const { into, alias, moved } = await change(async (client) => {
+          const other = await churchNamed(client, typed);
+          return { into: other, ...(await mergeChurch(client, { church, into: other })) };
+        });
+        return {
+          action,
+          outcome: { done: action },
+          about: { church: into, alias, moved: moved.join(',') },
+        };
+      } catch (error) {
+        return { action, outcome: refusedOr(error, 'churches'), typed: { church, into: typed } };
+      }
+    }
+    case 'unmerge': {
+      try {
+        const again = await change((client) =>
+          unmergeChurch(client, {
+            alias: form.get('alias') ?? '',
+            moved: idsOf(form.get('moved') ?? ''),
+          }),
+        );
+        return { action, outcome: { done: action }, about: { church: again } };
+      } catch (error) {
+        return { action, outcome: refusedOr(error, 'churches') };
+      }
+    }
+    default:
+      return { action: undefined, outcome: { refused: 'not_found' } };
   }
 }

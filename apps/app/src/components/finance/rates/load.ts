@@ -20,6 +20,7 @@ import {
   type Conversion,
   type Converted,
   convertAll,
+  dayAfter,
   dayOf,
   type ExpenseConversion,
   expenseConversion,
@@ -27,6 +28,7 @@ import {
   listRates,
   monthDays,
   type RateCurrency,
+  ratesAt,
   readConversions,
   readMonth,
 } from '@platform/season/finance/rates';
@@ -42,12 +44,12 @@ export function entersRates(actor: Actor): boolean {
   return contextsFor(actor, 'expenses.review').some((context) => context.conditions.length === 0);
 }
 
-/** The rates of one day: the current one of each currency, and the ones corrections replaced. */
+/** The rates of one day: the current one of each currency, and all that were kept for it. */
 export interface RateDay {
   day: string;
   current: Partial<Record<RateCurrency, FxRate>>;
-  /** The rates of the day that were replaced, the earliest first. */
-  replaced: FxRate[];
+  /** Every rate kept for the day, each correction after the rate it replaced. */
+  all: FxRate[];
 }
 
 /** The rates of `rates` by day, the latest day first, as `listRates` orders them. */
@@ -56,11 +58,11 @@ export function rateDays(rates: readonly FxRate[]): RateDay[] {
   for (const rate of rates) {
     let day = days.find((each) => each.day === rate.day);
     if (day === undefined) {
-      day = { day: rate.day, current: {}, replaced: [] };
+      day = { day: rate.day, current: {}, all: [] };
       days.push(day);
     }
+    day.all.push(rate);
     if (rate.current) day.current[rate.currency] = rate;
-    else day.replaced.push(rate);
   }
   return days;
 }
@@ -104,10 +106,12 @@ export function converterAskOf(parameters: URLSearchParams): ConverterAsk | unde
 export interface RatesPage {
   /** The month shown, `YYYY-MM`. */
   month: string;
-  /** The month before and after it, for the page's links; none after the current month. */
+  /** The month before and after it, for the page's links; none after the last a rate may have. */
   previous: string;
   next: string | undefined;
   today: string;
+  /** The rate of each currency that counts today: the latest on or before it. */
+  now: Partial<Record<RateCurrency, FxRate>>;
   days: RateDay[];
   /** Whether the reader enters and corrects rates: the forms are drawn. */
   canEnter: boolean;
@@ -137,7 +141,9 @@ export async function loadRatesPage(
   const today = dayOf(now);
   const current = today.slice(0, 7);
   const asked = readMonth(parameters.get('month'));
-  const month = asked !== undefined && asked <= current ? asked : current;
+  // A rate may be entered for tomorrow, which on the last day of a month is a day of the next one.
+  const last = dayAfter(today).slice(0, 7);
+  const month = asked !== undefined && asked <= last ? asked : current;
   const ask = converterAskOf(parameters);
   return asStaff(pool, actor, 'money.view', async (client) => {
     const { from, to } = monthDays(month);
@@ -155,8 +161,9 @@ export async function loadRatesPage(
     return {
       month,
       previous: monthNear(month, -1),
-      next: next <= current ? next : undefined,
+      next: next <= last ? next : undefined,
       today,
+      now: await ratesAt(client, today),
       days,
       canEnter: entersRates(actor),
       converter,

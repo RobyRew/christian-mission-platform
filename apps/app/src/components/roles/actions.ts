@@ -9,7 +9,8 @@
  * A grant reads its fields first, then whether the actor may grant that role in that place on this
  * screen, and only then takes a token of the lookup's limit and asks the provider for the account of the
  * email typed. The email is kept to the lookup and the message of a waiting role: no address, log line or
- * refusal carries it.
+ * refusal carries it. Somebody chosen from the answers of the field (docs/slices/P1-23.md, section 5) is named by their
+ * id, and the address they are found by at the sign-in service is read here and drawn nowhere.
  *
  * `grantRole`, `changeAssignmentEnd` and `revokeAssignment` open their own transactions (a connection in a
  * transaction is refused by them), so `role.waiting` is queued in a transaction of its own right after the
@@ -19,7 +20,9 @@
 import { createHmac } from 'node:crypto';
 
 import { type Actor } from '@platform/core/access/authorize';
-import { normalId, type Scope } from '@platform/core/access/scopes';
+import { isRoleKey, ROLES } from '@platform/core/access/catalogue';
+import type { DefinedRole } from '@platform/core/access/grants';
+import { normalId, type Scope, type ScopeType } from '@platform/core/access/scopes';
 import type { Logger } from '@platform/core/log';
 import type { Queryable } from '@platform/db/context';
 import {
@@ -37,6 +40,7 @@ import { failureFields } from '../../database.ts';
 import type { FoundAccount } from '../../factors.ts';
 import type { AppSettings } from '../../settings.ts';
 import { asStaff } from '../../staff.ts';
+import { mayUse } from '../applications/load.ts';
 import { UnknownAction } from '../staff/form.ts';
 
 import { endMoment, parseDay } from './dates.ts';
@@ -158,44 +162,159 @@ function typedAddress(form: URLSearchParams): string {
   return /^[\x20-\x7e]*$/.test(typed) ? typed.toLowerCase() : typed;
 }
 
+/** How long a role is given for: in the season in hand alone, without an end, or until a day. */
+export const LONG = ['season', 'always', 'day'] as const;
+export type Long = (typeof LONG)[number];
+
+/**
+ * The questions the sheet asks of a role (docs/slices/P1-23.md, section 5), by the kinds of place the actor may give it
+ * in: how long, of one that is given both for good and for a season; which region, of one that is given in a region;
+ * neither of the others.
+ */
+export function asksOf(types: readonly ScopeType[]): { long: boolean; region: boolean } {
+  return {
+    long: types.includes('org') && types.includes('season'),
+    region: types.includes('region'),
+  };
+}
+
+const typesOf = (choice: GrantChoice | undefined): ScopeType[] =>
+  (choice?.scopes ?? []).map((scope) => scope.type);
+
+/** Whom a grant is for: somebody who was chosen, or whoever has the address typed. */
+type Whom = { person: string } | { email: string };
+
 /** The fields of a grant, read and checked against the actor's choices on this screen. */
 interface GrantFields {
-  email: string;
+  whom: Whom;
   role: string;
   scope: Scope;
   endsAt: Date | null;
   reason: string | null;
 }
 
+/**
+ * Whom the form names: the one chosen, else the address. A form that names neither is asked for somebody, and so is one
+ * that names both, which the page can send without its script: neither is taken for the other.
+ */
+function whomOf(form: URLSearchParams, faults: Map<string, FaultCode>): Whom {
+  const person = normalId(form.get('person') ?? '');
+  // One with a letter outside ASCII is refused as it is.
+  const email = typedAddress(form);
+  if (person !== undefined) {
+    if (email !== '') faults.set('person', 'who');
+    return { person };
+  }
+  if (email === '' && form.has('person')) faults.set('person', 'who');
+  else if (!isMailAddress(email)) faults.set('email', 'email');
+  return { email };
+}
+
+/**
+ * The place a role is given in, by what the sheet asked of it. A form of before, and one of a screen with a single
+ * place, name it in `scope`. What was answered to a question the role is not asked is left aside: the sheet hides it
+ * and the browser posts it all the same. A role that is asked how long is never given for good unless that was the
+ * answer: without one, with a season that is gone, and with one region for one season alone the form is refused.
+ */
+function placeOf(
+  form: URLSearchParams,
+  role: string,
+  choices: readonly GrantChoice[],
+  added: ReadonlyMap<string, DefinedRole>,
+  faults: Map<string, FaultCode>,
+): Scope | undefined {
+  const named = form.get('scope');
+  if (named !== null) {
+    const scope = scopeOfValue(named);
+    const taken =
+      scope !== undefined &&
+      (faults.has('role')
+        ? choices.some((choice) => mayChoose([choice], choice.role, scope))
+        : mayChoose(choices, role, scope));
+    if (!taken) faults.set('scope', 'scope');
+    return scope;
+  }
+  if (faults.has('role')) return undefined;
+  const choice = choices.find((each) => each.role === role);
+  const types = typesOf(choice);
+  const long = form.get('long');
+  const answered = !asksOf(types).long || (LONG as readonly (string | null)[]).includes(long);
+  const region = form.get('region') ?? '';
+  if (types.includes('region') && (region !== '' || !types.includes('org'))) {
+    const id = normalId(region);
+    const scope: Scope | undefined = id === undefined ? undefined : { type: 'region', id };
+    if (scope === undefined || !mayChoose(choices, role, scope)) faults.set('region', 'region');
+    if (!answered) faults.set('long', 'long');
+    else if (asksOf(types).long && long === 'season') faults.set('long', 'longRegion');
+    return scope;
+  }
+  const inSeason = isRoleKey(role)
+    ? (ROLES[role].scopes as readonly string[]).includes('season')
+    : added.get(role)?.scopes.includes('season') === true;
+  const season = choice?.scopes.find((scope) => scope.type === 'season');
+  const wide: Scope | undefined = types.includes('org') ? { type: 'org' } : undefined;
+  const scope = long === 'season' && inSeason ? season : (wide ?? season);
+  if (scope === undefined || !answered) faults.set('long', 'long');
+  return scope;
+}
+
 function readGrant(
   form: URLSearchParams,
   choices: readonly GrantChoice[],
+  added: ReadonlyMap<string, DefinedRole>,
   zones: ReadonlyMap<string, string>,
   now: Date,
 ): GrantFields {
   const faults = new Map<string, FaultCode>();
-  // One with a letter outside ASCII is refused as it is.
-  const email = typedAddress(form);
-  if (!isMailAddress(email)) faults.set('email', 'email');
+  const whom = whomOf(form, faults);
 
   const role = form.get('role') ?? '';
   if (!choices.some((choice) => choice.role === role)) faults.set('role', 'role');
-  const scope = scopeOfValue(form.get('scope') ?? '');
-  const scopeTaken =
-    scope !== undefined &&
-    (faults.has('role')
-      ? choices.some((choice) => mayChoose([choice], choice.role, scope))
-      : mayChoose(choices, role, scope));
-  if (!scopeTaken) faults.set('scope', 'scope');
+  const scope = placeOf(form, role, choices, added, faults);
 
-  const endsAt = endOf(form.get('end') ?? '', zoneOf(scope ?? { type: 'org' }, zones), now, faults);
+  // A day is asked with "Until a day" alone, and has to be there then.
+  const long = form.get('long');
+  const untilDay =
+    long === 'day' && asksOf(typesOf(choices.find((choice) => choice.role === role))).long;
+  const last = long === null || untilDay ? (form.get('end') ?? '') : '';
+  if (untilDay && last.trim() === '') faults.set('end', 'day');
+  const endsAt = endOf(last, zoneOf(scope ?? { type: 'org' }, zones), now, faults);
 
   const given = (form.get('reason') ?? '').trim();
   if (hasControlCharacter(given) || Array.from(given).length > REASON_MAX) {
     faults.set('reason', 'reason');
   }
   if (faults.size > 0 || scope === undefined) throw new RoleFaults(faults);
-  return { email, role, scope, endsAt, reason: given === '' ? null : given };
+  return { whom, role, scope, endsAt, reason: given === '' ? null : given };
+}
+
+/**
+ * The address somebody chosen is looked for by at the sign-in service, and the account their row is linked to. It is
+ * read under the permission of the list they were chosen from, so nobody out of the actor's reach is found by an id.
+ * An address is theirs while it is proven, or as an import or the office wrote it while nobody else proved it: one that
+ * was taken back belongs to somebody else by now, who would be sent the role.
+ */
+async function addressOf(
+  { pool, actor }: ActionInput,
+  person: string,
+): Promise<{ email: string; account: string | null } | undefined> {
+  if (!mayUse(actor, 'applications.read')) return undefined;
+  const [row] = await asStaff(pool, actor, 'applications.read', async (client) =>
+    rowsOf<{ email: string; account: string | null }>(
+      await client.query(
+        `select c.email, p.account_sub as account
+           from person p join person_contact c on c.person_id = p.id
+          where p.id = $1::uuid
+            and (c.verified_at is not null
+                 or (p.source <> 'self'
+                     and not exists (select from person_contact o
+                                      where o.email = c.email and o.person_id <> p.id
+                                        and o.verified_at is not null)))`,
+        [person],
+      ),
+    ),
+  );
+  return row;
 }
 
 /**
@@ -233,9 +352,9 @@ async function refuseSuspended(client: Queryable, email: string): Promise<void> 
  * Invites the address of a grant to its role. An invitation whose message cannot be queued is closed again,
  * and the post is refused beside the address: nobody waits for a message that never left.
  */
-async function invite(fields: GrantFields, input: ActionInput): Promise<ActionDone> {
+async function invite(fields: GrantFields, email: string, input: ActionInput): Promise<ActionDone> {
   const { pool, actor } = input;
-  const { email, role, scope, endsAt, reason } = fields;
+  const { role, scope, endsAt, reason } = fields;
   await asStaff(pool, actor, PERMISSION, (client) => refuseSuspended(client, email));
   const made = await createInvitation(pool, actor, {
     role,
@@ -260,7 +379,7 @@ async function invite(fields: GrantFields, input: ActionInput): Promise<ActionDo
   } catch (error) {
     input.log.error('role.invitation not queued', failureFields(error));
     await revokeInvitation(pool, actor, made.id);
-    throw new RoleFaults(new Map([['email', 'inviteUnsent']]));
+    throw new RoleFaults(new Map([['email' in fields.whom ? 'email' : 'person', 'inviteUnsent']]));
   }
   return { done: 'invited', id: made.id };
 }
@@ -272,18 +391,33 @@ async function grant(form: URLSearchParams, input: ActionInput): Promise<ActionD
     places: await readPlaces(client, screen),
     added: await readAdded(client),
   }));
-  const choices = grantChoices(actor, screen, places.regions, added);
-  const fields = readGrant(form, choices, places.zones, now);
+  // "Only this season" of Access: a season there is, by the id the sheet was drawn with.
+  const season = normalId(form.get('season') ?? '');
+  const one = season !== undefined && places.zones.has(season) ? season : undefined;
+  const choices = grantChoices(actor, screen, places.regions, added, one);
+  const fields = readGrant(form, choices, added, places.zones, now);
 
   const taken = (input.takeToken ?? takeLookup)(actor.person);
   if (!taken.allowed) throw new LookupLimited(taken.retryAfterSeconds);
-  const account = await input.findAccount(fields.email);
+  const chosen = 'person' in fields.whom ? fields.whom.person : undefined;
+  const known = chosen === undefined ? undefined : await addressOf(input, chosen);
+  const email = 'email' in fields.whom ? fields.whom.email : known?.email;
+  if (email === undefined) throw new RoleFaults(new Map([['person', 'noAddress']]));
+  const account = await input.findAccount(email);
   const person =
     account === null
       ? undefined
       : await asStaff(pool, actor, PERMISSION, (client) => personOfAccount(client, account.sub));
+  // Somebody chosen signs in with another address than the one known here, or theirs is another person's: a role goes to
+  // the one who was chosen and to nobody else.
+  if (
+    chosen !== undefined &&
+    (person === undefined ? (known?.account ?? null) !== null : person !== chosen)
+  ) {
+    throw new RoleFaults(new Map([['person', 'noAddress']]));
+  }
   // Nobody here uses the address: it is invited, and the role is given to whoever accepts by its link.
-  if (account === null || person === undefined) return invite(fields, input);
+  if (account === null || person === undefined) return invite(fields, email, input);
 
   const granted = await grantRole(pool, actor, {
     role: fields.role,
@@ -298,7 +432,7 @@ async function grant(form: URLSearchParams, input: ActionInput): Promise<ActionD
     await asStaff(pool, actor, PERMISSION, (client) =>
       queueWaiting(client, {
         person,
-        recipient: fields.email,
+        recipient: email,
         role: fields.role,
         scope: fields.scope,
         settings: input.settings,

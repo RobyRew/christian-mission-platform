@@ -99,8 +99,6 @@ export function fieldsText(t: Translate, fields: readonly string[]): string {
 
 /** What each action did, as the line `?done=` shows. */
 const DONE: Readonly<Record<string, MessageKey>> = {
-  'location.add': 'teams.done.locationAdd',
-  'location.save': 'teams.done.locationSave',
   'team.add': 'teams.done.teamAdd',
   'team.save': 'teams.done.teamSave',
   'team.remove': 'teams.done.teamRemove',

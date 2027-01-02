@@ -1,0 +1,28 @@
+---
+/**
+ * Access (docs/slices/P1-23.md, section 5; picture 22), behind `roles.assign` for the organisation: whoever is always
+ * in the office, each season's own people, and whoever stands in for somebody now. `?give=1` opens "Give access",
+ * `?open=<id>` one role or one invitation, `?all=1` adds what is over. The acts are posted to `/admin/roles`, which
+ * leads back here. No script is needed.
+ */
+import AccessPage from '../../../components/roles/AccessPage.astro';
+import { rolesPage } from '../../../components/roles/page.ts';
+import { ACCESS_PATH } from '../../../components/roles/paths.ts';
+import { panelFrame } from '../../../panel/season.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const staff = staffRequest(Astro);
+const { actor, locale } = staff;
+const frame = await panelFrame(
+  Astro.locals,
+  actor,
+  { pattern: ACCESS_PATH, params: {} },
+  Astro.url,
+);
+const page = await rolesPage(Astro, staff, { kind: 'org' }, 'access', { season: frame.season?.id });
+if (page.kind === 'answer') return page.response;
+---
+
+{page.kind === 'draw' && <AccessPage page={page} seasons={frame.seasons} locale={locale} />}

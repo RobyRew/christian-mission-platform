@@ -12,8 +12,10 @@ export const INBOX_PATH = MESSAGES_PATH;
 const POSTS_PATH = '/admin/inbox';
 export const INBOX_PLACE = POSTS_PATH;
 
-/** The routes of the contact form. */
-export const ROUTES_PATH = `${POSTS_PATH}/routes`;
+/** The subjects of the contact form and who gets each, a section of Settings (docs/slices/P1-23.md, section 5). */
+export const ROUTES_PATH = '/settings/contact';
+/** Where a subject is posted, and the address their page had, which leads on. */
+export const ROUTES_POST = `${POSTS_PATH}/routes`;
 
 /** A message. `id` is an id in the spelling of `normalId`. */
 export function messagePath(id: string): string {

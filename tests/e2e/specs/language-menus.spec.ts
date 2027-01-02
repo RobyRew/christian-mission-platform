@@ -214,8 +214,13 @@ test.describe('the language and the menus behind the sign-in', { tag: HOME_TAG }
         place,
       ],
       [en['panel.also'], page.locator('.sh-also-list'), place],
-      // Materials has chips and no filters (docs/slices/P1-23.md, picture 34): the sheet of filters is the record's.
-      [en['audit.filter.title'], page.locator('.pk-filters[popover]'), '/admin/audit?lang=en'],
+      // Materials has chips and no filters (docs/slices/P1-23.md, picture 34): the sheet of a filter is the history's.
+      [
+        en['applications.list.filter'],
+        // The element of that name is the whole window, dimmed; the sheet lies in it (components/panel/question.css).
+        page.locator('#history-narrow .pk-question-sheet'),
+        '/settings/history?lang=en',
+      ],
     ] as const) {
       await page.goto(`${APP_ORIGIN}${path}`);
       const at = page.url();
@@ -226,7 +231,10 @@ test.describe('the language and the menus behind the sign-in', { tag: HOME_TAG }
         const { dataset } = document.documentElement;
         dataset['pressed'] = '';
         const say = (event: Event): void => {
-          dataset['pressed'] = event.target instanceof Element ? event.target.tagName : '?';
+          const on = event.target;
+          // The dimmed page beside a sheet is a button of the sheet (components/applications/Sheet.astro).
+          const beside = on instanceof Element && on.matches('.ap-sheet-beside');
+          dataset['pressed'] = beside ? '' : on instanceof Element ? on.tagName : '?';
         };
         document.addEventListener('click', say, { capture: true, once: true });
       });

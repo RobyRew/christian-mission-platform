@@ -1,0 +1,17 @@
+---
+/**
+ * The automatic emails of the organisation (docs/slices/P1-23.md, section 5), behind `seasons.manage` for the
+ * organisation: a section of Settings (components/email-templates/).
+ */
+import EmailsScreen from '../../../components/email-templates/EmailsScreen.astro';
+import { emailsPage } from '../../../components/email-templates/page.ts';
+import { ORGANISATION_STAND } from '../../../components/email-templates/paths.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const staff = staffRequest(Astro);
+const result = await emailsPage(Astro, staff, ORGANISATION_STAND, 'templates.list');
+---
+
+<EmailsScreen result={result} locale={staff.locale} />

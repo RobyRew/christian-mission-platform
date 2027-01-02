@@ -4,7 +4,8 @@
  * one step over the list and none a page of its own. In the middle at a desk, from the bottom on a phone, drawn as the
  * question before an act is (../panel/question.css).
  *
- * A button opens it with `popovertarget={id}`; no script is needed. `open` is a sheet the server drew open, as after
+ * A button opens it with `popovertarget={id}`; no script is needed. A press on the dimmed page beside it closes it, as
+ * its cross does: the dialog is the whole window, so the browser sees no press outside of it. `open` is a sheet the server drew open, as after
  * `?export=1` or a refused field: its cross is then a link to `back`, the page without it. Where a script runs, that
  * one is opened as a modal sheet, and Escape goes where the cross goes.
  */
@@ -38,6 +39,16 @@ const t = translator(locale);
   aria-labelledby={`${id}-title`}
   data-ap-sheet={open ? '' : undefined}
 >
+  {!open && (
+    <button
+      type="button"
+      class="ap-sheet-beside"
+      popovertarget={id}
+      popovertargetaction="hide"
+      tabindex="-1"
+      aria-hidden="true"
+    />
+  )}
   <div class="pk-question-sheet">
     <div class="ap-sheet-head">
       <h2 class="pk-question-title" id={`${id}-title`} tabindex="-1" autofocus>

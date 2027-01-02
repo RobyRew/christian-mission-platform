@@ -1,0 +1,84 @@
+---
+/**
+ * What a region is asked, in its own row and when it is new (docs/slices/P1-23.md, section 5): its name in the three
+ * languages and its countries. A country is of one region: one chosen here leaves the region it was in, whose name
+ * stands beside it in the list. So none is taken out here, and the ones a region has are said and no more.
+ */
+import type { CountryName, Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+import type { Region } from '@platform/season/store';
+
+import Words from '../lists/Words.astro';
+import type { Values } from '../staff/form.ts';
+import { textIn } from '../staff/words.ts';
+
+interface Props {
+  id: string;
+  /** The region; none for a new one. */
+  region?: Region | undefined;
+  regions: readonly Region[];
+  countries: readonly CountryName[];
+  values: Values;
+  /** What is wrong with each field, in words. */
+  faults: ReadonlyMap<string, string>;
+  locale: Locale;
+}
+
+const { id, region, regions, countries, values, faults, locale } = Astro.props;
+const t = translator(locale);
+/** In which region each country is. */
+const now = new Map(regions.flatMap((each) => each.countries.map((code) => [code, each] as const)));
+const own = countries.filter(({ code }) => region !== undefined && now.get(code) === region);
+const others = countries.filter(({ code }) => region === undefined || now.get(code) !== region);
+const chosen = values['country'] ?? '';
+const fault = faults.get('countries');
+---
+
+<Words
+  id={id}
+  legend={t('region.name')}
+  nameOf={(language) => `name.${language}`}
+  values={values}
+  faults={faults}
+  max={60}
+  locale={locale}
+/>
+{own.length > 0 && (
+  <div class="se-field">
+    <p class="ls-legend">{t('region.countries')}</p>
+    <ul class="ls-pills" role="list">
+      {own.map(({ name }) => (
+        <li>{name}</li>
+      ))}
+    </ul>
+  </div>
+)}
+<div class="ls-fields">
+  <div class="se-field">
+    <label class="se-label" for={`${id}-country`}>
+      {t('region.countryAdd')}
+    </label>
+    <select
+      id={`${id}-country`}
+      name="country"
+      aria-describedby={fault === undefined ? undefined : `${id}-country-fault`}
+      aria-invalid={fault === undefined ? undefined : 'true'}
+      autofocus={fault !== undefined}
+    >
+      <option value=""></option>
+      {others.map(({ code, name }) => {
+        const where = now.get(code);
+        return (
+          <option value={code} selected={code === chosen}>
+            {where === undefined ? name : `${name} (${textIn(where.name, locale)})`}
+          </option>
+        );
+      })}
+    </select>
+    {fault !== undefined && (
+      <p class="se-fault" id={`${id}-country-fault`}>
+        {fault}
+      </p>
+    )}
+  </div>
+</div>

@@ -1,0 +1,266 @@
+---
+/**
+ * The places where camps take place, a section of Settings (docs/slices/P1-23.md, section 5; docs/slices/P2-03.md,
+ * TEA-01): a row each with where it is and the seasons it had, which opens its name, its place and its note. A new one
+ * is one line. One that is not used any more is put away behind the last line with Undo, and brought back from there; the
+ * seasons that had it keep it.
+ *
+ * It posts at the address the page had (`PLACES_POST`), which draws a refused post over this list with what was typed.
+ */
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+
+import Panel from '../../layouts/Panel.astro';
+import Act from '../lists/Act.astro';
+import Block from '../lists/Block.astro';
+import Edit from '../lists/Edit.astro';
+import { beyondFields, versionIn } from '../lists/posts.ts';
+import Row from '../lists/Row.astro';
+import Text from '../lists/Text.astro';
+import Fold from '../makers/Fold.astro';
+import Action from '../panel/Action.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import Empty from '../panel/Empty.astro';
+import Notice from '../panel/Notice.astro';
+import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import type { PlaceRow } from './load.ts';
+import { PLACES_PATH, PLACES_POST } from './paths.ts';
+import { namesAll, NEW_PLACE, PLACE_PARAMETER, seasonNames, seasonsText } from './places.ts';
+import { type Refusal, refusalCode } from './refusal.ts';
+import { refusalText } from './words.ts';
+
+interface Props {
+  /** The places; none when they could not be read. */
+  places: readonly PlaceRow[] | undefined;
+  refusal?: Refusal | undefined;
+  /** The form that was refused: `NEW_PLACE` or the id of its place, and what it held. */
+  posted?: { form: string; values: Values } | undefined;
+  locale: Locale;
+}
+
+const { places, refusal, posted, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const action = withQuery(PLACES_POST, url);
+const back = withQuery(PLACES_PATH, url);
+const standing = (places ?? []).filter((place) => !place.archived);
+const away = (places ?? []).filter((place) => place.archived);
+
+/** What a refusal says of a field, for the form it came from. */
+function faultOf(form: string, field: string): string | undefined {
+  if (posted?.form !== form || refusal?.kind !== 'refused') return undefined;
+  if (!refusal.fields.includes(field)) return undefined;
+  if (refusal.code === 'taken') return t('places.taken');
+  return t(
+    (posted.values[field] ?? '').trim() === '' ? 'season.fault.blank' : 'teams.fault.invalid',
+  );
+}
+/** The form that was refused stands in the list; that of a place put away in the meantime does not. */
+const drawn = posted?.form === NEW_PLACE || standing.some((place) => place.id === posted?.form);
+const inFields =
+  drawn &&
+  refusal?.kind === 'refused' &&
+  refusal.fields.length > 0 &&
+  !beyondFields(refusal.fields, ['name', 'place', 'note']);
+/** A refusal that no field says stands over the list. */
+const said = refusal !== undefined && !inFields ? refusalText(t, refusalCode(refusal)) : undefined;
+
+const done = refusal === undefined ? url.searchParams.get('done') : null;
+const about = places?.find((place) => place.id === url.searchParams.get(PLACE_PARAMETER));
+const DONE = {
+  add: 'lists.done.add',
+  save: 'lists.done.save',
+  archive: 'lists.done.archive',
+  restore: 'lists.done.restore',
+} as const;
+const sentence =
+  done === null || about === undefined || !Object.hasOwn(DONE, done)
+    ? undefined
+    : t(DONE[done as keyof typeof DONE], { name: about.name });
+const typedNew = posted?.form === NEW_PLACE ? posted.values : {};
+---
+
+<Panel
+  title={places === undefined ? t('error.server.title') : t('panel.section.places')}
+  place={PLACES_PATH}
+  locale={locale}
+>
+  {places === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <div class="ls">
+      {said !== undefined && (
+        <Notice tone="refused" role="alert">
+          <p>{said}</p>
+        </Notice>
+      )}
+      {sentence !== undefined && about !== undefined && (
+        <DoneLine
+          done={sentence}
+          undo={
+            done === 'archive' && about.archived
+              ? {
+                  action,
+                  fields: [
+                    ['action', 'location.restore'],
+                    ['id', about.id],
+                    ['expected', String(about.version)],
+                  ],
+                }
+              : undefined
+          }
+        />
+      )}
+      <Block
+        id="places"
+        title={t('places.title')}
+        adds={t('places.add')}
+        adding={posted?.form === NEW_PLACE}
+      >
+        <form
+          slot="add"
+          method="post"
+          action={action}
+          class="ls-form ls-one se-page"
+          aria-labelledby="places-new-title"
+        >
+          <input type="hidden" name="action" value="location.add" />
+          <Text
+            id="place-new-name"
+            name="name"
+            label={t('teams.field.name')}
+            value={typedNew['name'] ?? ''}
+            fault={faultOf(NEW_PLACE, 'name')}
+            maxlength={120}
+            required
+          />
+          <Text
+            id="place-new-place"
+            name="place"
+            label={t('places.where')}
+            value={typedNew['place'] ?? ''}
+            fault={faultOf(NEW_PLACE, 'place')}
+            maxlength={200}
+          />
+          <Action kind="primary">{t('lists.add')}</Action>
+        </form>
+        {places.length === 0 && <p class="ls-note">{t('places.empty')}</p>}
+        {standing.length > 0 && (
+          <ul class="ls-rows" role="list">
+            {standing.map((place) => {
+              const id = `place-${place.id}`;
+              const stored = {
+                name: place.name,
+                place: place.place ?? '',
+                note: place.note ?? '',
+              };
+              const again = posted?.form === place.id;
+              const values = again ? { ...stored, ...posted.values } : stored;
+              return (
+                <Row
+                  id={id}
+                  name={place.name}
+                  under={place.place ?? undefined}
+                  value={seasonsText(t, locale, place)}
+                  group="places"
+                  open={again}
+                  locale={locale}
+                >
+                  <Edit
+                    action={action}
+                    fields={[
+                      ['action', 'location.save'],
+                      ['id', place.id],
+                      [
+                        'expected',
+                        versionIn(place.version, inFields && again ? posted.values : undefined),
+                      ],
+                    ]}
+                    stored={stored}
+                    back={back}
+                    refused={again ? t('lists.unsaved') : undefined}
+                    labelledby={`${id}-name`}
+                    locale={locale}
+                  >
+                    <div class="ls-fields">
+                      <Text
+                        id={`${id}-field-name`}
+                        name="name"
+                        label={t('teams.field.name')}
+                        value={values.name}
+                        fault={faultOf(place.id, 'name')}
+                        maxlength={120}
+                        required
+                      />
+                      <Text
+                        id={`${id}-field-place`}
+                        name="place"
+                        label={t('places.where')}
+                        value={values.place}
+                        fault={faultOf(place.id, 'place')}
+                        maxlength={200}
+                      />
+                      <div class="ls-wide">
+                        <Text
+                          id={`${id}-field-note`}
+                          name="note"
+                          type="textarea"
+                          label={t('places.note')}
+                          value={values.note}
+                          fault={faultOf(place.id, 'note')}
+                          maxlength={1000}
+                        />
+                      </div>
+                    </div>
+                    {!namesAll(place) && <p class="ls-note">{seasonNames(locale, place)}</p>}
+                    <Act
+                      slot="acts"
+                      value="location.archive"
+                      does={t('lists.archive')}
+                      icon="archive"
+                      describedby={`${id}-name`}
+                    />
+                  </Edit>
+                </Row>
+              );
+            })}
+          </ul>
+        )}
+        {away.length > 0 && (
+          <Fold
+            class="ls-away"
+            title={t('lists.archived')}
+            value={new Intl.NumberFormat(locale).format(away.length)}
+          >
+            <ul class="ls-rows" role="list">
+              {away.map((place) => {
+                const id = `place-${place.id}`;
+                return (
+                  <Row
+                    id={id}
+                    name={place.name}
+                    under={place.place ?? undefined}
+                    value={seasonsText(t, locale, place)}
+                    group="places-away"
+                    still
+                    locale={locale}
+                  >
+                    <form slot="end" method="post" action={action}>
+                      <input type="hidden" name="action" value="location.restore" />
+                      <input type="hidden" name="id" value={place.id} />
+                      <input type="hidden" name="expected" value={String(place.version)} />
+                      <button type="submit" class="ls-quiet" aria-describedby={`${id}-name`}>
+                        {t('lists.restore')}
+                      </button>
+                    </form>
+                  </Row>
+                );
+              })}
+            </ul>
+          </Fold>
+        )}
+      </Block>
+    </div>
+  )}
+</Panel>

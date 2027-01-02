@@ -1,0 +1,29 @@
+---
+/**
+ * The sections of Settings as rows (docs/slices/P1-23.md, section 5; the last phone of picture row-44): each with its
+ * name and what stands in it, a line under each but the last. A row is as high as a finger.
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { SectionLink, SettingsSection } from '../../panel/nav.ts';
+import './settings.css';
+
+interface Props {
+  sections: readonly SectionLink[];
+  values: ReadonlyMap<SettingsSection, string>;
+}
+
+const { sections, values } = Astro.props;
+---
+
+<ul class="sx-rows" role="list">
+  {sections.map(({ section, label, href }) => (
+    <li>
+      <a class="sx-row" href={href}>
+        <span class="sx-name">{label}</span>
+        {values.has(section) && <span class="sx-value">{values.get(section)}</span>}
+        <Icon name="chevronRight" size={17} class="sx-end" />
+      </a>
+    </li>
+  ))}
+</ul>

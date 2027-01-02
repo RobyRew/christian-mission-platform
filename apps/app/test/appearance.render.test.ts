@@ -113,15 +113,23 @@ describe('an email drawn inside a page', () => {
     const container = await AstroContainer.create();
     const markup = await container.renderToString(Preview, {
       props: {
-        preview: {
-          message: { subject: 'An update', html: '', text: 'Hello Sam' },
-          layout: { orgName: 'Example Missions', heading: 'An update', paragraphs: ['Hello Sam'] },
+        letter: {
+          subject: [{ text: 'An update', filled: false }],
+          heading: [{ text: 'An update', filled: false }],
+          paragraphs: [[{ text: 'Hello Sam', filled: false }]],
+        },
+        fill: {
+          organisation: 'Example Missions',
+          holes: {},
+          after: [],
+          foot: 'This message was sent by Example Missions.',
+          href: 'https://app.example.org/',
         },
         language: 'en',
         locale: 'en',
       },
     });
-    expect(/<div class="et-mail"[^>]*>/.exec(markup)?.[0]).toContain('data-theme="light"');
+    expect(/<div class="em-mail"[^>]*>/.exec(markup)?.[0]).toContain('data-theme="light"');
   });
 
   test('of a message to many keeps it too, and one read in the app has the colours of the page', async () => {

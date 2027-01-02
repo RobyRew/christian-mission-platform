@@ -10,7 +10,7 @@ import Icon from '@robyrew/ui/components/Icon.astro';
 
 import SeasonSea from '../shell/SeasonSea.astro';
 import { withQuery } from '../staff/paths.ts';
-import { LOCATIONS_PATH } from '../teams/paths.ts';
+import { PLACES_PATH } from '../teams/paths.ts';
 import { ADD_PLACE_ID } from './fields.ts';
 import type { PlacesOf } from './places.ts';
 import { placeName, whereabouts } from './words.ts';
@@ -62,7 +62,7 @@ const t = translator(locale);
     ) : (
       <a
         class="se-button pk-button pk-button--quiet"
-        href={`${withQuery(LOCATIONS_PATH, Astro.url)}#location-${places.known}`}
+        href={`${withQuery(PLACES_PATH, Astro.url)}#place-${places.known}`}
       >
         <Icon name="check" size={18} />
         <span>{t('inbox.offer.known')}</span>

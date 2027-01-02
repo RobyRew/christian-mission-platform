@@ -196,7 +196,7 @@ describe('whose openings are looked for', () => {
 
   test('and not at all for whoever opens that part with a reason alone, nor when it has no row', async () => {
     const admin = await asked(actorNamed('system admin'));
-    expect(admin.subjects).toEqual([...APPLICATION, ...NAMED]);
+    expect(admin.subjects).toEqual(APPLICATION);
     expect(privateRows).not.toHaveBeenCalled();
     vi.mocked(readOpenings).mockClear();
     vi.mocked(privateRows).mockResolvedValue([]);

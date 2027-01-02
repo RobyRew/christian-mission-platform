@@ -13,8 +13,9 @@ import { type Locale, translator } from '@platform/i18n';
 import SeasonPick from '../src/components/panel/SeasonPick.astro';
 import Panel from '../src/layouts/Panel.astro';
 import MorePage from '../src/pages/admin/more.astro';
-import SettingsPage from '../src/pages/admin/settings/index.astro';
-import { placeOfPath, SECTIONS } from '../src/panel/nav.ts';
+import OldSettingsPage from '../src/pages/admin/settings/index.astro';
+import { placeOfPath, SECTIONS, SETTINGS_SECTIONS } from '../src/panel/nav.ts';
+import SettingsPage from '../src/pages/settings/index.astro';
 import type * as PersonOf from '../src/portal/person.ts';
 import { ME_PATH } from '../src/shell/places.ts';
 import { ownScripts } from './support/scripts.ts';
@@ -397,11 +398,12 @@ describe('the title', () => {
   });
 
   test('a page of a section of Settings stands beside the sections', async () => {
-    const { body } = await draw({ path: '/admin/audit' });
+    const { body } = await draw({ path: '/settings/access' });
     const sections = element(body, 'nav', 'class="sh-sections"');
     expect(words(sections)).toContain(t(SECTIONS.history.label));
     expect(sections.match(/aria-current="page"/g)).toHaveLength(1);
-    expect(body).toMatch(/<a class="pn-back" href="\/admin\/settings"/);
+    expect(sections).toMatch(/<a[^>]*href="\/settings\/access"[^>]*aria-current="page"/);
+    expect(body).toMatch(/<a class="pn-back" href="\/settings"/);
     expect((await draw()).body).not.toContain('sh-sections');
   });
 });
@@ -457,18 +459,29 @@ describe('SeasonPick under the frame', () => {
   });
 });
 
-describe('/admin/settings', () => {
+describe('/settings', () => {
   const rows = async (who: Someone): Promise<string> => {
-    const { body } = await draw({ who, path: '/admin/settings', page: SettingsPage, props: {} });
-    return element(body, 'div', 'class="sh-settings"');
+    const { body } = await draw({ who, path: '/settings', page: SettingsPage, props: {} });
+    return element(body, 'ul', 'class="sx-rows"');
   };
 
-  test('lists the sections of the organisation that open for the person, and none of a season', async () => {
+  test('lists the sections of the organisation that open for the person, in their order, and none of a season', async () => {
     const admin = await rows(ADMIN);
-    for (const section of Object.values(SECTIONS)) expect(words(admin)).toContain(t(section.label));
+    const names = [...admin.matchAll(/<span class="sx-name">([^<]*)</g)].map((found) => found[1]);
+    expect(names).toEqual(SETTINGS_SECTIONS.map((section) => t(SECTIONS[section].label)));
+    expect(names).toEqual([
+      'Access',
+      'Places',
+      'Churches and regions',
+      'Automatic emails',
+      'Contact form',
+      'Personal data',
+      'History',
+      'Server',
+    ]);
     expect(admin).not.toContain('/admin/seasons');
     const coordinator = await rows(as('coordinator of the organisation'));
-    expect(words(coordinator)).not.toContain(t(SECTIONS.health.label));
+    expect(words(coordinator)).not.toContain(t(SECTIONS.server.label));
     expect(hrefs(coordinator)).not.toContain('/admin/system');
   });
 
@@ -477,12 +490,25 @@ describe('/admin/settings', () => {
     if (actor === undefined) throw new Error('The admin has roles');
     const { body } = await draw({
       actor: { ...actor, assignments: actor.assignments.map((each) => ({ ...each, grants: [] })) },
-      path: '/admin/settings',
+      path: '/settings',
       page: SettingsPage,
       props: {},
     });
     expect(words(body)).toContain(t('panel.settings.none'));
-    expect(body).not.toContain('sh-settings');
+    expect(body).not.toContain('sx-rows');
+  });
+
+  test('is where the address of before leads, in one step, with its language and its season', async () => {
+    const { locals } = await draw({
+      path: `/admin/settings?lang=ro&season=${PLACES.seasonB}`,
+      page: OldSettingsPage,
+      props: {},
+    });
+    const [path, query = ''] = (locals.seeOther ?? '').split('?');
+    expect(path).toBe('/settings');
+    const asked = new URLSearchParams(query);
+    expect(asked.get('lang')).toBe('ro');
+    expect(asked.get('season')).toBe(PLACES.seasonB);
   });
 });
 

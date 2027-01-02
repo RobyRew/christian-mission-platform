@@ -736,11 +736,17 @@ function view(cookie: string | undefined, path: string): Promise<Answer> {
   return send(app, { path, headers: cookie === undefined ? {} : { cookie } });
 }
 
-function post(cookie: string | undefined, path: string, body: URLSearchParams): Promise<Answer> {
+function post(
+  cookie: string | undefined,
+  path: string,
+  body: URLSearchParams,
+  headers: Record<string, string> = {},
+): Promise<Answer> {
   return send(app, {
     method: 'POST',
     path,
     headers: {
+      ...headers,
       ...(cookie === undefined ? {} : { cookie }),
       origin: app.origin,
       'content-type': 'application/x-www-form-urlencoded',
@@ -749,8 +755,11 @@ function post(cookie: string | undefined, path: string, body: URLSearchParams): 
   });
 }
 
+/** Where the acts are posted, and the screens a read of the two leads on to (docs/slices/P1-23.md, section 4). */
 const ORG_PATH = '/admin/roles';
 const seasonPath = (season: string): string => `/admin/seasons/${season}/roles`;
+const ORG_SCREEN = '/settings/access';
+const seasonScreen = (season: string): string => `/season/roles?season=${season}`;
 
 function grantBody(email: string, changes: Record<string, string> = {}): URLSearchParams {
   return new URLSearchParams({
@@ -873,19 +882,23 @@ const NO_ASSIGNMENT = new URLSearchParams({
 
 describe('test 23: the routes of the roles screen as every person', () => {
   test('each person reaches the screens the plan gives roles.assign at their targets, and is refused elsewhere', async () => {
-    const screens: readonly (readonly [string, Target])[] = [
-      [ORG_PATH, ORGANISATION],
-      [seasonPath(SEASON_A), { season: SEASON_A }],
-      [seasonPath(SEASON_B), { season: SEASON_B }],
+    const screens: readonly (readonly [string, Target, string])[] = [
+      [ORG_PATH, ORGANISATION, ORG_SCREEN],
+      [seasonPath(SEASON_A), { season: SEASON_A }, seasonScreen(SEASON_A)],
+      [seasonPath(SEASON_B), { season: SEASON_B }, seasonScreen(SEASON_B)],
     ];
     let compared = 0;
     for (const who of [undefined, ...PEOPLE]) {
       const cookie = who === undefined ? undefined : cookieOf(who.name);
       const label = who?.name ?? 'visitor';
-      for (const [path, target] of screens) {
+      for (const [path, target, screen] of screens) {
         const read = await view(cookie, path);
         expect(seenOf(read), `GET ${path} as ${label}`).toEqual(plannedScreen(who, 'GET', target));
-        if ('page' in seenOf(read)) expect(read.status, `GET ${path} as ${label}`).toBe(200);
+        if ('page' in seenOf(read)) {
+          expect(read.status, `GET ${path} as ${label}`).toBe(303);
+          expect(headerOf(read, 'location'), `GET ${path} as ${label}`).toBe(screen);
+          expect((await view(cookie, screen)).status, `GET ${screen} as ${label}`).toBe(200);
+        }
         const sent = await post(cookie, path, NO_ASSIGNMENT);
         expect(seenOf(sent), `POST ${path} as ${label}`).toEqual(
           plannedScreen(who, 'POST', target),
@@ -998,13 +1011,27 @@ describe('test 24: a grant, a change and a revocation without a recent sign-in',
     expect(searches().length, 'a refused grant looked the email up').toBe(lookups);
   });
 
-  test('the screens are read without one, and offer the step-up in place of the forms', async () => {
+  test('the screens and their forms are read without one, and the step is asked over the form that was sent', async () => {
     const ana = cookieOf('system admin');
-    for (const path of [ORG_PATH, seasonPath(SEASON_A)]) {
-      const answer = await view(ana, path);
-      expect(answer.status).toBe(200);
-      expect(answer.body).not.toMatch(new RegExp(`<form\\b[^>]*action="${path}"`));
-      expect(answer.body).toContain(`href="/auth/step-up?returnTo=${encodeURIComponent(path)}"`);
+    for (const [screen, path, body] of [
+      [`${ORG_SCREEN}?give=1`, ORG_PATH, grantBody(TIA.email)],
+      [
+        `${seasonScreen(SEASON_A)}&give=1`,
+        seasonPath(SEASON_A),
+        grantBody(TIA.email, { role: 'treasurer', scope: `season:${SEASON_A}` }),
+      ],
+    ] as const) {
+      const answer = await view(ana, screen);
+      expect(answer.status, screen).toBe(200);
+      expect(answer.body, screen).toMatch(new RegExp(`<form\\b[^>]*action="${path}"`));
+      expect(answer.body, screen).not.toContain('action="/auth/step-up');
+      // A browser asks for a page; whoever does not gets the one word of the refusal (src/held-form.ts).
+      const sent = await post(ana, path, body, { accept: 'text/html' });
+      expect(sent.status, path).toBe(403);
+      expect(textOf(sent.body), path).toContain(en['secondStep.title']);
+      expect(sent.body, path).toContain(
+        `action="/auth/step-up?returnTo=${encodeURIComponent(`${path}#grant`)}"`,
+      );
     }
   });
 
@@ -1014,7 +1041,7 @@ describe('test 24: a grant, a change and a revocation without a recent sign-in',
     const granted = await post(ana, ORG_PATH, grantBody('Tia@Example.ORG'));
     expect(granted.status, alertOf(granted.body)).toBe(303);
     const location = new URL(headerOf(granted, 'location'), app.origin);
-    expect(location.pathname).toBe(ORG_PATH);
+    expect(location.pathname).toBe(ORG_SCREEN);
     expect(['grant', 'grantUnsent']).toContain(location.searchParams.get('done'));
     const [row] = await assignmentsOf(TIA.person ?? '');
     expect(row).toMatchObject({ role: 'editor', active: true, granted_by: ANA, revoked_at: null });
@@ -1027,10 +1054,10 @@ describe('test 24: a grant, a change and a revocation without a recent sign-in',
       new URLSearchParams({ action: 'end', id, end: '2099-12-31' }),
     );
     expect(ended.status, alertOf(ended.body)).toBe(303);
-    expect(headerOf(ended, 'location')).toBe(`${ORG_PATH}?done=end&id=${id}`);
+    expect(headerOf(ended, 'location')).toBe(`${ORG_SCREEN}?done=end&id=${id}`);
     const revoked = await post(ana, ORG_PATH, new URLSearchParams({ action: 'revoke', id }));
     expect(revoked.status, alertOf(revoked.body)).toBe(303);
-    expect(headerOf(revoked, 'location')).toBe(`${ORG_PATH}?done=revoke&id=${id}`);
+    expect(headerOf(revoked, 'location')).toBe(`${ORG_SCREEN}?done=revoke&id=${id}`);
     const [after] = await assignmentsOf(TIA.person ?? '');
     expect(after?.ends_at).not.toBeNull();
     expect(after?.revoked_by).toBe(ANA);
@@ -1116,15 +1143,21 @@ describe('the open invitations: listed, cancelled and sent again over HTTP', () 
   const resendBody = (id: string, email: string): URLSearchParams =>
     new URLSearchParams({ action: 'resend', id, email });
 
-  test('the list names each open invitation by its masked address, with its forms after a step-up only', async () => {
+  test('the list names each open invitation by its masked address, and its sheet has the forms', async () => {
     const ana = await signIn('user-ana', true);
     const address = 'rosa.example@example.org';
     const granted = await post(ana, ORG_PATH, grantBody(address));
     expect(headerOf(granted, 'location')).toContain('done=invited');
     const id = new URL(headerOf(granted, 'location'), app.origin).searchParams.get('id') ?? '';
-    const page = await view(ana, ORG_PATH);
+    const list = await view(ana, ORG_SCREEN);
+    expect(list.status).toBe(200);
+    expect(list.body).toContain(`id="invited-${id}"`);
+    // The address may break before its sign (components/roles/Invited.astro).
+    expect(textOf(list.body.replaceAll('<wbr>', ''))).toContain('r…@example.org');
+    expect(carriesEmail(list.body)).toBe(false);
+    const page = await view(ana, `${ORG_SCREEN}?open=${id}`);
     expect(page.status).toBe(200);
-    expect(page.body).toMatch(new RegExp(`<h3 id="invitation-${id}">r…@example.org</h3>`));
+    expect(page.body).toContain(`id="invitation-${id}"`);
     expect(page.body).toMatch(
       new RegExp(`name="action" value="cancel"[^>]*>\\s*<input[^>]*value="${id}"`),
     );
@@ -1132,13 +1165,14 @@ describe('the open invitations: listed, cancelled and sent again over HTTP', () 
       new RegExp(`name="action" value="resend"[^>]*>\\s*<input[^>]*value="${id}"`),
     );
     expect(carriesEmail(page.body)).toBe(false);
-    const plain = await view(cookieOf('system admin'), ORG_PATH);
-    expect(plain.body).toContain(`id="invitation-${id}"`);
-    expect(plain.body).not.toContain('value="cancel"');
-    // An invitation of the organisation is not on a season's screen.
-    const season = await view(await signIn('user-sam', true), seasonPath(SEASON_A));
+    // An invitation of the organisation is not on a season's screen, nor opened there by its id.
+    const season = await view(
+      await signIn('user-sam', true),
+      `${seasonScreen(SEASON_A)}&open=${id}`,
+    );
     expect(season.status).toBe(200);
     expect(season.body).not.toContain(`invitation-${id}`);
+    expect(season.body).not.toContain(`invited-${id}`);
     // The grant stored the address's mark under the screen's key: the invitation is sent again.
     await age(id);
     const resent = await post(ana, ORG_PATH, resendBody(id, address));
@@ -1186,7 +1220,7 @@ describe('the open invitations: listed, cancelled and sent again over HTTP', () 
     expect(await linkOf(token)).toBe('form');
     const answer = await post(ana, ORG_PATH, cancelBody(id));
     expect(answer.status, alertOf(answer.body)).toBe(303);
-    expect(headerOf(answer, 'location')).toBe(`${ORG_PATH}?done=inviteCancelled&id=${id}`);
+    expect(headerOf(answer, 'location')).toBe(`${ORG_SCREEN}?done=inviteCancelled&id=${id}`);
     expect(await linkOf(token)).toBe(await linkOf('A'.repeat(43)));
     const again = await post(ana, ORG_PATH, cancelBody(id));
     expect(again.status).toBe(404);

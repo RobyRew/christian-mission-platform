@@ -14,12 +14,18 @@ import {
   readVersion,
 } from '@platform/season/teams/input';
 import { TeamError } from '@platform/season/teams/errors';
-import { addLocation, listLocations, saveLocation } from '@platform/season/teams/locations';
+import {
+  addLocation,
+  listLocations,
+  saveLocation,
+  setLocationArchived,
+} from '@platform/season/teams/locations';
 import { planOpening } from '@platform/season/teams/opening';
 import { makeTeam } from '@platform/season/teams/make';
 import type { TeamMove } from '@platform/season/teams/move';
 import { removeTeam, saveTeam } from '@platform/season/teams/teams';
 
+import { askedFor } from '../lists/posts.ts';
 import { UnknownAction } from '../staff/form.ts';
 
 import { askedOf, carriedForm, performMove } from './moving.ts';
@@ -30,26 +36,42 @@ function locationFields(form: URLSearchParams): { name: unknown; place: unknown;
   return { name: form.get('name'), place: form.get('place'), note: form.get('note') };
 }
 
-/** A post of the locations' page: add one, or save one the reader read at a version. */
-export async function performLocationAction(
+/** What a post of the places did, and to which. */
+export interface PlaceDone {
+  done: 'add' | 'save' | 'archive' | 'restore';
+  place: string;
+}
+
+/**
+ * A post of the places (docs/slices/P1-23.md, section 5): add one, save the one the reader read at a version, put it
+ * away or bring it back. The last two touch nothing else of it, whatever its fields held.
+ */
+export async function performPlaceAction(
   client: Queryable,
   form: URLSearchParams,
-): Promise<string> {
-  switch (form.get('action')) {
-    case 'location.add':
-      await addLocation(client, readLocation(locationFields(form)));
-      return 'location.add';
-    case 'location.save':
-      await saveLocation(client, {
-        id: readId(form.get('id'), 'location'),
-        expected: readVersion(form.get('expected')),
-        values: readLocation(locationFields(form)),
-        archived: form.get('archived') === 'yes',
-      });
-      return 'location.save';
-    default:
-      throw new UnknownAction();
+): Promise<PlaceDone> {
+  const asked = askedFor(form);
+  if (asked === 'location.add') {
+    const place = await addLocation(client, readLocation(locationFields(form)));
+    return { done: 'add', place };
   }
+  if (asked !== 'location.save' && asked !== 'location.archive' && asked !== 'location.restore') {
+    throw new UnknownAction();
+  }
+  const place = readId(form.get('id'), 'location');
+  const expected = readVersion(form.get('expected'));
+  if (asked === 'location.save') {
+    await saveLocation(client, {
+      id: place,
+      expected,
+      values: readLocation(locationFields(form)),
+      archived: false,
+    });
+    return { done: 'save', place };
+  }
+  const archived = asked === 'location.archive';
+  await setLocationArchived(client, { id: place, expected, archived });
+  return { done: archived ? 'archive' : 'restore', place };
 }
 
 /** A team's form read against the locations, whose name a team takes when its own is left empty. */

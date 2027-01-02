@@ -8,12 +8,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { type Dashboard, readDashboard } from '@platform/apply/portal/dashboard';
 import { type Profile, readProfile } from '@platform/apply/portal/profile';
-import {
-  listOwnRequests,
-  listRequests,
-  type OwnRequest,
-  type StaffRequest,
-} from '@platform/apply/portal/requests';
+import { listOwnRequests, type OwnRequest } from '@platform/apply/portal/requests';
 import type { Actor } from '@platform/core/access/authorize';
 import { readActor } from '@platform/db/actor';
 import { type PastSeason, readPastSeasons } from '@platform/season/thanks/past';
@@ -117,9 +112,4 @@ export function loadAccount(client: pg.PoolClient, person: string): Promise<Prof
 /** The person's own requests about their data. */
 export function loadOwnRequests(client: pg.PoolClient, person: string): Promise<OwnRequest[]> {
   return listOwnRequests(client, person);
-}
-
-/** Every request the staff context reaches. */
-export function loadStaffRequests(client: pg.PoolClient): Promise<StaffRequest[]> {
-  return listRequests(client);
 }

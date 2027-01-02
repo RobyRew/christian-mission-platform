@@ -475,8 +475,8 @@ describe('the plan of whoever sets it and sees no money', () => {
     expect(fieldsOf(main).filter((each) => /^team-.*(?<!-at)$/.test(each))).toHaveLength(7);
     expect(buttonsOf(main).slice(-2)).toEqual(['Cancel', 'Save the plan']);
     expect(wordsOf(main)).not.toMatch(/Spent|Left/);
-    // No link leads to a page of Money that is closed to them.
-    expect(linksOf(main).filter((each) => each.startsWith('/money'))).toEqual([]);
+    // No link leads to a page of Money that is closed to them; the kinds of expense are theirs, as the plan is.
+    expect(linksOf(main).filter((each) => each.startsWith('/money'))).toEqual(['/money/kinds']);
   });
 
   test('leads back there once it is saved, and is drawn there again when it is refused', async () => {

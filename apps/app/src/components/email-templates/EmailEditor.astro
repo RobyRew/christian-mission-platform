@@ -1,0 +1,378 @@
+---
+/**
+ * One automatic email at one level (docs/slices/P1-14.md, decisions 5 to 8 and 26; docs/slices/P1-22.md, section 3.9),
+ * the same at the organisation's level and at a season's: its words in one language at a time beside the letter as the
+ * person will read it, under the words on a phone. The language is chosen for both at once (`:has()` in emails.css;
+ * every language is drawn without it), and one that lacks a text says how many. An email whose words the level may not
+ * change is its letter alone.
+ *
+ * The form is drawn from the level's own words, else from the words that apply now, so that a first save starts from
+ * them. A refused save is drawn again with the values posted and each fault beside its field, listed above the form
+ * with a link to each; a reset asks first, and its question carries the version the reset was posted with (hardening
+ * review H6, P1-14.1), not the one read afresh.
+ *
+ * Without a script it is a form with Save at its foot and the letter as it is stored. With one the letter follows what
+ * is typed, the chips put in what may be written, and the bar comes with the first change (./editor.ts,
+ * ../season-editor/SaveChanges.astro).
+ */
+import { LOCALES, type Locale, plural, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Action from '../panel/Action.astro';
+import Notice from '../panel/Notice.astro';
+import Question from '../panel/Question.astro';
+import QuestionFold from '../panel/QuestionFold.astro';
+import { formsOf } from '../panel/said.ts';
+import SaveChanges from '../season-editor/SaveChanges.astro';
+import { utcText } from '../staff/words.ts';
+
+import { lacking, letterOf, MOST_PARAGRAPHS, wordsIn } from './letter.ts';
+import { lastParagraph } from './load.ts';
+import { type EditorResult, SEND, SHOWN } from './page.ts';
+import { keyAddress, postAddress, type Stand } from './paths.ts';
+import Preview from './Preview.astro';
+import { faultsOf } from './refusal.ts';
+import TextPart from './TextPart.astro';
+import { doneLine, faultText, holeName, languageName, partName } from './words.ts';
+
+type Drawn = Extract<EditorResult, { kind: 'draw' }>;
+
+interface Props {
+  stand: Stand;
+  result: Drawn & { data: NonNullable<Drawn['data']> };
+  locale: Locale;
+  url: URL;
+}
+
+const { stand, result, locale, url } = Astro.props;
+const t = translator(locale);
+const { data, refusal, shown, sent, typed, confirm, confirmExpected } = result;
+const { entry, key, editable } = data;
+const ofSeason = stand.level.kind === 'season';
+const values = result.posted ?? data.values;
+const given = (name: string): string => values[name] ?? '';
+const faults = faultsOf(refusal);
+const last = lastParagraph(values);
+const action = postAddress(stand, key, url);
+const self = keyAddress(stand, key, url);
+const done =
+  refusal === undefined && confirm === undefined && sent === undefined
+    ? doneLine(t, url.searchParams.get('done'), ofSeason)
+    : undefined;
+/** The holes a subject and the line under it may name (decision 4). */
+const SUBJECT_HOLES: ReadonlySet<string> = new Set(['organisation', 'season']);
+const ofSubject = entry.holes.filter((hole) => SUBJECT_HOLES.has(hole));
+const LONGEST = { subject: 200, preheader: 150, heading: 120, paragraph: 1000, action: 40 };
+
+const letters = LOCALES.map((language) => {
+  const { fill, defaults } = data.letters[language];
+  return { language, fill, letter: letterOf(wordsIn(language, given, defaults), fill) };
+});
+
+/** What is stored of each field, which the bar counts the changes against, and Undo puts back. */
+const PARTS = [
+  ...(entry.sharedSubject ? [] : ['subject', 'preheader']),
+  'heading',
+  ...Array.from({ length: MOST_PARAGRAPHS }, (_, index) => `paragraphs.${String(index)}`),
+  ...(entry.action === 'none' ? [] : ['action']),
+];
+const stored = Object.fromEntries(
+  PARTS.flatMap((part) =>
+    LOCALES.map((language) => {
+      const name = `${part}.${language}`;
+      return [name, data.values[name] ?? ''];
+    }),
+  ),
+);
+
+/** How a language is called on its chip, with what it lacks: the script counts again while somebody types. */
+const chipWords = (language: Locale): { none: string; forms: ReturnType<typeof formsOf> } => {
+  const name = languageName(t, language);
+  const forms = formsOf(t, 'templates.editor.chip');
+  const named = (form: string): string => form.replace('{language}', name);
+  return {
+    none: name,
+    forms: { one: named(forms.one), few: named(forms.few), other: named(forms.other) },
+  };
+};
+const chipLabel = (language: Locale): string => {
+  const count = lacking(language, given);
+  return count === 0
+    ? languageName(t, language)
+    : t(plural(locale, 'templates.editor.chip', count), {
+        language: languageName(t, language),
+        count: String(count),
+      });
+};
+const script = {
+  letters: data.letters,
+  chips: Object.fromEntries(LOCALES.map((language) => [language, chipWords(language)])),
+};
+
+/** The faults in the order of the fields, as somebody goes down the form. */
+const listed = [...faults].sort(([one], [other]) => orderOf(one) - orderOf(other));
+
+/** The place of a field in the form: its part's, and its language's within it. */
+function orderOf(name: string): number {
+  const part = name.replace(/\.(en|ro|es)$/, '');
+  const language = LOCALES.findIndex((each) => name.endsWith(`.${each}`));
+  const at = PARTS.indexOf(part === 'paragraphs' ? 'paragraphs.0' : part);
+  return at * (LOCALES.length + 1) + language + 1;
+}
+
+/** The id of the control a fault names: the first field of a part for a fault of the whole. */
+function fieldId(name: string): string {
+  const field =
+    name === 'paragraphs' ? 'paragraphs.0.en' : /\.(en|ro|es)$/.test(name) ? name : `${name}.en`;
+  return `tpl-${field.replaceAll('.', '-')}`;
+}
+
+/** A field as a list names it: the part, and its language. */
+function fieldName(name: string): string {
+  const language = /\.(en|ro|es)$/.exec(name)?.[1] as Locale | undefined;
+  return language === undefined
+    ? partName(t, name)
+    : `${partName(t, name.slice(0, -3))} (${languageName(t, language)})`;
+}
+
+const sentence =
+  refusal === undefined
+    ? undefined
+    : {
+        invalid: t('templates.editor.refused.invalid'),
+        stale: t('templates.editor.refused.stale'),
+        no_address: t('templates.editor.refused.address'),
+        too_many: t('templates.editor.refused.many'),
+        form: t('templates.editor.refused.form'),
+        not_found: t('templates.editor.refused.missing'),
+        failed: undefined,
+      }[refusal.kind];
+
+const line = !editable
+  ? t('templates.editor.use.fixed')
+  : data.own !== undefined
+    ? t(ofSeason ? 'templates.editor.use.season' : 'templates.editor.use.own', {
+        time: utcText(locale, data.own.updatedAt),
+      })
+    : t(ofSeason ? 'templates.editor.use.organisation' : 'templates.editor.use.standard');
+
+const reset = {
+  title: t(ofSeason ? 'templates.editor.reset.title.below' : 'templates.editor.reset.title'),
+  lines: [t('templates.editor.reset.text')],
+  does: t('templates.editor.reset.does'),
+  kind: 'danger' as const,
+  action,
+};
+---
+
+<div class="em-one">
+  {done !== undefined && (
+    <Notice tone="done">
+      <p>{done}</p>
+    </Notice>
+  )}
+  {sent !== undefined && (
+    <Notice tone="done">
+      <p>{t('templates.editor.done.test', { email: sent })}</p>
+    </Notice>
+  )}
+  {sentence !== undefined && (
+    <Notice tone="refused" role="alert">
+      <p>{sentence}</p>
+      {faults.size > 0 && (
+        <ul>
+          {listed.map(([name, code]) => (
+            <li>
+              <a href={`#${fieldId(name)}`}>{`${fieldName(name)}: ${faultText(t, name, code)}`}</a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {typed !== undefined && (
+        <details class="em-typed">
+          <summary>{t('templates.editor.refused.typed')}</summary>
+          <dl>
+            {Object.entries(typed).map(([name, text]) => (
+              <div>
+                <dt>{fieldName(name)}</dt>
+                <dd lang={/\.(en|ro|es)$/.exec(name)?.[1]}>{text}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
+    </Notice>
+  )}
+  {confirm === 'reset' && confirmExpected !== undefined && data.own !== undefined && (
+    <Question
+      {...reset}
+      id="reset-asked"
+      fields={[
+        ['action', 'reset'],
+        ['expected', confirmExpected],
+      ]}
+      back={self}
+      locale={locale}
+    />
+  )}
+
+  <p class="em-line">{line}</p>
+  <div class="em-bar">
+    <ChoiceChips
+      type="radio"
+      name={SHOWN}
+      form="email"
+      legend={t('templates.editor.shown')}
+      legendHidden
+      options={LOCALES.map((language) => ({
+        value: language,
+        label: chipLabel(language),
+        checked: language === shown,
+      }))}
+    />
+    <div class="em-do">
+      {data.own !== undefined && confirm === undefined && (
+        <QuestionFold
+          {...reset}
+          id="reset"
+          opens={t(ofSeason ? 'templates.editor.button.below' : 'templates.editor.button.reset')}
+          fields={[
+            ['action', 'reset'],
+            ['expected', data.expected],
+          ]}
+          locale={locale}
+        />
+      )}
+      {/* Enter in a field presses the first button of its form: this one, which is Save, and neither seen nor reached. */}
+      {editable && (
+        <button type="submit" form="email" class="pn-hidden" tabindex="-1" aria-hidden="true" />
+      )}
+      <Action form="email" name={SEND} value="one" icon="send">
+        {t('templates.editor.button.test')}
+      </Action>
+    </div>
+  </div>
+
+  <form
+    method="post"
+    action={action}
+    id="email"
+    class="em-form se-page"
+    data-changes={editable ? '' : undefined}
+    data-stored={editable ? JSON.stringify(stored) : undefined}
+    data-email={editable ? JSON.stringify(script) : undefined}
+  >
+    <div class:list={['em-sides', !editable && 'em-sides--alone']}>
+      {editable && (
+        <div class="em-words">
+          <h2 class="app-sr" tabindex="-1">
+            {t('templates.editor.form.title')}
+          </h2>
+          <input type="hidden" name="action" value="save" />
+          <input type="hidden" name="expected" value={data.expected} />
+          {!entry.sharedSubject && (
+            <>
+              <TextPart
+                part="subject"
+                label={partName(t, 'subject')}
+                values={values}
+                faults={faults}
+                locale={locale}
+                max={LONGEST.subject}
+                required
+                note={t('templates.editor.hint.subject')}
+                holes={ofSubject}
+              />
+              <TextPart
+                part="preheader"
+                label={partName(t, 'preheader')}
+                values={values}
+                faults={faults}
+                locale={locale}
+                max={LONGEST.preheader}
+                holes={ofSubject}
+              />
+            </>
+          )}
+          <TextPart
+            part="heading"
+            label={partName(t, 'heading')}
+            values={values}
+            faults={faults}
+            locale={locale}
+            max={LONGEST.heading}
+            required
+            holes={entry.holes}
+          />
+          {faults.has('paragraphs') && (
+            <p class="se-fault">
+              {faultText(t, 'paragraphs', faults.get('paragraphs') ?? 'invalid')}
+            </p>
+          )}
+          {Array.from({ length: MOST_PARAGRAPHS }, (_, index) => (
+            <TextPart
+              part={`paragraphs.${String(index)}`}
+              label={partName(t, `paragraphs.${String(index)}`)}
+              values={values}
+              faults={faults}
+              locale={locale}
+              max={LONGEST.paragraph}
+              multiline
+              required={index === 0}
+              holes={entry.holes}
+              spare={index <= last ? undefined : index === last + 1 ? 'next' : 'later'}
+            />
+          ))}
+          <button type="button" class="em-add" data-add hidden>
+            <Icon name="plus" size={18} />
+            <span>{t('templates.editor.button.add')}</span>
+          </button>
+          {entry.action !== 'none' && (
+            <TextPart
+              part="action"
+              label={partName(t, 'action')}
+              values={values}
+              faults={faults}
+              locale={locale}
+              max={LONGEST.action}
+              required
+              holes={entry.holes}
+            />
+          )}
+          {entry.sharedSubject && <p class="em-note">{t('templates.editor.use.shared')}</p>}
+          <noscript>
+            <ul class="em-holes">
+              {entry.holes.map((hole) => (
+                <li>
+                  <code>{`{${hole}}`}</code> {holeName(t, hole)}
+                </li>
+              ))}
+            </ul>
+          </noscript>
+        </div>
+      )}
+      <div class="em-seen">
+        <h2 class="app-sr">{t('templates.editor.preview.title')}</h2>
+        {letters.map(({ language, fill, letter }) => (
+          <Preview letter={letter} fill={fill} language={language} locale={locale} />
+        ))}
+      </div>
+    </div>
+    {editable && (
+      <SaveChanges
+        back={self}
+        refused={refusal?.kind === 'invalid' ? t('templates.editor.refused.short') : undefined}
+        locale={locale}
+      />
+    )}
+  </form>
+</div>
+
+<script>
+  import { holdEmail } from './editor.ts';
+
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-email]')) {
+    holdEmail(form);
+  }
+</script>

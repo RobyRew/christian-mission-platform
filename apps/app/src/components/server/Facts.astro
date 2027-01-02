@@ -1,0 +1,17 @@
+---
+/** The few facts of a part of the server, a name and its value on a line. */
+interface Props {
+  rows: readonly { name: string; value: string }[];
+}
+
+const { rows } = Astro.props;
+---
+
+<dl class="srv-facts">
+  {rows.map(({ name, value }) => (
+    <div>
+      <dt>{name}</dt>
+      <dd>{value}</dd>
+    </div>
+  ))}
+</dl>

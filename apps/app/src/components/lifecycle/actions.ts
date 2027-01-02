@@ -1,7 +1,7 @@
 /**
  * What the pages of the data lifecycle do (docs/slices/P4-02.md), each in one transaction under the context
- * of its route's permission: on a request's page, prepare the export (`action=export`) or mark the request
- * done (`action=close`), under `exports.people` for the organisation; on the erasure's page, decide the
+ * of its route's permission: for a request, make the export (`action=export`), which closes the request with it, or mark
+ * the request done (`action=close`), under `exports.people` for the organisation; on the erasure's page, decide the
  * erasure, under `seasons.delete_data` for the organisation, then drop the account's sessions; on the
  * lifecycle's page, set the periods. The refusals are the rules' (`LifecycleError`, `PortalError`).
  */
@@ -48,7 +48,10 @@ export const readPrivateFile: ReadFile = async (asset) => {
 
 export type RequestDone = 'exported' | 'closed';
 
-/** Prepares the export that answers the request `id`, or marks the request done, as the form says. */
+/**
+ * Makes the export that answers the request `id` and marks the request done in the same transaction, or marks it done, as
+ * the form says. An export made again for a request that is closed already leaves it as it is.
+ */
 export async function actOnRequest(
   pool: pg.Pool,
   actor: Actor,
@@ -58,7 +61,7 @@ export async function actOnRequest(
   if (action === 'export') {
     await asStaff(pool, actor, 'exports.people', async (client) => {
       const request = await readRequest(client, { id: input.id });
-      return makeExport(
+      await makeExport(
         client,
         actor.person,
         { person: request.person, request: request.id },
@@ -67,6 +70,7 @@ export async function actOnRequest(
           readme: (locale) => readmeText(locale, input.organisation),
         },
       );
+      if (request.state === 'open') await closeRequest(client, actor.person, { id: input.id });
     });
     return 'exported';
   }

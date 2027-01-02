@@ -1,0 +1,224 @@
+---
+/**
+ * The chat's side of the server (docs/slices/P2-14.md; CHT-11, CHT-12): the rosters sent to the chat service, a row a
+ * season it serves; a search of the people it serves, each with the button that asks for a reset of their access; and
+ * the reset requests with their state. A part of the page of the server, and the whole page of whoever may restore
+ * access to the chat and does not keep the server.
+ *
+ * The search is a post, so that the name typed never enters an address. Both forms post to `/admin/chat`.
+ */
+import type { ChatErrorCode } from '@platform/season/chat/errors';
+import type { ResetState } from '@platform/season/chat/store';
+import type { WireFailure } from '@platform/season/chat/wire';
+import { type Locale, type MessageKey, translator } from '@platform/i18n';
+
+import { CHAT_PANEL_PATH, type ChatPanel } from '../chat/load.ts';
+import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
+import Cell from '../panel/Cell.astro';
+import Notice from '../panel/Notice.astro';
+import Row from '../panel/Row.astro';
+import Table from '../panel/Table.astro';
+import { withQuery } from '../staff/paths.ts';
+import { textIn, utcText } from '../staff/words.ts';
+
+import type { ChatSaid } from './chat.ts';
+
+interface Props {
+  panel: ChatPanel;
+  /** Whether this deployment speaks to a chat service. */
+  chats: boolean;
+  said: ChatSaid;
+  locale: Locale;
+  /** The level of its headings: 2 on a page of its own. */
+  level?: 2 | 3;
+}
+
+const { panel, chats, said, locale, level = 3 } = Astro.props;
+const t = translator(locale);
+const Heading = level === 2 ? 'h2' : 'h3';
+const heading = level === 2 ? 'srv-title' : 'srv-sub';
+const self = withQuery(CHAT_PANEL_PATH, Astro.url);
+
+const REFUSAL_WORDS: Readonly<Record<ChatErrorCode, MessageKey>> = {
+  invalid: 'chat.panel.refused.invalid',
+  outside_chat: 'chat.panel.refused.outside_chat',
+  waiting: 'chat.panel.refused.waiting',
+};
+const FAILURE_WORDS: Readonly<Record<WireFailure, MessageKey>> = {
+  refused: 'chat.panel.failure.refused',
+  unreachable: 'chat.panel.failure.unreachable',
+  answer: 'chat.panel.failure.answer',
+};
+const RESET_WORDS: Readonly<Record<ResetState, MessageKey>> = {
+  waiting: 'chat.panel.reset.waiting',
+  sent: 'chat.panel.reset.sent',
+  given_up: 'chat.panel.reset.given_up',
+};
+const RESET_TONE: Readonly<Record<ResetState, 'neutral' | 'ok' | 'danger'>> = {
+  waiting: 'neutral',
+  sent: 'ok',
+  given_up: 'danger',
+};
+const rosterColumns = [
+  { label: t('chat.panel.column.season') },
+  { label: t('chat.panel.column.people'), numeric: true },
+  { label: t('chat.panel.column.conversations'), numeric: true },
+  { label: t('chat.panel.column.gated'), numeric: true },
+  { label: t('chat.panel.column.supervised'), numeric: true },
+  { label: t('chat.panel.column.state') },
+];
+const resetColumns = [
+  { label: t('chat.panel.column.person') },
+  { label: t('chat.panel.column.askedBy') },
+  { label: t('chat.panel.column.asked') },
+  { label: t('chat.panel.column.state') },
+];
+---
+
+<div class="srv-chat">
+  {!chats && (
+    <Notice tone="info">
+      <p>{t('chat.panel.off')}</p>
+    </Notice>
+  )}
+  {said.refused !== undefined && (
+    <Notice tone="refused" role="alert">
+      <p>
+        {t(said.refused === 'form' ? 'chat.panel.refused.invalid' : REFUSAL_WORDS[said.refused])}
+      </p>
+    </Notice>
+  )}
+
+  <section aria-labelledby="chat-rosters">
+    <Heading class={heading} id="chat-rosters">
+      {t('chat.panel.rosters')}
+    </Heading>
+    {panel.rosters.length === 0 ? (
+      <p class="srv-quiet">{t('chat.panel.rosters.empty')}</p>
+    ) : (
+      <Table caption={t('chat.panel.rosters')} captionHidden columns={rosterColumns}>
+        {panel.rosters.map((roster) => (
+          <Row>
+            <Cell label={t('chat.panel.column.season')} head>
+              {textIn(roster.name, locale)}
+              {roster.counts !== null && roster.counts.closed > 0 && (
+                <p class="srv-hint">
+                  {t('chat.panel.closed', { count: String(roster.counts.closed) })}
+                </p>
+              )}
+            </Cell>
+            <Cell label={t('chat.panel.column.people')} numeric>
+              {roster.counts === null ? '–' : String(roster.counts.people)}
+            </Cell>
+            <Cell label={t('chat.panel.column.conversations')} numeric>
+              {roster.counts === null ? '–' : String(roster.counts.conversations)}
+            </Cell>
+            <Cell label={t('chat.panel.column.gated')} numeric>
+              {roster.counts === null ? '–' : String(roster.counts.gated)}
+            </Cell>
+            <Cell label={t('chat.panel.column.supervised')} numeric>
+              {roster.counts === null ? '–' : String(roster.counts.supervised)}
+            </Cell>
+            <Cell label={t('chat.panel.column.state')}>
+              {roster.failure !== null ? (
+                <Badge tone="danger">{t(FAILURE_WORDS[roster.failure])}</Badge>
+              ) : roster.sentAt !== null ? (
+                <Badge tone="ok">{t('chat.panel.sent')}</Badge>
+              ) : (
+                <Badge>{t('chat.panel.notSent')}</Badge>
+              )}
+              {roster.sentAt !== null && (
+                <p class="srv-hint">
+                  {t('chat.panel.sentAt', { date: utcText(locale, roster.sentAt) })}
+                </p>
+              )}
+            </Cell>
+          </Row>
+        ))}
+      </Table>
+    )}
+  </section>
+
+  <section aria-labelledby="chat-reset">
+    <Heading class={heading} id="chat-reset">
+      {t('chat.panel.reset')}
+    </Heading>
+    <p class="srv-quiet srv-measure">{t('chat.panel.reset.text')}</p>
+    <form class="srv-search" method="post" action={self} role="search">
+      <input type="hidden" name="action" value="search" />
+      <label for="chat-search">{t('chat.panel.search')}</label>
+      <input
+        id="chat-search"
+        type="search"
+        name="q"
+        value={panel.query ?? ''}
+        minlength={2}
+        maxlength={100}
+        autocomplete="off"
+        aria-describedby="chat-search-hint"
+      />
+      <Action kind="secondary" icon="search">
+        {t('chat.panel.search.button')}
+      </Action>
+      <p class="srv-hint" id="chat-search-hint">
+        {t('chat.panel.search.hint')}
+      </p>
+    </form>
+    {panel.query !== undefined &&
+      (panel.found.length === 0 ? (
+        <p class="srv-quiet" role="status">
+          {t('chat.panel.search.none')}
+        </p>
+      ) : (
+        <ul class="srv-failed" aria-label={t('chat.panel.search.found')}>
+          {panel.found.map((found) => (
+            <li>
+              <span class="srv-line-name" id={`found-${found.person}`}>
+                {`${found.givenName} ${found.familyName}`}
+              </span>
+              <form method="post" action={self}>
+                <input type="hidden" name="action" value="reset" />
+                <input type="hidden" name="person" value={found.person} />
+                <Action kind="danger" icon="refresh" describedby={`found-${found.person}`}>
+                  {t('chat.panel.reset.button')}
+                </Action>
+              </form>
+            </li>
+          ))}
+        </ul>
+      ))}
+  </section>
+
+  <section aria-labelledby="chat-requests">
+    <Heading class={heading} id="chat-requests">
+      {t('chat.panel.requests')}
+    </Heading>
+    {panel.resets.length === 0 ? (
+      <p class="srv-quiet">{t('chat.panel.requests.empty')}</p>
+    ) : (
+      <Table caption={t('chat.panel.requests')} captionHidden columns={resetColumns}>
+        {panel.resets.map((reset) => (
+          <Row>
+            <Cell label={t('chat.panel.column.person')} head>
+              {reset.name}
+            </Cell>
+            <Cell label={t('chat.panel.column.askedBy')}>{reset.requestedBy}</Cell>
+            <Cell label={t('chat.panel.column.asked')}>{utcText(locale, reset.requestedAt)}</Cell>
+            <Cell label={t('chat.panel.column.state')}>
+              <Badge tone={RESET_TONE[reset.state]}>{t(RESET_WORDS[reset.state])}</Badge>
+              {reset.effectiveAt !== null && (
+                <p class="srv-hint">
+                  {t('chat.panel.reset.effective', { date: utcText(locale, reset.effectiveAt) })}
+                </p>
+              )}
+              {reset.state !== 'sent' && reset.failure !== null && (
+                <p class="srv-hint">{t(FAILURE_WORDS[reset.failure])}</p>
+              )}
+            </Cell>
+          </Row>
+        ))}
+      </Table>
+    )}
+  </section>
+</div>

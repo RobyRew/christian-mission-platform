@@ -1,0 +1,28 @@
+---
+/**
+ * One line of the page of the server (docs/slices/P1-23.md, section 5): its name, how it stands in a few words, and
+ * what it is made of once it is opened. A part nothing was measured of has the open ring of what is missing. No script.
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  id: string;
+  title: string;
+  state: string;
+  unmeasured?: boolean;
+  open?: boolean;
+}
+
+const { id, title, state, unmeasured = false, open = false } = Astro.props;
+---
+
+<details class="srv-line" id={id} open={open}>
+  <summary>
+    <span class="srv-line-name">{title}</span>
+    <span class:list={['srv-line-state', unmeasured && 'srv-unmeasured']}>{state}</span>
+    <Icon name="chevronDown" size={16} class="srv-line-end" />
+  </summary>
+  <div class="srv-line-body">
+    <slot />
+  </div>
+</details>

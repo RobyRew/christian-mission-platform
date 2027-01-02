@@ -1,0 +1,87 @@
+---
+/**
+ * Whoever stands in for somebody now, and until when (docs/slices/P1-23.md, section 5). Each chose their own under
+ * "Someone stands in for me", which stays with the person; here one is ended by whoever may change the role it is of.
+ */
+import { mayChange } from '@platform/core/access/assignments';
+import type { Scope } from '@platform/core/access/scopes';
+import { translator } from '@platform/i18n';
+
+import { initialsOf } from '../../portal/person.ts';
+import Face from '../panel/Face.astro';
+import QuestionFold from '../panel/QuestionFold.astro';
+
+import { type Drawn, lastDayText } from './drawn.ts';
+import { onScreen } from './load.ts';
+import { postAddress, type Screen } from './paths.ts';
+import type { StandsIn } from './rows.ts';
+import { permissionName, personLine, personName, roleName } from './words.ts';
+
+interface Props {
+  drawn: Drawn;
+  standIns: readonly StandsIn[];
+}
+
+const { drawn, standIns } = Astro.props;
+const { data, actor, url, locale } = drawn;
+const t = translator(locale);
+
+/** The page a role is changed on: that of its season for a season's, wherever it is listed. */
+const screenOf = (scope: Scope): Screen =>
+  scope.type === 'season' ? { kind: 'season', season: scope.id } : { kind: 'org' };
+
+const forWhom = ({ view, for: other }: StandsIn): string => {
+  const name = personLine(t, other === null ? undefined : data.people.get(other));
+  const last = lastDayText(drawn, view);
+  return last === undefined
+    ? t('access.standsIn.for', { name })
+    : t('access.standsIn.until', { name, day: last });
+};
+---
+
+<ul class="ro-people" role="list">
+  {standIns.map((each) => {
+    const { view } = each;
+    const name = personLine(t, personName(view));
+    const at = screenOf(view.scope);
+    const mayEnd =
+      onScreen(view.scope, at) && mayChange(actor, view, data.added.get(view.role)).allowed;
+    return (
+      <li class="ro-person ro-person--stands">
+        <Face initials={initialsOf({ given: view.givenName, family: view.familyName })} />
+        <span class="ro-who">
+          <span class="ro-name">{name}</span>
+          <span class="ro-under">{forWhom(each)}</span>
+        </span>
+        <span class="ro-roles">
+          <span class="ro-role">
+            <span>
+              {roleName(t, view.role, data.roleNames)}
+              {view.permission !== null && (
+                <span class="ro-under">{permissionName(t, view.permission)}</span>
+              )}
+            </span>
+          </span>
+        </span>
+        <span class="ro-end">
+          {mayEnd && (
+            <QuestionFold
+              id={`stands-${view.id}`}
+              opens={t('access.standsIn.end')}
+              title={t('access.standsIn.ask', { name })}
+              lines={[t('access.standsIn.asked')]}
+              does={t('access.standsIn.end')}
+              kind="danger"
+              action={postAddress(at, url)}
+              fields={[
+                ['action', 'revoke'],
+                ['id', view.id],
+              ]}
+              locale={locale}
+            />
+          )}
+        </span>
+      </li>
+    );
+  })}
+</ul>

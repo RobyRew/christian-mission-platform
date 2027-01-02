@@ -279,8 +279,8 @@ describe('whose settings these are', () => {
       ['/season', 'Dates, ages and price'],
       ['/season/website', 'Name and website'],
       ['/season/form', 'Form and consents'],
-      [`${POSTS}/email-templates`, 'Emails of this season'],
-      [`${POSTS}/roles`, 'Who runs it'],
+      ['/season/emails', 'Emails of this season'],
+      ['/season/roles', 'Who runs it'],
       ['/season/teams', 'The teams'],
       ['/season/state', 'Where it stands'],
       [`/admin/lifecycle/seasons/${SEASON_ID}`, 'Delete its data'],
@@ -445,6 +445,8 @@ describe('the dates, the ages and the price are one form', () => {
     expect(inputOf(body, 'cost.elsewhere.amount').get('value') ?? '').toBe('');
     const list = body.slice(body.indexOf('class="sd-price"'));
     expect(textOf(list.slice(0, list.indexOf('</li>')))).toContain('Romania 19 coming');
+    // A region is added on the section of Settings, whose fields the address opens (components/lists/rows.ts).
+    expect(body).toMatch(/href="\/settings\/churches(\?[^"#]*)?#regions-new"/);
   });
 
   test('what was saved is said, and the address names no value of the form', async () => {

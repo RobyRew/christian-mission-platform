@@ -1,36 +1,68 @@
 /**
- * The words the template editor draws for what the catalogue names by code (docs/slices/P1-14.md,
+ * The words the automatic emails are drawn with for what the catalogue names by code (docs/slices/P1-14.md,
  * decision 26): a key, a part of its words, a hole, a level, a fault. Each comes from the messages
- * `templates.editor.*` of packages/i18n; the sample values of the preview are invented.
+ * `templates.editor.*` of packages/i18n; the sample values of a letter are invented.
  */
 import type { TemplateKey } from '@platform/email/templates/catalogue';
-import type { Locale, MessageKey, Translate } from '@platform/i18n';
+import type { MissingText } from '@platform/email/templates/store';
+import { type Locale, LOCALES, type MessageKey, plural, type Translate } from '@platform/i18n';
 
-import { isMessageKey } from '../staff/words.ts';
+import { isMessageKey, languageInText } from '../staff/words.ts';
 
 /** Which level's words a key's emails use now. */
 export type LevelName = 'default' | 'organisation' | 'season';
 
-/** The name of an editable key. */
+/** The name of an email. */
 export function keyName(t: Translate, key: TemplateKey): string {
   const name = `templates.editor.key.${key}.name`;
   return isMessageKey(name) ? t(name) : key;
 }
 
-/** What an editable key is for, in one sentence; nothing for a key the messages do not describe. */
-export function keyPurpose(t: Translate, key: TemplateKey): string | undefined {
-  const purpose = `templates.editor.key.${key}.purpose`;
-  return isMessageKey(purpose) ? t(purpose) : undefined;
+/**
+ * Whose words an email uses, in one word of its row: fixed, the standard ones, or somebody's own. In a season's list
+ * an email that has none of its own uses the organisation's, whichever those are.
+ */
+export function wordsOf(
+  t: Translate,
+  row: { editable: boolean; applies: LevelName },
+  ofSeason: boolean,
+): string {
+  const whose: MessageKey = !row.editable
+    ? 'templates.editor.level.fixed'
+    : ofSeason
+      ? row.applies === 'season'
+        ? 'templates.editor.level.season'
+        : 'templates.editor.level.organisation'
+      : row.applies === 'default'
+        ? 'templates.editor.level.default'
+        : 'templates.editor.level.yours';
+  return t(whose);
 }
 
-const LEVEL_NAMES: Readonly<Record<LevelName, MessageKey>> = {
-  default: 'templates.editor.level.default',
-  organisation: 'templates.editor.level.organisation',
-  season: 'templates.editor.level.season',
-};
+/** The most parts a row names; more of them are counted. */
+const NAMED = 2;
 
-export function levelName(t: Translate, level: LevelName): string {
-  return t(LEVEL_NAMES[level]);
+/** What each language lacks, a line each: "Missing in Romanian: Paragraph 2", "Missing in Spanish: 4 texts". */
+export function missingLines(
+  t: Translate,
+  locale: Locale,
+  missing: readonly MissingText[],
+): string[] {
+  return LOCALES.flatMap((language) => {
+    const parts = missing.filter((each) => each.locale === language).map(({ part }) => part);
+    if (parts.length === 0) return [];
+    return t('templates.editor.missing', {
+      language: languageInText(locale, language),
+      what:
+        parts.length > NAMED
+          ? t(plural(locale, 'templates.editor.missing.texts', parts.length), {
+              count: String(parts.length),
+            })
+          : new Intl.ListFormat(locale, { type: 'unit' }).format(
+              parts.map((part) => partName(t, part)),
+            ),
+    });
+  });
 }
 
 /** The name of a language, as the editor labels its fields. */
@@ -51,9 +83,9 @@ export function partName(t: Translate, part: string): string {
   return isMessageKey(key) ? t(key) : part;
 }
 
-/** What a hole stands for. */
-export function holeText(t: Translate, hole: string): string {
-  const key = `templates.editor.hole.${hole}`;
+/** What a hole stands for, on the chip that puts it in. */
+export function holeName(t: Translate, hole: string): string {
+  const key = `templates.editor.put.${hole}`;
   return isMessageKey(key) ? t(key) : hole;
 }
 
@@ -67,25 +99,27 @@ export function faultText(t: Translate, field: string, code: string): string {
   return isMessageKey(key) ? t(key) : t('templates.editor.fault.invalid');
 }
 
-/** The line of `?done=<action>`, or nothing for an action the messages do not name. */
-export function doneLine(t: Translate, done: string | null): string | undefined {
-  if (done === null) return undefined;
-  const key = `templates.editor.done.${done}`;
-  return isMessageKey(key) ? t(key) : undefined;
+/** The line of `?done=<action>`, or nothing for an action that is none of these. */
+export function doneLine(t: Translate, done: string | null, ofSeason: boolean): string | undefined {
+  if (done === 'save') return t('templates.editor.done.save');
+  if (done !== 'reset') return undefined;
+  return t(ofSeason ? 'templates.editor.done.reset.season' : 'templates.editor.done.reset');
 }
 
 /**
- * The invented values of the preview, by hole: names are not translated. The season's name is the
- * season's own at a season's level, and a sample's at the organisation's (`sampleSeason`); the
- * organisation's is the deployment's.
+ * The invented names of a letter, by hole: they are not translated. The season's name is the season's own, or the one
+ * in the frame at the organisation's level; the organisation's is the deployment's.
  */
 export const SAMPLE_NAMES: Readonly<Record<string, string>> = {
   givenName: 'Sam',
   applicantName: 'Sam Example',
   guardianName: 'Robin Example',
+  personName: 'Robin Example',
+  inviter: 'Robin',
+  team: 'Riverside',
 };
 
-/** The sample season's name in `locale`. */
+/** What the season is called while there is none. */
 export function sampleSeason(t: Translate): string {
   return t('templates.editor.sample.season');
 }

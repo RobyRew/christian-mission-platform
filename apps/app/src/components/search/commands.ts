@@ -123,12 +123,13 @@ export const COMMANDS = [
     page: '/admin/testimonials/new',
   },
   {
-    label: 'teams.locations.add',
+    label: 'places.add',
     words: 'search.do.new.words',
     icon: 'plus',
-    page: '/admin/locations',
-    at: 'location-new',
+    page: '/settings/places',
+    at: 'places-new',
     asks: 'post',
+    postsTo: '/admin/locations',
   },
   {
     label: 'panel.page.newSeason',

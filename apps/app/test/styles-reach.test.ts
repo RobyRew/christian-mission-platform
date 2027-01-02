@@ -126,7 +126,7 @@ test('every class that a sheet draws reaches each page that writes it', { timeou
     'pk-person',
     'pk-person--current',
   ]);
-  expect(reach(join(APP, 'pages/admin/requests.astro'))).toContain(
+  expect(reach(join(APP, 'pages/messages/sent/index.astro'))).toContain(
     join(APP, 'components/panel/person-row.css'),
   );
 

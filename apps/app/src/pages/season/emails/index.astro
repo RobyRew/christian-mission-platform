@@ -1,0 +1,31 @@
+---
+/**
+ * The emails of the season in hand (docs/slices/P1-23.md, section 5), behind `seasons.manage` in any place: each one it
+ * may have words of its own for, and whether it uses the organisation's (components/email-templates/).
+ */
+import EmailsScreen from '../../../components/email-templates/EmailsScreen.astro';
+import { emailsPage, unread } from '../../../components/email-templates/page.ts';
+import { openSeason, readHead } from '../../../components/season-editor/office.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const PAGE = 'templates.seasonList';
+const staff = staffRequest(Astro);
+const { actor, locale } = staff;
+const opened = await openSeason(Astro, actor);
+if (opened.kind === 'leads') Astro.locals.seeOther = opened.to;
+if (opened.kind === 'none') Astro.response.status = opened.read.status;
+const head =
+  opened.kind === 'season' ? await readHead(Astro, actor, { ...opened, page: PAGE }) : undefined;
+const stand =
+  opened.kind === 'season' && head !== undefined
+    ? { level: { kind: 'season' as const, season: opened.season }, said: head.said }
+    : undefined;
+const result = stand === undefined ? undefined : await emailsPage(Astro, staff, stand, PAGE);
+---
+
+{result !== undefined && <EmailsScreen stand={stand} result={result} head={head} locale={locale} />}
+{opened.kind === 'none' && (
+  <EmailsScreen result={unread(locale, opened.read.status)} head={opened.read} locale={locale} />
+)}

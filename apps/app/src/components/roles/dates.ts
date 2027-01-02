@@ -1,8 +1,8 @@
 /**
  * The end date of an assignment on the roles screen (docs/slices/P1-02.md, decision 14 and part 2, ruling
  * 19): a calendar day typed as `YYYY-MM-DD`, which stands for the first moment of the next day in the
- * season's time zone for a season's assignment, and in UTC for the organisation and a region. The screen
- * draws an end back as that day when it is such a moment, and as a moment otherwise.
+ * season's time zone for a season's assignment, and in UTC for the organisation and a region. An end is drawn
+ * back as a day (`endDayOf`).
  *
  * The zone's offset is read from `Intl.DateTimeFormat`, the same rules the database's `at time zone`
  * follows; nothing here reads the clock.
@@ -114,27 +114,9 @@ export function endMoment(day: Day, timeZone: string): Date {
 }
 
 /**
- * The end date a moment stands for in `timeZone`, when it is the first moment of a day there, else
- * `undefined`: an end given otherwise than by this screen is drawn as a moment.
- */
-export function lastDayOf(end: Date, timeZone: string): Day | undefined {
-  const moment = end.getTime();
-  if (Number.isNaN(moment)) return undefined;
-  const wall = wallClock(moment, timeZone);
-  const day: Day = { year: wall.year, month: wall.month, day: wall.day };
-  if (startOf(day, timeZone).getTime() !== moment) return undefined;
-  const previous = new Date(Date.UTC(day.year, day.month - 1, day.day - 1));
-  return {
-    year: previous.getUTCFullYear(),
-    month: previous.getUTCMonth() + 1,
-    day: previous.getUTCDate(),
-  };
-}
-
-/**
  * The day the end form holds for an end (ruling 38 after the review of part 2): the day of the wall clock
  * of `timeZone` at the moment just before the end. For an end that is the first moment of a day there it
- * is the day `lastDayOf` gives; for any other end, such as one set before its season's zone changed, it is
+ * is the day before; for any other end, such as one set before its season's zone changed, it is
  * the day the end falls in, so that saving the form sets the end to the start of the next day there.
  * `undefined` for a moment no clock reads.
  */

@@ -1,0 +1,17 @@
+---
+/**
+ * The server (docs/slices/P1-23.md, sections 4 and 5), a section of Settings behind `system.manage` for the
+ * organisation: how it stands, what is wrong with what to do about it, and the chat's side of it. Its posts go to the
+ * addresses its two halves had, `/admin/system` and `/admin/chat`, which lead on here when they are read.
+ */
+import { serverPage } from '../../../components/server/page.ts';
+import ServerScreen from '../../../components/server/ServerScreen.astro';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const staff = staffRequest(Astro);
+const result = await serverPage(Astro, staff, { page: 'server' });
+---
+
+<ServerScreen result={result} locale={staff.locale} />

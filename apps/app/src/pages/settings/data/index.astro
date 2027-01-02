@@ -1,0 +1,43 @@
+---
+/**
+ * Personal data (docs/slices/P1-22.md, section 3.9; docs/slices/P1-23.md, section 4; ADM-04), behind `exports.people` for
+ * the organisation: what people asked for about their data, the seasons whose personal data is due to go, and how long
+ * everything is kept, the last two for whoever holds `seasons.delete_data` (components/lifecycle/DataScreen.astro).
+ * `?request=` opens one request in the list, with what is held about its person: that reading is recorded.
+ */
+import { isLifecycleError } from '@platform/db/lifecycle/errors';
+
+import DataScreen from '../../../components/lifecycle/DataScreen.astro';
+import { type DataPage, loadDataPage } from '../../../components/lifecycle/load.ts';
+import { dataAddress } from '../../../components/lifecycle/paths.ts';
+import { failure } from '../../../components/staff/refusal.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const params = Astro.url.searchParams;
+let page: DataPage | undefined;
+try {
+  const shown = params.get('request') ?? undefined;
+  page = await loadDataPage(Astro.locals.services().pool, actor, shown);
+} catch (error) {
+  if (isLifecycleError(error)) {
+    // The request the address names is not there: the list is.
+    Astro.locals.seeOther = dataAddress(Astro.url);
+  } else {
+    const where = { requestId: Astro.locals.requestId, page: 'settings.data' };
+    Astro.response.status = failure(error, 'data page failed', where).status;
+  }
+}
+---
+
+{Astro.locals.seeOther === undefined && (
+  <DataScreen
+    page={page}
+    actor={actor}
+    done={params.get('done') ?? undefined}
+    locale={locale}
+    now={new Date()}
+  />
+)}

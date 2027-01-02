@@ -1,5 +1,5 @@
 /**
- * The box for backups of `/admin/system` and the suspension of a person without an account on
+ * The backups on `/settings/server` and the suspension of a person without an account on
  * `/everyone/[person]` (0080_loose_ends.sql; docs/slices/P1-20.md, docs/slices/P2-01.md), over HTTP against
  * the built service, on a database of the file's own; and the post of a suspension, `performSuspension`, called
  * on that database, since its route asks for a recent step-up. The build must be current: run
@@ -45,14 +45,12 @@ afterAll(async () => {
   await world.close();
 }, LONG_TIMEOUT);
 
-describe('the box for backups of the System page', () => {
-  /** The text of the box, from its heading to the next one. */
-  async function box(): Promise<string> {
-    const answer = await admin.get('/admin/system');
+describe('the backups on the page of the server', () => {
+  /** The text of the page, with that of the parts that are closed. */
+  async function page(): Promise<string> {
+    const answer = await admin.get('/settings/server');
     expect(answer.status).toBe(200);
-    const text = textOf(mainOf(answer.body));
-    const from = text.indexOf(t('system.backup.title'));
-    return text.slice(from, text.indexOf(t('system.stat.mail'), from));
+    return textOf(mainOf(answer.body));
   }
 
   /** A copy that ended at the moment `at` names in SQL. */
@@ -65,40 +63,47 @@ describe('the box for backups of the System page', () => {
 
   beforeEach(() => rows(`delete from system_probe where kind = 'backup'`));
 
-  test('says that none is recorded until one is', async () => {
-    expect(await box()).toContain(t('system.backup.empty'));
+  test('the address the figures had leads on to it', async () => {
+    const answer = await admin.get('/admin/system');
+    expect(answer.status).toBe(303);
+    expect(headerOf(answer, 'location')).toBe('/settings/server');
+  });
+
+  test('says that they are not measured until one is recorded', async () => {
+    const text = await page();
+    expect(text).toContain(t('system.backup.emptyText'));
+    expect(text).not.toContain(t('server.well'));
   });
 
   test('draws the last good copy by its day, hour and size, with its name', async () => {
     await record(true, 'now()', '20270301T031000Z');
-    const [now] = await rows<{ hour: string }>(
-      `select to_char(max(observed_at) at time zone 'UTC', 'HH24:MI') as hour from system_probe`,
-    );
-    const text = await box();
-    expect(text).toMatch(new RegExp(`(Today|Yesterday), ${now?.hour ?? ''} · 312 MB`));
+    const text = await page();
+    expect(text).toContain(t('server.backup.good'));
+    expect(text).toMatch(/(Today|Yesterday), \d{2}:\d{2}/);
+    expect(text).toContain('312 MB');
     expect(text).toContain('20270301T031000Z');
-    expect(text).toContain(t('system.backup.ok'));
-    expect(text).not.toContain(t('system.backup.lateText'));
-    expect(text).not.toContain(t('system.backup.failed'));
+    expect(text).not.toContain(t('server.fault.backup.late'));
   });
 
-  test('warns when the last good copy is older than 36 hours', async () => {
+  test('says that there is no new one when the last good copy is older than 36 hours', async () => {
     await record(true, `now() - interval '37 hours'`);
-    expect(await box()).toContain(t('system.backup.lateText'));
+    expect(await page()).toContain(t('server.fault.backup.late'));
   });
 
-  test('warns when the latest copy failed, and still draws the last good one', async () => {
+  test('says that the latest copy failed, and still draws the last good one', async () => {
     await record(true, `now() - interval '24 hours'`);
     await record(false, 'now()');
-    const text = await box();
+    const text = await page();
     expect(text).toContain('312 MB');
-    expect(text).toContain(t('system.backup.failedText', { when: '' }).replace(/\s*\.$/, ''));
-    expect(text).not.toContain(t('system.backup.lateText'));
+    // The copy of last night is named so; at another hour of the day it is the last one.
+    const titles = [t('server.fault.backup.night'), t('server.fault.backup.failed')];
+    expect(titles.filter((title) => text.includes(title))).toHaveLength(1);
+    expect(text).not.toContain(t('server.fault.backup.late'));
   });
 
   test('says so when no copy ever succeeded', async () => {
     await record(false, 'now()');
-    expect(await box()).toContain(t('system.backup.noneGood'));
+    expect(await page()).toContain(t('server.fault.backup.none'));
   });
 });
 

@@ -92,7 +92,7 @@ const OPENS = {
   expenses: '/money/expenses/[expense]',
   inbox: '/messages/[id]',
   campaigns: '/messages/sent/[campaign]',
-  locations: '/admin/locations',
+  locations: '/settings/places',
 } as const;
 
 /** The seasons whose teams the person reads. */

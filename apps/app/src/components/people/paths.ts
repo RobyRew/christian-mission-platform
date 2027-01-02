@@ -7,7 +7,11 @@
  */
 /** Under which a person's page has its posts. */
 const POSTS = '/admin/people';
-export const CHURCHES_PATH = '/admin/churches';
+
+/** The churches and the regions, a section of Settings (docs/slices/P1-23.md, section 5). */
+export const CHURCHES_PATH = '/settings/churches';
+/** Where a church is posted, and the address the list of churches had, which leads on. */
+export const CHURCHES_POST = '/admin/churches';
 
 /** The page of the manifest a person of the directory stands at. */
 export const PERSON_PLACE = '/everyone/[person]';

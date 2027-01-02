@@ -1,0 +1,25 @@
+---
+/**
+ * `/settings/places` (docs/slices/P1-23.md, sections 4 and 5; docs/slices/P2-03.md, TEA-01), behind `teams.manage` held
+ * anywhere: the places the teams go to, kept from one season to the next. It is drawn by components/teams/Places.astro,
+ * and posts at the address the page had, `/admin/locations`.
+ */
+import { loadPlaces, type PlaceRow } from '../../../components/teams/load.ts';
+import Places from '../../../components/teams/Places.astro';
+import { type Refusal, refusalOf } from '../../../components/teams/refusal.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+let places: PlaceRow[] | undefined;
+let refusal: Refusal | undefined;
+try {
+  places = await loadPlaces(Astro.locals.services().pool, actor);
+} catch (error) {
+  refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'places' });
+  Astro.response.status = refusal.status;
+}
+---
+
+<Places places={places} refusal={refusal} locale={locale} />

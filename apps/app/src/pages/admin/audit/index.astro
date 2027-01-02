@@ -1,39 +1,15 @@
 ---
 /**
- * The changes in the history (docs/slices/P2-13.md; ADM-05, SYS-03; docs/slices/P1-22.md, repair 11), behind
- * `audit.read` for the organisation: who did what and when, newest first, 50 records a page, narrowed by person, thing
- * and period in the address, so that a link reproduces the view (ADM-07). Each opening of this list is itself recorded
- * as a read. A change names the fields and never their values. No script.
+ * The address the changes had before the history was one list (docs/slices/P1-23.md, section 4), behind `audit.read` for
+ * the organisation. It leads on to them in one step, with the person, the thing and the days the address names: the
+ * weekly email and the ones sent before name it.
  */
-import { loadChanges } from '../../../components/audit/load.ts';
-import Screen from '../../../components/audit/Screen.astro';
-import { CHANGE_CHOICES } from '../../../components/audit/words.ts';
-import { AUDIT_PATH } from '../../../components/reports/paths.ts';
-import { type Refusal, refusalOf } from '../../../components/reports/refusal.ts';
-import { staffRequest } from '../../../staff.ts';
+import { filterBefore, historyAddress } from '../../../components/audit/paths.ts';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
-const now = new Date();
-
-let view: Awaited<ReturnType<typeof loadChanges>> | undefined;
-let refusal: Refusal | undefined;
-try {
-  view = await loadChanges(Astro.locals.services().pool, actor, Astro.url, now);
-} catch (error) {
-  refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'audit' });
-  Astro.response.status = refusal.status;
-}
+Astro.locals.seeOther = historyAddress(
+  Astro.url,
+  filterBefore('changes', Astro.url.searchParams, new Date()),
+);
 ---
-
-<Screen
-  title={t('panel.page.audit')}
-  help={t('audit.intro')}
-  path={AUDIT_PATH}
-  view={view}
-  refusal={refusal}
-  what={{ name: 'action', value: view?.filter.action, choices: CHANGE_CHOICES }}
-  locale={locale}
-  now={now}
-/>

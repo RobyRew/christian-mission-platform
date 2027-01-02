@@ -162,14 +162,12 @@ describe('backOf', () => {
   });
 
   test('leads a page of a section back to Settings, and the stand-in, opened from the account, to Today', () => {
-    expect(backOf(contextOf(DIRECTOR, '/admin/roles'), {}, undefined)?.href).toBe(
-      '/admin/settings',
-    );
+    expect(backOf(contextOf(DIRECTOR, '/settings/access'), {}, undefined)?.href).toBe('/settings');
     expect(backOf(contextOf(DIRECTOR, '/admin/delegations'), {}, undefined)?.href).toBe('/');
   });
 
   test('draws an explicit back under the word Back, whatever the parent', () => {
-    const back = backOf(contextOf(DIRECTOR, '/admin/roles'), {}, '/admin/somewhere');
+    const back = backOf(contextOf(DIRECTOR, '/settings/access'), {}, '/admin/somewhere');
     expect(back).toEqual({ label: 'Back', href: '/admin/somewhere' });
     expect(backOf(contextOf(DIRECTOR, '/admin'), {}, '/admin/somewhere')).toBeUndefined();
   });

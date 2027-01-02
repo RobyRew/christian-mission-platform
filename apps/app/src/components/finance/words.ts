@@ -254,9 +254,6 @@ const FIELDS: Readonly<Record<string, MessageKey>> = {
   nameEn: 'finance.field.nameEn',
   nameRo: 'finance.field.nameRo',
   nameEs: 'finance.field.nameEs',
-  // docs/slices/P3-03.md: the rate form.
-  day: 'finance.rates.field.day',
-  rate: 'finance.rates.field.rate',
   photo: 'finance.field.photo',
   code: 'finance.field.code',
   // The sheet that closes a team (0097).
@@ -321,17 +318,11 @@ const DONE: Readonly<Record<string, MessageKey>> = {
   'advance.record': 'finance.done.advance',
   'advance.void': 'finance.done.void',
   'advance.confirm': 'finance.done.confirm',
-  'category.add': 'finance.done.categoryAdd',
-  'category.change': 'finance.done.categoryChange',
-  'category.hide': 'finance.done.hide',
-  'category.show': 'finance.done.show',
   'expense.draft': 'finance.done.draft',
   'expense.submit': 'finance.done.submit',
   'expense.revise': 'finance.done.revise',
   'expense.answer': 'finance.done.answer',
   'expense.correct': 'finance.done.correct',
-  'rate.enter': 'finance.done.rateEnter',
-  'rate.correct': 'finance.done.rateCorrect',
   'receipt.add': 'finance.done.photo',
   // docs/slices/P3-04.md: a decision of the review queue, a move of a reconciliation, a season's close.
   'review.accepted': 'finance.done.reviewAccepted',

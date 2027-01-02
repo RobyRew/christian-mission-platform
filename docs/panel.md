@@ -32,7 +32,8 @@ editor ("Asking before it is done").
        guard of the pattern still says who sees them, and a season that does not stand anyway is said as `?season=`.
        With `stead`, it is the place's page for whoever has none of those before it, and nobody else has a link to it.
      - `section`: a section of Settings (`SECTIONS`), in which every page is a tab. `usedBy` names the place that
-       leads to it for whoever has no Settings. A season's own settings are the place Season settings.
+       leads to it for whoever has no Settings. A season's own settings are the place Season settings. `apart` names a
+       page of a part that is no section for whoever opens nothing else there: it stands in that place's "Also here".
      - `set`: a page of one record, drawn as a tab under its title (`page`, `application`).
      - `button: true`: a button of its parent opens it (an export, a new expense). "Also here" says it only to a
        person who may open it and not its parent.
@@ -138,9 +139,9 @@ Menu; "/" and Cmd K or Ctrl K open it. It is a form posted to `/admin/search`: t
 address, a log or a record. Its script, the one the frame carries, asks the same page for `?part=1` while a person
 types. A new kind of thing to find is a reader of its own beside the list it belongs to (`find.ts` in the package),
 with the reach and the record of that list; `components/search/find.ts` asks it only for whoever may open the kind's
-page. That record says `search: true` and names nobody it found; History tells it as "Ana Example searched for people"
-once its subject has `sought` in `components/audit/acts.ts`. A line that leads to a page of no season keeps the season
-of the frame (`hits.ts`, `keeping`).
+page. That record says `search: true` and names nobody it found; History tells it as "Ana Example searched the
+applications." once its subject has `sought` in `components/audit/acts.ts`. A line that leads to a page of no season keeps
+the season of the frame (`hits.ts`, `keeping`).
 A page is found by the manifest. When a page takes another name or moves, its old name goes into `OLD_NAMES`
 (`components/search/pages.ts`) under the page that answers to it now, so that whoever types it still arrives. What a
 person opened last is noted by the layout (`opened.ts`): give the page of a new kind of record its line there.
@@ -566,6 +567,112 @@ their guards and their posts, and lead on when they are read (`components/financ
   at `/admin/contributions`, under `contributions.set`. A role of the role editor may hold that in one region, so what a
   row offers is asked of the row (`changesOf` of `load.ts`), never of the season. What was paid is written down on the
   day it is marked paid (`0098_contribution_paid.sql`), and `Undo` stands for 30 seconds on the page the press came from.
+- `/money/kinds` has the kinds of expense, those the season does without under them, and `/money/rates` the exchange rates
+  (`components/finance/kinds`, `components/finance/rates`), both lists of the next part. A day of rates is one form with one
+  reason: what was changed corrects the rate it stood for, what was left is left (`performRateAction`). A rate has no Undo,
+  since its correction is the way back.
+
+### A list of the settings
+
+What the organisation keeps a list of is drawn with `components/lists`: `/settings/places`, `/settings/churches` (the
+regions over the churches), `/settings/contact`, `/money/kinds`, `/money/rates`. Each posts to the address its page had
+under `/admin`, whose GET leads on with what it said (`leadOn` of `posts.ts`), and a refused post draws the same list.
+
+- `Block` is a titled group with "Add", which opens the fields of a new one in place, and in `end` what else closes its
+  line, such as the month before and the month after of the rates. `Row` is a line with its name, what
+  stands under it and its value; it opens on what it holds, one of its `group` at a time, and with `still` it does not
+  open. `valueSays` is what a screen reader hears before a value that does not say what it is.
+- `Edit` is the form of a row: its fields, in `acts` the quiet buttons of the row (`Act`, which post their act in `do`),
+  and Save once something changed. An act saves nothing that was typed beside it, moving a row apart.
+- A key, a place in an order or whatever else the machine can say is not asked (`keyOf` of `key.ts`).
+- What was put away stands behind one line (`Fold`). An archiving, a removal and a merge are made at once and have their
+  Undo in the line over the list, as long as the record is as the act left it.
+- A form refused for a field keeps the version it was read at (`versionIn`), so that sending it again writes over nothing
+  somebody else saved. A fault no field asks for is said over the list (`beyondFields`). The page begins at the first
+  field to correct.
+
+### Access
+
+`/settings/access` is who is always in the office and what each holds, the people of the seasons under them, and who
+stands in for somebody now; `/season/roles`, in the settings of a season, is that season's own. Both draw
+`AccessScreen.astro` (`components/roles`) from one reader (`load.ts`) and the same rows (`rows.ts`), behind
+`roles.assign`. The posts stay at `/admin/roles` and `/admin/seasons/[season]/roles`, whose GETs lead on but for a form
+that comes back from the second step (`page.ts`).
+
+- A sheet has an address: `?give=1` ("Give access", with `?role=` chosen already) and `?open=<id>` for one role or one
+  invitation; `?all=1` adds what is over. Without a script each is a page, and the person is chosen among who holds
+  something already or named by their address.
+- "How long" and "Region" are asked of the roles they are a question for (`asksOf` of `actions.ts`, by the places the
+  reader may give the role in). A role that is asked how long is given for good to nobody by leaving the question out
+  (`placeOf`). A role the reader gives for the season in hand alone is asked nothing, and its row names the season.
+- A System Admin who waits for a second step is not counted as one (`lone` of `rows.ts`): they could help nobody back in.
+- The line under a role and the table of what each role may do, `/settings/access/roles`, are made from the roles as the
+  tables hold them (`lines.ts`): a permission that is added needs its area there and its name in
+  `roles.permission.*`, and no sentence is written by hand. A column leads to the editor of its role,
+  `/admin/roles/definitions/[role]`, for whoever holds `roles.define`.
+- The leaders in the list come from the teams (`leadersOf` of `packages/season/src/teams/leads.ts`): made in Teams, read
+  with `teams.read` alone, and named by nobody while the teams are a secret (docs/slices/P1-24.md, 2.3).
+- Who stands in for a role of a season is ended on Access by the address of that season, as the role is held there. A
+  person's own are at `/admin/delegations` (`components/delegations`).
+
+### The automatic emails
+
+`/settings/emails` lists every email the platform sends by itself, by the moment it is sent (`moments.ts` of
+`components/email-templates`), and `/season/emails` those a season may have words of its own for. The addresses under
+`/admin` lead on after their own guard and keep the posts.
+
+- A key added to the catalogue is put in `MOMENT_KEYS`, or in `UNLISTED` with the reason; `test/email-moments.test.ts`
+  compares the two with the catalogue. An email whose words are fixed opens on the letter alone.
+- The letter beside the form (`letter.ts`) is made from the words of the form with invented people, once by the server
+  and again by the script of the page (`editor.ts`) as somebody types. A chip puts its hole where the caret was last.
+- "Send me one" sends the words as they stand in the form, saved or not, to the confirmed address of whoever pressed it.
+  Its kind is `template.test`, so it is counted apart from the emails to people. One person is sent ten at once and one
+  more every three hours (`TEST_LIMIT` of `send.ts`), fewer than the twenty a day an address takes, after which an email
+  is never sent; the next is refused with 429 and keeps what was typed.
+- What an email may name is decided in `packages/email/src/templates`, for a save and for a test alike.
+
+### The server
+
+`/settings/server` is behind `system.manage` (`components/server`). Its posts stay at `/admin/system` and `/admin/chat`,
+whose GETs lead on. Whoever may restore access to the chat and does not keep the server, as a Director, has no Server in
+Settings: that part is the page "Chat access" at `/admin/chat`, in "Also here" of Messages.
+
+- `verdictOf` (`verdict.ts`) makes the headline and the faults from the figures and nothing else. The headline is the
+  first fault, in the order of what is lost while nobody looks. A part that could not be measured is named under it, and
+  "All is well" is said only when there is neither.
+- The space is that of the disk the folder of the uploads stands on (`disk.ts`), as an ordinary user sees it.
+- Failed work is named for a week, unless a later job of the same kind and payload took its place (`failed.ts`). "Try
+  again" puts it back in the queue with `retry_jobs` (`0104_failed_work.sql`), the oldest thousand at once, and is
+  recorded as `job.retry`.
+
+### Personal data
+
+`/settings/data` (`components/lifecycle`) has what people asked for about their data, the seasons whose data is due to go,
+and how long everything is kept, the last two for whoever holds `seasons.delete_data`. The posts stay at the addresses the
+pages had under `/admin`, whose GETs lead on; whoever deletes data and does not see the requests has those two parts at
+`/admin/lifecycle`.
+
+- `listRequests` gives the open requests by the day they are due, one month after each came, counted by the days of the
+  organisation's zone. A copy that is made and an erasure that is carried out close the requests they answer
+  (`0105_history.sql`, `erasure_answers`); a correction is marked done by whoever made it. Who was erased stands with the
+  seasons that are due, for whoever holds `seasons.delete_data`.
+- A post refused for an old sign-in is drawn as the same page with the question over it, so an address of before leads on
+  only when `locals.held` asks nothing.
+
+### History
+
+`/settings/history` (`components/audit`) is one list of the changes and the reads, given in pieces by `history_trail`.
+
+- `acts.ts` gives an action or a subject its verb and its thing, `things.ts` puts it among what the filter offers. A new
+  one goes into both: `test/history-acts.test.ts` and `test/history-things.test.ts` name what is missing.
+- A name, a reason and the rows about one person are read under the permission of the thing itself (`load.ts`). A read of
+  private answers names whose they were only to whoever opens them without a reason, and never to that person: what is
+  recorded by the application asks `application_opens_sensitive` too (`closing`). About a person (`?about=`, from "Who
+  opened this") such reads are left out, and the page and the file say so (`partly`), whether there were any or not.
+- `history_trail` finds the reads about a person by their own index (`data_access_event_things`) before it puts them in
+  order.
+- `/settings/history/file` gives what the page gives, 5,000 rows at most, to whoever holds `audit.read` and
+  `exports.people`, with a recent sign-in, and is recorded as an export.
 
 ### Arrivals and Figures
 
@@ -799,6 +906,7 @@ try {
 ```
 
 The converted screens to copy from: `components/season-editor/StateScreen.astro` (cards of forms, a history
-table), `pages/admin/regions.astro` (a card for each record), `pages/admin/roles/index.astro` with
-`components/roles/Screen.astro` (cards with actions in their heading), `pages/admin/index.astro` (tiles)
-and `pages/admin/settings/index.astro` (inset grouped lists).
+table), `pages/settings/places/index.astro` with `components/teams/Places.astro` (a list of the settings),
+`pages/settings/access/index.astro` with `components/roles/AccessScreen.astro` (rows with their sheets),
+`pages/admin/index.astro` (tiles) and `pages/settings/index.astro` with
+`components/settings/Sections.astro` (rows that lead on).

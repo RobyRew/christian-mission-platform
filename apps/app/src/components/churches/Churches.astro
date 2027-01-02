@@ -1,0 +1,208 @@
+---
+/**
+ * The churches people come from, on the section Churches and regions of Settings (docs/slices/P1-23.md, section 5;
+ * docs/slices/P2-01.md, APL-22): a row each with the spellings merged into it and, for whoever reads the applications of
+ * the organisation, how many people came from it. A row opens its name, and the other church it is the same as: its name
+ * then becomes a spelling of that one.
+ */
+import { LIMITS } from '@platform/apply/core';
+import { SEARCH_LONGEST } from '@platform/db/search';
+import type { PeopleErrorReason } from '@platform/apply/people/errors';
+import type { Locale } from '@platform/i18n';
+import { plural, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Block from '../lists/Block.astro';
+import Edit from '../lists/Edit.astro';
+import Row from '../lists/Row.astro';
+import Text from '../lists/Text.astro';
+import Action from '../panel/Action.astro';
+import Complete from '../panel/Complete.astro';
+import { type ChurchOutcome, NEW_CHURCH } from '../people/actions.ts';
+import { CHURCHES_PATH, CHURCHES_POST } from '../people/paths.ts';
+import { refusedText } from '../people/words.ts';
+import { seasonCarried, languageOf, withQuery } from '../staff/paths.ts';
+import { ALL_PARAMETER, CHURCHES_SHOWN, SEARCH_PARAMETER, type ScreenRead } from './screen.ts';
+
+interface Props {
+  read: ScreenRead;
+  posted?: ChurchOutcome | undefined;
+  locale: Locale;
+}
+
+const { read, posted, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const { churches, all, came, search } = read;
+const number = new Intl.NumberFormat(locale);
+const list = new Intl.ListFormat(locale, { type: 'conjunction' });
+const kept = search === '' ? {} : { [SEARCH_PARAMETER]: search };
+const action = withQuery(CHURCHES_POST, url, kept);
+const back = withQuery(CHURCHES_PATH, url, kept);
+
+const refused: PeopleErrorReason | undefined =
+  posted !== undefined && 'refused' in posted.outcome ? posted.outcome.refused : undefined;
+const typed = refused === undefined ? undefined : posted?.typed;
+/** What is wrong with a field of the form that was refused. */
+function faultOf(church: string, field: 'name' | 'into'): string | undefined {
+  if (refused === undefined || typed?.church !== church || typed[field] === undefined) {
+    return undefined;
+  }
+  return refusedText(t, 'churches', refused);
+}
+// The row of a refused post is drawn whatever piece of the list it is in.
+const every = url.searchParams.get(ALL_PARAMETER) !== null || churches.length <= CHURCHES_SHOWN;
+const shown = every
+  ? churches
+  : churches.filter(({ id }, index) => index < CHURCHES_SHOWN || id === typed?.church);
+const names = withQuery('/admin/complete/churches', url);
+/** How many came from a church, in words. */
+const cameText = (church: string): string | undefined => {
+  const count = came?.get(church) ?? 0;
+  return count === 0
+    ? undefined
+    : t(plural(locale, 'churches.came', count), { count: number.format(count) });
+};
+---
+
+<Block
+  id="churches"
+  title={t('churches.title')}
+  adds={t('churches.add.title')}
+  adding={typed?.church === NEW_CHURCH}
+>
+  <form
+    slot="add"
+    method="post"
+    action={action}
+    class="ls-form ls-one se-page"
+    aria-labelledby="churches-new-title"
+  >
+    <input type="hidden" name="action" value="add" />
+    <Text
+      id="church-new"
+      name="name"
+      label={t('churches.name')}
+      value={typed?.church === NEW_CHURCH ? (typed.name ?? '') : ''}
+      fault={faultOf(NEW_CHURCH, 'name')}
+      maxlength={LIMITS.church}
+      required
+    />
+    <Action kind="primary">{t('lists.add')}</Action>
+  </form>
+  {(all > 10 || search !== '') && (
+    <form slot="tools" class="ls-find" method="get" action={CHURCHES_PATH} role="search">
+      {languageOf(url) !== undefined && <input type="hidden" name="lang" value={languageOf(url)} />}
+      {seasonCarried(url) !== undefined && (
+        <input type="hidden" name="season" value={seasonCarried(url)} />
+      )}
+      <Icon name="search" size={18} />
+      <input
+        type="search"
+        name={SEARCH_PARAMETER}
+        value={search}
+        maxlength={SEARCH_LONGEST}
+        placeholder={t('churches.search')}
+        aria-label={t('churches.search')}
+        autocomplete="off"
+        enterkeyhint="search"
+      />
+    </form>
+  )}
+  {shown.length === 0 && (
+    <p class="ls-note">{t(search === '' ? 'churches.empty' : 'search.nothing')}</p>
+  )}
+  {shown.length > 0 && (
+    <ul class="ls-rows" role="list">
+      {shown.map((church) => {
+        const id = `church-${church.id}`;
+        const again = typed?.church === church.id;
+        const name = again && typed.name !== undefined ? typed.name : church.name;
+        return (
+          <Row
+            id={id}
+            name={church.name}
+            under={
+              church.aliases.length === 0
+                ? undefined
+                : t('churches.aliases', {
+                    names: list.format(church.aliases.map((alias) => alias.name)),
+                  })
+            }
+            value={cameText(church.id)}
+            group="churches"
+            open={again}
+            locale={locale}
+          >
+            <Edit
+              action={action}
+              fields={[
+                ['action', 'rename'],
+                ['church', church.id],
+                ['version', (again ? typed.version : undefined) ?? String(church.version)],
+              ]}
+              stored={{ name: church.name }}
+              back={back}
+              refused={again && typed.name !== undefined ? t('lists.unsaved') : undefined}
+              labelledby={`${id}-name`}
+              locale={locale}
+            >
+              <Text
+                id={`${id}-field`}
+                name="name"
+                label={t('churches.name')}
+                value={name}
+                fault={faultOf(church.id, 'name')}
+                maxlength={LIMITS.church}
+                required
+              />
+            </Edit>
+            {all > 1 && (
+              <form
+                method="post"
+                action={action}
+                class="ls-form ls-one se-page"
+                aria-labelledby={`${id}-name`}
+              >
+                <input type="hidden" name="action" value="merge" />
+                <input type="hidden" name="church" value={church.id} />
+                <div class="se-field">
+                  <label class="se-label" for={`${id}-into`}>
+                    {t('churches.merge.into')}
+                  </label>
+                  <Complete locale={locale} source={names} inline>
+                    <input
+                      type="text"
+                      id={`${id}-into`}
+                      name="into"
+                      value={again ? (typed.into ?? '') : ''}
+                      maxlength={LIMITS.church}
+                      autocomplete="off"
+                      required
+                      aria-describedby={
+                        faultOf(church.id, 'into') === undefined ? undefined : `${id}-into-fault`
+                      }
+                      aria-invalid={faultOf(church.id, 'into') === undefined ? undefined : 'true'}
+                      autofocus={faultOf(church.id, 'into') !== undefined}
+                    />
+                  </Complete>
+                  {faultOf(church.id, 'into') !== undefined && (
+                    <p id={`${id}-into-fault`} class="se-fault">
+                      {faultOf(church.id, 'into')}
+                    </p>
+                  )}
+                </div>
+                <Action kind="secondary">{t('churches.merge.button')}</Action>
+              </form>
+            )}
+          </Row>
+        );
+      })}
+    </ul>
+  )}
+  {!every && (
+    <a class="ls-quiet ls-rest" href={withQuery(CHURCHES_PATH, url, { [ALL_PARAMETER]: '1' })}>
+      {t('churches.all', { count: number.format(all) })}
+    </a>
+  )}
+</Block>

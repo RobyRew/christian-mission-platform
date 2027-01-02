@@ -33,7 +33,19 @@ import { readForm } from './staff.ts';
 export const HELD_SECONDS = 15 * 60;
 
 /** The grant of a role, the new last day of one, and the address of an invitation sent again. */
-const ROLES = ['action', 'id', 'email', 'role', 'scope', 'end', 'reason'] as const;
+const ROLES = [
+  'action',
+  'id',
+  'person',
+  'email',
+  'role',
+  'long',
+  'season',
+  'region',
+  'scope',
+  'end',
+  'reason',
+] as const;
 
 /** The pages that ask for the step over their form, by the pattern of their route, and the fields each one holds. */
 export const HELD_FORMS: Readonly<Record<string, readonly string[]>> = {

@@ -1,0 +1,436 @@
+---
+/**
+ * Personal data under Settings (docs/slices/P1-22.md, section 3.9; docs/slices/P1-23.md, sections 4 and 5;
+ * docs/plan/04-security-privacy.md; ADM-04): what people asked for, the late ones first, each with the day it is due and
+ * the work as its button; the seasons whose personal data is due to go; and how long everything is kept. A closed
+ * request stands folded under the requests, who was erased under what is due to go.
+ *
+ * The buttons post to the addresses they always had (paths.ts), behind their own guards. One that asks a recent sign-in
+ * is pressed all the same: the question stands over this page then, and nothing is done by itself. It is drawn by
+ * /settings/data, and by those addresses when they refuse a post. Each part is for whoever holds its permission. It works
+ * without a script.
+ */
+import { seasonText } from '@platform/apply/application';
+import type { StaffRequest } from '@platform/apply/portal/requests';
+import type { Actor } from '@platform/core/access/authorize';
+import { ORGANISATION } from '@platform/core/access/scopes';
+import { formatDate } from '@platform/forms/format';
+import { type Locale, plural, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Panel from '../../layouts/Panel.astro';
+import { dayOf } from '../audit/words.ts';
+import { mayUse } from '../applications/load.ts';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import Notice from '../panel/Notice.astro';
+import { personPath } from '../people/paths.ts';
+import { dayText } from '../portal/words.ts';
+import { withQuery } from '../staff/paths.ts';
+import { whenText } from '../staff/words.ts';
+import SecondStep from '../step-up/SecondStep.astro';
+import { type DataPage, mayErase } from './load.ts';
+import {
+  DATA_PLACE,
+  dataAddress,
+  erasePath,
+  LIFECYCLE_PATH,
+  requestAddress,
+  requestExportPath,
+  requestPath,
+  seasonDataPath,
+} from './paths.ts';
+import {
+  askedText,
+  dueText,
+  GROUP_WORDS,
+  RULE_WORDS,
+  SEASON_ERASURE_WORDS,
+  standsText,
+} from './words.ts';
+import './data.css';
+
+interface Props {
+  page: DataPage | undefined;
+  actor: Actor;
+  /** What was done a moment ago, as the address says it. */
+  done?: string | undefined;
+  /** The sentence of a refusal. */
+  refused?: string | undefined;
+  locale: Locale;
+  now: Date;
+}
+
+const { page, actor, done, refused, locale, now } = Astro.props;
+const t = translator(locale);
+const { url } = Astro;
+const asked = page?.asked;
+const kept = page?.kept;
+const shown = asked?.shown;
+const open = asked?.requests.filter(({ state }) => state === 'open') ?? [];
+const closed = asked?.requests.filter(({ state }) => state !== 'open') ?? [];
+/** The one orange button of the page is the work that is due first. */
+const first = open.find(
+  (request) =>
+    request.person !== actor.person &&
+    (request.work === 'copy' || (request.work === 'erase' && mayErase(actor, request.person))),
+);
+const opensPeople = mayUse(actor, 'applications.read', ORGANISATION);
+
+const seasons = kept?.seasons ?? [];
+const due = seasons.filter((season) => season.open && season.erasure === null);
+const later = seasons.filter((season) => !due.includes(season));
+const lastRun = kept?.runs[0];
+const number = (value: number): string => new Intl.NumberFormat(locale).format(value);
+
+const doneWords =
+  done === 'exported'
+    ? t('data.done.exported')
+    : done === 'closed'
+      ? t('requests.done.closed')
+      : done === 'saved'
+        ? t('lifecycle.done.saved')
+        : undefined;
+
+/** "Today, 04:30" where it ends a sentence. */
+const midSentence = (when: string, language: Locale): string =>
+  when.charAt(0).toLocaleLowerCase(language) + when.slice(1);
+
+/** What stands under a request that no button here answers. */
+function noteOf(request: StaffRequest): string | undefined {
+  if (request.person === actor.person) return t('portal.data.error.own');
+  if (request.work === 'erasing') return standsText(t, request);
+  if (request.work === 'erase' && !mayErase(actor, request.person)) {
+    return t('lifecycle.erase.notYours');
+  }
+  if (request.work === null && request.kind !== 'correction') return standsText(t, request);
+  return asked?.waits.has(request.id) === true ? t('lifecycle.export.waits') : undefined;
+}
+---
+
+<Panel
+  title={page === undefined ? t('error.server.title') : t('panel.section.data')}
+  locale={locale}
+  place={mayUse(actor, 'exports.people', ORGANISATION) ? DATA_PLACE : LIFECYCLE_PATH}
+>
+  {page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <div class="lc">
+      <SecondStep back={`${dataAddress(url)}`} locale={locale} />
+      {doneWords !== undefined && refused === undefined && (
+        <Notice tone="done">
+          <p>{doneWords}</p>
+        </Notice>
+      )}
+      {refused !== undefined && (
+        <Notice tone="refused" role="alert">
+          <p>{refused}</p>
+        </Notice>
+      )}
+
+      {asked !== undefined && (
+        <section class="lc-part" aria-labelledby="data-asked">
+          <h2 id="data-asked">{t('data.asked')}</h2>
+          {open.length === 0 ? (
+            <p class="lc-quiet">{t('data.none')}</p>
+          ) : (
+            <ul class="lc-rows" role="list">
+              {open.map((request) => {
+                const due = dueText(t, locale, request.dueAt, now);
+                const note = noteOf(request);
+                const own = request.person === actor.person;
+                // What is held of oneself is read in one's own pages: the reader gives none of it here.
+                const isShown = !own && shown?.request.id === request.id;
+                const id = `request-${request.id}`;
+                const kind = request === first ? 'primary' : 'secondary';
+                return (
+                  <li class="lc-row" id={id}>
+                    <div class="lc-main">
+                      {own ? (
+                        <span class="lc-name" id={`${id}-name`}>
+                          {request.personName}
+                        </span>
+                      ) : (
+                        <a
+                          class="lc-name"
+                          id={`${id}-name`}
+                          href={isShown ? dataAddress(url) : requestAddress(url, request.id)}
+                          aria-expanded={isShown ? 'true' : 'false'}
+                        >
+                          {request.personName}
+                        </a>
+                      )}
+                      <span class="lc-line">{askedText(t, locale, request)}</span>
+                      {note !== undefined && <span class="lc-line">{note}</span>}
+                    </div>
+                    <span class:list={['lc-due', due.late && 'lc-due--late']}>{due.text}</span>
+                    <div class="lc-does">
+                      {own ? null : request.work === 'copy' ? (
+                        <form method="post" action={withQuery(requestPath(request.id), url)}>
+                          <input type="hidden" name="action" value="export" />
+                          <Action kind={kind} describedby={`${id}-name`}>
+                            {t('data.export')}
+                          </Action>
+                        </form>
+                      ) : request.work === 'erase' ? (
+                        mayErase(actor, request.person) && (
+                          <Action
+                            kind={kind}
+                            href={withQuery(erasePath(request.person), url, {
+                              request: request.id,
+                            })}
+                            describedby={`${id}-name`}
+                          >
+                            {t('data.erase')}
+                          </Action>
+                        )
+                      ) : request.work === null ? (
+                        <>
+                          {request.kind === 'correction' && opensPeople && (
+                            <Action
+                              kind="quiet"
+                              href={withQuery(personPath(request.person), url)}
+                              describedby={`${id}-name`}
+                            >
+                              {t('data.record')}
+                            </Action>
+                          )}
+                          <form method="post" action={withQuery(requestPath(request.id), url)}>
+                            <input type="hidden" name="action" value="close" />
+                            <Action describedby={`${id}-name`}>{t('requests.close')}</Action>
+                          </form>
+                        </>
+                      ) : null}
+                    </div>
+                    {isShown && (
+                      <div class="lc-held">
+                        <p id={`${id}-held`}>{t('lifecycle.holdings.title')}</p>
+                        <dl class="lc-holds" aria-labelledby={`${id}-held`}>
+                          {shown.holdings.map((holding) => (
+                            <div>
+                              <dt>{t(GROUP_WORDS[holding.group])}</dt>
+                              <dd>{number(holding.rows)}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {closed.length > 0 && (
+            <details class="lc-fold" open={shown !== undefined && shown.request.state !== 'open'}>
+              <summary>
+                <span>{t('data.closed')}</span>
+                <Icon name="chevronDown" size={16} />
+              </summary>
+              <ul class="lc-rows" role="list">
+                {closed.map((request) => {
+                  const until = asked.ready.get(request.id);
+                  const id = `request-${request.id}`;
+                  return (
+                    <li class="lc-row" id={id}>
+                      <div class="lc-main">
+                        <span class="lc-name" id={`${id}-name`}>
+                          {request.erased ? t('history.erased') : request.personName}
+                        </span>
+                        <span class="lc-line">{askedText(t, locale, request)}</span>
+                        {until !== undefined && request.person !== actor.person && (
+                          <span class="lc-line">
+                            {t('data.ready', { date: dayText(dayOf(new Date(until)), locale) })}
+                          </span>
+                        )}
+                      </div>
+                      {until !== undefined && request.person !== actor.person && (
+                        <div class="lc-does">
+                          <Action
+                            href={withQuery(requestExportPath(request.id), url)}
+                            icon="download"
+                            describedby={`${id}-name`}
+                          >
+                            {t('lifecycle.export.download')}
+                          </Action>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
+
+      {kept !== undefined && (
+        <>
+          <section class="lc-part" aria-labelledby="data-going">
+            <h2 id="data-going">{t('data.going')}</h2>
+            {due.length === 0 && <p class="lc-quiet">{t('data.goingNone')}</p>}
+            {due.length > 0 && (
+              <ul class="lc-rows" role="list">
+                {due.map((season) => (
+                  <li class="lc-row">
+                    <div class="lc-main">
+                      <span class="lc-name" id={`season-${season.id}`}>
+                        {seasonText(season.name, locale)}
+                      </span>
+                      {season.endsOn !== null && (
+                        <span class="lc-line">
+                          {t('data.season.ended', { date: formatDate(season.endsOn, locale) })}
+                        </span>
+                      )}
+                    </div>
+                    <div class="lc-does">
+                      <Action
+                        href={withQuery(seasonDataPath(season.id), url)}
+                        describedby={`season-${season.id}`}
+                      >
+                        {t('data.season.open')}
+                      </Action>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {later.length > 0 && (
+              <details class="lc-fold">
+                <summary>
+                  <span>{t('data.season.others')}</span>
+                  <Icon name="chevronDown" size={16} />
+                </summary>
+                <ul class="lc-rows" role="list">
+                  {later.map((season) => (
+                    <li class="lc-row">
+                      <div class="lc-main">
+                        <a class="lc-name" href={withQuery(seasonDataPath(season.id), url)}>
+                          {seasonText(season.name, locale)}
+                        </a>
+                        <span class="lc-line">
+                          {season.erasure !== null
+                            ? t(SEASON_ERASURE_WORDS[season.erasure.state])
+                            : season.opensOn === null
+                              ? t('lifecycle.seasons.noEnd')
+                              : t('data.season.from', {
+                                  date: formatDate(season.opensOn, locale),
+                                })}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {kept.erasures.length > 0 && (
+              <details class="lc-fold">
+                <summary>
+                  <span>{t('data.erased')}</span>
+                  <Icon name="chevronDown" size={16} />
+                </summary>
+                <ul class="lc-rows" role="list">
+                  {kept.erasures.map((erasure) => (
+                    <li class="lc-row">
+                      <div class="lc-main">
+                        <span class="lc-name">
+                          {erasure.state === 'done' ? t('history.erased') : erasure.personName}
+                        </span>
+                        <span class="lc-line">
+                          {t(erasure.state === 'done' ? 'data.erasedBy' : 'data.erasingBy', {
+                            date: dayText(dayOf(new Date(erasure.decidedAt)), locale),
+                            name: erasure.decidedByName,
+                          })}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </section>
+
+          <section class="lc-part" aria-labelledby="data-kept">
+            <h2 id="data-kept">{t('data.kept')}</h2>
+            <ul class="lc-rows" role="list">
+              {kept.periods.map((period) => {
+                const field = `days-${period.rule}`;
+                return (
+                  <li>
+                    <details class="lc-period">
+                      <summary>
+                        <span class="lc-name">{t(RULE_WORDS[period.rule].name)}</span>
+                        <span class="lc-value">
+                          {t(plural(locale, 'audit.period', period.days), {
+                            days: number(period.days),
+                          })}
+                        </span>
+                        <Icon name="chevronDown" size={16} />
+                      </summary>
+                      <form method="post" action={withQuery(LIFECYCLE_PATH, url)}>
+                        <label for={field}>{t('data.days')}</label>
+                        <input
+                          type="number"
+                          id={field}
+                          name={field}
+                          min={period.least}
+                          max={period.most}
+                          step="1"
+                          inputmode="numeric"
+                          required
+                          value={period.days}
+                          aria-describedby={`${field}-hint`}
+                        />
+                        <Action>{t('lifecycle.periods.save')}</Action>
+                        <p id={`${field}-hint`}>
+                          {t(RULE_WORDS[period.rule].text)}{' '}
+                          {t('lifecycle.periods.bounds', {
+                            least: number(period.least),
+                            most: number(period.most),
+                          })}
+                        </p>
+                      </form>
+                    </details>
+                  </li>
+                );
+              })}
+              <li class="lc-fixed">
+                <span class="lc-name">{t(RULE_WORDS.sensitive_participant.name)}</span>
+                <span class="lc-value">{t('data.atArchive')}</span>
+              </li>
+              <li class="lc-fixed">
+                <span class="lc-name">{t('data.ofSeason')}</span>
+                <span class="lc-value">{t('data.ofSeason.value')}</span>
+              </li>
+            </ul>
+            {lastRun === undefined ? (
+              <p class="lc-quiet">{t('lifecycle.runs.none')}</p>
+            ) : (
+              <details class="lc-fold">
+                <summary>
+                  <span>
+                    {t('data.last', {
+                      when: midSentence(whenText(locale, new Date(lastRun.ranAt)), locale),
+                    })}
+                  </span>
+                  <Icon name="chevronDown" size={16} />
+                </summary>
+                <ul class="lc-rows" role="list">
+                  {kept.runs.map((run) => (
+                    <li class="lc-fixed">
+                      <span>
+                        {t(RULE_WORDS[run.rule].name)}
+                        <span class="lc-line">{whenText(locale, new Date(run.ranAt))}</span>
+                      </span>
+                      <span class="lc-value">{number(run.removed)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  )}
+</Panel>

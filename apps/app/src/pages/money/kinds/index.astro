@@ -1,0 +1,18 @@
+---
+/**
+ * `/money/kinds` (docs/slices/P1-23.md, sections 4 and 5; docs/slices/P3-01.md, FIN-04), behind `budgets.set` in any
+ * place: the kinds of expense and which the season in the frame uses, reached from Money. It is drawn by
+ * components/finance/kinds/Screen.astro, and posts at the address the page had, `/admin/money/categories`.
+ */
+import Screen from '../../../components/finance/kinds/Screen.astro';
+import { readKinds } from '../../../components/finance/kinds/screen.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const read = await readKinds(Astro.locals, actor, Astro.url);
+if (read.page === undefined) Astro.response.status = 500;
+---
+
+<Screen {...read} locale={locale} />

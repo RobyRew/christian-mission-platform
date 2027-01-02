@@ -1511,14 +1511,17 @@ describe('28. the state page', () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------
-// Ruling 24: the regions screen
+// Ruling 24: the regions, on the section Churches and regions of Settings (docs/slices/P1-23.md, sections 4 and 5)
 // ---------------------------------------------------------------------------------------------------------
 
-/** The headings of the regions as the screen draws them, in order. */
-function regionHeadings(markup: string): string[] {
-  return [...markup.matchAll(/<h2\b[^>]*id="region-([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g)]
-    .filter((match) => match[1] !== '_new' && match[1] !== 'new')
-    .map((match) => textOf(match[2] ?? ''));
+/** Where the regions are read; their forms post to the address the page had, `/admin/regions`. */
+const REGIONS_PAGE = '/settings/churches';
+
+/** The names of the regions as their rows say them, in order. */
+function regionNames(markup: string): string[] {
+  return [
+    ...markup.matchAll(/<span\b[^>]*id="region-[a-z0-9-]+-name"[^>]*>([\s\S]*?)<\/span>/g),
+  ].map((match) => textOf(match[1] ?? ''));
 }
 
 async function regionRows(): Promise<
@@ -1536,141 +1539,88 @@ async function regionRows(): Promise<
 
 const NEW_REGION = having('form', '_new');
 
+/** What the page says beside the control `name` of `form`. */
+function besideOf(markup: string, form: Form, name: string): string {
+  return (controlOf(form, name).attributes.get('aria-describedby') ?? '')
+    .split(/\s+/)
+    .map((id) => {
+      const match = new RegExp(`<(\\w+)\\b[^>]*id="${id}"[^>]*>([\\s\\S]*?)</\\1>`).exec(markup);
+      return textOf(match?.[2] ?? '');
+    })
+    .join(' ');
+}
+
 describe('ruling 24. the regions screen', () => {
-  test('24. lists the regions in their order with their countries, each a form of region.save', async () => {
-    const drawn = await view(ana, '/admin/regions');
+  test('24. the address the page had leads on to the section of Settings in one step', async () => {
+    const answer = await view(ana, '/admin/regions');
+    expect([answer.status, headerOf(answer, 'location')]).toEqual([303, REGIONS_PAGE]);
+  });
+
+  test('24. lists the regions in their order, each a form of region.save with its names', async () => {
+    const drawn = await view(ana, REGIONS_PAGE);
     expect(drawn.status).toBe(200);
     const rows = await regionRows();
     const ordered = [...rows].sort((a, b) => a.position - b.position);
-    expect(regionHeadings(drawn.body).slice(0, ordered.length)).toEqual(
-      ordered.map((row) => row.name['en']),
-    );
+    expect(regionNames(drawn.body)).toEqual(ordered.map((row) => row.name['en']));
     for (const row of ordered) {
-      const form = formFor(drawn.body, 'region.save', having('key', row.key));
-      for (const name of ['key', 'name.en', 'name.ro', 'name.es', 'position', 'countries']) {
+      const form = formFor(drawn.body, 'region.save', having('form', row.key));
+      for (const name of ['key', 'expected', 'name.en', 'name.ro', 'name.es', 'country']) {
         expect(holds(form, name), `${row.key}: ${name}`).toBe(true);
       }
+      // Its place and the countries it has are the store's: the form asks for neither.
+      for (const name of ['position', 'countries']) {
+        expect(holds(form, name), `${row.key}: ${name}`).toBe(false);
+      }
       expect(controlOf(form, 'name.en').value).toBe(row.name['en']);
-      expect(controlOf(form, 'position').value).toBe(String(row.position));
-      expect(
-        controlOf(form, 'countries')
-          .value.split(/[\s,]+/)
-          .filter(Boolean)
-          .sort(),
-      ).toEqual(row.countries);
     }
     expect(formsFor(drawn.body, 'region.save').filter(NEW_REGION)).toHaveLength(1);
   });
 
-  test('24. a region saved from the screen: 303 to the screen with ?done=region.save, and its row written', async () => {
+  test('24. a region changed from its own form keeps its key and takes the new name, and it is said', async () => {
+    const before = (await regionRows()).find((each) => each.key === 'east');
     const { answer } = await submit(
       ana,
-      '/admin/regions',
+      REGIONS_PAGE,
       'region.save',
-      {
-        key: 'example-north',
-        'name.en': 'Example North',
-        'name.ro': 'Nordul Exemplu',
-        'name.es': 'Norte Ejemplo',
-        position: '7',
-        countries: 'NO SE',
-      },
-      NEW_REGION,
+      { 'name.es': 'Este de Ejemplo', 'name.en': text(60, 'é') },
+      having('form', 'east'),
     );
     expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
-    expect(headerOf(answer, 'location')).toBe('/admin/regions?done=region.save');
+    expect(headerOf(answer, 'location')).toBe(`${REGIONS_PAGE}?done=region.save&region=east`);
     const followed = await view(ana, headerOf(answer, 'location'));
-    expect(roleText(followed.body, 'status')).toContain(t('season.done.region.save'));
-    expect(regionHeadings(followed.body)).toContain('Example North');
-    const row = (await regionRows()).find((each) => each.key === 'example-north');
+    expect(textOf(followed.body)).toContain(t('lists.done.save', { name: text(60, 'é') }));
+    const row = (await regionRows()).find((each) => each.key === 'east');
     expect(row).toEqual({
-      key: 'example-north',
-      name: { en: 'Example North', ro: 'Nordul Exemplu', es: 'Norte Ejemplo' },
-      position: 7,
-      countries: ['NO', 'SE'],
+      ...before,
+      name: { ...before?.name, en: text(60, 'é'), es: 'Este de Ejemplo' },
     });
-  });
-
-  test('24. a region changed from its own form keeps its key and takes the new name', async () => {
-    const { answer } = await submit(
+    const back = await submit(
       ana,
-      '/admin/regions',
+      REGIONS_PAGE,
       'region.save',
-      { 'name.es': 'Norte de Ejemplo', 'name.en': text(60, 'é') },
-      having('key', 'example-north'),
+      { 'name.en': before?.name['en'] ?? '', 'name.es': before?.name['es'] ?? '' },
+      having('form', 'east'),
     );
-    expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
-    const row = (await regionRows()).find((each) => each.key === 'example-north');
-    expect(row?.name).toEqual({ en: text(60, 'é'), ro: 'Nordul Exemplu', es: 'Norte de Ejemplo' });
+    expect(back.answer.status, roleText(back.answer.body, 'alert')).toBe(303);
+    expect((await regionRows()).find((each) => each.key === 'east')).toEqual(before);
   });
 
-  test('24. a country chosen in the list joins those of the region, and the row is open again for the next', async () => {
-    const form = { key: 'example-north' };
-    const { answer } = await submit(
-      ana,
-      '/admin/regions',
-      'region.save',
-      { country: 'FI' },
-      having('key', form.key),
-    );
-    expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
-    expect(headerOf(answer, 'location')).toBe(
-      '/admin/regions?done=region.save&region=example-north#region-example-north',
-    );
-    expect((await regionRows()).find((each) => each.key === form.key)?.countries).toEqual([
-      'FI',
-      'NO',
-      'SE',
-    ]);
-  });
-
-  test('24. a region moved up trades places with the one before it, its typed name saved with the move', async () => {
-    const order = async (): Promise<string[]> =>
-      [...(await regionRows())].sort((a, b) => a.position - b.position).map((row) => row.key);
-    const before = await order();
-    const last = before.at(-1) ?? '';
-    const { answer } = await submit(
-      ana,
-      '/admin/regions',
-      'region.save',
-      { move: 'up', 'name.en': 'Example moved' },
-      having('key', last),
-    );
-    expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
-    expect(await order()).toEqual([...before.slice(0, -2), last, ...before.slice(-2, -1)]);
-    expect((await regionRows()).find((each) => each.key === last)?.name['en']).toBe(
-      'Example moved',
-    );
-    await submit(ana, '/admin/regions', 'region.save', { move: 'down' }, having('key', last));
-    expect(await order()).toEqual(before);
-  });
-
-  test('24. a region refused with its field: 422, the field marked beside it, the values kept, nothing written', async () => {
+  test('24. a region refused with its field: 422, said beside the field, the values kept, nothing written', async () => {
     const before = await regionRows();
-    const base = { 'name.en': 'Example South', position: '8', countries: 'PT' };
-    const cases: [Record<string, string>, string, MessageKey][] = [
-      [{ ...base, key: 'Example South' }, 'key', 'season.field.key'],
-      [{ ...base, key: `s${text(30, 'a')}` }, 'key', 'season.field.key'],
-      [{ ...base, key: 'example-south', 'name.en': text(61) }, 'name.en', 'season.field.name'],
-      [{ ...base, key: 'example-south', 'name.ro': text(61, 'ș') }, 'name.ro', 'season.field.name'],
-      [{ ...base, key: 'example-south', position: '1000' }, 'position', 'season.field.position'],
-      [{ ...base, key: 'example-south', position: 'first' }, 'position', 'season.field.position'],
-      [{ ...base, key: 'example-south', countries: 'ZZ' }, 'countries', 'season.field.countries'],
-      [
-        { ...base, key: 'example-south', countries: 'PT PT' },
-        'countries',
-        'season.field.countries',
-      ],
+    const cases: [Record<string, string>, string][] = [
+      [{ 'name.en': '' }, 'name.en'],
+      [{ 'name.en': text(61) }, 'name.en'],
+      [{ 'name.en': 'Example South', 'name.ro': text(61, 'ș') }, 'name.ro'],
+      [{ 'name.en': 'Example South', country: 'ZZ' }, 'country'],
     ];
-    for (const [changes, control, label] of cases) {
-      await expectRefused({
-        page: '/admin/regions',
-        action: 'region.save',
-        changes,
-        control,
-        label: t(label),
-        where: NEW_REGION,
-      });
+    for (const [changes, control] of cases) {
+      const { answer } = await submit(ana, REGIONS_PAGE, 'region.save', changes, NEW_REGION);
+      const what = JSON.stringify(changes).slice(0, 80);
+      expect(answer.status, what).toBe(422);
+      expect(headerOf(answer, 'location'), what).toBe('');
+      const redrawn = formFor(answer.body, 'region.save', NEW_REGION);
+      expectFault(answer.body, redrawn, control);
+      expect(controlOf(redrawn, 'name.en').value, what).toBe(changes['name.en']);
     }
     expect(await regionRows()).toEqual(before);
   });
@@ -1697,73 +1647,34 @@ async function countryRegions(): Promise<Record<string, string>> {
   });
 }
 
-describe("ruling 41. the add form adds a region under a key not taken; a region's own form edits its own", () => {
-  test('41. the add form with a key a region has: 422, taken beside the key, the region and the audit unchanged', async () => {
-    const before = await regionRows();
-    const countries = await countryRegions();
-    const entries = await regionEntries();
-    const east = before.find((row) => row.key === 'east');
-    expect(east, 'the seed has the region east').toBeDefined();
-    const { answer } = await submit(
-      ana,
-      '/admin/regions',
-      'region.save',
-      {
-        key: 'east',
-        'name.en': 'Example Taken East',
-        'name.ro': 'Estul Exemplu Luat',
-        'name.es': 'Este Ejemplo Tomado',
-        position: '99',
-        countries: 'ES US',
-      },
-      NEW_REGION,
-    );
-    expect(answer.status, roleText(answer.body, 'alert')).toBe(422);
-    expect(headerOf(answer, 'location')).toBe('');
-    const alert = roleText(answer.body, 'alert');
-    expect(alert).toContain(t('season.refused.invalid'));
-    expect(alert).toContain(t('season.field.key'));
-    const redrawn = formFor(answer.body, 'region.save', NEW_REGION);
-    const key = controlOf(redrawn, 'key');
-    expect(key.attributes.get('aria-invalid')).toBe('true');
-    expect(key.value, 'the key posted is kept').toBe('east');
-    const described = (key.attributes.get('aria-describedby') ?? '').split(/\s+/).map((id) => {
-      const match = new RegExp(`<(\\w+)\\b[^>]*id="${id}"[^>]*>([\\s\\S]*?)</\\1>`).exec(
-        answer.body,
-      );
-      return textOf(match?.[2] ?? '');
-    });
-    expect(described.join(' | ')).toContain(t('season.fault.taken'));
-    expect(controlOf(redrawn, 'name.en').value).toBe('Example Taken East');
-    // The region east as it was: its row, its position, its names and its countries; nothing audited.
-    expect(await regionRows()).toEqual(before);
-    expect(await countryRegions()).toEqual(countries);
-    expect(await regionEntries()).toEqual(entries);
-  });
-
-  test('41. the add form with a new key: 303, the region added, one audit entry naming its fields', async () => {
+describe("ruling 41. the add form adds a region under a key of its own; a region's own form edits its own", () => {
+  test('41. a new region: 303, under a key out of its name and after the last, one audit entry naming its fields', async () => {
     const entries = (await regionEntries()).length;
+    const last = Math.max(...(await regionRows()).map(({ position }) => position));
     const { answer } = await submit(
       ana,
-      '/admin/regions',
+      REGIONS_PAGE,
       'region.save',
       {
-        key: 'example-centre',
-        'name.en': 'Example Centre',
-        'name.ro': 'Centrul Exemplu',
-        'name.es': 'Centro Ejemplo',
-        position: '11',
-        countries: 'AT',
+        'name.en': 'Example North',
+        'name.ro': 'Nordul Exemplu',
+        'name.es': 'Norte Ejemplo',
+        country: 'NO',
       },
       NEW_REGION,
     );
     expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
-    expect(headerOf(answer, 'location')).toBe('/admin/regions?done=region.save');
-    expect((await regionRows()).find((row) => row.key === 'example-centre')).toEqual({
-      key: 'example-centre',
-      name: { en: 'Example Centre', ro: 'Centrul Exemplu', es: 'Centro Ejemplo' },
-      position: 11,
-      countries: ['AT'],
+    expect(headerOf(answer, 'location')).toBe(
+      `${REGIONS_PAGE}?done=region.add&region=example-north`,
+    );
+    const followed = await view(ana, headerOf(answer, 'location'));
+    expect(regionNames(followed.body).at(-1)).toBe('Example North');
+    expect(textOf(followed.body)).toContain(t('lists.done.add', { name: 'Example North' }));
+    expect((await regionRows()).find((row) => row.key === 'example-north')).toEqual({
+      key: 'example-north',
+      name: { en: 'Example North', ro: 'Nordul Exemplu', es: 'Norte Ejemplo' },
+      position: last + 10,
+      countries: ['NO'],
     });
     const after = await regionEntries();
     expect(after).toHaveLength(entries + 1);
@@ -1775,27 +1686,98 @@ describe("ruling 41. the add form adds a region under a key not taken; a region'
     ]);
   });
 
-  test("41. a region's own form with another key in its body: 422 on the key, nothing changed", async () => {
+  test('41. a new region under the name of another: 422, said beside the name, the regions and the audit unchanged', async () => {
     const before = await regionRows();
     const countries = await countryRegions();
     const entries = await regionEntries();
     const { answer } = await submit(
       ana,
-      '/admin/regions',
+      REGIONS_PAGE,
       'region.save',
-      { key: 'west', 'name.en': 'Example Moved West', position: '42' },
+      { 'name.en': 'example NORTH', 'name.ro': 'Nordul Exemplu Luat', country: 'ES' },
+      NEW_REGION,
+    );
+    expect(answer.status, roleText(answer.body, 'alert')).toBe(422);
+    expect(headerOf(answer, 'location')).toBe('');
+    const redrawn = formFor(answer.body, 'region.save', NEW_REGION);
+    expect(controlOf(redrawn, 'name.en').attributes.get('aria-invalid')).toBe('true');
+    expect(besideOf(answer.body, redrawn, 'name.en')).toContain(t('regions.taken'));
+    expect(controlOf(redrawn, 'name.ro').value).toBe('Nordul Exemplu Luat');
+    expect(await regionRows()).toEqual(before);
+    expect(await countryRegions()).toEqual(countries);
+    expect(await regionEntries()).toEqual(entries);
+  });
+
+  test('24. a country chosen in the list joins those of the region, and the row is open again for the next', async () => {
+    const { answer } = await submit(
+      ana,
+      REGIONS_PAGE,
+      'region.save',
+      { country: 'FI' },
+      having('form', 'example-north'),
+    );
+    expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
+    expect(headerOf(answer, 'location')).toBe(
+      `${REGIONS_PAGE}?done=region.save&region=example-north&open=1`,
+    );
+    expect((await regionRows()).find(({ key }) => key === 'example-north')?.countries).toEqual([
+      'FI',
+      'NO',
+    ]);
+  });
+
+  test('24. a region moved up trades places with the one before it, its typed name saved with the move', async () => {
+    const order = async (): Promise<string[]> =>
+      [...(await regionRows())].sort((a, b) => a.position - b.position).map((row) => row.key);
+    const before = await order();
+    const last = before.at(-1) ?? '';
+    const { answer } = await submit(
+      ana,
+      REGIONS_PAGE,
+      'region.save',
+      { do: 'region.up', 'name.en': 'Example moved' },
+      having('form', last),
+    );
+    expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
+    expect(await order()).toEqual([...before.slice(0, -2), last, ...before.slice(-2, -1)]);
+    expect((await regionRows()).find((each) => each.key === last)?.name['en']).toBe(
+      'Example moved',
+    );
+    await submit(ana, REGIONS_PAGE, 'region.save', { do: 'region.down' }, having('form', last));
+    expect(await order()).toEqual(before);
+  });
+
+  test("41. a region's own form with another key in its body: 422 said over the list, nothing changed", async () => {
+    const before = await regionRows();
+    const countries = await countryRegions();
+    const entries = await regionEntries();
+    const { answer } = await submit(
+      ana,
+      REGIONS_PAGE,
+      'region.save',
+      { key: 'west', 'name.en': 'Example Moved West' },
       having('form', 'east'),
     );
     expect(answer.status, roleText(answer.body, 'alert')).toBe(422);
     expect(headerOf(answer, 'location')).toBe('');
-    expect(roleText(answer.body, 'alert')).toContain(t('season.field.key'));
-    const redrawn = formFor(answer.body, 'region.save', having('form', 'east'));
-    expect(controlOf(redrawn, 'key').attributes.get('aria-invalid')).toBe('true');
-    const west = formFor(answer.body, 'region.save', having('form', 'west'));
-    expect(controlOf(west, 'key').attributes.get('aria-invalid')).toBeUndefined();
+    expect(roleText(answer.body, 'alert')).toContain(t('churches.refused.state'));
     expect(await regionRows()).toEqual(before);
     expect(await countryRegions()).toEqual(countries);
     expect(await regionEntries()).toEqual(entries);
+  });
+
+  test('41. a form read before somebody else renamed the region: 409, the name they gave is kept', async () => {
+    const before = await regionRows();
+    const { answer } = await submit(
+      ana,
+      REGIONS_PAGE,
+      'region.save',
+      { expected: JSON.stringify(['Example before', '', '']), 'name.en': 'Example Late' },
+      having('form', 'east'),
+    );
+    expect(answer.status).toBe(409);
+    expect(roleText(answer.body, 'alert')).toContain(t('churches.refused.state'));
+    expect(await regionRows()).toEqual(before);
   });
 
   test('41. a form that names no region: 404, nothing changed', async () => {
@@ -1803,7 +1785,7 @@ describe("ruling 41. the add form adds a region under a key not taken; a region'
     const entries = await regionEntries();
     const { answer } = await submit(
       ana,
-      '/admin/regions',
+      REGIONS_PAGE,
       'region.save',
       { form: 'example-none', key: 'example-none', 'name.en': 'Example None' },
       having('form', 'east'),
@@ -1853,6 +1835,7 @@ describe("a Coordinator of season A reaches A's pages and not B's", () => {
       '/admin/seasons',
       '/admin/seasons/new',
       '/admin/regions',
+      '/settings/churches',
     ]) {
       const answer = await view(sam, path);
       expect(answer.status, `GET ${path}`).toBe(403);

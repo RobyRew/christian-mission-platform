@@ -14,6 +14,7 @@ import { hasIcon, type Place as Drawn, PLACE_ICONS } from '@platform/ui/places';
 
 import {
   currentPlace,
+  hasApart,
   linkTo,
   type NavContext,
   PANEL_PAGES,
@@ -36,10 +37,23 @@ import { SEARCH_PATH } from './paths.ts';
 export const OLD_NAMES: Readonly<Record<string, readonly MessageKey[]>> = {
   '/admin': ['search.old.overview'],
   '/admin/pages': ['search.old.content'],
-  '/admin/audit': ['search.old.audit'],
-  '/admin/audit/access': ['search.old.auditAccess'],
+  '/settings/data': ['panel.page.requests', 'panel.page.lifecycle'],
+  '/settings/history': [
+    'search.old.audit',
+    'search.old.auditAccess',
+    'panel.page.audit',
+    'panel.page.auditAccess',
+    'panel.page.reasons',
+  ],
   '/everyone': ['search.old.people'],
-  '/admin/roles': ['search.old.people'],
+  '/settings/access': ['search.old.people', 'roles.title'],
+  '/settings/access/roles': ['panel.page.roleDefinitions'],
+  '/settings/places': ['panel.page.locations'],
+  '/settings/emails': ['templates.editor.nav.list'],
+  '/settings/contact': ['panel.page.inboxRoutes'],
+  '/money/kinds': ['panel.page.categories'],
+  '/settings/server': ['panel.page.system', 'panel.page.chat'],
+  '/admin/delegations': ['panel.page.delegations'],
 };
 
 /** A page as a line of the search. */
@@ -108,7 +122,10 @@ function nameOf(context: NavContext, pattern: string, page: PanelPage): string {
 function pagesOf(context: NavContext, words: readonly string[]): (FoundPage & { now: boolean })[] {
   const { t } = context;
   return Object.entries(PANEL_PAGES).flatMap(([pattern, page]) => {
-    if (page.leadsOn === true || pattern === SEARCH_PATH) return [];
+    if (pattern === SEARCH_PATH) return [];
+    // An address that leads on is no page, but for whoever it is the page of a part of (`hasApart`).
+    const apart = page.section !== undefined && hasApart(context, page.section);
+    if (page.leadsOn === true && !apart) return [];
     // A page of a record is found by the record.
     if (/\[(?!season\])/.test(pattern)) return [];
     const name = nameOf(context, pattern, page);

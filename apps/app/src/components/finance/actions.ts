@@ -9,6 +9,7 @@ import {
   addCategory,
   changeCategory,
   readCategoryName,
+  setCategoryArchived,
   setCategoryHidden,
 } from '@platform/season/finance/categories';
 import { FinanceError } from '@platform/season/finance/errors';
@@ -31,6 +32,7 @@ import {
 import { confirmCapture } from '@platform/season/finance/receipts';
 import type { Queryable } from '@platform/db/context';
 
+import { askedFor } from '../lists/posts.ts';
 import { UnknownAction, versionOf } from '../staff/form.ts';
 
 /** The value of the team field that names the season's pot. */
@@ -220,43 +222,56 @@ export async function performAdvanceAction(
   }
 }
 
+/** What a post of the kinds of expense did, and to which, by its id. */
+export interface KindDone {
+  done: 'add' | 'save' | 'hide' | 'show' | 'archive' | 'restore';
+  kind: string;
+}
+
 /**
- * A post of the categories' page for the season `season`, under `budgets.set`: `category.add` and
- * `category.change` (the organisation's catalogue: names in three languages, archived) and `category.hide`
- * and `category.show` (the season's choice).
+ * A post of the kinds of expense for the season `season`, under `budgets.set`: `category.add` and `category.change` (the
+ * organisation's catalogue, the names in three languages), `category.archive` and `category.restore`, which put one away
+ * and bring it back, and `category.hide` and `category.show` (the season's choice). A button of a row says which in the
+ * field `do`, and nothing that was typed beside it is saved.
  */
 export async function performCategoryAction(
   client: Queryable,
   season: string | null,
   form: URLSearchParams,
-): Promise<string> {
+): Promise<KindDone> {
   const name = (): ReturnType<typeof readCategoryName> =>
     readCategoryName({
       nameEn: form.get('nameEn'),
       nameRo: form.get('nameRo'),
       nameEs: form.get('nameEs'),
     });
-  switch (form.get('action')) {
+  const read = (): { category: string; expected: number } => {
+    const expected = versionOf(form);
+    if (expected === null) throw new FinanceError('stale');
+    return { category: readId(form.get('category')), expected };
+  };
+  switch (askedFor(form)) {
     case 'category.add':
-      await addCategory(client, name());
-      return 'category.add';
+      return { done: 'add', kind: await addCategory(client, name()) };
     case 'category.change': {
-      const expected = versionOf(form);
-      if (expected === null) throw new FinanceError('stale');
-      await changeCategory(client, {
-        category: readId(form.get('category')),
-        name: name(),
-        archived: form.get('archived') === 'yes',
-        expected,
-      });
-      return 'category.change';
+      const { category, expected } = read();
+      await changeCategory(client, { category, name: name(), archived: false, expected });
+      return { done: 'save', kind: category };
+    }
+    case 'category.archive':
+    case 'category.restore': {
+      const archived = askedFor(form) === 'category.archive';
+      const { category, expected } = read();
+      await setCategoryArchived(client, { category, archived, expected });
+      return { done: archived ? 'archive' : 'restore', kind: category };
     }
     case 'category.hide':
     case 'category.show': {
       if (season === null) throw new FinanceError('not_found');
-      const hidden = form.get('action') === 'category.hide';
-      await setCategoryHidden(client, { season, category: readId(form.get('category')), hidden });
-      return hidden ? 'category.hide' : 'category.show';
+      const hidden = askedFor(form) === 'category.hide';
+      const category = readId(form.get('category'));
+      await setCategoryHidden(client, { season, category, hidden });
+      return { done: hidden ? 'hide' : 'show', kind: category };
     }
     default:
       throw new UnknownAction();

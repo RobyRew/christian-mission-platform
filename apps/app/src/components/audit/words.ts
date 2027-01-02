@@ -1,8 +1,7 @@
 /**
  * The words of the history (docs/slices/P1-22.md, section 3.9 and repair 11): a line as a sentence in the reader's
- * language, who acted, the day over the lines, and the choices of the filter named by the pages those things are on.
+ * language, who acted, the day over the lines, and what the list is narrowed to.
  */
-import { PRIVATE_SUBJECTS } from '@platform/apply/staff/history';
 import { siteDateLocale } from '@platform/content/dates';
 import type { RecordActor } from '@platform/db/reports/audit';
 import { type Locale, type MessageKey, plural, type Translate, translator } from '@platform/i18n';
@@ -12,6 +11,7 @@ import { DEFAULT_TIME_ZONE } from '../season-editor/values.ts';
 import { isMessageKey } from '../staff/words.ts';
 import { NAMES_SHOWN, type What, WITH } from './acts.ts';
 import type { Line } from './lines.ts';
+import type { Entry } from './load.ts';
 
 /** The contexts without a person that somebody stands behind; every other one is the platform's own work. */
 const SYSTEMS: Readonly<Record<string, MessageKey>> = {
@@ -21,6 +21,14 @@ const SYSTEMS: Readonly<Record<string, MessageKey>> = {
   'newsletter-confirm': 'history.who.visitor',
   'role-invitation': 'history.who.invited',
 };
+
+/** The name a person has once their data is erased (`erasure_carry_out`, packages/db/migrations). */
+const ERASED = 'Erased person';
+
+/** A name as the page gives it: one that was erased is said in the reader's language. */
+export function nameText(t: Translate, name: string): string {
+  return name === ERASED ? t('history.erased') : name;
+}
 
 /** Who acted: a person by name, someone the platform knows only by what they did, or the platform. */
 export function whoText(t: Translate, actor: RecordActor): string {
@@ -32,18 +40,25 @@ export function whoText(t: Translate, actor: RecordActor): string {
     );
   }
   if (actor.givenName === null || actor.familyName === null) return t('audit.gone');
-  return `${actor.givenName} ${actor.familyName}`;
+  const name = `${actor.givenName} ${actor.familyName}`;
+  return name === ERASED ? t('history.erased') : name;
 }
 
-/** A sentence cut where who acted stands, which a line draws bolder than the rest. */
-export interface Sentence {
-  before: string;
-  who: string;
-  after: string;
-}
+/** A sentence in its pieces: the names in it are drawn bolder than the rest. */
+export type Sentence = readonly { text: string; name: boolean }[];
 
-/** What no text holds, put where who acted goes. */
-const WHO = '\u0000';
+/** Characters of nobody's alphabet, put where a name goes. */
+const WHO = '\uE000';
+const WHOM = '\uE001';
+
+/** A text with the marks of its names, cut at them, and ended as a sentence is. */
+function sentenceOf(text: string, names: { who: string; whom: string }): Sentence {
+  const pieces = text.split(/([\uE000\uE001])/).map((piece) => ({
+    text: piece === WHO ? names.who : piece === WHOM ? names.whom : piece,
+    name: piece === WHO || piece === WHOM,
+  }));
+  return [...pieces, { text: '.', name: false }].filter((piece) => piece.text !== '');
+}
 
 function thingText(t: Translate, what: What, form: 'of' | 'own', whom = ''): string | undefined {
   const key = `history.what.${what}.${form}`;
@@ -56,8 +71,8 @@ function allText(locale: Locale, texts: readonly string[]): string {
 }
 
 /** The people of a line, by name. */
-function listText(locale: Locale, line: Line): string | undefined {
-  const names = line.people.map((each) => each.name);
+function listText(t: Translate, locale: Locale, line: Line): string | undefined {
+  const names = line.people.map(({ name }) => nameText(t, name));
   if (names.length === 0) return undefined;
   // The rest, and who may not be named, are counted.
   const shown = names.slice(0, NAMES_SHOWN);
@@ -92,19 +107,20 @@ export interface LineText {
 
 export function lineText(t: Translate, locale: Locale, line: Line): LineText {
   const [first] = line.entries;
-  const alone = line.unnamed === 0 && line.people.length === 1 ? line.people[0] : undefined;
+  // Somebody who was erased has no name a sentence could take: they are said under it.
+  const alone =
+    line.unnamed === 0 && line.people.length === 1 && line.people[0]?.name !== ERASED
+      ? line.people[0]
+      : undefined;
   const own = line.own ? thingText(t, line.what, 'own') : undefined;
   const of =
-    own === undefined && alone !== undefined
-      ? thingText(t, line.what, 'of', alone.name)
-      : undefined;
+    own === undefined && alone !== undefined ? thingText(t, line.what, 'of', WHOM) : undefined;
   const text = t(`history.did.${line.did}`, {
     who: WHO,
     what: own ?? of ?? t(`history.what.${line.what}`),
   });
-  const [before = '', after = ''] = text.split(WHO);
   const under = [
-    own === undefined && of === undefined ? listText(locale, line) : undefined,
+    own === undefined && of === undefined ? listText(t, locale, line) : undefined,
     line.role === undefined
       ? undefined
       : roleName(t, line.role.key, new Map([[line.role.key, line.role.name ?? line.role.key]])),
@@ -112,11 +128,10 @@ export function lineText(t: Translate, locale: Locale, line: Line): LineText {
     withText(t, locale, line),
   ];
   return {
-    sentence: {
-      before,
+    sentence: sentenceOf(text, {
       who: first === undefined ? '' : whoText(t, first),
-      after,
-    },
+      whom: alone?.name ?? '',
+    }),
     under: under.filter((each): each is string => each !== undefined),
     times:
       line.count < 2 || line.did === 'searched'
@@ -137,21 +152,22 @@ export function dayOf(at: Date): string {
   }).format(at);
 }
 
-/** A day as the heading of its lines: today, yesterday, else the weekday and the date, with the year of another one. */
+/** A day as the heading of its lines: today, yesterday with its date, else the weekday and the date, with its year. */
 export function dayHeading(locale: Locale, day: string, now: Date): string {
   const t = translator(locale);
   const today = dayOf(now);
   const yesterday = new Date(`${today}T12:00:00Z`);
   yesterday.setUTCDate(yesterday.getUTCDate() - 1);
   if (day === today) return t('finance.day.today');
-  if (day === yesterday.toISOString().slice(0, 10)) return t('finance.day.yesterday');
+  const before = day === yesterday.toISOString().slice(0, 10);
   const text = new Intl.DateTimeFormat(siteDateLocale(locale), {
-    weekday: 'long',
+    ...(before ? {} : { weekday: 'long' }),
     day: 'numeric',
     month: 'long',
     ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }),
     timeZone: 'UTC',
   }).format(new Date(`${day}T12:00:00Z`));
+  if (before) return `${t('finance.day.yesterday')}, ${text}`;
   return `${text.slice(0, 1).toLocaleUpperCase(locale)}${text.slice(1)}`;
 }
 
@@ -165,52 +181,43 @@ export function hourText(locale: Locale, at: Date): string {
   }).format(at);
 }
 
-/** A record's filter as it was written, a line for each name. */
-export function filterLines(filter: Readonly<Record<string, unknown>>): string[] {
-  return Object.entries(filter).map(
-    ([name, value]) => `${name}: ${Array.isArray(value) ? value.join(', ') : String(value)}`,
-  );
+/**
+ * A record's filter as it was written, a line for each name. Of a record of one thing whose person it does not tell this
+ * reader (`closed`), the identifier that leads to them stays out.
+ */
+export function recordLines(entry: Entry): string[] {
+  const [only, ...more] = entry.told.ids;
+  const shut = more.length === 0 && only !== undefined && entry.closed?.includes(only) === true;
+  return Object.entries(entry.filter ?? {})
+    .map(([name, value]) => ({
+      name,
+      text: Array.isArray(value) ? value.join(', ') : String(value),
+    }))
+    .filter(({ text }) => !shut || text !== only)
+    .map(({ name, text }) => `${name}: ${text}`);
 }
 
-/** A choice of the filter: the value the address holds, and the words of the page those things are on. */
-export type Choice = readonly [value: string, label: MessageKey];
+/** A day of the filter, with its year when it is another one. */
+function dateText(locale: Locale, day: string, now: Date): string {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    day: 'numeric',
+    month: 'long',
+    ...(day.slice(0, 4) === dayOf(now).slice(0, 4) ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T12:00:00Z`));
+}
 
-/** What the changes may be narrowed to: the start of the actions (`readAuditTrail`). */
-export const CHANGE_CHOICES: readonly Choice[] = [
-  ['application', 'panel.page.applications'],
-  ['person', 'panel.place.people'],
-  ['role', 'roles.title'],
-  ['data', 'panel.page.requests'],
-  ['team', 'panel.page.teams'],
-  ['task', 'panel.page.tasks'],
-  ['season', 'panel.page.seasons'],
-  ['contribution', 'panel.page.contributions'],
-  ['expense', 'panel.page.expenses'],
-  ['announcement', 'panel.page.announcements'],
-  ['campaign', 'panel.page.campaigns'],
-  ['survey', 'panel.page.surveys'],
-  ['contact', 'panel.page.inbox'],
-  ['page', 'panel.page.pages'],
-  ['resource', 'panel.page.resources'],
-  ['event', 'panel.page.events'],
-];
-
-/** What the reads and the exports may be narrowed to: their subjects. */
-export const READ_CHOICES: readonly Choice[] = [
-  ['application', 'panel.page.applications'],
-  [PRIVATE_SUBJECTS.medical, 'applications.group.health'],
-  [PRIVATE_SUBJECTS.sensitive_answer, 'applications.group.sensitive'],
-  ['emergency_contact', 'record.private.emergency'],
-  [PRIVATE_SUBJECTS.guardian, 'applications.group.guardian'],
-  [PRIVATE_SUBJECTS.pastor, 'applications.group.pastor'],
-  [PRIVATE_SUBJECTS.note, 'applications.group.notes'],
-  ['document', 'applications.detail.files'],
-  ['person', 'panel.place.people'],
-  ['data_request', 'panel.page.requests'],
-  ['travel_details', 'panel.page.travel'],
-  ['team_member', 'panel.page.teams'],
-  ['contribution', 'panel.page.contributions'],
-  ['expense', 'panel.page.expenses'],
-  ['survey_response', 'panel.page.surveys'],
-  ['contact_message', 'panel.page.inbox'],
-];
+/** The days a list is narrowed to, as its page says them. */
+export function spanText(
+  locale: Locale,
+  { from, to }: { from?: string | undefined; to?: string | undefined },
+  now: Date,
+): string | undefined {
+  const t = translator(locale);
+  const first = from === undefined ? undefined : dateText(locale, from, now);
+  const last = to === undefined ? undefined : dateText(locale, to, now);
+  if (first === undefined && last === undefined) return undefined;
+  if (first === undefined) return t('history.narrow.until', { day: last ?? '' });
+  if (last === undefined) return t('history.narrow.since', { day: first });
+  return from === to ? first : t('history.narrow.span', { first, last });
+}

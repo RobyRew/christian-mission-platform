@@ -1,0 +1,12 @@
+---
+/** A text of a letter, with what is filled in marked (./letter.ts). */
+import type { Piece } from './letter.ts';
+
+interface Props {
+  pieces: readonly Piece[];
+}
+
+const { pieces } = Astro.props;
+---
+
+{pieces.map(({ text, filled }) => (filled ? <mark>{text}</mark> : text))}

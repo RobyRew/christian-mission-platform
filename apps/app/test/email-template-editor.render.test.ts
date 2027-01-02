@@ -1,5 +1,5 @@
 // Hardening review H6 (docs/hardening.md), P1-14.1 and P1-14.2, on the editor of one email template at the
-// organisation's level (`/admin/email-templates/[key]`), drawn with the container API. The connection is a
+// organisation's level, whose posts are at `/admin/email-templates/[key]`, drawn with the container API. The connection is a
 // stand-in that holds at most one row of `email_template` for the key and answers the store's statements
 // from it: a read gives the row, a delete removes it only at the version it names, an insert writes it.
 //
@@ -97,6 +97,8 @@ vi.mock('@platform/db/context', async (importOriginal) => {
 const APP_ORIGIN = 'https://app.example.org';
 const KEY = 'application.accepted';
 const PATH = `/admin/email-templates/${KEY}`;
+/** Where its page is read (docs/slices/P1-23.md, section 4), to which a post leads. */
+const HOME = `/settings/emails/${KEY}`;
 
 /** Every setting of `app` with invented values. */
 const FULL: Readonly<Record<string, string>> = {
@@ -202,12 +204,15 @@ async function draw(body?: URLSearchParams): Promise<Drawn> {
   return { status: response.status, body: await response.text(), seeOther: locals.seeOther };
 }
 
-/** The hidden values of each form that posts `confirm=yes`: the question before a reset. */
+/**
+ * The hidden values of each question that stands open and posts `confirm=yes`: the one before a reset. The one folded
+ * under "Back to standard" is of the words the page shows, and is asked when somebody opens it.
+ */
 function questions(markup: string): Map<string, string>[] {
-  return [...markup.matchAll(/<form\b[^>]*>([\s\S]*?)<\/form>/gi)]
+  return [...markup.matchAll(/<dialog\b[^>]*\bopen\b[^>]*>([\s\S]*?)<\/dialog>/gi)]
     .map((match) => {
       const values = new Map<string, string>();
-      for (const input of (match[1] ?? '').matchAll(/<input\b([^>]*)>/gi)) {
+      for (const input of (match[1] ?? '').matchAll(/<(?:input|button)\b([^>]*)>/gi)) {
         const name = /\bname="([^"]*)"/.exec(input[1] ?? '')?.[1];
         const value = /\bvalue="([^"]*)"/.exec(input[1] ?? '')?.[1];
         if (name !== undefined) values.set(name, value ?? '');
@@ -268,7 +273,7 @@ describe('hardening H6, P1-14.1: a reset compares the version before it asks', (
     expect(stale.status).toBe(409);
     expect(storedRow()?.updated_at).toEqual(LATER);
     const done = await draw(reset(LATER, 'yes'));
-    expect(done.seeOther).toBe(`${PATH}?done=reset`);
+    expect(done.seeOther).toBe(`${HOME}?done=reset`);
     expect(standIn.state.row).toBeUndefined();
   });
 });
@@ -297,7 +302,7 @@ describe('hardening H6, P1-14.2: an address in the words is on an allowed origin
     const drawn = await draw(
       save('Read more at https://example.org and at https://app.example.org/.'),
     );
-    expect(drawn.seeOther).toBe(`${PATH}?done=save`);
+    expect(drawn.seeOther).toBe(`${HOME}?done=save`);
     expect(standIn.state.row?.paragraphs).toEqual([
       { en: 'Read more at https://example.org and at https://app.example.org/.' },
     ]);

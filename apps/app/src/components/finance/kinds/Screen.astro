@@ -1,0 +1,304 @@
+---
+/**
+ * The kinds of expense, beside Money (docs/slices/P1-23.md, section 5; docs/slices/P3-01.md, FIN-04): the ones the season
+ * in the frame uses, the ones it does not, and behind one line the ones that were put away. The catalogue is the
+ * organisation's: whoever sets its budgets opens a row to change the name in the three languages or to archive the kind.
+ * Which of them a season uses is for whoever sets the budget of that season, from the same row, or from a button at its
+ * end where the catalogue is not theirs. An expense keeps the kind it has.
+ *
+ * It posts at the address the page had (`CATEGORIES_POST`), which draws a refused post over this list with what was
+ * typed.
+ */
+import {
+  CATEGORY_NAME_MOST,
+  type Category,
+  categoryName,
+} from '@platform/season/finance/categories';
+import type { Locale, MessageKey } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+
+import Panel from '../../../layouts/Panel.astro';
+import Act from '../../lists/Act.astro';
+import Block from '../../lists/Block.astro';
+import Edit from '../../lists/Edit.astro';
+import { beyondFields, versionIn } from '../../lists/posts.ts';
+import Row from '../../lists/Row.astro';
+import Words from '../../lists/Words.astro';
+import Fold from '../../makers/Fold.astro';
+import Action from '../../panel/Action.astro';
+import DoneLine from '../../panel/DoneLine.astro';
+import Empty from '../../panel/Empty.astro';
+import Notice from '../../panel/Notice.astro';
+import type { Values } from '../../staff/form.ts';
+import { withQuery } from '../../staff/paths.ts';
+import { textIn } from '../../staff/words.ts';
+import { CATEGORIES_PATH, CATEGORIES_POST } from '../paths.ts';
+import { type Refusal, refusalCode } from '../refusal.ts';
+import { refusalText } from '../words.ts';
+import { KIND_PARAMETER, type KindsRead, NEW_KIND } from './screen.ts';
+
+interface Props extends KindsRead {
+  refusal?: Refusal | undefined;
+  /** The form that was refused: `NEW_KIND` or the id of its kind, and what it held. */
+  posted?: { form: string; values: Values } | undefined;
+  locale: Locale;
+}
+
+const { season, page, refusal, posted, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const action = withQuery(CATEGORIES_POST, url, season);
+const back = withQuery(CATEGORIES_PATH, url, season);
+const of = page?.season;
+const seasonName = of === undefined ? '' : textIn(of.name, locale);
+/** The season's own choice may still change. */
+const chooses = of !== undefined && page?.open === true;
+const kinds = page?.categories ?? [];
+const away = kinds.filter(({ archived }) => archived);
+const groups = [
+  {
+    id: 'kinds',
+    title: t('kinds.used'),
+    of: kinds.filter((each) => !each.archived && !each.hidden),
+  },
+  {
+    id: 'kinds-unused',
+    title: t('kinds.unused', { season: seasonName }),
+    of: kinds.filter((each) => !each.archived && each.hidden),
+  },
+];
+const nameField = { en: 'nameEn', ro: 'nameRo', es: 'nameEs' } as const;
+const storedOf = ({ name }: Category): Values => ({
+  nameEn: name.en,
+  nameRo: name.ro ?? '',
+  nameEs: name.es ?? '',
+});
+
+/** The form that was refused stands in the list; that of a kind put away in the meantime does not. */
+const drawn =
+  posted?.form === NEW_KIND || kinds.some((each) => each.id === posted?.form && !each.archived);
+const inFields =
+  drawn &&
+  refusal?.kind === 'refused' &&
+  (refusal.code === 'taken' ||
+    (refusal.code === 'invalid' && !beyondFields(refusal.fields, Object.values(nameField))));
+/** What is wrong with the names of the form that was refused, in words. */
+function faultsOf(form: string): ReadonlyMap<string, string> {
+  if (posted?.form !== form || refusal?.kind !== 'refused' || !inFields) return new Map();
+  if (refusal.code === 'taken') return new Map([['nameEn', t('kinds.taken')]]);
+  return new Map(
+    refusal.fields.map((field) => [
+      field,
+      t((posted.values[field] ?? '').trim() === '' ? 'season.fault.blank' : 'kinds.long'),
+    ]),
+  );
+}
+const said = refusal === undefined || inFields ? undefined : refusalText(t, refusalCode(refusal));
+
+const DONE: Readonly<Record<string, MessageKey>> = {
+  add: 'lists.done.add',
+  save: 'lists.done.save',
+  archive: 'lists.done.archive',
+  restore: 'lists.done.restore',
+  hide: 'kinds.done.hide',
+  show: 'kinds.done.show',
+};
+const done = refusal === undefined ? url.searchParams.get('done') : null;
+const about = kinds.find(({ id }) => id === url.searchParams.get(KIND_PARAMETER));
+const doneKey = done !== null && Object.hasOwn(DONE, done) ? DONE[done] : undefined;
+const sentence =
+  doneKey === undefined || about === undefined
+    ? undefined
+    : t(doneKey, { name: categoryName(about, locale), season: seasonName });
+/** What takes the last act back, while the kind is still as the act left it. */
+const undoes =
+  about === undefined
+    ? undefined
+    : done === 'archive' && about.archived
+      ? 'category.restore'
+      : done === 'hide' && about.hidden && chooses
+        ? 'category.show'
+        : undefined;
+/** What every form of a kind posts of it. */
+const fieldsOf = (kind: Category, does: string, typed?: Values): [string, string][] => [
+  ['action', does],
+  ['category', kind.id],
+  ['season', of?.id ?? ''],
+  ['expected', versionIn(kind.version, typed)],
+];
+---
+
+<Panel
+  title={page === undefined ? t('error.server.title') : t('finance.money.kindsName')}
+  place={CATEGORIES_PATH}
+  locale={locale}
+>
+  {page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <div class="ls">
+      {said !== undefined && (
+        <Notice tone="refused" role="alert">
+          <p>{said}</p>
+        </Notice>
+      )}
+      {sentence !== undefined && about !== undefined && (
+        <DoneLine
+          done={sentence}
+          undo={undoes === undefined ? undefined : { action, fields: fieldsOf(about, undoes) }}
+        />
+      )}
+      {groups.map((group, index) =>
+        index > 0 && group.of.length === 0 ? undefined : (
+          <Block
+            id={group.id}
+            title={group.title}
+            adds={index === 0 && page.canEditCatalogue ? t('kinds.add') : undefined}
+            adding={posted?.form === NEW_KIND}
+          >
+            {index === 0 && page.canEditCatalogue && (
+              <form
+                slot="add"
+                method="post"
+                action={action}
+                class="ls-form se-page"
+                aria-labelledby="kinds-new-title"
+              >
+                <input type="hidden" name="action" value="category.add" />
+                <input type="hidden" name="season" value={of?.id ?? ''} />
+                <Words
+                  id="kind-new"
+                  legend={t('kinds.name')}
+                  nameOf={(language) => nameField[language]}
+                  values={posted?.form === NEW_KIND ? posted.values : {}}
+                  faults={faultsOf(NEW_KIND)}
+                  max={CATEGORY_NAME_MOST}
+                  locale={locale}
+                />
+                <div>
+                  <Action kind="primary">{t('lists.add')}</Action>
+                </div>
+              </form>
+            )}
+            {group.of.length === 0 ? (
+              <p class="ls-note">{t('kinds.empty')}</p>
+            ) : (
+              <ul class="ls-rows" role="list">
+                {group.of.map((kind) => {
+                  const id = `kind-${kind.id}`;
+                  const again = posted?.form === kind.id;
+                  const stored = storedOf(kind);
+                  const toggle = {
+                    value: kind.hidden ? 'category.show' : 'category.hide',
+                    does: t(kind.hidden ? 'kinds.show' : 'kinds.hide'),
+                  };
+                  return page.canEditCatalogue ? (
+                    <Row
+                      id={id}
+                      name={categoryName(kind, locale)}
+                      group="kinds"
+                      open={again}
+                      locale={locale}
+                    >
+                      <Edit
+                        action={action}
+                        fields={fieldsOf(
+                          kind,
+                          'category.change',
+                          again && inFields ? posted.values : undefined,
+                        )}
+                        stored={stored}
+                        back={back}
+                        refused={again ? t('lists.unsaved') : undefined}
+                        labelledby={`${id}-name`}
+                        locale={locale}
+                      >
+                        <Words
+                          id={id}
+                          legend={t('kinds.name')}
+                          nameOf={(language) => nameField[language]}
+                          values={again ? posted.values : stored}
+                          faults={faultsOf(kind.id)}
+                          max={CATEGORY_NAME_MOST}
+                          locale={locale}
+                        />
+                        <Fragment slot="acts">
+                          {chooses && (
+                            <Act
+                              value={toggle.value}
+                              does={toggle.does}
+                              icon={kind.hidden ? 'eye' : 'minusCircle'}
+                              describedby={`${id}-name`}
+                            />
+                          )}
+                          <Act
+                            value="category.archive"
+                            does={t('lists.archive')}
+                            icon="archive"
+                            describedby={`${id}-name`}
+                          />
+                        </Fragment>
+                      </Edit>
+                    </Row>
+                  ) : (
+                    <Row
+                      id={id}
+                      name={categoryName(kind, locale)}
+                      group="kinds"
+                      still
+                      locale={locale}
+                    >
+                      {chooses && (
+                        <form slot="end" method="post" action={action}>
+                          {fieldsOf(kind, toggle.value).map(([name, value]) => (
+                            <input type="hidden" name={name} value={value} />
+                          ))}
+                          <button type="submit" class="ls-quiet" aria-describedby={`${id}-name`}>
+                            {toggle.does}
+                          </button>
+                        </form>
+                      )}
+                    </Row>
+                  );
+                })}
+              </ul>
+            )}
+          </Block>
+        ),
+      )}
+      {away.length > 0 && (
+        <Fold
+          class="ls-away"
+          title={t('lists.archived')}
+          value={new Intl.NumberFormat(locale).format(away.length)}
+        >
+          <ul class="ls-rows" role="list">
+            {away.map((kind) => {
+              const id = `kind-${kind.id}`;
+              return (
+                <Row
+                  id={id}
+                  name={categoryName(kind, locale)}
+                  group="kinds-away"
+                  still
+                  locale={locale}
+                >
+                  {page.canEditCatalogue && (
+                    <form slot="end" method="post" action={action}>
+                      {fieldsOf(kind, 'category.restore').map(([name, value]) => (
+                        <input type="hidden" name={name} value={value} />
+                      ))}
+                      <button type="submit" class="ls-quiet" aria-describedby={`${id}-name`}>
+                        {t('lists.restore')}
+                      </button>
+                    </form>
+                  )}
+                </Row>
+              );
+            })}
+          </ul>
+        </Fold>
+      )}
+    </div>
+  )}
+</Panel>

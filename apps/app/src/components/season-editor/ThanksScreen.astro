@@ -21,7 +21,7 @@ import type { Values } from '../staff/form.ts';
 import { withQuery } from '../staff/paths.ts';
 import Translated from '../staff/Translated.astro';
 import { utcText } from '../staff/words.ts';
-import { rolesPath, thanksPath } from '../thanks/paths.ts';
+import { thanksPath } from '../thanks/paths.ts';
 import { type Refusal, refusalCode } from '../thanks/refusal.ts';
 import ThanksText from '../thanks/ThanksText.astro';
 import { doneText, fieldsText, periodText, refusalText } from '../thanks/words.ts';
@@ -161,11 +161,7 @@ const period =
         </ListRow>
         {period !== null && <ListRow label={t('thanks.tab.period')} detail={period} />}
         <ListRow label={t('thanks.tab.tookPart')} detail={String(page.tookPart)} />
-        <ListRow
-          label={t('thanks.tab.alumni')}
-          detail={String(page.alumni)}
-          href={withQuery(rolesPath(read.season), Astro.url)}
-        />
+        <ListRow label={t('thanks.tab.alumni')} detail={String(page.alumni)} />
       </List>
 
       <List

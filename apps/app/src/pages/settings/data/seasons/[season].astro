@@ -1,0 +1,41 @@
+---
+/**
+ * The personal data of one season (docs/slices/P4-06.md, part 1; docs/slices/P1-23.md, section 4), behind
+ * `seasons.delete_data` for the organisation: what goes, what stays, and the two steps before it goes
+ * (components/lifecycle/SeasonScreen.astro), whose posts keep the address they had.
+ */
+import { isLifecycleError } from '@platform/db/lifecycle/errors';
+
+import {
+  loadSeasonErasePage,
+  type SeasonErasePage,
+} from '../../../../components/lifecycle/load.ts';
+import SeasonScreen from '../../../../components/lifecycle/SeasonScreen.astro';
+import { failure } from '../../../../components/staff/refusal.ts';
+import { staffRequest } from '../../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, session, locale } = staffRequest(Astro);
+let page: SeasonErasePage | undefined;
+let missing = false;
+try {
+  page = await loadSeasonErasePage(Astro.locals.services().pool, actor, {
+    season: Astro.params['season'] ?? '',
+    session,
+    now: Date.now(),
+  });
+} catch (error) {
+  missing = isLifecycleError(error);
+  const where = { requestId: Astro.locals.requestId, page: 'settings.data.season' };
+  Astro.response.status = missing ? 404 : failure(error, 'season data page failed', where).status;
+}
+---
+
+<SeasonScreen
+  page={page}
+  actor={actor}
+  missing={missing}
+  done={Astro.url.searchParams.get('done') ?? undefined}
+  locale={locale}
+/>

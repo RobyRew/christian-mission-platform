@@ -1,0 +1,44 @@
+---
+/**
+ * `/settings` (docs/slices/P1-23.md, sections 4 and 5): the settings of the organisation, one row a section with what
+ * stands in it. A section is drawn for whoever its own guard opens (`settingsSections` of src/panel/nav.ts), and its
+ * page keeps that guard: this one asks for a staff role and shows nothing else. At a desk the same list stands beside a
+ * section that is open (layouts/One.astro).
+ *
+ * The person's own things are at `/me`, and the season's at `/season`.
+ */
+import Empty from '../../components/panel/Empty.astro';
+import Sections from '../../components/settings/Sections.astro';
+import { settingsValues } from '../../components/settings/values.ts';
+import Panel from '../../layouts/Panel.astro';
+import { placeOf, settingsSections } from '../../panel/nav.ts';
+import { panelFrame } from '../../panel/season.ts';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const place = placeOf(Astro.routePattern, Astro.url.pathname, Astro.params);
+const { season, carried } = await panelFrame(Astro.locals, actor, place, Astro.url);
+const sections = settingsSections({
+  actor,
+  place,
+  t,
+  url: Astro.url,
+  season: season === undefined ? undefined : { id: season.id, carried },
+});
+const values = await settingsValues(
+  Astro.locals,
+  actor,
+  sections.map(({ section }) => section),
+  { locale, t },
+);
+---
+
+<Panel title={t('panel.place.settings')} locale={locale}>
+  {sections.length === 0 ? (
+    <Empty title={t('panel.settings.none')} icon="sliders" />
+  ) : (
+    <Sections sections={sections} values={values} />
+  )}
+</Panel>

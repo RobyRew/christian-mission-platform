@@ -1,0 +1,37 @@
+---
+/**
+ * What each role may do (docs/slices/P1-23.md, section 5), under Access and behind its guard, `roles.assign` for the
+ * organisation: whoever gives a role reads what it opens. Whoever holds `roles.define` too adds a role here (`?add=1`)
+ * and opens one of them in the editor, whose pages and posts stay at `/admin/roles/definitions` behind that permission.
+ */
+import { mayDefine, type RoleDefinition } from '@platform/core/access/definitions';
+
+import {
+  ADD_PARAMETER,
+  definitionRefusalOf,
+  loadDefinitions,
+} from '../../../components/role-definitions/definitions.ts';
+import TablePage from '../../../components/role-definitions/TablePage.astro';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+let roles: RoleDefinition[] | undefined;
+try {
+  roles = await loadDefinitions(Astro.locals.services().pool, actor, 'roles.assign');
+} catch (error) {
+  const refusal = definitionRefusalOf(error, {
+    requestId: Astro.locals.requestId,
+    page: 'access.roles',
+  });
+  Astro.response.status = refusal.status;
+}
+---
+
+<TablePage
+  roles={roles}
+  edits={mayDefine(actor).allowed}
+  adding={Astro.url.searchParams.get(ADD_PARAMETER) === '1'}
+  locale={locale}
+/>

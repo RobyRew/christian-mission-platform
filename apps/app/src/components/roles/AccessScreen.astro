@@ -1,0 +1,253 @@
+---
+/**
+ * Who holds what, on Access and on "Who runs it" of a season (docs/slices/P1-23.md, section 5; picture 22). On Access:
+ * whoever is always in the office, then each season's own people under its sea, with the way to its settings. On a
+ * season's page: its own people alone. Under them whoever stands in for somebody now, and what is over when it is asked
+ * for (`?all=1`).
+ *
+ * A sheet stands over the list: giving access (`?give=1`), one role or one invitation (`?open=<id>`), and the one whose
+ * form was refused or came back from the second step. The question of the second step goes before it.
+ */
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { sees } from '../../panel/nav.ts';
+import type { FrameSeason } from '../../panel/season.ts';
+import Action from '../panel/Action.astro';
+import Notice from '../panel/Notice.astro';
+import { headSea } from '../season-editor/office.ts';
+import SeasonSea from '../shell/SeasonSea.astro';
+import { withQuery } from '../staff/paths.ts';
+import SecondStep from '../step-up/SecondStep.astro';
+import StepDone from '../step-up/StepDone.astro';
+
+import type { Drawn } from './drawn.ts';
+import GiveSheet from './GiveSheet.astro';
+import Invited from './Invited.astro';
+import InviteSheet from './InviteSheet.astro';
+import Leaders from './Leaders.astro';
+import { mayChoose, onScreen } from './load.ts';
+import Over from './Over.astro';
+import {
+  ALL_PARAMETER,
+  GIVE_PARAMETER,
+  OPEN_PARAMETER,
+  postAddress,
+  ROLE_PARAMETER,
+  ROLE_TABLE_PATH,
+  RUNS_PATH,
+  screenAddress,
+  screenPath,
+  showsAll,
+} from './paths.ts';
+import People from './People.astro';
+import RefusalLine from './RefusalLine.astro';
+import RoleSheet from './RoleSheet.astro';
+import { accessRows } from './rows.ts';
+import StandIns from './StandIns.astro';
+import { doneLine } from './words.ts';
+import { textIn } from '../staff/words.ts';
+import '../staff/editor.css';
+import './roles.css';
+
+interface Props {
+  drawn: Drawn;
+  /** The seasons of the frame, for the sea before the name of each. */
+  seasons: readonly FrameSeason[];
+}
+
+const { drawn, seasons } = Astro.props;
+const { screen, data, actor, url, locale, now, refusal, posted } = drawn;
+const t = translator(locale);
+const all = showsAll(url);
+const rows = accessRows(data.assignments, data.invitations, {
+  self: actor.person,
+  now,
+  first: data.inHand,
+  order: [...data.places.seasons.keys()],
+});
+const own = screen.kind === 'season' ? rows.seasons[0] : undefined;
+const done = refusal === undefined ? doneLine(t, url.searchParams.get('done')) : undefined;
+
+const gives = data.choices.length > 0;
+const id =
+  posted !== undefined && 'id' in posted ? posted.id : url.searchParams.get(OPEN_PARAMETER);
+const standsIn = rows.standIns.some(({ view }) => view.id === id);
+const held =
+  standsIn || posted?.action === 'grant'
+    ? undefined
+    : data.assignments.find((view) => view.id === id && onScreen(view.scope, screen));
+const invited =
+  posted?.action === 'grant'
+    ? undefined
+    : data.invitations.find((view) => view.id === id && onScreen(view.scope, screen));
+const giving =
+  gives &&
+  (posted?.action === 'grant' ||
+    (posted === undefined && url.searchParams.get(GIVE_PARAMETER) === '1'));
+const sheet = giving || held !== undefined || invited !== undefined;
+const partOf =
+  posted === undefined || !('id' in posted)
+    ? 'grant'
+    : `${posted.action === 'resend' || posted.action === 'cancel' ? 'invitation' : 'assignment'}-${encodeURIComponent(posted.id)}`;
+
+const secondAdmin =
+  screen.kind === 'org' &&
+  rows.lone &&
+  !rows.secondAsked &&
+  mayChoose(data.choices, 'system_admin', { type: 'org' });
+const switchAddress = withQuery(screenPath(screen), url, {
+  ...(screen.kind === 'season' ? { season: screen.season } : {}),
+  ...(all ? {} : { [ALL_PARAMETER]: '1' }),
+});
+const readsTable = screen.kind === 'org' && sees(actor, ROLE_TABLE_PATH, {});
+---
+
+<SecondStep back={`${postAddress(screen, url)}#${partOf}`} locale={locale} />
+{giving && <GiveSheet drawn={drawn} />}
+{!giving && held !== undefined && <RoleSheet drawn={drawn} view={held} />}
+{!giving && invited !== undefined && <InviteSheet drawn={drawn} view={invited} />}
+
+<div
+  class:list={[
+    'ro-access',
+    sheet && 'ro-access--beside',
+    screen.kind === 'season' && 'ro-access--season',
+  ]}
+>
+  {done !== undefined && (
+    <Notice tone="done">
+      <p>{done}</p>
+    </Notice>
+  )}
+  {!sheet && (
+    <RefusalLine
+      refusal={refusal}
+      locale={locale}
+      fieldId={() => undefined}
+      fieldLabel={() => t('access.role')}
+    />
+  )}
+  {!sheet && posted !== undefined && <StepDone locale={locale} />}
+  {screen.kind === 'org' && rows.lone && (
+    <div class="ro-lone">
+      <p>{t('access.lone')}</p>
+      {secondAdmin && (
+        <Action
+          href={screenAddress(screen, url, {
+            [GIVE_PARAMETER]: '1',
+            [ROLE_PARAMETER]: 'system_admin',
+          })}
+        >
+          {t('access.lone.add')}
+        </Action>
+      )}
+    </div>
+  )}
+
+  {screen.kind === 'org' ? (
+    <section aria-labelledby="office">
+      <div class="ro-head">
+        <h2 id="office">{t('access.office')}</h2>
+        <span aria-hidden="true">{t('access.role')}</span>
+        <span aria-hidden="true">{t('access.second')}</span>
+      </div>
+      <People drawn={drawn} people={rows.office}>
+        <Invited drawn={drawn} invitations={rows.invited} />
+      </People>
+    </section>
+  ) : (
+    <section aria-labelledby="office">
+      <div class="ro-top">
+        <h2 id="office">{t('app.view.whoRuns')}</h2>
+        {gives && (
+          <Action
+            kind="primary"
+            icon="plus"
+            href={screenAddress(screen, url, { [GIVE_PARAMETER]: '1' })}
+          >
+            {t('access.give')}
+          </Action>
+        )}
+      </div>
+      {own !== undefined && own.people.length + own.invitations.length > 0 && (
+        <div class="ro-head ro-head--columns" aria-hidden="true">
+          <span />
+          <span>{t('access.role')}</span>
+          <span>{t('access.second')}</span>
+        </div>
+      )}
+      {own === undefined ||
+      own.people.length + own.invitations.length + data.leaders.length === 0 ? (
+        <p class="ro-nobody">{t('access.nobody')}</p>
+      ) : (
+        <People drawn={drawn} people={own.people}>
+          <Invited drawn={drawn} invitations={own.invitations} />
+          <Leaders leaders={data.leaders} locale={locale} />
+        </People>
+      )}
+    </section>
+  )}
+
+  {screen.kind === 'org' &&
+    rows.seasons.map(({ season, people, invitations }) => {
+      const names = data.places.seasons.get(season);
+      const shown = seasons.find((each) => each.id === season);
+      const leaders = season === data.inHand ? data.leaders : [];
+      const heading = `season-${season}`;
+      return names === undefined ? null : (
+        <section aria-labelledby={heading} class="ro-only">
+          <div class="ro-only-head">
+            {shown !== undefined && <SeasonSea sea={headSea(shown, shown)} size="small" />}
+            <h2 id={heading}>{t('access.only', { season: textIn(names, locale) })}</h2>
+            <a class="ro-soft" href={withQuery(RUNS_PATH, url, { season })}>
+              {t('access.seasonSettings')}
+            </a>
+          </div>
+          {people.length + invitations.length + leaders.length === 0 ? (
+            <p class="ro-nobody">{t('access.nobody')}</p>
+          ) : (
+            <People drawn={drawn} people={people} small>
+              <Invited drawn={drawn} invitations={invitations} small />
+              <Leaders leaders={leaders} locale={locale} small />
+            </People>
+          )}
+        </section>
+      );
+    })}
+
+  {rows.standIns.length > 0 && (
+    <section aria-labelledby="stands-in">
+      <h2 id="stands-in">{t('access.standsIn')}</h2>
+      <StandIns drawn={drawn} standIns={rows.standIns} />
+    </section>
+  )}
+
+  {all && (
+    <section aria-labelledby="over">
+      <h2 id="over">{t('access.past')}</h2>
+      {rows.over.length === 0 ? (
+        <p class="ro-nobody">{t('access.past.none')}</p>
+      ) : (
+        <Over drawn={drawn} over={rows.over} />
+      )}
+    </section>
+  )}
+
+  <ul class="ro-more" role="list">
+    {readsTable && (
+      <li>
+        <a href={withQuery(ROLE_TABLE_PATH, url)}>
+          <span>{t('access.table')}</span>
+          <Icon name="chevronRight" size={17} />
+        </a>
+      </li>
+    )}
+    <li>
+      <a href={switchAddress}>
+        <span>{t(all ? 'access.past.hide' : 'access.past')}</span>
+        <Icon name={all ? 'chevronUp' : 'chevronRight'} size={17} />
+      </a>
+    </li>
+  </ul>
+</div>

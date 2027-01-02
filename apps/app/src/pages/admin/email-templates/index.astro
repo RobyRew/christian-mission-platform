@@ -1,28 +1,12 @@
 ---
 /**
- * The email templates of the organisation (docs/slices/P1-14.md, decision 26; the lead's ruling 21 before
- * part 2c), behind `seasons.manage` for the organisation, an item of the panel's group Messages: each key
- * whose words staff may edit, with what it is for, the level whose words apply, the translations they lack
- * and the seasons with words of their own (components/email-templates/). No script.
+ * The address the list of the automatic emails had, behind `seasons.manage` for the organisation: it leads on to
+ * `/settings/emails` in one step (docs/slices/P1-23.md, section 4). The posts of one email stay under it.
  */
-import ListScreen from '../../../components/email-templates/ListScreen.astro';
-import { listBack } from '../../../components/form-builder/empty-back.ts';
-import { templateListPage } from '../../../components/email-templates/page.ts';
-import { ORGANISATION_LEVEL } from '../../../components/email-templates/paths.ts';
-import { staffRequest } from '../../../staff.ts';
-import '../../../components/staff/editor.css';
-import '../../../components/email-templates/templates.css';
+import { EMAILS_PATH } from '../../../components/email-templates/paths.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
 
 export const prerender = false;
 
-const staff = staffRequest(Astro);
-const result = await templateListPage(Astro, staff, ORGANISATION_LEVEL, 'templates.list');
+Astro.locals.seeOther = withQuery(EMAILS_PATH, Astro.url);
 ---
-
-<ListScreen
-  level={ORGANISATION_LEVEL}
-  result={result}
-  locale={staff.locale}
-  url={Astro.url}
-  back={listBack(staff.actor)}
-/>

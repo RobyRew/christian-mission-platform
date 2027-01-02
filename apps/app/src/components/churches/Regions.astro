@@ -1,0 +1,168 @@
+---
+/**
+ * The regions, on the section Churches and regions of Settings (docs/slices/P1-23.md, section 5; docs/slices/P1-01.md,
+ * part 2, rulings 40 and 41): a row each, in their order, with its countries and what it is asked for in the season in
+ * hand, which opens its names, its countries and its place in the order. What a season asks is changed in the season, to
+ * which the open row leads.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import type { Locale } from '@platform/i18n';
+import { countryNames, translator } from '@platform/i18n';
+
+import { sees } from '../../panel/nav.ts';
+import { nameIn } from '../applications/words.ts';
+import Act from '../lists/Act.astro';
+import Block from '../lists/Block.astro';
+import Edit from '../lists/Edit.astro';
+import { versionIn } from '../lists/posts.ts';
+import Row from '../lists/Row.astro';
+import Action from '../panel/Action.astro';
+import { NEW_REGION } from '../season-editor/region.ts';
+import { REGIONS_PATH, REGIONS_POST, SETTINGS_PATH } from '../season-editor/paths.ts';
+import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import { textIn } from '../staff/words.ts';
+import RegionFields from './RegionFields.astro';
+import { namesRead, type RegionPosted } from './regions.ts';
+import type { ScreenRead } from './screen.ts';
+import { countriesText, priceText, regionField } from './words.ts';
+
+interface Props {
+  read: ScreenRead;
+  actor: Actor;
+  posted?: RegionPosted | undefined;
+  /** The key of the region whose row stands open. */
+  open?: string | undefined;
+  locale: Locale;
+}
+
+const { read, actor, posted, open, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const { regions, costs, season } = read;
+const action = withQuery(REGIONS_POST, url);
+const countries = countryNames(locale);
+const seasonName = season === undefined ? undefined : nameIn(season.name, locale);
+const prices =
+  season !== undefined && sees(actor, SETTINGS_PATH, {})
+    ? `${withQuery(SETTINGS_PATH, url, { season: season.id })}#sd-price`
+    : undefined;
+
+/** What is wrong with the fields of a form, in words. */
+function faultsOf(form: string): ReadonlyMap<string, string> {
+  if (posted?.form !== form || posted.refusal.kind !== 'invalid') return new Map();
+  return new Map(
+    [...posted.refusal.faults].map(([field, code]) => [
+      regionField(field),
+      code === 'taken' ? t('regions.taken') : t(`season.fault.${code}`),
+    ]),
+  );
+}
+const namesOf = (name: Readonly<Partial<Record<Locale, string | null>>>): Values => ({
+  'name.en': name['en'] ?? '',
+  'name.ro': name['ro'] ?? '',
+  'name.es': name['es'] ?? '',
+});
+---
+
+<Block
+  id="regions"
+  title={t('region.title')}
+  adds={t('region.add')}
+  adding={posted?.form === NEW_REGION}
+  column={regions.length === 0 ? undefined : seasonName}
+>
+  <form
+    slot="add"
+    method="post"
+    action={action}
+    class="ls-form se-page"
+    aria-labelledby="regions-new-title"
+  >
+    <input type="hidden" name="action" value="region.save" />
+    <input type="hidden" name="form" value={NEW_REGION} />
+    <RegionFields
+      id="region-new"
+      regions={regions}
+      countries={countries}
+      values={posted?.form === NEW_REGION ? posted.values : {}}
+      faults={faultsOf(NEW_REGION)}
+      locale={locale}
+    />
+    <div>
+      <Action kind="primary">{t('lists.add')}</Action>
+    </div>
+  </form>
+  {regions.length === 0 ? (
+    <p class="ls-note">{t('region.empty')}</p>
+  ) : (
+    <ul class="ls-rows" role="list">
+      {regions.map((region, index) => {
+        const id = `region-${region.key}`;
+        const stored = { ...namesOf(region.name), country: '' };
+        const again = posted?.form === region.key;
+        const refused = again && posted.refusal.kind === 'invalid';
+        return (
+          <Row
+            id={id}
+            name={textIn(region.name, locale)}
+            under={countriesText(t, locale, region, countries) || t('region.noCountries')}
+            value={season === undefined ? undefined : priceText(t, locale, costs.get(region.key))}
+            valueSays={seasonName}
+            group="regions"
+            open={again || open === region.key}
+            locale={locale}
+          >
+            <Edit
+              action={action}
+              fields={[
+                ['action', 'region.save'],
+                ['form', region.key],
+                ['key', region.key],
+                ['expected', versionIn(namesRead(region), refused ? posted.values : undefined)],
+              ]}
+              stored={stored}
+              back={withQuery(REGIONS_PATH, url)}
+              refused={refused ? t('lists.unsaved') : undefined}
+              labelledby={`${id}-name`}
+              locale={locale}
+            >
+              <RegionFields
+                id={id}
+                region={region}
+                regions={regions}
+                countries={countries}
+                values={again ? { ...stored, ...posted.values } : stored}
+                faults={faultsOf(region.key)}
+                locale={locale}
+              />
+              <Fragment slot="acts">
+                {index > 0 && (
+                  <Act
+                    value="region.up"
+                    does={t('lists.up')}
+                    icon="chevronUp"
+                    describedby={`${id}-name`}
+                  />
+                )}
+                {index < regions.length - 1 && (
+                  <Act
+                    value="region.down"
+                    does={t('lists.down')}
+                    icon="chevronDown"
+                    describedby={`${id}-name`}
+                  />
+                )}
+                {prices !== undefined && (
+                  <a class="ls-quiet" href={prices}>
+                    {t('regions.prices')}
+                  </a>
+                )}
+              </Fragment>
+            </Edit>
+          </Row>
+        );
+      })}
+    </ul>
+  )}
+</Block>

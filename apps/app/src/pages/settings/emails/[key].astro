@@ -1,0 +1,25 @@
+---
+/**
+ * One automatic email of the organisation (docs/slices/P1-23.md, section 5), behind `seasons.manage` for the
+ * organisation. Its forms post to the address it had (pages/admin/email-templates/[key].astro), which leads back here;
+ * its letters are filled from the season in the frame. A key that stands in no list is 404.
+ */
+import EmailScreen from '../../../components/email-templates/EmailScreen.astro';
+import { emailPage } from '../../../components/email-templates/page.ts';
+import { EMAIL_PLACE, ORGANISATION_STAND } from '../../../components/email-templates/paths.ts';
+import { panelFrame } from '../../../panel/season.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const staff = staffRequest(Astro);
+const place = { pattern: EMAIL_PLACE.organisation, params: Astro.params };
+const { season } = await panelFrame(Astro.locals, staff.actor, place, Astro.url);
+const result = await emailPage(Astro, staff, ORGANISATION_STAND, {
+  named: Astro.params['key'],
+  page: 'templates.editor',
+  sample: season?.id,
+});
+---
+
+{result.kind === 'draw' && <EmailScreen result={result} locale={staff.locale} />}

@@ -1,5 +1,5 @@
 // The rules of the notices page and of the template editor that need no database (docs/hardening.md,
-// P1-14 part 2c): switchNotice, editableKey, postedTexts, faultsOfTexts, expectedOf, refusalOf and
+// P1-14 part 2c): switchNotice, listedKey, postedTexts, faultsOfTexts, expectedOf, refusalOf and
 // faultText. The read of the person's actor and the writes of the choices are stand-ins; the catalogue
 // has one added entry, an editable key a season may not override, so that the season's level has a
 // key to refuse. Every id and name is invented.
@@ -16,9 +16,10 @@ import type pg from 'pg';
 import {
   expectedOf,
   faultsOfTexts,
+  performPost,
   postedTexts,
 } from '../src/components/email-templates/actions.ts';
-import { editableKey, editableKeys } from '../src/components/email-templates/paths.ts';
+import { isEditable, listedKey, listedKeys } from '../src/components/email-templates/paths.ts';
 import { refusalOf, TemplateNotFound } from '../src/components/email-templates/refusal.ts';
 import { faultText } from '../src/components/email-templates/words.ts';
 import { switchNotice } from '../src/components/notifications/notices.ts';
@@ -110,28 +111,52 @@ describe('switchNotice: only the kinds the roles bring, only well-formed posts',
   });
 });
 
-describe('editableKey: the keys of the catalogue whose words staff may edit', () => {
+describe('listedKey: the emails of a level, and the ones whose words it may change', () => {
   const ORGANISATION = { kind: 'organisation' } as const;
   const SEASON = { kind: 'season', season: '5ca1e000-0000-4000-8000-0000000000a1' } as const;
 
   test.each([
     ['a name outside the catalogue', 'invoice.reminder'],
     ['a name of the object prototype', 'constructor'],
-    ['a key that is not editable', 'survey.invitation'],
+    ['an answer somebody writes each time', 'contact.reply'],
+    ['a notice to the office', 'notice.health_report'],
     ['nothing', undefined],
   ])('%s names no page at either level', (_name, value) => {
-    expect(editableKey(ORGANISATION, value)).toBeUndefined();
-    expect(editableKey(SEASON, value)).toBeUndefined();
+    expect(listedKey(ORGANISATION, value)).toBeUndefined();
+    expect(listedKey(SEASON, value)).toBeUndefined();
   });
 
-  test('an editable key names its page; at a season only if it is seasonBound', () => {
-    expect(editableKey(ORGANISATION, 'application.accepted')).toBe('application.accepted');
-    expect(editableKey(SEASON, 'application.accepted')).toBe('application.accepted');
+  // docs/slices/P1-23.md, section 5: every automatic email stands in the organisation's list, the reminder among them.
+  test('an email whose words are fixed has a page at the organisation, where none of its words may change', () => {
+    for (const key of ['trip.reminder', 'survey.invitation', 'applicant.code'] as const) {
+      expect(listedKey(ORGANISATION, key)).toBe(key);
+      expect(isEditable(ORGANISATION, key)).toBe(false);
+      expect(listedKey(SEASON, key)).toBeUndefined();
+    }
+  });
+
+  test('a post to a key whose words are fixed is answered as one that does not exist', async () => {
+    const input = {
+      level: ORGANISATION,
+      personId: 'example-person',
+      allowedOrigins: [],
+      form: form({ action: 'save', 'heading.en': 'Hello', 'paragraphs.0.en': 'Text' }),
+    };
+    await expect(performPost(CLIENT, { ...input, key: 'trip.reminder' })).rejects.toBeInstanceOf(
+      TemplateNotFound,
+    );
+  });
+
+  test('an editable key names its page, and may change there; at a season only if it is seasonBound', () => {
+    expect(listedKey(ORGANISATION, 'application.accepted')).toBe('application.accepted');
+    expect(listedKey(SEASON, 'application.accepted')).toBe('application.accepted');
     expect(TEMPLATES['role.waiting'].seasonBound).toBe(false);
-    expect(editableKey(ORGANISATION, 'role.waiting')).toBe('role.waiting');
-    expect(editableKey(SEASON, 'role.waiting')).toBeUndefined();
-    expect(editableKeys(SEASON)).not.toContain('role.waiting');
-    expect(editableKeys(ORGANISATION)).toContain('role.waiting');
+    expect(listedKey(ORGANISATION, 'role.waiting')).toBe('role.waiting');
+    expect(listedKey(SEASON, 'role.waiting')).toBeUndefined();
+    expect(listedKeys(SEASON)).not.toContain('role.waiting');
+    expect(listedKeys(ORGANISATION)).toContain('role.waiting');
+    expect(isEditable(ORGANISATION, 'role.waiting')).toBe(true);
+    expect(isEditable(SEASON, 'role.waiting')).toBe(false);
   });
 });
 

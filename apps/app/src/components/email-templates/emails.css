@@ -1,0 +1,650 @@
+/*
+ * The automatic emails (docs/slices/P1-23.md, section 5): their list, and one of them beside its letter. `em-` names a
+ * class of these pages. Tokens of packages/ui only; the letter is drawn with the tokens whose values the base template
+ * of packages/email writes out (`LAYOUT_COLOURS`: --ground, --ink, --mp-brand, --mp-on-brand). No rule needs a script.
+ */
+
+/* ---- The list, as picture 22 has its rows --------------------------------------------------------------- */
+
+.em {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  max-width: 56rem;
+  container: em / inline-size;
+}
+
+.em-group {
+  min-width: 0;
+}
+
+.em-group-head h2 {
+  margin: 0;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+.em-group-head span {
+  display: none;
+}
+
+.em-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.em-rows > li:not(:last-child) {
+  border-block-end: 0.0625rem solid var(--hair-soft);
+}
+
+.em-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'name langs end'
+    'whose langs end';
+  align-items: center;
+  align-content: center;
+  gap: 0 0.75rem;
+  box-sizing: border-box;
+  min-height: 4rem;
+  padding-block: 0.5rem;
+  color: var(--ink);
+  font-size: var(--sh-text);
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.em-name {
+  display: flex;
+  flex-direction: column;
+  grid-area: name;
+  min-width: 0;
+}
+
+.em-title {
+  font-weight: 620;
+  overflow-wrap: break-word;
+}
+
+.em-quiet {
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+.em-whose {
+  grid-area: whose;
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+.em-langs {
+  display: flex;
+  flex-direction: column;
+  grid-area: langs;
+  align-items: flex-end;
+  max-width: 10rem;
+  font-size: var(--mp-text-small);
+  text-align: end;
+}
+
+.em-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--rw-ok);
+  font-weight: 600;
+}
+
+.em-lacks {
+  color: var(--rw-warn);
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+/* The open ring picture 22 marks what is missing with. */
+.em-langs .em-lacks {
+  position: relative;
+  padding-inline-start: 1.375rem;
+  text-align: start;
+}
+
+.em-langs .em-lacks::before {
+  position: absolute;
+  inset-block-start: 0.3125em;
+  inset-inline-start: 0.1875rem;
+  box-sizing: border-box;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 0.125rem solid currentcolor;
+  border-radius: 9999rem;
+  content: '';
+}
+
+.em-end {
+  grid-area: end;
+  color: var(--ink-3);
+}
+
+.em-row:focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+@media (hover: hover) {
+  .em-row:hover .em-title {
+    text-decoration: underline;
+    text-underline-offset: 0.25rem;
+  }
+}
+
+/* The columns follow the room the list has, not the window: with text at twice its size there is little of it. */
+@container em (min-width: 36rem) {
+  .em-group-head,
+  .em-row {
+    display: grid;
+    grid-template-areas: 'name whose langs end';
+    grid-template-columns: minmax(0, 1fr) 9.5rem 12rem 1.0625rem;
+    column-gap: 0.75rem;
+  }
+
+  .em-group-head {
+    grid-template-areas: none;
+    align-items: baseline;
+    min-height: 2.5rem;
+  }
+
+  .em-group-head span {
+    display: inline;
+    color: var(--ink-3);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  .em-row {
+    min-height: 3.5rem;
+  }
+
+  .em-whose {
+    color: var(--ink);
+    font-size: inherit;
+  }
+
+  .em-langs {
+    align-items: flex-start;
+    max-width: none;
+    font-size: inherit;
+    text-align: start;
+  }
+}
+
+/* What is missing is a sentence: on a phone it stands under the name, over the whole row. */
+@container em (max-width: 35.999rem) {
+  .em-row:has(.em-lacks) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'name end'
+      'whose end'
+      'langs end';
+  }
+
+  .em-row:has(.em-lacks) .em-langs {
+    align-items: flex-start;
+    max-width: none;
+    text-align: start;
+  }
+}
+
+@container em (max-width: 15.999rem) {
+  .em-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'name end'
+      'whose end'
+      'langs end';
+  }
+
+  .em-langs {
+    align-items: flex-start;
+    max-width: none;
+    text-align: start;
+  }
+}
+
+/* ---- One email ------------------------------------------------------------------------------------------ */
+
+.em-one {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+/* The name of the email inside the settings of a season, with the way back to their list. */
+.em-under {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-block-end: -1.25rem;
+}
+
+.em-under h2 {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.em-back {
+  display: none;
+}
+
+.em-line {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--sh-text);
+}
+
+.em-bar,
+.em-do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.em-bar {
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+.em-form {
+  min-width: 0;
+}
+
+.em-sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  align-items: start;
+  gap: 2rem;
+  padding-block-start: 0.5rem;
+}
+
+.em-sides--alone {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 34rem;
+}
+
+.em-words,
+.em-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.em-words {
+  gap: 1.125rem;
+}
+
+.em-field {
+  gap: 0.375rem;
+  container: em-field / inline-size;
+}
+
+.em-part {
+  min-width: 0;
+}
+
+.em-part[hidden] {
+  display: none;
+}
+
+/*
+ * One language at a time, in the form and in the letter alike. A field that is refused, or that English still
+ * needs, is drawn whatever the language chosen: a post it stops is never stopped out of sight.
+ */
+.em-one:has(input[name='shown'][value='en']:checked)
+  [data-language]:not([data-language='en'], :has([aria-invalid='true'])),
+.em-one:has(input[name='shown'][value='ro']:checked)
+  [data-language]:not([data-language='ro'], :has(:invalid, [aria-invalid='true'])),
+.em-one:has(input[name='shown'][value='es']:checked)
+  [data-language]:not([data-language='es'], :has(:invalid, [aria-invalid='true'])) {
+  display: none;
+}
+
+.em-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+  min-height: 1.75rem;
+}
+
+.em-label label {
+  flex: none;
+  max-width: 100%;
+  font-size: var(--sh-text);
+  font-weight: 620;
+}
+
+/*
+ * What may be written: chips on the line of the label of the field in use, and of the first one until there is one, so
+ * that the page has one row of them. Their room is kept, and they go sideways where they do not fit.
+ */
+.em-put {
+  display: flex;
+  visibility: hidden;
+  gap: 0.25rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.em-field:focus-within .em-put,
+.em-words:not(:focus-within) .em-part:nth-child(1 of .em-part) .em-put {
+  visibility: visible;
+}
+
+/* With text at twice its size the chips have a line of their own. */
+@container em-field (max-width: 15.999rem) {
+  .em-label {
+    flex-wrap: wrap;
+  }
+
+  .em-put {
+    max-width: 100%;
+  }
+}
+
+.em-put[hidden] {
+  display: none;
+}
+
+.em-put button {
+  flex: none;
+  min-height: 1.75rem;
+  margin: 0;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: 9999rem;
+  background: var(--ground-2);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.em-put button:focus-visible,
+.em-add:focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: -0.125rem;
+}
+
+@media (hover: hover) {
+  .em-put button:hover {
+    background: color-mix(in srgb, var(--ink) 12%, var(--ground));
+    color: var(--ink);
+  }
+}
+
+@media (pointer: coarse), (max-width: 47.999rem) {
+  .em-put button {
+    min-height: var(--mp-target);
+  }
+}
+
+.em-field textarea {
+  field-sizing: content;
+  min-height: 5.5rem;
+  resize: vertical;
+}
+
+.em-note,
+.em-field .em-lacks {
+  margin: 0;
+  font-size: var(--mp-text-small);
+}
+
+.em-note {
+  color: var(--ink-3);
+}
+
+.em-field .em-lacks {
+  font-weight: 500;
+}
+
+.em-add {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.5rem;
+  min-height: var(--mp-target);
+  margin: -0.375rem 0 0 -0.625rem;
+  padding: 0 0.75rem 0 0.625rem;
+  border: 0;
+  border-radius: 9999rem;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--sh-text);
+  font-weight: 620;
+  cursor: pointer;
+}
+
+.em-add[hidden] {
+  display: none;
+}
+
+@media (hover: hover) {
+  .em-add:hover {
+    background: var(--ground-2);
+    color: var(--ink);
+  }
+}
+
+.em-holes {
+  margin: 0;
+  padding: 0;
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+  list-style: none;
+}
+
+/* ---- The letter ----------------------------------------------------------------------------------------- */
+
+.em-seen {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  min-width: 0;
+}
+
+.em-sheet {
+  overflow: hidden;
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+  box-shadow: var(--mp-shadow);
+}
+
+.em-envelope {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 1rem 1.5rem;
+}
+
+.em-envelope p {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.em-subject {
+  font-size: var(--sh-text);
+  font-weight: 640;
+}
+
+.em-mail {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.5rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+  background: var(--ground);
+  color: var(--ink);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.em-mail p {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.em-mark {
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.em-heading {
+  padding-block-start: 0.5rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.em-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.em-action {
+  padding-block: 0.5rem;
+}
+
+.em-button {
+  display: inline-block;
+  padding: 0.75rem 1.5rem;
+  border-radius: 0.75rem;
+  background: var(--mp-brand);
+  color: var(--mp-on-brand);
+  font-weight: 600;
+}
+
+.em-foot {
+  font-size: 0.8125rem;
+}
+
+/* What is filled in for each person. */
+.em-letter mark {
+  padding: 0.0625rem 0.25rem;
+  border-radius: 0.375rem;
+  background: color-mix(in srgb, var(--mp-brand) 20%, transparent);
+  color: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.em-button mark {
+  background: color-mix(in srgb, var(--mp-on-brand) 14%, transparent);
+}
+
+.em-plain summary,
+.em-typed summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: 620;
+  text-decoration: underline;
+  text-decoration-color: var(--ink-3);
+  text-underline-offset: 0.25rem;
+  cursor: pointer;
+}
+
+.em-plain summary:focus-visible,
+.em-typed summary:focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+.em-plain pre {
+  margin: 0;
+  padding: 1rem 1.25rem;
+  border-radius: var(--rw-r-card);
+  background: var(--ground-2);
+  font-family: inherit;
+  font-size: var(--mp-text-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* What was typed over words somebody else saved meanwhile. */
+
+.em-typed dl {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.em-typed dt {
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+.em-typed dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * Where the letter stands beside its words it stays in sight while they scroll; the page of a phone has its own way
+ * back, on the line of the title.
+ */
+@media (min-width: 64rem) {
+  .em-seen {
+    position: sticky;
+    inset-block-start: 1rem;
+  }
+
+  .em-back {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 9999rem;
+    background: var(--ground-2);
+    color: var(--ink);
+  }
+
+  .em-back:focus-visible {
+    outline: 0.125rem solid var(--rw-focus);
+    outline-offset: 0.125rem;
+  }
+}
+
+/* Where the buttons stand under the languages, the words of the quiet one begin at the edge of the page. */
+@media (max-width: 47.999rem) {
+  .em-do > .pk-ask {
+    margin-inline-start: -0.8125rem;
+  }
+}
+
+@media print {
+  .em-bar,
+  .em-add,
+  .em-put {
+    display: none;
+  }
+}

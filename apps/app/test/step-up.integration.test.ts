@@ -111,6 +111,9 @@ const SUMMER = '5eed0002-0000-4000-8000-000000000001';
 /** A revocation of an assignment that does not exist: a post that passed the guard answers 404. */
 const NO_ASSIGNMENT = new URLSearchParams({ action: 'revoke', id: randomUUID() });
 const ROLES_PATH = '/admin/roles';
+/** Where a read of that address leads on to (docs/slices/P1-23.md, section 4), and its sheet that gives a role. */
+const ACCESS_PATH = '/settings/access';
+const GIVE = `${ACCESS_PATH}?give=1`;
 
 // ---------------------------------------------------------------------------------------------------------
 // The stand-in of the provider's Management API
@@ -848,7 +851,8 @@ describe('test 36: the recent-sign-in guard', () => {
     expect(refusalOf(answer)).toBe('recent-sign-in');
     // Reading the screen asks for none.
     const read = await browse(jar, ROLES_PATH);
-    expect(read.status).toBe(200);
+    expect([read.status, headerOf(read, 'location')]).toEqual([303, ACCESS_PATH]);
+    expect((await browse(jar, ACCESS_PATH)).status).toBe(200);
     expect(await written()).toBe(before);
   });
 
@@ -997,7 +1001,9 @@ describe('the second step over a form', () => {
     expect(await written()).toBe(before);
     expect(await heldRows()).toHaveLength(0);
     // The page drawn again has the form empty.
-    const again = await browse(jar, ROLES_PATH);
+    expect((await browse(jar, ROLES_PATH)).status).toBe(303);
+    const again = await browse(jar, GIVE);
+    expect(again.body).toContain(`action="${ROLES_PATH}"`);
     expect(valueOf(again, 'email') ?? '').toBe('');
     expect(again.body).not.toContain(REASON);
   });
@@ -1088,8 +1094,10 @@ describe('the second step over a form', () => {
       `/auth/step-up?returnTo=${encodeURIComponent(ROLES_PATH)}`,
       'user-eli',
     );
-    const other = await browse(jar, ROLES_PATH);
+    expect((await browse(jar, ROLES_PATH)).status).toBe(303);
+    const other = await browse(jar, GIVE);
     expect(other.status).toBe(200);
+    expect(other.body).toContain(`action="${ROLES_PATH}"`);
     expect(valueOf(other, 'email') ?? '').toBe('');
     expect(other.body).not.toContain(REASON);
     expect(await heldRows()).toHaveLength(1);
@@ -1116,18 +1124,19 @@ describe('the second step over a form', () => {
     const jar: Jar = new Map();
     await signInOverHttp(jar, IDENTITY_PATHS.signIn, 'user-ana');
     const before = await written();
-    for (const path of [
-      '/admin/requests',
-      `/admin/people/${NIA}/erase`,
-      `/admin/lifecycle/seasons/${SUMMER}`,
-    ]) {
+    // The posts about personal data stayed at the addresses they had, and their pages are under Settings.
+    for (const [path, back] of [
+      ['/admin/requests', '/settings/data'],
+      [`/admin/people/${NIA}/erase`, `/admin/people/${NIA}/erase`],
+      [`/admin/lifecycle/seasons/${SUMMER}`, `/settings/data/seasons/${SUMMER}`],
+    ] as const) {
       const asked = await press(jar, path, new URLSearchParams({ confirm: 'yes', season: SUMMER }));
       expect(asked.status, path).toBe(403);
       expect(wordsOf(asked), path).toContain(t('secondStep.title'));
       expect(wordsOf(asked), path).not.toContain(t('secondStep.kept'));
       expect(wordsOf(asked), path).not.toContain(t('secondStep.notKept'));
       expect(asked.body, path).toMatch(
-        new RegExp(`action="/auth/step-up\\?returnTo=${encodeURIComponent(path)}`),
+        new RegExp(`action="/auth/step-up\\?returnTo=${encodeURIComponent(back)}`),
       );
     }
     expect(await heldRows()).toHaveLength(0);
@@ -1217,8 +1226,10 @@ describe('the second step over a form', () => {
       ),
     );
     expect(await heldRows()).toHaveLength(1);
-    const late = await browse(jar, ROLES_PATH);
+    expect((await browse(jar, ROLES_PATH)).status).toBe(303);
+    const late = await browse(jar, GIVE);
     expect(late.status).toBe(200);
+    expect(late.body).toContain(`action="${ROLES_PATH}"`);
     expect(late.body).not.toContain(REASON);
   });
 });

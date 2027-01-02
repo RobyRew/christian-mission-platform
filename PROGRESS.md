@@ -1624,3 +1624,15 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   migrations, so the last took 0102.
 - Not done: the settings of the organisation (step D6), the pages that manage the website, the browser tests of a
   leader's day on a phone without a signal.
+
+### 2027-01-02: the settings of the organisation (0103 to 0105)
+
+- One place, `/settings`, with a list beside it: access, places, churches, contact subjects, automatic emails, personal
+  data, history, the server. The categories and the exchange rates stand with the money. The addresses of before lead on.
+- 0103: who writes an exchange rate. A context made for a permission its person holds only under a condition counted as a
+  holder's; such a context names no permission any more (docs/hardening.md).
+- 0104: work that ended failed is put back in the queue from the page of the server.
+- 0105: one history of the changes and the reads, narrowed by who, by day, by thing and by whom it is about; a request
+  for a correction of one's data.
+- Not done: the way for a person to ask for that correction, the pages that manage the website, the words no page uses
+  any more.

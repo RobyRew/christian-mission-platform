@@ -1,6 +1,7 @@
 // docs/slices/P1-09.md, part 2: acceptance test 25 and rulings 25 to 28, and the inbox of docs/slices/P1-23.md
 // (sections 4 and 10) and docs/slices/P1-22.md (3.7), drawn with the container API: `/messages` for whoever answers,
-// `/messages/[id]`, `/admin/inbox/[id]`, where its forms post, and `/admin/inbox/routes`, with stand-ins of the functions
+// `/messages/[id]`, `/admin/inbox/[id]`, where its forms post, and the subjects of the contact form at
+// `/settings/contact`, which post at `/admin/inbox/routes`, with stand-ins of the functions
 // of packages/contact (`listMessages`, `countMessages`, `readMessage`, the four changes, `inboxPeople`,
 // `assignablePeople`, `listRoutes`, `saveRoute`, `removeRoute`, `routeRoles`), of the places of the teams and of the
 // transaction under a context. "For me", the other half of `/messages`, is read in messages.render.test.ts. What each
@@ -44,7 +45,6 @@ import {
   removeRoute,
   type Route,
   RouteError,
-  type RouteErrorReason,
   routeRoles,
   saveRoute,
 } from '@platform/contact/routes';
@@ -54,8 +54,8 @@ import { translator } from '@platform/i18n';
 import { TeamError } from '@platform/season/teams/errors';
 
 import { DONE_LINE } from '../src/components/panel/record.ts';
-import { performLocationAction } from '../src/components/teams/actions.ts';
-import { loadLocations } from '../src/components/teams/load.ts';
+import { performPlaceAction } from '../src/components/teams/actions.ts';
+import { loadPlaces } from '../src/components/teams/load.ts';
 import { type Access, guard, type Outcome, type Session } from '../src/guard.ts';
 import type { AppServices } from '../src/middleware.ts';
 import PostPage from '../src/pages/admin/inbox/[id].astro';
@@ -63,10 +63,12 @@ import OldInboxPage from '../src/pages/admin/inbox/index.astro';
 import RoutesPage from '../src/pages/admin/inbox/routes.astro';
 import MessagePage from '../src/pages/messages/[id].astro';
 import InboxPage from '../src/pages/messages/index.astro';
+import ContactPage from '../src/pages/settings/contact/index.astro';
 import type * as WaitingModule from '../src/panel/waiting.ts';
 import type { PortalPerson } from '../src/portal/person.ts';
 import { routeOf } from '../src/routes.ts';
 import { loadSettings } from '../src/settings.ts';
+import { uncounted } from './support/changes.ts';
 import { ownScripts } from './support/scripts.ts';
 
 /** A connection that answers every statement with no row, and the pool that hands it out. */
@@ -108,12 +110,12 @@ vi.mock('../src/portal/person.ts', async (importOriginal) => {
 
 vi.mock('../src/components/teams/load.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, loadLocations: vi.fn() };
+  return { ...actual, loadPlaces: vi.fn() };
 });
 
 vi.mock('../src/components/teams/actions.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, performLocationAction: vi.fn() };
+  return { ...actual, performPlaceAction: vi.fn() };
 });
 
 vi.mock('@platform/db/context', async (importOriginal) => {
@@ -153,7 +155,9 @@ const APP_ORIGIN = 'https://app.example.org';
 const LIST = '/messages';
 /** Where the inbox stood before, and where its forms post. */
 const POSTS = '/admin/inbox';
-const ROUTES_PATH = '/admin/inbox/routes';
+/** The section Contact form of Settings, and the address that takes its posts. */
+const ROUTES_PATH = '/settings/contact';
+const ROUTES_POST = '/admin/inbox/routes';
 const REPLY_TO = 'replies@example.org';
 
 /** Every setting of `app` with invented values. */
@@ -369,7 +373,7 @@ beforeEach(() => {
   vi.mocked(listMessages).mockResolvedValue({ rows: [row()], total: 1 });
   vi.mocked(countMessages).mockResolvedValue({ toAnswer: 1, mine: 0, lastReply: null });
   vi.mocked(readMessage).mockResolvedValue(detail());
-  vi.mocked(loadLocations).mockResolvedValue([]);
+  vi.mocked(loadPlaces).mockResolvedValue([]);
   vi.mocked(inboxPeople).mockResolvedValue(PEOPLE);
   vi.mocked(assignablePeople).mockResolvedValue(PEOPLE.slice(0, 2));
   vi.mocked(setStatus).mockResolvedValue(detail({ version: VERSION + 1 }));
@@ -473,7 +477,9 @@ function drawMessage(asked: Asked = {}, path = PATH): Promise<Drawn> {
 }
 
 function drawRoutes(asked: Asked = {}, query = ''): Promise<Drawn> {
-  return draw(RoutesPage, `${ROUTES_PATH}${query}`, asked);
+  return asked.body === undefined
+    ? draw(ContactPage, `${ROUTES_PATH}${query}`, asked)
+    : draw(RoutesPage, `${ROUTES_POST}${query}`, asked);
 }
 
 /** Collects what the logger writes to the standard output while `work` runs. */
@@ -789,7 +795,7 @@ function expectActed(actor: Actor, conditions: readonly string[]): void {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// 25. The three routes of the manifest
+// 25. The routes of the manifest
 // ---------------------------------------------------------------------------------------------------------
 
 describe('25. the routes of the inbox and their guards', () => {
@@ -797,7 +803,8 @@ describe('25. the routes of the inbox and their guards', () => {
     [`${LIST}/[id]`, ['GET'], ['addressed_to_actor']],
     [POSTS, ['GET'], ['addressed_to_actor']],
     [`${POSTS}/[id]`, ['GET', 'POST'], ['addressed_to_actor']],
-    [ROUTES_PATH, ['GET', 'POST'], []],
+    [ROUTES_POST, ['GET', 'POST'], []],
+    [ROUTES_PATH, ['GET'], []],
   ];
 
   async function outcomeOf(pattern: string, method: string, actor: Actor): Promise<Outcome> {
@@ -865,7 +872,9 @@ describe('25. the routes of the inbox and their guards', () => {
     for (const [pattern, methods] of ROWS) {
       for (const method of methods) {
         const both = await outcomeOf(pattern, method, BOTH);
-        expect(both.pass, `${method} ${pattern}`).toBe(pattern !== ROUTES_PATH);
+        expect(both.pass, `${method} ${pattern}`).toBe(
+          pattern !== ROUTES_PATH && pattern !== ROUTES_POST,
+        );
       }
     }
   });
@@ -2122,7 +2131,7 @@ describe('P1-22, 3.7. an offer of a place', () => {
       ...overrides,
     });
   const NAME = `${t('proposal.site.school')} in Example Village`;
-  const known = (name: string): Awaited<ReturnType<typeof loadLocations>>[number] => ({
+  const known = (name: string): Awaited<ReturnType<typeof loadPlaces>>[number] => ({
     id: GONE_TOO,
     name,
     place: null,
@@ -2130,11 +2139,12 @@ describe('P1-22, 3.7. an offer of a place', () => {
     archived: false,
     version: 1,
     teams: 0,
+    seasons: [],
   });
 
   beforeEach(() => {
     vi.mocked(readMessage).mockResolvedValue(offer());
-    vi.mocked(performLocationAction).mockResolvedValue('location.add');
+    vi.mocked(performPlaceAction).mockResolvedValue({ done: 'add', place: GONE_TOO });
   });
 
   test('P1-22, 3.7. has Add this place, whose sheet is filled in from it and names no sender', async () => {
@@ -2156,7 +2166,7 @@ describe('P1-22, 3.7. an offer of a place', () => {
     const { drawn } = await act('place', { name: 'Example School' });
     expect(redirectOf(drawn).searchParams.get('done')).toBe('place');
     expect(contexts.map(({ actor }) => actor?.purpose)).toEqual(['teams.manage']);
-    const posted = vi.mocked(performLocationAction).mock.calls.map(([, form]) => [...form]);
+    const posted = vi.mocked(performPlaceAction).mock.calls.map(([, form]) => [...form]);
     expect(posted).toEqual([
       [
         ['action', 'location.add'],
@@ -2168,7 +2178,7 @@ describe('P1-22, 3.7. an offer of a place', () => {
     expect(changes()).toEqual([]);
 
     // A treasurer answers what is addressed to them and keeps no places: no button, and a post is none of the page's.
-    vi.mocked(performLocationAction).mockClear();
+    vi.mocked(performPlaceAction).mockClear();
     const treasurer = await drawMessage({ actor: TREASURER });
     expect(formsFor(treasurer, 'place')).toEqual([]);
     expect(textOf(treasurer.main)).not.toContain(t('inbox.offer.add'));
@@ -2177,21 +2187,21 @@ describe('P1-22, 3.7. an offer of a place', () => {
       body: new URLSearchParams({ action: 'place', name: 'Example School' }),
     });
     expect(forced.status).toBe(400);
-    expect(performLocationAction).not.toHaveBeenCalled();
+    expect(performPlaceAction).not.toHaveBeenCalled();
   });
 
   test('P1-22, 3.7. a place the list has by that name leads to it, whatever its accents and capitals', async () => {
-    vi.mocked(loadLocations).mockResolvedValue([known(NAME.toUpperCase().replace('A', 'Á'))]);
+    vi.mocked(loadPlaces).mockResolvedValue([known(NAME.toUpperCase().replace('A', 'Á'))]);
     const drawn = await drawMessage();
     expect(formsFor(drawn, 'place')).toEqual([]);
     const link = linksOf(drawn.main).find(({ text }) => text === t('inbox.offer.known'));
     expect(`${link?.url.pathname ?? ''}${link?.url.hash ?? ''}`).toBe(
-      `/admin/locations#location-${GONE_TOO}`,
+      `/settings/places#place-${GONE_TOO}`,
     );
   });
 
   test('P1-22, 3.7. a refused place is drawn in its sheet again, with what was typed and the fault beside its field', async () => {
-    vi.mocked(performLocationAction).mockRejectedValue(new TeamError('taken', ['name']));
+    vi.mocked(performPlaceAction).mockRejectedValue(new TeamError('taken', ['name']));
     const { drawn } = await act('place', { name: 'Example School', note: 'Typed <b>again</b>' });
     expect(drawn.status).toBe(409);
     const form = only(formsFor(drawn, 'place'), 'forms that add a place');
@@ -2205,7 +2215,7 @@ describe('P1-22, 3.7. an offer of a place', () => {
   });
 
   test('P1-22, 3.7. the page of the message stands when the places cannot be read', async () => {
-    vi.mocked(loadLocations).mockRejectedValue(Object.assign(new Error('gone'), { code: '08006' }));
+    vi.mocked(loadPlaces).mockRejectedValue(Object.assign(new Error('gone'), { code: '08006' }));
     const { result, lines } = await logged(() => drawMessage());
     expect(result.status).toBe(200);
     expect(textOf(result.main)).toContain(NAME);
@@ -2215,210 +2225,182 @@ describe('P1-22, 3.7. an offer of a place', () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------
-// 28. The routes
+// 28. The subjects of the contact form: the section Contact form of Settings, and the address that takes its posts
 // ---------------------------------------------------------------------------------------------------------
 
-/** Whether a form asks for the question's answer or posts a removal. */
-function removes(form: Form): boolean {
-  return valueOf(form, 'action') === 'remove';
-}
-
-/** The form that changes the route `key`. */
+/** The form of the row of the subject `key`: its fields, and the buttons that say in `do` what else it does. */
 function changeForm(drawn: Drawn, key: string): Form {
   return only(
     formsOf(drawn.main).filter(
-      (form) =>
-        isPost(form) &&
-        !removes(form) &&
-        valueOf(form, 'key') === key &&
-        valueOf(form, 'expected') !== undefined,
+      (form) => valueOf(form, 'action') === 'save' && valueOf(form, 'key') === key,
     ),
-    `forms that change the route ${key}`,
+    `forms that change the subject ${key}`,
   );
 }
 
-/** The form that adds a route: the one that posts a key and no version. */
-function addForm(drawn: Drawn): Form {
-  return only(
-    formsOf(drawn.main).filter(
-      (form) =>
-        isPost(form) &&
-        !removes(form) &&
-        valueOf(form, 'key') !== undefined &&
-        valueOf(form, 'expected') === undefined,
-    ),
-    'forms that add a route',
+/** The form of a new subject, and the one that puts back what was just taken away. */
+const formThat = (drawn: Drawn, action: 'add' | 'restore'): Form =>
+  only(
+    formsOf(drawn.main).filter((form) => valueOf(form, 'action') === action),
+    `forms that ${action} a subject`,
   );
-}
+const addForm = (drawn: Drawn): Form => formThat(drawn, 'add');
 
-function removeForms(drawn: Drawn, key: string): Form[] {
-  return formsOf(drawn.main).filter(
-    (form) => isPost(form) && removes(form) && valueOf(form, 'key') === key,
+/** What the buttons of a row do besides saving. */
+const actsOf = (form: Form): string[] =>
+  [...form.markup.matchAll(/<button\b[^>]*\bname="do"[^>]*>/g)].map(
+    ([tag]) => attributesOf(tag).get('value') ?? '',
   );
-}
 
-/** The select of the addressee: the one that offers a person of the inbox. */
-function addresseeOf(form: Form): Control & { name: string } {
-  const select = only(
-    form.controls.filter(
-      (control) =>
-        control.tag === 'select' && control.options.some((option) => option.includes(DAN)),
-    ),
-    'selects of the addressee',
-  );
-  const { name } = select;
-  if (name === undefined) throw new Error('The select of the addressee has no name');
-  return { ...select, name };
-}
+/** The select of who gets the messages. */
+const addresseeOf = (form: Form): Control =>
+  only(controlsNamed(form, 'addressee'), 'fields of who gets the messages');
 
-/** The one option of the addressee that names `who`: a person's id or a role's key. */
-function optionFor(form: Form, who: string): string {
-  return only(
-    addresseeOf(form).options.filter((option) => new RegExp(`(^|[^a-z_])${who}$`).test(option)),
-    `options for ${who}`,
-  );
-}
-
-/** Whether a form lets a person choose whether the route is listed. */
-function choosesListed(form: Form): boolean {
-  return form.controls.some(
-    (control) =>
-      control.name === 'listed' &&
-      control.type !== 'hidden' &&
-      !control.attributes.has('disabled') &&
-      (control.tag !== 'select' || control.options.length > 1),
-  );
-}
-
-/** Posts `form` of the routes with `changed` over its fields. */
-async function postRoute(
-  form: Form,
-  changed: Record<string, string | null> = {},
-  query = '',
-): Promise<Drawn> {
+/** Posts `form` of the subjects with `changed` over its fields. */
+async function postRoute(form: Form, changed: Record<string, string | null> = {}): Promise<Drawn> {
   contexts = [];
-  return drawRoutes({ body: bodyOf(form, changed) }, query);
+  return drawRoutes({ body: bodyOf(form, changed) });
 }
 
-/** The fields a new route is added with, over the add form as it is drawn. */
-function newRoute(form: Form): Record<string, string> {
-  return {
-    key: 'projects',
-    'label.en': 'Write about a project',
-    'label.ro': 'Scrie despre un proiect',
-    'label.es': '',
-    [addresseeOf(form).name]: optionFor(form, TESS),
-    position: '5',
-  };
-}
+const NEW_ONE = {
+  'label.en': 'Write about a project',
+  'label.ro': 'Scrie despre un proiect',
+  'label.es': '',
+  addressee: `person:${TESS}`,
+};
+const savedRoutes = () => vi.mocked(saveRoute).mock.calls.map(([, input]) => input);
 
-describe('28. the routes, read', () => {
-  test('28. a card for each in the order of the form, its key read only, its label, addressee and place', async () => {
+describe('28. the subjects, read', () => {
+  test('28. a row for each, with its name, who gets its messages, and its fields as they are stored', async () => {
     const drawn = await drawRoutes();
     expect(drawn.status).toBe(200);
     expectActed(DIRECTOR, []);
     expect(saveRoute).not.toHaveBeenCalled();
-    expect(ownScripts(drawn.body)).toEqual([]);
-    const keys = formsOf(drawn.main)
-      .filter((form) => !removes(form) && valueOf(form, 'expected') !== undefined)
-      .map((form) => valueOf(form, 'key'));
-    expect(keys).toEqual(['general', 'director', 'location']);
+    const rows = [...drawn.main.matchAll(/id="subject-([a-z_]+)-name"/g)].map(([, key]) => key);
+    expect(rows).toEqual(['general', 'director', 'location']);
     for (const route of routes()) {
       const form = changeForm(drawn, route.key);
-      const key = only(controlsNamed(form, 'key'), 'keys');
-      expect(
-        key.type === 'hidden' || key.attributes.has('readonly'),
-        `the key of ${route.key} is not typed`,
-      ).toBe(true);
+      expect(only(controlsNamed(form, 'key'), 'keys').type, 'nobody types a key').toBe('hidden');
+      expect(controlsNamed(form, 'position'), 'nobody types a place').toEqual([]);
       expect(valueOf(form, 'expected'), route.key).toBe(String(route.version));
-      expect(valueOf(form, 'position'), route.key).toBe(String(route.position));
       for (const language of ['en', 'ro', 'es'] as const) {
         expect(valueOf(form, `label.${language}`), route.key).toBe(route.label?.[language] ?? '');
       }
-      const addressee = route.addressedPerson ?? route.addressedRole ?? '';
-      expect(addresseeOf(form).value, route.key).toBe(optionFor(form, addressee));
+      expect(addresseeOf(form).value, route.key).toBe(
+        route.addressedPerson === null
+          ? `role:${route.addressedRole ?? ''}`
+          : `person:${route.addressedPerson}`,
+      );
+    }
+    expect(textOf(drawn.main)).toContain('Dan Example');
+  });
+
+  test('28. no row of a page nobody touched says it has changes, a box that is ticked or not included', async () => {
+    const taken = routes().map((route) =>
+      route.key === 'director' ? { ...route, listed: false } : route,
+    );
+    for (const all of [routes(), taken]) {
+      vi.mocked(listRoutes).mockResolvedValue(all);
+      const { main } = await drawRoutes();
+      expect(uncounted(main)).toEqual({ forms: all.length, changed: [] });
+      // The box is known to the count: a name that is not among what is stored would change and say nothing.
+      const stored = changeForm(await drawRoutes(), 'director').attributes.get('data-stored');
+      const listed = all.find(({ key }) => key === 'director')?.listed;
+      expect(JSON.parse(stored ?? '{}')).toMatchObject({ listed: String(listed) });
     }
   });
 
-  test('28. the addressee is one of the people and the roles of the inbox, each in words', async () => {
+  test('28. who gets them is one of the people and the roles of the inbox, each in words', async () => {
     const form = changeForm(await drawRoutes(), 'director');
-    const { options } = addresseeOf(form);
-    const allowed = [...PEOPLE.map(({ person }) => person), ...ROLES_OF_INBOX];
-    for (const who of allowed) optionFor(form, who);
-    expect(options.filter((option) => option !== '')).toHaveLength(allowed.length);
+    expect(addresseeOf(form).options.filter((option) => option !== '')).toEqual([
+      ...ROLES_OF_INBOX.map((role) => `role:${role}`),
+      ...PEOPLE.map(({ person }) => `person:${person}`),
+    ]);
     const text = textOf(form.markup);
     expect(text).toContain('Tess Example');
     expect(text).toContain(t('roles.role.regional_coordinator'));
   });
 
-  test('28. a built-in route has no remove; general is always listed and location never', async () => {
+  test('28. one of the platform’s own is not removed; the general one is always offered and the places’ never', async () => {
     const drawn = await drawRoutes();
-    expect(removeForms(drawn, 'general')).toEqual([]);
-    expect(removeForms(drawn, 'location')).toEqual([]);
-    const remove = only(removeForms(drawn, 'director'), 'forms that remove the route director');
-    expect(valueOf(remove, 'expected')).toBe('4');
-    expect(valueOf(remove, 'confirm'), 'the question comes first').toBeUndefined();
-    expect(choosesListed(changeForm(drawn, 'director'))).toBe(true);
-    expect(choosesListed(changeForm(drawn, 'general'))).toBe(false);
-    expect(choosesListed(changeForm(drawn, 'location'))).toBe(false);
+    expect(actsOf(changeForm(drawn, 'general'))).not.toContain('remove');
+    expect(actsOf(changeForm(drawn, 'location'))).toEqual([]);
+    expect(actsOf(changeForm(drawn, 'director'))).toContain('remove');
+    const listed = (key: string): (string | undefined)[] =>
+      controlsNamed(changeForm(drawn, key), 'listed').map(({ type }) => type);
+    expect(listed('director')).toEqual(['checkbox']);
+    expect(listed('general')).toEqual(['hidden']);
+    expect(listed('location')).toEqual([]);
   });
-});
 
-/** The section of the page that holds the form of the route `key`. */
-function cardOf(drawn: Drawn, key: string): string {
-  const cards = [...drawn.main.matchAll(/<section\b[^>]*>([\s\S]*?)<\/section>/gi)]
-    .map((match) => match[1] ?? '')
-    .filter((card) => formsOf(card).some((form) => valueOf(form, 'key') === key));
-  return only(cards, `cards of the route ${key}`);
-}
-
-describe('28. what the screen of the routes says', () => {
-  test('28. a built-in route says so, and another does not', async () => {
-    const drawn = await drawRoutes();
-    const builtIn = t('inbox.routes.builtIn');
-    for (const route of routes()) {
-      expect(textOf(cardOf(drawn, route.key)).includes(builtIn), route.key).toBe(route.builtIn);
+  test('28. a subject whose messages nobody gets says so in its row, and names nobody who left', async () => {
+    const before = textOf((await drawRoutes()).main);
+    vi.mocked(listRoutes).mockResolvedValue(
+      routes().map((route) =>
+        route.key === 'director' ? { ...route, addressedPerson: GONE } : route,
+      ),
+    );
+    const text = textOf((await drawRoutes()).main);
+    for (const words of [t('subjects.nobody'), t('subjects.waits')]) {
+      expect(before).not.toContain(words);
+      expect(text).toContain(words);
     }
+    expect(text).not.toContain(t('inbox.person.former'));
   });
 
-  test('28. a sentence says that a change moves no message already sent', async () => {
-    expect(sentencesOf((await drawRoutes()).main)).toContain(t('inbox.routes.later'));
+  test('P1-23, 4. the address the page had leads on in one step, and keeps the language', async () => {
+    const drawn = await draw(RoutesPage, `${ROUTES_POST}?lang=ro`, {});
+    const to = redirectOf(drawn);
+    expect([to.pathname, to.searchParams.get('lang')]).toEqual([ROUTES_PATH, 'ro']);
+    expect(listRoutes, 'nothing is read on the way').not.toHaveBeenCalled();
   });
 });
 
-describe('28. the routes, changed', () => {
-  test('28. a route is added with no version, to a person', async () => {
-    const form = addForm(await drawRoutes());
-    const drawn = await postRoute(form, newRoute(form));
+describe('28. the subjects, changed', () => {
+  test('28. one is added with its name and who gets it: its key comes of the name, and it stands last', async () => {
+    const drawn = await postRoute(addForm(await drawRoutes()), NEW_ONE);
     const to = redirectOf(drawn);
     expect(to.pathname).toBe(ROUTES_PATH);
-    const done = to.searchParams.get('done') ?? '';
-    expect(done).not.toBe('');
-    expect(saveRoute).toHaveBeenCalledTimes(1);
-    const input = vi.mocked(saveRoute).mock.calls[0]?.[1];
-    expect(input).toMatchObject({
-      key: 'projects',
-      addressedPerson: TESS,
-      addressedRole: null,
-      position: 5,
+    expect(Object.fromEntries(to.searchParams)).toEqual({
+      done: 'add',
+      subject: 'write_about_a_project',
     });
-    expect(input?.label?.en).toBe('Write about a project');
-    expect(input?.label?.ro).toBe('Scrie despre un proiect');
-    expect(input?.label?.es ?? '', 'a text left empty is absent').toBe('');
-    expect(input?.expected).toBeUndefined();
+    expect(savedRoutes()).toEqual([
+      {
+        key: 'write_about_a_project',
+        label: { en: 'Write about a project', ro: 'Scrie despre un proiect', es: '' },
+        addressedPerson: TESS,
+        addressedRole: null,
+        listed: true,
+        position: 10,
+      },
+    ]);
     expectActed(DIRECTOR, []);
-    expect(roleText((await drawRoutes({}, `?done=${done}`)).main, 'status')).not.toBe('');
   });
 
-  test('28. a route is changed against the version read, to a role', async () => {
+  test('28. a name another subject has gives a key of its own, and the same name is refused', async () => {
+    vi.mocked(listRoutes).mockResolvedValue([
+      ...routes(),
+      { ...only(routes().slice(1, 2), 'subjects'), key: 'projects', label: { en: 'Old projects' } },
+    ]);
+    const before = await drawRoutes();
+    await postRoute(addForm(before), { ...NEW_ONE, 'label.en': 'Projects!' });
+    expect(savedRoutes().map(({ key }) => key)).toEqual(['projects_2']);
+    const again = await postRoute(addForm(before), { ...NEW_ONE, 'label.en': 'old  PROJECTS' });
+    expect(again.status).toBe(422);
+    expect(textOf(again.main)).toContain(t('subjects.taken'));
+    expect(saveRoute).toHaveBeenCalledTimes(1);
+  });
+
+  test('28. one is changed against the version read, to a role; its place stays', async () => {
     const form = changeForm(await drawRoutes(), 'director');
     const drawn = await postRoute(form, {
       'label.en': 'Write to the treasury',
-      [addresseeOf(form).name]: optionFor(form, 'treasurer'),
+      addressee: 'role:treasurer',
       position: '3',
     });
-    expect(redirectOf(drawn).pathname).toBe(ROUTES_PATH);
-    expect(vi.mocked(saveRoute).mock.calls.map(([, input]) => input)).toEqual([
+    expect(redirectOf(drawn).search).toBe('?done=save&subject=director');
+    expect(savedRoutes()).toEqual([
       {
         key: 'director',
         label: {
@@ -2429,90 +2411,101 @@ describe('28. the routes, changed', () => {
         addressedPerson: null,
         addressedRole: 'treasurer',
         listed: true,
-        position: 3,
+        position: 1,
         expected: 4,
       },
     ]);
   });
 
-  test('28. a built-in route is saved with its label left empty and its place in the form kept', async () => {
-    for (const [key, listed] of [
-      ['general', true],
-      ['location', false],
+  test('28. one of the platform’s own is saved with its name left empty, offered or not as it was', async () => {
+    for (const [key, listed, position] of [
+      ['general', true, 0],
+      ['location', false, 9],
     ] as const) {
       vi.mocked(saveRoute).mockClear();
-      const drawn = await postRoute(changeForm(await drawRoutes(), key), { position: '8' });
+      const drawn = await postRoute(changeForm(await drawRoutes(), key));
       expect(redirectOf(drawn).pathname, key).toBe(ROUTES_PATH);
-      const input = vi.mocked(saveRoute).mock.calls[0]?.[1];
-      expect(input, key).toMatchObject({ key, label: null, listed, position: 8 });
+      expect(savedRoutes()[0], key).toMatchObject({ key, label: null, listed, position });
     }
   });
 
-  test('28. remove asks first, and removes after confirm=yes alone', async () => {
+  test('28. up saves the subject and trades its place with the one before; its row stays open', async () => {
+    const form = changeForm(await drawRoutes(), 'director');
+    const drawn = await postRoute(form, { do: 'up' });
+    expect(Object.fromEntries(redirectOf(drawn).searchParams)).toEqual({
+      done: 'save',
+      subject: 'director',
+      open: '1',
+    });
+    expect(savedRoutes().map(({ key, position }) => [key, position])).toEqual([
+      ['director', 1],
+      ['director', 0],
+      ['general', 1],
+    ]);
+  });
+
+  test('28. the last of the form is moved no further: what the places come by has no place in it', async () => {
+    const drawn = await drawRoutes();
+    expect(actsOf(changeForm(drawn, 'director'))).toEqual(['up', 'remove']);
+    await postRoute(changeForm(drawn, 'director'), { do: 'down' });
+    expect(savedRoutes().map(({ key, position }) => [key, position])).toEqual([['director', 1]]);
+  });
+
+  test('28. one is taken away at once, and Undo holds all of it', async () => {
     const before = await drawRoutes();
-    const form = only(removeForms(before, 'director'), 'forms that remove the route director');
-    const asked = await postRoute(form);
-    expect(asked.status).toBe(200);
-    expect(asked.seeOther).toBeUndefined();
-    expect(removeRoute).not.toHaveBeenCalled();
-    expect(without(asked.main, before.main).length, 'the question').toBeGreaterThan(0);
-    const confirm = only(
-      removeForms(asked, 'director').filter((each) => valueOf(each, 'confirm') === 'yes'),
-      'forms that confirm the removal',
-    );
-    expect(valueOf(confirm, 'expected')).toBe('4');
-    const other = await postRoute(confirm, { confirm: 'maybe' });
-    expect(other.seeOther).toBeUndefined();
-    expect(removeRoute).not.toHaveBeenCalled();
-    const removed = await postRoute(confirm);
-    expect(redirectOf(removed).pathname).toBe(ROUTES_PATH);
+    const [, director] = routes();
+    vi.mocked(listRoutes)
+      .mockResolvedValueOnce(routes())
+      .mockResolvedValue(routes().filter(({ key }) => key !== 'director'));
+    const drawn = await postRoute(changeForm(before, 'director'), { do: 'remove' });
+    expect(drawn.status).toBe(200);
     expect(vi.mocked(removeRoute).mock.calls.map(([, input]) => input)).toEqual([
       { key: 'director', expected: 4 },
     ]);
+    expect(saveRoute, 'what was typed beside the button is not saved').not.toHaveBeenCalled();
+    expect(textOf(drawn.main)).toContain(t('lists.done.remove', { name: 'Write to the director' }));
+    const restored = await postRoute(formThat(drawn, 'restore'));
+    expect(redirectOf(restored).search).toBe('?done=restore&subject=director');
+    expect(savedRoutes()).toEqual([
+      {
+        key: 'director',
+        label: director?.label,
+        addressedPerson: DAN,
+        addressedRole: null,
+        listed: true,
+        position: 1,
+      },
+    ]);
+    // A place that is no whole number is not read as one: the subject stands last.
+    await postRoute(formThat(drawn, 'restore'), { position: '1e1' });
+    expect(savedRoutes()[1]?.position).toBe(10);
+  });
+
+  test('28. no address offers an Undo: a link from elsewhere cannot put a subject there', async () => {
+    const drawn = await drawRoutes({}, '?done=remove&subject=projects&key=projects');
+    expect(formsOf(drawn.main).filter((form) => valueOf(form, 'action') === 'restore')).toEqual([]);
   });
 });
 
-describe('28. the routes, refused', () => {
-  /** Each refusal of a save beside its field: the reason, the part out of form, and the fields' names. */
-  const BESIDE: readonly [
-    RouteErrorReason,
-    string | undefined,
-    string,
-    (name: string, addressee: string) => boolean,
-  ][] = [
-    ['invalid', 'key', 'the key', (name) => name === 'key'],
-    ['invalid', 'position', 'the position', (name) => name === 'position'],
-    ['label', undefined, 'the label', (name) => name.startsWith('label')],
-    ['addressee', undefined, 'the addressee', (name, addressee) => name === addressee],
-    ['exists', undefined, 'the key', (name) => name === 'key'],
-    ['listed', undefined, 'the box', (name) => name === 'listed'],
-    ['unlisted', undefined, 'the box', (name) => name === 'listed'],
-  ];
-
-  test.each(BESIDE)('28. %s %s is 422 beside %s, the values kept', async (...refusal) => {
-    const [reason, field, , matches] = refusal;
+describe('28. the subjects, refused', () => {
+  test.each([
+    ['label', 'label.en'],
+    ['addressee', 'addressee'],
+  ] as const)('28. %s is 422 beside its field, the values kept', async (reason, field) => {
     const before = await drawRoutes();
-    const form = addForm(before);
-    const { name: addressee } = addresseeOf(form);
-    const typed = newRoute(form);
-    vi.mocked(saveRoute).mockRejectedValue(new RouteError(reason, field));
-    const drawn = await postRoute(form, typed);
+    vi.mocked(saveRoute).mockRejectedValue(new RouteError(reason));
+    const drawn = await postRoute(addForm(before), NEW_ONE);
     expectRefused(drawn, 422, before, reason);
     const again = addForm(drawn);
-    for (const [name, value] of Object.entries(typed)) {
+    for (const [name, value] of Object.entries(NEW_ONE)) {
       expect(valueOf(again, name), `${name} is kept`).toBe(value);
     }
-    const here = (name: string): boolean => matches(name, addressee);
-    const hints = saidBeside(before.main, form, here);
-    expect(
-      saidBeside(drawn.main, again, here).filter((words) => !hints.includes(words)),
-      'what is said beside the field',
-    ).not.toEqual([]);
-    // The other routes' forms are drawn as they are stored.
+    expect(saidBeside(drawn.main, again, (name) => name === field)).not.toEqual([]);
+    // The rows are drawn as they are stored.
     expect(valueOf(changeForm(drawn, 'director'), 'label.en')).toBe('Write to the director');
   });
 
-  test('28. the refusal of one route is drawn in its own form', async () => {
+  test('28. the refusal of one is drawn in its own row, which stands open', async () => {
     vi.mocked(saveRoute).mockRejectedValue(new RouteError('addressee'));
     const drawn = await postRoute(changeForm(await drawRoutes(), 'director'), {
       'label.en': 'Other example words',
@@ -2522,22 +2515,17 @@ describe('28. the routes, refused', () => {
     expect(valueOf(form, 'label.en')).toBe('Other example words');
     expect(addresseeOf(form).attributes.get('aria-invalid')).toBe('true');
     expect(addresseeOf(addForm(drawn)).attributes.get('aria-invalid')).not.toBe('true');
+    const open = [...drawn.main.matchAll(/<details\b[^>]*>/g)]
+      .map(([tag]) => attributesOf(tag))
+      .filter((each) => each.has('open'))
+      .map((each) => each.get('id'));
+    expect(open).toContain('subject-director');
+    expect(open).not.toContain('subject-general');
   });
 
-  test('28. a route whose addressee is a former member of staff says so in a sentence of its own', async () => {
-    vi.mocked(listRoutes).mockResolvedValue(
-      routes().map((route) =>
-        route.key === 'director' ? { ...route, addressedPerson: GONE } : route,
-      ),
-    );
-    const text = textOf((await drawRoutes()).main);
-    expect(text).toContain(t('inbox.routes.lapsedFormer'));
-    expect(text).not.toContain(t('inbox.person.former'));
-  });
-
-  test('41. a refused route is drawn with the version it was posted with, whatever version is read after', async () => {
+  test('41. a refused subject is drawn with the version it was posted with, whatever version is read after', async () => {
     const form = changeForm(await drawRoutes(), 'director');
-    // Someone else saves the route between the reading and the post.
+    // Someone else saves the subject between the reading and the post.
     vi.mocked(listRoutes).mockResolvedValue(
       routes().map((route) => (route.key === 'director' ? { ...route, version: 5 } : route)),
     );
@@ -2548,32 +2536,26 @@ describe('28. the routes, refused', () => {
     expect(valueOf(again, 'label.en')).toBe('Other example words');
     expect(valueOf(again, 'expected'), 'sent again it is refused as stale').toBe('4');
     // A fault found before the store is asked is drawn the same way.
-    const early = await postRoute(form, { position: 'two' });
+    const early = await postRoute(form, { 'label.en': '' });
     expect(early.status).toBe(422);
     expect(valueOf(changeForm(early, 'director'), 'expected')).toBe('4');
-    // What was not posted is drawn as it is now.
-    const remove = only(removeForms(drawn, 'director'), 'forms that remove the route director');
-    expect(valueOf(remove, 'expected')).toBe('5');
   });
 
-  test('36. every fault of a route is shown at once, each beside its field', async () => {
+  test('36. every fault of a subject is shown at once, each beside its field', async () => {
     const before = await drawRoutes();
-    const forms: [Form, Record<string, string>][] = [
-      [addForm(before), { ...newRoute(addForm(before)), key: 'Not a key', position: '100' }],
-      [changeForm(before, 'director'), { 'label.en': '', position: '100' }],
-    ];
-    for (const [form, typed] of forms) {
-      const drawn = await postRoute(form, typed);
+    const wrong = { 'label.en': '', 'label.ro': 'x'.repeat(61), addressee: '' };
+    for (const [form, read] of [
+      [addForm(before), addForm],
+      [changeForm(before, 'director'), (drawn: Drawn) => changeForm(drawn, 'director')],
+    ] as const) {
+      const drawn = await postRoute(form, wrong);
       expect(drawn.status).toBe(422);
-      const adds = valueOf(form, 'expected') === undefined;
-      const again = adds ? addForm(drawn) : changeForm(drawn, 'director');
-      for (const name of adds ? ['key', 'position'] : ['label.en', 'position']) {
+      const again = read(drawn);
+      for (const name of Object.keys(wrong)) {
         const field = only(controlsNamed(again, name), `fields named ${name}`);
         expect(field.attributes.get('aria-invalid'), name).toBe('true');
-        const here = (each: string): boolean => each === name;
-        const hints = saidBeside(before.main, form, here);
         expect(
-          saidBeside(drawn.main, again, here).filter((words) => !hints.includes(words)),
+          saidBeside(drawn.main, again, (each) => each === name),
           `what is said beside ${name}`,
         ).not.toEqual([]);
       }
@@ -2599,59 +2581,17 @@ describe('28. the routes, refused', () => {
     ['stale', 409],
     ['not_found', 404],
     ['not_allowed', 403],
-  ] as const)('28. a removal refused as %s is %i, with a sentence', async (reason, status) => {
-    const before = await drawRoutes();
-    vi.mocked(removeRoute).mockRejectedValue(new RouteError(reason));
-    const form = only(removeForms(before, 'director'), 'forms that remove the route director');
-    const drawn = await postRoute(form, { confirm: 'yes' });
-    expectRefused(drawn, status, before, reason);
-    expect(removeRoute).toHaveBeenCalledTimes(1);
-  });
-
-  test('36. a removal that could not follow is refused before its question', async () => {
-    const before = await drawRoutes();
-    const form = only(removeForms(before, 'director'), 'forms that remove the route director');
-    /** Posts the first step of a removal, and reads that it was refused and nothing was asked. */
-    const expectNotAsked = async (
-      changed: Record<string, string>,
-      sentence: string,
-    ): Promise<void> => {
-      const drawn = await postRoute(form, changed);
-      expect(valueOf(form, 'confirm')).toBeUndefined();
-      expect(drawn.status, sentence).toBe(409);
-      expect(roleText(drawn.main, 'alert')).toBe(sentence);
-      const questions = formsOf(drawn.main).filter((each) => valueOf(each, 'confirm') === 'yes');
-      expect(questions, sentence).toEqual([]);
-    };
-    // A built-in route, at the version it has.
-    for (const { key, version } of routes().filter((route) => route.builtIn)) {
-      await expectNotAsked({ key, expected: String(version) }, t('inbox.refused.routeBuiltIn'));
-    }
-    // A route changed since the page was read.
-    await expectNotAsked({ expected: '3' }, t('inbox.refused.routeStale'));
-    expect(removeRoute).not.toHaveBeenCalled();
-  });
-
-  test('28. a position that is no whole number never reaches the list of routes', async () => {
-    for (const position of ['', 'two', '1.5', '-1', '100', '1e1']) {
-      vi.mocked(saveRoute).mockReset();
-      // As the store does with a value out of its limits.
-      vi.mocked(saveRoute).mockRejectedValue(new RouteError('invalid', 'position'));
-      const form = changeForm(await drawRoutes(), 'director');
-      const drawn = await postRoute(form, { position });
-      expect(drawn.status, position).toBe(422);
-      const again = changeForm(drawn, 'director');
-      expect(valueOf(again, 'position'), 'the value typed is kept').toBe(position);
-      const given = vi.mocked(saveRoute).mock.calls.map(([, input]) => input.position);
-      // `1e1` and the empty text are no number the form asks for: read as 10 or 0 they would be saved.
-      for (const value of given) {
-        expect(
-          Number.isInteger(value) && value >= 0 && value <= 99,
-          `${position} was read as ${String(value)}`,
-        ).toBe(false);
-      }
-    }
-  });
+  ] as const)(
+    '28. a removal refused as %s is %i, with a sentence and no Undo',
+    async (reason, status) => {
+      const before = await drawRoutes();
+      vi.mocked(removeRoute).mockRejectedValue(new RouteError(reason));
+      const drawn = await postRoute(changeForm(before, 'director'), { do: 'remove' });
+      expectRefused(drawn, status, before, reason);
+      expect(removeRoute).toHaveBeenCalledTimes(1);
+      expect(formsOf(drawn.main).some((form) => valueOf(form, 'action') === 'restore')).toBe(false);
+    },
+  );
 
   test('28. a post that names no action is 400, and nothing is written', async () => {
     for (const body of ['', 'action=constructor&key=director&expected=4']) {

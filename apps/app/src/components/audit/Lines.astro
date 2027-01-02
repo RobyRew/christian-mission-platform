@@ -1,10 +1,9 @@
 ---
 /**
- * The records of a page as sentences (docs/slices/P1-22.md, section 3.9 and repair 11): the days, each with its acts on
- * one white sheet, the newest first. A row says who did what, under it whom or what it was about where the sentence has
- * no room for it and the reason when one was given, and at its end the hour and how many times. It opens on the records
- * themselves, as they were written: the whole instant, the key, the identifiers, the fields. A `details` element, so
- * without a script.
+ * The records of a page as sentences (docs/slices/P1-22.md, section 3.9 and repair 11): the days, each with its acts, the
+ * newest first. A row has the hour and who did what to whom; under it, quieter, whom or what it was about where the
+ * sentence has no room for it, and the reason when one was given. It opens on the records themselves, as they were
+ * written: the whole instant, the key, the identifiers, the fields. A `details` element, so without a script.
  */
 import { type Locale, plural, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
@@ -13,14 +12,14 @@ import { applicationPath } from '../applications/paths.ts';
 import { withQuery } from '../staff/paths.ts';
 import { fullText } from '../staff/words.ts';
 import type { Day, Line } from './lines.ts';
-import { dayHeading, filterLines, hourText, lineText } from './words.ts';
+import { dayHeading, hourText, lineText, recordLines, whoText } from './words.ts';
 import './audit.css';
 
 interface Props {
   days: readonly Day[];
   locale: Locale;
   now: Date;
-  /** The address of the same list narrowed to one person. */
+  /** The address of the same list narrowed to what one person did. */
   onlyPerson: (person: string) => string;
 }
 
@@ -49,11 +48,15 @@ function applicationOf(line: Line): string | undefined {
           <li class="au-line">
             <details>
               <summary>
+                <time class="au-hour" datetime={line.at.toISOString()}>
+                  {hourText(locale, line.at)}
+                </time>
                 <span class="au-text">
                   <span class="au-sentence">
-                    {text.sentence.before}
-                    <strong>{text.sentence.who}</strong>
-                    {text.sentence.after}
+                    {text.sentence.map((piece) =>
+                      piece.name ? <strong>{piece.text}</strong> : piece.text,
+                    )}
+                    {text.times !== undefined && <span class="au-times">{text.times}</span>}
                   </span>
                   {text.under.map((each) => (
                     <span class="au-under">{each}</span>
@@ -66,20 +69,16 @@ function applicationOf(line: Line): string | undefined {
                     </span>
                   ))}
                 </span>
-                <span class="au-end">
-                  <time datetime={line.at.toISOString()}>{hourText(locale, line.at)}</time>
-                  {text.times !== undefined && <span>{text.times}</span>}
-                </span>
-                <Icon name="chevronDown" size={18} class="au-chevron" />
+                <Icon name="chevronDown" size={16} class="au-chevron" />
               </summary>
               <div class="au-fold">
                 {((person !== null && person !== undefined) || application !== undefined) && (
                   <p class="au-ways">
-                    {person !== null && person !== undefined && (
+                    {first !== undefined && person !== null && person !== undefined && (
                       <a href={onlyPerson(person)}>
-                        {first?.givenName === null
+                        {first.givenName === null
                           ? t('history.only')
-                          : t('history.onlyName', { name: text.sentence.who })}
+                          : t('history.onlyName', { name: whoText(t, first) })}
                       </a>
                     )}
                     {application !== undefined && (
@@ -101,10 +100,9 @@ function applicationOf(line: Line): string | undefined {
                           {t('audit.col.fields')} <code>{entry.fields.join(', ')}</code>
                         </span>
                       )}
-                      {entry.filter !== undefined && Object.keys(entry.filter).length > 0 && (
+                      {recordLines(entry).length > 0 && (
                         <span>
-                          {t('audit.col.filter')}{' '}
-                          <code>{filterLines(entry.filter).join('; ')}</code>
+                          {t('audit.col.filter')} <code>{recordLines(entry).join('; ')}</code>
                         </span>
                       )}
                       {entry.rowCount !== undefined && (

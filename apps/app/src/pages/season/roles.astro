@@ -1,0 +1,52 @@
+---
+/**
+ * Who runs the season in hand (docs/slices/P1-23.md, sections 4 and 5), behind `roles.assign` in any place: the season
+ * is the one in hand when the person gives its roles, else the first of theirs. It is a part of Access, in the frame of
+ * the season's settings; its acts are posted to the season's own address
+ * (pages/admin/seasons/[season]/roles.astro), which leads back here.
+ */
+import { rolesPage } from '../../components/roles/page.ts';
+import RunsPage from '../../components/roles/RunsPage.astro';
+import {
+  holdsFor,
+  openSeason,
+  readHead,
+  SEASON_ROLES,
+} from '../../components/season-editor/office.ts';
+import SettingsFrame from '../../components/season-editor/SettingsFrame.astro';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const staff = staffRequest(Astro);
+const { actor, locale } = staff;
+const opened = await openSeason(Astro, actor, (season) => holdsFor(actor, 'roles.assign', season));
+if (opened.kind === 'leads') Astro.locals.seeOther = opened.to;
+if (opened.kind === 'none') Astro.response.status = opened.read.status;
+const page =
+  opened.kind === 'season'
+    ? await rolesPage(Astro, staff, { kind: 'season', season: opened.season }, 'season.roles')
+    : undefined;
+if (page?.kind === 'answer') return page.response;
+const head =
+  opened.kind === 'season'
+    ? await readHead(Astro, actor, {
+        season: opened.season,
+        frame: opened.frame,
+        page: 'season.roles',
+      })
+    : undefined;
+---
+
+{opened.kind === 'none' && (
+  <SettingsFrame
+    section="roles"
+    place={SEASON_ROLES}
+    read={opened.read}
+    season={undefined}
+    locale={locale}
+  />
+)}
+{page?.kind === 'draw' && head !== undefined && (
+  <RunsPage page={page} head={head} locale={locale} />
+)}

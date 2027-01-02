@@ -1,0 +1,85 @@
+---
+/**
+ * A new role, over the table it becomes a column of: its name and where it can be held. What it opens is chosen on its
+ * own page, which the post leads to. Posted to the address of the editor, whose guard asks a recent sign-in.
+ */
+import { ADDED_ROLE_SCOPES } from '@platform/core/access/definitions';
+import { type Locale, translator } from '@platform/i18n';
+
+import Sheet from '../applications/Sheet.astro';
+import Action from '../panel/Action.astro';
+import type { Values } from '../staff/form.ts';
+import StepDone from '../step-up/StepDone.astro';
+
+import type { DefinitionRefusalView } from './definitions.ts';
+import '../staff/editor.css';
+import '../roles/roles.css';
+
+interface Props {
+  action: string;
+  back: string;
+  refusal: DefinitionRefusalView | undefined;
+  values: Values;
+  scopes: readonly string[];
+  locale: Locale;
+}
+
+const { action, back, refusal, values, scopes, locale } = Astro.props;
+const t = translator(locale);
+const nameFault = refusal?.kind === 'invalid' ? refusal.faults.get('name') : undefined;
+const scopeFault = refusal?.kind === 'invalid' ? refusal.faults.get('scope') : undefined;
+---
+
+<Sheet id="add-role" title={t('roleDefs.add.title')} open back={back} locale={locale}>
+  <form method="post" action={action} class="ro-sheet" aria-labelledby="add-role-title">
+    {(refusal?.kind === 'sentence' || refusal?.kind === 'form') && (
+      <div class="se-alert" role="alert">
+        <p>{t(refusal.kind === 'sentence' ? refusal.key : 'roles.refused.form')}</p>
+      </div>
+    )}
+    <StepDone locale={locale} />
+    <div class="ro-field">
+      <label for="add-name">{t('roleDefs.field.name')}</label>
+      <input
+        id="add-name"
+        name="name"
+        class="ro-input"
+        required
+        maxlength="100"
+        autocomplete="off"
+        value={values['name'] ?? ''}
+        aria-invalid={nameFault === undefined ? undefined : 'true'}
+        aria-describedby={nameFault === undefined ? undefined : 'add-name-fault'}
+      />
+      {nameFault !== undefined && (
+        <p class="se-fault" id="add-name-fault">
+          {t(`roleDefs.fault.${nameFault}`)}
+        </p>
+      )}
+    </div>
+    <fieldset
+      class="ro-choices"
+      aria-describedby={scopeFault === undefined ? undefined : 'add-scope-fault'}
+    >
+      <legend>{t('roleDefs.field.scopes')}</legend>
+      {ADDED_ROLE_SCOPES.map((scope) => (
+        <label class="ro-choice">
+          <input type="checkbox" name="scope" value={scope} checked={scopes.includes(scope)} />
+          <span>
+            <b>{t(`roleDefs.scope.${scope}`)}</b>
+          </span>
+        </label>
+      ))}
+      {scopeFault !== undefined && (
+        <p class="se-fault" id="add-scope-fault">
+          {t('roleDefs.fault.scopes')}
+        </p>
+      )}
+    </fieldset>
+    <div class="ro-foot">
+      <Action kind="primary" name="action" value="add">
+        {t('roleDefs.button.add')}
+      </Action>
+    </div>
+  </form>
+</Sheet>

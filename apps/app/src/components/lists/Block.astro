@@ -1,0 +1,62 @@
+---
+/**
+ * A list of the settings with its heading (docs/slices/P1-23.md, section 5; pictures 21 and 22): the title, at the end
+ * of its line the quiet button that adds one, and the rows. The button opens the fields of the new one under the line,
+ * and closes them again; the server draws them open when it refused what was typed. A `details` element, so no script.
+ *
+ * - The slot `add` is the form of a new one, `end` what else stands at the end of the line (the month before and the
+ *   month after), `tools` what stands over the rows (a search).
+ * - Without a `title` the line has the button alone: the page's own title says what the list is.
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import './lists.css';
+
+interface Props {
+  id: string;
+  title?: string | undefined;
+  /** What the button that adds one says. */
+  adds?: string | undefined;
+  /** The fields of the new one are drawn open. */
+  adding?: boolean | undefined;
+  /** What the values at the end of the rows are; each row says it to a screen reader itself (`valueSays`). */
+  column?: string | undefined;
+}
+
+const { id, title, adds, adding = false, column } = Astro.props;
+---
+
+<section class="ls-block" id={id} aria-labelledby={title === undefined ? undefined : `${id}-title`}>
+  <div class="ls-head">
+    {title !== undefined && (
+      <h2 class="ls-title" id={`${id}-title`}>
+        {title}
+      </h2>
+    )}
+    {adds !== undefined && (
+      <details class="ls-add" id={`${id}-new`} open={adding}>
+        <summary class="ls-quiet">
+          <Icon name="plus" size={18} />
+          <span id={`${id}-new-title`}>{adds}</span>
+        </summary>
+        <div class="ls-new">
+          <slot name="add" />
+        </div>
+      </details>
+    )}
+    <slot name="end" />
+  </div>
+  <slot name="tools" />
+  {column !== undefined && (
+    <p class="ls-column" aria-hidden="true">
+      {column}
+    </p>
+  )}
+  <slot />
+</section>
+
+<script>
+  import { holdRows } from './rows.ts';
+
+  holdRows(document);
+</script>

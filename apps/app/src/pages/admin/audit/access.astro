@@ -1,40 +1,15 @@
 ---
 /**
- * What was opened and exported, in the history (docs/slices/P2-13.md; ADM-05, SYS-03; docs/slices/P1-22.md, repair 11),
- * behind `audit.read` for the organisation: who opened or exported whose personal data and when, newest first, 50
- * records a page, narrowed by person, kind, thing and period in the address (ADM-07). Each opening of this list is itself
- * recorded as a read, and shows here with the others. No script.
+ * The address of what was opened and exported before the history was one list (docs/slices/P1-23.md, section 4), behind
+ * `audit.read` for the organisation. It leads on to it in one step, with the person, the kind, the thing and the days the
+ * address names.
  */
-import { loadReads } from '../../../components/audit/load.ts';
-import Screen from '../../../components/audit/Screen.astro';
-import { READ_CHOICES } from '../../../components/audit/words.ts';
-import { ACCESS_PATH } from '../../../components/reports/paths.ts';
-import { type Refusal, refusalOf } from '../../../components/reports/refusal.ts';
-import { staffRequest } from '../../../staff.ts';
+import { filterBefore, historyAddress } from '../../../components/audit/paths.ts';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
-const now = new Date();
-
-let view: Awaited<ReturnType<typeof loadReads>> | undefined;
-let refusal: Refusal | undefined;
-try {
-  view = await loadReads(Astro.locals.services().pool, actor, Astro.url, now);
-} catch (error) {
-  refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'audit.access' });
-  Astro.response.status = refusal.status;
-}
+Astro.locals.seeOther = historyAddress(
+  Astro.url,
+  filterBefore('access', Astro.url.searchParams, new Date()),
+);
 ---
-
-<Screen
-  title={t('panel.page.auditAccess')}
-  help={t('audit.access.intro')}
-  path={ACCESS_PATH}
-  view={view}
-  refusal={refusal}
-  what={{ name: 'subject', value: view?.filter.subject, choices: READ_CHOICES }}
-  kinds
-  locale={locale}
-  now={now}
-/>

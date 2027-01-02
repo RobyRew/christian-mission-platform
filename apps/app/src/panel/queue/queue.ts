@@ -100,7 +100,7 @@ const each = (part: readonly unknown[]): number => part.length;
 
 const ENTRIES: { [Kind in QueueKind]: Entry<QueueParts[Kind]> } = {
   requests: {
-    asked: opens('/admin/requests'),
+    asked: opens('/settings/data'),
     permission: 'exports.people',
     count: counts.openRequests,
     read: rows.requestRows,
@@ -211,7 +211,7 @@ const ENTRIES: { [Kind in QueueKind]: Entry<QueueParts[Kind]> } = {
     named: nobody,
   },
   jobs: {
-    asked: opens('/admin/system'),
+    asked: opens('/settings/server'),
     permission: 'system.manage',
     count: (client) => counts.failedJobs(client),
     asOne: true,

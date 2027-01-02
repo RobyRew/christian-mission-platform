@@ -56,7 +56,7 @@ const inAnother = (actor: Actor): NavContext => ({
 describe('the pages by their names', () => {
   test('a page is found under its place, by the start of a word of its name', () => {
     expect(pages('system admin', 'exchange')).toEqual([
-      expect.objectContaining({ group: 'Settings', name: 'Exchange rates' }),
+      expect.objectContaining({ group: 'Money', name: 'Exchange rates' }),
     ]);
     expect(pages('system admin', 'change rat')).toEqual([]);
   });
@@ -64,7 +64,7 @@ describe('the pages by their names', () => {
   test('the name a page had leads to the page it is now, and says so', () => {
     const lines = pages('system admin', 'audit trail');
     expect(lines.map((line) => [line.href, line.detail])).toEqual([
-      ['/admin/audit', 'Called “Audit trail” before'],
+      ['/settings/history', 'Called “Audit trail” before'],
     ]);
     // The panel's first page has a short address (src/shell/places.ts).
     expect(pages('system admin', 'overview').map((line) => line.href)).toContain('/');
@@ -82,10 +82,22 @@ describe('the pages by their names', () => {
     expect(pages('system admin', '- &')).toEqual([]);
   });
 
+  // docs/slices/P1-23.md, section 3: a Director has no Server, and the chat's part of it beside Messages.
+  test('the access to the chat is a page for whoever has it without the server, and for nobody else', () => {
+    expect(pages('director', 'chat access')).toEqual([
+      expect.objectContaining({ href: '/admin/chat', group: 'Messages', name: 'Chat access' }),
+    ]);
+    expect(pages('director', 'server')).toEqual([]);
+    for (const who of ['system admin', 'coordinator of the organisation']) {
+      const found = [...pages(who, 'chat'), ...pages(who, 'server')].map(({ href }) => href);
+      expect(found, who).not.toContain('/admin/chat');
+    }
+  });
+
   test('a group of the old menu that was parted leads to both its parts', () => {
     expect(
       pages('system admin', 'people and access').map((line) => line.href.split('?')[0]),
-    ).toEqual(['/everyone', '/admin/roles']);
+    ).toEqual(['/everyone', '/settings/access']);
   });
 
   test('every page it leads to keeps the season of the frame when the address names it', () => {
@@ -365,9 +377,9 @@ describe('the last things opened', () => {
       kind: 'application',
       id: ID.toLowerCase(),
     });
-    expect(openedAt({ pattern: '/admin/locations', params: {} })).toEqual({
+    expect(openedAt({ pattern: '/settings/places', params: {} })).toEqual({
       kind: 'page',
-      pattern: '/admin/locations',
+      pattern: '/settings/places',
     });
     for (const pattern of ['/admin', '/admin/settings', '/people', '/admin/search']) {
       expect(openedAt({ pattern, params: {} }), pattern).toBeUndefined();

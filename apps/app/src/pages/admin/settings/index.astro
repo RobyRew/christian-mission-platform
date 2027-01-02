@@ -1,44 +1,13 @@
 ---
 /**
- * Settings of the organisation (docs/slices/P1-23.md, section 4): the list of its sections, one row each, with what it
- * holds. The season's own are Season settings, in the season's card. A section is drawn for whoever its own guard opens (`settingsSections` of
- * src/panel/nav.ts), and its pages keep theirs: this page asks for a staff role and shows nothing else. On a wide
- * screen the same list stands beside a section that is open (layouts/One.astro).
- *
- * The person's own things, the stand-in, the account and the language, are behind their picture and not here.
+ * The address the list of Settings had (docs/slices/P1-23.md, section 4): behind its own guard it leads on to
+ * `/settings`, in the language and the season of the address.
  */
-import Empty from '../../../components/panel/Empty.astro';
-import List from '../../../components/panel/List.astro';
-import ListRow from '../../../components/panel/ListRow.astro';
-import Panel from '../../../layouts/Panel.astro';
-import { placeOf, settingsSections } from '../../../panel/nav.ts';
-import { panelFrame } from '../../../panel/season.ts';
-import { staffRequest } from '../../../staff.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import { PANEL_SETTINGS } from '../../../panel/nav.ts';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
-const place = placeOf(Astro.routePattern, Astro.url.pathname, Astro.params);
-const { season, carried } = await panelFrame(Astro.locals, actor, place, Astro.url);
-const sections = settingsSections({
-  actor,
-  place,
-  t,
-  url: Astro.url,
-  season: season === undefined ? undefined : { id: season.id, carried },
-});
+const season = Astro.url.searchParams.get('season');
+Astro.locals.seeOther = withQuery(PANEL_SETTINGS, Astro.url, season === null ? {} : { season });
 ---
-
-<Panel title={t('panel.place.settings')} locale={locale}>
-  {sections.length === 0 ? (
-    <Empty title={t('panel.settings.none')} icon="sliders" />
-  ) : (
-    <div class="sh-settings">
-      <List>
-        {sections.map((section) => (
-          <ListRow href={section.href} label={section.label} description={section.about} />
-        ))}
-      </List>
-    </div>
-  )}
-</Panel>

@@ -32,12 +32,11 @@ import type { ExpensesHome } from '../finance/reach.ts';
 import { moneyText } from '../finance/words.ts';
 import { INBOX_PATH, messagePath } from '../inbox/paths.ts';
 import { routeText } from '../inbox/words.ts';
-import { requestPath } from '../lifecycle/paths.ts';
+import { DATA_PLACE, requestAddress } from '../lifecycle/paths.ts';
 import { PAGES_PATH, pagePath } from '../page-editor/paths.ts';
 import { pageName } from '../page-editor/words.ts';
 import type { FaceIcon } from '../panel/faces.ts';
 import type { Kept } from '../panel/question.ts';
-import { REQUESTS_PATH } from '../portal/words.ts';
 import { materialPath, MATERIALS_PATH } from '../portal-resources/paths.ts';
 import type { MaterialsHome } from '../resource-editor/reach.ts';
 import { TESTIMONIALS_PATH, testimonialPath } from '../showcase/paths.ts';
@@ -197,7 +196,14 @@ const ROWS: { [Kind in QueueKind]: Rows<Kind> } = {
         end: t('panel.today.by', { day: dayText(locale, dueOn) }),
         weight: days <= 7 ? 'late' : 'plain',
         initials: initials(name),
-        does: { label: t('panel.today.answer'), href: whole(requestPath(id), context) },
+        does: {
+          label: t('panel.today.answer'),
+          href: requestAddress(
+            context.url,
+            id,
+            context.season?.carried === true ? of(context) : {},
+          ),
+        },
       };
     }),
   applications: (rows, _count, context) =>
@@ -463,7 +469,7 @@ function allOf(kind: QueueKind, context: WaitingContext): string {
   const { url, season } = context;
   switch (kind) {
     case 'requests':
-      return whole(REQUESTS_PATH, context);
+      return whole(DATA_PLACE, context);
     case 'applications':
       return viewAddress(PEOPLE_PATH, answerView(season?.id), url);
     case 'parents':
@@ -490,7 +496,7 @@ function allOf(kind: QueueKind, context: WaitingContext): string {
     case 'materials':
       return withQuery((context.materials ?? MATERIALS).list, url, { all: '1', published: 'no' });
     case 'jobs':
-      return whole('/admin/system', context);
+      return whole('/settings/server', context);
   }
 }
 

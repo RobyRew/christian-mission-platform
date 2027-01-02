@@ -1,0 +1,25 @@
+---
+/**
+ * `/settings/contact` (docs/slices/P1-23.md, sections 4 and 5; docs/slices/P1-09.md, decisions 3, 4 and 18), behind
+ * `inbox.manage` held plainly for the organisation: the subjects of the contact form and who gets each. It is drawn by
+ * components/inbox/Subjects.astro, and posts at the address the page had, `/admin/inbox/routes`.
+ */
+import { asKeeper, loadRoutes, type RoutesPage } from '../../../components/inbox/load.ts';
+import { type Refusal, refusalOf } from '../../../components/inbox/refusal.ts';
+import Subjects from '../../../components/inbox/Subjects.astro';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+let page: RoutesPage | undefined;
+let refusal: Refusal | undefined;
+try {
+  page = await asKeeper(Astro.locals.services().pool, actor, loadRoutes);
+} catch (error) {
+  refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'inbox.routes' });
+  Astro.response.status = refusal.status;
+}
+---
+
+<Subjects page={page} refusal={refusal} locale={locale} />

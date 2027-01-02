@@ -38,6 +38,7 @@ export const OWN_SEASON: ReadonlySet<string> = new Set([
   '/money',
   '/money/contributions',
   '/money/expenses',
+  '/money/kinds',
   '/people',
   '/people/arrivals',
   '/people/figures',
@@ -51,7 +52,8 @@ export const inOffice = (path: string): boolean =>
   path === '/' ||
   // Not what stands under it: the links of a person's own calendar are of no season.
   path === '/calendar' ||
-  /^\/(?:admin|people|everyone|teams|messages|money|materials|season|calendar\/tasks)(\/|$)/.test(
+  // The choice of one's own notices keeps an address under `/settings`, for the emails that name it.
+  /^\/(?:admin|people|everyone|teams|messages|money|materials|season|calendar\/tasks|settings(?!\/notifications))(\/|$)/.test(
     path,
   );
 

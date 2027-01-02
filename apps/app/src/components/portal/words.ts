@@ -13,7 +13,6 @@ export const ACCOUNT_PATH = '/account';
 export const LANGUAGE_ANCHOR = 'language';
 export const SESSIONS_PATH = '/account/sessions';
 export const DATA_PATH = '/account/data';
-export const REQUESTS_PATH = '/admin/requests';
 
 /**
  * The heading and the sentence of each next step of the dashboard. The sentences are those the application's
@@ -53,6 +52,7 @@ export const DATE_WORDS: Readonly<Record<DashboardDate, MessageKey>> = {
 export const KIND_WORDS: Readonly<Record<RequestKind, { name: MessageKey; text: MessageKey }>> = {
   export: { name: 'portal.data.kind.export', text: 'portal.data.kind.export.text' },
   erasure: { name: 'portal.data.kind.erasure', text: 'portal.data.kind.erasure.text' },
+  correction: { name: 'portal.data.kind.correction', text: 'portal.data.kind.correction.text' },
 };
 
 export const STATE_WORDS: Readonly<Record<RequestState, MessageKey>> = {

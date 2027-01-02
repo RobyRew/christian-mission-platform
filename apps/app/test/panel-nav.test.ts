@@ -57,7 +57,9 @@ import { ME_PATH, PLACE, VIEWS } from '../src/shell/places.ts';
  */
 const SEASON_SHORT: readonly string[] = [
   '/season',
+  '/season/emails',
   '/season/form',
+  '/season/roles',
   '/season/state',
   '/season/thanks',
 ];
@@ -67,13 +69,16 @@ const SHARED: readonly string[] = ['/messages', '/messages/for-me'];
 
 /**
  * The page routes of the office: those under /admin, and those of People, of All people, of Money, of Materials, of a
- * message and of the season's settings, which have their short address (docs/slices/P1-23.md, section 4).
+ * message, of the season's settings and of Settings, which have their short address (docs/slices/P1-23.md, section 4).
+ * The choice of one's own notices has an address under /settings too, and is no page of the office.
  */
 const ADMIN_PAGES = Object.entries(ROUTES)
   .filter(
     ([pattern, entry]) =>
       entry.page === true &&
-      /^\/(admin|people|everyone|messages|money|materials|season)(\/|$)/.test(pattern) &&
+      /^\/(admin|people|everyone|messages|money|materials|season|settings(?!\/notifications))(\/|$)/.test(
+        pattern,
+      ) &&
       !SHARED.includes(pattern) &&
       !SEASON_SHORT.includes(pattern),
   )
@@ -244,8 +249,8 @@ describe('the manifest of the panel and the routes', () => {
         page.section !== undefined,
         page.menu === true,
         page.field === true,
-        // An address of before may stand in its place for whoever is not let in at the new one.
-        page.leadsOn === true && page.place === undefined,
+        // An address of before may stand in its place, or in its section, for whoever is not let in at the new one.
+        page.leadsOn === true && page.place === undefined && page.section === undefined,
       ].filter(Boolean).length;
       expect(homes, pattern).toBeLessThanOrEqual(1);
       // A page straight under Today or under Settings is reached from the frame, so it says from where.
@@ -341,6 +346,12 @@ function reached(actor: Actor, season = { id: PLACES.seasonA, carried: false }):
       ...(page === '/notifications' ? [ownSurveyPath(RECORD)] : []),
       // The season's calendar has the way to a calendar of one's own phone (components/events/OfficeCalendar.astro).
       ...(page === '/admin/events' ? ['/calendar/feed'] : []),
+      // The table of the roles links each of them, at the address it had too, where whoever changes roles and gives none
+      // reads it (src/pages/admin/roles/definitions/index.astro).
+      ...(page === '/admin/roles/definitions' ? ['/admin/roles/definitions/editor'] : []),
+      // How long things are kept lists the seasons whose data is due to go, also at the address it had, where whoever
+      // deletes data and does not see the requests reads it (src/pages/admin/lifecycle.astro).
+      ...(page === '/admin/lifecycle' ? [`/settings/data/seasons/${PLACES.seasonA}`] : []),
       // The address of the words leads on to a season they may write of (src/pages/portal/testimonials/index.astro).
       ...(page === '/portal/testimonials' && opensInApp(actor, '/portal/testimonials/[season]')
         ? [ownTestimonialPath(PLACES.seasonA)]
@@ -408,6 +419,15 @@ const BY_ITS_ADDRESS = '/admin/people/[person]/erase';
  */
 const BY_TWO_RIGHTS = '/season/teams';
 
+/**
+ * An email of a season is opened from the list of the season in hand. Its address names no season, so its guard lets in
+ * whoever changes one, and the page asks of the season itself (src/pages/season/emails/[key].astro).
+ */
+const EMAIL_OF_SEASON = '/season/emails/[key]';
+
+/** The chat's part of the server for whoever does not keep it, which is no section of Settings. */
+const CHAT_ACCESS = '/admin/chat';
+
 describe('every page is reached from the menu', () => {
   // The walk of each person is made once, for every question, with time for a machine that is busy.
   let walks: { name: string; actor: Actor; found: Set<string> }[] = [];
@@ -432,7 +452,7 @@ describe('every page is reached from the menu', () => {
         if (!sees(actor, pattern, paramsOf(pattern))) continue;
         if (pattern === PANEL_SETTINGS && !hasSettings(at(actor, PANEL_HOME))) continue;
         if (
-          pattern === BY_TWO_RIGHTS &&
+          (pattern === BY_TWO_RIGHTS || pattern === EMAIL_OF_SEASON) &&
           !sees(actor, SEASON_SETTINGS, { season: PLACES.seasonA })
         ) {
           continue;
@@ -673,16 +693,31 @@ describe('the places by role', () => {
     }
   });
 
-  test('a Treasurer has no Settings: the rates stand under Money, in "Also here"', () => {
+  // docs/slices/P1-23.md, section 5: the kinds of expense and the rates are no section of Settings. The overview of Money
+  // links them (components/finance/SeasonMoney.astro), and whoever has no overview finds them beside it.
+  test('the kinds of expense and the rates are pages of Money, for everybody', () => {
+    for (const actor of [TREASURER, ADMIN]) {
+      for (const page of ['/money/rates', '/money/kinds']) {
+        if (!sees(actor, page, {})) continue;
+        expect(currentPlace(at(actor, page)), page).toBe('money');
+        expect(backOf(at(actor, page), {}, undefined)?.href.split('?')[0], page).toBe('/money');
+        expect(alsoHere(at(actor, '/money')).map((link) => link.pattern)).not.toContain(page);
+      }
+    }
     expect(placesFor(TREASURER)).not.toContain('settings');
-    const context = at(TREASURER, '/money');
-    expect(alsoHere(context).map((link) => link.pattern)).toContain('/admin/money/rates');
-    expect(currentPlace(at(TREASURER, '/admin/money/rates'))).toBe('money');
-    // The same page for a System Admin, who has Settings, is one of its lists.
-    expect(alsoHere(at(ADMIN, '/money')).map((link) => link.pattern)).not.toContain(
-      '/admin/money/rates',
+    const planning = holder('coordinator', { type: 'org' }, 'budgets.set');
+    expect(sees(planning, '/money', {})).toBe(false);
+    expect(alsoHere(at(planning, '/admin/money/budget')).map((link) => link.pattern)).toContain(
+      '/money/kinds',
     );
-    expect(currentPlace(at(ADMIN, '/admin/money/rates'))).toBe('settings');
+  });
+
+  test('somebody with one section alone has no Settings: a Coordinator of one season has the places under Teams', () => {
+    const coordinator = persona('coordinator of season A');
+    expect(placesFor(coordinator)).not.toContain('settings');
+    expect(currentPlace(at(coordinator, '/settings/places'))).toBe('teams');
+    // The control: the same page is a section of Settings for a System Admin.
+    expect(currentPlace(at(ADMIN, '/settings/places'))).toBe('settings');
   });
 
   test('a person without the second factor has no page of the office, and a stand-in the one of what they stand in for', () => {
@@ -707,7 +742,8 @@ describe('the places by role', () => {
     expect(marked(PANEL_HOME)).toEqual(['today']);
     expect(marked('/people/[application]')).toEqual(['people']);
     expect(marked('/admin/seasons/[season]/teams/[team]')).toEqual(['teams']);
-    expect(marked('/admin/audit')).toEqual(['settings']);
+    expect(marked('/settings/access')).toEqual(['settings']);
+    expect(marked('/settings/access/roles')).toEqual(['settings']);
     expect(marked(STAND_IN)).toEqual([]);
   });
 });
@@ -716,7 +752,16 @@ describe('Settings', () => {
   test('has the sections of a System Admin in their order, each at its first page, and none of a season', () => {
     const sections = settingsSections(at(ADMIN, PANEL_SETTINGS));
     expect(sections.map((section) => section.section)).toEqual([...SETTINGS_SECTIONS]);
-    expect(sections[0]?.href).toBe('/admin/roles');
+    expect(sections.map((section) => section.href)).toEqual([
+      '/settings/access',
+      '/settings/places',
+      '/settings/churches',
+      '/settings/emails',
+      '/settings/contact',
+      '/settings/data',
+      '/settings/history',
+      '/settings/server',
+    ]);
     expect(sections.every((section) => !section.current)).toBe(true);
     expect(sections.filter((section) => section.href.includes('/seasons'))).toEqual([]);
   });
@@ -738,7 +783,10 @@ describe('Settings', () => {
       const drawn = settingsSections(at(actor, PANEL_SETTINGS)).map((section) => section.section);
       const open = SETTINGS_SECTIONS.filter((section) =>
         Object.entries(PANEL_PAGES).some(
-          ([pattern, page]) => page.section === section && sees(actor, pattern, paramsOf(pattern)),
+          ([pattern, page]) =>
+            page.section === section &&
+            pattern !== CHAT_ACCESS &&
+            sees(actor, pattern, paramsOf(pattern)),
         ),
       );
       expect(drawn, name).toEqual(open);
@@ -752,13 +800,30 @@ describe('Settings', () => {
       );
     expect(about(ADMIN)).toMatchObject({
       data: t('panel.section.data.about'),
-      health: t('panel.section.health.about'),
+      server: t('panel.section.server.about'),
     });
-    // A Director opens the chat and not the server; a Coordinator the requests and not what is deleted.
-    expect(about(persona('director'))['health']).toBe(t('panel.page.chat'));
+    // A Coordinator opens the requests and not what is deleted.
     expect(about(persona('coordinator of the organisation'))['data']).toBe(
       t('panel.page.requests'),
     );
+  });
+
+  // docs/slices/P1-23.md, section 3: inside Settings a Director has no Server.
+  test('has no Server for whoever restores access to the chat alone, who has that beside Messages', () => {
+    const alone = holder('system_admin', { type: 'org' }, 'chat.reset_access');
+    for (const actor of [persona('director'), alone]) {
+      const sections = settingsSections(at(actor, CHAT_ACCESS));
+      expect(sections.map(({ section }) => section)).not.toContain('server');
+      expect(sections.filter(({ current }) => current)).toEqual([]);
+      const context = at(actor, CHAT_ACCESS);
+      expect(currentPlace(context)).toBe('messages');
+      expect(backOf(context, {}, undefined)).toBeUndefined();
+      expect(headingOf(context, t('app.also.chatAccess'), undefined)).toBe('Chat access');
+      const beside = alsoHere(context).filter(({ href }) => href === CHAT_ACCESS);
+      expect(beside.map(({ label, current }) => [label, current])).toEqual([['Chat access', true]]);
+    }
+    const server = at(ADMIN, '/messages/sent');
+    expect(alsoHere(server).map(({ href }) => href)).not.toContain(CHAT_ACCESS);
   });
 
   // The page leads on to the one of a new season (components/season-editor/office.ts).
@@ -775,18 +840,34 @@ describe('Settings', () => {
     }
   });
 
-  test('the section of the page drawn is marked, and its pages are its tabs', () => {
-    const context = at(ADMIN, '/admin/audit/access');
-    expect(
-      settingsSections(context)
+  // docs/slices/P1-23.md, section 4: no page has tabs under its title.
+  test('the section of the page drawn is marked, that of a page under it too, and no section has tabs', () => {
+    const marked = (page: string) =>
+      settingsSections(at(ADMIN, page))
         .filter((section) => section.current)
-        .map((section) => section.section),
-    ).toEqual(['history']);
-    const tabs = tabsUnderTitle(context);
-    expect(tabs.map((tab) => tab.pattern)).toContain('/admin/audit');
-    expect(tabs.filter((tab) => tab.current).map((tab) => tab.pattern)).toEqual([
-      '/admin/audit/access',
-    ]);
+        .map((section) => section.section);
+    for (const page of [
+      '/settings/access',
+      '/settings/access/roles',
+      '/admin/roles/definitions/[role]',
+    ]) {
+      expect(marked(page), page).toEqual(['access']);
+    }
+    for (const section of settingsSections(at(ADMIN, PANEL_SETTINGS))) {
+      const { pathname } = new URL(section.href, 'https://app.example.org');
+      expect(tabsUnderTitle(at(ADMIN, pathname)), pathname).toEqual([]);
+      expect(marked(pathname), pathname).toEqual([section.section]);
+    }
+  });
+
+  test('whoever changes roles and gives none has the table at the address it had, and nobody else a link to it', () => {
+    const defines = holder('system_admin', { type: 'org' }, 'roles.define');
+    const links = (actor: Actor) =>
+      placesOf(at(actor, PANEL_HOME)).map((place) => place.href.split('?')[0]);
+    expect(sees(defines, '/settings/access', {})).toBe(false);
+    expect(links(defines)).toContain('/admin/roles/definitions');
+    expect(links(ADMIN)).not.toContain('/admin/roles/definitions');
+    expect(settingsSections(at(ADMIN, PANEL_SETTINGS))[0]?.href).toBe('/settings/access');
   });
 });
 

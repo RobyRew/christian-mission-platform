@@ -5,16 +5,15 @@
  * a change of status what became of its email. No line of it says that a note or a sensitive group exists or was read.
  *
  * Under it, for whoever holds `audit.read` alone, who opened the record and its private parts last (`openings`), with
- * the way to the whole history.
+ * the way to the history of the person, narrowed to who opened what is theirs.
  */
 import type { HistoryEvent } from '@platform/apply/staff/detail';
 import type { Opening } from '@platform/db/reports/openings';
 import { type Locale, translator } from '@platform/i18n';
 
-import { ACCESS_PATH } from '../reports/paths.ts';
+import { historyAddress, openedAddress } from '../audit/paths.ts';
 import { whoText } from '../audit/words.ts';
 import Empty from '../panel/Empty.astro';
-import { withQuery } from '../staff/paths.ts';
 import When from '../staff/When.astro';
 import type { AskedPart } from './around.ts';
 import { actorText, eventText, fieldsText, mailText, openedText } from './words.ts';
@@ -22,11 +21,13 @@ import { actorText, eventText, fieldsText, mailText, openedText } from './words.
 interface Props {
   history: readonly HistoryEvent[];
   openings: AskedPart<Opening[]> | undefined;
+  /** Whose application it is, where the reader was told. */
+  person: string | undefined;
   url: URL;
   locale: Locale;
 }
 
-const { history, openings, url, locale } = Astro.props;
+const { history, openings, person, url, locale } = Astro.props;
 const t = translator(locale);
 ---
 
@@ -68,7 +69,14 @@ const t = translator(locale);
       </ul>
     )}
     <p>
-      <a class="se-link" href={withQuery(ACCESS_PATH, url)}>
+      <a
+        class="se-link"
+        href={
+          person === undefined
+            ? historyAddress(url, { show: 'opened' })
+            : openedAddress(url, person)
+        }
+      >
         {t('record.openings.all')}
       </a>
     </p>

@@ -1,0 +1,99 @@
+---
+/**
+ * What a subject of the contact form is asked, in its own row and when it is new (docs/slices/P1-23.md, section 5): its
+ * name in the three languages, who gets its messages, and whether the form offers it. Two of the platform's own have no
+ * choice about the last: the general one is always offered, and the one the places come by never.
+ */
+import type { Route } from '@platform/contact/routes';
+import { type Locale, translator } from '@platform/i18n';
+
+import Words from '../lists/Words.astro';
+import type { Values } from '../staff/form.ts';
+import { isMessageKey } from '../staff/words.ts';
+import type { RoutesPage } from './load.ts';
+import { hasBox, personValue, roleValue } from './route-actions.ts';
+import { roleName } from '../roles/words.ts';
+
+interface Props {
+  id: string;
+  /** The subject; none for a new one. */
+  route?: Route | undefined;
+  page: RoutesPage;
+  values: Values;
+  /** What is wrong with each field, in words. */
+  faults: ReadonlyMap<string, string>;
+  locale: Locale;
+}
+
+const { id, route, page, values, faults, locale } = Astro.props;
+const t = translator(locale);
+const fault = faults.get('addressee');
+const chosen = values['addressee'] ?? '';
+const choices = [
+  {
+    group: 'subjects.roles',
+    of: page.roles.map((role) => ({ value: roleValue(role), name: roleName(t, role) })),
+  },
+  {
+    group: 'subjects.people',
+    of: page.people.map(({ person, name }) => ({ value: personValue(person), name })),
+  },
+] as const;
+const known = choices.some(({ of }) => of.some(({ value }) => value === chosen));
+/** The site's own words for one of the platform's, which stand where its name is left empty. */
+const words = `contact.route.${route?.key ?? ''}`;
+---
+
+<Words
+  id={id}
+  legend={t('subjects.name')}
+  nameOf={(language) => `label.${language}`}
+  values={values}
+  faults={faults}
+  max={60}
+  required={route?.builtIn !== true}
+  placeholderOf={(language) =>
+    route?.builtIn === true && isMessageKey(words) ? translator(language)(words) : undefined
+  }
+  locale={locale}
+/>
+<div class="ls-fields">
+  <div class="se-field">
+    <label class="se-label" for={`${id}-addressee`}>
+      {t('subjects.who')}
+    </label>
+    <select
+      id={`${id}-addressee`}
+      name="addressee"
+      required
+      aria-describedby={fault === undefined ? undefined : `${id}-addressee-fault`}
+      aria-invalid={fault === undefined ? undefined : 'true'}
+      autofocus={fault !== undefined}
+    >
+      {!known && <option value=""></option>}
+      {choices
+        .filter(({ of }) => of.length > 0)
+        .map(({ group, of }) => (
+          <optgroup label={t(group)}>
+            {of.map(({ value, name }) => (
+              <option value={value} selected={value === chosen}>
+                {name}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+    </select>
+    {fault !== undefined && (
+      <p class="se-fault" id={`${id}-addressee-fault`}>
+        {fault}
+      </p>
+    )}
+  </div>
+</div>
+{route?.key === 'general' && <input type="hidden" name="listed" value="yes" />}
+{hasBox(route) && (
+  <label class="se-check">
+    <input type="checkbox" name="listed" value="yes" checked={values['listed'] === 'yes'} />
+    <span>{t('subjects.listed')}</span>
+  </label>
+)}

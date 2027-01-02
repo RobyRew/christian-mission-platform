@@ -1,0 +1,95 @@
+---
+/**
+ * What each role may do (docs/slices/P1-23.md, section 5), one table made from the permissions as the tables hold them
+ * (`permissionTable`): a row a permission under its part of the work, a column a role, so a role added later is one
+ * column more. A tick is said in words too, and what limits it stands beside it. The table scrolls within itself where
+ * it is wider than the page, with the name of the permission staying in sight.
+ *
+ * The head of a column leads to the editor of its role for whoever may change it.
+ */
+import type { RoleDefinition } from '@platform/core/access/definitions';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { areaKey, permissionTable } from '../roles/lines.ts';
+import { permissionName, roleName } from '../roles/words.ts';
+import { withQuery } from '../staff/paths.ts';
+
+import { addedNames, rolePath } from './definitions.ts';
+import './role-definitions.css';
+
+interface Props {
+  /** In the order of the columns. */
+  roles: readonly RoleDefinition[];
+  /** Whether the heads lead to the editor. */
+  edits: boolean;
+  locale: Locale;
+}
+
+const { roles, edits, locale } = Astro.props;
+const t = translator(locale);
+const names = addedNames(roles);
+const parts = permissionTable(roles);
+
+/** Where a role is held, when it is not the organisation. */
+function placeOf({ scopes }: RoleDefinition): string | undefined {
+  if (scopes.includes('org')) return undefined;
+  const [scope] = scopes;
+  return scope === 'season' || scope === 'region' || scope === 'team'
+    ? t(`roleDefs.scope.${scope}`)
+    : undefined;
+}
+---
+
+<div class="rd-table" tabindex="0" role="region" aria-labelledby="table-title">
+  <table>
+    <caption class="pn-hidden" id="table-title">
+      {t('access.table')}
+    </caption>
+    <thead>
+      <tr>
+        <td></td>
+        {roles.map((role) => {
+          const name = roleName(t, role.key, names);
+          const place = placeOf(role);
+          return (
+            <th scope="col">
+              {edits ? <a href={withQuery(rolePath(role.key), Astro.url)}>{name}</a> : name}
+              {place !== undefined && <small>{place}</small>}
+            </th>
+          );
+        })}
+      </tr>
+    </thead>
+    {parts.map(({ area, rows }) => (
+      <tbody>
+        <tr class="rd-area">
+          <th scope="rowgroup" colspan={roles.length + 1}>
+            <span>{t(areaKey(area))}</span>
+          </th>
+        </tr>
+        {rows.map(({ permission, cells }) => (
+          <tr>
+            <th scope="row">{permissionName(t, permission)}</th>
+            {cells.map((cell) => (
+              <td>
+                {cell === null ? (
+                  <span class="pn-hidden">{t('access.cell.no')}</span>
+                ) : (
+                  <>
+                    <Icon name="check" size={17} />
+                    {cell.said === undefined ? (
+                      <span class="pn-hidden">{t('access.cell.yes')}</span>
+                    ) : (
+                      <small>{t(cell.said)}</small>
+                    )}
+                  </>
+                )}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    ))}
+  </table>
+</div>

@@ -214,7 +214,7 @@ const lang = siteDateLocale(locale);
                 {t('season.settings.price')}
               </h2>
               {sees(actor, '/admin/regions', {}) && (
-                <a class="sd-quiet" href={withQuery(REGIONS_PATH, Astro.url)}>
+                <a class="sd-quiet" href={`${withQuery(REGIONS_PATH, Astro.url)}#regions-new`}>
                   <Icon name="plus" size={18} />
                   {t('season.settings.addRegion')}
                 </a>

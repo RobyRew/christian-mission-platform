@@ -1,0 +1,18 @@
+---
+/**
+ * `/money/rates` (docs/slices/P1-23.md, sections 4 and 5; docs/slices/P3-03.md, FIN-08), behind `money.view` in any place:
+ * the exchange rates, reached from Money, the days of a month (`?month=`) and the converter (`?amount=&from=&to=&on=`).
+ * It is drawn by components/finance/rates/Screen.astro, and posts at the address the page had, `/admin/money/rates`.
+ */
+import Screen from '../../../components/finance/rates/Screen.astro';
+import { readRates } from '../../../components/finance/rates/screen.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const page = await readRates(Astro.locals, actor, Astro.url);
+if (page === undefined) Astro.response.status = 500;
+---
+
+<Screen page={page} locale={locale} />

@@ -1,0 +1,19 @@
+---
+/**
+ * `/settings/churches` (docs/slices/P1-23.md, sections 4 and 5), behind `seasons.manage` for the organisation: the
+ * regions and the churches people come from, one section of Settings (components/churches/Screen.astro). `?q=` looks among
+ * the churches, `?all=` draws every one of them. The regions are posted at `/admin/regions` and the churches at
+ * `/admin/churches`, the addresses the two pages had.
+ */
+import Screen from '../../../components/churches/Screen.astro';
+import { readScreen } from '../../../components/churches/screen.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const read = await readScreen(Astro.locals, actor, Astro.url);
+if (read === undefined) Astro.response.status = 500;
+---
+
+<Screen read={read} actor={actor} locale={locale} />

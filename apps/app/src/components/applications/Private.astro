@@ -154,7 +154,13 @@ const history = opened.has(HISTORY);
       <header class="pr-opened-head">
         <h4 id="ap-history">{t('applications.detail.history')}</h4>
       </header>
-      <HistoryList history={detail.history} openings={around?.openings} url={url} locale={locale} />
+      <HistoryList
+        history={detail.history}
+        openings={around?.openings}
+        person={around?.course?.person}
+        url={url}
+        locale={locale}
+      />
     </section>
   )}
 </div>

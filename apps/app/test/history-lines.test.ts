@@ -87,14 +87,15 @@ function changed(who: RecordActor, time: string, action: string, entityId: strin
 const days = (entries: readonly Entry[], found = FOUND, locale: Locale = 'en'): Day[] =>
   linesOf(entries, found, locale, dayOf);
 
-/** Each line as it is read: the sentence, the lines under it, how many times. */
+/** Each line as it is read: the sentence without its full stop, the lines under it, how many times. */
 function told(entries: readonly Entry[], found = FOUND, locale: Locale = 'en'): string[] {
   const t = translator(locale);
   return days(entries, found, locale).flatMap(({ lines }) =>
     lines.map((line: Line) => {
       const { sentence, under, times } = lineText(t, locale, line);
-      const said = `${sentence.before}${sentence.who}${sentence.after}`;
-      return [said, ...under, ...(times === undefined ? [] : [times])].join(' | ');
+      const said = sentence.map(({ text }) => text).join('');
+      expect(said).toMatch(/[^.]\.$/);
+      return [said.slice(0, -1), ...under, ...(times === undefined ? [] : [times])].join(' | ');
     }),
   );
 }
@@ -109,6 +110,19 @@ describe('a sentence', () => {
       'Ana Example a deschis înscrierea persoanei Mihai Example',
     ]);
     expect(told(entries, FOUND, 'es')).toEqual(['Ana Example abrió la solicitud de Mihai Example']);
+  });
+
+  test('marks the names in it, and nothing else', () => {
+    const [day] = days([opened(ANA, '09:12', 'application', application(MIHAI))]);
+    const [line] = day?.lines ?? [];
+    if (line === undefined) throw new Error('no line');
+    const marked = (locale: Locale): string[] =>
+      lineText(translator(locale), locale, line).sentence.flatMap(({ text, name }) =>
+        name ? [text] : [],
+      );
+    for (const locale of ['en', 'ro', 'es'] as const) {
+      expect(marked(locale)).toEqual(['Ana Example', 'Mihai Example']);
+    }
   });
 
   test('names nobody whom the reader may not see', () => {
@@ -316,9 +330,11 @@ describe('records that follow each other', () => {
       subjects.map((subject) => opened(who, time, subject, { search: true }));
     const typed = ['expense', 'contact_message', 'team_member', 'application'];
     const entries = [...search(ANA, '09:14', ...typed), ...search(ANA, '09:13', ...typed)];
-    expect(told(entries)).toEqual(['Ana Example searched for people and expenses']);
-    expect(told(entries, FOUND, 'ro')).toEqual(['Ana Example a căutat oameni și cheltuieli']);
-    expect(told(entries, FOUND, 'es')).toEqual(['Ana Example buscó personas y gastos']);
+    expect(told(entries)).toEqual(['Ana Example searched the applications and the expenses']);
+    expect(told(entries, FOUND, 'ro')).toEqual(['Ana Example a căutat în înscrieri și cheltuieli']);
+    expect(told(entries, FOUND, 'es')).toEqual([
+      'Ana Example buscó en las solicitudes y los gastos',
+    ]);
     expect(days(entries)[0]?.lines[0]?.entries).toEqual(entries);
     expect(
       told([
@@ -327,8 +343,8 @@ describe('records that follow each other', () => {
         opened(ANA, '09:12', 'application', application(MIHAI)),
       ]),
     ).toEqual([
-      'Dan Example searched for expenses',
-      'Ana Example searched for people',
+      'Dan Example searched the expenses',
+      'Ana Example searched the applications',
       "Ana Example opened Mihai Example's application",
     ]);
   });
@@ -390,7 +406,7 @@ describe('a day', () => {
 
   test('is today, yesterday, or its weekday and date', () => {
     expect(dayHeading('en', '2026-12-02', now)).toBe('Today');
-    expect(dayHeading('ro', '2026-12-01', now)).toBe('Ieri');
+    expect(dayHeading('ro', '2026-12-01', now)).toBe('Ieri, 1 decembrie');
     expect(dayHeading('es', '2026-11-30', now)).toBe('Lunes, 30 de noviembre');
     expect(dayHeading('en', '2025-12-02', now)).toMatch(/^Tuesday.*2025$/);
   });

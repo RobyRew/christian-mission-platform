@@ -5,6 +5,7 @@ import type { APIRequestContext, Locator, Page, TestInfo } from '@playwright/tes
 import { SEED_PEOPLE } from '@platform/db/seed/data';
 
 import { en } from '../../../packages/i18n/src/messages/en.ts';
+import { ACCESS_PATH, confirmIt, giveEditor, openGive, pressGive } from '../support/access.ts';
 import { setFactorEntries } from '../support/fake-factors.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { withHomeAdmin } from '../support/home-fixture.ts';
@@ -19,27 +20,26 @@ import {
 } from '../support/servers.ts';
 import {
   accountChanged,
-  choose,
   endProviderSessions,
   expectNoScript,
+  follow,
   keyTo,
   signIn,
-  stepUp,
   submit,
   typeInto,
 } from '../support/staff-browser.ts';
 
-// The invitation to a role by email, whole (migrations/0061_role_invitation.sql, 0074_invitation_resend.sql):
-// in the browser, with script turned off and every control reached with the keyboard, Ana, a System Admin
-// of the seed, steps up and grants an Editor to an address nobody here uses; the screen's list of open
-// invitations shows it by its masked address only. The link of the queued message, opened signed out, leads
-// through the sign-in of an account that never signed in here (Ines, support/servers.ts) and back to the
-// invitation; reading it changes nothing, the post accepts, and the Editor's role, a staff role, waits for
-// the second factor (docs/slices/P1-02.md, decision 7). Ines's provider holds no address, so she types the
-// one the link came to; a wrong one is refused first (docs/hardening.md, review H6, P1-S5.1). The list then
-// no longer shows it, and the same link answers as a bad token does. A second invitation, opened by Ana,
-// whose provider holds another address, tells her it was sent to another address and draws no form (H6,
-// P1-S5.1); cancelled from the list, it answers as a bad token too.
+// The invitation to a role by email, whole (migrations/0061_role_invitation.sql, 0074_invitation_resend.sql), from
+// Access (docs/slices/P1-23.md, section 5): in the browser, with script turned off and every control reached with the
+// keyboard, Ana, a System Admin of the seed, gives an Editor's role to an address nobody here uses, through the second
+// step; the list shows the invitation by its masked address only, with a sheet of its own. The link of the queued
+// message, opened signed out, leads through the sign-in of an account that never signed in here (Ines,
+// support/servers.ts) and back to the invitation; reading it changes nothing, the post accepts, and the Editor's role,
+// a staff role, waits for the second factor (docs/slices/P1-02.md, decision 7). Ines's provider holds no address, so
+// she types the one the link came to; a wrong one is refused first (docs/hardening.md, review H6, P1-S5.1). The list
+// then no longer shows it, and the same link answers as a bad token does. A second invitation, opened by Ana, whose
+// provider holds another address, tells her it was sent to another address and draws no form (H6, P1-S5.1); cancelled
+// from its sheet, it answers as a bad token too.
 //
 // Tagged `@home`: it writes in the home database, so it runs in the invocation of one worker. Every
 // invitation and assignment it writes carries `MARK` as its reason, and both are closed after the run.
@@ -56,7 +56,6 @@ const ANA_PERSON = SEED_PEOPLE.find((person) => person.accountSub === ANA.id)?.i
 /** The one invited: an account that never signed in here and holds no email at the provider. */
 const INES = account('user-ines');
 
-const ROLES_PATH = '/admin/roles';
 const SECOND_FACTOR_PATH = '/account/second-factor';
 const MARK = 'Example: the invitation browser test';
 const CLIENT = 171;
@@ -127,33 +126,36 @@ async function stateOf(id: string): Promise<{ accepted: boolean; roles: string[]
   });
 }
 
-/** The card of the open invitations, and one invitation of it by its id. */
-function invitations(page: Page): Locator {
-  return page.getByRole('region', { name: en['roles.invitations.title'] });
-}
-
+/** The row of an invitation that is open, by the link of its role to its sheet. */
 function invitation(page: Page, id: string): Locator {
-  return page.locator('li.ro-invitation').filter({ has: page.locator(`[id="invitation-${id}"]`) });
+  return page
+    .locator('li.ro-person--invited')
+    .filter({ has: page.locator(`a[href*="open=${id}"]`) });
 }
 
-/** Grants an Editor of the organisation to `email` from the grant form, by the keyboard; gives the id. */
+/** The sheet of an invitation, opened from its row with the keyboard. */
+async function openSheet(page: Page, id: string): Promise<Locator> {
+  await follow(page, invitation(page, id).locator(`a[href*="open=${id}"]`), ACCESS_PATH);
+  const sheet = page.locator(`[id="invitation-${id}"]`);
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+/**
+ * Gives an Editor's role to `email` from the sheet "Give access", by the keyboard, after an ordinary sign-in: the post
+ * asks for the second step, and the same button is pressed again when the sheet is back. Gives the id of the invitation.
+ */
 async function invite(page: Page, email: string): Promise<string> {
-  const form = page.getByRole('form', { name: en['roles.grant.title'] });
-  await typeInto(page, form.getByLabel(en['roles.field.email'], { exact: true }), email);
-  await choose(
-    page,
-    form.getByLabel(en['roles.field.role'], { exact: true }),
-    en['roles.role.editor'],
-    'editor',
-  );
-  await typeInto(page, form.getByLabel(en['roles.field.reason'], { exact: true }), MARK);
-  const answer = await submit(page, form.getByRole('button', { name: en['roles.button.grant'] }));
-  expect(answer.status()).toBe(303);
+  await openGive(page);
+  expect(await giveEditor(page, email, MARK)).toBe(403);
+  await confirmIt(page, ANA, email);
+  expect((await pressGive(page)).status()).toBe(303);
   const url = new URL(page.url());
+  expect(url.pathname).toBe(ACCESS_PATH);
   expect(url.searchParams.get('done')).toBe('invited');
   expect(page.url()).not.toContain(encodeURIComponent(email));
   const id = url.searchParams.get('id');
-  if (id === null) throw new Error('The answer of the grant named no invitation');
+  if (id === null) throw new Error('The answer of the form named no invitation');
   return id;
 }
 
@@ -172,15 +174,13 @@ async function answerOf(page: Page, link: string): Promise<{ status: number; hea
   };
 }
 
-/** What the screen can be measured for at a width: nothing wider than the page, one primary, tall controls. */
-async function review(page: Page, at: string): Promise<void> {
-  await expectNoScript(page);
+/** What the sheet of an invitation can be measured for at a width: nothing wider than the page, and tall controls. */
+async function review(page: Page, sheet: Locator, at: string): Promise<void> {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow, at).toBeLessThanOrEqual(0);
-  await expect(page.locator('main .rw-btn--primary'), at).toHaveCount(1);
-  const heights = await invitations(page)
+  const heights = await sheet
     .locator(':is(button, input:not([type="hidden"]))')
     .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().height));
   expect(heights.length, at).toBeGreaterThan(0);
@@ -213,22 +213,22 @@ test.describe(`an invitation to a role by email (invitation) ${HOME_TAG}`, () =>
     await enrol(request, ANA);
     const address = `ines.${randomUUID().slice(0, 8)}@example.org`;
 
-    // Ana steps up and invites the address; the list shows it by its masked form, with who invited.
-    await signIn(page, ANA, ROLES_PATH);
-    await stepUp(page, page.getByRole('link', { name: en['roles.stepUp.link'] }), ANA, ROLES_PATH);
+    // Ana invites the address; the list shows it by its masked form, and its sheet says who invited.
+    await signIn(page, ANA, ACCESS_PATH);
     const id = await invite(page, address);
     await expect(page.getByRole('status')).toHaveText(en['roles.done.invited']);
-    const item = invitation(page, id);
-    await expect(item.getByRole('heading', { level: 3 })).toHaveText(MASKED);
-    await expect(item).toContainText(`${en['roles.role.editor']} · ${en['roles.scope.org']}`);
-    await expect(item).toContainText('Ana Example');
+    await expectNoScript(page);
+    await expect(invitation(page, id)).toContainText(MASKED);
+    await expect(invitation(page, id)).toContainText(en['roles.role.editor']);
+    const sheet = await openSheet(page, id);
+    await expect(sheet).toContainText('Ana Example');
     await expect(page.locator('main')).not.toContainText(address);
     for (const [width, height] of [
       [390, 844],
       [1440, 900],
     ] as const) {
       await page.setViewportSize({ width, height });
-      await review(page, `the open invitations at ${String(width)}`);
+      await review(page, sheet, `the sheet of an invitation at ${String(width)}`);
     }
 
     // The link of the queued message, opened signed out, leads through the card of the door, the sign-in and back.
@@ -275,13 +275,12 @@ test.describe(`an invitation to a role by email (invitation) ${HOME_TAG}`, () =>
     expect(bad).toEqual({ status: 410, heading: en['invite.gone.title'] });
     expect(await answerOf(page, link)).toEqual(bad);
 
-    // Back on the screen, the list no longer shows it; a second invitation, cancelled from the list,
-    // answers as a bad token too.
+    // Back on Access, the list no longer shows it; a second invitation, cancelled from its sheet, answers as a bad
+    // token too.
     await signOut(page, request);
     await page.setViewportSize({ width: 390, height: 844 });
-    await signIn(page, ANA, ROLES_PATH);
+    await signIn(page, ANA, ACCESS_PATH);
     await expect(invitation(page, id)).toHaveCount(0);
-    await stepUp(page, page.getByRole('link', { name: en['roles.stepUp.link'] }), ANA, ROLES_PATH);
     const second = `ines.${randomUUID().slice(0, 8)}@example.org`;
     const secondId = await invite(page, second);
     const secondLink = await linkMailedTo(second);
@@ -291,10 +290,11 @@ test.describe(`an invitation to a role by email (invitation) ${HOME_TAG}`, () =>
       heading: en['invite.elsewhere.title'],
     });
     await expect(page.locator('main form')).toHaveCount(0);
-    await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
+    await page.goto(`${APP_ORIGIN}${ACCESS_PATH}`);
+    const last = await openSheet(page, secondId);
     const cancelled = await submit(
       page,
-      invitation(page, secondId).getByRole('button', { name: en['roles.button.cancelInvitation'] }),
+      last.getByRole('button', { name: en['roles.button.cancelInvitation'] }),
     );
     expect(cancelled.status()).toBe(303);
     expect(new URL(page.url()).searchParams.get('done')).toBe('inviteCancelled');

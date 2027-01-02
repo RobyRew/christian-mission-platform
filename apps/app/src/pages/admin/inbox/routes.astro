@@ -1,204 +1,81 @@
 ---
 /**
- * The routes of the contact form (docs/slices/P1-09.md, decisions 3, 4 and 18, rulings 24 and 28), behind
- * `inbox.manage` held plainly for the organisation: a closed row for each route in the form's order, which says
- * who its messages go to and opens its form, and a last row that adds one, whose button is the page's one
- * primary. A change moves no message already sent, since each
- * message keeps the addressee its route had.
+ * The address the subjects of the contact form had (docs/slices/P1-09.md, decisions 3, 4 and 18, rulings 24 and 28),
+ * behind `inbox.manage` held plainly for the organisation. Opened, it leads in one step to the section Contact form of
+ * Settings (docs/slices/P1-23.md, sections 4 and 5). It takes the posts of that list
+ * (components/inbox/route-actions.ts) and leads back to it with what was done and to which subject; a refused post is
+ * drawn over the list with its status and what was typed.
  *
- * Each form posts `action` here (src/components/inbox/route-actions.ts). After a change the browser is sent
- * back with `?done=<action>`; a refused one draws the page again with its status, the form with a field at
- * fault holding what was posted. `remove` changes nothing at its first post: the page is drawn with the
- * question and a form that posts it again with `confirm=yes`. No script.
- *
- * Drawn in the control panel (docs/slices/P1-18.md), as the regions are.
+ * A subject that was taken away is not in the store any more, so its Undo has to hold all of it. The list is drawn right
+ * after the post then, with Undo beside it, and what it was enters no address: a link from elsewhere cannot offer an Undo
+ * that would add something else. A subject that cannot be put back, because whoever got it holds the inbox no more, is
+ * drawn in the form of a new one with all it held, so that somebody else can be chosen.
  */
 import type { Route } from '@platform/contact/routes';
 
-import { routeFieldId, routePrefix } from '../../../components/inbox/fields.ts';
 import { asKeeper, loadRoutes, type RoutesPage } from '../../../components/inbox/load.ts';
 import { ROUTES_PATH } from '../../../components/inbox/paths.ts';
-import { faultsOfRefusal, type Refusal, refusalOf } from '../../../components/inbox/refusal.ts';
-import RefusalLine from '../../../components/inbox/RefusalLine.astro';
-import { addresseeValue, performRouteAction } from '../../../components/inbox/route-actions.ts';
-import RouteCard from '../../../components/inbox/RouteCard.astro';
-import RouteForm from '../../../components/inbox/RouteForm.astro';
-import { routeText } from '../../../components/inbox/words.ts';
-import Part from '../../../components/makers/Part.astro';
-import Parts from '../../../components/makers/Parts.astro';
-import Action from '../../../components/panel/Action.astro';
-import Empty from '../../../components/panel/Empty.astro';
-import { type Faults, postedValues, type Values } from '../../../components/staff/form.ts';
+import { type Refusal, refusalOf } from '../../../components/inbox/refusal.ts';
+import { performRouteAction } from '../../../components/inbox/route-actions.ts';
+import {
+  NEW_SUBJECT,
+  OPEN_PARAMETER,
+  SUBJECT_PARAMETER,
+} from '../../../components/inbox/subjects.ts';
+import Subjects from '../../../components/inbox/Subjects.astro';
+import { leadOn } from '../../../components/lists/posts.ts';
+import { postedValues, type Values } from '../../../components/staff/form.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
-import StatusLine from '../../../components/staff/StatusLine.astro';
-import { languageLabel, LANGUAGES } from '../../../components/staff/words.ts';
-import Panel from '../../../layouts/Panel.astro';
 import { readForm, staffRequest } from '../../../staff.ts';
-import '../../../components/staff/editor.css';
-import '../../../components/inbox/inbox.css';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
+const { actor, locale } = staffRequest(Astro);
 const where = { requestId: Astro.locals.requestId, page: 'inbox.routes' };
 
 let refusal: Refusal | undefined;
-/** The form whose fields were refused: its route's key, `undefined` for the form that adds, and its values. */
-let posted: { key: string | undefined; values: Values } | undefined;
-/** The route a removal is asked about. */
-let confirm: Route | undefined;
-
+let posted: { form: string; values: Values } | undefined;
+let removed: Route | undefined;
 if (Astro.request.method === 'POST') {
-  let form: URLSearchParams | undefined;
   try {
-    const body = await readForm(Astro.request);
-    form = body;
-    const { pool } = Astro.locals.services();
-    const outcome = await asKeeper(pool, actor, (client) => performRouteAction(client, body));
-    if ('confirm' in outcome) confirm = outcome.confirm;
-    else Astro.locals.seeOther = withQuery(ROUTES_PATH, Astro.url, { done: outcome.done });
+    const form = await readForm(Astro.request);
+    posted = {
+      form: ['add', 'restore'].includes(form.get('action') ?? '')
+        ? NEW_SUBJECT
+        : (form.get('key') ?? ''),
+      values: postedValues(form),
+    };
+    const outcome = await asKeeper(Astro.locals.services().pool, actor, (client) =>
+      performRouteAction(client, form),
+    );
+    if ('removed' in outcome) {
+      ({ removed } = outcome);
+      posted = undefined;
+    } else {
+      Astro.locals.seeOther = withQuery(ROUTES_PATH, Astro.url, {
+        done: outcome.done,
+        [SUBJECT_PARAMETER]: outcome.key,
+        ...(outcome.again ? { [OPEN_PARAMETER]: '1' } : {}),
+      });
+    }
   } catch (error) {
     refusal = refusalOf(error, where);
-    if (refusal.kind === 'invalid' && form !== undefined) {
-      const key = form.get('action') === 'add' ? undefined : (form.get('key') ?? '');
-      posted = { key, values: postedValues(form) };
-    }
   }
+} else {
+  Astro.locals.seeOther = leadOn(ROUTES_PATH, Astro.url);
 }
 
 let page: RoutesPage | undefined;
 if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
   try {
-    const { pool } = Astro.locals.services();
-    page = await asKeeper(pool, actor, loadRoutes);
+    page = await asKeeper(Astro.locals.services().pool, actor, loadRoutes);
   } catch (error) {
     refusal = refusalOf(error, where);
   }
 }
 if (refusal !== undefined) Astro.response.status = refusal.status;
-
-const self = withQuery(ROUTES_PATH, Astro.url);
-const NO_FAULTS: Faults = new Map();
-const NO_SOURCES: ReadonlySet<string> = new Set();
-
-/** The values and faults a form is drawn with: what was posted, for the form that was refused. */
-function formOf(key: string | undefined, stored: Values): { values: Values; faults: Faults } {
-  return posted !== undefined && posted.key === key
-    ? { values: posted.values, faults: faultsOfRefusal(refusal) }
-    : { values: stored, faults: NO_FAULTS };
-}
-
-/** The values of a route as it is stored, by the names of its form's fields. */
-function storedValues(route: Route): Values {
-  return {
-    expected: String(route.version),
-    ...Object.fromEntries(
-      LANGUAGES.map((language) => [`label.${language}`, route.label?.[language] ?? '']),
-    ),
-    addressee: addresseeValue(route),
-    position: String(route.position),
-    ...(route.listed ? { listed: 'yes' } : {}),
-  };
-}
-
-const cards = (page?.routes ?? []).map((route) => ({
-  route,
-  ...formOf(route.key, storedValues(route)),
-}));
-// A new route starts after the last one, and offered.
-const last = Math.max(0, ...(page?.routes ?? []).map((route) => route.position));
-const added = formOf(undefined, { position: String(Math.min(99, last + 1)), listed: 'yes' });
-
-/** The id of the control of a field at fault, when the form that was posted is drawn. */
-function fieldId(name: string): string | undefined {
-  const form = posted;
-  if (form === undefined) return undefined;
-  const drawn = form.key === undefined || cards.some((card) => card.route.key === form.key);
-  return drawn ? routeFieldId(form.key, name) : undefined;
-}
-
-/** The label of a field, for the summary of faults: a label's language is named beside it. */
-function fieldLabel(name: string): string {
-  switch (name) {
-    case 'addressee':
-      return t('inbox.routes.addressee');
-    case 'listed':
-      return t('inbox.routes.listed');
-    case 'position':
-      return t('inbox.routes.position');
-    case 'key':
-      return t('inbox.routes.key');
-    default: {
-      const language = LANGUAGES.find((each) => name === `label.${each}`);
-      const label = t('inbox.routes.label');
-      return language === undefined ? label : `${label} (${languageLabel(t, 'inbox', language)})`;
-    }
-  }
-}
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <Panel
-    title={page === undefined ? t('error.server.title') : t('inbox.routes.title')}
-    help={page === undefined ? undefined : t('inbox.routes.intro')}
-    locale={locale}
-  >
-    {page === undefined ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <div class="se-page">
-        <StatusLine url={Astro.url} locale={locale} prefix="inbox" sources={NO_SOURCES} />
-        <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} fieldLabel={fieldLabel} />
-        {confirm !== undefined && (
-          <section class="se-alert in-confirm" role="alert" aria-labelledby="confirm-heading">
-            <h2 id="confirm-heading">
-              {t('inbox.routes.confirm', {
-                name: routeText(t, locale, confirm.key, confirm.label),
-              })}
-            </h2>
-            <form method="post" action={self} class="se-inline">
-              <input type="hidden" name="action" value="remove" />
-              <input type="hidden" name="key" value={confirm.key} />
-              <input type="hidden" name="expected" value={String(confirm.version)} />
-              <input type="hidden" name="confirm" value="yes" />
-              <Action kind="danger" icon="trash">
-                {t('inbox.button.removeRoute')}
-              </Action>
-              <a class="se-link" href={self}>
-                {t('inbox.routes.keep')}
-              </a>
-            </form>
-          </section>
-        )}
-        <Parts>
-          {cards.map(({ route, values, faults }) => (
-            <RouteCard
-              route={route}
-              page={page}
-              action={self}
-              values={values}
-              faults={faults}
-              locale={locale}
-              open={posted !== undefined && posted.key === route.key}
-            />
-          ))}
-          <Part
-            id={routePrefix(undefined)}
-            title={t('inbox.routes.add')}
-            adds
-            open={posted !== undefined && posted.key === undefined}
-          >
-            <RouteForm
-              page={page}
-              action={self}
-              values={added.values}
-              faults={added.faults}
-              locale={locale}
-            />
-          </Part>
-        </Parts>
-        <p class="pk-list-footer">{t('inbox.routes.later')}</p>
-      </div>
-    )}
-  </Panel>
+  <Subjects page={page} refusal={refusal} posted={posted} removed={removed} locale={locale} />
 )}

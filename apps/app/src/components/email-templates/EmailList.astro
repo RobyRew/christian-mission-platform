@@ -1,0 +1,85 @@
+---
+/**
+ * The automatic emails of a level by the moment they are sent (docs/slices/P1-23.md, section 5; the rows of picture
+ * 22): which one, whose words it uses, and its languages, with the texts one of them lacks named. A row opens its
+ * email. The two columns are named once, on the line of the first heading; to a screen reader each cell says its own.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { textIn } from '../staff/words.ts';
+
+import type { ListPage } from './load.ts';
+import { MOMENT_KEYS, MOMENTS } from './moments.ts';
+import { keyAddress, type Stand } from './paths.ts';
+import { keyName, missingLines, wordsOf } from './words.ts';
+
+interface Props {
+  stand: Stand;
+  data: ListPage;
+  locale: Locale;
+  url: URL;
+}
+
+const { stand, data, locale, url } = Astro.props;
+const t = translator(locale);
+const ofSeason = stand.level.kind === 'season';
+const groups = MOMENTS.map((moment) => ({
+  moment,
+  rows: MOMENT_KEYS[moment].flatMap((key) => data.rows.filter((row) => row.key === key)),
+})).filter(({ rows }) => rows.length > 0);
+const names = new Intl.ListFormat(locale, { type: 'conjunction' });
+---
+
+<div class="em">
+  {groups.map(({ moment, rows }, index) => (
+    <section class="em-group" aria-labelledby={`em-${moment}`}>
+      <header class="em-group-head">
+        <h2 id={`em-${moment}`}>{t(`templates.editor.moment.${moment}`)}</h2>
+        {index === 0 && (
+          <>
+            <span aria-hidden="true">{t('templates.editor.list.words')}</span>
+            <span aria-hidden="true">{t('templates.editor.list.languages')}</span>
+          </>
+        )}
+      </header>
+      <ul class="em-rows" role="list">
+        {rows.map((row) => {
+          const lacks = missingLines(t, locale, row.missing);
+          return (
+            <li>
+              <a class="em-row" href={keyAddress(stand, row.key, url)}>
+                <span class="em-name">
+                  <span class="em-title">{keyName(t, row.key)}</span>
+                  {row.seasons.length > 0 && (
+                    <span class="em-quiet">
+                      {t(plural(locale, 'templates.editor.list.own', row.seasons.length), {
+                        names: names.format(row.seasons.map((name) => textIn(name, locale))),
+                      })}
+                    </span>
+                  )}
+                </span>
+                <span class="em-whose">
+                  <span class="app-sr">{`${t('templates.editor.list.words')}: `}</span>
+                  {wordsOf(t, row, ofSeason)}
+                </span>
+                <span class="em-langs">
+                  <span class="app-sr">{`${t('templates.editor.list.languages')}: `}</span>
+                  {lacks.length === 0 ? (
+                    <span class="em-all">
+                      <Icon name="check" size={16} />
+                      {t('templates.editor.list.all')}
+                    </span>
+                  ) : (
+                    lacks.map((line) => <span class="em-lacks">{line}</span>)
+                  )}
+                </span>
+                <Icon name="chevronRight" size={17} class="em-end" />
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ))}
+</div>

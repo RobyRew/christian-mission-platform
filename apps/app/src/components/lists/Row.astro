@@ -1,0 +1,78 @@
+---
+/**
+ * One row of a list of the settings (Block.astro): its name, a line under it, its value at the end, and in place what
+ * changes it (docs/slices/P1-23.md, section 5). One row of a list is open at a time (`group`). The server draws it open
+ * when it refused what was typed there.
+ *
+ * - A row with changes that were not saved says so when it is closed (./rows.ts).
+ * - `still` is a row the reader cannot change: it opens nothing.
+ * - The slot `value` stands in the place of the value, where that is more than words; `end` at the end of a still row, a
+ *   button.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import './lists.css';
+
+interface Props {
+  /** The id of the row; its name has `<id>-name`. */
+  id: string;
+  name: string;
+  /** The language of the name, when it is not the page's. */
+  nameLang?: string | undefined;
+  under?: string | undefined;
+  value?: string | undefined;
+  /** What a screen reader hears before the value, where the value does not say what it is. */
+  valueSays?: string | undefined;
+  /** The value asks for somebody's attention. */
+  warns?: boolean;
+  group: string;
+  open?: boolean;
+  still?: boolean;
+  locale: Locale;
+}
+
+const {
+  id,
+  name,
+  nameLang,
+  under,
+  value,
+  valueSays,
+  warns = false,
+  group,
+  open = false,
+  still = false,
+  locale,
+} = Astro.props;
+const t = translator(locale);
+const Line = still ? 'div' : 'summary';
+const Holder = still ? 'div' : 'details';
+const held = still ? {} : { name: group, open };
+---
+
+<li class="ls-item">
+  <Holder class="ls-row" id={id} {...held}>
+    <Line class="ls-line">
+      <span class="ls-what">
+        <span class="ls-name" id={`${id}-name`} lang={nameLang}>
+          {name}
+        </span>
+        {under !== undefined && under !== '' && <span class="ls-under">{under}</span>}
+      </span>
+      {!still && <span class="ls-unsaved">{t('lists.unsaved')}</span>}
+      {(Astro.slots.has('value') || (value !== undefined && value !== '')) && (
+        <span class:list={['ls-value', warns && 'ls-value--warns']}>
+          {valueSays !== undefined && <span class="pn-hidden">{`${valueSays} `}</span>}
+          <slot name="value">{value}</slot>
+        </span>
+      )}
+      {still ? <slot name="end" /> : <Icon name="chevronDown" size={18} class="ls-mark" />}
+    </Line>
+    {!still && (
+      <div class="ls-open">
+        <slot />
+      </div>
+    )}
+  </Holder>
+</li>

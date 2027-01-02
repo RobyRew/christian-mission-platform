@@ -18,8 +18,3 @@ export const CHAT_PATH = '/chat';
 export function thanksPath(season: string): string {
   return `/admin/seasons/${season}/thanks`;
 }
-
-/** The roles tab of a season, where the people who hold Alumni are listed. */
-export function rolesPath(season: string): string {
-  return `/admin/seasons/${season}/roles`;
-}

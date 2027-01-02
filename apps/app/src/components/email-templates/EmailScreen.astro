@@ -1,0 +1,81 @@
+---
+/**
+ * One automatic email in its frame (docs/slices/P1-23.md, section 5), at the organisation's level or at a season's:
+ * the email's name as the title of a page under its section, or as the heading of the season's. An email or a season
+ * that does not exist, and a failed reading, are drawn by their sentence alone.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Panel from '../../layouts/Panel.astro';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import type { SectionHead } from '../season-editor/office.ts';
+import SettingsFrame from '../season-editor/SettingsFrame.astro';
+
+import EmailEditor from './EmailEditor.astro';
+import type { EditorResult } from './page.ts';
+import { EMAIL_PLACE, listAddress, ORGANISATION_STAND, type Stand } from './paths.ts';
+import { keyName } from './words.ts';
+import '../staff/editor.css';
+import '../season-editor/settings.css';
+import './emails.css';
+
+interface Props {
+  /** None when the season in hand is none. */
+  stand?: Stand | undefined;
+  result: Extract<EditorResult, { kind: 'draw' }>;
+  /** The head of the season's settings; none at the organisation's level. */
+  head?: SectionHead | undefined;
+  locale: Locale;
+}
+
+const { stand = ORGANISATION_STAND, result, head, locale } = Astro.props;
+const t = translator(locale);
+const { data, refusal } = result;
+const missing = data === undefined && refusal?.kind === 'not_found';
+const title =
+  data !== undefined
+    ? keyName(t, data.key)
+    : t(missing ? 'templates.editor.refused.missing' : 'error.server.title');
+const list = listAddress(stand, Astro.url);
+---
+
+{head === undefined ? (
+  <Panel
+    title={title}
+    place={EMAIL_PLACE.organisation}
+    names={data === undefined ? {} : { [EMAIL_PLACE.organisation]: title }}
+    locale={locale}
+  >
+    {data !== undefined ? (
+      <EmailEditor stand={stand} result={{ ...result, data }} locale={locale} url={Astro.url} />
+    ) : missing ? (
+      <Empty title={title} icon="alert">
+        <Action href={list}>{t('panel.section.emails')}</Action>
+      </Empty>
+    ) : (
+      <Empty title={t('error.server.text')} icon="alert" />
+    )}
+  </Panel>
+) : (
+  <SettingsFrame
+    section="emails"
+    place={EMAIL_PLACE.season}
+    read={{ ...head, refusal }}
+    season={data?.season}
+    locale={locale}
+  >
+    {data !== undefined && (
+      <>
+        <header class="em-under">
+          <a class="em-back" href={list} aria-label={t('app.also.seasonEmails')}>
+            <Icon name="chevronLeft" size={20} />
+          </a>
+          <h2>{title}</h2>
+        </header>
+        <EmailEditor stand={stand} result={{ ...result, data }} locale={locale} url={Astro.url} />
+      </>
+    )}
+  </SettingsFrame>
+)}

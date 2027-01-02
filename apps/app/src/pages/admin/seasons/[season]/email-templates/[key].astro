@@ -1,35 +1,37 @@
 ---
 /**
- * The editor of one email template at a season's level (docs/slices/P1-14.md, decisions 5 to 8 and 26; the
- * lead's ruling 21 before part 2c), behind `seasons.manage` for the season the address names: the season's
- * own words of the key, which its emails use before the organisation's (components/email-templates/). A key
- * a season may not override, and a season that does not exist, are 404. No script.
+ * The posts of one email of a season (docs/slices/P1-14.md, decisions 5 to 8 and 26), behind `seasons.manage` for the
+ * season the address names, and the address its page had: a read leads on to `/season/emails/[key]`
+ * (docs/slices/P1-23.md, section 4). After an action the browser goes there with `?done=<action>`; what is refused,
+ * asked first or sent to try draws the page here, with its status. A key a season has no words of its own for, and a
+ * season that does not exist, are 404.
  */
 import { normalId } from '@platform/core/access/scopes';
 
-import EditorScreen from '../../../../../components/email-templates/EditorScreen.astro';
-import { templateEditorPage } from '../../../../../components/email-templates/page.ts';
-import type { Level } from '../../../../../components/email-templates/paths.ts';
+import EmailScreen from '../../../../../components/email-templates/EmailScreen.astro';
+import { emailPage, keyLeads } from '../../../../../components/email-templates/page.ts';
+import { readHead, saidOf, settingsFrame } from '../../../../../components/season-editor/office.ts';
 import { staffRequest } from '../../../../../staff.ts';
-import '../../../../../components/staff/editor.css';
-import '../../../../../components/email-templates/templates.css';
 
 export const prerender = false;
 
+const PAGE = 'templates.seasonEditor';
 const staff = staffRequest(Astro);
+const { actor, locale } = staff;
 const season = normalId(Astro.params['season'] ?? '');
 // The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
-if (season === undefined) throw new Error('A season template page was reached without a season id');
-const level: Level = { kind: 'season', season };
-const result = await templateEditorPage(
-  Astro,
-  staff,
-  level,
-  Astro.params['key'],
-  'templates.seasonEditor',
-);
+if (season === undefined) throw new Error('An email of a season was reached without a season id');
+const frame = await settingsFrame(Astro, actor);
+const stand = { level: { kind: 'season' as const, season }, said: saidOf(frame, season) };
+const named = Astro.params['key'];
+const leads = keyLeads(Astro, stand, named);
+if (leads !== undefined) Astro.locals.seeOther = leads;
+const head =
+  leads === undefined ? await readHead(Astro, actor, { season, frame, page: PAGE }) : undefined;
+const result =
+  leads === undefined ? await emailPage(Astro, staff, stand, { named, page: PAGE }) : undefined;
 ---
 
-{result.kind === 'draw' && (
-  <EditorScreen level={level} result={result} locale={staff.locale} url={Astro.url} />
+{result?.kind === 'draw' && (
+  <EmailScreen stand={stand} result={result} head={head} locale={locale} />
 )}

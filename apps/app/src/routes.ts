@@ -114,7 +114,7 @@ const SEASONS_OF_SEASON: Guard = {
  */
 const CONTENT: Guard = { kind: 'permission', permission: 'content.manage', target: organisation };
 
-/** `roles.assign` for the organisation: the roles screen (docs/slices/P1-02.md, part 2, ruling 25). */
+/** `roles.assign` for the organisation: Access, and the posts of its acts (docs/slices/P1-02.md, part 2, ruling 25). */
 const ROLES_ORGANISATION: Guard = {
   kind: 'permission',
   permission: 'roles.assign',
@@ -128,7 +128,7 @@ const ROLES_DEFINE: Guard = {
   target: organisation,
 };
 
-/** `roles.assign` for the season the address names: the roles screen of one season. */
+/** `roles.assign` for the season the address names: the acts on the roles of one season. */
 const ROLES_OF_SEASON: Guard = {
   kind: 'permission',
   permission: 'roles.assign',
@@ -286,14 +286,46 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   // docs/slices/P1-22.md, sections 3.9 and 4: the list of the sections of Settings, each drawn by its own guard; the
   // language chosen in the menu of the picture, saved on the person.
   '/admin/settings': { methods: { GET: STAFF }, page: true },
+  // docs/slices/P1-23.md, sections 4 and 5: the settings of the organisation, whose sections each have an address under
+  // it and the guard of the page they were; the address before leads on.
+  '/settings': { methods: { GET: STAFF }, page: true },
+  // Its lists: the places, the churches and the regions, the subjects of the contact form. Each has the guard of the
+  // page it was, which leads on to it and keeps its posts.
+  '/settings/places': { methods: { GET: anywhere('teams.manage') }, page: true },
+  '/settings/churches': { methods: { GET: SEASONS_ORGANISATION }, page: true },
+  '/settings/contact': { methods: { GET: INBOX_KEEPERS }, page: true },
+  // The automatic emails and one of them, and the server: read here, posted at the addresses they had.
+  '/settings/emails': { methods: { GET: SEASONS_ORGANISATION }, page: true },
+  '/settings/emails/[key]': { methods: { GET: SEASONS_ORGANISATION }, page: true },
+  '/settings/server': {
+    methods: { GET: { kind: 'permission', permission: 'system.manage', target: organisation } },
+    page: true,
+  },
+  // Personal data and one season's part of it, read here and posted at the addresses they had. The history, one list
+  // where there were three; the people its field completes with, behind the guard of All people; and its file, behind the
+  // guard of every file of people, whose route asks `audit.read` besides.
+  '/settings/data': { methods: { GET: REQUESTS }, page: true },
+  '/settings/data/seasons/[season]': { methods: { GET: DATA_DELETION }, page: true },
+  '/settings/history': {
+    methods: { GET: { kind: 'permission', permission: 'audit.read', target: organisation } },
+    page: true,
+  },
+  '/settings/history/people': {
+    methods: {
+      POST: { kind: 'permission', permission: 'applications.read', target: organisation },
+    },
+  },
+  '/settings/history/file': { methods: { GET: { ...PEOPLE_EXPORT, recent: true } } },
   '/admin/settings/language': { methods: { POST: STAFF } },
   // docs/slices/P1-22.md, 3.2: the search. Any member of staff opens it; each kind of what it finds is asked of the
   // guard of that kind's own page (components/search/find.ts).
   '/admin/search': { methods: { GET: STAFF, POST: STAFF }, page: true },
   // docs/slices/P1-23.md, section 9: the answers of a field that completes, each under the guard of the list it is of.
+  '/admin/complete/access': { methods: { POST: anywhere('roles.assign') } },
   '/admin/complete/people': { methods: { POST: anywhere('applications.read') } },
   '/admin/complete/places': { methods: { POST: anywhere('teams.manage') } },
   '/admin/complete/shops': { methods: { POST: anywhere('expenses.enter') } },
+  '/admin/complete/churches': { methods: { POST: SEASONS_ORGANISATION } },
   // docs/slices/P1-13.md, part 2 (the route table of "Routes and guards"): what staff do with applications.
   // Each asks its permission in any place; the database gives the rows by the reader's own reach.
   // docs/slices/P1-23.md, section 4: the list is at its short address. The one before leads on to it behind the same
@@ -364,6 +396,9 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/season': { methods: { GET: anywhere('seasons.manage') }, page: true },
   '/season/website': { methods: { GET: anywhere('seasons.manage') }, page: true },
   '/season/form': { methods: { GET: anywhere('seasons.manage') }, page: true },
+  '/season/emails': { methods: { GET: anywhere('seasons.manage') }, page: true },
+  '/season/emails/[key]': { methods: { GET: anywhere('seasons.manage') }, page: true },
+  '/season/roles': { methods: { GET: anywhere('roles.assign') }, page: true },
   '/season/state': { methods: { GET: anywhere('seasons.manage') }, page: true },
   '/season/thanks': { methods: { GET: anywhere('seasons.manage') }, page: true },
   '/season/teams': { methods: { GET: STAFF, POST: STAFF }, page: true },
@@ -450,8 +485,12 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/admin/inbox': { methods: { GET: INBOX }, page: true },
   '/admin/inbox/[id]': { methods: { GET: INBOX, POST: INBOX }, page: true },
   '/admin/inbox/routes': { methods: { GET: INBOX_KEEPERS, POST: INBOX_KEEPERS }, page: true },
-  // docs/slices/P1-02.md, part 2 (rulings 13, 15 and 25): the roles screen, whose posts (grant, end, revoke)
-  // ask for a recent sign-in with a second factor; the second-factor page; the step-up.
+  // docs/slices/P1-23.md, sections 4 and 5: Access, with the table of what each role may do.
+  '/settings/access': { methods: { GET: ROLES_ORGANISATION }, page: true },
+  '/settings/access/roles': { methods: { GET: ROLES_ORGANISATION }, page: true },
+  // docs/slices/P1-02.md, part 2 (rulings 13, 15 and 25): the acts on roles (grant, end, revoke), which ask for a recent
+  // sign-in with a second factor; a read of the two leads on to Access and to `/season/roles` behind the guard it had.
+  // Then the second-factor page, and the step-up.
   '/admin/roles': {
     methods: { GET: ROLES_ORGANISATION, POST: { ...ROLES_ORGANISATION, recent: true } },
     page: true,
@@ -938,11 +977,14 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     page: true,
   },
   // docs/slices/P3-03.md: the daily rates, read under `money.view`; entered and corrected under
-  // `expenses.review`, which the database holds plainly (`fx_rate_writer`).
+  // `expenses.review` without a condition, as the database asks too (`fx_rate_writer`).
   '/admin/money/rates': {
     methods: { GET: anywhere('money.view'), POST: anywhere('expenses.review') },
     page: true,
   },
+  // docs/slices/P1-23.md, section 5: the two stand beside Money, and the addresses above lead on to them.
+  '/money/kinds': { methods: { GET: anywhere('budgets.set') }, page: true },
+  '/money/rates': { methods: { GET: anywhere('money.view') }, page: true },
   // docs/slices/P3-04.md ("Routes and guards"): the review queue under `expenses.review`, also held under
   // `entered_by_treasurer`, whose rows the database gives by that reach; the reconciliations and the summary
   // under `money.view`, a review or a close acting under its own permission inside; the season's close under

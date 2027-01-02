@@ -1,0 +1,37 @@
+---
+/**
+ * The history (docs/slices/P1-22.md, section 3.9; docs/slices/P1-23.md, section 4; ADM-05, SYS-03), behind `audit.read`
+ * for the organisation: what was changed, opened and exported, by whom and about whom, the newest first, narrowed in the
+ * address, so that a link reproduces the list (ADM-07). Each opening of it is itself recorded as a read. A change names
+ * the fields and never their values.
+ */
+import { ORGANISATION } from '@platform/core/access/scopes';
+
+import { mayUse } from '../../../components/applications/load.ts';
+import { loadHistory } from '../../../components/audit/load.ts';
+import Screen from '../../../components/audit/Screen.astro';
+import { type Refusal, refusalOf } from '../../../components/reports/refusal.ts';
+import { staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+
+let view: Awaited<ReturnType<typeof loadHistory>> | undefined;
+let refusal: Refusal | undefined;
+try {
+  view = await loadHistory(Astro.locals.services().pool, actor, Astro.url);
+} catch (error) {
+  refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'history' });
+  Astro.response.status = refusal.status;
+}
+---
+
+<Screen
+  view={view}
+  refusal={refusal}
+  finds={mayUse(actor, 'applications.read', ORGANISATION)}
+  exports={mayUse(actor, 'exports.people', ORGANISATION)}
+  locale={locale}
+  now={new Date()}
+/>

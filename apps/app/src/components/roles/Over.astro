@@ -1,0 +1,53 @@
+---
+/** The roles that are over, the last first: whose, which, and by whom or on which day it ended. */
+import type { AssignmentView } from '@platform/db/roles';
+import { translator } from '@platform/i18n';
+
+import { initialsOf } from '../../portal/person.ts';
+import Face from '../panel/Face.astro';
+
+import { dayAt, type Drawn, lastDayText, nameOfPlace } from './drawn.ts';
+import { zoneOf } from './load.ts';
+import { personLine, personName, roleName } from './words.ts';
+
+interface Props {
+  drawn: Drawn;
+  over: readonly AssignmentView[];
+}
+
+const { drawn, over } = Astro.props;
+const { data, locale } = drawn;
+const t = translator(locale);
+
+function endedText(view: AssignmentView): string {
+  if (view.revokedAt === null)
+    return t('access.past.ended', { day: lastDayText(drawn, view) ?? '' });
+  const day = dayAt(locale, view.revokedAt, zoneOf(view.scope, data.zones));
+  return view.revokedBy === null
+    ? t('access.past.ended', { day })
+    : t('access.past.taken', { day, name: personLine(t, data.people.get(view.revokedBy)) });
+}
+---
+
+<ul class="ro-people" role="list">
+  {over.map((view) => {
+    const place = nameOfPlace(drawn, view);
+    return (
+      <li class="ro-person ro-person--over">
+        <Face initials={initialsOf({ given: view.givenName, family: view.familyName })} />
+        <span class="ro-who">
+          <span class="ro-name">{personLine(t, personName(view))}</span>
+          <span class="ro-under">{endedText(view)}</span>
+        </span>
+        <span class="ro-roles">
+          <span class="ro-role">
+            <span>
+              {roleName(t, view.role, data.roleNames)}
+              {place !== undefined && <span class="ro-under">{place}</span>}
+            </span>
+          </span>
+        </span>
+      </li>
+    );
+  })}
+</ul>

@@ -26,7 +26,7 @@ import { personPath } from '../people/paths.ts';
 import type { NavContext } from '../../panel/nav.ts';
 import type { FaceIcon, TeamColour } from '../panel/faces.ts';
 import { withQuery } from '../staff/paths.ts';
-import { LOCATIONS_PATH, teamAt } from '../teams/paths.ts';
+import { PLACES_PATH, teamAt } from '../teams/paths.ts';
 import { stateText as contributionState } from '../trip/words.ts';
 import type { FoundCommand } from './commands.ts';
 import type { FoundPage } from './pages.ts';
@@ -247,7 +247,7 @@ export function lines(writing: Writing) {
         name: found.name,
         face: { icon: 'pin' },
         detail: detailOf(locale, [t('search.place'), found.place ?? undefined]),
-        href: `${keeping(LOCATIONS_PATH)}#location-${encodeURIComponent(found.id)}`,
+        href: `${keeping(PLACES_PATH)}#place-${encodeURIComponent(found.id)}`,
       };
     },
   };

@@ -1,82 +1,751 @@
 /*
- * The roles screen (docs/slices/P1-02.md, part 2, ruling 21), imported after the staff editors' sheet
- * (components/staff/editor.css), whose `se-` classes it draws with, in the control panel's kit. `ro-` names a class of this screen.
- * Tokens of packages/ui only (docs/plan/05-design.md §2). The list is one column of parts at every width,
- * so a phone reads each assignment whole; no rule here needs a script.
+ * Access and "Who runs it" of a season (docs/slices/P1-23.md, section 5; picture 22), with the sheets over them. `ro-`
+ * names a part of theirs. Tokens of packages/ui only; no rule needs a script.
  */
-.ro-list {
+
+/* ---- The lists ---------------------------------------------------------------------------------------------------- */
+
+/* What a row does with its width is asked of the list, so that larger text leads to the rows of a phone. */
+.ro-access {
+  --ro-role: 12.875rem;
+  --ro-second: 5.75rem;
+
+  container: ro / inline-size;
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 1.5rem;
+  max-width: 44rem;
+  font-size: 1rem;
+}
+
+.pn .ro-access h2 {
+  margin: 0;
+  font-size: 1.1875rem;
+  font-weight: 720;
+  letter-spacing: -0.018em;
+  line-height: 1.25;
+}
+
+.ro-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  min-height: 2.5rem;
+}
+
+/*
+ * The names of the two columns stand on the line of the title, over what they name. On a phone the role is under the
+ * person, and only the second step keeps a column and its name.
+ */
+.ro-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1rem;
+}
+
+.ro-head > span {
+  display: none;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.ro-head > span:last-child {
+  display: block;
+  margin-inline-start: auto;
+}
+
+.ro-people {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.ro-item h3 {
+.ro-person {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.75rem;
+  box-sizing: border-box;
+  min-height: 4rem;
+  padding-block: 0.5rem;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+}
+
+.ro-person:last-child {
+  border-block-end: 0;
+}
+
+.ro-person > .pk-face {
+  grid-row: 1 / span 2;
+  align-self: start;
+  margin-block-start: 0.25rem;
+}
+
+/* The reader's own face is the one of the frame: ink, without a ring. */
+.ro-person--self > .pk-face {
+  background: var(--ink) !important;
+  box-shadow: none !important;
+  color: var(--mp-sheet) !important;
+}
+
+.ro-who {
+  display: block;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.ro-name {
+  display: block;
+  font-weight: 620;
   overflow-wrap: anywhere;
 }
 
-/* The facts of an assignment, each a name and its value, side by side where the column is wide enough. */
-.ro-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
-  gap: 0.5rem 1rem;
-  margin: 0;
-  font-size: var(--mp-text-small);
+.ro-under {
+  display: block;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
-.ro-facts dt {
+.ro-roles {
+  display: flex;
+  flex-direction: column;
+  grid-row: 2;
+  grid-column: 2;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.ro-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.ro-role > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ro-role .rw-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.ro-second,
+.ro-second-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.ro-second {
+  grid-row: 1 / span 2;
+  grid-column: 3;
+  font-size: var(--mp-text-small);
+  font-weight: 600;
+}
+
+.ro-second--on {
+  color: var(--rw-ok);
+}
+
+.ro-second--missing {
+  color: var(--rw-warn);
+}
+
+.ro-ring {
+  flex: none;
+  box-sizing: border-box;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 0.125rem solid currentcolor;
+  border-radius: 50%;
+}
+
+.ro-leads {
+  display: flex;
+  flex-wrap: wrap;
+  grid-row: 2;
+  grid-column: 2;
+  align-items: center;
+  gap: 0 0.5rem;
+  min-width: 0;
+  color: var(--ink-3);
+}
+
+.ro-leads .pk-team {
   color: var(--ink-2);
+  font-weight: 500;
+}
+
+.ro-end {
+  grid-row: 1 / span 2;
+  grid-column: 3;
+  justify-self: end;
+}
+
+.ro-nobody {
+  margin: 0.5rem 0 0;
+  color: var(--ink-3);
+}
+
+/* ---- A season's own ------------------------------------------------------------------------------------------------ */
+
+.ro-only-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.8125rem;
+  margin-block-end: 0.25rem;
+}
+
+.pn .ro-only-head h2 {
+  flex: 1 1 10rem;
+  min-width: 0;
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.ro-soft {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--mp-target);
+  padding: 0.375rem 1rem;
+  border-radius: 9999rem;
+  background: var(--mp-press);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 640;
+  text-decoration: none;
+}
+
+.ro-people--small .ro-person {
+  min-height: var(--mp-target);
+  padding-block: 0.25rem;
+  border-block-end: 0;
+  color: var(--ink-2);
+}
+
+.ro-people--small .pk-face {
+  margin-inline-end: 0.5rem;
+}
+
+.ro-people--small .ro-name,
+.ro-people--small .ro-role {
+  color: inherit;
+  font-weight: 400;
+}
+
+/* ---- What is said over the lists, and the ways on under them -------------------------------------------------------- */
+
+.ro-lone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 0.75rem 0.625rem 1rem;
+  border-radius: 1.125rem;
+  background: var(--mp-warn-soft);
+}
+
+.pn .ro-lone p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.ro-more {
+  margin: 0;
+  padding: 0;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+  list-style: none;
+}
+
+.ro-more > :not(:last-child) {
+  border-block-end: 0.0625rem solid var(--hair-soft);
+}
+
+.ro-more a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 3.25rem;
+  color: var(--ink);
+  font-weight: 620;
+  text-decoration: none;
+}
+
+.ro-more .rw-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+/* ---- The sheets ----------------------------------------------------------------------------------------------------- */
+
+.ap-sheet:has(.ro-sheet) .pk-question-title {
+  font-size: 1.375rem;
+  font-weight: 760;
+  letter-spacing: -0.022em;
+}
+
+.ro-sheet {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  gap: 1.125rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.ro-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.ro-field > label {
+  font-size: var(--mp-text-small);
   font-weight: var(--mp-weight-heading);
 }
 
-.ro-facts dd {
+.ro-field > small {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+
+.pn .ro-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--mp-target);
+  padding: 0.5rem 0.875rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 0.875rem;
+  background-color: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
+.pn .ro-input[aria-invalid='true'] {
+  border-width: 0.125rem;
+  border-color: var(--rw-danger);
+}
+
+.pn .ro-sheet .se-fault {
   margin: 0;
+}
+
+.ro-quiet {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: var(--mp-target);
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.ro-choices {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ro-choices > legend {
+  margin-block-end: 0.375rem;
+  padding: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.ro-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  min-height: 3.3125rem;
+  margin-inline: -0.5rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.8125rem;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.ro-choice > span {
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.ro-choice b {
+  font-weight: 620;
+}
+
+.ro-choice small {
+  display: block;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+
+.ro-choice input {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.ro-choice:has(:checked) {
+  background: var(--mp-press);
+}
+
+.ro-choice:has(:focus-visible) {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0;
+}
+
+/* How long, as one bar with the chosen part raised. */
+.ro-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem;
+  padding: 0.1875rem;
+  border-radius: 0.875rem;
+  background: var(--mp-well);
+}
+
+.ro-seg label {
+  position: relative;
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
+  box-sizing: border-box;
+  min-height: var(--mp-target);
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.6875rem;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* A long name of a season has a line of its own, over the other two. */
+.ro-seg--two > label:first-child {
+  flex-basis: 100%;
+}
+
+.ro-seg input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ro-seg label:has(:checked) {
+  background: var(--rw-thumb);
+  box-shadow: var(--rw-thumb-sh);
+  color: var(--ink);
+}
+
+.ro-seg label:has(:focus-visible) {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.0625rem;
+}
+
+.ro-ask--day {
+  margin-block-start: 0.75rem;
+}
+
+/* A question stands there once a role is chosen that it is asked of. Without `:has()` they all do. */
+@supports selector(:has(*)) {
+  .ro-give:not(:has([data-long]:checked)) .ro-ask--long,
+  .ro-give:not(:has([data-region]:checked)) .ro-ask--region,
+  .ro-give:not(:has([value='day']:checked)) .ro-ask--day {
+    display: none;
+  }
+}
+
+.ro-foot {
+  display: flex;
+  flex-direction: column;
+  margin: auto 0 0;
+}
+
+.pn .ro-foot > .pk-button {
+  min-height: 2.875rem;
+  font-size: 1rem;
+}
+
+.ro-facts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.ro-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding-block: 0.625rem;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+}
+
+.ro-facts dt {
+  color: var(--ink-3);
+}
+
+.ro-facts dd {
+  min-width: 0;
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.ro-day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.625rem;
+  margin: 0;
+}
+
+.ro-day > .ro-field {
+  flex: 1 1 11rem;
+}
+
+.pn .ro-day > .pk-button {
+  min-height: var(--mp-target);
+}
+
+/* A form that stands on the page itself: "Someone stands in for me". */
+.ro-plain {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: start;
+  gap: 1.125rem 1rem;
+  max-width: 34rem;
+  margin: 0.75rem 0 0;
+}
+
+.ro-plain > :not(.ro-field--half) {
+  grid-column: 1 / -1;
+}
+
+.ro-plain-foot {
+  margin: 0;
+}
+
+.ro-over > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--mp-target);
+  color: var(--ink-2);
+  font-weight: 620;
+  cursor: pointer;
+}
+
+.ro-over[open] > summary > .rw-icon {
+  rotate: 180deg;
+}
+
+/* The question of the second step stands over the sheet whose form it is about, with a script and without one. */
+.pk-question[open] ~ .ap-sheet {
+  z-index: 49;
+}
+
+@media (hover: hover) {
+  .ro-choice:hover {
+    background: var(--mp-press);
+  }
+
+  :is(.ro-role, .ro-more a):is(a):hover > span {
+    text-decoration: underline;
+    text-underline-offset: 0.25rem;
+  }
+
+  .ro-soft:hover {
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+}
+
+@container ro (min-width: 29rem) {
+  .ro-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--ro-role) var(--ro-second);
+    align-items: center;
+    column-gap: 0.75rem;
+    min-height: 2.5rem;
+  }
+
+  .ro-head > span {
+    display: block;
+  }
+
+  .ro-head > span:last-child {
+    margin-inline-start: 0;
+  }
+
+  .ro-person {
+    grid-template-columns: auto minmax(0, 1fr) var(--ro-role) var(--ro-second);
+  }
+
+  .ro-person > .pk-face {
+    grid-row: 1;
+    align-self: center;
+    margin-block-start: 0;
+  }
+
+  .ro-roles,
+  .ro-leads {
+    grid-row: 1;
+    grid-column: 3;
+  }
+
+  .ro-leads {
+    grid-column-end: -1;
+  }
+
+  .ro-second,
+  .ro-end {
+    grid-row: 1;
+    grid-column: 4;
+    justify-self: start;
+  }
+
+  .ro-end {
+    justify-self: end;
+  }
+
+  .ro-people--small .ro-person {
+    padding-block: 0;
+  }
+
+  .ro-people--small .ro-second {
+    font-weight: 500;
+  }
+}
+
+/* With large text on a narrow page the second step, and the way to end something, stand under the role. */
+@container ro (max-width: 15rem) {
+  .ro-person {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .ro-second,
+  .ro-end {
+    grid-row: 3;
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .ro-second {
+    flex-wrap: wrap;
+  }
+
+  .ro-head > span:last-child {
+    display: none;
+  }
+
+  .ro-second > .ro-second-name {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
 }
 
 /*
- * A role waiting for its person's second factor: the word says it, and the border marks it beside. The
- * word is long in Romanian and Spanish, so this mark, unlike the other badges of the panel, wraps within
- * the card on a phone (ruling 36 after the review of part 2), with the corners of a control, which a pill
- * of two lines would cut into. Both classes are named, so the rule holds whichever sheet comes first.
+ * At a desk a sheet of Access stands at the end of the page's own sheet, from its head to its foot (picture 22). Where the
+ * list has room beside it, it stays in sight without a veil.
  */
-.pk-badge.ro-waiting {
-  max-width: 100%;
-  border-color: var(--rw-warn);
-  border-width: 0.125rem;
-  border-radius: var(--rw-r-ctl);
-  white-space: normal;
-  overflow-wrap: anywhere;
+@media (min-width: 64rem) {
+  .pk-question.ap-sheet:has(.ro-sheet) {
+    align-items: stretch;
+    justify-items: end;
+  }
+
+  .ap-sheet:has(.ro-sheet) > .pk-question-sheet {
+    width: 24.75rem;
+    max-height: none;
+    margin: var(--sh-edge) var(--sh-edge) var(--sh-edge) 0;
+    padding: 1.25rem 1.375rem 1.375rem;
+    border: 0;
+    border-inline-start: 0.0625rem solid var(--hair);
+    border-radius: 0 var(--sh-round) var(--sh-round) 0;
+    box-shadow: var(--mp-shadow);
+  }
 }
 
-/* The link between the list's two views, at the end of its card's heading. */
-.ro-switch {
-  font-size: var(--mp-text-small);
-  font-weight: 590;
+@media (min-width: 90rem) {
+  .pk-question.ap-sheet:has(.ro-sheet) {
+    background: none;
+    pointer-events: none;
+  }
+
+  .ap-sheet:has(.ro-sheet) > .pk-question-sheet {
+    pointer-events: auto;
+  }
+
+  /*
+   * No veil lies over the page here, so the page stays under the edge of the frame, where a question raises it above
+   * (question.css): what was scrolled past the edge would be read below it.
+   */
+  .pn-main:has(.ap-sheet[open] .ro-sheet):not(:has(.pk-question[open]:not(.ap-sheet))) {
+    z-index: auto;
+  }
+
+  /* What stands beside an open sheet keeps clear of it. */
+  .ro-access--beside {
+    max-width: 31.125rem;
+  }
+
+  /* The places of a season stand wider than those of Settings, and its roles are the short ones. */
+  .ro-access--beside.ro-access--season {
+    --ro-role: 10.5rem;
+
+    max-width: 29rem;
+  }
 }
 
-.ro-forms {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
+@media (forced-colors: active) {
+  .ro-choice:has(:checked),
+  .ro-seg label:has(:checked) {
+    outline: 0.125rem solid Highlight;
+  }
+
+  .ro-ring {
+    border-color: CanvasText;
+  }
 }
 
-/* The end form's field takes the room its label and hint need; its button stays beside it on a wide line. */
-.ro-end {
-  align-items: flex-end;
-}
-
-.ro-end .se-field {
-  flex: 1 1 14rem;
-}
-
-/* The resend form of an invitation, drawn as the end form is: the field takes the room, the button beside. */
-.ro-resend {
-  align-items: flex-end;
-}
-
-.ro-resend .se-field {
-  flex: 1 1 14rem;
+@media (max-width: 26rem) {
+  .ro-seg > label:first-child:nth-last-child(3) {
+    flex-basis: 100%;
+  }
 }

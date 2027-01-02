@@ -1,5 +1,5 @@
 /**
- * What the template editor does (docs/slices/P1-14.md, decisions 6, 8 and 26), inside the page's
+ * What a post does to the words of an email (docs/slices/P1-14.md, decisions 6, 8 and 26), inside the page's
  * transaction under `seasons.manage`: `save` writes the level's own words of a key, `reset` deletes them so
  * that the level below applies. A save is checked against the key's parts and holes before it is written
  * (`checkOverride`), and each fault is named by its field (`<part>.<locale>`, or `paragraphs` for the list
@@ -34,7 +34,8 @@ import type pg from 'pg';
 import { FieldFaults, oneLine, UnknownAction } from '../staff/form.ts';
 
 import { MOST_PARAGRAPHS, seasonOfLevel } from './load.ts';
-import type { Level } from './paths.ts';
+import { isEditable, type Level } from './paths.ts';
+import { TemplateNotFound } from './refusal.ts';
 
 /**
  * The largest form the editor reads, in bytes: 24 texts of up to 1,000 code points, each written escaped
@@ -150,7 +151,7 @@ export function faultsOfTexts(
 }
 
 /** The entity of an audit entry: the key, as the catalogue names it. */
-function entityOf(key: TemplateKey): string {
+export function entityOf(key: TemplateKey): string {
   return `email_template.${key}`;
 }
 
@@ -211,8 +212,12 @@ async function reset(
   return { done: 'reset' };
 }
 
-/** Runs the action a form posts on `key` at `level`, inside the page's transaction. */
+/**
+ * Runs the action a form posts on `key` at `level`, inside the page's transaction. A key whose words the level may not
+ * change is answered as one that does not exist, though its email stands in the list.
+ */
 export async function performPost(client: pg.PoolClient, input: PostInput): Promise<Outcome> {
+  if (!isEditable(input.level, input.key)) throw new TemplateNotFound();
   const season = (await seasonOfLevel(client, input.level))?.id ?? null;
   switch (input.form.get('action')) {
     case 'save':

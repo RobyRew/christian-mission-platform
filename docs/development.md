@@ -961,8 +961,11 @@ functions; part 2 is the inbox's screens in `app`.
     `place`, which post to `/admin/inbox/<id>` (`actions.ts`, `places.ts`). The list and the message act through
     `asInbox` of `load.ts`: `asStaffHolding` with `addressed_to_actor`; the place is added under `teams.manage`. An
     address that names no id, no message, or one not addressed to the reader is the same 404.
-  - `/admin/inbox/routes` keeps the routes (`route-actions.ts`: `add`, `save`, `remove`, the last after a
-    question) through `asStaff`, for those who hold the permission plainly.
+  - `/settings/contact` keeps the routes, there called subjects ([slices/P1-23.md](slices/P1-23.md), section 5), through
+    `asStaff`, for those who hold the permission plainly. They post to `/admin/inbox/routes`, whose GET leads there
+    (`route-actions.ts`: `add`, `save`, `up`, `down`, `remove`, `restore`). A key is made of the English label
+    (`components/lists/key.ts`), and nobody is asked for it or for a position. A removal is made at once and answered with
+    the list and its Undo, which posts the subject whole.
 
   Each form posts `action` and the version read (`expected`) and comes back to the message, or to the routes, with
   `?done=<action>`. A refusal draws the page again with its status (`refusal.ts`): 422 beside a field, 409 for
@@ -1053,33 +1056,31 @@ addressed_to = ctx_person()`. Asked without, the functions answer a limited cont
 - **A test of who may reach a route** is written with `harness.ts`: `PERSONAS` (a visitor, an account
   without a role, each role in its scope, roles held elsewhere, staff without a second factor) and
   `expectedAccess`, which reads the matrix and knows nothing of `authorize`.
-- **The roles screen** (`apps/app/src/pages/admin/roles/index.astro` for the organisation and its regions,
-  `apps/app/src/pages/admin/seasons/[season]/roles.astro` for one season, `apps/app/src/components/roles/`;
-  [slices/P1-02.md](slices/P1-02.md), part 2, rulings 15 and 17 to 25, and rulings 29 and 36 to 41 after its
-  review) lists what `listAssignments` gives the actor, `?all=1` adding the ended and the revoked. A person
-  (the holder, the granter, the revoker) is named by the given and family name `person` holds and by no
-  handle: the store keeps no handle of the account, and the shared rule's fallback for one is made of the
-  provider's account id, which the screen does not draw. An assignment of a season, on the organisation's
-  screen, links to that season's screen by the season's name. Its three posts go to the screen they are drawn on,
-  each with an `action` field: `grant`, `end` with the assignment's `id`, `revoke` with the assignment's
-  `id`; a post naming an assignment of another scope than the screen's is 404. Each acts through
-  `grantRole`, `changeAssignmentEnd` or `revokeAssignment` under the actor's context for `roles.assign`,
-  and reads whatever else it needs in a transaction under that context (`asStaff`). A grant reads its
-  fields and whether the actor may grant that role in that place on this screen before it takes a token of
-  the lookup's limit (30 a granter in ten minutes, 429 with `Retry-After`) and asks the provider for the
-  account of the email typed (`findAccountByEmail` of `apps/app/src/factors.ts`: exact, without case; none
-  or more than one is not found, and only the count is logged). An account with no person row is
-  `person-unknown`: the person has to sign in once. A grant whose role waits queues `role.waiting` to the
-  address typed, in a transaction of its own right after the grant's (the functions of `roles.ts` begin
-  their own transactions). An end date is a calendar day that stands for the first moment of the next day
-  in the season's time zone, or in UTC for the organisation and a region, and the zone is named beside the
-  field. The end form holds the day the end falls in, in the zone the screen uses now: for an end that is
-  no first moment of a day there (a season whose zone changed after the end was set), the day of the moment
-  just before it, so that saving the form moves the end to the next midnight of that day. The statuses are
-  ruling 20's: 303 with `?done=` and the id, 422 beside a field, then 409, 403, 404 and 500; a post refused
-  with 403, 409 or 422 draws its form again with the values posted, a 500 does not. The forms are drawn only for a session whose sign-in with a second factor is at most 15
-  minutes old; otherwise the screen links to `/auth/step-up` with `returnTo` back to itself. No email is
-  put in an address, a log line or a refusal.
+- **Access** (`apps/app/src/pages/settings/access`, and `apps/app/src/pages/season/roles.astro` for one season, both
+  from `apps/app/src/components/roles/`; what it looks like is in [panel.md](panel.md); the rules are those of
+  [slices/P1-02.md](slices/P1-02.md), part 2, rulings 15 and 17 to 25, 29 and 36 to 41) lists what
+  `listAssignments` gives the actor, `?all=1` adding the ended and the revoked. A person (the holder, the granter,
+  the revoker) is named by the given and family name `person` holds and by no handle. The posts go to
+  `/admin/roles` for the organisation and its regions and to `/admin/seasons/[season]/roles` for a season, each with
+  an `action` field: `grant`, `end` and `revoke` with the assignment's `id`, `resend` and `cancel` with that of an
+  invitation; a post naming an assignment of another scope than the screen's is 404. Each acts through the functions
+  of `packages/db/src/roles.ts` and `invitations.ts` under the actor's context for `roles.assign`, and reads whatever
+  else it needs in a transaction under that context (`asStaff`). A grant reads its fields and whether the actor may
+  grant that role in that place on this screen before it takes a token of the lookup's limit (30 a granter in ten
+  minutes, 429 with `Retry-After`) and asks the provider for the account of the address (`findAccountByEmail` of
+  `apps/app/src/factors.ts`: exact, without case; none or more than one is not found, and only the count is logged).
+  The address is the one typed, or that of the person chosen while it is proven, or as an import wrote it and nobody
+  else proved it (`addressOf` of `actions.ts`). An address nobody here signs in with is invited. A grant whose role
+  waits queues `role.waiting` to the address, in a transaction of its own right after the grant's (the functions of
+  `roles.ts` begin their own transactions). An end date is a calendar day that stands for the first moment of the
+  next day in the season's time zone, or in UTC for the organisation and a region. The sheet of a role holds the day
+  the end falls in, in the zone the screen uses now: for an end that is no first moment of a day there (a season
+  whose zone changed after the end was set), the day of the moment just before it, so that saving the form moves the
+  end to the next midnight of that day. The statuses are ruling 20's: 303 with `?done=` and the id, 422 beside a
+  field, then 409, 403, 404 and 500; a post refused with 403, 409 or 422 draws its form again with the values
+  posted, a 500 does not. The forms are drawn whatever the age of the sign-in: a post whose sign-in with a second
+  factor is over 15 minutes old is held through the step (`apps/app/src/held-form.ts`) and drawn again, to be sent
+  once more. No email is put in an address, a log line or a refusal.
 
 ## Routes
 
@@ -1713,7 +1714,7 @@ auto-advance and what the public site reads; the editor in `app` comes after par
   may hold it: `packages/season/test/lowest-age-sources.test.ts` names the few files that may speak of it.
 
 **The season editor** is part 2 of the slice, in `app`: the pages under `apps/app/src/pages/admin/seasons/`
-and `apps/app/src/pages/admin/regions.astro`, the cards and fields in
+and `apps/app/src/pages/settings/churches/`, the cards and fields in
 `apps/app/src/components/season-editor/`. Since docs/slices/P1-23.md the season's settings are drawn at `/season` and the
 sections beside it (docs/panel.md, "The settings of a season"), and the old addresses lead there. `/admin/seasons/new`
 creates a draft. `/season` has one form for the dates, the ages, the prices and the switch (`settings.save`), and
@@ -1722,7 +1723,8 @@ creates a draft. `/season` has one form for the dates, the ages, the prices and 
 upload and the use of a picture uploaded on a public season post to `/admin/seasons/<id>/hero`. `/season/state` lists the
 states a person may choose with the readiness items before each, blocking first, whether the dates move the season there
 by themselves (`season_due_state`) and the history; `/admin/seasons/<id>/feature` features or unfeatures;
-`/admin/regions` keeps the regions and their countries (`saveRegion`). A page reads
+`/settings/churches` keeps the regions and their countries over the churches, and posts them to `/admin/regions`
+(`components/churches/regions.ts`, `saveRegion`). A page reads
 and writes through `asStaff` (src/staff.ts) and reads a post with `readForm`; the state page alone takes a
 connection of the pool for `changeState`, which opens its own transactions. A form names each field by the
 column it is stored in (`name.en` for a language), and the store's own schemas check a post before the store

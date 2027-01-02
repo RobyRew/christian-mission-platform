@@ -12,9 +12,9 @@ import type pg from 'pg';
 import { sees } from '../../panel/nav.ts';
 import { asStaff } from '../../staff.ts';
 import { failure } from '../staff/refusal.ts';
-import { performLocationAction } from '../teams/actions.ts';
-import { loadLocations } from '../teams/load.ts';
-import { LOCATIONS_PATH } from '../teams/paths.ts';
+import { performPlaceAction } from '../teams/actions.ts';
+import { loadPlaces } from '../teams/load.ts';
+import { PLACES_PATH } from '../teams/paths.ts';
 import { placeName } from './words.ts';
 
 /** What the page of a message knows of the places. */
@@ -32,7 +32,7 @@ const folded = (text: string): string =>
 
 /** Whether the person may add a place, as the page of the places asks. */
 export function keepsPlaces(actor: Actor): boolean {
-  return sees(actor, LOCATIONS_PATH, {});
+  return sees(actor, PLACES_PATH, {});
 }
 
 /** The fields of the new place, from the offer. The sender's name, number and address are not among them. */
@@ -60,7 +60,7 @@ export async function readPlaces(
   const { name } = placeFields(t, message.proposal);
   let locations: Location[];
   try {
-    locations = await loadLocations(pool, actor);
+    locations = await loadPlaces(pool, actor);
   } catch (error) {
     failure(error, 'places of an offer failed', where);
     return undefined;
@@ -72,5 +72,5 @@ export async function readPlaces(
 export async function addPlace(pool: pg.Pool, actor: Actor, form: URLSearchParams): Promise<void> {
   const fields = new URLSearchParams({ action: 'location.add' });
   for (const name of ['name', 'place', 'note']) fields.set(name, form.get(name) ?? '');
-  await asStaff(pool, actor, 'teams.manage', (client) => performLocationAction(client, fields));
+  await asStaff(pool, actor, 'teams.manage', (client) => performPlaceAction(client, fields));
 }

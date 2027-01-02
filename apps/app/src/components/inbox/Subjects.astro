@@ -1,0 +1,236 @@
+---
+/**
+ * The contact form, a section of Settings (docs/slices/P1-23.md, section 5; docs/slices/P1-09.md, decisions 3, 4 and 18):
+ * a row for each subject somebody can write about, in the form's order, which says who gets it and opens its name, who
+ * gets it and whether the form offers it. A subject whose addressee can read no messages any more says that nobody is
+ * told, and where its messages wait. A change counts for what is written after it: every message keeps whom it went to.
+ *
+ * It posts at the address the page had (`ROUTES_POST`), which draws a refused post over this list with what was typed,
+ * and the list after a removal with its Undo.
+ */
+import type { Route } from '@platform/contact/routes';
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+
+import Panel from '../../layouts/Panel.astro';
+import Act from '../lists/Act.astro';
+import Block from '../lists/Block.astro';
+import Edit from '../lists/Edit.astro';
+import { versionIn } from '../lists/posts.ts';
+import Row from '../lists/Row.astro';
+import Action from '../panel/Action.astro';
+import DoneLine from '../panel/DoneLine.astro';
+import Empty from '../panel/Empty.astro';
+import Notice from '../panel/Notice.astro';
+import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import { faultText, LANGUAGES } from '../staff/words.ts';
+import type { RoutesPage } from './load.ts';
+import { ROUTES_PATH, ROUTES_POST } from './paths.ts';
+import { faultsOfRefusal, type Refusal } from './refusal.ts';
+import { addresseeValue, hasBox, PLACES_ROUTE } from './route-actions.ts';
+import SubjectFields from './SubjectFields.astro';
+import { addresseeText, isLapsed, routeText } from './words.ts';
+import { NEW_SUBJECT, OPEN_PARAMETER, subjectRefusal, SUBJECT_PARAMETER } from './subjects.ts';
+
+interface Props {
+  /** The subjects and whom they may go to; none when they could not be read. */
+  page: RoutesPage | undefined;
+  refusal?: Refusal | undefined;
+  /** The form that was refused: `NEW_SUBJECT` or the key of its subject, and what it held. */
+  posted?: { form: string; values: Values } | undefined;
+  /** The subject that was just taken away. */
+  removed?: Route | undefined;
+  locale: Locale;
+}
+
+const { page, refusal, posted, removed, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const action = withQuery(ROUTES_POST, url);
+const back = withQuery(ROUTES_PATH, url);
+/** In the form's order; the one the places come by is none of the form's, and stands last. */
+const inForm = (page?.routes ?? []).filter(({ key }) => key !== PLACES_ROUTE);
+const routes = [...inForm, ...(page?.routes ?? []).filter(({ key }) => key === PLACES_ROUTE)];
+const names = new Map((page?.people ?? []).map(({ person, name }) => [person, name]));
+const nameOf = (route: Route): string => routeText(t, locale, route.key, route.label);
+
+/** What is asked of a subject as it is stored, by the names of the fields. */
+const storedOf = (route: Route): Record<string, string> => ({
+  ...Object.fromEntries(LANGUAGES.map((each) => [`label.${each}`, route.label?.[each] ?? ''])),
+  addressee: addresseeValue(route),
+  ...(route.listed ? { listed: 'yes' } : {}),
+});
+/** The same for the script that counts the changes, which reads a box as `true` or `false` (../season-editor/changes.ts). */
+const countedOf = (route: Route): Record<string, string> =>
+  hasBox(route) ? { ...storedOf(route), listed: String(route.listed) } : storedOf(route);
+/** What is wrong with the fields of the form that was refused, in words. */
+const faultsOf = (form: string): ReadonlyMap<string, string> =>
+  posted?.form !== form
+    ? new Map()
+    : new Map(
+        [...faultsOfRefusal(refusal)].map(([field, code]) => [
+          field,
+          field === 'label.en' && (posted.values[field] ?? '').trim() === ''
+            ? t('season.fault.blank')
+            : code === 'exists'
+              ? t('subjects.taken')
+              : faultText(t, 'inbox', code),
+        ]),
+      );
+/** The form that was refused stands in the list; that of a subject taken away in the meantime does not. */
+const drawn = posted?.form === NEW_SUBJECT || routes.some(({ key }) => key === posted?.form);
+const said = refusal === undefined ? undefined : subjectRefusal(t, refusal, drawn);
+
+const done = refusal === undefined && removed === undefined ? url.searchParams.get('done') : null;
+const about = routes.find(({ key }) => key === url.searchParams.get(SUBJECT_PARAMETER));
+const DONE = {
+  add: 'lists.done.add',
+  save: 'lists.done.save',
+  restore: 'lists.done.restore',
+} as const;
+const sentence =
+  done === null || about === undefined || !Object.hasOwn(DONE, done)
+    ? undefined
+    : t(DONE[done as keyof typeof DONE], { name: nameOf(about) });
+const opened = url.searchParams.get(OPEN_PARAMETER) === null ? undefined : about?.key;
+const typedNew = posted?.form === NEW_SUBJECT ? posted.values : { listed: 'yes' };
+---
+
+<Panel
+  title={page === undefined ? t('error.server.title') : t('panel.section.contact')}
+  place={ROUTES_PATH}
+  locale={locale}
+>
+  {page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <div class="ls">
+      {said !== undefined && (
+        <Notice tone="refused" role="alert">
+          <p>{said}</p>
+        </Notice>
+      )}
+      {sentence !== undefined && <DoneLine done={sentence} />}
+      {removed !== undefined && (
+        <DoneLine
+          done={t('lists.done.remove', { name: nameOf(removed) })}
+          undo={{
+            action,
+            fields: [
+              ['action', 'restore'],
+              ['key', removed.key],
+              ['position', String(removed.position)],
+              ...Object.entries(storedOf(removed)),
+            ],
+          }}
+        />
+      )}
+      <Block
+        id="subjects"
+        title={t('subjects.title')}
+        adds={t('subjects.add')}
+        adding={posted?.form === NEW_SUBJECT}
+      >
+        <form
+          slot="add"
+          method="post"
+          action={action}
+          class="ls-form se-page"
+          aria-labelledby="subjects-new-title"
+        >
+          <input type="hidden" name="action" value="add" />
+          <SubjectFields
+            id="subject-new"
+            page={page}
+            values={typedNew}
+            faults={faultsOf(NEW_SUBJECT)}
+            locale={locale}
+          />
+          <div>
+            <Action kind="primary">{t('lists.add')}</Action>
+          </div>
+        </form>
+        <ul class="ls-rows" role="list">
+          {routes.map((route, index) => {
+            const id = `subject-${route.key}`;
+            const stored = storedOf(route);
+            const again = posted?.form === route.key;
+            const nobody = isLapsed(names, page.roles, route);
+            const refused = again && refusal?.kind === 'invalid';
+            return (
+              <Row
+                id={id}
+                name={nameOf(route)}
+                under={
+                  nobody
+                    ? t('subjects.waits')
+                    : route.key === PLACES_ROUTE
+                      ? t('subjects.places')
+                      : route.listed
+                        ? undefined
+                        : t('subjects.unlisted')
+                }
+                value={nobody ? t('subjects.nobody') : addresseeText(t, names, route)}
+                warns={nobody}
+                group="subjects"
+                open={again || opened === route.key}
+                locale={locale}
+              >
+                <Edit
+                  action={action}
+                  fields={[
+                    ['action', 'save'],
+                    ['key', route.key],
+                    ['expected', versionIn(route.version, refused ? posted.values : undefined)],
+                  ]}
+                  stored={countedOf(route)}
+                  back={back}
+                  refused={refused ? t('lists.unsaved') : undefined}
+                  labelledby={`${id}-name`}
+                  locale={locale}
+                >
+                  <SubjectFields
+                    id={id}
+                    route={route}
+                    page={page}
+                    values={again ? posted.values : stored}
+                    faults={faultsOf(route.key)}
+                    locale={locale}
+                  />
+                  <Fragment slot="acts">
+                    {index > 0 && index < inForm.length && (
+                      <Act
+                        value="up"
+                        does={t('lists.up')}
+                        icon="chevronUp"
+                        describedby={`${id}-name`}
+                      />
+                    )}
+                    {index < inForm.length - 1 && (
+                      <Act
+                        value="down"
+                        does={t('lists.down')}
+                        icon="chevronDown"
+                        describedby={`${id}-name`}
+                      />
+                    )}
+                    {!route.builtIn && (
+                      <Act
+                        value="remove"
+                        does={t('lists.remove')}
+                        icon="trash"
+                        danger
+                        describedby={`${id}-name`}
+                      />
+                    )}
+                  </Fragment>
+                </Edit>
+              </Row>
+            );
+          })}
+        </ul>
+      </Block>
+    </div>
+  )}
+</Panel>

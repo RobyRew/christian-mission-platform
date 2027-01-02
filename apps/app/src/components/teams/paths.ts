@@ -3,8 +3,10 @@
  * database gives it; a page keeps `?lang=` through `withQuery` of components/staff/paths.ts.
  */
 
-/** The catalogue of locations. */
-export const LOCATIONS_PATH = '/admin/locations';
+/** The places the teams go to, a section of Settings (docs/slices/P1-23.md, section 5). */
+export const PLACES_PATH = '/settings/places';
+/** Where they are posted, and the address their page had, which leads on. */
+export const PLACES_POST = '/admin/locations';
 
 /** A person's own team (docs/slices/P1-23.md, section 4). */
 export const PORTAL_TEAM_PATH = '/team';

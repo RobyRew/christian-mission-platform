@@ -1,0 +1,71 @@
+---
+/**
+ * The invitations that are open, as rows under the people who hold something already: the address with its first letter
+ * alone, until when the link opens, and the role it gives. A row opens the sheet of the invitation.
+ */
+import type { InvitationView } from '@platform/db/invitations';
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { withQuery } from '../staff/paths.ts';
+
+import { dayAt, type Drawn, sheetAddress } from './drawn.ts';
+import Envelope from './Envelope.astro';
+import { onScreen, zoneOf } from './load.ts';
+import { OPEN_PARAMETER, RUNS_PATH } from './paths.ts';
+import { roleName } from './words.ts';
+
+interface Props {
+  drawn: Drawn;
+  invitations: readonly InvitationView[];
+  small?: boolean;
+}
+
+const { drawn, invitations, small = false } = Astro.props;
+const { screen, data, url, locale } = drawn;
+const t = translator(locale);
+
+/** The masked address before its sign and from it on, so that a narrow row breaks there. */
+const maskedParts = (masked: string): string[] => masked.split(/(?=@)/);
+
+const sheetOf = (view: InvitationView): string =>
+  view.scope.type === 'season' && !onScreen(view.scope, screen)
+    ? withQuery(RUNS_PATH, url, { season: view.scope.id, [OPEN_PARAMETER]: view.id })
+    : sheetAddress(drawn, view.id);
+---
+
+{invitations.map((view) => (
+  <li class="ro-person ro-person--invited">
+    <Envelope small={small} />
+    <span class="ro-who">
+      <span class="ro-name" id={`invited-${view.id}`}>
+        {maskedParts(view.masked).map((part, n) => (
+          <>
+            {n > 0 && <wbr />}
+            {part}
+          </>
+        ))}
+      </span>
+      <span class="ro-under">
+        {t('access.invited', {
+          // The day stays in one piece where the line breaks.
+          day: dayAt(locale, view.expiresAt, zoneOf(view.scope, data.zones)).replaceAll(
+            ' ',
+            '\u00a0',
+          ),
+        })}
+      </span>
+    </span>
+    <span class="ro-roles">
+      <a
+        class="ro-role ro-role--pick"
+        href={sheetOf(view)}
+        aria-describedby={`invited-${view.id}`}
+        data-role={view.role}
+      >
+        <span>{roleName(t, view.role, data.roleNames)}</span>
+        <Icon name="chevronDown" size={16} />
+      </a>
+    </span>
+  </li>
+))}

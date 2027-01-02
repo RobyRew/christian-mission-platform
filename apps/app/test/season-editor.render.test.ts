@@ -1,14 +1,14 @@
-// docs/slices/P1-01.md, part 2, ruling 24 (the regions screen) with rulings 25 and 26 (how a staff page acts
-// and answers), drawn with the container API: `/admin/regions`, `GET` and `POST`, with stand-ins of
-// packages/season's `listRegions`, `addRegion` and `saveRegion` and of the transaction under a context. The
-// page lists the regions in the order the store gives them with their countries, each in a form of its own
-// that posts `region.save`; it acts in one transaction under the context of `seasons.manage`; a save answers
-// by leaving the path with `?done=region.save` for the middleware's 303, and a refusal draws the page again
-// with its status (422 with the field marked and the values kept, 403, 404, 500). Ruling 41: the add form
-// adds through `addRegion`, and a region's own form saves the region its hidden `form` names through
-// `saveRegion`. Ruling 48: the add form's button is the screen's one primary. The integration test
-// (season-editor.integration.test.ts) runs the same screen over HTTP against the database. The settings of a season are
-// drawn in season-settings.render.test.ts.
+// docs/slices/P1-01.md, part 2, ruling 24 (the regions) with rulings 25 and 26 (how a staff page acts and answers), as
+// docs/slices/P1-23.md, sections 4 and 5, have them: the regions are the first list of `/settings/churches`, drawn with
+// the container API, and are posted at `/admin/regions`, the address their page had, with stand-ins of packages/season's
+// `listRegions`, `addRegion` and `saveRegion` and of the transaction under a context. The list has the regions in the
+// order the store gives them, each a row with its countries that opens on a form of its own; it acts in one transaction
+// under the context of `seasons.manage`; a save answers by leaving the path with `?done=` for the middleware's 303, and a
+// refusal draws the list again with its status (422 with the field marked and the values kept, 403, 404, 500). Ruling
+// 41: the add form adds through `addRegion`, under a key and a place in the order that nobody is asked for, and a
+// region's own form saves the region its hidden `form` names through `saveRegion`. The integration test
+// (season-editor.integration.test.ts) runs the same list over HTTP against the database. The settings of a season are
+// drawn in season-settings.render.test.ts, the churches in settings-lists.render.test.ts.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -17,16 +17,15 @@ import { actorOf, PERSONAS } from '@platform/core/access/harness';
 import { withContext } from '@platform/db/context';
 import { type Locale, translator } from '@platform/i18n';
 import { SeasonError } from '@platform/season/errors';
-import { addRegion, listRegions, type Region, saveRegion } from '@platform/season/store';
+import { addRegion, listCosts, listRegions, type Region, saveRegion } from '@platform/season/store';
 
 import type { Access, Session } from '../src/guard.ts';
 import type { AppServices } from '../src/middleware.ts';
 import RegionsPage from '../src/pages/admin/regions.astro';
-import { languageName } from '../src/components/season-editor/words.ts';
+import ChurchesPage from '../src/pages/settings/churches/index.astro';
 import type * as WaitingModule from '../src/panel/waiting.ts';
 import { loadSettings } from '../src/settings.ts';
-import { type Form, formsOf, labelOf, roleText, tags, textOf, textOfId } from './support/markup.ts';
-import { ownScripts } from './support/scripts.ts';
+import { type Form, formsOf, labelOf, tags, textOf, textOfId } from './support/markup.ts';
 
 /** The stand-ins: a connection that answers every statement with no row, and a pool that hands it out. */
 const standIn = vi.hoisted(() => {
@@ -61,6 +60,7 @@ vi.mock('@platform/season/store', async (importOriginal) => {
   const actual: object = await importOriginal();
   return {
     ...actual,
+    listCosts: vi.fn(),
     listRegions: vi.fn(),
     addRegion: vi.fn(),
     saveRegion: vi.fn(),
@@ -68,7 +68,9 @@ vi.mock('@platform/season/store', async (importOriginal) => {
 });
 
 const APP_ORIGIN = 'https://app.example.org';
-const PATH = '/admin/regions';
+const PATH = '/settings/churches';
+/** Where the regions are posted: the address their page had. */
+const POST = '/admin/regions';
 
 /** Every setting of `app` with invented values. */
 const FULL: Readonly<Record<string, string>> = {
@@ -152,6 +154,7 @@ beforeEach(() => {
     return work(standIn.client);
   }) as unknown as typeof withContext);
   vi.mocked(listRegions).mockResolvedValue(REGIONS.map((region) => ({ ...region })));
+  vi.mocked(listCosts).mockResolvedValue([]);
   const stored = (input: Parameters<typeof saveRegion>[1]): Promise<Region> =>
     Promise.resolve({
       id: '5eed0006-0000-4000-8000-0000000000a4',
@@ -172,7 +175,7 @@ interface Drawn {
   seeOther: string | undefined;
 }
 
-/** The page's answer to a read of `path`, or to a post of `body` there. */
+/** The answer to a read of the list at `path`, or to a post of `body` at the address that takes it. */
 async function draw(
   options: {
     path?: string;
@@ -182,7 +185,7 @@ async function draw(
     unmeasured?: boolean;
   } = {},
 ): Promise<Drawn> {
-  const url = new URL(options.path ?? PATH, APP_ORIGIN);
+  const url = new URL(options.path ?? (options.body === undefined ? PATH : POST), APP_ORIGIN);
   const headers = new Headers(options.headers);
   let init: RequestInit = { method: 'GET', headers };
   if (options.body !== undefined) {
@@ -202,11 +205,14 @@ async function draw(
     services: () => ({ pool: standIn.pool }) as unknown as AppServices,
   };
   const container = await AstroContainer.create();
-  const response = await container.renderToResponse(RegionsPage, {
-    request: new Request(url, init),
-    locals,
-    partial: false,
-  });
+  const response = await container.renderToResponse(
+    url.pathname === POST ? RegionsPage : ChurchesPage,
+    {
+      request: new Request(url, init),
+      locals,
+      partial: false,
+    },
+  );
   return {
     status: response.status,
     headers: response.headers,
@@ -232,12 +238,9 @@ function formOfKey(markup: string, key: string): Form {
   return form;
 }
 
-/** The form that adds a region: the one whose key is not yet given. */
+/** The form that adds a region, by its hidden `form`. */
 function newForm(markup: string): Form {
-  const known = new Set(REGIONS.map((region) => region.key));
-  const form = regionForms(markup).find(
-    (each) => !known.has(each.inputs.get('key')?.get('value') ?? ''),
-  );
+  const form = regionForms(markup).find((each) => each.inputs.get('form')?.get('value') === '_new');
   if (form === undefined) throw new Error('No form adds a region');
   return form;
 }
@@ -251,13 +254,23 @@ function postOf(markup: string, values: Record<string, string>): URLSearchParams
   return body;
 }
 
+/** What the line over the list says was done (components/panel/DoneLine.astro), if anything. */
+function doneLine(markup: string): string | undefined {
+  const words = /<p\b[^>]*class="pk-done-words"[^>]*>([\s\S]*?)<\/p>/.exec(markup)?.[1];
+  return words === undefined ? undefined : textOf(words);
+}
+
+/** What stands over the list of a refusal no field says (components/panel/Notice.astro). */
+function notice(markup: string): string | undefined {
+  const words = /<div\b[^>]*role="alert"[^>]*>([\s\S]*?)<\/div>/.exec(markup)?.[1];
+  return words === undefined ? undefined : textOf(words);
+}
+
 const NEW_REGION = {
-  key: 'example-north',
   'name.en': 'Example North',
   'name.ro': 'Nordul Exemplu',
   'name.es': 'Norte Ejemplo',
-  position: '7',
-  countries: 'NO SE',
+  country: 'NO',
 };
 
 const t = translator('en');
@@ -273,25 +286,21 @@ describe('ruling 24. the regions screen, read', () => {
     const forms = regionForms(drawn.body);
     const keys = forms.map((form) => form.inputs.get('key')?.get('value') ?? '');
     expect(keys.filter((key) => key !== '')).toEqual(['west', 'east', 'americas']);
-    const text = textOf(drawn.body);
-    const west = text.indexOf('Example West');
-    const east = text.indexOf('Example East');
-    const americas = text.indexOf('Example Americas');
-    expect(west).toBeGreaterThan(-1);
-    expect(west).toBeLessThan(east);
-    expect(east).toBeLessThan(americas);
+    expect(REGIONS.map(({ key }) => textOfId(drawn.body, `region-${key}-name`))).toEqual([
+      'Example West',
+      'Example East',
+      'Example Americas',
+    ]);
     for (const region of REGIONS) {
       const form = formOfKey(drawn.body, region.key);
       expect(form.attributes.get('method')?.toLowerCase()).toBe('post');
-      expect(form.attributes.get('action') ?? PATH).toBe(PATH);
+      expect(form.attributes.get('action')).toBe(POST);
       expect(form.inputs.get('name.en')?.get('value')).toBe(region.name.en);
       expect(form.inputs.get('name.ro')?.get('value') ?? '').toBe(region.name.ro ?? '');
       expect(form.inputs.get('name.es')?.get('value') ?? '').toBe(region.name.es ?? '');
-      expect(form.inputs.get('position')?.get('value')).toBe(String(region.position));
-      const countries = (form.inputs.get('countries')?.get('value') ?? '')
-        .split(/[\s,]+/)
-        .filter((code) => code !== '');
-      expect(countries.sort()).toEqual([...region.countries].sort());
+      // Its place and its countries are the store's to say: an old page would bring them back as they were.
+      expect([...form.inputs.keys()]).not.toContain('position');
+      expect([...form.inputs.keys()]).not.toContain('countries');
     }
   });
 
@@ -303,63 +312,89 @@ describe('ruling 24. the regions screen, read', () => {
     expect(spanish).toContain('España');
   });
 
-  test('24. gives every control of a form a label, and the new form every field of region.save', async () => {
+  test('24. gives every control of a form a label, and asks a new region for its name and a country alone', async () => {
     const drawn = await draw();
     const form = newForm(drawn.body);
-    // The number that keeps the order and the countries already there are carried, not typed.
-    for (const name of ['position', 'countries']) {
-      expect(form.inputs.get(name)?.get('type'), name).toBe('hidden');
-    }
-    expect(form.markup).toMatch(/<select\b[^>]*\bname="country"/);
-    for (const name of ['key', 'name.en', 'name.ro', 'name.es']) {
-      const input = form.inputs.get(name);
-      expect(input, name).toBeDefined();
-      const id = input?.get('id') ?? '';
+    const asked = [...form.inputs]
+      .filter(([, attributes]) => attributes.get('type') !== 'hidden')
+      .map(([name]) => name);
+    // Its key and its place in the order are given to it (components/churches/regions.ts), and asked of nobody.
+    expect(asked).toEqual(['name.en', 'name.ro', 'name.es']);
+    expect([...form.inputs.keys()]).not.toContain('key');
+    expect([...form.inputs.keys()]).not.toContain('position');
+    for (const name of asked) {
+      const id = form.inputs.get(name)?.get('id') ?? '';
       expect(id, `${name} has an id`).not.toBe('');
       expect(labelOf(drawn.body, id), `${name} has a label`).not.toBe('');
     }
-    expect(form.inputs.get('key')?.get('value') ?? '').toBe('');
+    const [country] = tags(form.markup, 'select');
+    expect(country?.attributes.get('name')).toBe('country');
+    expect(labelOf(drawn.body, country?.attributes.get('id') ?? '')).toBe(t('region.countryAdd'));
+  });
+
+  test('24. says of a country in the list of another region where it is now', async () => {
+    const drawn = await draw();
+    // A country has one region: the one it leaves is said before it is taken.
+    expect(formOfKey(drawn.body, 'west').markup).toMatch(/Moldova \(Example East\)/);
+    expect(formOfKey(drawn.body, 'east').markup).not.toMatch(/Moldova \(/);
   });
 
   test('24. reads the regions in one transaction under the context of seasons.manage', async () => {
     await draw();
     expect(listRegions).toHaveBeenCalledTimes(1);
-    expect(contexts).toHaveLength(1);
-    const [context] = contexts as {
-      actor?: { person: string; purpose: string; permissions: string[] };
-    }[];
+    // The churches of the same page are read under the same permission, each reading in its own transaction.
+    const context = contexts.at(0) as
+      { actor?: { person: string; purpose: string; permissions: string[] } } | undefined;
     expect(context?.actor?.person).toBe(ACTOR.person);
     expect(context?.actor?.purpose).toBe('seasons.manage');
     expect(context?.actor?.permissions).toContain('seasons.manage');
   });
 
-  test('24. is marked not to be stored or indexed, carries no script, and is drawn in the asked language', async () => {
+  test('24. is marked not to be stored or indexed, and is drawn in the asked language', async () => {
     const drawn = await draw({ path: `${PATH}?lang=ro` });
     expect(drawn.headers.get('cache-control')).toContain('no-store');
     expect(drawn.headers.get('x-robots-tag')).toContain('noindex');
-    expect(ownScripts(drawn.body)).toEqual([]);
     expect(drawn.body).toMatch(/<html\b[^>]*lang="ro"/);
     const ro = translator('ro');
     const headings = [...drawn.body.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)].map((match) =>
       textOf(match[1] ?? ''),
     );
-    expect(headings).toEqual([ro('region.title')]);
+    expect(headings).toEqual([ro('panel.section.churches')]);
   });
 
-  test('26. ?done=region.save says so in a status region; an unknown done shows nothing', async () => {
-    const done = await draw({ path: `${PATH}?done=region.save` });
-    expect(roleText(done.body, 'status')).toContain(t('season.done.region.save'));
-    const unknown = await draw({ path: `${PATH}?done=season.drop` });
-    expect(roleText(unknown.body, 'status')).toBe('');
-    expect(textOf(unknown.body)).not.toContain('season.drop');
-    const plain = await draw();
-    expect(roleText(plain.body, 'status')).toBe('');
+  test('26. ?done= says what was saved of which region; an unknown done shows nothing', async () => {
+    const done = await draw({ path: `${PATH}?done=region.save&region=east` });
+    expect(doneLine(done.body)).toBe(t('lists.done.save', { name: 'Example East' }));
+    const added = await draw({ path: `${PATH}?done=region.add&region=west` });
+    expect(doneLine(added.body)).toBe(t('lists.done.add', { name: 'Example West' }));
+    for (const query of ['done=season.drop&region=east', 'done=region.save&region=none', '']) {
+      const drawn = await draw({ path: `${PATH}?${query}` });
+      expect(doneLine(drawn.body), query).toBeUndefined();
+      expect(textOf(drawn.body), query).not.toContain('season.drop');
+    }
+  });
+
+  test('24. the row of a region that was moved or given a country stands open again, and no other', async () => {
+    const open = async (query: string): Promise<string[]> =>
+      tags((await draw({ path: `${PATH}${query}` })).body, 'details')
+        .filter(({ attributes }) => attributes.has('open'))
+        .map(({ attributes }) => attributes.get('id') ?? '')
+        .filter((id) => id.startsWith('region'));
+    expect(await open('?done=region.save&region=east&open=1')).toEqual(['region-east']);
+    expect(await open('?done=region.save&region=east')).toEqual([]);
+  });
+
+  test('P1-23, 4. the address the page had leads on with what it said', async () => {
+    const drawn = await draw({ path: `${POST}?lang=ro&done=region.save&region=east` });
+    expect(drawn.seeOther).toBe(`${PATH}?done=region.save&region=east&lang=ro`);
+    expect(listRegions).not.toHaveBeenCalled();
   });
 });
 
 describe('ruling 24. the regions screen, a save', () => {
-  test('24, 41. adds the posted region through addRegion and leaves ?done=region.save for the 303', async () => {
+  test('24, 41. adds the posted region through addRegion, under a key and at a place of its own, and leaves ?done= for the 303', async () => {
     const page = await draw();
+    contexts = [];
     const drawn = await draw({ body: postOf(page.body, NEW_REGION) });
     expect(addRegion).toHaveBeenCalledTimes(1);
     expect(saveRegion).not.toHaveBeenCalled();
@@ -368,14 +403,15 @@ describe('ruling 24. the regions screen, a save', () => {
     expect(input).toEqual({
       key: 'example-north',
       name: { en: 'Example North', ro: 'Nordul Exemplu', es: 'Norte Ejemplo' },
-      position: 7,
-      countries: ['NO', 'SE'],
+      // After the last there is, with room for another between the two.
+      position: 12,
+      countries: ['NO'],
     });
-    expect(drawn.seeOther).toBe(`${PATH}?done=region.save`);
+    expect(drawn.seeOther).toBe(`${PATH}?done=region.add&region=example-north`);
     const purposes = (contexts as { actor?: { purpose: string } }[]).map(
       (context) => context.actor?.purpose,
     );
-    expect(purposes.every((purpose) => purpose === 'seasons.manage')).toBe(true);
+    expect(purposes).toEqual(['seasons.manage']);
   });
 
   test('24. a refusal invalid of a field is 422: no redirect, the field marked beside it, the values kept', async () => {
@@ -384,44 +420,52 @@ describe('ruling 24. the regions screen, a save', () => {
     const drawn = await draw({ body: postOf(page.body, NEW_REGION) });
     expect(drawn.status).toBe(422);
     expect(drawn.seeOther).toBeUndefined();
-    expect(roleText(drawn.body, 'alert')).toContain(t('season.refused.invalid'));
-    expect(roleText(drawn.body, 'alert')).toContain(t('season.field.name'));
+    // The store names the column; the fault stands beside the English name, which is asked for, and the page a refused
+    // post draws begins there.
+    expect(notice(drawn.body)).toBeUndefined();
     const form = newForm(drawn.body);
-    // The fault of the name, which has three controls, is beside their group: an element of the form that
-    // describes the group or a control of it and says what is wrong.
-    const groups: Map<string, string>[] = [
-      ...tags(form.markup, 'fieldset').map((fieldset) => fieldset.attributes),
-      ...['name.en', 'name.ro', 'name.es'].map(
-        (name) => form.inputs.get(name) ?? new Map<string, string>(),
-      ),
-    ];
-    const described = groups
-      .flatMap((attributes) => (attributes.get('aria-describedby') ?? '').split(/\s+/))
-      .filter((id) => id !== '');
-    const faults = described.map((id) => {
-      const match = new RegExp(`<(\\w+)\\b[^>]*id="${id}"[^>]*>([\\s\\S]*?)</\\1>`).exec(
-        form.markup,
-      );
-      return textOf(match?.[2] ?? '');
-    });
-    expect(faults.join(' | ')).toContain(t('season.fault.invalid'));
+    expect(describedTexts(drawn.body, form, 'name.en')).toEqual([t('season.fault.invalid')]);
+    expect(form.inputs.get('name.en')?.get('aria-invalid')).toBe('true');
+    expect(form.inputs.get('name.en')?.has('autofocus')).toBe(true);
+    expect(form.inputs.get('name.ro')?.has('autofocus')).toBe(false);
     expect(form.inputs.get('name.en')?.get('value')).toBe('Example North');
-    expect(form.inputs.get('key')?.get('value')).toBe('example-north');
-    expect(form.inputs.get('countries')?.get('value')).toBe('NO SE');
-    expect(form.inputs.get('position')?.get('value')).toBe('7');
+    expect(form.inputs.get('name.ro')?.get('value')).toBe('Nordul Exemplu');
+    expect(form.markup).toMatch(/<option\b[^>]*value="NO"[^>]*\bselected/);
+    const add = tags(drawn.body, 'details').find(
+      ({ attributes }) => attributes.get('id') === 'regions-new',
+    );
+    expect(add?.attributes.has('open')).toBe(true);
   });
 
-  test('24. a key out of form is refused 422 with the key marked before the store is asked to save', async () => {
+  test('24. a name left empty, too long or of a region there is is 422 beside it, before the store is asked to save', async () => {
     const page = await draw();
-    const drawn = await draw({ body: postOf(page.body, { ...NEW_REGION, key: 'Example North' }) });
-    expect(drawn.status).toBe(422);
-    expect(drawn.seeOther).toBeUndefined();
-    const form = newForm(drawn.body);
-    expect(form.inputs.get('key')?.get('aria-invalid')).toBe('true');
-    expect(form.inputs.get('key')?.get('value')).toBe('Example North');
-    expect(roleText(drawn.body, 'alert')).toContain(t('season.field.key'));
+    for (const [typed, said] of [
+      ['', 'season.fault.blank'],
+      ['a'.repeat(61), 'season.fault.too_long'],
+      // As people write it: capitals and accents make no other region.
+      ['EXAMPLE éast', 'regions.taken'],
+    ] as const) {
+      const drawn = await draw({ body: postOf(page.body, { ...NEW_REGION, 'name.en': typed }) });
+      expect(drawn.status, typed).toBe(422);
+      expect(drawn.seeOther, typed).toBeUndefined();
+      const form = newForm(drawn.body);
+      expect(describedTexts(drawn.body, form, 'name.en'), typed).toEqual([t(said)]);
+      expect(form.inputs.get('name.en')?.get('value'), typed).toBe(typed);
+    }
     expect(saveRegion).not.toHaveBeenCalled();
     expect(addRegion).not.toHaveBeenCalled();
+  });
+
+  test('P1-23, 5. a name whose key is taken is given the next one, and the last place there is stands for every later one', async () => {
+    vi.mocked(listRegions).mockResolvedValue(
+      REGIONS.map((region) =>
+        region.key === 'americas' ? { ...region, key: 'example-north', position: 999 } : region,
+      ),
+    );
+    const page = await draw();
+    await draw({ body: postOf(page.body, NEW_REGION) });
+    const [, input] = vi.mocked(addRegion).mock.calls[0] ?? [];
+    expect([input?.key, input?.position]).toEqual(['example-north-2', 999]);
   });
 
   test('26. not_allowed is 403 and not_found is 404, each drawn without a redirect', async () => {
@@ -463,7 +507,7 @@ describe('ruling 24. the regions screen, a save', () => {
 
   test('25. a body above 64 KiB is 413, one without Content-Length 413, one of another type 415: nothing saved', async () => {
     const page = await draw();
-    const large = postOf(page.body, { ...NEW_REGION, countries: 'NO '.repeat(25_000) });
+    const large = postOf(page.body, { ...NEW_REGION, 'name.es': 'a '.repeat(40_000) });
     expect((await draw({ body: large })).status).toBe(413);
     const declared = await draw({
       body: postOf(page.body, NEW_REGION),
@@ -495,13 +539,6 @@ function ownPostOf(
   return body;
 }
 
-/** The form that adds a region, by its hidden `form`, whatever key it was drawn with. */
-function addForm(markup: string): Form {
-  const form = regionForms(markup).find((each) => each.inputs.get('form')?.get('value') === '_new');
-  if (form === undefined) throw new Error('No form adds a region');
-  return form;
-}
-
 /** The texts that describe the control `name` of `form`. */
 function describedTexts(markup: string, form: Form, name: string): string[] {
   return (form.inputs.get(name)?.get('aria-describedby') ?? '')
@@ -511,22 +548,18 @@ function describedTexts(markup: string, form: Form, name: string): string[] {
 }
 
 describe("ruling 41. the add form adds, a region's own form edits its own region", () => {
-  test('41. a key taken, as addRegion refuses it, is 422 with the fault taken beside the key, the values kept', async () => {
+  test('41. a key taken in the meantime, as addRegion refuses it, is 422 said over the list, the values kept', async () => {
     vi.mocked(addRegion).mockRejectedValue(new SeasonError('taken', { fields: ['key'] }));
     const page = await draw();
-    const drawn = await draw({ body: postOf(page.body, { ...NEW_REGION, key: 'east' }) });
+    const drawn = await draw({ body: postOf(page.body, NEW_REGION) });
     expect(drawn.status).toBe(422);
     expect(drawn.seeOther).toBeUndefined();
-    expect(roleText(drawn.body, 'alert')).toContain(t('season.refused.invalid'));
-    expect(roleText(drawn.body, 'alert')).toContain(t('season.fault.taken'));
-    const form = addForm(drawn.body);
-    expect(form.inputs.get('key')?.get('aria-invalid')).toBe('true');
-    expect(form.inputs.get('key')?.get('value')).toBe('east');
-    expect(describedTexts(drawn.body, form, 'key').join(' | ')).toContain(t('season.fault.taken'));
-    expect(form.inputs.get('name.en')?.get('value')).toBe('Example North');
+    // Nobody was asked for the key, so no field is at fault.
+    expect(notice(drawn.body)).toBe(t('churches.refused.state'));
+    expect(newForm(drawn.body).inputs.get('name.en')?.get('value')).toBe('Example North');
     // The region's own form is drawn as stored, without the fault.
     const east = formOfKey(drawn.body, 'east');
-    expect(east.inputs.get('key')?.get('aria-invalid')).toBeUndefined();
+    expect(east.markup).not.toContain('aria-invalid');
     expect(east.inputs.get('name.en')?.get('value')).toBe('Example East');
     expect(saveRegion).not.toHaveBeenCalled();
   });
@@ -536,7 +569,7 @@ describe("ruling 41. the add form adds, a region's own form edits its own region
     const drawn = await draw({
       body: ownPostOf(page.body, 'east', { 'name.en': 'Example Far East' }),
     });
-    expect(drawn.seeOther).toBe(`${PATH}?done=region.save`);
+    expect(drawn.seeOther).toBe(`${PATH}?done=region.save&region=east`);
     expect(addRegion).not.toHaveBeenCalled();
     expect(saveRegion).toHaveBeenCalledTimes(1);
     const [, input] = vi.mocked(saveRegion).mock.calls[0] ?? [];
@@ -544,24 +577,73 @@ describe("ruling 41. the add form adds, a region's own form edits its own region
       key: 'east',
       name: { en: 'Example Far East', ro: 'Estul Exemplu', es: '' },
       position: 1,
-      countries: ['MD', 'RO'],
+      countries: [],
     });
   });
 
-  test("41. a region's own form with a key in its body that differs is 422 on the key, nothing saved", async () => {
+  test('P1-23, 5. a region whose names somebody else changed in the meantime is 409, nothing saved, and its form is at the names it has now', async () => {
+    const page = await draw();
+    const body = ownPostOf(page.body, 'east', { 'name.en': 'Example Far East' });
+    vi.mocked(listRegions).mockResolvedValue(
+      REGIONS.map((region) =>
+        region.key === 'east' ? { ...region, name: { en: 'Example Orient' } } : region,
+      ),
+    );
+    const drawn = await draw({ body });
+    expect(drawn.status).toBe(409);
+    expect(drawn.seeOther).toBeUndefined();
+    expect(notice(drawn.body)).toBe(t('churches.refused.state'));
+    expect(saveRegion).not.toHaveBeenCalled();
+    const again = ownPostOf(drawn.body, 'east');
+    expect(again.get('name.en')).toBe('Example Far East');
+    expect((await draw({ body: again })).seeOther).toBe(`${PATH}?done=region.save&region=east`);
+    // A form that does not say what it was read at saves nothing either.
+    again.delete('expected');
+    expect((await draw({ body: again })).status).toBe(409);
+  });
+
+  test("41. a region's own form with a key in its body that differs is 422, nothing saved", async () => {
     const page = await draw();
     const drawn = await draw({ body: ownPostOf(page.body, 'east', { key: 'west' }) });
     expect(drawn.status).toBe(422);
     expect(drawn.seeOther).toBeUndefined();
-    expect(roleText(drawn.body, 'alert')).toContain(t('season.field.key'));
-    const east = formOfKey(drawn.body, 'east');
-    expect(east.inputs.get('key')?.get('aria-invalid')).toBe('true');
-    expect(describedTexts(drawn.body, east, 'key').join(' | ')).toContain(
-      t('season.fault.invalid'),
-    );
-    expect(formOfKey(drawn.body, 'west').inputs.get('key')?.get('aria-invalid')).toBeUndefined();
+    expect(notice(drawn.body)).toBe(t('churches.refused.state'));
+    // The form is drawn again with the key of its region, whatever was posted.
+    expect(regionForms(drawn.body).map((form) => form.inputs.get('key')?.get('value'))).toEqual([
+      undefined,
+      'west',
+      'east',
+      'americas',
+    ]);
     expect(saveRegion).not.toHaveBeenCalled();
     expect(addRegion).not.toHaveBeenCalled();
+  });
+
+  test('24. a country chosen joins those of the region, and its row is asked for open again', async () => {
+    const page = await draw();
+    const body = ownPostOf(page.body, 'east', { country: 'NO', countries: 'ES PT', position: '7' });
+    const drawn = await draw({ body });
+    const [, input] = vi.mocked(saveRegion).mock.calls[0] ?? [];
+    // Whatever else the form says of its countries and its place is not read.
+    expect([input?.countries, input?.position]).toEqual([['NO'], 1]);
+    expect(drawn.seeOther).toBe(`${PATH}?done=region.save&region=east&open=1`);
+  });
+
+  test('24. a region moved up trades places with the one before it, what was typed saved with it', async () => {
+    const page = await draw();
+    const body = ownPostOf(page.body, 'east', { 'name.en': 'Example Far East' });
+    body.set('do', 'region.up');
+    const drawn = await draw({ body });
+    const saved = vi.mocked(saveRegion).mock.calls.map(([, input]) => input);
+    expect(saved[0]).toMatchObject({ key: 'east', name: { en: 'Example Far East' } });
+    expect(saved.slice(1).map(({ key, position }) => [key, position])).toEqual([
+      ['east', 0],
+      ['west', 1],
+    ]);
+    expect(drawn.seeOther).toBe(`${PATH}?done=region.save&region=east&open=1`);
+    // The first is moved no further up, and the last no further down.
+    expect(formOfKey(page.body, 'west').markup).not.toContain('region.up');
+    expect(formOfKey(page.body, 'americas').markup).not.toContain('region.down');
   });
 
   test('41. a form that names no region is 404, nothing saved', async () => {
@@ -586,61 +668,53 @@ describe("ruling 41. the add form adds, a region's own form edits its own region
   });
 });
 
-describe('ruling 48. one primary button on the regions screen', () => {
-  test("48. the add form's button is the one primary; each region's own save is secondary", async () => {
+describe('ruling 48. one primary button for the regions', () => {
+  test("48. the add form's button is the one primary; a region's own form is saved from the bar of its changes", async () => {
     const drawn = await draw();
     const primary = (form: Form): boolean[] =>
       tags(form.markup, 'button').map((button) =>
         (button.attributes.get('class') ?? '').split(/\s+/).includes('rw-btn--primary'),
       );
-    expect(primary(addForm(drawn.body))).toEqual([true]);
+    expect(primary(newForm(drawn.body))).toEqual([true]);
     for (const region of REGIONS) {
-      expect(primary(formOfKey(drawn.body, region.key)), region.key).not.toContain(true);
+      const form = formOfKey(drawn.body, region.key);
+      expect(primary(form), region.key).not.toContain(true);
+      expect(form.markup, region.key).toContain('data-save=');
     }
-    expect(drawn.body.match(/\bclass="[^"]*\brw-btn--primary\b/g) ?? []).toHaveLength(1);
   });
 });
 
 /** Every language draws the screen's title from its messages. */
 describe('ruling 24. the screen in each language', () => {
   for (const locale of ['en', 'ro', 'es'] satisfies Locale[]) {
-    test(`draws the title of region.title in ${locale}`, async () => {
+    test(`draws the heading of region.title in ${locale}`, async () => {
       const drawn = await draw({ path: `${PATH}?lang=${locale}` });
-      expect(textOf(drawn.body)).toContain(translator(locale)('region.title'));
+      expect(textOfId(drawn.body, 'regions-title')).toBe(translator(locale)('region.title'));
     });
   }
 });
 
-describe('ruling 29. a missing Romanian or Spanish text carries a marker that says so', () => {
-  test('29. the marker is drawn for a missing translation and not for a written one', async () => {
+describe('ruling 29. a missing Romanian or Spanish text says what is read in its place', () => {
+  test('29. the English name stands light in the field of a missing translation, and in no other', async () => {
     const drawn = await draw();
-    const marker = (language: 'ro' | 'es'): string =>
-      t('season.marker.missing', { language: languageName(t, language) });
-    // East has its English and Romanian names and no Spanish one.
-    expect(labelOf(drawn.body, 'region-east-name-es')).toContain(marker('es'));
-    expect(labelOf(drawn.body, 'region-east-name-ro')).not.toContain(marker('ro'));
-    // West has all three; the add form has none, which is an absent text, not an untranslated one.
-    for (const language of ['ro', 'es'] as const) {
-      expect(labelOf(drawn.body, `region-west-name-${language}`)).not.toContain(marker(language));
-      expect(labelOf(drawn.body, `region-_new-name-${language}`)).not.toContain(marker(language));
-      expect(labelOf(drawn.body, `region-americas-name-${language}`)).toContain(marker(language));
-    }
+    const light = (key: string, language: 'en' | 'ro' | 'es'): string | undefined =>
+      formOfKey(drawn.body, key).inputs.get(`name.${language}`)?.get('placeholder');
+    // East has its English and Romanian names and no Spanish one; the Americas have the English alone.
+    expect(light('east', 'es')).toBe('Example East');
+    expect(light('americas', 'ro')).toBe('Example Americas');
+    expect(light('americas', 'en')).toBeUndefined();
+    // The add form has none, which is an absent text, not an untranslated one.
+    expect(newForm(drawn.body).inputs.get('name.ro')?.get('placeholder')).toBeUndefined();
   });
 });
 
 describe("ruling 41. the key of a region's own form cannot be changed in the markup", () => {
-  test("41. the key of a region's own form is posted and not a field to write in; the add form's is", async () => {
+  test("41. the key of a region's own form is posted and not a field to write in", async () => {
     const drawn = await draw();
     for (const region of REGIONS) {
-      expect(formOfKey(drawn.body, region.key).inputs.get('key')?.get('type'), region.key).toBe(
-        'hidden',
-      );
+      const key = formOfKey(drawn.body, region.key).inputs.get('key');
+      expect(key?.get('type'), region.key).toBe('hidden');
     }
-    // Drawn only when it was refused, and then read-only.
-    const refused = await draw({ body: ownPostOf(drawn.body, 'east', { key: 'west' }) });
-    expect(formOfKey(refused.body, 'east').inputs.get('key')?.has('readonly')).toBe(true);
-    expect(addForm(drawn.body).inputs.get('key')?.get('type')).toBe('text');
-    expect(addForm(drawn.body).inputs.get('key')?.has('readonly')).toBe(false);
   });
 });
 

@@ -505,7 +505,7 @@ describe('the last things opened', () => {
     const id = (hit: Hit | undefined): string => hit?.key.split(' ')[1] ?? '';
     const opened: Opened[] = [
       { kind: 'expense', id: id(shop) },
-      { kind: 'page', pattern: '/admin/locations' },
+      { kind: 'page', pattern: '/settings/places' },
       { kind: 'application', id: id(sofia) },
       { kind: 'team', id: id(north) },
       { kind: 'application', id: '5eed0000-0000-4000-8000-00000000dead' },
@@ -516,7 +516,7 @@ describe('the last things opened', () => {
       (await recent(await askingOf(name), opened)).map((hit) => hit.name);
     expect(await names('Ana')).toEqual([
       'Example Print Shop',
-      'Locations',
+      'Places',
       'Sofía Example',
       'Example Village North',
       'Teo Example',

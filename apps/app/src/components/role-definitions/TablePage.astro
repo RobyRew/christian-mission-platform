@@ -1,0 +1,81 @@
+---
+/**
+ * "What each role may do" in the frame of Settings, under Access: at `/settings/access/roles`, and at the address a role
+ * is added at (`/admin/roles/definitions`), where a refused or a held form stands over the same table, and where whoever
+ * changes roles and gives none reads it.
+ */
+import type { RoleDefinition } from '@platform/core/access/definitions';
+import { type Locale, translator } from '@platform/i18n';
+
+import Panel from '../../layouts/Panel.astro';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import { ROLE_TABLE_PATH } from '../roles/paths.ts';
+import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import SecondStep from '../step-up/SecondStep.astro';
+
+import AddSheet from './AddSheet.astro';
+import { ADD_PARAMETER, columnsOf, DEFINITIONS_PATH } from './definitions.ts';
+import type { DefinitionRefusalView } from './definitions.ts';
+import RoleTable from './RoleTable.astro';
+
+interface Props {
+  /** The address the person reads the table at. */
+  path?: string;
+  /** The roles as the tables hold them; none when they could not be read. */
+  roles: readonly RoleDefinition[] | undefined;
+  /** Whether the person may change roles and add one. */
+  edits: boolean;
+  /** Whether the sheet that adds one is open, with what was typed and refused in it. */
+  adding: boolean;
+  refusal?: DefinitionRefusalView | undefined;
+  values?: Values;
+  scopes?: readonly string[];
+  locale: Locale;
+}
+
+const {
+  path = ROLE_TABLE_PATH,
+  roles,
+  edits,
+  adding,
+  refusal,
+  values = {},
+  scopes = [],
+  locale,
+} = Astro.props;
+const t = translator(locale);
+const self = withQuery(DEFINITIONS_PATH, Astro.url);
+const table = withQuery(path, Astro.url);
+---
+
+<Panel
+  title={roles === undefined ? t('error.server.title') : t('access.table')}
+  locale={locale}
+  place={path}
+>
+  {edits && roles !== undefined && (
+    <Action slot="actions" icon="plus" href={withQuery(path, Astro.url, { [ADD_PARAMETER]: '1' })}>
+      {t('roleDefs.button.add')}
+    </Action>
+  )}
+  {roles === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <>
+      <SecondStep back={`${self}#add-role`} locale={locale} />
+      {adding && edits && (
+        <AddSheet
+          action={self}
+          back={table}
+          refusal={refusal}
+          values={values}
+          scopes={scopes}
+          locale={locale}
+        />
+      )}
+      <RoleTable roles={columnsOf(roles)} edits={edits} locale={locale} />
+    </>
+  )}
+</Panel>

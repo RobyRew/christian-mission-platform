@@ -1,0 +1,245 @@
+---
+/**
+ * The personal data of one season (docs/slices/P4-06.md, part 1; docs/slices/P1-22.md, section 3.9; ADM-04; 04 §4.7):
+ * what goes, by group with its number of rows, and what stays, each with why; then the two steps, from the day its
+ * deletion opens, 24 months after its last day: the export, and the question with a box that confirms it. Once decided,
+ * its state; once done, what went.
+ *
+ * The buttons post to the address they always had (`seasonErasePath`), behind its guard, which asks a recent sign-in with
+ * a second factor; for a session without one the page draws the way to the step in their place. It is drawn by
+ * /settings/data/seasons/[season], and by that address when it refuses a post. It works without a script.
+ */
+import { seasonText } from '@platform/apply/application';
+import type { Actor } from '@platform/core/access/authorize';
+import { ORGANISATION } from '@platform/core/access/scopes';
+import { formatDate } from '@platform/forms/format';
+import { type Locale, translator } from '@platform/i18n';
+
+import Panel from '../../layouts/Panel.astro';
+import { mayUse } from '../applications/load.ts';
+import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
+import Empty from '../panel/Empty.astro';
+import Notice from '../panel/Notice.astro';
+import { stepUpAddress } from '../roles/paths.ts';
+import { withQuery } from '../staff/paths.ts';
+import { utcText } from '../staff/words.ts';
+import SecondStep from '../step-up/SecondStep.astro';
+import type { SeasonErasePage } from './load.ts';
+import {
+  dataAddress,
+  LIFECYCLE_PATH,
+  seasonDataPath,
+  seasonErasePath,
+  seasonExportPath,
+} from './paths.ts';
+import { ERASURE_TONE, GROUP_WORDS, SEASON_ERASURE_WORDS, SEASON_KEPT, sizeText } from './words.ts';
+import './data.css';
+
+interface Props {
+  page: SeasonErasePage | undefined;
+  actor: Actor;
+  /** Whether no such season is there. */
+  missing?: boolean;
+  done?: string | undefined;
+  refused?: string | undefined;
+  locale: Locale;
+}
+
+const { page, actor, missing = false, done, refused, locale } = Astro.props;
+const t = translator(locale);
+const { url } = Astro;
+const season = page?.season;
+const name = season === undefined ? '' : seasonText(season.name, locale);
+/** The place, or for whoever may not open it the address that draws their parts of it (pages/admin/lifecycle.astro). */
+const opens = mayUse(actor, 'exports.people', ORGANISATION);
+const home = opens ? dataAddress(url) : withQuery(LIFECYCLE_PATH, url);
+const self = season === undefined ? home : withQuery(seasonDataPath(season.id), url);
+const post = season === undefined ? '' : withQuery(seasonErasePath(season.id), url);
+const latest = page?.exports[0];
+const erasure = season?.erasure ?? null;
+const number = (value: number): string => new Intl.NumberFormat(locale).format(value);
+const removedRows =
+  erasure === null ? 0 : Object.values(erasure.removed).reduce((sum, rows) => sum + rows, 0);
+const doneWords =
+  done === 'exported'
+    ? t('lifecycle.done.exported')
+    : done === 'decided'
+      ? t('lifecycle.season.done.decided')
+      : undefined;
+---
+
+<Panel
+  title={
+    page === undefined
+      ? t(missing ? 'refusedPage.notFound.title' : 'error.server.title')
+      : t('lifecycle.season.heading', { season: name })
+  }
+  documentTitle={t('panel.page.seasonErase')}
+  locale={locale}
+  place="/settings/data/seasons/[season]"
+  names={{ '/settings/data/seasons/[season]': name }}
+  back={opens ? undefined : home}
+>
+  {page === undefined || season === undefined ? (
+    <Empty
+      title={t(missing ? 'lifecycle.season.error.not_found' : 'error.server.text')}
+      icon="alert"
+    >
+      <Action href={home}>{t('panel.section.data')}</Action>
+    </Empty>
+  ) : (
+    <div class="lc lc--season">
+      <SecondStep back={`${self}#season-export`} locale={locale} />
+      {doneWords !== undefined && refused === undefined && (
+        <Notice tone="done">
+          <p>{doneWords}</p>
+        </Notice>
+      )}
+      {refused !== undefined && (
+        <Notice tone="refused" role="alert">
+          <p>{refused}</p>
+        </Notice>
+      )}
+
+      {erasure === null ? (
+        <div class="lc-pair">
+          <section class="lc-part" aria-labelledby="season-going">
+            <h2 id="season-going">{t('lifecycle.season.going')}</h2>
+            {page.holdings.length === 0 ? (
+              <p class="lc-quiet">{t('lifecycle.season.nothing')}</p>
+            ) : (
+              <>
+                <ul class="lc-rows" role="list">
+                  {page.holdings.map((holding) => (
+                    <li class="lc-fixed lc-fixed--flush">
+                      <span>{t(GROUP_WORDS[holding.group])}</span>
+                      <span class="lc-value">{number(holding.rows)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p class="lc-line">{t('lifecycle.season.going.footer')}</p>
+              </>
+            )}
+          </section>
+          <section class="lc-part" aria-labelledby="season-staying">
+            <h2 id="season-staying">{t('lifecycle.erase.staying')}</h2>
+            <ul class="lc-rows" role="list">
+              {SEASON_KEPT.map((kept) => (
+                <li class="lc-stays">
+                  <span class="lc-name">{t(kept.name)}</span>
+                  <span class="lc-line">{t(kept.text)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      ) : (
+        <section class="lc-part" aria-labelledby="season-erasure">
+          <h2 id="season-erasure">{t('lifecycle.season.state')}</h2>
+          <div class="lc-steps">
+            <p>
+              <Badge tone={ERASURE_TONE[erasure.state]}>
+                {t(SEASON_ERASURE_WORDS[erasure.state])}
+              </Badge>{' '}
+              {t('lifecycle.season.decided', {
+                date: utcText(locale, new Date(erasure.decidedAt)),
+                name: erasure.decidedByName ?? '—',
+                exported: utcText(locale, new Date(erasure.exportedAt)),
+              })}
+            </p>
+            {erasure.state === 'scheduled' && <p>{t('lifecycle.erase.soon')}</p>}
+            {erasure.state === 'done' && erasure.doneAt !== null && (
+              <p>
+                {t('lifecycle.season.doneText', {
+                  date: utcText(locale, new Date(erasure.doneAt)),
+                  rows: number(removedRows),
+                })}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {erasure?.state !== 'done' && (
+        <section class="lc-part" aria-labelledby="season-export">
+          <h2 id="season-export">{t('lifecycle.season.export.title')}</h2>
+          <div class="lc-steps">
+            {latest !== undefined ? (
+              <p>
+                {t('lifecycle.export.ready', {
+                  date: utcText(locale, new Date(latest.createdAt)),
+                  until: utcText(locale, new Date(latest.expiresAt)),
+                  size: sizeText(latest.size, locale),
+                  name: latest.madeByName ?? '—',
+                })}
+              </p>
+            ) : (
+              season.open && <p>{t('lifecycle.season.export.text')}</p>
+            )}
+            {!season.open ? (
+              <p>
+                {season.opensOn === null
+                  ? t('lifecycle.season.noEnd')
+                  : t('lifecycle.season.wait', { date: formatDate(season.opensOn, locale) })}
+              </p>
+            ) : !page.recent ? (
+              <>
+                <p>{t('lifecycle.season.stepUp')}</p>
+                <Action icon="lock" href={stepUpAddress(self)}>
+                  {t('roles.stepUp.link')}
+                </Action>
+              </>
+            ) : (
+              <div class="lc-buttons">
+                {latest !== undefined && (
+                  <Action icon="download" href={withQuery(seasonExportPath(season.id), url)}>
+                    {t('lifecycle.export.download')}
+                  </Action>
+                )}
+                {erasure === null && (
+                  <form method="post" action={post}>
+                    <input type="hidden" name="action" value="export" />
+                    <Action kind={latest === undefined ? 'primary' : 'quiet'}>
+                      {t(latest === undefined ? 'data.export' : 'lifecycle.export.again')}
+                    </Action>
+                  </form>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {erasure === null && season.open && page.recent && (
+        <section class="lc-part" aria-labelledby="season-decide">
+          <h2 id="season-decide">{t('lifecycle.season.erase.title')}</h2>
+          <div class="lc-steps">
+            {latest === undefined ? (
+              <p>{t('lifecycle.season.erase.needsExport')}</p>
+            ) : (
+              <>
+                <p>{t('lifecycle.season.erase.text')}</p>
+                <form method="post" action={post}>
+                  <input type="hidden" name="action" value="decide" />
+                  <label class="lc-confirm">
+                    <input type="checkbox" name="confirm" value="yes" required />
+                    <span>{t('lifecycle.season.erase.confirm', { season: name })}</span>
+                  </label>
+                  <div class="lc-buttons">
+                    <Action kind="danger" icon="trash">
+                      {t('lifecycle.season.erase.button')}
+                    </Action>
+                    <Action kind="quiet" href={home}>
+                      {t('lifecycle.erase.cancel')}
+                    </Action>
+                  </div>
+                </form>
+              </>
+            )}
+          </div>
+        </section>
+      )}
+    </div>
+  )}
+</Panel>

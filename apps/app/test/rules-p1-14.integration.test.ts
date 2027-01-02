@@ -19,9 +19,14 @@ import {
 } from '../../../packages/db/test/support/database.ts';
 import { performPost } from '../src/components/email-templates/actions.ts';
 import { loadEditor, loadList } from '../src/components/email-templates/load.ts';
-import { templateEditorPage } from '../src/components/email-templates/page.ts';
-import { ORGANISATION_LEVEL, type Level } from '../src/components/email-templates/paths.ts';
-import { TemplateNotFound } from '../src/components/email-templates/refusal.ts';
+import { emailPage } from '../src/components/email-templates/page.ts';
+import {
+  ORGANISATION_LEVEL,
+  ORGANISATION_STAND,
+  type Level,
+} from '../src/components/email-templates/paths.ts';
+import { NoAddress, TemplateNotFound } from '../src/components/email-templates/refusal.ts';
+import { sendOne } from '../src/components/email-templates/send.ts';
 import { asStaff, type StaffRequest } from '../src/staff.ts';
 
 const LONG_TIMEOUT = 90_000;
@@ -272,10 +277,10 @@ describe('loadList applies season over organisation over default per key', () =>
     );
     expect(list.season?.id).toBe(SEASON_ONE);
     expect(list.rows.map((row) => [row.key, row.applies, row.seasons])).toEqual([
-      ['application.received', 'default', 0],
-      ['application.in_review', 'organisation', 0],
-      ['application.accepted', 'season', 0],
-      ['application.declined', 'season', 0],
+      ['application.received', 'default', []],
+      ['application.in_review', 'organisation', []],
+      ['application.accepted', 'season', []],
+      ['application.declined', 'season', []],
     ]);
 
     const other = await asStaff(app, admin, 'seasons.manage', (client) =>
@@ -289,7 +294,7 @@ describe('loadList applies season over organisation over default per key', () =>
     ]);
   });
 
-  test('at the organisation it counts the seasons with their own words for each key', async () => {
+  test('at the organisation it names the seasons with their own words for each key', async () => {
     await save(ORGANISATION_LEVEL, 'application.accepted');
     await save(seasonLevel(SEASON_ONE), 'application.accepted');
     await save(seasonLevel(SEASON_TWO), 'application.accepted');
@@ -299,11 +304,16 @@ describe('loadList applies season over organisation over default per key', () =>
       loadList(client, ORGANISATION_LEVEL, KEYS),
     );
     expect(list.season).toBeUndefined();
-    expect(list.rows.map((row) => [row.key, row.applies, row.seasons])).toEqual([
-      ['application.received', 'default', 0],
-      ['application.in_review', 'default', 0],
-      ['application.accepted', 'organisation', 2],
-      ['application.declined', 'default', 1],
+    const names = list.rows.map((row) => [
+      row.key,
+      row.applies,
+      row.seasons.map(({ en }) => en).sort(),
+    ]);
+    expect(names).toEqual([
+      ['application.received', 'default', []],
+      ['application.in_review', 'default', []],
+      ['application.accepted', 'organisation', ['Example Season One', 'Example Season Two']],
+      ['application.declined', 'default', ['Example Season One']],
     ]);
   });
 });
@@ -355,7 +365,7 @@ describe('loadEditor draws the form from the level, else the level below; expect
   });
 });
 
-describe('a refused save whose posted version is not the current one is drawn as stale, with nothing kept', () => {
+describe('a refused save whose posted version is not the current one is drawn as stale, what was typed beside it', () => {
   const KEY_PATH = 'https://app.example.org/admin/email-templates/application.accepted';
 
   async function submit(fields: Record<string, string>) {
@@ -384,12 +394,11 @@ describe('a refused save whose posted version is not the current one is drawn as
       response: { status: 200 },
     };
     const staff = { actor: admin } as unknown as StaffRequest;
-    const result = await templateEditorPage(
-      astro as unknown as Parameters<typeof templateEditorPage>[0],
+    const result = await emailPage(
+      astro as unknown as Parameters<typeof emailPage>[0],
       staff,
-      ORGANISATION_LEVEL,
-      'application.accepted',
-      KEY_PATH,
+      ORGANISATION_STAND,
+      { named: 'application.accepted', page: 'templates.editor' },
     );
     return { result, status: astro.response.status };
   }
@@ -409,6 +418,7 @@ describe('a refused save whose posted version is not the current one is drawn as
       kind: 'draw',
       refusal: { kind: 'stale', status: 409 },
       posted: undefined,
+      typed: { 'paragraphs.0.en': 'Words typed meanwhile' },
     });
 
     const fresh = await submit({
@@ -422,5 +432,56 @@ describe('a refused save whose posted version is not the current one is drawn as
     expect(
       fresh.result.kind === 'draw' ? fresh.result.posted?.['paragraphs.0.en'] : undefined,
     ).toBe('Words typed meanwhile');
+  });
+});
+
+// docs/slices/P1-22.md, section 3.9: "Send me one", written by the role of the app under the guard of the page.
+describe('an email sent to try goes to the confirmed address of whoever asks, and to nobody else', () => {
+  const send = (fields: Record<string, string> = WORDS) =>
+    asStaff(app, admin, 'seasons.manage', async (client) =>
+      sendOne(client, {
+        page: await loadEditor(client, ORGANISATION_LEVEL, 'application.accepted', SETTINGS),
+        form: new URLSearchParams(fields),
+        language: 'en',
+        settings: SETTINGS,
+        person: admin.person,
+      }),
+    );
+  const queued = async () =>
+    (
+      await superuser(
+        `select kind, recipient, body_text as text from email_outbox where kind = 'template.test'`,
+      )
+    ).rows as { kind: string; recipient: string; text: string }[];
+
+  test('none is queued while the address is not confirmed; one is, and recorded without its words, once it is', async () => {
+    await superuser('insert into person_contact (person_id, email) values ($1, $2)', [
+      admin.person,
+      'admin@example.org',
+    ]);
+    await expect(send()).rejects.toBeInstanceOf(NoAddress);
+    expect(await queued()).toEqual([]);
+
+    await superuser('update person_contact set verified_at = now() where person_id = $1', [
+      admin.person,
+    ]);
+    const entries = await auditOf(async () => {
+      await expect(send()).resolves.toBe('admin@example.org');
+    });
+    const [message, ...others] = await queued();
+    expect(others).toEqual([]);
+    expect(message).toMatchObject({ kind: 'template.test', recipient: 'admin@example.org' });
+    expect(message?.text).toContain('First paragraph of the words');
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      action: 'email_template.test',
+      entity: 'email_template.application.accepted',
+      fields: [],
+    });
+    for (const text of [...Object.values(WORDS), 'admin@example.org']) {
+      expect(entries[0]?.everything).not.toContain(text);
+    }
+    // What was sent was not saved.
+    expect(await stored(ORGANISATION_LEVEL, 'application.accepted')).toBeUndefined();
   });
 });

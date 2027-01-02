@@ -21,8 +21,8 @@ import { type FrameSeason, type PanelFrame, panelFrame } from '../../panel/seaso
 import { courseOf, type SeasonColour } from '../../shell/course.ts';
 import { asStaff } from '../../staff.ts';
 import { mayUse } from '../applications/load.ts';
-import { seasonTemplatesPath } from '../email-templates/paths.ts';
-import { seasonRolesPath } from '../roles/paths.ts';
+import { SEASON_EMAILS_PATH } from '../email-templates/paths.ts';
+import { RUNS_PATH } from '../roles/paths.ts';
 import { withQuery } from '../staff/paths.ts';
 import { failure } from '../staff/refusal.ts';
 import { OPENING } from '../teams/opening-plan.ts';
@@ -325,8 +325,8 @@ export const SECTION_LABELS: Readonly<Record<Section, MessageKey>> = {
 };
 
 /**
- * The sections of the season the person may open, by the guard of each: two of them, its emails and who runs it, are
- * pages of their own, and its data goes from the page of what is deleted.
+ * The sections of the season the person may open, by the guard of each: who runs it is a page of its own, and its data
+ * goes from the page of what is deleted.
  */
 export function sectionsOf(actor: Actor, season: string, url: URL, said: Said): SectionLink[] {
   const manages = holdsFor(actor, 'seasons.manage', season);
@@ -335,8 +335,8 @@ export function sectionsOf(actor: Actor, season: string, url: URL, said: Said): 
     dates: { open: manages, path: SETTINGS_PATH },
     website: { open: manages, path: WEBSITE_PATH },
     form: { open: manages, path: FORM_PATH },
-    emails: { open: opens(SEASON_EMAILS), path: seasonTemplatesPath(season), own: true },
-    roles: { open: opens(SEASON_ROLES), path: seasonRolesPath(season), own: true },
+    emails: { open: opens(SEASON_EMAILS), path: SEASON_EMAILS_PATH },
+    roles: { open: opens(SEASON_ROLES), path: RUNS_PATH },
     teams: { open: mayChooseKnowing(actor, season), path: KNOWS_PATH },
     state: { open: manages, path: STATE_PATH },
     erase: { open: opens(SEASON_ERASE), path: `/admin/lifecycle/seasons/${season}`, own: true },

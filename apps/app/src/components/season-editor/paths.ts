@@ -17,7 +17,10 @@ export const THANKS_PATH = '/season/thanks';
 export const SEASONS_PATH = '/admin/seasons';
 /** The page whose guard is that of the season the website shows: `seasons.manage` for the organisation. */
 export const NEW_SEASON_PATH = '/admin/seasons/new';
-export const REGIONS_PATH = '/admin/regions';
+/** The regions, in the section of Settings they share with the churches (docs/slices/P1-23.md, section 5). */
+export const REGIONS_PATH = '/settings/churches';
+/** Where a region is posted, and the address the page of the regions had, which leads on. */
+export const REGIONS_POST = '/admin/regions';
 
 /** Where the posts of a season's settings go, and the address their page had, which leads on. */
 export function seasonPath(id: string): string {

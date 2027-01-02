@@ -1,30 +1,31 @@
 ---
 /**
- * The editor of one email template at the organisation's level (docs/slices/P1-14.md, decisions 5 to 8 and
- * 26; the lead's ruling 21 before part 2c), behind `seasons.manage` for the organisation: the words of the
- * key in three languages with the markers of its holes, a preview of each language, save and removal
- * (components/email-templates/). A key that is not editable is 404. After an action the browser comes back
- * here with `?done=<action>`; a refused one draws the page again with its status. No script.
+ * The posts of one automatic email of the organisation (docs/slices/P1-14.md, decisions 5 to 8 and 26), behind
+ * `seasons.manage` for the organisation, and the address its page had: a read leads on to `/settings/emails/[key]`
+ * (docs/slices/P1-23.md, section 4). After an action the browser goes there with `?done=<action>`; what is refused,
+ * asked first or sent to try draws the page here, with its status.
  */
-import EditorScreen from '../../../components/email-templates/EditorScreen.astro';
-import { templateEditorPage } from '../../../components/email-templates/page.ts';
-import { ORGANISATION_LEVEL } from '../../../components/email-templates/paths.ts';
+import EmailScreen from '../../../components/email-templates/EmailScreen.astro';
+import { emailPage, keyLeads } from '../../../components/email-templates/page.ts';
+import { EMAIL_PLACE, ORGANISATION_STAND } from '../../../components/email-templates/paths.ts';
+import { panelFrame } from '../../../panel/season.ts';
 import { staffRequest } from '../../../staff.ts';
-import '../../../components/staff/editor.css';
-import '../../../components/email-templates/templates.css';
 
 export const prerender = false;
 
 const staff = staffRequest(Astro);
-const result = await templateEditorPage(
-  Astro,
-  staff,
-  ORGANISATION_LEVEL,
-  Astro.params['key'],
-  'templates.editor',
-);
+const named = Astro.params['key'];
+const leads = keyLeads(Astro, ORGANISATION_STAND, named);
+const place = { pattern: EMAIL_PLACE.organisation, params: Astro.params };
+const result =
+  leads !== undefined
+    ? undefined
+    : await emailPage(Astro, staff, ORGANISATION_STAND, {
+        named,
+        page: 'templates.editor',
+        sample: (await panelFrame(Astro.locals, staff.actor, place, Astro.url)).season?.id,
+      });
+if (leads !== undefined) Astro.locals.seeOther = leads;
 ---
 
-{result.kind === 'draw' && (
-  <EditorScreen level={ORGANISATION_LEVEL} result={result} locale={staff.locale} url={Astro.url} />
-)}
+{result?.kind === 'draw' && <EmailScreen result={result} locale={staff.locale} />}

@@ -1,0 +1,116 @@
+---
+/**
+ * One role somebody holds, over the list it was opened from: who gave it, when and why, and, for whoever may change it,
+ * its last day and "Take back". The rules decide both again when they are posted (`mayChange` inside the store), so a
+ * System Admin who is the last one keeps the role whatever is pressed. A role that was lent follows the one it is of and
+ * has no last day of its own here.
+ */
+import { mayChange } from '@platform/core/access/assignments';
+import type { AssignmentView } from '@platform/db/roles';
+import { translator } from '@platform/i18n';
+
+import Sheet from '../applications/Sheet.astro';
+import Action from '../panel/Action.astro';
+import StepDone from '../step-up/StepDone.astro';
+
+import { dayValue, endDayOf } from './dates.ts';
+import { dayAt, type Drawn, lastDayText, nameOfPlace } from './drawn.ts';
+import FieldFault from './FieldFault.astro';
+import { zoneOf } from './load.ts';
+import { postAddress, screenAddress } from './paths.ts';
+import RefusalLine from './RefusalLine.astro';
+import { isOver } from './rows.ts';
+import { permissionName, personLine, personName, roleName } from './words.ts';
+
+interface Props {
+  drawn: Drawn;
+  view: AssignmentView;
+}
+
+const { drawn, view } = Astro.props;
+const { screen, data, actor, url, locale, now, refusal, posted, values } = drawn;
+const t = translator(locale);
+const zone = zoneOf(view.scope, data.zones);
+const mine = posted !== undefined && 'id' in posted && posted.id === view.id;
+const may = !isOver(view, now) && mayChange(actor, view, data.added.get(view.role)).allowed;
+const day = view.endsAt === null ? undefined : endDayOf(view.endsAt, zone);
+const kept = mine && posted.action === 'end' ? values['end'] : undefined;
+const fault = mine && refusal?.kind === 'invalid' ? refusal.faults.get('end') : undefined;
+const place = nameOfPlace(drawn, view);
+const last = lastDayText(drawn, view);
+const facts: [string, string][] = [
+  [t('access.role'), roleName(t, view.role, data.roleNames)],
+  ...(view.permission === null
+    ? []
+    : [[t('access.fact.part'), permissionName(t, view.permission)] as [string, string]]),
+  ...(place === undefined ? [] : [[t('access.fact.where'), place] as [string, string]]),
+  [t('access.fact.since'), dayAt(locale, view.startsAt, zone)],
+  ...(last === undefined || may ? [] : [[t('access.lastDay'), last] as [string, string]]),
+  [
+    t('access.fact.by'),
+    view.grantedBy === null
+      ? t('roles.person.system')
+      : personLine(t, data.people.get(view.grantedBy)),
+  ],
+  ...(view.reason === null ? [] : [[t('access.fact.reason'), view.reason] as [string, string]]),
+  [t('access.second'), t(view.waiting ? 'access.second.missing' : 'access.second.on')],
+];
+const action = postAddress(screen, url);
+---
+
+<Sheet
+  id="held"
+  title={personLine(t, personName(view))}
+  open
+  back={screenAddress(screen, url)}
+  locale={locale}
+>
+  <div class="ro-sheet" id={`assignment-${view.id}`}>
+    {mine && (
+      <>
+        <RefusalLine
+          refusal={refusal}
+          locale={locale}
+          fieldId={() => 'held-end'}
+          fieldLabel={() => t('access.lastDay')}
+        />
+        <StepDone locale={locale} />
+      </>
+    )}
+    <dl class="ro-facts">
+      {facts.map(([name, value]) => (
+        <div>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+    {may && view.delegatedFrom === null && (
+      <form method="post" action={action} class="ro-day" aria-labelledby="held-title">
+        <input type="hidden" name="action" value="end" />
+        <input type="hidden" name="id" value={view.id} />
+        <div class="ro-field">
+          <label for="held-end">{t('access.lastDay.optional')}</label>
+          <input
+            id="held-end"
+            name="end"
+            type="date"
+            class="ro-input"
+            value={kept ?? (day === undefined ? '' : dayValue(day))}
+            aria-invalid={fault === undefined ? undefined : 'true'}
+            aria-describedby={fault === undefined ? undefined : 'held-end-fault'}
+          />
+          <FieldFault id="held-end-fault" code={fault} locale={locale} />
+        </div>
+        <Action>{t('access.saveDay')}</Action>
+      </form>
+    )}
+    {may && (
+      <form method="post" action={action} class="ro-foot">
+        <input type="hidden" name="action" value="revoke" />
+        <input type="hidden" name="id" value={view.id} />
+        <Action kind="danger">{t('access.takeBack')}</Action>
+      </form>
+    )}
+  </div>
+</Sheet>

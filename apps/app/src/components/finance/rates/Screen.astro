@@ -1,0 +1,370 @@
+---
+/**
+ * The exchange rates, beside Money (docs/slices/P3-03.md, FIN-08; docs/slices/P1-23.md, section 5): the rate of each
+ * currency that counts today, "1 EUR = 19.40 MDL", with where it comes from and its day; then a month, a row per day.
+ * Whoever holds `expenses.review` plainly opens a day to correct its rates, with the reason, or enters a day the bank did
+ * not give; everybody else opens a day where something was changed, and reads what and why. The converter at the foot
+ * goes through the lei at the rates of one day and stores nothing.
+ *
+ * It posts at the address the page had (`RATES_POST`), which draws a refused post over it with what was typed.
+ */
+import { siteDateLocale } from '@platform/content/dates';
+import { CURRENCIES } from '@platform/season/finance/money';
+import { dayAfter, RATE_CURRENCIES, trimRate } from '@platform/season/finance/rates';
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Panel from '../../../layouts/Panel.astro';
+import Block from '../../lists/Block.astro';
+import Edit from '../../lists/Edit.astro';
+import Row from '../../lists/Row.astro';
+import Text from '../../lists/Text.astro';
+import Fold from '../../makers/Fold.astro';
+import Action from '../../panel/Action.astro';
+import DoneLine from '../../panel/DoneLine.astro';
+import Empty from '../../panel/Empty.astro';
+import Notice from '../../panel/Notice.astro';
+import type { Values } from '../../staff/form.ts';
+import { languageOf, seasonCarried, withQuery } from '../../staff/paths.ts';
+import { faultsOf, type Refusal, refusalCode } from '../refusal.ts';
+import { dayHeading, moneyText, refusalText } from '../words.ts';
+import { RATE_DAY, rateField } from './actions.ts';
+import Fields from './Fields.astro';
+import type { RateDay, RatesPage } from './load.ts';
+import { RATES_PATH, RATES_POST } from './paths.ts';
+import { DAY_PARAMETER, NEW_RATE, RATES_DONE } from './screen.ts';
+import { changesText, rateFaultText, rateLineText, rateText, sourceText } from './words.ts';
+
+interface Props {
+  page: RatesPage | undefined;
+  refusal?: Refusal | undefined;
+  /** The form that was refused: `NEW_RATE` or its day, and what it held. */
+  posted?: { form: string; values: Values } | undefined;
+  locale: Locale;
+}
+
+const { page, refusal, posted, locale } = Astro.props;
+const t = translator(locale);
+const url = Astro.url;
+const month = page === undefined ? {} : { month: page.month };
+const action = withQuery(RATES_POST, url, month);
+const back = withQuery(RATES_PATH, url, month);
+/** A rate as its field holds it: at least two decimals, after the decimal mark of the reader's language. */
+const written = (rate: string): string => {
+  const [units = '', decimals = ''] = trimRate(rate).split('.');
+  return `${units}${locale === 'en' ? '.' : ','}${decimals.padEnd(2, '0')}`;
+};
+const storedOf = (day: RateDay): Values => ({
+  ...Object.fromEntries(
+    RATE_CURRENCIES.map((currency) => {
+      const rate = day.current[currency];
+      return [rateField(currency), rate === undefined ? '' : written(rate.mdlPerUnit)];
+    }),
+  ),
+  note: '',
+});
+const ratesOf = (day: RateDay): string =>
+  RATE_CURRENCIES.flatMap((currency) => {
+    const rate = day.current[currency];
+    return rate === undefined ? [] : [`${currency}\u00a0${rateText(locale, rate.mdlPerUnit)}`];
+  }).join(', ');
+/** Whether a rate of the day was corrected, or entered where the bank gave none. */
+const changedIn = (day: RateDay): string | undefined => {
+  if (day.all.some(({ replaces }) => replaces !== null)) return t('rates.corrected');
+  return day.all.some(({ source }) => source === 'entered') ? sourceText(t, 'entered') : undefined;
+};
+/** A day under the heading of its month: "31 December". */
+const dayName = (of: string): string =>
+  new Intl.DateTimeFormat(siteDateLocale(locale), {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${of}T00:00:00Z`));
+const monthName = (of: string): string => {
+  const name = new Intl.DateTimeFormat(siteDateLocale(locale), {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${of}-01T00:00:00Z`));
+  return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1);
+};
+
+/** The month before the one that is drawn, and the one after it where one may have a rate. */
+const steps =
+  page === undefined
+    ? []
+    : [
+        { to: page.previous, icon: 'chevronLeft' as const },
+        ...(page.next === undefined ? [] : [{ to: page.next, icon: 'chevronRight' as const }]),
+      ];
+
+const taken = refusal?.kind === 'refused' && refusal.code === 'taken';
+const faults = faultsOf(refusal);
+const none: ReadonlySet<string> = new Set();
+const adding = posted?.form === NEW_RATE;
+/** The day of a new rate says that it has one; a row has no field for its day, and there it is said over the list. */
+const inFields = refusal?.kind === 'refused' && (refusal.code === 'invalid' || (taken && adding));
+/** A refused row whose day is not in the month shown has nowhere to be drawn, so that is said over the list. */
+const drawn = adding || page?.days.some(({ day }) => day === posted?.form) === true;
+const said =
+  refusal === undefined || (inFields && drawn)
+    ? undefined
+    : taken
+      ? t('finance.rates.taken')
+      : refusalText(t, refusalCode(refusal));
+const doneDay = url.searchParams.get(DAY_PARAMETER);
+const done =
+  refusal === undefined &&
+  url.searchParams.get('done') === RATES_DONE &&
+  doneDay !== null &&
+  page?.days.some(({ day }) => day === doneDay) === true
+    ? t('rates.done', { day: dayHeading(locale, doneDay) })
+    : undefined;
+const newFields: Values = adding ? posted.values : {};
+const now = page === undefined ? [] : RATE_CURRENCIES.flatMap((each) => page.now[each] ?? []);
+const asked = (name: string): string => url.searchParams.get(name) ?? '';
+const answer = page?.converter?.answer;
+const answered = answer?.money ?? null;
+const converts =
+  page !== undefined && (page.converter !== undefined || page.converterFaults.length > 0);
+---
+
+<Panel
+  title={page === undefined ? t('error.server.title') : t('panel.page.rates')}
+  place={RATES_PATH}
+  locale={locale}
+>
+  {page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <div class="ls">
+      {said !== undefined && (
+        <Notice tone="refused" role="alert">
+          <p>{said}</p>
+        </Notice>
+      )}
+      {done !== undefined && <DoneLine done={done} />}
+      <Block
+        id="rates"
+        title={t('rates.now')}
+        adds={page.canEnter ? t('finance.rates.enterTitle') : undefined}
+        adding={adding}
+      >
+        {page.canEnter && (
+          <form
+            slot="add"
+            method="post"
+            action={action}
+            class="ls-form se-page"
+            aria-labelledby="rates-new-title"
+          >
+            <input type="hidden" name="action" value={RATE_DAY} />
+            <Fields
+              id="rate-new"
+              rates={{}}
+              values={newFields}
+              faults={adding ? faults : none}
+              locale={locale}
+            >
+              <Text
+                id="rate-new-day"
+                name="day"
+                type="date"
+                label={t('finance.rates.field.day')}
+                value={newFields['day'] ?? page.today}
+                max={dayAfter(page.today)}
+                fault={
+                  adding && taken
+                    ? t('finance.rates.taken')
+                    : rateFaultText(t, adding ? faults : none, 'day')
+                }
+                required
+              />
+            </Fields>
+            <div>
+              <Action kind="primary">{t('lists.add')}</Action>
+            </div>
+          </form>
+        )}
+        {now.length === 0 ? (
+          <p class="ls-note">{t('rates.none')}</p>
+        ) : (
+          <ul class="ls-rows" role="list">
+            {now.map((rate) => (
+              <Row
+                id={`now-${rate.currency}`}
+                name={t('rates.unit', {
+                  currency: rate.currency,
+                  rate: rateText(locale, rate.mdlPerUnit),
+                })}
+                under={t('rates.from', {
+                  source: sourceText(t, rate.source),
+                  day: dayHeading(locale, rate.day),
+                })}
+                group="now"
+                still
+                locale={locale}
+              />
+            ))}
+          </ul>
+        )}
+      </Block>
+      <Block id="month" title={monthName(page.month)}>
+        <nav slot="end" class="ls-steps" aria-label={t('finance.rates.month')}>
+          {steps.map(({ to, icon }) => (
+            <a
+              class="ls-step"
+              href={withQuery(RATES_PATH, url, { month: to })}
+              aria-label={monthName(to)}
+              title={monthName(to)}
+            >
+              <Icon name={icon} size={20} />
+            </a>
+          ))}
+        </nav>
+        {page.days.length === 0 ? (
+          <p class="ls-note">{t('finance.rates.empty')}</p>
+        ) : (
+          <ul class="ls-rows" role="list">
+            {page.days.map((day) => {
+              const id = `day-${day.day}`;
+              const again = posted?.form === day.day;
+              const stored = storedOf(day);
+              const changes = changesText(t, locale, day.all);
+              return (
+                <Row
+                  id={id}
+                  name={dayName(day.day)}
+                  under={ratesOf(day)}
+                  value={changedIn(day)}
+                  group="days"
+                  open={again}
+                  still={!page.canEnter && changes.length === 0}
+                  locale={locale}
+                >
+                  {changes.length > 0 && (
+                    <ul class="ls-said" role="list">
+                      {changes.map((change) => (
+                        <li>{change}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {page.canEnter && (
+                    <Edit
+                      action={action}
+                      fields={[
+                        ['action', RATE_DAY],
+                        ['day', day.day],
+                        ['of', day.day],
+                      ]}
+                      stored={stored}
+                      back={back}
+                      refused={again ? t('lists.unsaved') : undefined}
+                      labelledby={`${id}-name`}
+                      locale={locale}
+                    >
+                      <Fields
+                        id={id}
+                        rates={day.current}
+                        values={again ? posted.values : stored}
+                        faults={again ? faults : none}
+                        locale={locale}
+                      />
+                    </Edit>
+                  )}
+                </Row>
+              );
+            })}
+          </ul>
+        )}
+      </Block>
+      <Fold title={t('finance.rates.converter')} id="converter" class="ls-away" open={converts}>
+        <form method="get" action={`${RATES_PATH}#converter`} class="ls-form ls-one se-page">
+          {languageOf(url) !== undefined && (
+            <input type="hidden" name="lang" value={languageOf(url)} />
+          )}
+          {seasonCarried(url) !== undefined && (
+            <input type="hidden" name="season" value={seasonCarried(url)} />
+          )}
+          <input type="hidden" name="month" value={page.month} />
+          <Text
+            id="convert-amount"
+            name="amount"
+            label={t('finance.field.amount')}
+            value={asked('amount')}
+            inputmode="decimal"
+            fault={page.converterFaults.includes('amount') ? t('finance.fault.amount') : undefined}
+            required
+          />
+          {(['from', 'to'] as const).map((side) => (
+            <div class="se-field ls-few">
+              <label class="se-label" for={`convert-${side}`}>
+                {t(`finance.rates.${side}`)}
+              </label>
+              <select id={`convert-${side}`} name={side}>
+                {CURRENCIES.map((code) => (
+                  <option
+                    value={code}
+                    selected={(asked(side) || (side === 'from' ? 'EUR' : 'MDL')) === code}
+                  >
+                    {code}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+          <Text
+            id="convert-on"
+            name="on"
+            type="date"
+            label={t('finance.rates.on')}
+            value={asked('on') || page.today}
+            max={dayAfter(page.today)}
+            fault={page.converterFaults.includes('on') ? t('finance.rates.fault.day') : undefined}
+            required
+          />
+          <Action>{t('finance.rates.convert')}</Action>
+        </form>
+        {page.converterFaults.some((field) => field === 'from' || field === 'to') && (
+          <p class="se-fault" role="alert">
+            {t('finance.rates.converterFault')}
+          </p>
+        )}
+        {page.converter !== undefined && (
+          <div class="ls-answer" role="status">
+            {answered === null ? (
+              <p>{t('finance.conversion.noneText')}</p>
+            ) : (
+              <>
+                <p>
+                  <strong>
+                    {t('finance.rates.result', {
+                      from: moneyText(locale, page.converter.ask.money),
+                      to: moneyText(locale, answered),
+                    })}
+                  </strong>
+                </p>
+                {answer !== undefined && answer.rate !== null && answer.rateOn !== null && (
+                  <p class="ls-note">
+                    {t('rates.from', {
+                      source: rateLineText(t, locale, {
+                        from: page.converter.ask.money.currency,
+                        rate: answer.rate,
+                        to: page.converter.ask.to,
+                      }),
+                      day: dayHeading(locale, answer.rateOn),
+                    })}
+                  </p>
+                )}
+                {answer?.provisional === true && (
+                  <p class="ls-note">{t('finance.conversion.provisional')}</p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </Fold>
+    </div>
+  )}
+</Panel>

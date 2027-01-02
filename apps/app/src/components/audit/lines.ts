@@ -9,7 +9,7 @@
  * field (docs/slices/P1-22.md, 3.2). Those that follow each other are one line that says no number: the records do not
  * say how often anything was looked for.
  */
-import type { GivenReason, Named } from '@platform/apply/staff/history';
+import type { Named } from '@platform/apply/staff/history';
 
 import type { Locale } from '@platform/i18n';
 
@@ -87,16 +87,16 @@ function reasonsOf(entry: Entry, found: Found, people: readonly Named[]): LineRe
       .map((each) => ({ text: each.reason, whom: undefined }));
   }
   // The record does not say whose answers they were to this reader: the reason is given with whom it was for.
-  return alive.map((each: GivenReason) => ({
+  return alive.map((each) => ({
     text: each.reason,
-    whom: found.people.get(each.application)?.name,
+    whom: each.own === true ? undefined : found.people.get(each.application)?.name,
   }));
 }
 
 /** The application a record is about, when it is of one and the reader may know it. */
 function applicationOf(entry: Entry, found: Found, people: readonly Named[]): string | undefined {
   const [id, ...more] = entry.told.ids;
-  if (id === undefined || more.length > 0) return undefined;
+  if (id === undefined || more.length > 0 || entry.closed?.includes(id) === true) return undefined;
   if (entry.told.behind === 'application') return id;
   return found.applications.get(id) ?? people[0]?.application;
 }
@@ -114,7 +114,7 @@ function saidBy(entry: Entry, found: Found, locale: Locale): Said {
   } else if (told.what !== 'history') {
     for (const id of told.ids) {
       if (id === entry.person) own = true;
-      const named = found.people.get(id);
+      const named = entry.closed?.includes(id) === true ? undefined : found.people.get(id);
       if (named === undefined) unnamed.push(id);
       else if (!people.some((each) => each.person === named.person)) people.push(named);
       const given = found.roles.get(id);

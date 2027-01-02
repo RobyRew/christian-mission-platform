@@ -1,0 +1,69 @@
+---
+/**
+ * The fields of the rates of one day (Screen.astro): a field for each currency, and one reason for whatever is changed
+ * or entered in them (docs/slices/P3-03.md, FIN-08). The id of the rate a field stands for goes with it, so that a
+ * change is the correction of the rate the reader saw, also when the form is drawn again over a fault (`faults`). A new day has its own field before them, in the slot.
+ */
+import {
+  type FxRate,
+  RATE_CURRENCIES,
+  RATE_NOTE_MOST,
+  type RateCurrency,
+} from '@platform/season/finance/rates';
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+
+import Text from '../../lists/Text.astro';
+import type { Values } from '../../staff/form.ts';
+import { rateField, replacesField } from './actions.ts';
+import { rateFaultText } from './words.ts';
+
+interface Props {
+  id: string;
+  /** The rates that stand there. */
+  rates: Partial<Record<RateCurrency, FxRate>>;
+  values: Values;
+  faults: ReadonlySet<string>;
+  locale: Locale;
+}
+
+const { id, rates, values, faults, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<div class="ls-fields ls-fields--short">
+  <slot />
+  {RATE_CURRENCIES.map((currency) => {
+    const name = rateField(currency);
+    return (
+      <>
+        <input
+          type="hidden"
+          name={replacesField(currency)}
+          value={
+            (faults.size > 0 ? values[replacesField(currency)] : undefined) ??
+            rates[currency]?.id ??
+            ''
+          }
+        />
+        <Text
+          id={`${id}-${currency}`}
+          name={name}
+          label={t('rates.in', { currency })}
+          value={values[name] ?? ''}
+          fault={rateFaultText(t, faults, name)}
+          required={rates[currency] !== undefined}
+          inputmode="decimal"
+        />
+      </>
+    );
+  })}
+</div>
+<Text
+  id={`${id}-note`}
+  name="note"
+  label={t('finance.rates.field.note')}
+  value={values['note'] ?? ''}
+  fault={rateFaultText(t, faults, 'note')}
+  maxlength={RATE_NOTE_MOST}
+/>

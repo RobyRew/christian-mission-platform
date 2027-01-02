@@ -196,6 +196,7 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     // Settings; the language of the person, saved from the menu of their picture.
     { path: '/admin/more', methods: { GET: 'staff' }, page: true },
     { path: '/admin/settings', methods: { GET: 'staff' }, page: true },
+    { path: '/settings', methods: { GET: 'staff' }, page: true },
     { path: '/admin/settings/language', methods: { POST: 'staff' }, page: false },
     // The search of the panel (3.2), whose words are posted.
     { path: '/admin/search', methods: { GET: 'staff', POST: 'staff' }, page: true },
@@ -203,6 +204,25 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/admin/complete/people', methods: { POST: 'permission' }, page: false },
     { path: '/admin/complete/places', methods: { POST: 'permission' }, page: false },
     { path: '/admin/complete/shops', methods: { POST: 'permission' }, page: false },
+    { path: '/admin/complete/access', methods: { POST: 'permission' }, page: false },
+    { path: '/admin/complete/churches', methods: { POST: 'permission' }, page: false },
+    // Section 5, the lists of Settings, and beside Money the kinds of expense and the rates; each posts where it stood.
+    { path: '/settings/places', methods: { GET: 'permission' }, page: true },
+    { path: '/settings/churches', methods: { GET: 'permission' }, page: true },
+    { path: '/settings/contact', methods: { GET: 'permission' }, page: true },
+    { path: '/money/kinds', methods: { GET: 'permission' }, page: true },
+    { path: '/money/rates', methods: { GET: 'permission' }, page: true },
+    // Section 5, "Access": who holds what, what each role may do, and who runs a season; the posts stay where they were.
+    { path: '/settings/access', methods: { GET: 'permission' }, page: true },
+    { path: '/settings/access/roles', methods: { GET: 'permission' }, page: true },
+    // Personal data and one season's part of it, and the history with its file and the names its field completes with;
+    // the posts about the data stay where they were.
+    { path: '/settings/data', methods: { GET: 'permission' }, page: true },
+    { path: '/settings/data/seasons/[season]', methods: { GET: 'permission' }, page: true },
+    { path: '/settings/history', methods: { GET: 'permission' }, page: true },
+    { path: '/settings/history/people', methods: { POST: 'permission' }, page: false },
+    { path: '/settings/history/file', methods: { GET: 'permission' }, page: false },
+    { path: '/season/roles', methods: { GET: 'permission' }, page: true },
     // docs/slices/P1-01.md, part 2: the season editor and the regions (ruling 24).
     // docs/slices/P1-23.md, sections 4 and 5: the settings of the season in hand, each section at its short address.
     // Who may know the teams is a choice of two rights, so its guard lets the staff in and the page asks for them.
@@ -410,6 +430,12 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     // docs/slices/P1-14.md, part 2c (decisions 25 and 26, ruling 21): a person's own notices, and the
     // template editor at the organisation's level and at a season's.
     { path: '/settings/notifications', methods: { GET: 'session', POST: 'session' }, page: true },
+    // docs/slices/P1-23.md, section 4: the emails and one of them, at both levels; the addresses of before lead on here
+    // and keep the posts.
+    { path: '/settings/emails', methods: { GET: 'permission' }, page: true },
+    { path: '/settings/emails/[key]', methods: { GET: 'permission' }, page: true },
+    { path: '/season/emails', methods: { GET: 'permission' }, page: true },
+    { path: '/season/emails/[key]', methods: { GET: 'permission' }, page: true },
     { path: '/admin/email-templates', methods: { GET: 'permission' }, page: true },
     {
       path: '/admin/email-templates/[key]',
@@ -602,6 +628,8 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/admin/statistics/visits', methods: { GET: 'permission' }, page: true },
     { path: '/admin/audit', methods: { GET: 'permission' }, page: true },
     { path: '/admin/audit/access', methods: { GET: 'permission' }, page: true },
+    // docs/slices/P1-23.md, section 4: the server, the chat's side among it; `/admin/system` and `/admin/chat` lead on here.
+    { path: '/settings/server', methods: { GET: 'permission' }, page: true },
     { path: '/admin/system', methods: { GET: 'permission', POST: 'permission' }, page: true },
     // docs/slices/P3-07.md ("Routes and guards"): the surveys, one survey, its questions, results,
     // respondents, one respondent's answers and the file; a person's surveys in the portal.
@@ -906,6 +934,8 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       ['/admin/regions', 'GET'],
       ['/admin/regions', 'POST'],
       // docs/slices/P1-14.md, decision 8 and ruling 21: the organisation's email templates.
+      ['/settings/emails', 'GET'],
+      ['/settings/emails/[key]', 'GET'],
       ['/admin/email-templates', 'GET'],
       ['/admin/email-templates/[key]', 'GET'],
       ['/admin/email-templates/[key]', 'POST'],
@@ -1078,6 +1108,9 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       ['/admin/requests/[request]', 'GET', 'exports.people', false],
       ['/admin/requests/[request]', 'POST', 'exports.people', true],
       ['/admin/requests/[request]/export', 'GET', 'exports.people', true],
+      // P1-23, section 4: the page is read under the guard the address before had, and one season's as its own.
+      ['/settings/data', 'GET', 'exports.people', false],
+      ['/settings/data/seasons/[season]', 'GET', 'seasons.delete_data', false],
       ['/admin/people/[person]/erase', 'POST', 'seasons.delete_data', true],
       ['/admin/lifecycle/seasons/[season]', 'GET', 'seasons.delete_data', false],
       ['/admin/lifecycle/seasons/[season]', 'POST', 'seasons.delete_data', true],

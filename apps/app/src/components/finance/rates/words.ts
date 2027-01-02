@@ -1,16 +1,37 @@
 /**
  * The words of rates and conversions (docs/slices/P3-03.md): a rate as the reader's language writes a
- * number, where a rate came from, and the sentence under a field of the rate form at fault.
+ * number, where a rate came from, what was changed on a day and why, and the sentence under a field at fault.
  */
 import type { MessageKey, Translate } from '@platform/i18n';
-import type { ConversionSource } from '@platform/season/finance/rates';
+import type { ConversionSource, FxRate } from '@platform/season/finance/rates';
 
-/** A rate (a decimal text with a point) with four to six decimals, as the reader's language writes it. */
+/**
+ * A rate (a decimal text with a point) as the reader's language writes it: with two decimals where they say all of it,
+ * "19.40", else with four to six, as the bank writes them: "19.7390" beside "17.5424".
+ */
 export function rateText(locale: string, rate: string): string {
+  const decimals = (rate.split('.')[1] ?? '').replace(/0+$/, '').length;
   return new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 4,
+    minimumFractionDigits: decimals > 2 ? 4 : 2,
     maximumFractionDigits: 6,
   }).format(Number(rate));
+}
+
+/** What was corrected or entered by hand on a day, a line for each, the earliest first, with the reason given. */
+export function changesText(t: Translate, locale: string, rates: readonly FxRate[]): string[] {
+  return rates.flatMap((rate) => {
+    if (rate.note === null) return [];
+    const before = rates.find(({ id }) => id === rate.replaces);
+    return [
+      before === undefined
+        ? t('rates.hand', { currency: rate.currency, note: rate.note })
+        : t('rates.was', {
+            currency: rate.currency,
+            rate: rateText(locale, before.mdlPerUnit),
+            note: rate.note,
+          }),
+    ];
+  });
 }
 
 /**
@@ -48,19 +69,13 @@ export function sourceText(t: Translate, source: ConversionSource): string {
   return t(SOURCE_WORDS[source]);
 }
 
-const FAULTS: Readonly<Record<string, MessageKey>> = {
-  day: 'finance.rates.fault.day',
-  currency: 'finance.rates.fault.currency',
-  rate: 'finance.rates.fault.rate',
-  note: 'finance.rates.fault.note',
-};
-
-/** The sentence under a field of the rate form at fault, when the refusal names it. */
+/** What is wrong with a field of the form of a day, when the refusal names it. */
 export function rateFaultText(
   t: Translate,
   faults: ReadonlySet<string>,
   field: string,
 ): string | undefined {
-  const key = FAULTS[field];
-  return faults.has(field) && key !== undefined ? t(key) : undefined;
+  if (!faults.has(field)) return undefined;
+  if (field === 'day') return t('finance.rates.fault.day');
+  return t(field === 'note' ? 'finance.rates.fault.note' : 'finance.rates.fault.rate');
 }

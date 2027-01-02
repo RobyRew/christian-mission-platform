@@ -1,0 +1,121 @@
+---
+/**
+ * The sheet that narrows the history (docs/slices/P1-22.md, 3.9): who did it, whom it is about, what it was, and a day
+ * or a span of them. Who did it and whom it is about complete as one types: the first among the staff, whom the page
+ * has, the second among everybody who ever applied, by a route of its own behind the guard of that list, so for whoever
+ * may read it. Both send an identifier, never a name, so that the form is sent by address and a link reproduces the
+ * list. Without a script the second offers the people of the page.
+ */
+import { LANGUAGE_PARAMETER, type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import Complete from '../panel/Complete.astro';
+import { languageOf, seasonCarried, withQuery } from '../staff/paths.ts';
+import type { HistoryView } from './load.ts';
+import { HISTORY_PATH, HISTORY_PEOPLE_PATH, historyAddress } from './paths.ts';
+import { THINGS } from './things.ts';
+import { nameText } from './words.ts';
+
+interface Props {
+  view: HistoryView;
+  /** Whether the reader may look for a person of any year. */
+  finds: boolean;
+  url: URL;
+  locale: Locale;
+}
+
+const { view, finds, url, locale } = Astro.props;
+const t = translator(locale);
+const { filter, actors } = view;
+const language = languageOf(url);
+const season = seasonCarried(url);
+
+/** A person the address names stays chosen when the list does not offer them. */
+const who =
+  filter.who === undefined || actors.some((each) => each.id === filter.who)
+    ? undefined
+    : filter.who;
+const near = new Map(
+  [...view.found.people.values()].map(({ person, name }) => [person, nameText(t, name)] as const),
+);
+if (filter.about !== undefined)
+  near.set(filter.about, nameText(t, view.about ?? t('audit.filter.other')));
+const people = [...near].sort(([, one], [, other]) => one.localeCompare(other, locale));
+---
+
+<form class="ap-narrow" method="get" action={HISTORY_PATH}>
+  {language !== undefined && <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />}
+  {season !== undefined && <input type="hidden" name="season" value={season} />}
+  {filter.show !== 'everything' && <input type="hidden" name="show" value={filter.show} />}
+  <div class="ap-narrow-pair">
+    <div class="ap-narrow-field">
+      <label for="history-who">{t('history.narrow.who')}</label>
+      <Complete locale={locale} icon="userCircle" inline>
+        <select id="history-who" name="who">
+          <option value="" selected={filter.who === undefined}>
+            {t('audit.filter.everyone')}
+          </option>
+          {actors.map((each) => (
+            <option value={each.id} selected={each.id === filter.who}>
+              {`${each.givenName} ${each.familyName}`}
+            </option>
+          ))}
+          {who !== undefined && (
+            <option value={who} selected>
+              {t('audit.filter.other')}
+            </option>
+          )}
+        </select>
+      </Complete>
+    </div>
+    {(finds || people.length > 0) && (
+      <div class="ap-narrow-field">
+        <label for="history-about">{t('history.narrow.about')}</label>
+        <Complete
+          locale={locale}
+          source={finds ? withQuery(HISTORY_PEOPLE_PATH, url) : undefined}
+          icon="userCircle"
+          inline
+        >
+          <select id="history-about" name="about">
+            <option value="" selected={filter.about === undefined}>
+              {t('audit.filter.everyone')}
+            </option>
+            {people.map(([id, name]) => (
+              <option value={id} selected={id === filter.about}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </Complete>
+      </div>
+    )}
+    <label class="ap-narrow-field">
+      <span>{t('history.narrow.from')}</span>
+      <input type="date" name="from" value={filter.from} />
+    </label>
+    <label class="ap-narrow-field">
+      <span>{t('history.narrow.to')}</span>
+      <input type="date" name="to" value={filter.to} />
+    </label>
+  </div>
+  <label class="ap-narrow-field">
+    <span>{t('audit.filter.what')}</span>
+    <select name="what">
+      <option value="" selected={filter.what === undefined}>
+        {t('audit.filter.anything')}
+      </option>
+      {THINGS.map(({ key, label }) => (
+        <option value={key} selected={key === filter.what}>
+          {t(label)}
+        </option>
+      ))}
+    </select>
+  </label>
+  <div class="pk-question-answers ap-narrow-go">
+    <Action kind="primary">{t('applications.list.apply')}</Action>
+    <Action kind="quiet" href={historyAddress(url)}>
+      {t('history.all')}
+    </Action>
+  </div>
+</form>

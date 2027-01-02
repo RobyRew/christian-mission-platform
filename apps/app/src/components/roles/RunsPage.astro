@@ -1,0 +1,48 @@
+---
+/**
+ * "Who runs it" in the frame of a season's settings: at `/season/roles`, and at the address its acts are posted to
+ * (`/admin/seasons/[season]/roles`), where a refused or a held form is drawn over the same list. It is drawn from the
+ * parts of Access.
+ */
+import type { Locale } from '@platform/i18n';
+
+import { staffRequest } from '../../staff.ts';
+import { SEASON_ROLES, type SectionHead } from '../season-editor/office.ts';
+import SettingsFrame from '../season-editor/SettingsFrame.astro';
+
+import AccessScreen from './AccessScreen.astro';
+import type { RolesPage } from './page.ts';
+
+interface Props {
+  page: Extract<RolesPage, { kind: 'draw' }>;
+  head: SectionHead;
+  locale: Locale;
+}
+
+const { page, head, locale } = Astro.props;
+const { actor } = staffRequest(Astro);
+const { data } = page;
+const failed = data === undefined && page.refusal?.kind === 'failed';
+---
+
+<SettingsFrame
+  section="roles"
+  place={SEASON_ROLES}
+  read={{ ...head, refusal: failed ? page.refusal : undefined }}
+  season={data?.season}
+  locale={locale}
+>
+  {data !== undefined && (
+    <AccessScreen
+      drawn={{
+        screen: { kind: 'season', season: head.season },
+        actor,
+        url: Astro.url,
+        locale,
+        ...page,
+        data,
+      }}
+      seasons={[]}
+    />
+  )}
+</SettingsFrame>

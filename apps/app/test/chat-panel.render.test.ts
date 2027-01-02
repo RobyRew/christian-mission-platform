@@ -6,6 +6,9 @@
 //   address, and no form or link of the page writes it into an address;
 // - the page keeps a `lang` of its address only when it names one of the three languages.
 //
+// It is a part of the page of the server (docs/slices/P1-23.md, section 4), where a read of whoever keeps the server
+// leads on; a Director, who restores access and does not keep the server, has it here alone.
+//
 // Every name is invented.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -84,6 +87,7 @@ function persona(name: string): Actor {
 }
 
 const ADMIN = persona('system admin');
+const DIRECTOR = persona('director');
 
 /** The name searched for, and the one person found. */
 const TYPED = 'Ilvana Trest';
@@ -99,7 +103,7 @@ interface Drawn {
   seeOther: string | undefined;
 }
 
-async function draw(path: string, body?: URLSearchParams): Promise<Drawn> {
+async function draw(path: string, body?: URLSearchParams, actor: Actor = ADMIN): Promise<Drawn> {
   const url = new URL(path, APP_ORIGIN);
   const headers = new Headers({ 'accept-language': 'en' });
   let init: RequestInit = { method: 'GET', headers };
@@ -113,7 +117,7 @@ async function draw(path: string, body?: URLSearchParams): Promise<Drawn> {
   const locals: App.Locals = {
     settings: loadSettings(FULL),
     requestId: 'example-request-id',
-    access: { session: SESSION, person: ADMIN.person, actor: ADMIN, decision: undefined },
+    access: { session: SESSION, person: actor.person, actor, decision: undefined },
     services: () => ({ pool: standIn.pool }) as unknown as AppServices,
   };
   const container = await AstroContainer.create();
@@ -171,29 +175,32 @@ describe('the chat panel’s search', () => {
   });
 
   test('reads no text from the address', async () => {
-    const drawn = await draw(`${PATH}?q=${encodeURIComponent(TYPED)}`);
+    const address = `${PATH}?q=${encodeURIComponent(TYPED)}`;
+    const drawn = await draw(address, undefined, DIRECTOR);
     expect(drawn.status).toBe(200);
     expect(searchPeople).not.toHaveBeenCalled();
     expect(drawn.body).not.toContain(FOUND.familyName);
+    // Nor does the address carry it on to the page of the server.
+    expect((await draw(address)).seeOther).toBe('/settings/server?part=chat#chat');
   });
 
   test('leaves a reset as it was: posted with action=reset, it comes back with ?done=reset', async () => {
     const drawn = await draw(PATH, new URLSearchParams({ action: 'reset', person: FOUND.person }));
     expect(requestReset).toHaveBeenCalledWith(standIn.client, FOUND.person);
     expect(searchPeople).not.toHaveBeenCalled();
-    expect(drawn.seeOther).toBe(`${PATH}?done=reset`);
+    expect(drawn.seeOther).toBe('/settings/server?done=reset&part=chat#chat');
   });
 });
 
 describe('the chat panel’s language', () => {
   test('keeps a lang of the three in the search form’s address', async () => {
-    const drawn = await draw(`${PATH}?lang=ro`);
+    const drawn = await draw(`${PATH}?lang=ro`, undefined, DIRECTOR);
     expect(searchForm(drawn.body)).toContain(`action="${PATH}?lang=ro"`);
   });
 
   test('draws no lang that is not one of the three, in no field and no address', async () => {
     const junk = `x${'y'.repeat(300)}`;
-    const drawn = await draw(`${PATH}?lang=${junk}`);
+    const drawn = await draw(`${PATH}?lang=${junk}`, undefined, DIRECTOR);
     expect(drawn.status).toBe(200);
     expect(drawn.body).not.toContain(junk);
     expect(searchForm(drawn.body)).toContain(`action="${PATH}"`);

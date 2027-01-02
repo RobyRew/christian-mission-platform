@@ -150,14 +150,14 @@ describe('a row of what waits', () => {
         'Asked for a copy of their data',
         ['By 12 May', 'late'],
         'Answer',
-        '/admin/requests/one',
+        '/settings/data?request=one#request-one',
       ],
       [
         'Iris Exemplu',
         'Asked to have their data deleted',
         ['By 1 June', 'plain'],
         'Answer',
-        '/admin/requests/two',
+        '/settings/data?request=two#request-two',
       ],
       [
         'Example Shop',
@@ -295,7 +295,7 @@ describe('a row of what waits', () => {
         ({ all, rows: [first] }) => all?.href ?? (first && wayOf(first)),
       );
     expect(ways({}, '/')).toEqual([
-      '/admin/requests',
+      '/settings/data',
       `/money/expenses?season=${SEASON}&state=submitted`,
       '/messages',
       `/money?season=${SEASON}`,

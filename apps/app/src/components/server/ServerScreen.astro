@@ -1,0 +1,189 @@
+---
+/**
+ * The page of the server (docs/slices/P1-23.md, section 5; docs/slices/P1-22.md, section 3.9): one headline that follows
+ * the worst of what is wrong, then what is wrong with what it means and what to do about it, then the rest, closed, a
+ * line a part. "All is well" is said only when each part was measured; what was not is named beside the headline and has
+ * its line. The email about the server is the last line, with the reader's own choice of how often it comes.
+ */
+import { REPORT_CADENCES } from '@platform/db/reports/prefs';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Panel from '../../layouts/Panel.astro';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import Notice from '../panel/Notice.astro';
+import { SYSTEM_PATH } from '../reports/paths.ts';
+import Status from '../reports/Status.astro';
+import { withQuery } from '../staff/paths.ts';
+import '../reports/reports.css';
+
+import type { ChatSaid } from './chat.ts';
+import ChatPart from './ChatPart.astro';
+import FailedList from './FailedList.astro';
+import Line from './Line.astro';
+import type { ServerResult } from './page.ts';
+import PartBody from './PartBody.astro';
+import { SERVER_PATH } from './paths.ts';
+import { type Part, PARTS } from './verdict.ts';
+import { faultWords, stateOf } from './words.ts';
+import './server.css';
+
+interface Props {
+  result: ServerResult;
+  chat?: ChatSaid;
+  locale: Locale;
+}
+
+const { result, chat = {}, locale } = Astro.props;
+const { data, refusal, open, chats } = result;
+const t = translator(locale);
+const named = (part: Part): string => t(`server.part.${part}`);
+
+const faults = data?.verdict.faults ?? [];
+const unmeasured = data?.verdict.unmeasured ?? [];
+const wrong = new Set(faults.map((fault) => fault.part));
+/** The parts nothing is wrong with; the chat's for whoever may restore access to it. */
+const rest = PARTS.filter(
+  (part) => !wrong.has(part) && (part !== 'chat' || data?.chat !== undefined),
+);
+/**
+ * Each part of what is wrong has its line once, under the last fault that is of it; the disk has none, as its sentence
+ * says all there is.
+ */
+const lineUnder = (index: number): boolean => {
+  const part = faults[index]?.part;
+  return part !== 'disk' && !faults.slice(index + 1).some((later) => later.part === part);
+};
+
+const said = refusal === undefined ? Astro.url.searchParams.get('done') : null;
+const done =
+  said === 'retry'
+    ? t('server.done.retry')
+    : said === 'gone'
+      ? t('server.done.gone')
+      : said === 'reset'
+        ? t('chat.panel.done.reset')
+        : undefined;
+---
+
+<Panel
+  title={data === undefined ? t('error.server.title') : t('panel.section.server')}
+  place={SERVER_PATH}
+  locale={locale}
+>
+  {data === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <div class="srv">
+      <Status url={Astro.url} locale={locale} refusal={refusal} />
+      {done !== undefined && (
+        <Notice tone="done">
+          <p>{done}</p>
+        </Notice>
+      )}
+
+      {faults.length === 0 && (
+        <section class="srv-fault">
+          <h2 class="srv-headline">
+            {unmeasured.length === 0 && <Icon name="check" size={24} class="srv-well" />}
+            {unmeasured.length > 0
+              ? t('server.nothing')
+              : t(data.verdict.missed === undefined ? 'server.well' : 'server.well.now')}
+          </h2>
+          {unmeasured.length > 0 && (
+            <p class="srv-lead">
+              {t('server.unmeasured', {
+                parts: new Intl.ListFormat(locale).format(unmeasured.map(named)),
+              })}
+            </p>
+          )}
+        </section>
+      )}
+      {faults.map((fault, index) => {
+        const words = faultWords(t, locale, fault, data.now);
+        return (
+          <section class="srv-fault" aria-labelledby={`fault-${String(index)}`}>
+            <h2 class={index === 0 ? 'srv-headline' : 'srv-title'} id={`fault-${String(index)}`}>
+              {words.title}
+            </h2>
+            {words.means.map((text) => (
+              <p class="srv-lead">{text}</p>
+            ))}
+            {words.toDo.map((text) => (
+              <p class="srv-do">{text}</p>
+            ))}
+            {fault.kind === 'work.failed' && <FailedList failed={data.failed} locale={locale} />}
+            {lineUnder(index) && (
+              <div class="srv-lines">
+                <Line
+                  id={fault.part}
+                  title={named(fault.part)}
+                  state={stateOf(t, locale, fault.part, data, { chats })}
+                  open={open === fault.part}
+                >
+                  {fault.part === 'chat' ? (
+                    data.chat !== undefined && (
+                      <ChatPart panel={data.chat} chats={chats} said={chat} locale={locale} />
+                    )
+                  ) : (
+                    <PartBody part={fault.part} page={data} locale={locale} />
+                  )}
+                </Line>
+              </div>
+            )}
+          </section>
+        );
+      })}
+
+      <section class="srv-rest" aria-labelledby={faults.length > 0 ? 'server-rest' : undefined}>
+        {faults.length > 0 && (
+          <h2 class="srv-title" id="server-rest">
+            {t(unmeasured.length === 0 ? 'server.rest.well' : 'server.rest')}
+          </h2>
+        )}
+        <div class="srv-lines">
+          {rest.map((part) => (
+            <Line
+              id={part}
+              title={named(part)}
+              state={stateOf(t, locale, part, data, { chats })}
+              unmeasured={unmeasured.includes(part)}
+              open={open === part}
+            >
+              {part === 'chat' ? (
+                data.chat !== undefined && (
+                  <ChatPart panel={data.chat} chats={chats} said={chat} locale={locale} />
+                )
+              ) : (
+                <PartBody part={part} page={data} locale={locale} />
+              )}
+            </Line>
+          ))}
+          {data.health !== undefined && (
+            <Line
+              id="email"
+              title={t('server.email')}
+              state={t(`report.cadence.${data.health}`)}
+              open={refusal?.kind === 'refused'}
+            >
+              <form class="srv-cadence" method="post" action={withQuery(SYSTEM_PATH, Astro.url)}>
+                <label for="cadence-health">{t('report.cadence.label')}</label>
+                <select id="cadence-health" name="cadence">
+                  {REPORT_CADENCES.health.map((each) => (
+                    <option value={each} selected={each === data.health}>
+                      {t(`report.cadence.${each}`)}
+                    </option>
+                  ))}
+                </select>
+                <Action name="action" value="cadence">
+                  {t('report.button.save')}
+                </Action>
+              </form>
+            </Line>
+          )}
+        </div>
+      </section>
+    </div>
+  )}
+</Panel>

@@ -160,11 +160,11 @@ const ROW_GROUPS: Readonly<Record<RowKind, keyof typeof SENSITIVE_GROUPS>> = {
 };
 
 /**
- * Who opened the record and its private parts, the newest first. Three kinds are recorded by their own rows: which rows
- * are this application's is asked first, under the kind's own permission, as the history of the platform does
- * (../audit/load.ts), so that somebody who opens a group only with a reason is not told here that it was opened. On
- * one's own application the record says nothing of the private parts, and neither does this. The visits of the person
- * themselves to their own application are not among them.
+ * Who opened the record and its private parts, the newest first. The notes and the private answers are asked for only
+ * under the permission that opens them, and so are the three kinds recorded by their own rows, of which it is asked first
+ * which rows are this application's, as the history of the platform does (../audit/load.ts): somebody who opens a part
+ * only with a reason is not told here that it was opened. On one's own application the record says nothing of the
+ * private parts, and neither does this. The visits of the person themselves to their own application are not among them.
  */
 async function openingsOf(
   pool: pg.Pool,
@@ -174,11 +174,13 @@ async function openingsOf(
 ): Promise<Opening[]> {
   const subjects: OpenedSubject[] = [{ subject: 'application' }, { subject: 'emergency_contact' }];
   if (!detail.own) {
-    subjects.push(
-      { subject: PRIVATE_SUBJECTS.note },
-      { subject: PRIVATE_SUBJECTS.sensitive_answer },
-    );
     const target: Target = { season: detail.season.id, region: detail.region?.id };
+    if (mayUse(actor, 'applications.notes', target)) {
+      subjects.push({ subject: PRIVATE_SUBJECTS.note });
+    }
+    if (mayUse(actor, SENSITIVE_GROUPS.sensitive.permission, target)) {
+      subjects.push({ subject: PRIVATE_SUBJECTS.sensitive_answer });
+    }
     for (const kind of ROW_KINDS) {
       const { permission, held } = SENSITIVE_GROUPS[ROW_GROUPS[kind]];
       if (!mayUse(actor, permission, target, held)) continue;

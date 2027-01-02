@@ -48,7 +48,7 @@ import SideBar from '../components/shell/SideBar.astro';
 import Views from '../components/shell/Views.astro';
 import { withQuery } from '../components/staff/paths.ts';
 import { keysOff } from '../components/you/keys.ts';
-import { currentPlace, linkTo, panelPageOf, settingsSections } from '../panel/nav.ts';
+import { currentPlace, isFirstLevel, linkTo, panelPageOf, settingsSections } from '../panel/nav.ts';
 import { splashLinks } from '../portal/install.ts';
 import { shellOf } from '../shell/frame.ts';
 import { ME_PATH, PLACE } from '../shell/places.ts';
@@ -116,9 +116,12 @@ const frame = frameOf({
 const shell = await shellOf(Astro, { title, locale, t, names, back, place, actor, offline });
 const { context, stands, heading, card, person, also, alone } = shell;
 
-// The settings of the organisation have the list of their sections beside the one that is open, from 80 rem.
+// The settings of the organisation have the list of their sections beside the one that is open, from 80 rem. There the
+// place's name is the title of them all, and the section's own is read from the list; a page under a section, one role
+// or one email, keeps its own title over what it shows.
 const sections = currentPlace(context) === 'settings' ? settingsSections(context) : [];
 const inSection = sections.some((section) => section.current);
+const underSection = inSection && !isFirstLevel(context);
 
 // The search over the page; on its own page the frame leads to the field there.
 const search =
@@ -197,11 +200,16 @@ const legal = shape === 'page' && !offline && (alone || stands.pattern === ME_PA
         <SideBar shell={shell} locale={locale} frame={frame} offline={offline} search={search} />
       )}
 
-      <main id="main" tabindex="-1" class:list={['pn-main', inSection && 'sh-main--section']}>
+      <main
+        id="main"
+        tabindex="-1"
+        class:list={['pn-main', inSection && 'sh-main--section', underSection && 'sh-main--under']}
+      >
         {inSection && (
           <nav class="sh-sections" aria-labelledby="sh-sections-title">
-            <p class="sh-sections-title" id="sh-sections-title">
-              {t(PLACE.settings.label)}
+            <p class="sh-sections-title">
+              <span id="sh-sections-title">{t(PLACE.settings.label)}</span>
+              <span class="sh-sections-of">{frame.mark.name}</span>
             </p>
             <ul>
               {sections.map((section) => (

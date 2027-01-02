@@ -4,9 +4,9 @@
  * for the organisation, the churches under `seasons.manage`. What the person may
  * do on a page is asked of the guards of the routes its forms post to (`mayUse`).
  */
-import type { Actor } from '@platform/core/access/authorize';
+import { type Actor, authorize, isPlain } from '@platform/core/access/authorize';
 import { ORGANISATION } from '@platform/core/access/scopes';
-import { type ChurchRow, listChurches } from '@platform/apply/people/churches';
+import { churchCounts, type ChurchRow, listChurches } from '@platform/apply/people/churches';
 import { type PersonPage, readPerson } from '@platform/apply/people/directory';
 import type pg from 'pg';
 
@@ -52,4 +52,16 @@ export async function loadChurchList(
   search: string,
 ): Promise<ChurchRow[]> {
   return asStaff(pool, actor, 'seasons.manage', (client) => listChurches(client, search));
+}
+
+/**
+ * How many people came from each church (docs/slices/P1-23.md, section 5), for whoever reads the applications of the
+ * whole organisation; nothing for anybody else, whose reach would make a smaller number of it.
+ */
+export async function loadChurchCounts(
+  pool: pg.Pool,
+  actor: Actor,
+): Promise<ReadonlyMap<string, number> | undefined> {
+  if (!isPlain(authorize(actor, 'applications.read', ORGANISATION))) return undefined;
+  return asStaff(pool, actor, 'applications.read', churchCounts);
 }

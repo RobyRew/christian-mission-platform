@@ -1,0 +1,56 @@
+---
+/**
+ * The work that failed and has not been done since, a line a kind with "Try again" (docs/slices/P1-23.md, section 5).
+ * The button posts the kind to the address the figures of the system had; the code is the name of the latest error,
+ * never its message.
+ */
+import { type Locale, plural, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import { SYSTEM_PATH } from '../reports/paths.ts';
+import { numberText } from '../reports/words.ts';
+import { withQuery } from '../staff/paths.ts';
+import When from '../staff/When.astro';
+
+import type { FailedWork } from './failed.ts';
+import { RETRY } from './paths.ts';
+import { workName } from './words.ts';
+
+interface Props {
+  failed: readonly FailedWork[];
+  locale: Locale;
+}
+
+const { failed, locale } = Astro.props;
+const t = translator(locale);
+const action = withQuery(SYSTEM_PATH, Astro.url);
+---
+
+<ul class="srv-failed">
+  {failed.map((work) => (
+    <li>
+      <div class="srv-failed-text">
+        <span class="srv-line-name" id={`failed-${work.kind}`}>
+          {workName(t, work.kind)}
+        </span>
+        <span class="srv-failed-facts">
+          <When at={work.latest} locale={locale} />
+          {work.count > 1 && (
+            <span>
+              {t(plural(locale, 'server.work.failed', work.count), {
+                count: numberText(locale, work.count),
+              })}
+            </span>
+          )}
+          {work.code !== null && <code>{work.code}</code>}
+        </span>
+      </div>
+      <form method="post" action={action}>
+        <input type="hidden" name="kind" value={work.kind} />
+        <Action name="action" value={RETRY} icon="refresh" describedby={`failed-${work.kind}`}>
+          {t('server.work.retry')}
+        </Action>
+      </form>
+    </li>
+  ))}
+</ul>

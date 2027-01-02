@@ -9,7 +9,14 @@ import type { LifecycleErrorCode } from '@platform/db/lifecycle/errors';
 import type { RunRule } from '@platform/db/lifecycle/periods';
 import type { SeasonErasureState } from '@platform/db/lifecycle/season';
 import type { ErasureState, HoldingGroup } from '@platform/db/lifecycle/subject';
-import { isLocale, type Locale, type MessageKey, type Translate, translate } from '@platform/i18n';
+import {
+  isLocale,
+  type Locale,
+  type MessageKey,
+  plural,
+  type Translate,
+  translate,
+} from '@platform/i18n';
 
 import { dayOf } from '../audit/words.ts';
 import { dayText, shortDay } from '../portal/words.ts';
@@ -113,6 +120,7 @@ export const LIFECYCLE_STATUS: Readonly<Record<LifecycleErrorCode, 400 | 404 | 4
 export const ASKED_WORDS: Readonly<Record<RequestKind, MessageKey>> = {
   export: 'requests.asked.export',
   erasure: 'requests.asked.erasure',
+  correction: 'requests.asked.correction',
 };
 
 /** What is still to do of a request before it can be marked done (docs/slices/P1-22.md, repair 5). */
@@ -131,6 +139,7 @@ export function standsText(
   request: { kind: RequestKind; work: RequestWork | null; erased: boolean },
 ): string {
   if (request.work !== null) return t(WORK_WORDS[request.work]);
+  if (request.kind === 'correction' && !request.erased) return t('requests.ready.correction');
   return t(
     request.kind === 'erasure' || request.erased
       ? 'requests.ready.erasure'
@@ -164,6 +173,29 @@ export function askedText(
   return request.state === 'withdrawn'
     ? `${asked} ${t('requests.withdrawn', { date })}`
     : `${asked} ${t('requests.closedBy', { name: request.closedByName, date })}`;
+}
+
+/** How many days lie from the day `from` to the day `to`, both `YYYY-MM-DD`. */
+function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/** When an open request is due, in words, and whether the day is over. */
+export function dueText(
+  t: Translate,
+  locale: Locale,
+  dueAt: string,
+  now: Date,
+): { text: string; late: boolean } {
+  const day = dayOf(new Date(dueAt));
+  const left = daysBetween(dayOf(now), day);
+  const days = new Intl.NumberFormat(locale).format(Math.abs(left));
+  if (left < 0) return { text: t(plural(locale, 'data.late', -left), { days }), late: true };
+  if (left === 0) return { text: t('data.dueToday'), late: false };
+  return {
+    text: t(plural(locale, 'data.due', left), { date: shortDay(day, locale), days }),
+    late: false,
+  };
 }
 
 /** The sentence of a refusal to mark a request done: it stays open, and what is still to do. */

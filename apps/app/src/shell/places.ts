@@ -155,6 +155,8 @@ export const PLACE: Readonly<Record<PlaceName, PlaceEntry>> = {
       { page: '/admin/money/review', stead: true },
       { page: '/money/contributions', view: 'panel.page.contributions' },
       { page: '/money/expenses/new' },
+      { page: '/money/kinds' },
+      { page: '/money/rates' },
       // A leader's own team (pages/money/index.astro): Money itself for whoever has no part in the office.
       { page: '/portal/money', first: '/money', also: 'portal.page.money' },
     ],
@@ -182,8 +184,8 @@ export const PLACE: Readonly<Record<PlaceName, PlaceEntry>> = {
       { page: '/admin/seasons/[season]', at: '/season' },
       { page: '/season/website' },
       { page: '/admin/seasons/[season]/questions', at: '/season/form' },
-      { page: '/admin/seasons/[season]/email-templates' },
-      { page: '/admin/seasons/[season]/roles' },
+      { page: '/admin/seasons/[season]/email-templates', at: '/season/emails' },
+      { page: '/admin/seasons/[season]/roles', at: '/season/roles' },
       { page: '/admin/seasons/[season]/state', at: '/season/state' },
       { page: '/admin/seasons/[season]/thanks', at: '/season/thanks' },
     ],
@@ -212,7 +214,7 @@ export const PLACE: Readonly<Record<PlaceName, PlaceEntry>> = {
     label: 'panel.place.settings',
     drawing: 'settings',
     group: 'organisation',
-    pages: [{ page: '/admin/settings' }],
+    pages: [{ page: '/settings' }],
   },
 };
 

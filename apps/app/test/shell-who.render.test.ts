@@ -180,7 +180,7 @@ test('nothing is counted for somebody who waits: they have no menu to read a num
 
 test('a page that was posted to is not among the pages opened last, which the search offers', async () => {
   const { person } = actorNamed(DIRECTOR.persona);
-  const path = '/admin/roles';
+  const path = '/settings/access';
   const roles = { kind: 'page', pattern: path };
   await draw(DIRECTOR, { path, method: 'POST' });
   expect(lastOpened(person)).not.toContainEqual(roles);

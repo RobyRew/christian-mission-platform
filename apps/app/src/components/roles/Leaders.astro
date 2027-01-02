@@ -1,0 +1,43 @@
+---
+/**
+ * Who leads which team of the season, under those who run it, for whoever may read the teams and only once a team is out
+ * for everybody (docs/slices/P1-24.md, 2.3). A leader is made in Teams: the row leads nowhere.
+ */
+import { translator, type Locale } from '@platform/i18n';
+import type { Leads } from '@platform/season/teams/leads';
+
+import { initialsOf } from '../../portal/person.ts';
+import Face from '../panel/Face.astro';
+import { teamColour } from '../panel/faces.ts';
+
+import { personLine, personName } from './words.ts';
+
+interface Props {
+  leaders: readonly Leads[];
+  /** As small as the list of a season on Access. */
+  small?: boolean;
+  locale: Locale;
+}
+
+const { leaders, small = false, locale } = Astro.props;
+const t = translator(locale);
+---
+
+{leaders.map((each) => (
+  <li class="ro-person ro-person--leads">
+    <Face
+      initials={initialsOf({ given: each.givenName, family: each.familyName })}
+      team={teamColour(each.order)}
+      small={small}
+    />
+    <span class="ro-who">
+      <span class="ro-name">{personLine(t, personName(each))}</span>
+    </span>
+    <span class="ro-leads">
+      {t('access.leads')}
+      <span class="pk-team" data-team={teamColour(each.order)}>
+        {each.team}
+      </span>
+    </span>
+  </li>
+))}

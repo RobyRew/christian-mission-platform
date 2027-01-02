@@ -4,12 +4,17 @@
  * how a refusal is drawn.
  *
  * Each read is a transaction under the actor's context for `roles.define` (`asStaff`); the check of an added
- * role's grants reads the assignments under the context for `roles.assign`, which a System Admin holds for
- * the organisation. The changes run through `@platform/db/role-definitions`, which decides with the roles as
+ * role's grants reads the assignments under the context for `roles.assign`, and is made for whoever holds
+ * that for the organisation, as a System Admin does. The changes run through `@platform/db/role-definitions`, which decides with the roles as
  * they are inside its own transaction.
  */
 import { type Actor } from '@platform/core/access/authorize';
-import { isRoleKey, PERMISSION_KEYS, ROLE_KEYS } from '@platform/core/access/catalogue';
+import {
+  isRoleKey,
+  PERMISSION_KEYS,
+  type PermissionKey,
+  ROLE_KEYS,
+} from '@platform/core/access/catalogue';
 import { FIXED_ROLE, type RoleDefinition } from '@platform/core/access/definitions';
 import {
   addRole,
@@ -23,12 +28,19 @@ import type { MessageKey } from '@platform/i18n';
 import type pg from 'pg';
 
 import { asStaff } from '../../staff.ts';
+import { mayUse } from '../applications/load.ts';
 import { loadPlaces, type ScreenPlaces } from '../roles/load.ts';
 import { type Faults, UnknownAction } from '../staff/form.ts';
 import { failure, formRefusalOf } from '../staff/refusal.ts';
 
-/** The path of the role editor, and of one role of it. */
+/**
+ * Where a role is added, and under it one role of the editor. A read of the first leads on to the table of what each role
+ * may do (docs/slices/P1-23.md, section 5).
+ */
 export const DEFINITIONS_PATH = '/admin/roles/definitions';
+
+/** The parameter that opens the sheet "Add a role" over the table. */
+export const ADD_PARAMETER = 'add';
 
 export function rolePath(key: string): string {
   return `${DEFINITIONS_PATH}/${encodeURIComponent(key)}`;
@@ -38,7 +50,7 @@ export function rolePath(key: string): string {
 export interface RolePage {
   role: RoleDefinition;
   /** Every permission of the catalogue, in its order, and whether the role holds it and how. */
-  permissions: { key: string; held: boolean; limited: boolean }[];
+  permissions: { key: PermissionKey; held: boolean; limited: boolean }[];
   /** Whether the System Admin's set is drawn: it does not change. */
   fixed: boolean;
   stale: StaleGrant[];
@@ -53,12 +65,27 @@ function rankOf(role: RoleDefinition): number {
   return rank < 0 ? ROLE_KEYS.length : rank;
 }
 
-/** The roles, the platform's first in the order of the catalogue, then the added ones by name. */
-export async function loadDefinitions(pool: pg.Pool, actor: Actor): Promise<RoleDefinition[]> {
-  const roles = await asStaff(pool, actor, 'roles.define', listRoleDefinitions);
+/**
+ * The roles, the platform's first in the order of the catalogue, then the added ones by name; read under `permission`,
+ * which is that of the editor or, for the table everybody who gives roles reads, `roles.assign`.
+ */
+export async function loadDefinitions(
+  pool: pg.Pool,
+  actor: Actor,
+  permission: 'roles.define' | 'roles.assign' = 'roles.define',
+): Promise<RoleDefinition[]> {
+  const roles = await asStaff(pool, actor, permission, listRoleDefinitions);
   return roles.sort(
     (one, other) => rankOf(one) - rankOf(other) || one.name.localeCompare(other.name),
   );
+}
+
+/**
+ * The columns of the table: the roles somebody is given, the platform's and the added ones, then those that follow from
+ * a team, an application or a season.
+ */
+export function columnsOf(roles: readonly RoleDefinition[]): RoleDefinition[] {
+  return [...roles.filter((role) => !role.automatic), ...roles.filter((role) => role.automatic)];
 }
 
 /** The names of the roles a System Admin added, by key, for `roleName`. */
@@ -84,7 +111,10 @@ export async function loadRole(
       limited: grant !== undefined && grant.conditions.length > 0,
     };
   });
-  const stale = isRoleKey(role.key)
+  // Whoever edits roles and gives none reads no assignment but their own, whose granter they cannot read either: the
+  // check would name their own role as one that no longer stands.
+  const checked = !isRoleKey(role.key) && mayUse(actor, 'roles.assign');
+  const stale = !checked
     ? []
     : await asStaff(pool, actor, 'roles.assign', (client) => readStaleGrants(client, role));
   const places = stale.length === 0 ? undefined : await loadPlaces(pool, actor, { kind: 'org' });

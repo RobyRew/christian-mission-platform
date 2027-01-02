@@ -6,7 +6,7 @@
  * page draws.
  */
 import type { RequestWork } from '@platform/apply/portal/errors';
-import { requestWork } from '@platform/apply/portal/requests';
+import { listRequests, requestWork, type StaffRequest } from '@platform/apply/portal/requests';
 import type { Actor } from '@platform/core/access/authorize';
 import { ORGANISATION } from '@platform/core/access/scopes';
 import { type ErasureRow, listErasures } from '@platform/db/lifecycle/erasure';
@@ -14,6 +14,7 @@ import {
   type ExportRow,
   exportWaits,
   listExports,
+  liveExports,
   listOwnExports,
 } from '@platform/db/lifecycle/export';
 import {
@@ -43,6 +44,7 @@ import type pg from 'pg';
 import { asStaff } from '../../staff.ts';
 import { type Authentication, isRecentSignIn } from '../../step-up.ts';
 import { mayUse } from '../applications/load.ts';
+import { DEFAULT_TIME_ZONE } from '../season-editor/values.ts';
 
 /** A request's page: the request, and for someone else's, its person, what is held, the exports. */
 export interface RequestPage {
@@ -90,6 +92,62 @@ export async function loadRequestPage(
     const work = await requestWork(client, request.id);
     return { request, own, subject, holdings, exports, waits, work, mayErase };
   });
+}
+
+/** The place Personal data: the requests, and what is kept how long, each for whoever holds its permission. */
+export interface DataPage {
+  /** Under `exports.people` for the organisation; undefined for whoever does not hold it. */
+  asked:
+    | {
+        /** The open ones by the day they are due, then the closed ones, the newest first. */
+        requests: StaffRequest[];
+        /** Until when the export of a request is kept, by the request. */
+        ready: ReadonlyMap<string, string>;
+        /** The open requests whose copy would now leave out a team that is still a secret. */
+        waits: ReadonlySet<string>;
+        /** The one request that is open in the list. */
+        shown: RequestPage | undefined;
+      }
+    | undefined;
+  /** Under `seasons.delete_data` for the organisation. */
+  kept: LifecyclePage | undefined;
+}
+
+/** What the place shows `actor`, with the request `shown` open. Refused as `loadRequestPage` refuses it. */
+export async function loadDataPage(
+  pool: pg.Pool,
+  actor: Actor,
+  shown: string | undefined,
+): Promise<DataPage> {
+  const asked = mayUse(actor, 'exports.people', ORGANISATION)
+    ? await asStaff(pool, actor, 'exports.people', async (client) => {
+        const requests = await listRequests(client, DEFAULT_TIME_ZONE);
+        const copies = requests.filter(({ kind }) => kind === 'export');
+        const ready = await liveExports(
+          client,
+          copies.map(({ id }) => id),
+        );
+        const waits = new Set<string>();
+        for (const { id, person, work } of copies) {
+          if (work === 'copy' && person !== actor.person && (await exportWaits(client, person))) {
+            waits.add(id);
+          }
+        }
+        return { requests, ready, waits };
+      })
+    : undefined;
+  return {
+    asked:
+      asked === undefined
+        ? undefined
+        : {
+            ...asked,
+            shown: shown === undefined ? undefined : await loadRequestPage(pool, actor, shown),
+          },
+    kept: mayUse(actor, 'seasons.delete_data', ORGANISATION)
+      ? await loadLifecyclePage(pool, actor)
+      : undefined,
+  };
 }
 
 /** Whether `actor` may open the erasure of `person`: `seasons.delete_data` for the organisation, not oneself. */

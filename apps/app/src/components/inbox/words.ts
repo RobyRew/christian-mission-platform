@@ -129,18 +129,6 @@ export function isLapsed(
     : !roles.includes(addressed.addressedRole ?? '');
 }
 
-/** That the addressee of a route receives messages no longer, as a sentence. */
-export function lapsedText(
-  t: Translate,
-  names: Names,
-  addressed: { addressedPerson: string | null; addressedRole: string | null },
-): string {
-  const { addressedPerson } = addressed;
-  return addressedPerson !== null && !isNamed(names, addressedPerson)
-    ? t('inbox.routes.lapsedFormer')
-    : t('inbox.routes.lapsed', { name: addresseeText(t, names, addressed) });
-}
-
 /** The sentence of a refusal of the rules. */
 export function conflictText(t: Translate, reason: ConflictReason): string {
   return t(CONFLICTS[reason]);

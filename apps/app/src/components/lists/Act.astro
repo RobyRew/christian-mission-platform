@@ -1,0 +1,39 @@
+---
+/**
+ * What a row does beside being changed: archive it, bring it back, move it up. A button of the row's own form
+ * (Edit.astro), which says what it does in the field `do`: the page reads that before the form's `action`
+ * (./posts.ts). It sends the form as it stands, without asking for the fields a save would need.
+ */
+import type { IconName } from '@robyrew/ui/icons';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import './lists.css';
+
+interface Props {
+  /** The value of `do`. */
+  value: string;
+  /** The words of the button. */
+  does: string;
+  icon?: IconName | undefined;
+  /** The button is its icon alone: its words are read, and shown on hover. */
+  small?: boolean;
+  danger?: boolean;
+  /** The id of the name of the row it is about. */
+  describedby: string;
+}
+
+const { value, does, icon, small = false, danger = false, describedby } = Astro.props;
+---
+
+<button
+  type="submit"
+  name="do"
+  value={value}
+  formnovalidate
+  class:list={['ls-quiet', small && 'ls-quiet--small', danger && 'ls-quiet--danger']}
+  title={small ? does : undefined}
+  aria-describedby={describedby}
+>
+  {icon !== undefined && <Icon name={icon} size={18} />}
+  <span class:list={[small && 'pn-hidden']}>{does}</span>
+</button>

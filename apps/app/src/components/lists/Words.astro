@@ -1,0 +1,66 @@
+---
+/**
+ * A text of a row in the three languages (docs/slices/P1-22.md, 3.9): English over the width of the row, Romanian and
+ * Spanish side by side under it, all in sight, since a row opens to few fields. `nameOf` gives the field of a language
+ * as the page's post names it.
+ */
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+
+import { LANGUAGES } from '../staff/words.ts';
+import Text from './Text.astro';
+import './lists.css';
+
+interface Props {
+  /** The start of the ids of its fields. */
+  id: string;
+  /** What the text is, for a screen reader. */
+  legend: string;
+  nameOf: (language: Locale) => string;
+  values: Readonly<Record<string, string>>;
+  /** What is wrong with each field, in words, by its name. */
+  faults: ReadonlyMap<string, string>;
+  max: number;
+  /** English has to be given. */
+  required?: boolean;
+  /** What stands where a language is left empty. */
+  placeholderOf?: ((language: Locale) => string | undefined) | undefined;
+  locale: Locale;
+}
+
+const {
+  id,
+  legend,
+  nameOf,
+  values,
+  faults,
+  max,
+  required = true,
+  placeholderOf,
+  locale,
+} = Astro.props;
+const t = translator(locale);
+/** The English text is what is read where a language is left empty, and stands there, light, to say so. */
+const english = (values[nameOf('en')] ?? '').trim() || undefined;
+---
+
+<fieldset class="ls-group">
+  <legend class="pn-hidden">{legend}</legend>
+  <div class="ls-fields">
+    {LANGUAGES.map((language) => (
+      <div class:list={[language === 'en' && 'ls-wide']}>
+        <Text
+          id={`${id}-${language}`}
+          name={nameOf(language)}
+          label={t(`lists.in.${language}`)}
+          value={values[nameOf(language)] ?? ''}
+          fault={faults.get(nameOf(language))}
+          required={required && language === 'en'}
+          maxlength={max}
+          placeholder={placeholderOf?.(language) ?? (language === 'en' ? undefined : english)}
+          lang={language}
+        />
+      </div>
+    ))}
+  </div>
+</fieldset>

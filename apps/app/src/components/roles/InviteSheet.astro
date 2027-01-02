@@ -1,0 +1,98 @@
+---
+/**
+ * One open invitation, over the list it was opened from: what it gives, who sent it and until when its link opens; sent
+ * again to the same address, which is typed because only its first letter is kept, or withdrawn.
+ */
+import type { InvitationView } from '@platform/db/invitations';
+import { translator } from '@platform/i18n';
+
+import Sheet from '../applications/Sheet.astro';
+import Action from '../panel/Action.astro';
+import StepDone from '../step-up/StepDone.astro';
+
+import { dayAt, type Drawn, lastDayText, nameOfPlace } from './drawn.ts';
+import FieldFault from './FieldFault.astro';
+import { zoneOf } from './load.ts';
+import { postAddress, screenAddress } from './paths.ts';
+import RefusalLine from './RefusalLine.astro';
+import { personLine, personName, roleName } from './words.ts';
+
+interface Props {
+  drawn: Drawn;
+  view: InvitationView;
+}
+
+const { drawn, view } = Astro.props;
+const { screen, data, url, locale, refusal, posted, values } = drawn;
+const t = translator(locale);
+const zone = zoneOf(view.scope, data.zones);
+const mine = posted !== undefined && 'id' in posted && posted.id === view.id;
+const fault = mine && refusal?.kind === 'invalid' ? refusal.faults.get('email') : undefined;
+const place = nameOfPlace(drawn, view);
+const last = lastDayText(drawn, view);
+const facts: [string, string][] = [
+  [t('access.role'), roleName(t, view.role, data.roleNames)],
+  ...(place === undefined ? [] : [[t('access.fact.where'), place] as [string, string]]),
+  ...(last === undefined ? [] : [[t('access.lastDay'), last] as [string, string]]),
+  [
+    t('access.fact.invitedBy'),
+    personLine(
+      t,
+      personName({ givenName: view.inviterGivenName, familyName: view.inviterFamilyName }),
+    ),
+  ],
+  [t('access.fact.opens'), dayAt(locale, view.expiresAt, zone)],
+];
+const action = postAddress(screen, url);
+---
+
+<Sheet id="invited" title={view.masked} open back={screenAddress(screen, url)} locale={locale}>
+  <div class="ro-sheet" id={`invitation-${view.id}`}>
+    {mine && (
+      <>
+        <RefusalLine
+          refusal={refusal}
+          locale={locale}
+          fieldId={() => 'invited-email'}
+          fieldLabel={() => t('access.sameAddress')}
+        />
+        <StepDone locale={locale} />
+      </>
+    )}
+    <dl class="ro-facts">
+      {facts.map(([name, value]) => (
+        <div>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+    <form method="post" action={action} class="ro-day" aria-labelledby="invited-title">
+      <input type="hidden" name="action" value="resend" />
+      <input type="hidden" name="id" value={view.id} />
+      <div class="ro-field">
+        <label for="invited-email">{t('access.sameAddress')}</label>
+        <input
+          id="invited-email"
+          name="email"
+          type="email"
+          class="ro-input"
+          value={mine ? (values['email'] ?? '') : ''}
+          required
+          maxlength={254}
+          autocomplete="off"
+          inputmode="email"
+          aria-invalid={fault === undefined ? undefined : 'true'}
+          aria-describedby={fault === undefined ? undefined : 'invited-email-fault'}
+        />
+        <FieldFault id="invited-email-fault" code={fault} locale={locale} />
+      </div>
+      <Action>{t('roles.button.resendInvitation')}</Action>
+    </form>
+    <form method="post" action={action} class="ro-foot">
+      <input type="hidden" name="action" value="cancel" />
+      <input type="hidden" name="id" value={view.id} />
+      <Action kind="danger">{t('roles.button.cancelInvitation')}</Action>
+    </form>
+  </div>
+</Sheet>

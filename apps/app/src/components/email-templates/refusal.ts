@@ -2,7 +2,7 @@
  * What the template editor answers when an action is refused (docs/slices/P1-14.md, decision 26; drawn as
  * the season editor draws its refusals, docs/slices/P1-01.md, part 2, ruling 26): the page is drawn again,
  * without a redirect, with the status of the refusal. `invalid` is 422 with each field's fault beside it and
- * the values posted kept; `stale` is 409 with the page read again and nothing of the post kept; a key or a
+ * the values posted kept; `stale` is 409 with the page read again and what was typed beside it, to copy; a key or a
  * season that does not exist is 404. A form the page does not read keeps the status `readForm` gave it
  * (400, 413 or 415), and a post that names no action of the page is 400. Anything else is logged by its
  * name and code, never its message, and answered 500.
@@ -17,6 +17,10 @@ export type Refusal =
   | { kind: 'invalid'; status: 422; faults: Faults }
   | { kind: 'stale'; status: 409 }
   | { kind: 'not_found'; status: 404 }
+  /** "Send me one" pressed by somebody without a confirmed address of their own. */
+  | { kind: 'no_address'; status: 409 }
+  /** "Send me one" pressed more often than `TEST_LIMIT` of send.ts lets through. */
+  | { kind: 'too_many'; status: 429; retryAfterSeconds: number }
   | { kind: 'form'; status: 400 | 413 | 415 }
   | { kind: 'failed'; status: 500 };
 
@@ -25,6 +29,25 @@ export class TemplateNotFound extends Error {
   constructor() {
     super('The address names no template that may be edited here');
     this.name = 'TemplateNotFound';
+  }
+}
+
+/** The person who pressed "Send me one" has no confirmed address it could go to. */
+export class NoAddress extends Error {
+  constructor() {
+    super('The person has no verified address');
+    this.name = 'NoAddress';
+  }
+}
+
+/** The person has had as many emails to try as they may for now. */
+export class TooManyTests extends Error {
+  readonly retryAfterSeconds: number;
+
+  constructor(retryAfterSeconds: number) {
+    super('The person has had their emails to try for now');
+    this.name = 'TooManyTests';
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -39,6 +62,10 @@ export function refusalOf(error: unknown, where: { requestId: string; page: stri
   const form = formRefusalOf(error);
   if (form !== undefined) return form;
   if (error instanceof TemplateNotFound) return { kind: 'not_found', status: 404 };
+  if (error instanceof NoAddress) return { kind: 'no_address', status: 409 };
+  if (error instanceof TooManyTests) {
+    return { kind: 'too_many', status: 429, retryAfterSeconds: error.retryAfterSeconds };
+  }
   if (error instanceof FieldFaults) return { kind: 'invalid', status: 422, faults: error.faults };
   if (error instanceof EmailError && error.code === 'invalid') {
     switch (error.field) {

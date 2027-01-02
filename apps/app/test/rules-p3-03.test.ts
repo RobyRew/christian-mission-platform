@@ -1,6 +1,6 @@
 // The rules of P3-03 that live in the app's rates files (docs/hardening.md, "The rules their builders named",
 // P3-03): who is drawn the rate forms, which amounts of a list are read from the stored figure and which are
-// worked out again, the post that corrects a rate, and the line that reads a rate below one the other way
+// worked out again, the post of the rates of a day (docs/slices/P1-23.md, section 5), and the line that reads a rate below one the other way
 // round. Each is written from its sentence, beside the same call that should go through. The database is a
 // stand-in that answers each statement of the season's rates by its text; ids and names are invented.
 import { describe, expect, test, vi } from 'vitest';
@@ -10,6 +10,8 @@ import { actorOf, PERSONAS } from '@platform/core/access/harness';
 import type { Translate } from '@platform/i18n';
 import type { ExpenseRow } from '@platform/season/finance/expenses';
 import type pg from 'pg';
+
+import type { FinanceError } from '@platform/season/finance/errors';
 
 import { performRateAction } from '../src/components/finance/rates/actions.ts';
 import { entersRates, loadShownAmounts } from '../src/components/finance/rates/load.ts';
@@ -38,6 +40,8 @@ interface Statement {
 }
 
 const statements: Statement[] = [];
+/** The rates of the day the form is about, as the database keeps them. */
+let rates: { id: string; currency: string; rate: string; current?: boolean }[] = [];
 let stored: { base_currency: string; base_minor: string; rate_on: string } | undefined;
 
 /** Answers the statements of the rates by their text; every other statement is answered with one row. */
@@ -73,6 +77,21 @@ const CLIENT = {
           rate_on: '2026-02-15',
           source: 'bnm',
           provisional: false,
+        })),
+      });
+    }
+    if (text.includes('from fx_rate r')) {
+      return Promise.resolve({
+        rows: rates.map((each) => ({
+          id: each.id,
+          day: values[0],
+          currency: each.currency,
+          mdl_per_unit: each.rate,
+          source: 'bnm',
+          note: null,
+          replaces: null,
+          created_at: new Date('2026-03-02T09:00:00Z'),
+          current: each.current ?? true,
         })),
       });
     }
@@ -144,42 +163,83 @@ describe('loadShownAmounts uses the stored base figure unless ?in differs or ?at
   });
 });
 
-describe('rate.correct without replaces is UnknownAction', () => {
+describe('the rates of a day are written from one form, with one reason', () => {
+  const EUR = '5eed0399-0000-4000-8000-0000000000a1';
+  const USD = '5eed0399-0000-4000-8000-0000000000a2';
   const form = (fields: Record<string, string>) =>
-    new URLSearchParams({
-      day: '2026-03-02',
-      currency: 'EUR',
-      rate: '19.5',
-      note: 'Example: bank site',
-      ...fields,
-    });
-  const inserted = () => statements.filter((each) => each.text.includes('insert into fx_rate'));
-
-  test('names no rate to correct: nothing is written', async () => {
+    new URLSearchParams({ action: 'rate.day', day: '2026-03-02', note: '', ...fields });
+  const post = async (
+    of: typeof rates,
+    fields: Record<string, string>,
+  ): Promise<{ done: unknown; written: unknown[][] }> => {
     statements.length = 0;
-    await expect(
-      performRateAction(CLIENT, form({ action: 'rate.correct', replaces: '' })),
-    ).rejects.toBeInstanceOf(UnknownAction);
-    await expect(
-      performRateAction(CLIENT, form({ action: 'rate.correct' })),
-    ).rejects.toBeInstanceOf(UnknownAction);
-    await expect(performRateAction(CLIENT, form({ action: 'rate.other' }))).rejects.toBeInstanceOf(
-      UnknownAction,
-    );
-    expect(inserted()).toHaveLength(0);
+    rates = of;
+    const done = await performRateAction(CLIENT, form(fields)).catch((error: unknown) => error);
+    const written = statements.filter((each) => each.text.includes('insert into fx_rate'));
+    return { done, written: written.map((each) => each.values) };
+  };
+  const refused = (done: unknown): unknown => {
+    const { code, fields } = done as FinanceError;
+    return fields === undefined ? code : [code, [...fields].sort()];
+  };
+  /** The day as the form was drawn: a rate of the euro and one of the dollar, none of the leu. */
+  const DAY = [
+    { id: EUR, currency: 'EUR', rate: '19.4000' },
+    { id: USD, currency: 'USD', rate: '17.1000' },
+  ];
+  const AS_DRAWN = {
+    'rate-EUR': '19.40',
+    'replaces-EUR': EUR,
+    'rate-USD': '17.10',
+    'replaces-USD': USD,
+  };
+
+  test('a post of another action is UnknownAction, and writes nothing', async () => {
+    for (const action of ['rate.correct', 'rate.enter', '']) {
+      const { done, written } = await post(DAY, { ...AS_DRAWN, action, 'rate-EUR': '19.5' });
+      expect(done, action).toBeInstanceOf(UnknownAction);
+      expect(written, action).toEqual([]);
+    }
   });
 
-  test('naming the rate it corrects is written; an entry ignores the replaces the form carries', async () => {
-    statements.length = 0;
-    expect(await performRateAction(CLIENT, form({ action: 'rate.correct', replaces: ID }))).toBe(
-      'rate.correct',
-    );
-    expect(inserted()[0]?.values[4]).toBe(ID);
-    statements.length = 0;
-    expect(await performRateAction(CLIENT, form({ action: 'rate.enter', replaces: ID }))).toBe(
-      'rate.enter',
-    );
-    expect(inserted()[0]?.values[4]).toBeNull();
+  test('a rate that was changed corrects the one it stood for, and the one left as it was is left alone', async () => {
+    const { done, written } = await post(DAY, {
+      ...AS_DRAWN,
+      'rate-EUR': '19,55',
+      note: 'Example: bank site',
+    });
+    expect(done).toEqual({ day: '2026-03-02', written: 1 });
+    expect(written).toEqual([['2026-03-02', 'EUR', '19.55', 'Example: bank site', EUR]]);
+  });
+
+  test('a rate that was not there is entered, and corrects none', async () => {
+    const { done, written } = await post(DAY, { ...AS_DRAWN, 'rate-RON': '3.9', note: 'Example' });
+    expect(done).toEqual({ day: '2026-03-02', written: 1 });
+    expect(written).toEqual([['2026-03-02', 'RON', '3.9', 'Example', null]]);
+  });
+
+  test('a change without its reason, an empty rate where one stood and a new day without any are refused by field', async () => {
+    const without = await post(DAY, { ...AS_DRAWN, 'rate-EUR': '19.55' });
+    expect(refused(without.done)).toEqual(['invalid', ['note']]);
+    const emptied = await post(DAY, { ...AS_DRAWN, 'rate-USD': '', note: 'Example' });
+    expect(refused(emptied.done)).toEqual(['invalid', ['rate-USD']]);
+    const none = await post([], { note: 'Example' });
+    expect(refused(none.done)).toEqual(['invalid', ['rate-EUR']]);
+    for (const { written } of [without, emptied, none]) expect(written).toEqual([]);
+  });
+
+  test('a rate somebody corrected in the meantime is stale, and one of another currency is none of this field', async () => {
+    const corrected = [{ ...DAY[0], current: false }, DAY[1]] as typeof DAY;
+    const changed = { ...AS_DRAWN, 'rate-EUR': '19.55', note: 'Example' };
+    for (const [name, of, fields] of [
+      ['corrected', corrected, changed],
+      ['gone', [DAY[1]] as typeof DAY, changed],
+      ['of another', DAY, { ...changed, 'replaces-EUR': USD }],
+    ] as const) {
+      const { done, written } = await post([...of], fields);
+      expect(refused(done), name).toBe('stale');
+      expect(written, name).toEqual([]);
+    }
   });
 });
 

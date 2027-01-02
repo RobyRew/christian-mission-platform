@@ -1,9 +1,33 @@
 /**
- * The addresses of the data lifecycle (docs/slices/P4-02.md, "Routes and guards").
+ * The addresses of the data lifecycle (docs/slices/P4-02.md, "Routes and guards"). It is read under Settings
+ * (docs/slices/P1-23.md, section 4); what it posts goes to the addresses it had, which lead on when they are read.
  */
+import { withQuery } from '../staff/paths.ts';
+
+export const DATA_PLACE = '/settings/data';
+
+/** Where the periods are posted. */
 export const LIFECYCLE_PATH = '/admin/lifecycle';
 
-/** One request about a person's data, as staff handle it. */
+/** The place, with one request open in its list. */
+export function dataAddress(url: URL, extra: Record<string, string> = {}): string {
+  return withQuery(DATA_PLACE, url, extra);
+}
+
+export function requestAddress(
+  url: URL,
+  request: string,
+  extra: Record<string, string> = {},
+): string {
+  return `${dataAddress(url, { request, ...extra })}#request-${encodeURIComponent(request)}`;
+}
+
+/** One season's personal data: what goes, what stays, and the question before it goes. */
+export function seasonDataPath(season: string): string {
+  return `${DATA_PLACE}/seasons/${encodeURIComponent(season)}`;
+}
+
+/** Where the export of one request is made, and where it is marked done. */
 export function requestPath(request: string): string {
   return `/admin/requests/${encodeURIComponent(request)}`;
 }
@@ -18,7 +42,7 @@ export function erasePath(person: string): string {
   return `/admin/people/${encodeURIComponent(person)}/erase`;
 }
 
-/** The deletion of one season's personal data (docs/slices/P4-06.md). */
+/** Where the export of a season is made and its deletion decided (docs/slices/P4-06.md). */
 export function seasonErasePath(season: string): string {
   return `${LIFECYCLE_PATH}/seasons/${encodeURIComponent(season)}`;
 }

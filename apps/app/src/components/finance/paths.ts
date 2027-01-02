@@ -32,8 +32,10 @@ const EXPENSE_POSTS = '/admin/money/expenses';
 /** Where a new expense is posted. */
 export const NEW_EXPENSE_POST = `${EXPENSE_POSTS}/new`;
 
-/** The expense categories and the ones a season hides. */
-export const CATEGORIES_PATH = '/admin/money/categories';
+/** The kinds of expense and the ones a season does not use, beside Money (docs/slices/P1-23.md, section 5). */
+export const CATEGORIES_PATH = '/money/kinds';
+/** Where a kind is posted, and the address their page had, which leads on. */
+export const CATEGORIES_POST = '/admin/money/categories';
 
 /** One expense, open beside the list. */
 export function expensePath(expense: string): string {
