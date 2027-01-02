@@ -42,7 +42,7 @@ const named = (part: Part): string => t(`server.part.${part}`);
 
 const faults = data?.verdict.faults ?? [];
 const unmeasured = data?.verdict.unmeasured ?? [];
-const wrong = new Set(faults.map((fault) => fault.part));
+const wrong = new Set<Part>(faults.map((fault) => fault.part));
 /** The parts nothing is wrong with; the chat's for whoever may restore access to it. */
 const rest = PARTS.filter(
   (part) => !wrong.has(part) && (part !== 'chat' || data?.chat !== undefined),

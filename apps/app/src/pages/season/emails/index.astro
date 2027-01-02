@@ -27,5 +27,9 @@ const result = stand === undefined ? undefined : await emailsPage(Astro, staff, 
 
 {result !== undefined && <EmailsScreen stand={stand} result={result} head={head} locale={locale} />}
 {opened.kind === 'none' && (
-  <EmailsScreen result={unread(locale, opened.read.status)} head={opened.read} locale={locale} />
+  <EmailsScreen
+    result={{ data: undefined, refusal: unread(locale, opened.read.status).refusal }}
+    head={opened.read}
+    locale={locale}
+  />
 )}

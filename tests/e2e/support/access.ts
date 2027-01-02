@@ -17,11 +17,15 @@ export function giveForm(page: Page): Locator {
   return page.getByRole('form', { name: en['access.give'] });
 }
 
-/** Opens the sheet by its address. */
+/**
+ * Opens the sheet by its address, and waits until its title has the focus. WebKit gives it with the first drawing of
+ * the page, which may come after `load`, and takes it from a field that has it by then: what was typed next was lost.
+ */
 export async function openGive(page: Page): Promise<void> {
   const answer = await page.goto(`${APP_ORIGIN}${ACCESS_PATH}?give=1`);
   expect(answer?.status()).toBe(200);
   await expect(giveForm(page)).toBeVisible();
+  await expect(page.getByRole('heading', { name: en['access.give'], exact: true })).toBeFocused();
 }
 
 /** Reaches the roles of the sheet with the keyboard and moves among them with the arrows until `role` is chosen. */
