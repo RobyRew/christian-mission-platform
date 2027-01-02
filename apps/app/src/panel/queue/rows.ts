@@ -12,6 +12,7 @@ import { lastReminders, type ReminderRecipient } from '@platform/apply/staff/rem
 import { APPLICATIONS, Bindings, conditionsOf } from '@platform/apply/staff/list';
 import type { View } from '@platform/apply/staff/view';
 import type { Currency, Money } from '@platform/season/finance/money';
+import { TASK_TODAY } from '@platform/season/tasks/tasks';
 
 import { DEFAULT_TIME_ZONE } from '../../components/season-editor/values.ts';
 import {
@@ -258,7 +259,7 @@ export async function taskRows(client: Queryable, season: string): Promise<TaskR
     Omit<TaskRow, 'person'> & { givenName: string | null; familyName: string | null }
   >(
     client,
-    `select t.id::text as id, t.title, g.name as team, current_date - t.due_on as days,
+    `select t.id::text as id, t.title, g.name as team, ${TASK_TODAY} - t.due_on as days,
             p.given_name as "givenName", p.family_name as "familyName"
        from task t
        join task_teams($1) g on g.team = t.team_id

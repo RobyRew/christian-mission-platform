@@ -3,6 +3,7 @@
  * a phone): its name, and one line with its days and its place, whichever of the two it has.
  */
 import { fallbackLang, resolvedText } from '@platform/content/values';
+import { organisationDay } from '@platform/core/season/time';
 import type { Locale } from '@platform/i18n';
 import type { PublicSeason } from '@platform/season/public';
 
@@ -30,7 +31,7 @@ export function menuSeasonWords(
       season.startsOn === null
         ? ''
         : daysInWords(season.startsOn, season.endsOn, locale, {
-            today: now.toISOString().slice(0, 10),
+            today: organisationDay(now),
           }),
     lang: undefined,
   };

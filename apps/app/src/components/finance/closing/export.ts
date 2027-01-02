@@ -14,6 +14,7 @@
  *   pack's list of files under `exports.money`; the request holds no photograph.
  */
 import type { Actor } from '@platform/core/access/authorize';
+import { organisationDay } from '@platform/core/season/time';
 import { getAsset, type MediaAsset, originalKey, variantKey } from '@platform/media/assets';
 import { type Category, categoryName } from '@platform/season/finance/categories';
 import {
@@ -272,7 +273,7 @@ function summarySheet(words: Words): Sheet {
   rows.push([
     text(t('finance.export.madeOn')),
     null,
-    { type: 'date', value: new Date().toISOString().slice(0, 10) },
+    { type: 'date', value: organisationDay(new Date()) },
   ]);
   return {
     name: t('finance.export.sheet.summary'),
@@ -613,7 +614,7 @@ function pdfReport(words: Words): Uint8Array<ArrayBuffer> {
   const pages = new Pages(title);
   const money = (amountMinor: number, currency: string): string =>
     moneyText(locale, { amountMinor, currency: currency as Money['currency'] });
-  const today = new Date().toISOString().slice(0, 10);
+  const today = organisationDay(new Date());
 
   // The cover.
   pages.open();
@@ -908,7 +909,7 @@ export async function makeExport(
   });
   if (read === undefined) return undefined;
   const words: Words = { t, locale, report: read.report, season: read.season };
-  const stem = `money-${read.season.slug}-${new Date().toISOString().slice(0, 10)}`;
+  const stem = `money-${read.season.slug}-${organisationDay(new Date())}`;
   const photos = namedPhotos(words);
   const missing = new Set(
     photos
@@ -981,7 +982,7 @@ export async function askPackFor(
     return {
       season: season.id,
       filter: expenseFilterParameters(ask.filter),
-      name: `money-${season.slug}-${new Date().toISOString().slice(0, 10)}.zip`,
+      name: `money-${season.slug}-${organisationDay(new Date())}.zip`,
       manifest,
     };
   });

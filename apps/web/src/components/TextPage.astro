@@ -12,6 +12,7 @@ import { dayText } from '@platform/content/dates';
 import type { Block } from '@platform/content/blocks';
 import Blocks from '@platform/content/components/Blocks.astro';
 import RichText from '@platform/content/components/RichText.astro';
+import { organisationDay } from '@platform/core/season/time';
 import { translator } from '@platform/i18n';
 
 import type { ContentPageView } from '../content-page.ts';
@@ -37,8 +38,7 @@ const parts = view.blocks.flatMap((block) =>
   block.type === 'rich_text' ? textParts(block, locale, view.values) : [],
 );
 const others: Block[] = view.blocks.filter((block) => block.type !== 'rich_text');
-const since =
-  view.publishedAt === null ? null : dayText(view.publishedAt.toISOString().slice(0, 10), locale);
+const since = view.publishedAt === null ? null : dayText(organisationDay(view.publishedAt), locale);
 ---
 
 {view.heading === null ? (

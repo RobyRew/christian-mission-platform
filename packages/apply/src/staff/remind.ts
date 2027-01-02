@@ -14,6 +14,7 @@
  * nothing of the parent's.
  */
 import { normalId } from '@platform/core/access/scopes';
+import { organisationDay } from '@platform/core/season/time';
 import { minorToAmount } from '@platform/core/season/variables';
 import { recordAccess, recordChange } from '@platform/db/records';
 import {
@@ -158,7 +159,7 @@ function amountText(minor: number, currency: string, locale: Locale): string {
 
 /** "30 June", and with its year when that is not the present one: a day a person has to do something by. */
 function dueText(day: string, locale: Locale): string {
-  if (day.slice(0, 4) !== String(new Date().getUTCFullYear())) return formatDate(day, locale);
+  if (day.slice(0, 4) !== organisationDay(new Date()).slice(0, 4)) return formatDate(day, locale);
   return new Intl.DateTimeFormat(siteDateLocale(locale), {
     day: 'numeric',
     month: 'long',

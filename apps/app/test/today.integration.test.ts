@@ -207,7 +207,7 @@ describe('a day at camp', () => {
   });
 
   test('a leader reads what is late in their team and is somebody else’s', async () => {
-    // The day the database says it is counts a task as late (packages/season/src/tasks/tasks.ts).
+    // A task is late by the day in the season's time zone (packages/season/src/tasks/tasks.ts); three days ago is at any hour.
     await set('task', [
       `update task set due_on = current_date - 3, state = 'todo', done_at = null
         where team_id = $1`,

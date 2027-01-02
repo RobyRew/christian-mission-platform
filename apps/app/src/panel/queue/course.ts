@@ -16,6 +16,7 @@ import { readBudget } from '@platform/season/finance/budget';
 import { type Currency, listMoneyTeams, type Money } from '@platform/season/finance/money';
 import { readFigures } from '@platform/season/finance/summary';
 import { getSeason, type Season } from '@platform/season/store';
+import { TASK_TODAY } from '@platform/season/tasks/tasks';
 import { teamsInOrder } from '@platform/season/teams/order';
 import type pg from 'pg';
 
@@ -216,7 +217,7 @@ async function readLate(
 ): Promise<Map<string, { count: number; days: number }>> {
   const rows = await rowsOf<{ team: string; count: number; days: number }>(
     client,
-    `select t.team_id::text as team, count(*)::integer as count, max(current_date - t.due_on) as days
+    `select t.team_id::text as team, count(*)::integer as count, max(${TASK_TODAY} - t.due_on) as days
        from task t where t.season_id = $1 and ${TASKS_LATE} group by t.team_id`,
     [season],
   );

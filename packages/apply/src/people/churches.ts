@@ -229,7 +229,7 @@ export async function churchCounts(client: Client): Promise<ReadonlyMap<string, 
     `with came as (
        select a.person_id, fold_text(a.core ->> 'church') as folded
          from application a
-         join season s on s.id = a.season_id and s.starts_on <= current_date
+         join season s on s.id = a.season_id and s.starts_on <= (now() at time zone s.time_zone)::date
         where a.status = 'accepted' and a.submitted_at is not null
        union
        select p.person_id, fold_text(p.church) from participation p

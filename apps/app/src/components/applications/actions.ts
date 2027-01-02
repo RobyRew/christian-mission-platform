@@ -21,6 +21,7 @@ import type { Actor } from '@platform/core/access/authorize';
 import { isId, normalId } from '@platform/core/access/scopes';
 import { TokenBucket } from '@platform/core/http/rate-limit';
 import { createLogger } from '@platform/core/log';
+import { organisationDay } from '@platform/core/season/time';
 import { isLocale, type Locale } from '@platform/i18n';
 import { deleteAsset } from '@platform/media/assets';
 import { AssetError } from '@platform/media/errors';
@@ -581,7 +582,7 @@ export async function makeExport(
     return { ...rows, slug: (seasons as { slug: string }[])[0]?.slug };
   });
   const sheet = { name: a.sheetName, columns: read.columns, rows: read.rows };
-  const day = a.now.toISOString().slice(0, 10);
+  const day = organisationDay(a.now);
   // A slug is lower-case letters, digits and hyphens (P1-01), so it is a name a file may carry as it is.
   const slug = read.slug !== undefined && /^[a-z0-9-]{1,60}$/.test(read.slug) ? read.slug : 'all';
   const base = `applications-${slug}-${day}`;

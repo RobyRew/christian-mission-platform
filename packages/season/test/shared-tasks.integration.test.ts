@@ -1,8 +1,8 @@
 /**
  * One task given to several teams (0092_shared_tasks.sql, packages/season/src/tasks/tasks.ts; docs/slices/P1-22.md,
  * 3.5 and "What the database has to learn", item 6): a task in each team, with its own state and its own people,
- * counted together as far as the reader's context reaches; and the groups a list parts its tasks into by the
- * database's date (TSK-03).
+ * counted together as far as the reader's context reaches; and the groups a list parts its tasks into by the day it is
+ * in the season's time zone (TSK-03).
  *
  * The seed gives the featured season with three teams: North (Nadia, Iris, Tomas, Vera and a helper), Riverside (Radu,
  * Sara) and an empty Hill. A Coordinator's context for tasks reaches the season, Iris's her own team; Nadia reads in
@@ -14,6 +14,7 @@ import { type Client, withClient } from '../../db/src/client.ts';
 import { type Context, withContext } from '../../db/src/context.ts';
 import { seed } from '../../db/src/seed/seed.ts';
 import { type MigratedDatabase, migratedDatabase } from '../../db/test/support/database.ts';
+import { listKeptTasks } from '../src/sync/kept.ts';
 import { TaskError } from '../src/tasks/errors.ts';
 import type { TaskValues } from '../src/tasks/input.ts';
 import {
@@ -24,6 +25,7 @@ import {
   readTask,
   removeTask,
   saveTask,
+  taskSeason,
 } from '../src/tasks/tasks.ts';
 
 const LONG_TIMEOUT = 90_000;
@@ -48,6 +50,11 @@ const LEADER = contextOf(IRIS, [], [NORTH]);
 const MEMBER: Context = {
   actor: { person: NADIA, permissions: [], regions: [], seasons: [], teams: [] },
 };
+
+interface Marks {
+  overdue: boolean;
+  dueToday: boolean;
+}
 
 type Work<T> = (client: Parameters<typeof listTasks>[0]) => Promise<T>;
 
@@ -330,9 +337,11 @@ describe('the groups of a list', () => {
     'late before today, this week until Sunday, later after it and without a day; what is done is in none',
     async () => {
       const [dates] = await admin<Record<'yesterday' | 'today' | 'sunday' | 'monday', string>>(
-        `select (current_date - 1)::text as yesterday, current_date::text as today,
-                (date_trunc('week', current_date)::date + 6)::text as sunday,
-                (date_trunc('week', current_date)::date + 7)::text as monday`,
+        `select (today - 1)::text as yesterday, today::text as today,
+                (date_trunc('week', today)::date + 6)::text as sunday,
+                (date_trunc('week', today)::date + 7)::text as monday
+           from (select (now() at time zone time_zone)::date as today from season where id = $1) d`,
+        [SUMMER_CAMPS],
       );
       if (dates === undefined) throw new Error('The database gave no date');
       const due = { ...dates, none: null };
@@ -364,6 +373,47 @@ describe('the groups of a list', () => {
         moveTask(client, { id: late?.id ?? '', expected: 1, state: 'done' }),
       );
       expect(await grouped()).toEqual({ ...parted, yesterday: 'done' });
+    },
+    LONG_TIMEOUT,
+  );
+
+  // One of the two zones has another day than UTC at any hour: they stand 25 hours apart.
+  test.each(['Pacific/Kiritimati', 'Pacific/Pago_Pago'])(
+    'the day is the one of %s where the season stands there',
+    async (zone) => {
+      // The season's own rules ask for a context and a version, which this test is not about.
+      await admin('alter table season disable trigger user');
+      await admin('update season set time_zone = $2 where id = $1', [SUMMER_CAMPS, zone]);
+      await admin('alter table season enable trigger user');
+      const [dates] = await admin<Record<'yesterday' | 'today', string>>(
+        `select ((now() at time zone $1)::date - 1)::text as yesterday,
+                (now() at time zone $1)::date::text as today`,
+        [zone],
+      );
+      if (dates === undefined) throw new Error('The database gave no date');
+      for (const [title, day] of Object.entries(dates)) {
+        await as(OFFICE, (client) =>
+          createTask(client, { teams: [NORTH], people: [NADIA], values: words(title, day) }),
+        );
+      }
+      const marks = ({ title, overdue, dueToday }: Record<'title', string> & Marks) =>
+        [title, overdue, dueToday] as const;
+      const expected = [
+        ['today', false, true],
+        ['yesterday', true, false],
+      ];
+      const ours = <T extends { title: string }>(tasks: readonly T[]): T[] =>
+        tasks
+          .filter((task) => Object.hasOwn(dates, task.title))
+          .sort((one, other) => one.title.localeCompare(other.title));
+      const listed = await as(OFFICE, (client) => listTasks(client, { team: NORTH }, SAM));
+      expect(ours(listed).map(marks)).toEqual(expected);
+      expect(ours(listed).map(({ days }) => days)).toEqual([0, -1]);
+      const kept = await as(MEMBER, (client) => listKeptTasks(client, NADIA));
+      expect(ours(kept).map(marks)).toEqual(expected);
+      expect((await as(OFFICE, (client) => taskSeason(client, SUMMER_CAMPS))).today).toBe(
+        dates.today,
+      );
     },
     LONG_TIMEOUT,
   );

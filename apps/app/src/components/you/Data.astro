@@ -8,6 +8,7 @@
  */
 import type { OwnRequest } from '@platform/apply/portal/requests';
 import type { Profile } from '@platform/apply/portal/profile';
+import { organisationDay } from '@platform/core/season/time';
 import type { ExportRow } from '@platform/db/lifecycle/export';
 import { countryNames, type Locale, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
@@ -28,7 +29,7 @@ interface Props {
 const { locale, profile, requests, exports } = Astro.props;
 const t = translator(locale);
 const action = withQuery(DATA_PATH, Astro.url);
-const day = (iso: string): string => dayText(iso.slice(0, 10), locale);
+const day = (iso: string): string => dayText(organisationDay(new Date(iso)), locale);
 const openOf = (kind: OwnRequest['kind']): OwnRequest | undefined =>
   requests.find((one) => one.kind === kind && one.state === 'open');
 const copy = openOf('export');

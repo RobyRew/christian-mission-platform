@@ -148,26 +148,27 @@ describe('a change carrying a stale version is refused', () => {
 
 describe('overdue is due before today and not done; due today is today and not done', () => {
   test(
-    'the card marks by the database day in UTC, and a done task carries neither mark',
+    'the card marks by the day where the season is, and a done task carries neither mark',
     async () => {
       await admin(
-        `update task set state = 'todo', due_on = (now() at time zone 'UTC')::date - 1 where id = $1`,
+        `update task set state = 'todo', due_on = (now() at time zone 'Europe/Bucharest')::date - 1 where id = $1`,
         [PRINT],
       );
       await admin(
-        `update task set state = 'todo', due_on = (now() at time zone 'UTC')::date where id = $1`,
+        `update task set state = 'todo', due_on = (now() at time zone 'Europe/Bucharest')::date where id = $1`,
         [CRAFTS],
       );
       await admin(
-        `update task set state = 'todo', due_on = (now() at time zone 'UTC')::date + 1 where id = $1`,
+        `update task set state = 'todo', due_on = (now() at time zone 'Europe/Bucharest')::date + 1 where id = $1`,
         [GAMES],
       );
       // Done tasks, one due before today and one due today.
-      await admin(`update task set due_on = (now() at time zone 'UTC')::date - 1 where id = $1`, [
-        HALL,
-      ]);
       await admin(
-        `update task set state = 'done', due_on = (now() at time zone 'UTC')::date where id = $1`,
+        `update task set due_on = (now() at time zone 'Europe/Bucharest')::date - 1 where id = $1`,
+        [HALL],
+      );
+      await admin(
+        `update task set state = 'done', due_on = (now() at time zone 'Europe/Bucharest')::date where id = $1`,
         [SONGS],
       );
       const cards = await asManager((client) =>

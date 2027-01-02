@@ -13,6 +13,7 @@
  * - A row's id is the target of the month's grid. A link to it opens it, with a script; without one it is
  *   brought into view, closed.
  */
+import { organisationDay } from '@platform/core/season/time';
 import { translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
@@ -33,7 +34,7 @@ interface Props {
 const { months, next, headed = true, level = 2, zoned = false } = Astro.props;
 const { locale } = Astro.locals;
 const t = translator(locale);
-const today = new Date().toISOString().slice(0, 10);
+const today = organisationDay(new Date());
 const Heading = level === 2 ? 'h2' : 'h3';
 const Title = level === 2 ? 'h3' : 'h4';
 const saysZone = (item: AgendaItem): boolean => (typeof zoned === 'boolean' ? zoned : zoned(item));

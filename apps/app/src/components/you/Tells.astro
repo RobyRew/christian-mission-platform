@@ -8,6 +8,7 @@
  * are, each with a button that removes it, and for whoever has no menu, and so no Messages, the list of what they were
  * told.
  */
+import { organisationDay } from '@platform/core/season/time';
 import { type Locale, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
@@ -111,7 +112,7 @@ const lines = rows.flatMap((row) => [
               <span class="yo-name">{name}</span>
               <span class="yo-quiet yo-under">
                 {t('notifications.devices.added', {
-                  date: dayText(device.createdAt.toISOString().slice(0, 10), locale),
+                  date: dayText(organisationDay(device.createdAt), locale),
                 })}
               </span>
             </span>

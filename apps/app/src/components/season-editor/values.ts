@@ -4,6 +4,7 @@
  * posted (docs/slices/P1-01.md, part 2, ruling 26), read by `postedValues` of ../staff/form.ts
  * (docs/slices/P1-04.md, ruling 47).
  */
+import { DEFAULT_TIME_ZONE } from '@platform/core/season/time';
 import type { Region, Season, SeasonCost, SeasonWords } from '@platform/season/store';
 
 import type { Values } from '../staff/form.ts';
@@ -25,7 +26,7 @@ export function translatedValues(name: string, text: Translated | null | undefin
 }
 
 /** The time zone a new season's form starts with: the organisation's, as the seed's seasons have it. */
-export const DEFAULT_TIME_ZONE = 'Europe/Bucharest';
+export { DEFAULT_TIME_ZONE };
 
 /** The identity, dates and training of a season. */
 export function seasonValues(season: Season): Values {

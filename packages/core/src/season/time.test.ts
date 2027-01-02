@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { dayIn, remaining } from './time.ts';
+import { dayIn, organisationDay, remaining } from './time.ts';
 
 // docs/slices/P1-01.md, acceptance test 5 (part 1), with decision 15.
 //
@@ -103,5 +103,17 @@ describe('P1-S2, acceptance 1: the calendar day of an instant in a zone', () => 
     expect(dayIn(new Date(Number.NaN), 'Europe/Bucharest')).toBeNull();
     expect(dayIn(LATE, 'Example/Nowhere')).toBeNull();
     expect(dayIn(LATE, '')).toBeNull();
+  });
+});
+
+describe('the day where the organisation is', () => {
+  test('is a day ahead of UTC for the first hours after midnight, and the same by noon', () => {
+    expect(organisationDay(new Date('2027-07-15T21:30:00Z'))).toBe('2027-07-16');
+    expect(organisationDay(new Date('2027-01-15T22:30:00Z'))).toBe('2027-01-16');
+    expect(organisationDay(new Date('2027-07-15T12:00:00Z'))).toBe('2027-07-15');
+  });
+
+  test('throws for an invalid date', () => {
+    expect(() => organisationDay(new Date(Number.NaN))).toThrow(RangeError);
   });
 });

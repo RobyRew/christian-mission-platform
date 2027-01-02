@@ -1,7 +1,9 @@
 /**
  * The time left until a season starts (docs/slices/P1-01.md, decision 15, SEA-09), which the server's day
  * count and the public script's countdown both read, and the calendar day of an instant in a zone
- * (docs/slices/P1-S2.md, decision 8).
+ * (docs/slices/P1-S2.md, decision 8). The server and the database count in UTC, which is a day behind for the first hours
+ * after midnight where the mission is: a day a person reads, or is late by, is the one of a season's zone, or of the
+ * organisation's for what belongs to no season.
  */
 
 export interface Remaining {
@@ -50,4 +52,14 @@ export function dayIn(at: Date, timeZone: string): string | null {
   const part = (type: 'year' | 'month' | 'day'): string =>
     parts.find((one) => one.type === type)?.value ?? '';
   return `${part('year').padStart(4, '0')}-${part('month')}-${part('day')}`;
+}
+
+/** The organisation's time zone: the one a new season starts with, and that of what belongs to no season. */
+export const DEFAULT_TIME_ZONE = 'Europe/Bucharest';
+
+/** The day `YYYY-MM-DD` that `at` falls on where the organisation is. An invalid date throws, as `toISOString` does. */
+export function organisationDay(at: Date): string {
+  const day = dayIn(at, DEFAULT_TIME_ZONE);
+  if (day === null) throw new RangeError('Not a date');
+  return day;
 }

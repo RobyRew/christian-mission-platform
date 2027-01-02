@@ -3,6 +3,7 @@
  * what to do about it, how each part stands in a few words, and the names of the queue's work and of the emails'
  * families, which the database names by code. Every sentence is a message `server.*` of packages/i18n.
  */
+import { organisationDay } from '@platform/core/season/time';
 import type { MailFigures } from '@platform/db/reports/system';
 import { type Locale, plural, type Translate } from '@platform/i18n';
 
@@ -177,7 +178,7 @@ function firstEnd(page: ServerPage): string | undefined {
       ? [probe.latestAt.getTime() + probe.latestValue * 86_400_000]
       : [],
   );
-  return ends.length === 0 ? undefined : new Date(Math.min(...ends)).toISOString().slice(0, 10);
+  return ends.length === 0 ? undefined : organisationDay(new Date(Math.min(...ends)));
 }
 
 /** How a part stands, in the few words at the end of its line. */
@@ -258,7 +259,7 @@ export function stateOf(
       const at = page.versions?.appliedAt;
       return at === undefined || at === null
         ? t('system.notMeasured')
-        : t('server.versions.from', { day: longDayText(locale, at.toISOString().slice(0, 10)) });
+        : t('server.versions.from', { day: longDayText(locale, organisationDay(at)) });
     }
   }
 }

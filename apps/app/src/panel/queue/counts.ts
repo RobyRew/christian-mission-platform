@@ -6,6 +6,7 @@
  */
 import { APPLICATIONS, Bindings, conditionsOf, reachOf } from '@platform/apply/staff/list';
 import { type View, viewOf } from '@platform/apply/staff/view';
+import { TASK_TODAY } from '@platform/season/tasks/tasks';
 
 /** Anything that runs a statement: a client of a transaction. */
 export interface Queryable {
@@ -56,8 +57,8 @@ export const EXPENSES_TO_REVIEW = `e.state = 'submitted' and e.author_id is dist
 /** The cash neither confirmed by who received it nor cancelled. */
 export const CASH_TO_CONFIRM = 'c.confirmed_at is null and c.voided_at is null';
 
-/** The tasks past their day and not done. */
-export const TASKS_LATE = `t.state <> 'done' and t.due_on < current_date`;
+/** The tasks past their day in their season's time zone and not done. */
+export const TASKS_LATE = `t.state <> 'done' and t.due_on < ${TASK_TODAY}`;
 
 /** The testimonials of the reach that wait for a decision. */
 export const TESTIMONIALS_TO_READ = `t.status = 'pending'`;

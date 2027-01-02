@@ -8,6 +8,8 @@
  * task and one due today; every other moment is fixed, as the rows of teams.ts are. The ids of the teams and
  * the people are the ones teams.ts gives them, repeated as text so that this module imports nothing of it.
  */
+import { organisationDay } from '@platform/core/season/time';
+
 import type { task, taskAssignee, taskCheckItem } from '../schema.ts';
 
 export type SeedTask = typeof task.$inferInsert & { id: string };
@@ -41,10 +43,9 @@ const MADE_AT = new Date('2026-12-06T09:00:00.000Z');
 const TICKED_AT = new Date('2026-12-08T17:30:00.000Z');
 const DONE_AT = new Date('2026-12-07T12:00:00.000Z');
 
-/** The day `days` from today (UTC), written `YYYY-MM-DD`. */
+/** The day `days` from today where the seed's seasons are, written `YYYY-MM-DD`. */
 function dayFromToday(days: number): string {
-  const today = new Date();
-  const day = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+  const day = new Date(`${organisationDay(new Date())}T00:00:00.000Z`);
   day.setUTCDate(day.getUTCDate() + days);
   return day.toISOString().slice(0, 10);
 }

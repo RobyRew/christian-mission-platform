@@ -48,13 +48,13 @@ export async function listKeptTasks(client: Queryable, person: string): Promise<
     await client.query(
       `select t.id::text as id, t.team_id::text as team, t.title, t.due_on::text as due_on, t.state,
               t.version,
-              (t.state <> 'done' and t.due_on < current_date) as overdue,
-              (t.state <> 'done' and t.due_on = current_date) as due_today
+              (t.state <> 'done' and t.due_on < (now() at time zone s.time_zone)::date) as overdue,
+              (t.state <> 'done' and t.due_on = (now() at time zone s.time_zone)::date) as due_today
          from task t
          join season s on s.id = t.season_id
         where s.state <> 'archived'
           and exists (select from task_assignee a where a.task_id = t.id and a.person_id = $1::uuid)
-        order by t.state = 'done', (t.due_on < current_date) desc, t.due_on nulls last, t.title, t.id
+        order by t.state = 'done', (t.due_on < (now() at time zone s.time_zone)::date) desc, t.due_on nulls last, t.title, t.id
         limit $2`,
       [person, KEPT_TASKS_MOST],
     ),

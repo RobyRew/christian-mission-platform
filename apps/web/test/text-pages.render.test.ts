@@ -68,6 +68,7 @@ async function draw(
         ? null
         : {
             key,
+            // Half past one in the morning of 1 December where the organisation is.
             publishedAt: new Date('2030-11-30T23:30:00Z'),
             blocks,
             skipped: [],
@@ -107,7 +108,7 @@ describe('a page of text', () => {
     const main = mainOf(markup);
     const head = headOf(main);
     expect(textOf(/<h1\b[\s\S]*?<\/h1>/.exec(head)?.[0] ?? '')).toBe(name);
-    expect(textOf(head)).toContain('Since 30 November 2030');
+    expect(textOf(head)).toContain('Since 1 December 2030');
     const nav = /<nav\b[^>]*data-page-parts[\s\S]*?<\/nav>/.exec(head)?.[0] ?? '';
     expect(nav).toContain('aria-label="On this page"');
     const links = [...nav.matchAll(/href="#([^"]+)"/g)].map((match) => match[1] ?? '');
@@ -120,7 +121,7 @@ describe('a page of text', () => {
 
   test('says the day in the language of the page', async () => {
     const { markup } = await draw(PrivacyPage, '/privacy', { locale: 'ro' });
-    expect(textOf(headOf(markup))).toContain('Din 30 noiembrie 2030');
+    expect(textOf(headOf(markup))).toContain('Din 1 decembrie 2030');
     expect(textOf(headOf(markup))).toContain('Partea inventată 2');
   });
 

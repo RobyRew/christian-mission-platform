@@ -8,6 +8,7 @@
  * with bound values only.
  */
 import { isId } from '@platform/core/access/scopes';
+import { organisationDay } from '@platform/core/season/time';
 import type { Queryable } from '@platform/db/context';
 import { recordChange } from '@platform/db/records';
 
@@ -66,10 +67,8 @@ export function dayAfter(day: string, count = 1): string {
   return moment.toISOString().slice(0, 10);
 }
 
-/** The day of `now` in UTC, `YYYY-MM-DD`. */
-export function dayOf(now: Date): string {
-  return now.toISOString().slice(0, 10);
-}
+/** The day of `now` where the organisation is, `YYYY-MM-DD`. */
+export const dayOf = organisationDay;
 
 /** One stored rate. */
 export interface FxRate {

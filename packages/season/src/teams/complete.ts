@@ -47,7 +47,7 @@ export async function placesForTeam(
               (select max(extract(year from s.starts_on))::integer
                  from team t join season s on s.id = t.season_id
                 where t.location_id = l.id and s.id is distinct from $2::uuid
-                  and s.starts_on <= current_date) as last_year,
+                  and s.starts_on <= (now() at time zone s.time_zone)::date) as last_year,
               (select t.id::text from team t
                 where t.location_id = l.id and t.season_id = $2::uuid limit 1) as team,
               fold_text(l.name) = array_to_string($1::text[], ' ') as named,

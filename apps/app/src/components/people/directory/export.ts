@@ -7,6 +7,7 @@
 import { DEFAULT_EVERYONE_VIEW, exportEveryone } from '@platform/apply/people/everyone';
 import { EXPORT_IDS } from '@platform/apply/staff/export';
 import type { Actor } from '@platform/core/access/authorize';
+import { organisationDay } from '@platform/core/season/time';
 import { countryNames, type Locale, type Translate } from '@platform/i18n';
 import { lastTeams } from '@platform/season/teams/last';
 import { writeCsv } from '@platform/sheet/csv';
@@ -125,7 +126,7 @@ export async function makeFile(
     ];
   });
   const sheet: Sheet = { name: t('panel.page.people'), columns, rows };
-  const base = `people-${a.now.toISOString().slice(0, 10)}`;
+  const base = `people-${organisationDay(a.now)}`;
   const counted = { rows: rows.length, columns: columns.length };
   return post.format === 'xlsx'
     ? {

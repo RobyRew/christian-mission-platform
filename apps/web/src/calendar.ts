@@ -12,7 +12,7 @@
  */
 import { siteDateLocale } from '@platform/content/dates';
 import { fallbackLang } from '@platform/content/values';
-import { dayIn } from '@platform/core/season/time';
+import { dayIn, organisationDay } from '@platform/core/season/time';
 import { seasonValues } from '@platform/core/season/variables';
 import { textIn } from '@platform/forms/definition';
 import { startTime } from '@platform/home/countdown';
@@ -174,13 +174,13 @@ export type CalendarView = { view: 'list' } | { view: 'month'; month: Month };
 
 /**
  * The view an address asks for: `?view=month`, or a month `?month=YYYY-MM`, is a month (the month of `now`
- * in UTC without one); anything else is the list.
+ * where the organisation is without one); anything else is the list.
  */
 export function calendarViewOf(url: URL, now: Date): CalendarView {
   const month = readMonth(url.searchParams.get('month'));
   if (month !== undefined) return { view: 'month', month };
   if (url.searchParams.get('view') === 'month') {
-    return { view: 'month', month: monthOfDay(now.toISOString().slice(0, 10)) };
+    return { view: 'month', month: monthOfDay(organisationDay(now)) };
   }
   return { view: 'list' };
 }
@@ -510,7 +510,7 @@ export function inMonth(item: AgendaItem, month: Month): boolean {
  * the month of `now` when nothing is.
  */
 export function openingMonth(items: readonly AgendaItem[], now: Date): Month {
-  const present = monthOfDay(now.toISOString().slice(0, 10));
+  const present = monthOfDay(organisationDay(now));
   const next = items.find((item) => !item.past);
   if (next === undefined) return present;
   const month = monthOfDay(next.day);

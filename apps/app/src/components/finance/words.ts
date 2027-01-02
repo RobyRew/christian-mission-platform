@@ -171,7 +171,7 @@ export function daysNow(now: Date = new Date()): { today: string; yesterday: str
 
 /** A day in a list: the day and the month, and the year only when it is not this one. */
 export function dayShort(locale: Locale, day: string, now: Date = new Date()): string {
-  if (day.slice(0, 4) !== String(now.getUTCFullYear())) return dayText(locale, day);
+  if (day.slice(0, 4) !== daysNow(now).today.slice(0, 4)) return dayText(locale, day);
   return new Intl.DateTimeFormat(siteDateLocale(locale), {
     day: 'numeric',
     month: 'short',
@@ -184,7 +184,7 @@ export function dayHeading(locale: Locale, day: string, now: Date = new Date()):
   return new Intl.DateTimeFormat(siteDateLocale(locale), {
     day: 'numeric',
     month: 'long',
-    ...(day.slice(0, 4) === String(now.getUTCFullYear()) ? {} : { year: 'numeric' }),
+    ...(day.slice(0, 4) === daysNow(now).today.slice(0, 4) ? {} : { year: 'numeric' }),
     timeZone: 'UTC',
   }).format(new Date(`${day}T00:00:00Z`));
 }

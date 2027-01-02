@@ -45,7 +45,7 @@ export interface TaskCard {
   dueOn: string | null;
   state: TaskState;
   version: number;
-  /** Not done and due before today, by the database's date (the slice's choice 9). */
+  /** Not done and due before today, in the season's time zone. */
   overdue: boolean;
   /** Not done and due today. */
   dueToday: boolean;
@@ -65,7 +65,7 @@ export type TaskGroup = (typeof TASK_GROUPS)[number];
 /** A task as the lists draw it, with where it stands among them. */
 export interface ListedTask extends TaskCard {
   /**
-   * By the database's date: past its day, due from today to the end of this week (Sunday), or later, as one without a
+   * By the season's day: past its day, due from today to the end of this week (Sunday), or later, as one without a
    * day is. A done one is in none of them.
    */
   group: TaskGroup | 'done';
@@ -153,7 +153,7 @@ export interface TaskSeason {
   /** `YYYY-MM-DD`, or null. */
   trainingDay: string | null;
   startsOn: string | null;
-  /** The database's date, by which a task is late. */
+  /** The day it is in the season's time zone, by which a task is late. */
   today: string;
 }
 
@@ -162,7 +162,7 @@ export async function taskSeason(client: Queryable, season: string): Promise<Tas
   const [row] = rowsOf<TaskSeason>(
     await client.query(
       `select id::text as id, slug, name, state, training_day::text as "trainingDay",
-              starts_on::text as "startsOn", current_date::text as today
+              starts_on::text as "startsOn", (now() at time zone time_zone)::date::text as today
          from season where id = $1`,
       [season],
     ),
@@ -234,20 +234,26 @@ interface CardRow {
   shared_all: number;
 }
 
+/**
+ * The day it is for the season of the task `t`. The database counts in UTC, where a task due today is still due tomorrow
+ * for the first hours after midnight, and one of yesterday not yet late.
+ */
+export const TASK_TODAY = `(select (now() at time zone z.time_zone)::date from season z where z.id = t.season_id)`;
+
 const CARD_COLUMNS = `t.id::text as id, t.team_id::text as team, t.season_id::text as season, t.title,
        t.due_on::text as due_on, t.state, t.version,
-       (t.state <> 'done' and t.due_on < current_date) as overdue,
-       (t.state <> 'done' and t.due_on = current_date) as due_today,
+       (t.state <> 'done' and t.due_on < ${TASK_TODAY}) as overdue,
+       (t.state <> 'done' and t.due_on = ${TASK_TODAY}) as due_today,
        array(select a.person_id::text from task_assignee a where a.task_id = t.id
               order by a.created_at, a.person_id) as assignees,
        (select count(*) from task_check_item c where c.task_id = t.id and c.done)::integer as checks_done,
        (select count(*) from task_check_item c where c.task_id = t.id)::integer as checks_all,
        t.attachment_id is not null as attachment,
        case when t.state = 'done' then 'done'
-            when t.due_on < current_date then 'late'
-            when t.due_on < date_trunc('week', current_date)::date + 7 then 'week'
+            when t.due_on < ${TASK_TODAY} then 'late'
+            when t.due_on < date_trunc('week', ${TASK_TODAY})::date + 7 then 'week'
             else 'later' end as "group",
-       t.due_on - current_date as days,
+       t.due_on - ${TASK_TODAY} as days,
        t.shared_id::text as shared,
        (select count(*) from task o where o.shared_id = t.shared_id and o.state = 'done')::integer as shared_done,
        (select count(*) from task o where o.shared_id = t.shared_id)::integer as shared_all`;

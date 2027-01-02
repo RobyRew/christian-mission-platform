@@ -87,13 +87,17 @@ beforeEach(() => {
 });
 
 describe('calendarViewOf', () => {
-  const view = (query: string) =>
-    calendarViewOf(new URL(`https://www.example.org/calendar${query}`), NOW);
+  const view = (query: string, now = NOW) =>
+    calendarViewOf(new URL(`https://www.example.org/calendar${query}`), now);
 
   test('?month=YYYY-MM and ?view=month give the month view; anything else gives the list', () => {
     expect(view('?month=2027-07')).toEqual({ view: 'month', month: { year: 2027, month: 7 } });
-    // The month of `now` in UTC when only the view is named.
+    // The month of `now` where the organisation is when only the view is named.
     expect(view('?view=month')).toEqual({ view: 'month', month: { year: 2027, month: 6 } });
+    expect(view('?view=month', new Date('2027-06-30T21:30:00Z'))).toEqual({
+      view: 'month',
+      month: { year: 2027, month: 7 },
+    });
     // A named month wins over the view's name.
     expect(view('?view=month&month=2028-02')).toEqual({
       view: 'month',
