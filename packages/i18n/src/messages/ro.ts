@@ -1799,6 +1799,8 @@ export const ro: Record<MessageKey, string> = {
   'apply.error.not_an_email': 'Scrie adresa de email întreagă, fără spații.',
   'apply.error.not_a_contact': 'Scrie un număr de telefon sau o adresă de email întreagă.',
   'apply.error.same_phone': 'Scrie un număr diferit de propriul tău număr de telefon.',
+  'apply.error.not_a_name':
+    'Scrie doar numele, cu spațiu după fiecare punct și fără adrese web sau de email.',
   'apply.error.wrong_type': 'Răspunsul nu a putut fi citit. Completează din nou câmpul.',
   'apply.error.unknown_field': 'Formularul s-a schimbat. Reîncarcă pagina și încearcă din nou.',
   'apply.status.draft': 'Ciornă, netrimisă',
@@ -5715,7 +5717,7 @@ export const ro: Record<MessageKey, string> = {
   'content.fault.too_far': 'Alege un moment din următoarele 12 luni.',
   'content.fault.too_large': 'Pagina este prea mare. Scurtează un text sau scoate o parte.',
   'content.fault.not_ready': 'Imaginea nu este gata încă.',
-  'content.fault.village': 'Acesta este numele unui sat. Scrie doar regiunea.',
+  'content.fault.village': 'Textul numește un sat. Scrie cel mult regiunea.',
   'content.fault.format': 'Nu are forma așteptată.',
   'content.fault.both':
     'Debifează căsuța sau șterge textul alternativ: o imagine este fie decorativă, fie descrisă.',
@@ -5935,6 +5937,7 @@ export const ro: Record<MessageKey, string> = {
   'access.standsIn': 'Înlocuiri',
   'access.standsIn.for': 'Pentru {name}',
   'access.standsIn.until': 'Pentru {name}, până pe {day}',
+  'access.standsIn.rests': 'În pauză deocamdată: nu deschide nimic',
   'access.standsIn.end': 'Încheie',
   'access.standsIn.ask': 'Vrei să închei înlocuirea făcută de {name}?',
   'access.standsIn.asked': 'Ce i-a fost deschis se închide imediat.',
@@ -6913,7 +6916,7 @@ export const ro: Record<MessageKey, string> = {
     'Ca să știm cine îți conduce biserica: datele se păstrează criptat și nu îi scriem.',
   'applyOne.help.medical': 'Ca să putem avea grijă de tine: răspunsul se păstrează criptat.',
   'applyOne.help.guardian':
-    'Cu un email primește un link pentru acord; cu un telefon, îl sună echipa.',
+    'Cu un email propriu primește un link pentru acord; cu un telefon, îl sună echipa.',
   'applyOne.help.children': 'De la 0 la 17 ani: cine e mai mare se înscrie singur.',
   // The rows of the children, and the buttons beside a number.
   'applyOne.child': 'Copilul {number}',
@@ -7054,7 +7057,7 @@ export const ro: Record<MessageKey, string> = {
   'applicationPage.done.withdrawn': 'Înscrierea ta a fost retrasă.',
   'applicationPage.done.asked': 'Un email nou este pe drum către părintele sau tutorele tău.',
   'applicationPage.done.noEmail':
-    'Nu s-a trimis niciun email: printre datele părintelui sau ale tutorelui tău nu există nicio adresă de email. Echipa îi va cere acordul la telefon sau pe hârtie.',
+    'Nu s-a trimis niciun email: printre datele părintelui sau ale tutorelui tău nu există nicio adresă de email ori adresa este chiar a ta. Echipa îi va cere acordul la telefon sau pe hârtie.',
   'applicationPage.guardian.title': 'Acordul părintelui sau al tutorelui tău',
   'applicationPage.guardian.why':
     'Vei avea sub 18 ani când începe sezonul, așa că înscrierea ta poate fi acceptată doar cu acest acord.',
@@ -7062,7 +7065,7 @@ export const ro: Record<MessageKey, string> = {
     'Încă nu i-am cerut acordul părintelui sau tutorelui tău. Când îți trimiți înscrierea, îi cerem acordul: prin email, dacă ai scris adresa sa de email, altfel echipa i-l cere la telefon sau pe hârtie.',
   'applicationPage.guardian.details': 'Încă nu știm cum să luăm legătura cu această persoană.',
   'applicationPage.guardian.noEmail':
-    'Nu i-am scris. Dacă nu are o adresă de email, echipa îi cere acordul la telefon sau pe hârtie.',
+    'Nu i-am scris. Dacă nu are o adresă de email proprie, echipa îi cere acordul la telefon sau pe hârtie.',
   'applicationPage.guardian.waiting': 'Emailul nostru este pe drum.',
   'applicationPage.guardian.asked': 'I-am cerut acordul pe email {ago}.',
   'applicationPage.guardian.undelivered':
@@ -7076,6 +7079,8 @@ export const ro: Record<MessageKey, string> = {
     'Deocamdată nu putem trimite alt email. Încearcă din nou mâine sau scrie echipei.',
   'applicationPage.guardian.limitAll':
     'Nu mai putem trimite alte emailuri pentru această înscriere. Scrie echipei, iar ea va cere acordul la telefon sau pe hârtie.',
+  'applicationPage.guardian.limitRefused':
+    'Răspunsul a fost nu, iar datele s-au schimbat după ce am întrebat. Nu mai trimitem emailuri. Scrie echipei, iar ea va cere acordul la telefon sau pe hârtie.',
   'applicationPage.guardian.fill': 'Completează datele',
   'applicationPage.guardian.change': 'Schimbă adresa',
   'applicationPage.dates.title': 'Datele sezonului',
@@ -7106,6 +7111,8 @@ export const ro: Record<MessageKey, string> = {
     'Au fost prea multe cereri, așa că nu s-a schimbat nimic. Încearcă din nou mai târziu.',
   'applicationPage.refused.asked':
     'Nu s-a trimis un email nou, pentru că s-a atins limita de emailuri către părintele sau tutorele tău.',
+  'applicationPage.refused.declined':
+    'Nu s-a trimis un email nou: părintele sau tutorele tău a spus nu, iar tu i-ai schimbat datele după ce am întrebat.',
   'applicationPage.refused.stale':
     'Înscrierea ta s-a schimbat după ce ai deschis această pagină, așa că nu s-a făcut nimic. Apare aici așa cum este acum. Verific-o, apoi încearcă din nou.',
   'applicationPage.refused.notEditable':
@@ -7412,7 +7419,7 @@ export const ro: Record<MessageKey, string> = {
   'applications.remind.left.acceptedNow':
     'înscrierea tocmai a fost acceptată, încearcă din nou peste un minut',
   'applications.remind.left.limit': 'părintele a fost întrebat de prea multe ori, sună-l',
-  'applications.remind.left.noEmail': 'părintele nu a dat o adresă de email, sună-l',
+  'applications.remind.left.noEmail': 'nu avem o adresă de email proprie a părintelui, sună-l',
   'applications.remind.left.muted': 'mementourile sunt oprite',
   'applications.remind.left.suspended': 'contul este suspendat',
   'applications.remind.left.failed': 'emailul nu a putut fi trimis, încearcă mai târziu',
@@ -7578,6 +7585,7 @@ export const ro: Record<MessageKey, string> = {
   'applications.note.removeQuestion': 'Ștergi această notă?',
   'applications.note.empty': 'Nicio notă încă.',
   'applications.consent.recordedBy': 'Înregistrat de {name}',
+  'applications.consent.byLink': 'Prin linkul trimis la adresa scrisă de candidat',
   'applications.consent.processing': 'Prelucrarea datelor personale',
   'applications.consent.rules': 'Regulile de participare',
   'applications.consent.photo': 'Fotografii și înregistrări',
@@ -8116,6 +8124,9 @@ export const ro: Record<MessageKey, string> = {
   'showcase.ask.takeOff': 'Scoți fotografia de pe site?',
   'showcase.ask.keeps': 'Rămâne aici: {places}.',
   'showcase.ask.loses': 'Dispare de aici: {places}.',
+  'showcase.ask.village': 'Textul numește un sat',
+  'showcase.ask.beside':
+    'Site-ul nu pune niciodată un sat lângă o persoană. Dacă se vede cineva în fotografie, scrie cel mult regiunea.',
   'showcase.adding.first': 'Adaugă primele fotografii',
   'showcase.adding.choose': 'Alege fotografii',
   'showcase.adding.drop': 'sau lasă-le aici, câte zece odată',

@@ -71,6 +71,8 @@ export interface ConsentRecord {
   givenBy: 'self' | 'guardian';
   /** Who recorded a guardian's answer given by phone or on paper; null for any other. */
   recordedBy: string | null;
+  /** A guardian's own answer by the link, which went to the address the applicant typed. */
+  byLink: boolean;
   /** The language the text was shown or read in. */
   locale: string;
   at: Date;
@@ -284,6 +286,7 @@ async function consentsOf(
     given: row.given,
     givenBy: row.given_by,
     recordedBy: row.recorded_by === null ? null : (names.get(row.recorded_by) ?? null),
+    byLink: row.given_by === 'guardian' && row.recorded_by === null,
     locale: row.locale,
     at: row.created_at,
   }));

@@ -44,6 +44,7 @@
     "./schema": "./src/schema.ts",
     "./search": "./src/search.ts",
     "./secure": "./src/secure.ts",
+    "./signed-out": "./src/signed-out.ts",
     "./seed": "./src/seed/seed.ts",
     "./seed/data": "./src/seed/data.ts"
   },

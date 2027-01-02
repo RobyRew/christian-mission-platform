@@ -1808,6 +1808,8 @@ export const es: Record<MessageKey, string> = {
   'apply.error.not_an_email': 'Escribe la dirección de correo completa, sin espacios.',
   'apply.error.not_a_contact': 'Escribe un número de teléfono o un correo completo.',
   'apply.error.same_phone': 'Indica un número distinto de tu propio número de teléfono.',
+  'apply.error.not_a_name':
+    'Escribe solo el nombre, con un espacio después de cada punto y sin direcciones web ni de correo.',
   'apply.error.wrong_type': 'No se ha podido leer la respuesta. Rellena de nuevo el campo.',
   'apply.error.unknown_field':
     'El formulario ha cambiado. Vuelve a cargar la página e inténtalo de nuevo.',
@@ -5733,7 +5735,7 @@ export const es: Record<MessageKey, string> = {
   'content.fault.too_far': 'Elige una fecha de aquí a un año como máximo.',
   'content.fault.too_large': 'La página es demasiado grande. Acorta un texto o quita una parte.',
   'content.fault.not_ready': 'La imagen aún no está lista.',
-  'content.fault.village': 'Es el nombre de un pueblo. Escribe solo la región.',
+  'content.fault.village': 'El texto nombra un pueblo. Escribe como mucho la región.',
   'content.fault.format': 'No tiene la forma esperada.',
   'content.fault.both':
     'Desmarca la casilla o borra el texto alternativo: una imagen es decorativa o está descrita.',
@@ -5952,6 +5954,7 @@ export const es: Record<MessageKey, string> = {
   'access.standsIn': 'Sustituciones',
   'access.standsIn.for': 'Por {name}',
   'access.standsIn.until': 'Por {name}, hasta el {day}',
+  'access.standsIn.rests': 'En pausa por ahora: no abre nada',
   'access.standsIn.end': 'Terminar',
   'access.standsIn.ask': '¿Quieres que {name} deje de sustituir?',
   'access.standsIn.asked': 'Lo que tenía abierto se cierra al momento.',
@@ -6927,7 +6930,7 @@ export const es: Record<MessageKey, string> = {
     'Para saber quién dirige tu iglesia: se guarda cifrado y no le escribimos.',
   'applyOne.help.medical': 'Para poder cuidarte: tu respuesta se guarda cifrada.',
   'applyOne.help.guardian':
-    'Con un correo recibe un enlace para dar su consentimiento; con un teléfono, le llama el equipo.',
+    'Con un correo propio recibe un enlace para dar su consentimiento; con un teléfono, le llama el equipo.',
   'applyOne.help.children': 'De 0 a 17 años: quien sea mayor envía su propia solicitud.',
   // The rows of the children, and the buttons beside a number.
   'applyOne.child': 'Niño o niña {number}',
@@ -7072,7 +7075,7 @@ export const es: Record<MessageKey, string> = {
   'applicationPage.done.withdrawn': 'Tu solicitud ha sido retirada.',
   'applicationPage.done.asked': 'Un correo nuevo va de camino a tu padre, madre o tutor.',
   'applicationPage.done.noEmail':
-    'No se ha enviado ningún correo: los datos de tu padre, madre o tutor no incluyen un correo electrónico. El equipo le pedirá el consentimiento por teléfono o en papel.',
+    'No se ha enviado ningún correo: los datos de tu padre, madre o tutor no incluyen un correo electrónico, o es el tuyo. El equipo le pedirá el consentimiento por teléfono o en papel.',
   'applicationPage.guardian.title': 'Consentimiento de tu padre, madre o tutor',
   'applicationPage.guardian.why':
     'Tendrás menos de 18 años cuando empiece la temporada, así que tu solicitud solo puede aceptarse con este consentimiento.',
@@ -7080,7 +7083,7 @@ export const es: Record<MessageKey, string> = {
     'Todavía no hemos pedido el consentimiento a tu padre, madre o tutor. Cuando envíes tu solicitud, se lo pediremos: por correo electrónico si indicaste su dirección; si no, el equipo se lo pedirá por teléfono o en papel.',
   'applicationPage.guardian.details': 'Todavía no sabemos cómo contactar con esta persona.',
   'applicationPage.guardian.noEmail':
-    'No le hemos escrito. Si no tiene correo electrónico, el equipo se lo pedirá por teléfono o en papel.',
+    'No le hemos escrito. Si no tiene un correo electrónico propio, el equipo se lo pedirá por teléfono o en papel.',
   'applicationPage.guardian.waiting': 'Nuestro correo está de camino.',
   'applicationPage.guardian.asked': 'Le escribimos por correo {ago}.',
   'applicationPage.guardian.undelivered':
@@ -7094,6 +7097,8 @@ export const es: Record<MessageKey, string> = {
     'Por ahora no podemos enviar otro correo. Vuelve a intentarlo mañana o escribe al equipo.',
   'applicationPage.guardian.limitAll':
     'Ya no podemos enviar más correos para esta solicitud. Escribe al equipo, que pedirá el consentimiento por teléfono o en papel.',
+  'applicationPage.guardian.limitRefused':
+    'La respuesta fue no y sus datos cambiaron después de preguntar. Ya no enviamos más correos. Escribe al equipo, que pedirá el consentimiento por teléfono o en papel.',
   'applicationPage.guardian.fill': 'Completar datos',
   'applicationPage.guardian.change': 'Cambiar su correo',
   'applicationPage.dates.title': 'Fechas de la temporada',
@@ -7124,6 +7129,8 @@ export const es: Record<MessageKey, string> = {
     'Ha habido demasiadas peticiones, así que no se ha cambiado nada. Vuelve a intentarlo más tarde.',
   'applicationPage.refused.asked':
     'No se ha enviado un correo nuevo, porque se ha alcanzado el límite de correos a tu padre, madre o tutor.',
+  'applicationPage.refused.declined':
+    'No se ha enviado un correo nuevo: tu padre, madre o tutor dijo que no y cambiaste sus datos después de preguntar.',
   'applicationPage.refused.stale':
     'Tu solicitud ha cambiado desde que abriste esta página, así que no se ha hecho nada. Se muestra aquí tal como está ahora. Revísala y vuelve a intentarlo.',
   'applicationPage.refused.notEditable':
@@ -7437,7 +7444,8 @@ export const es: Record<MessageKey, string> = {
     'su solicitud se acaba de aceptar, inténtalo de nuevo en un minuto',
   'applications.remind.left.limit':
     'ya se le pidió demasiadas veces a su padre o su madre; llama por teléfono',
-  'applications.remind.left.noEmail': 'su padre o su madre no dio un correo; llama por teléfono',
+  'applications.remind.left.noEmail':
+    'no tenemos un correo propio de su padre o su madre; llama por teléfono',
   'applications.remind.left.muted': 'los recordatorios están desactivados',
   'applications.remind.left.suspended': 'la cuenta está suspendida',
   'applications.remind.left.failed': 'el correo no se pudo enviar, inténtalo más tarde',
@@ -7603,6 +7611,7 @@ export const es: Record<MessageKey, string> = {
   'applications.note.removeQuestion': '¿Eliminar esta nota?',
   'applications.note.empty': 'Aún no hay notas.',
   'applications.consent.recordedBy': 'Registrado por {name}',
+  'applications.consent.byLink': 'Por el enlace enviado a la dirección que escribió el solicitante',
   'applications.consent.processing': 'Tratamiento de datos personales',
   'applications.consent.rules': 'Normas de participación',
   'applications.consent.photo': 'Fotografías y grabaciones',
@@ -8150,6 +8159,9 @@ export const es: Record<MessageKey, string> = {
   'showcase.ask.takeOff': '¿Quitar esta foto del sitio?',
   'showcase.ask.keeps': 'Se queda en: {places}.',
   'showcase.ask.loses': 'Desaparece de: {places}.',
+  'showcase.ask.village': 'El texto nombra un pueblo',
+  'showcase.ask.beside':
+    'El sitio nunca pone un pueblo junto a una persona. Si se ve a alguien en la foto, escribe como mucho la región.',
   'showcase.adding.first': 'Añadir las primeras fotos',
   'showcase.adding.choose': 'Elegir fotos',
   'showcase.adding.drop': 'o suéltalas aquí, de diez en diez',

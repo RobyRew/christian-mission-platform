@@ -11,6 +11,9 @@ import { type VariantFormat } from './variants.ts';
 const NOSNIFF = 'nosniff';
 const POLICY = "default-src 'none'; sandbox";
 
+/** How long any cache may keep a file of the public store: what is withdrawn leaves it within the hour. */
+const PUBLIC_CACHE = 'public, max-age=3600';
+
 /** Every character outside printable ASCII, and the four that would end or escape a quoted value. */
 const UNSAFE_IN_FALLBACK = /[^\x20-\x7e]|["\\;%]/u;
 
@@ -73,8 +76,10 @@ export function privateFileHeaders(
 }
 
 /**
- * The headers of a published copy: kept for a year by any cache, since its name is its content. An image is
- * shown inline; a PDF is an attachment, offered under `name` when one is given.
+ * The headers of a published copy: kept for an hour by any cache (docs/hardening.md, review H7, files: it was a
+ * year). Its name is its content, so no copy is ever a wrong one, but a file taken off the site leaves the public
+ * store alone: a cache in front of the site, or a browser, goes on giving the copy it holds for as long as this
+ * header lets it. An image is shown inline; a PDF is an attachment, offered under `name` when one is given.
  */
 export function publicFileHeaders(file: {
   contentType: MediaContentType;
@@ -89,7 +94,7 @@ export function publicFileHeaders(file: {
   return {
     'Content-Type': file.contentType,
     'Content-Disposition': contentDisposition,
-    'Cache-Control': 'public, max-age=31536000, immutable',
+    'Cache-Control': PUBLIC_CACHE,
     'X-Content-Type-Options': NOSNIFF,
     'Content-Security-Policy': POLICY,
   };
@@ -97,14 +102,14 @@ export function publicFileHeaders(file: {
 
 /**
  * The headers of a drawn picture of a season (docs/slices/P1-21.md, "Serving a picture"): shown inline, and kept
- * for an hour instead of a year, so that a picture withdrawn with its photograph leaves an edge cache within the
- * hour. Its name is its content too, so no copy is ever a wrong one.
+ * for an hour as every published copy is, so that a picture withdrawn with its photograph leaves an edge cache
+ * within the hour. Its name is its content too, so no copy is ever a wrong one.
  */
 export function pictureFileHeaders(): Record<string, string> {
   return {
     'Content-Type': 'image/jpeg',
     'Content-Disposition': 'inline',
-    'Cache-Control': 'public, max-age=3600',
+    'Cache-Control': PUBLIC_CACHE,
     'X-Content-Type-Options': NOSNIFF,
     'Content-Security-Policy': POLICY,
   };

@@ -104,11 +104,12 @@ describe('privateFileHeaders', () => {
 });
 
 describe('publicFileHeaders', () => {
-  test('gives an image a long life, nosniff, the policy and an inline disposition', () => {
+  test('gives an image an hour in a cache, nosniff, the policy and an inline disposition', () => {
     const headers = publicFileHeaders({ contentType: 'image/avif', kind: 'image' });
 
     expect(header(headers, 'Content-Type')).toBe('image/avif');
-    expect(header(headers, 'Cache-Control')).toBe('public, max-age=31536000, immutable');
+    // docs/hardening.md, review H7, files: a year, until a withdrawn file was seen to outlive its withdrawal.
+    expect(header(headers, 'Cache-Control')).toBe('public, max-age=3600');
     expect(header(headers, 'X-Content-Type-Options')).toBe('nosniff');
     expect(header(headers, 'Content-Security-Policy')).toBe(POLICY);
     expect(header(headers, 'Content-Disposition')).toMatch(/^inline(;|$)/);
@@ -127,7 +128,7 @@ describe('publicFileHeaders', () => {
     expect(header(named, 'Content-Disposition')).toContain('filename="letter.pdf"');
     expect(header(unnamed, 'Content-Disposition')).toMatch(/^attachment(;|$)/);
     for (const headers of [named, unnamed]) {
-      expect(header(headers, 'Cache-Control')).toBe('public, max-age=31536000, immutable');
+      expect(header(headers, 'Cache-Control')).toBe('public, max-age=3600');
       expect(header(headers, 'X-Content-Type-Options')).toBe('nosniff');
       expect(header(headers, 'Content-Security-Policy')).toBe(POLICY);
     }

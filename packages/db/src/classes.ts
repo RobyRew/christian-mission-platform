@@ -110,6 +110,8 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   // What was typed in a form whose act asks a fresh sign-in, sealed by `app` for 15 minutes, with two keyed
   // marks (0087_held_form.sql): it was typed by a person and may name another.
   held_form: 'C2',
+  // When an account was signed out on every device, under a keyed mark (0111_signed_out_everywhere.sql).
+  signed_out_everywhere: 'C2',
   // The four kinds of sensitive answers: a key and a sealed value in every row.
   application_medical: 'C3',
   application_pastor: 'C3',
@@ -208,6 +210,9 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   // name pictures that show people. Both are read by their row security, the public ones through a view.
   season_photo: 'C2',
   season_picture: 'C2',
+  // The public copies an erasure left to be deleted (0109_erased_public_files.sql): while the file stands, a name is
+  // the address of somebody's photograph.
+  erased_public_file: 'C2',
   social_post: 'C2',
   // The known churches and their spelling variants (docs/slices/P2-01.md): names of churches, no person.
   church: 'C1',

@@ -77,12 +77,12 @@ export async function run(options: RunOptions): Promise<number> {
   }
 
   const log = createLogger({ service: 'worker', level: config.logLevel, ...write });
-  const { media, pictures } = config;
+  const { media, pictures, publicDir } = config;
   if (media !== undefined && !isDirectory(media.privateDir)) {
     log.error('invalid settings', { settings: 'FILES_PRIVATE_DIR' });
     return 1;
   }
-  if (pictures !== undefined && !isDirectory(pictures.publicDir)) {
+  if (publicDir !== undefined && !isDirectory(publicDir)) {
     log.error('invalid settings', { settings: 'FILES_PUBLIC_DIR' });
     return 1;
   }
@@ -103,6 +103,7 @@ export async function run(options: RunOptions): Promise<number> {
     };
     const handlers = handlersFor({
       privateDir: media?.privateDir,
+      publicDir,
       notices: config.notices,
       push: config.push,
       chat: config.chat,

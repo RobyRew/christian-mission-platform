@@ -69,6 +69,11 @@ export interface WorkerConfig {
   /** Present only with `queue` and the private directory. */
   media?: MediaConfig;
   /**
+   * The public file store's directory, from which the erasures delete the copies of what they removed
+   * (docs/hardening.md, "Hardening review H7"): present with `queue` and the setting, whatever else is set.
+   */
+  publicDir?: string;
+  /**
    * What the two staff notices are written from (docs/slices/P1-14.md, decision 24 and ruling 16). Present
    * only with `queue`, `ORG_NAME`, `APP_ORIGIN` and `WEB_ORIGIN`, and with `mail`: without the lane the
    * notices would stay in the outbox and all go out, out of date, the day it starts.
@@ -221,6 +226,7 @@ export function loadConfig(env: Environment): WorkerConfig {
       pollSeconds: parsed.QUEUE_POLL_SECONDS ?? DEFAULT_POLL_SECONDS,
     };
     if (privateDir !== undefined) config.media = { privateDir };
+    if (publicDir !== undefined) config.publicDir = publicDir;
     if (mail !== undefined) {
       config.mail = { ...mail, databaseUrl: parsed.DATABASE_WORKER_URL };
       if (notices !== undefined) config.notices = notices;

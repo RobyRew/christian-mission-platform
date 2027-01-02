@@ -135,8 +135,11 @@ export interface OwnApplication {
  */
 export type GuardianMail = 'waiting' | 'sent' | 'undelivered' | 'lost';
 
-/** The limit of 24 hours, and the one of the whole application, after which no request is ever taken. */
-export type GuardianLimit = 'day' | 'all';
+/**
+ * Why no request is taken: the limit of 24 hours, the one of the whole application, after which none ever is, or a no
+ * after which the guardian's details were written anew (`guardian_once_refused`, 0110_guardian_once_refused.sql).
+ */
+export type GuardianLimit = 'day' | 'all' | 'refused';
 
 /** How often a guardian is asked for one application (decision 22); `guardian_request_issue` holds both. */
 export const GUARDIAN_REQUESTS = { day: 3, all: 10 } as const;
@@ -179,10 +182,11 @@ export interface OwnView extends OwnApplication {
     request: GuardianRequestState | null;
     /**
      * Whether the guardian can be asked again now: a minor's application, sent and not yet decided, without
-     * the consent, within the limits of decision 22. `requestGuardianConsent` checks the same under its lock.
+     * the consent, within the limits of decision 22, and not under other details than a no was given to.
+     * `requestGuardianConsent` checks the same under its lock.
      */
     canAsk: boolean;
-    /** Which limit of decision 22 is reached, when nothing else keeps the guardian from being asked. */
+    /** What keeps the guardian from being asked, when the application still waits for their consent. */
     limit: GuardianLimit | null;
     /** Whether the latest answers to the two required questions are both yes (decision 22). */
     consentGiven: boolean;
@@ -605,6 +609,7 @@ export async function readOwnApplication(
   // An answer older than the latest request is not the one the page waits for.
   const { rows: stands } = await client.query(
     `select application_guardian_consent($1) as given,
+            guardian_once_refused($1) as once_refused,
             exists (
               select from consent c
                where c.application_id = $1
@@ -616,10 +621,11 @@ export async function readOwnApplication(
             ) as answered`,
     [row.id],
   );
-  const [consent] = stands as { given: boolean; answered: boolean }[];
+  const [consent] = stands as { given: boolean; once_refused: boolean; answered: boolean }[];
   const given = consent?.given === true;
   const asked = row.minor && GUARDIAN_ASKED_IN.has(row.told) && !given;
-  const limit = asked && latest !== undefined ? limitOf(latest) : null;
+  const spent = latest === undefined ? null : limitOf(latest);
+  const limit = !asked ? null : consent?.once_refused === true ? 'refused' : spent;
 
   return {
     ...own,

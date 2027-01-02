@@ -442,7 +442,8 @@ export const RETENTION_JOB: JobKind<Record<string, never>> = defineJob<Record<st
  * part 1): each run carries out the scheduled people's erasures in one transaction of `retention` and the
  * scheduled seasons' deletions in another (apps/worker/src/lifecycle/retention.ts; docs/hardening.md,
  * "Hardening review H1", P4-06.1: they shared one before 0064, so a failing season held back the people),
- * then removes the files each freed; the next slot is the retry of what stayed scheduled.
+ * then removes the files each freed and their public copies (0109_erased_public_files.sql); the next slot is the
+ * retry of what stayed scheduled and of a copy the store did not delete.
  */
 export const ERASURE_JOB: JobKind<Record<string, never>> = defineJob<Record<string, never>>({
   kind: 'erasure',

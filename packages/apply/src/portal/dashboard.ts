@@ -41,7 +41,8 @@ export type DashboardDate = (typeof DASHBOARD_DATES)[number];
 /**
  * The asking of a guardian for the application of a minor, sent and not decided, that has neither their consent nor
  * their refusal: nobody was asked by email yet (`unasked`), they were asked and may be asked again now (`again`), or
- * they were asked as often as the limits of decision 22 let the application for now (`asked`).
+ * they were asked as often as the limits of decision 22 let the application for now, or under other details than the
+ * ones a no was given to (`asked`).
  */
 export type GuardianWait = 'unasked' | 'again' | 'asked';
 
@@ -133,7 +134,8 @@ const GUARDIAN_STATE = `case
                              when count(*) = 0 then 'unasked'
                              when count(*) >= ${String(GUARDIAN_REQUESTS.all)}
                                   or count(*) filter (where r.created_at > now() - interval '24 hours')
-                                     >= ${String(GUARDIAN_REQUESTS.day)} then 'asked'
+                                     >= ${String(GUARDIAN_REQUESTS.day)}
+                                  or guardian_once_refused(a.id) then 'asked'
                              else 'again'
                            end
                       from guardian_consent_request r

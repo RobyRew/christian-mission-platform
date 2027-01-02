@@ -403,12 +403,16 @@ describe('the pictures people share', () => {
     },
   );
 
-  test('a public directory that is not there is named, and the worker does not start', async () => {
-    const { exit, messages } = harness({ ...SETTINGS, FILES_PUBLIC_DIR: `${directory}/none` });
+  // Without the settings of the pictures too: the erasures delete from it (docs/hardening.md, H7).
+  test.each([SETTINGS, { DATABASE_WORKER_URL: SETTINGS.DATABASE_WORKER_URL }])(
+    'a public directory that is not there is named, and the worker does not start',
+    async (settings) => {
+      const { exit, messages } = harness({ ...settings, FILES_PUBLIC_DIR: `${directory}/none` });
 
-    await expect(exit).resolves.toBe(1);
-    expect(messages()).toMatchObject([
-      { level: 'error', msg: 'invalid settings', settings: 'FILES_PUBLIC_DIR' },
-    ]);
-  });
+      await expect(exit).resolves.toBe(1);
+      expect(messages()).toMatchObject([
+        { level: 'error', msg: 'invalid settings', settings: 'FILES_PUBLIC_DIR' },
+      ]);
+    },
+  );
 });

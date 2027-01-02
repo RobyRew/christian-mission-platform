@@ -5,7 +5,7 @@
  * season (registration open); rows and images are invented and written as the superuser outside any context.
  * Images are real files, stored in a directory store and processed by the media worker's function.
  */
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -617,6 +617,65 @@ describe('P2-09 taking down (takeDown of pictures.ts)', () => {
       );
       expect(down.withdrawn).toEqual([shared]);
       expect(await visibilityOf(shared)).toBe('private');
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'H7: a picture whose copy the store kept when it was taken off loses it when it is taken off again',
+    async () => {
+      const asset = await readyImage();
+      const id = await addPicture({ asset });
+      await run((client) =>
+        publishGalleryItem({ client, stores, context: MANAGE, id, expected: 1 }),
+      );
+      const names = await adminValue<string[]>(
+        `select array_agg(v ->> 'public_name') as value
+           from media_asset, jsonb_array_elements(variants) v where id = $1`,
+        [asset],
+      );
+      const left = async (): Promise<number> => {
+        const files = await readdir(join(root, 'public'));
+        return names.filter((name) => files.includes(name)).length;
+      };
+      expect(await left()).toBe(names.length);
+
+      // The public store fails at its first deletion alone.
+      let fails = true;
+      const failing: MediaStores = {
+        private: stores.private,
+        public: {
+          put: (key, body, contentType) => stores.public.put(key, body, contentType),
+          get: (key) => stores.public.get(key),
+          delete: (key) => {
+            if (!fails) return stores.public.delete(key);
+            fails = false;
+            return Promise.reject(new Error('The disk of the example is away'));
+          },
+        },
+      };
+      const down = (expected: number) =>
+        run((client) =>
+          unpublishGalleryItem({ client, stores: failing, context: MANAGE, id, expected }),
+        );
+      const first = await down(2);
+      expect([first.withdrawn, first.notWithdrawn]).toEqual([[], [asset]]);
+      expect(await visibilityOf(asset)).toBe('public');
+      expect(await left()).toBeGreaterThan(0);
+
+      const second = await down(3);
+      expect([second.withdrawn, second.notWithdrawn]).toEqual([[asset], []]);
+      expect(await visibilityOf(asset)).toBe('private');
+      expect(await left()).toBe(0);
+
+      // Once more finds a private picture and leaves it, with no second mark and no second record.
+      expect((await down(3)).withdrawn).toEqual([]);
+      expect(
+        await admin(
+          `select action from audit_event where entity_id = $1 and action = 'gallery_item.unpublish'`,
+          [id],
+        ),
+      ).toHaveLength(1);
     },
     LONG_TIMEOUT,
   );

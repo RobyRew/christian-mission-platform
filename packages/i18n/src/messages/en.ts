@@ -1798,6 +1798,8 @@ export const en = {
   'apply.error.not_an_email': 'Enter a whole email address, without spaces.',
   'apply.error.not_a_contact': 'Write a whole phone number or email address.',
   'apply.error.same_phone': 'Give a number different from your own phone number.',
+  'apply.error.not_a_name':
+    'Write the name alone, with a space after each dot and no web or email address.',
   'apply.error.wrong_type': 'This answer could not be read. Fill in the field again.',
   'apply.error.unknown_field': 'This form has changed. Reload the page and try again.',
   'apply.status.draft': 'Draft, not sent',
@@ -5680,7 +5682,7 @@ export const en = {
   'content.fault.too_far': 'Choose a moment within a year.',
   'content.fault.too_large': 'The page is too large. Shorten a text or remove a part.',
   'content.fault.not_ready': 'The picture is not ready yet.',
-  'content.fault.village': 'This is the name of a village. Write the region only.',
+  'content.fault.village': 'This names a village. Write the region at most.',
   'content.fault.format': 'This is not in the expected form.',
   'content.fault.both':
     'Untick the box or clear the alternative text: a picture is either decorative or described.',
@@ -5902,6 +5904,7 @@ export const en = {
   'access.standsIn': 'Standing in',
   'access.standsIn.for': 'For {name}',
   'access.standsIn.until': 'For {name}, until {day}',
+  'access.standsIn.rests': 'Paused for now: it opens nothing',
   'access.standsIn.end': 'End',
   'access.standsIn.ask': 'Should {name} stop standing in?',
   'access.standsIn.asked': 'What it opened closes at once.',
@@ -6862,7 +6865,7 @@ export const en = {
     'So we know who leads your church: stored encrypted, and not used to write to them.',
   'applyOne.help.medical': 'So we can look after you: your answer is stored encrypted.',
   'applyOne.help.guardian':
-    'With an email they get a link to agree; with a phone, the team calls them.',
+    'With an email of their own they get a link to agree; with a phone, the team calls them.',
   'applyOne.help.children': 'From 0 to 17 years old: anyone older applies for themselves.',
   // The rows of the children, and the buttons beside a number.
   'applyOne.child': 'Child {number}',
@@ -7002,7 +7005,7 @@ export const en = {
   'applicationPage.done.withdrawn': 'Your application has been withdrawn.',
   'applicationPage.done.asked': 'A new email is on its way to your parent or guardian.',
   'applicationPage.done.noEmail':
-    'No email was sent: there is no email address among the details of your parent or guardian. The team will ask for their consent by phone or on paper.',
+    'No email was sent: the details of your parent or guardian hold no email address, or they hold yours. The team will ask for their consent by phone or on paper.',
   'applicationPage.guardian.title': 'Consent of your parent or guardian',
   'applicationPage.guardian.why':
     'You will be under 18 when the season starts, so you can be accepted only with this consent.',
@@ -7010,7 +7013,7 @@ export const en = {
     'Your parent or guardian has not been asked yet. When you send your application, we ask them for their consent: by email if you gave their email address, otherwise the team asks them by phone or on paper.',
   'applicationPage.guardian.details': 'We do not know how to reach them yet.',
   'applicationPage.guardian.noEmail':
-    'We have not written to them. If they have no email, the team asks them by phone or on paper.',
+    'We have not written to them. If they have no email address of their own, the team asks them by phone or on paper.',
   'applicationPage.guardian.waiting': 'Our email is on its way.',
   'applicationPage.guardian.asked': 'We asked by email {ago}.',
   'applicationPage.guardian.undelivered':
@@ -7024,6 +7027,8 @@ export const en = {
     'We cannot send another email for now. Try again tomorrow, or write to the team.',
   'applicationPage.guardian.limitAll':
     'We cannot send any more emails for this application. Write to the team, and they will ask for the consent by phone or on paper.',
+  'applicationPage.guardian.limitRefused':
+    'The answer was no, and their details changed after we asked. We send no more emails. Write to the team, and they will ask for the consent by phone or on paper.',
   'applicationPage.guardian.fill': 'Give their details',
   'applicationPage.guardian.change': 'Change the address',
   'applicationPage.dates.title': 'Dates of the season',
@@ -7054,6 +7059,8 @@ export const en = {
     'There were too many requests, so nothing was changed. Try again later.',
   'applicationPage.refused.asked':
     'No new email was sent, because the limit of emails to your parent or guardian has been reached.',
+  'applicationPage.refused.declined':
+    'No new email was sent: your parent or guardian said no, and you changed their details after we asked.',
   'applicationPage.refused.stale':
     'Your application has changed since you opened this page, so nothing was done. It is shown here as it is now. Check it, then try again.',
   'applicationPage.refused.notEditable':
@@ -7360,7 +7367,7 @@ export const en = {
   'applications.remind.left.declined': 'the parent said no',
   'applications.remind.left.acceptedNow': 'accepted a moment ago, try again in a minute',
   'applications.remind.left.limit': 'the parent was asked too many times, call them',
-  'applications.remind.left.noEmail': 'the parent gave no email address, call them',
+  'applications.remind.left.noEmail': "we have no email address of the parent's own, call them",
   'applications.remind.left.muted': 'reminders are switched off',
   'applications.remind.left.suspended': 'the account is suspended',
   'applications.remind.left.failed': 'the email could not be sent, try again later',
@@ -7525,6 +7532,7 @@ export const en = {
   'applications.note.removeQuestion': 'Remove this note?',
   'applications.note.empty': 'No notes yet.',
   'applications.consent.recordedBy': 'Recorded by {name}',
+  'applications.consent.byLink': 'By the link sent to the address the applicant typed',
   'applications.consent.processing': 'Processing of personal data',
   'applications.consent.rules': 'Participation rules',
   'applications.consent.photo': 'Photographs and recordings',
@@ -8053,6 +8061,9 @@ export const en = {
   'showcase.ask.takeOff': 'Take this picture off the site?',
   'showcase.ask.keeps': 'It stays on: {places}.',
   'showcase.ask.loses': 'It disappears from: {places}.',
+  'showcase.ask.village': 'These words name a village',
+  'showcase.ask.beside':
+    'The site never puts a village beside a person. If anybody is seen in the picture, name the region at most.',
   'showcase.adding.first': 'Add the first pictures',
   'showcase.adding.choose': 'Choose pictures',
   'showcase.adding.drop': 'or drop them here, ten at a time',

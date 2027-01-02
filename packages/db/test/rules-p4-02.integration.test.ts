@@ -1,14 +1,16 @@
 /**
  * Rules of P4-02 (docs/hardening.md, "The rules their builders named", "P4-02 — data lifecycle") that the
  * database holds, each as a test of 0055_data_lifecycle.sql and the migrations that redefine its parts
- * (0063, 0065, 0067, 0071): who may make, read and remove an export; the guards of exports and erasures; the
+ * (0063, 0065, 0067, 0071, 0109): who may make, read and remove an export; the guards of exports and erasures; the
  * periods; what the staff contexts see; what the owner's functions do outside the job; the daily rules of
  * `retention_apply`; the release of assets. Rows are written as the superuser; staff questions are asked as
  * `app_rw` in a context made by hand, the job's as `worker_rw` in the system context `retention`. Names and
  * addresses are invented. A refusal is always asked beside the same statement by someone the rule allows.
  */
+import { randomBytes } from 'node:crypto';
+
 import type pg from 'pg';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 
 import { createPool, withClient } from '../src/client.ts';
 import { type Context, withContext } from '../src/context.ts';
@@ -666,6 +668,128 @@ describe('P4-02: lifecycle_free_assets', () => {
       [[free, named]],
     );
     expect(left).toEqual([{ id: named }]);
+  });
+});
+
+// docs/hardening.md, "Hardening review H7", erasure of public copies.
+describe('H7: the public copies of an asset that lifecycle_free_assets deletes', () => {
+  /** A name as the public store gives it: 32 hexadecimal digits and the form of the file. */
+  const nameOf = (format: string): string => `${randomBytes(16).toString('hex')}.${format}`;
+
+  /** A published image whose variants have these names; the widths tell them apart. */
+  const publishedImage = (names: readonly string[]): Promise<string> =>
+    adminValue<string>(
+      `insert into media_asset (kind, content_type, hash, byte_size, width, height, state, variants,
+                                processed_at, visibility, published_at)
+       values ('image', 'image/webp', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), 100, 640, 400,
+               'ready', $1::jsonb, now(), 'public', now())
+       returning id::text as value`,
+      [
+        JSON.stringify(
+          names.map((name, index) => ({
+            format: name.split('.')[1],
+            width: 320 + index,
+            height: 200,
+            bytes: 500,
+            public_name: name,
+          })),
+        ),
+      ],
+    );
+
+  const free = (...assets: string[]): Promise<string[]> =>
+    adminValue<string[]>('select lifecycle_free_assets($1::uuid[]) as value', [assets]);
+
+  const waiting = (): Promise<{ id: string; name: string }[]> =>
+    adminRows<{ id: string; name: string }>(
+      'select id::text as id, name from erased_public_file order by name',
+    );
+
+  beforeEach(async () => {
+    await adminRows('delete from erased_public_file');
+  });
+
+  test('are kept by their names, and not among the private keys; a private asset and one another row names leave none', async () => {
+    const [webp, avif, pdf, held] = [nameOf('webp'), nameOf('avif'), nameOf('pdf'), nameOf('webp')];
+    const image = await publishedImage([webp, avif]);
+    const document = await adminValue<string>(
+      `insert into media_asset (kind, content_type, hash, byte_size, state, public_name, visibility, published_at)
+       values ('pdf', 'application/pdf', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), 10, 'ready', $1,
+               'public', now())
+       returning id::text as value`,
+      [pdf],
+    );
+    const secret = await adminValue<string>(
+      `insert into media_asset (kind, content_type, hash, byte_size, state)
+       values ('pdf', 'application/pdf', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), 10, 'ready')
+       returning id::text as value`,
+    );
+    const named = await publishedImage([held]);
+    await adminRows(
+      `insert into testimonial (author_id, season_id, name, quote, original_locale, status, photo_asset_id,
+                                consent_given_by, consent_means, consent_recorded_by, consent_recorded_at)
+       values ($1, $2, 'Example', '{"en": "Thank you"}', 'en', 'pending', $3, 'self', 'online', $1, now())`,
+      [await addPerson('Author'), SUMMER_CAMPS, named],
+    );
+
+    const keys = await free(image, document, secret, named);
+
+    expect([...keys].sort()).toEqual(
+      [
+        `${image}/original`,
+        `${image}/320.webp`,
+        `${image}/321.avif`,
+        `${document}/original`,
+        `${secret}/original`,
+      ].sort(),
+    );
+    expect((await waiting()).map((copy) => copy.name)).toEqual([webp, avif, pdf].sort());
+  });
+
+  test('are given to the retention job with whether a published asset names them, and forgotten by it alone', async () => {
+    const [own, shared] = [nameOf('webp'), nameOf('webp')];
+    const gone = await publishedImage([own, shared]);
+    await publishedImage([shared]);
+    await free(gone);
+    const ids = (await waiting()).map((copy) => copy.id);
+    expect(ids).toHaveLength(2);
+
+    const ask = 'select name, used from erased_public_files()';
+    const forget = 'select erased_public_files_done($1::uuid[]) as forgotten';
+    const reminders: Context = { system: 'reminders' };
+    expect(await rowsOn(worker, reminders, ask)).toEqual([]);
+    expect(await rowsOn(worker, reminders, forget, [ids])).toEqual([{ forgotten: 0 }]);
+    expect(await waiting()).toHaveLength(2);
+
+    const given = await rowsOn<{ name: string; used: boolean }>(worker, RETENTION, ask);
+    expect(new Map(given.map((copy) => [copy.name, copy.used]))).toEqual(
+      new Map([
+        [own, false],
+        [shared, true],
+      ]),
+    );
+    expect(await rowsOn(worker, RETENTION, forget, [ids.slice(0, 1)])).toEqual([{ forgotten: 1 }]);
+    expect((await waiting()).map((copy) => copy.id)).toEqual(ids.slice(1));
+  });
+
+  test('are reached by no service but the worker, and by it through the two functions alone', async () => {
+    const denied = { code: '42501' };
+    for (const text of [
+      'select * from erased_public_files()',
+      `select erased_public_files_done('{}'::uuid[])`,
+    ]) {
+      expect(await asAppAnswer(staff(boss, 'seasons.delete_data'), text), text).toMatchObject(
+        denied,
+      );
+      expect(await answerOn(web, RETENTION, text), text).toMatchObject(denied);
+      expect(await answerOn(worker, RETENTION, text), text).not.toHaveProperty('code');
+    }
+    for (const text of ['select name from erased_public_file', 'delete from erased_public_file']) {
+      expect(await asAppAnswer(staff(boss, 'seasons.delete_data'), text), text).toMatchObject(
+        denied,
+      );
+      expect(await answerOn(worker, RETENTION, text), text).toMatchObject(denied);
+    }
   });
 });
 

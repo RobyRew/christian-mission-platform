@@ -407,6 +407,15 @@ const ONE_LINE: readonly [step: string, path: string][] = [
   ['guardian', 'guardian.name'],
   ['dependents', 'dependents.0.name'],
 ];
+/** The names of people. */
+const NAMES: readonly [step: string, path: string][] = [
+  ['about', 'givenName'],
+  ['about', 'familyName'],
+  ['church', 'pastor.name'],
+  ['health', 'emergency.name'],
+  ['guardian', 'guardian.name'],
+  ['dependents', 'dependents.0.name'],
+];
 const MANY_LINES: readonly [step: string, path: string][] = [
   ['contact', 'postalAddress'],
   ['church', 'service'],
@@ -420,6 +429,43 @@ describe('test 1: what a text may not hold', () => {
       path,
       'markup',
     );
+  });
+
+  // docs/hardening.md, H7: these names begin an email to an address nobody has proven.
+  test.each(NAMES)('%s %s: an address of the web or of email is no name', (step, path) => {
+    for (const address of [
+      'your parcel waits at www.example.com',
+      'WWW.example',
+      'example.com',
+      'example1.com',
+      'https://example',
+      'https://example.com/parcel',
+      'write to parcel@example',
+      'exam\u00adple.\u200bcom',
+      'example\uff0ecom',
+      'Ma.Teresa',
+    ]) {
+      for (const mode of ['draft', 'submit'] as const) {
+        expectOnly(
+          refused(check(step, withValue(complete(step), path, address), mode)),
+          path,
+          'not_a_name',
+        );
+      }
+    }
+    for (const name of [
+      'Ma. Teresa',
+      'M.ª Teresa',
+      'J.R. Example',
+      'St. John',
+      'O’Brien',
+      "O'Brien",
+      'Ana-Maria',
+      'Ștefan cel Mic',
+      'Ana.',
+    ]) {
+      accepted(check(step, withValue(complete(step), path, name)));
+    }
   });
 
   test.each([...ONE_LINE, ...MANY_LINES])('%s %s: a control character', (step, path) => {
@@ -580,6 +626,13 @@ describe('test 1: dates, phones, emails and numbers', () => {
     expectOnly(refused(check('health', own)), 'emergency.phone', 'same_phone');
     // Without the applicant's own phone among the facts, there is nothing to compare.
     accepted(check('health', own, 'submit', { startsOn: FACTS.startsOn, given: FACTS.given }));
+  });
+
+  test("the guardian's phone may be the applicant's own: a family with one phone applies", () => {
+    for (const reach of ['+40722123456', '0722 123 456']) {
+      const guardian = { name: 'Elena Exemplescu', relationship: 'mamă', locale: 'ro', reach };
+      accepted(check('guardian', { guardian: { ...guardian, phoneCountry: 'RO' } }));
+    }
   });
 
   test("an email of the pastor's or the guardian's out of form", () => {

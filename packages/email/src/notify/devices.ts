@@ -79,6 +79,14 @@ export async function listDevices(client: Queryable): Promise<Device[]> {
   }));
 }
 
+/**
+ * Removes every device of the context's person: they signed out on all of them, and one that is not in their hands is
+ * told nothing more (docs/hardening.md, "Hardening review H7").
+ */
+export async function removeDevices(client: Queryable): Promise<void> {
+  await client.query('delete from push_subscription where person_id = ctx_person()');
+}
+
 /** Removes one of the person's devices; `NotifyError('not_found')` for one that is not theirs. */
 export async function removeDevice(client: Queryable, id: string): Promise<void> {
   if (!isId(id)) throw new NotifyError('not_found');

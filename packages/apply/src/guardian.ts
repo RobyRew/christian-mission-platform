@@ -25,6 +25,7 @@ import { charCount, normaliseText } from '@platform/forms/text';
 import { isLocale, type Locale } from '@platform/i18n';
 
 import { type Client, messageRef, requireIds, seasonText } from './application.ts';
+import { mailboxOf } from './code.ts';
 import { GUARDIAN_CONSENTS, type GuardianConsent } from './consents.ts';
 import type { FieldErrorCode } from './core.ts';
 import { ApplyError } from './errors.ts';
@@ -78,7 +79,7 @@ function namesOf(value: unknown): Record<string, string> {
   );
 }
 
-/** `guardian_request_issue` for a digest, in a language: `issued`, `limit` or `gone`. */
+/** `guardian_request_issue` for a digest, in a language: `issued`, `declined`, `limit` or `gone`. */
 async function issueRequest(
   client: Client,
   a: { application: string; person: string; hash: Uint8Array; locale: Locale },
@@ -93,11 +94,35 @@ async function issueRequest(
   return row?.answer ?? 'gone';
 }
 
+/** Throws what an answer of `guardian_request_issue` other than `issued` refuses a request with. */
+function requireIssued(answer: string): void {
+  if (answer === 'limit' || answer === 'declined') throw new ApplyError(answer);
+  if (answer !== 'issued') throw new ApplyError('not-found');
+}
+
+/**
+ * Whether an address reaches the applicant's own mailbox (`mailboxOf`), against the address they have proven
+ * (`guardian_request_applicant`, 0110_guardian_once_refused.sql): a link sent there would let them answer for their
+ * own guardian.
+ */
+async function isApplicants(
+  client: Client,
+  a: { application: string; person: string },
+  address: string,
+): Promise<boolean> {
+  const { rows } = await client.query(`select guardian_request_applicant($1, $2) as email`, [
+    a.application,
+    a.person,
+  ]);
+  const own = (rows as { email: string | null }[])[0]?.email ?? null;
+  return own !== null && mailboxOf(own.toLowerCase()) === mailboxOf(address.toLowerCase());
+}
+
 /**
  * What `guardian_request_issue` would answer now, with nothing of it kept: the call is made for a digest
  * of its own under a savepoint and taken back. The request's language is in the guardian's details, which
  * are not opened yet, so the check names English; the limits and the application's state do not depend on
- * it. Throws `limit` or `not-found` as the request would.
+ * it. Throws `declined`, `limit` or `not-found` as the request would.
  */
 async function checkIssue(
   client: Client,
@@ -111,8 +136,7 @@ async function checkIssue(
     await client.query('rollback to savepoint guardian_request_check');
     await client.query('release savepoint guardian_request_check');
   }
-  if (answer === 'limit') throw new ApplyError('limit');
-  if (answer !== 'issued') throw new ApplyError('not-found');
+  requireIssued(answer);
 }
 
 /**
@@ -124,14 +148,15 @@ async function checkIssue(
  * `guardian.consent_request` is queued to the guardian's address in the guardian's language, its button
  * the guardian's link.
  *
- * Answers `issued`; `no-email` when the details hold no email, with no request written (staff then record
- * the consent by phone or on paper); `not-sent` when the queueing of the email is refused after the
- * opening: the opening's record, the request and its audit entry are kept, the email is not, and the
- * transaction can commit.
+ * Answers `issued`; `no-email` when the details hold no email, or one that reaches the applicant's own mailbox,
+ * with no request written (staff then record the consent by phone or on paper); `not-sent` when the queueing of
+ * the email is refused after the opening: the opening's record, the request and its audit entry are kept, the
+ * email is not, and the transaction can commit.
  *
  * Refused, with nothing opened: `not-found` when the application is not the person's, a minor's, sent and
- * not yet decided, or has no details; `limit` when a link was asked for too often. Outside the context
- * `guardian-consent` the guardian's module refuses before anything is read.
+ * not yet decided, or has no details; `declined` when the guardian said no and the details were written anew
+ * since they were asked, which only a yes that staff record ends; `limit` when a link was asked for too often.
+ * Outside the context `guardian-consent` the guardian's module refuses before anything is read.
  */
 export async function requestGuardianConsent(
   client: Client,
@@ -150,6 +175,7 @@ export async function requestGuardianConsent(
   if (details === null) throw new ApplyError('not-found');
   const email = details['email'];
   if (typeof email !== 'string' || !isMailAddress(email)) return 'no-email';
+  if (await isApplicants(client, ids, email)) return 'no-email';
   const named = details['name'];
   const guardianName = typeof named === 'string' ? named : '';
   const chosen = details['locale'];
@@ -158,9 +184,7 @@ export async function requestGuardianConsent(
   const { token, hash } = newGuardianToken();
   // The lock `guardian_request_details` took is held to the end of the transaction, so this answers as the
   // check did; another answer refuses the whole call.
-  const issued = await issueRequest(client, { ...ids, hash, locale });
-  if (issued === 'limit') throw new ApplyError('limit');
-  if (issued !== 'issued') throw new ApplyError('not-found');
+  requireIssued(await issueRequest(client, { ...ids, hash, locale }));
   await recordChange(client, {
     action: 'application.guardian_request',
     entity: 'application',
@@ -209,7 +233,7 @@ export async function requestGuardianConsent(
 }
 
 /** What became of a reminder to a guardian: the link left, or why it did not. */
-export type GuardianReminded = 'issued' | 'no-email' | 'not-sent' | 'limit' | 'gone';
+export type GuardianReminded = 'issued' | 'no-email' | 'not-sent' | 'declined' | 'limit' | 'gone';
 
 /**
  * Sends the guardian the link again for a reminder staff took (`sendReminder`, staff/remind.ts), on the connection of
@@ -233,10 +257,10 @@ export async function remindGuardian(
   try {
     became = await requestGuardianConsent(client, ring, a);
   } catch (error) {
-    if (!(error instanceof ApplyError) || (error.code !== 'limit' && error.code !== 'not-found')) {
-      throw error;
-    }
-    became = error.code === 'limit' ? 'limit' : 'gone';
+    if (!(error instanceof ApplyError)) throw error;
+    if (error.code === 'limit' || error.code === 'declined') became = error.code;
+    else if (error.code === 'not-found') became = 'gone';
+    else throw error;
   }
   if (became !== 'issued') await client.query('select reminder_give_back($1)', [a.reminder]);
   return became;

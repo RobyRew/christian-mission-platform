@@ -7,7 +7,9 @@
  * services through the superuser (support.ts): what is read is what the functions and the database do with
  * them. The definer functions are called with raw statements under `app_rw`; the module's functions are
  * called on the connection `withContext` gives, as the specification's pieces say. After the build of part 3,
- * ruling 62: a guardian whose consent stands is not asked again.
+ * ruling 62: a guardian whose consent stands is not asked again. After the hardening review H7
+ * (docs/hardening.md): a no is asked about again under the details it was given to and no others, and no link goes
+ * to the applicant's own mailbox.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
@@ -45,6 +47,7 @@ import {
   asApp,
   asAppWithoutContext,
   databaseRefusalOf,
+  guardianInput,
   insertApplication,
   insertSealed,
   madeFor,
@@ -55,6 +58,7 @@ import {
   own,
   plainValuesInDatabase,
   rejectionOf,
+  saveOwnStep,
   seedPerson,
   sendSettings,
   yearsBefore,
@@ -96,21 +100,22 @@ interface MinorApplication {
 let minors = 0;
 
 /**
- * A person of 15 on the season's first day, their application sent, and the guardian's details sealed under
- * the guardian's key, as the applicant's step writes them.
+ * A person of 16 on the season's first day, their application sent, and the guardian's details sealed under
+ * the guardian's key, as the applicant's step writes them. `own` is the applicant's proven address, `address` the
+ * guardian's; each is a new one when none is given.
  */
 async function minorApplication(
-  guardian: { email: boolean } = { email: true },
+  guardian: { email: boolean; own?: string; address?: string } = { email: true },
 ): Promise<MinorApplication> {
   minors += 1;
   // A name of its own for each application, so that a page's words can be told apart.
   const givenName = `Ilinca${'abcdefghijklmnopqrstuvwxyz'.charAt(minors % 26).toUpperCase()}`;
   const person = await seedPerson(world, {
     givenName,
-    email: newAddress('applicant'),
+    email: guardian.own ?? newAddress('applicant'),
     locale: 'ro',
   });
-  const birthDate = await yearsBefore(world, season.startsOn, 15);
+  const birthDate = await yearsBefore(world, season.startsOn, 16);
   const application = await insertApplication(world, {
     season: season.id,
     person,
@@ -124,7 +129,7 @@ async function minorApplication(
     [application],
   );
   expect(minor).toEqual({ minor: true, status: 'submitted' });
-  const guardianEmail = newAddress('guardian');
+  const guardianEmail = guardian.address ?? newAddress('guardian');
   // The guardian's language differs from the applicant's, so that the message's language tells whose it is.
   const value = guardian.email
     ? { name: 'Example Guardian', relationship: 'parent', email: guardianEmail, locale: 'es' }
@@ -1246,10 +1251,11 @@ describe('20: the guardian definer functions', () => {
           [minor.person, minor.application, 'text:consent.', '@0123456789abcdef', given],
         );
 
+      // The request comes before the earlier no: details written after one are not asked about (H7).
       const turned = await minorApplication();
+      const given = await issued(turned);
       await earlier(turned, false);
       expect(await consentStands(turned.application)).toBe(false);
-      const given = await issued(turned);
       expect(await confirmUnder(GUARDIAN_CONSENT, given, 'given', confirmAnswers(ALL_GIVEN))).toBe(
         'recorded',
       );
@@ -1381,6 +1387,266 @@ describe('ruling 62: a request made while the answer is being recorded', () => {
       expect(await requestCount(minor.application)).toBe(requests);
       expect(await liveRequestCount(minor.application)).toBe(requests - 1);
       expect(await consentStands(minor.application)).toBe(outcome === 'given');
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+describe('H7: after a no the same guardian is asked again, and nobody else', () => {
+  /** `requestGuardianConsent` as `app` calls it. */
+  const ask = (minor: MinorApplication): Promise<'issued' | 'no-email' | 'not-sent'> =>
+    asApp(world, GUARDIAN_CONSENT, (client) =>
+      requestGuardianConsent(client, world.ring, {
+        person: minor.person,
+        application: minor.application,
+        settings: sendSettings(),
+      }),
+    );
+
+  /** The applicant writes other details of a guardian, as an edit of the sent application does; gives the address. */
+  async function otherDetails(minor: MinorApplication): Promise<string> {
+    const email = newAddress('other-guardian');
+    await saveOwnStep(
+      world,
+      minor.person,
+      { id: minor.application, version: await versionOf(minor.application) },
+      'guardian',
+      guardianInput({ name: 'Other Guardian', relationship: 'parent', email, locale: 'es' }),
+    );
+    return email;
+  }
+
+  const declined = async (minor: MinorApplication, hash: Uint8Array): Promise<void> => {
+    expect(await confirmUnder(GUARDIAN_CONSENT, hash, 'declined', confirmAnswers(ALL_GIVEN))).toBe(
+      'recorded',
+    );
+    expect(await consentStands(minor.application)).toBe(false);
+  };
+
+  const asking = async (
+    minor: MinorApplication,
+  ): Promise<{ canAsk: boolean; limit: string | null }> => {
+    const { guardian } = await asApp(world, own(minor.person), (client) =>
+      readOwnApplication(client, world.ring, {
+        person: minor.person,
+        application: minor.application,
+      }),
+    );
+    return { canAsk: guardian.canAsk, limit: guardian.limit };
+  };
+
+  const mailsTo = (address: string): Promise<number> =>
+    adminCount(world, `select count(*) as n from email_outbox where recipient = $1`, [address]);
+
+  test.each(['after the no', 'between the request and the no'] as const)(
+    'details changed %s: no request, no email and nothing opened; unchanged, the guardian is asked again',
+    async (when) => {
+      const minor = await minorApplication();
+      const hash = await issued(minor);
+      let other = when === 'after the no' ? '' : await otherDetails(minor);
+      await declined(minor, hash);
+      if (when === 'after the no') other = await otherDetails(minor);
+
+      const openings = (): Promise<number> =>
+        adminCount(
+          world,
+          `select count(*) as n from data_access_event e
+             join application_guardian g on g.id::text = e.filter ->> 'id'
+            where e.subject = 'application_guardian' and g.application_id = $1`,
+          [minor.application],
+        );
+      expect((await applyErrorOf(ask(minor))).code).toBe('declined');
+      expect(
+        await issueUnder(
+          GUARDIAN_CONSENT,
+          minor.application,
+          minor.person,
+          newGuardianToken().hash,
+        ),
+      ).toBe('declined');
+      expect(await requestCount(minor.application)).toBe(1);
+      expect(await mailsTo(other)).toBe(0);
+      expect(await openings()).toBe(0);
+      expect(await asking(minor)).toEqual({ canAsk: false, limit: 'refused' });
+
+      // The control: the same no, with the details it was given to.
+      const same = await minorApplication();
+      await declined(same, await issued(same));
+      expect(await asking(same)).toEqual({ canAsk: true, limit: null });
+      expect(await ask(same)).toBe('issued');
+      expect(await mailsTo(same.guardianEmail)).toBe(1);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'details changed before the request that was declined are the ones it was given to',
+    async () => {
+      const minor = await minorApplication();
+      await issued(minor);
+      const other = await otherDetails(minor);
+      await declined(minor, await issued(minor));
+      expect(await asking(minor)).toEqual({ canAsk: true, limit: null });
+      expect(await ask(minor)).toBe('issued');
+      expect(await mailsTo(other)).toBe(1);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'details changed while the same guardian is asked again: their link stays, and no page offers to ask',
+    async () => {
+      const minor = await minorApplication();
+      await declined(minor, await issued(minor));
+      await issued(minor);
+      await otherDetails(minor);
+      expect(await liveRequestCount(minor.application)).toBe(1);
+      expect(await asking(minor)).toEqual({ canAsk: false, limit: 'refused' });
+      expect((await applyErrorOf(ask(minor))).code).toBe('declined');
+      expect(await liveRequestCount(minor.application)).toBe(1);
+      const { seasons } = await asApp(world, own(minor.person), (client) =>
+        readDashboard(client, minor.person, new Date()),
+      );
+      expect(seasons.map((each) => each.guardian)).toEqual(['asked']);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'a no staff record after the change opens no link to the new details; a yes they record ends it',
+    async () => {
+      const minor = await minorApplication();
+      await declined(minor, await issued(minor));
+      const other = await otherDetails(minor);
+      expect((await asking(minor)).limit).toBe('refused');
+
+      // What the team hears by phone, all four answers alike.
+      const coordinator = await seedPerson(world, { givenName: 'Coordinator', source: 'staff' });
+      const heard = (yes: boolean): Promise<void> =>
+        asApp(
+          world,
+          madeFor(coordinator, 'applications.record_consent', [season.id]),
+          async (client) =>
+            recordGuardianConsent(client, world.ring, {
+              application: minor.application,
+              expected: await versionOf(minor.application),
+              answers: { processing: yes, rules: yes, photo: yes, chat: yes },
+              method: 'phone',
+              note: 'An example note',
+            }),
+        );
+      await heard(false);
+      expect(await asking(minor)).toEqual({ canAsk: false, limit: 'refused' });
+      expect((await applyErrorOf(ask(minor))).code).toBe('declined');
+      expect(await mailsTo(other)).toBe(0);
+
+      // A yes, and a no after it: the parent took back what they gave under the details that stand.
+      await heard(true);
+      expect(await asking(minor)).toEqual({ canAsk: false, limit: null });
+      await heard(false);
+      expect(await asking(minor)).toEqual({ canAsk: true, limit: null });
+      await otherDetails(minor);
+      expect(await asking(minor)).toEqual({ canAsk: false, limit: 'refused' });
+      expect((await applyErrorOf(ask(minor))).code).toBe('declined');
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'a no staff heard with the details that stand leaves the same guardian to be asked by the link',
+    async () => {
+      const minor = await minorApplication();
+      const coordinator = await seedPerson(world, { givenName: 'Coordinator', source: 'staff' });
+      await asApp(
+        world,
+        madeFor(coordinator, 'applications.record_consent', [season.id]),
+        async (client) =>
+          recordGuardianConsent(client, world.ring, {
+            application: minor.application,
+            expected: await versionOf(minor.application),
+            answers: { processing: false, rules: false, photo: false, chat: false },
+            method: 'phone',
+            note: 'An example note',
+          }),
+      );
+      expect(await asking(minor)).toEqual({ canAsk: true, limit: null });
+      expect(await ask(minor)).toBe('issued');
+      expect(await mailsTo(minor.guardianEmail)).toBe(1);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'whether the details were changed is told to the person of the application and to the request, and to nobody else',
+    async () => {
+      const minor = await minorApplication();
+      await declined(minor, await issued(minor));
+      await otherDetails(minor);
+      const neighbour = await seedPerson(world);
+      const told = (context: Context): Promise<boolean | undefined> =>
+        asApp(world, context, async (client) => {
+          const { rows } = await client.query<{ told: boolean }>(
+            `select guardian_once_refused($1) as told`,
+            [minor.application],
+          );
+          return rows[0]?.told;
+        });
+      expect(await told(own(minor.person))).toBe(true);
+      expect(await told(GUARDIAN_CONSENT)).toBe(true);
+      expect(await told(own(neighbour))).toBe(false);
+      expect(await told(DIGEST)).toBe(false);
+      expect(await told(madeFor(neighbour, 'applications.read', [season.id]))).toBe(false);
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+describe("H7: no link goes to the applicant's own mailbox", () => {
+  test.each([
+    { own: 'mara@example.org', address: 'mara+1@example.org', answer: 'no-email', requests: 0 },
+    { own: 'mara.b@gmail.com', address: 'marab@googlemail.com', answer: 'no-email', requests: 0 },
+    // The control: another mailbox, whose name only begins the same.
+    { own: 'mara.c@example.org', address: 'marac@example.org', answer: 'issued', requests: 1 },
+  ])(
+    'a guardian at $address and an applicant at $own: $answer',
+    async ({ own: applicant, address, answer, requests }) => {
+      const minor = await minorApplication({ email: true, own: applicant, address });
+      const became = await asApp(world, GUARDIAN_CONSENT, (client) =>
+        requestGuardianConsent(client, world.ring, {
+          person: minor.person,
+          application: minor.application,
+          settings: sendSettings(),
+        }),
+      );
+      expect(became).toBe(answer);
+      expect(await requestCount(minor.application)).toBe(requests);
+      expect(
+        await adminCount(world, `select count(*) as n from email_outbox where recipient = $1`, [
+          address,
+        ]),
+      ).toBe(requests);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    "the applicant's address is given to the request alone, for their own application",
+    async () => {
+      const minor = await minorApplication({ email: true, own: 'mara.d@example.org' });
+      const neighbour = await seedPerson(world);
+      const given = (context: Context, person = minor.person): Promise<string | null | undefined> =>
+        asApp(world, context, async (client) => {
+          const { rows } = await client.query<{ email: string | null }>(
+            `select guardian_request_applicant($1, $2) as email`,
+            [minor.application, person],
+          );
+          return rows[0]?.email;
+        });
+      expect(await given(GUARDIAN_CONSENT)).toBe('mara.d@example.org');
+      expect(await given(GUARDIAN_CONSENT, neighbour)).toBeNull();
+      expect(await given(DIGEST)).toBeNull();
+      expect(await given(own(minor.person))).toBeNull();
+      expect(await given(madeFor(neighbour, 'applications.read', [season.id]))).toBeNull();
     },
     LONG_TIMEOUT,
   );

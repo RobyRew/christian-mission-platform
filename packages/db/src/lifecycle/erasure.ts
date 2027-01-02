@@ -161,3 +161,27 @@ export async function carryOutErasures(client: Queryable): Promise<CarriedOut[]>
   await client.query(`select erasure_record_run($1)`, [rows.length]);
   return rows.map((row) => ({ erasure: row.erasure, person: row.person, files: row.files ?? [] }));
 }
+
+/** One public copy of a deleted asset still to be deleted, and whether a published asset names the same file. */
+export interface ErasedCopy {
+  id: string;
+  /** Its name in the public store. */
+  name: string;
+  used: boolean;
+}
+
+/**
+ * The public copies that the erasures of people and seasons left to be deleted (0109_erased_public_files.sql), the
+ * oldest first; none outside the system context `retention`. Whether a file is used is asked under the lock of the
+ * public store, so that the answer holds until the transaction ends.
+ */
+export async function listErasedCopies(client: Queryable): Promise<ErasedCopy[]> {
+  return rowsOf<ErasedCopy>(
+    await client.query('select id::text as id, name, used from erased_public_files()'),
+  );
+}
+
+/** Forgets copies whose files were deleted, or stay for a published asset that names them. */
+export async function forgetErasedCopies(client: Queryable, ids: readonly string[]): Promise<void> {
+  await client.query('select erased_public_files_done($1::uuid[])', [ids]);
+}

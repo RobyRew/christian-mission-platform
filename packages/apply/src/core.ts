@@ -75,6 +75,8 @@ export const FIELD_ERROR_CODES = [
   'not_an_email',
   'not_a_contact',
   'same_phone',
+  // A name that holds what a mail program makes a link of (`personName` below).
+  'not_a_name',
   'wrong_type',
   'unknown_field',
   // A birth date the season does not take (./age.ts): its sentence names the stated age alone.
@@ -493,6 +495,29 @@ function text(
   return normalised.text;
 }
 
+/**
+ * What a mail program makes a link of: the start of an address of the web, an email address, or a dot with a letter or a
+ * digit before it and two letters after it. "Ma. Teresa", "M.ª Teresa" and "J.R. Example" hold none of these.
+ */
+const ADDRESS = /:\/\/|@|www\.|[\p{L}\p{M}\p{N}][.\u3002\uff0e\uff61]\p{L}{2}/iu;
+
+/**
+ * The name of a person, in one line: a text that holds no address. The names of the applicant and of their guardian begin
+ * an email to an address nobody has proven, so an address typed as a name would be sent to it as a link, in the name of
+ * the organisation. Characters that are not seen are passed over when it is looked for.
+ */
+function personName(
+  faults: Faults,
+  field: string,
+  raw: unknown,
+  rule: { max: number; need: boolean },
+): string | undefined {
+  const name = text(faults, field, raw, { ...rule, multiline: false });
+  if (name === undefined || !ADDRESS.test(name.replace(/\p{Cf}/gu, ''))) return name;
+  faults.add(field, 'not_a_name');
+  return undefined;
+}
+
 /** One value of a list (a `select` or a radio group); trimmed, compared as it is. */
 function choice<T extends string>(
   faults: Faults,
@@ -796,9 +821,10 @@ function need(run: Run): boolean {
 function about(run: Run): StepValues {
   const { tree, faults } = run;
   const core: DraftCore = {};
-  const line = (max: number) => ({ max, multiline: false, need: need(run) });
-  put(core, 'givenName', text(faults, 'givenName', tree['givenName'], line(LIMITS.givenName)));
-  put(core, 'familyName', text(faults, 'familyName', tree['familyName'], line(LIMITS.familyName)));
+  const name = (field: 'givenName' | 'familyName') =>
+    personName(faults, field, tree[field], { max: LIMITS[field], need: need(run) });
+  put(core, 'givenName', name('givenName'));
+  put(core, 'familyName', name('familyName'));
   put(
     core,
     'birthDate',
@@ -888,11 +914,7 @@ function readPastor(
   put(
     value,
     'name',
-    text(faults, 'pastor.name', group['name'], {
-      max: LIMITS.personName,
-      multiline: false,
-      need: required,
-    }),
+    personName(faults, 'pastor.name', group['name'], { max: LIMITS.personName, need: required }),
   );
   const reach = contactOf(faults, 'pastor.', group, near, required);
   put(value, 'phone', reach.phone);
@@ -1026,9 +1048,8 @@ function readEmergency(run: Run, group: Tree): Partial<Emergency> {
   put(
     value,
     'name',
-    text(faults, 'emergency.name', group['name'], {
+    personName(faults, 'emergency.name', group['name'], {
       max: LIMITS.personName,
-      multiline: false,
       need: need(run),
     }),
   );
@@ -1079,11 +1100,7 @@ function readGuardian(
   put(
     value,
     'name',
-    text(faults, 'guardian.name', group['name'], {
-      max: LIMITS.personName,
-      multiline: false,
-      need: required,
-    }),
+    personName(faults, 'guardian.name', group['name'], { max: LIMITS.personName, need: required }),
   );
   put(value, 'relationship', relationship(faults, 'guardian.', group, required));
   const reach = contactOf(faults, 'guardian.', group, near, required);
@@ -1209,9 +1226,8 @@ function dependents(run: Run): StepValues {
   const list: Dependent[] = [];
   for (const { position, row } of rows) {
     const prefix = `dependents.${position}.`;
-    const name = text(faults, `${prefix}name`, row['name'], {
+    const name = personName(faults, `${prefix}name`, row['name'], {
       max: LIMITS.personName,
-      multiline: false,
       need: true,
     });
     const years = age(faults, `${prefix}age`, row['age']);

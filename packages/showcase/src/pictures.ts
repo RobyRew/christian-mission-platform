@@ -525,7 +525,11 @@ export async function publishGalleryItem(
   return { ...NOTHING, published };
 }
 
-/** Withdraws a picture of the gallery: the mark first, then the picture unless something else shows it. */
+/**
+ * Withdraws a picture of the gallery: the mark first, then the picture unless something else shows it. One that is down
+ * already takes no mark and no record, and its picture is withdrawn again: the store may have failed when it was taken
+ * down, and its public copy was reached by nothing but a deletion before.
+ */
 export async function unpublishGalleryItem(
   options: Base & { id: unknown; expected: number },
 ): Promise<ChangeResult> {
@@ -535,7 +539,7 @@ export async function unpublishGalleryItem(
   const asset = await refusing(() =>
     withContext(client, context, async (inner) => {
       const row = await lockGalleryItem(inner, id, expected);
-      if (!row.published) return null;
+      if (!row.published) return row.asset;
       await inner.query(
         `update gallery_item set published_at = null, version = version + 1
           where id = $1 and version = $2`,

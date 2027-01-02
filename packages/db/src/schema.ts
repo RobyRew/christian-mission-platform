@@ -1083,6 +1083,18 @@ export const heldForm = pgTable('held_form', {
 });
 
 /**
+ * When an account was signed out on every device (0111_signed_out_everywhere.sql), under a keyed mark whose key is
+ * `app`'s and never here. Reached through four functions alone.
+ */
+export const signedOutEverywhere = pgTable('signed_out_everywhere', {
+  account: bytes('account').primaryKey(),
+  at: instant('at').notNull().defaultNow(),
+  keptUntil: instant('kept_until')
+    .notNull()
+    .default(sql`now() + interval '30 days'`),
+});
+
+/**
  * The sessions of the application (docs/slices/P0-02c.md, part 2): the session helper's store writes a
  * sealed blob and two keyed digests, with times in milliseconds since the epoch.
  */
@@ -2109,6 +2121,16 @@ export const seasonPicture = pgTable('season_picture', {
   retiredAt: instant('retired_at'),
 });
 
+/**
+ * A copy in the public store of a file an erasure deleted (0109_erased_public_files.sql), until the worker has deleted
+ * it too. Written by `lifecycle_free_assets` and reached through two functions alone.
+ */
+export const erasedPublicFile = pgTable('erased_public_file', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  erasedAt: instant('erased_at').notNull().defaultNow(),
+});
+
 /** A survey of a season (docs/slices/P3-07.md, SUR-01, SUR-02): its words, audience and the version it asks. */
 export const survey = pgTable('survey', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -2638,6 +2660,7 @@ export const TABLES = {
   applicant_pass: applicantPass,
   held_form: heldForm,
   app_session: appSession,
+  signed_out_everywhere: signedOutEverywhere,
   redirect,
   content_load: contentLoad,
   stat_counter: statCounter,
@@ -2724,4 +2747,5 @@ export const TABLES = {
   // docs/slices/P1-21.md: the photographs chosen for a season's pictures, and the pictures drawn.
   season_photo: seasonPhoto,
   season_picture: seasonPicture,
+  erased_public_file: erasedPublicFile,
 } as const;

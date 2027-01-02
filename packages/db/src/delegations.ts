@@ -58,9 +58,12 @@ export type DelegationView = DelegationFacts & {
   /** The delegate's name on the list of the delegator, the delegator's on the list of the delegate. */
   givenName: string;
   familyName: string;
+  /** It gives nothing for now: whoever gave it is suspended (0112). */
+  rests: boolean;
 };
 
 interface DelegationRecord extends FactRecord {
+  rests: boolean;
   delegated_from: string | null;
   permission: string | null;
   granted_by: string | null;
@@ -84,12 +87,13 @@ function delegationOf(record: DelegationRecord): DelegationView {
     grantedBy: record.granted_by,
     givenName: record.given_name ?? '',
     familyName: record.family_name ?? '',
+    rests: record.rests,
   };
 }
 
-/** The columns of a delegation with the delegator and the source. */
+/** The columns of a delegation with the delegator, the source and whether it rests. */
 const DELEGATION_COLUMNS = `${FACT_COLUMNS}, a.delegated_from::text as delegated_from, a.permission,
-  a.granted_by::text as granted_by`;
+  a.granted_by::text as granted_by, public.delegation_rests(a.id) as rests`;
 
 async function momentOf(client: Queryable, given: Date | undefined): Promise<Date> {
   if (given !== undefined) return given;

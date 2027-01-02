@@ -877,6 +877,14 @@ async function fillEveryTable(url: string): Promise<{ person: string; season: st
       `INSERT INTO held_form (mark, holder_mark, sealed)
        VALUES (decode(repeat('6a', 32), 'hex'), decode(repeat('6b', 32), 'hex'), decode(repeat('6c', 40), 'hex'))`,
     );
+    // An account signed out on every device (0111_signed_out_everywhere.sql).
+    await client.query(
+      `INSERT INTO signed_out_everywhere (account) VALUES (decode(repeat('6d', 32), 'hex'))`,
+    );
+    // A public copy an erasure left to be deleted (0109_erased_public_files.sql).
+    await client.query(
+      `INSERT INTO erased_public_file (name) VALUES (repeat('6d', 16) || '.webp')`,
+    );
     return { person: personId, season: seasonId };
   });
 }

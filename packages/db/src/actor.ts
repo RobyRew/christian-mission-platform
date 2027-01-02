@@ -81,6 +81,9 @@ function assignmentOf(row: AssignmentRecord): AssignmentRow {
  * transaction, after its lock, so that a role revoked a moment before no longer counts
  * (docs/slices/P1-02.md, "After the review").
  *
+ * A delegation whose giver is suspended is left out (0112): it rests until the suspension is lifted. The database
+ * answers that by a function of its own, since a context made for a permission does not read the giver's record.
+ *
  * With `waiting`, the assignments that wait for the second factor count as active: what the person would
  * hold after the step (the page of a refusal). An access is never decided on such an actor.
  */
@@ -105,7 +108,7 @@ export async function readActor(
               team_id::text as team_id, public.team_season(team_id)::text as team_season, starts_at,
               ends_at, revoked_at, active, permission
        from role_assignment
-       where person_id = $1`,
+       where person_id = $1 and (delegated_from is null or not public.delegation_rests(id))`,
       [id],
     ),
   );

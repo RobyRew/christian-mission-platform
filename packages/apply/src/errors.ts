@@ -19,6 +19,7 @@ import type { StepKey } from './steps.ts';
  * - `already`: the application was already sent with another submission.
  * - `not-editable`: the status no longer takes changes from the applicant.
  * - `limit`: a limit of saves or of guardian requests was reached.
+ * - `declined`: the guardian said no, and their details were written anew since they were asked.
  * - `gone`: a guardian's link that can no longer be used.
  * - `email-held`: the verified address is held by another person, or is a suspended one's.
  */
@@ -34,6 +35,7 @@ export type ApplyErrorCode =
   | 'already'
   | 'not-editable'
   | 'limit'
+  | 'declined'
   | 'gone'
   | 'email-held';
 
@@ -49,6 +51,7 @@ export const APPLY_ERROR_CODES: readonly ApplyErrorCode[] = [
   'already',
   'not-editable',
   'limit',
+  'declined',
   'gone',
   'email-held',
 ];

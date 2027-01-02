@@ -85,6 +85,8 @@ export interface JobHandler<P> {
  */
 export function handlersFor(options: {
   privateDir: string | undefined;
+  /** The public store, which loses the copies the erasures left; without it they wait (docs/hardening.md, H7). */
+  publicDir?: string | undefined;
   notices?: TemplateSettings | undefined;
   /** The keys of web push (docs/slices/P2-12.md); without them the `push-delivery` kind has no handler. */
   push?: PushKeys | undefined;
@@ -110,8 +112,11 @@ export function handlersFor(options: {
   // The reminders of events need the database alone too (docs/slices/P4-07.md).
   handlers.push(eventRemindersHandler());
   // The retention periods and the erasures need the database; the private store, when there is one, loses
-  // the files they freed (docs/slices/P4-02.md).
-  handlers.push(retentionHandler(options.privateDir), erasureHandler(options.privateDir));
+  // the files they freed, and the public one their copies (docs/slices/P4-02.md).
+  handlers.push(
+    retentionHandler(options.privateDir),
+    erasureHandler(options.privateDir, options.publicDir),
+  );
   // The packs of receipt photographs live in the private store: without it none is made, and their expiry
   // has no file to remove (docs/slices/P4-09.md).
   if (options.privateDir !== undefined) {

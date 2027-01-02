@@ -175,7 +175,17 @@ describe('loadConfig, the pictures people share', () => {
     const config = loadConfig({ FILES_PUBLIC_DIR: '/srv/files/public' });
 
     expect(config.pictures).toBeUndefined();
+    expect(config.publicDir).toBeUndefined();
     expect(config.queue).toBeUndefined();
+  });
+
+  // docs/hardening.md, "Hardening review H7": the erasures delete public copies, whether or not pictures are drawn.
+  test('gives the public directory beside the queue, whatever else is set, and none when it is empty', () => {
+    const { DATABASE_WORKER_URL, FILES_PUBLIC_DIR } = PICTURES;
+
+    expect(loadConfig({ DATABASE_WORKER_URL, FILES_PUBLIC_DIR }).publicDir).toBe(FILES_PUBLIC_DIR);
+    expect(loadConfig(PICTURES).publicDir).toBe(FILES_PUBLIC_DIR);
+    expect(loadConfig({ DATABASE_WORKER_URL, FILES_PUBLIC_DIR: '' }).publicDir).toBeUndefined();
   });
 
   test.each([

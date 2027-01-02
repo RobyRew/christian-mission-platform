@@ -89,6 +89,8 @@ export type AssignmentView = AssignmentFacts & {
   /** The assignment it was delegated from, and the one permission it gives (docs/slices/P2-11.md). */
   delegatedFrom: string | null;
   permission: string | null;
+  /** A delegation that gives nothing for now: whoever gave it is suspended (0112). */
+  rests: boolean;
 };
 
 /** The columns of an assignment, in the form `factsOf` reads them. */
@@ -121,6 +123,7 @@ interface ViewRecord extends FactRecord {
   reason: string | null;
   delegated_from: string | null;
   permission: string | null;
+  rests: boolean;
 }
 
 function rowsOf<R>(result: unknown): R[] {
@@ -581,7 +584,8 @@ export async function listAssignments(
       await client.query(
         `select ${FACT_COLUMNS}, p.given_name, p.family_name,
              a.granted_by::text as granted_by, a.revoked_by::text as revoked_by, a.reason,
-             a.delegated_from::text as delegated_from, a.permission
+             a.delegated_from::text as delegated_from, a.permission,
+             public.delegation_rests(a.id) as rests
            from role_assignment a
            left join person p on p.id = a.person_id
            where $1::uuid is null or (a.scope_type = 'season' and a.season_id = $1::uuid)
@@ -606,6 +610,7 @@ export async function listAssignments(
         waiting: waits,
         delegatedFrom: record.delegated_from,
         permission: record.permission,
+        rests: record.rests,
       });
     }
     return views;
