@@ -1554,14 +1554,24 @@
   outline-offset: 0.125rem;
 }
 
-/* What takes the focus comes to rest clear of the bar (WCAG 2.2, 2.4.11; layouts/one.css keeps the rest on a phone). */
-.sd form[data-changes] :is(input, select, textarea, summary, button, a) {
-  scroll-margin-block-end: 6rem;
+/*
+ * What takes the focus comes to rest clear of the bar (WCAG 2.2, 2.4.11). The page keeps the room, not the field: WebKit
+ * leaves the `scroll-margin` of a field out when it brings the field that takes the focus into sight.
+ */
+html:has(.sd-save:not([hidden])) {
+  scroll-padding-block-end: 6rem;
 }
 
 @media (max-width: 63.999rem) {
-  .sd form[data-changes] :is(input, select, textarea, summary, button, a) {
-    scroll-margin-block-end: 2rem;
+  html:has(.sd-save:not([hidden])) {
+    scroll-padding-block-end: calc(7.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* With the text at twice its size the bar is in the page's flow. */
+@media (max-width: 18rem) {
+  html:has(.sd-save:not([hidden])) {
+    scroll-padding-block-end: 2rem;
   }
 }
 

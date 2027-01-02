@@ -1114,9 +1114,9 @@
   white-space: normal;
 }
 
-/* The strip at the foot lies over what scrolls under it. */
-.mo-plan input {
-  scroll-margin-block: 6rem;
+/* The strip at the foot lies over what scrolls under it; WebKit leaves the `scroll-margin` of a field out on focus. */
+html:has(.mo-plan) {
+  scroll-padding-block-end: 6rem;
 }
 
 .mo-plan-table input {
