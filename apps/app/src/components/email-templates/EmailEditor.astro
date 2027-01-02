@@ -4,12 +4,13 @@
  * the same at the organisation's level and at a season's: its words in one language at a time beside the letter as the
  * person will read it, under the words on a phone. The language is chosen for both at once (`:has()` in emails.css;
  * every language is drawn without it), and one that lacks a text says how many. An email whose words the level may not
- * change is its letter alone.
+ * change is its letter alone, and so is every email of an archived season.
  *
  * The form is drawn from the level's own words, else from the words that apply now, so that a first save starts from
  * them. A refused save is drawn again with the values posted and each fault beside its field, listed above the form
  * with a link to each; a reset asks first, and its question carries the version the reset was posted with (hardening
- * review H6, P1-14.1), not the one read afresh.
+ * review H6, P1-14.1), not the one read afresh. Words that name a village, a team or a leader that is still a secret
+ * are asked about before they are saved (docs/slices/P1-24.md, rule 6).
  *
  * Without a script it is a form with Save at its foot and the letter as it is stored. With one the letter follows what
  * is typed, the chips put in what may be written, and the bar comes with the first change (./editor.ts,
@@ -24,6 +25,7 @@ import Notice from '../panel/Notice.astro';
 import Question from '../panel/Question.astro';
 import QuestionFold from '../panel/QuestionFold.astro';
 import { formsOf } from '../panel/said.ts';
+import SecretQuestion from '../panel/SecretQuestion.astro';
 import SaveChanges from '../season-editor/SaveChanges.astro';
 import { utcText } from '../staff/words.ts';
 
@@ -47,10 +49,12 @@ interface Props {
 
 const { stand, result, locale, url } = Astro.props;
 const t = translator(locale);
-const { data, refusal, shown, sent, typed, confirm, confirmExpected } = result;
+const { data, refusal, shown, sent, typed, asks, confirm, confirmExpected } = result;
 const { entry, key, editable } = data;
 const ofSeason = stand.level.kind === 'season';
-const values = result.posted ?? data.values;
+const archived = data.season?.state === 'archived';
+/** An email without a form posts no words: its letter is filled from the stored ones. */
+const values = (editable ? result.posted : undefined) ?? data.values;
 const given = (name: string): string => values[name] ?? '';
 const faults = faultsOf(refusal);
 const last = lastParagraph(values);
@@ -146,16 +150,19 @@ const sentence =
         too_many: t('templates.editor.refused.many'),
         form: t('templates.editor.refused.form'),
         not_found: t('templates.editor.refused.missing'),
+        archived: t('season.knows.archived'),
         failed: undefined,
       }[refusal.kind];
 
-const line = !editable
-  ? t('templates.editor.use.fixed')
-  : data.own !== undefined
-    ? t(ofSeason ? 'templates.editor.use.season' : 'templates.editor.use.own', {
-        time: utcText(locale, data.own.updatedAt),
-      })
-    : t(ofSeason ? 'templates.editor.use.organisation' : 'templates.editor.use.standard');
+const line = archived
+  ? t('season.knows.archived')
+  : !editable
+    ? t('templates.editor.use.fixed')
+    : data.own !== undefined
+      ? t(ofSeason ? 'templates.editor.use.season' : 'templates.editor.use.own', {
+          time: utcText(locale, data.own.updatedAt),
+        })
+      : t(ofSeason ? 'templates.editor.use.organisation' : 'templates.editor.use.standard');
 
 const reset = {
   title: t(ofSeason ? 'templates.editor.reset.title.below' : 'templates.editor.reset.title'),
@@ -217,7 +224,11 @@ const reset = {
     />
   )}
 
-  <p class="em-line">{line}</p>
+  {asks !== undefined && (
+    <SecretQuestion words={asks.secrets} action={action} fields={asks.fields} locale={locale} />
+  )}
+
+  {refusal?.kind !== 'archived' && <p class="em-line">{line}</p>}
   <div class="em-bar">
     <ChoiceChips
       type="radio"
@@ -232,7 +243,7 @@ const reset = {
       }))}
     />
     <div class="em-do">
-      {data.own !== undefined && confirm === undefined && (
+      {editable && data.own !== undefined && confirm === undefined && (
         <QuestionFold
           {...reset}
           id="reset"

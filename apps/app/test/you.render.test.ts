@@ -34,6 +34,7 @@ import {
 import {
   COPY_ASKED,
   COPY_DONE,
+  CORRECTION_ASKED,
   ERASURE_ASKED,
   FILE,
   GOING,
@@ -583,6 +584,9 @@ describe('My data', () => {
     expect(words(data)).toContain(t('portal.account.notGiven'));
     expect(data).toMatch(/name="kind" value="export"/);
     expect(data).toContain('href="/account/data?step=erase"');
+    // What the application does not hold is asked for in a step; the application stays the first way.
+    expect(data).toContain('href="/account/data?step=correct"');
+    expect(data.indexOf(t('you.data.correct'))).toBeLessThan(data.indexOf('step=correct'));
     // Nothing on the page asks for the erasure by itself, and nothing is chosen beforehand.
     expect(data).not.toContain('value="erasure"');
     expect(data).not.toMatch(/type="(?:radio|checkbox)"/);
@@ -601,7 +605,31 @@ describe('My data', () => {
     expect(words(data)).toContain('Earlier requests (1)');
   });
 
-  test('its old address leads there, but for the step before an erasure', async () => {
+  test('a correction stands open with its day and what was written, and among the earlier ones once done', async () => {
+    const open = part(await settings({ you: { ...GOING, requests: [CORRECTION_ASKED] } }), 'data');
+    const row =
+      /<li class="yo-row">(?:(?!<\/li>)[\s\S])*id="correct"[\s\S]*?<\/li>/.exec(open)?.[0] ?? '';
+    expect(words(row)).toContain(
+      'Correct my data Asked on 13 April 2027 My birth date is a day early.',
+    );
+    expect(row).toContain('name="action" value="withdraw"');
+    expect(row).toContain(`name="id" value="${CORRECTION_ASKED.id}"`);
+    expect(row).toContain(t('portal.data.withdraw'));
+    expect(open).not.toContain('step=correct');
+    const done = {
+      ...CORRECTION_ASKED,
+      words: null,
+      state: 'done',
+      closedAt: '2027-04-16T10:00:00.000Z',
+    } as const;
+    const later = part(await settings({ you: { ...GOING, requests: [done] } }), 'data');
+    expect(words(later)).toContain(
+      'Earlier requests (1) Correct my data Closed on 16 April 2027 Done',
+    );
+    expect(later).toContain('step=correct');
+  });
+
+  test('its old address leads there, but for the steps before an erasure and a correction', async () => {
     expect((await open(DataPage, '/account/data?lang=ro')).to).toBe('/me?lang=ro#data');
     const step = await open(DataPage, '/account/data?step=erase');
     expect([step.status, step.to]).toEqual([200, undefined]);
@@ -611,6 +639,18 @@ describe('My data', () => {
     const you = { ...GOING, requests: [ERASURE_ASKED] };
     expect((await open(DataPage, '/account/data?step=erase', { you })).to).toBe('/me#data');
     expect((await open(DataPage, '/account/data?step=erase', { alone: true })).to).toBe('/me#data');
+    for (const lang of ['en', 'ro', 'es'] as const) {
+      const correct = await open(DataPage, `/account/data?step=correct&lang=${lang}`);
+      expect([correct.status, correct.to]).toEqual([200, undefined]);
+      expect(correct.body).toContain(translator(lang)('portal.data.correct.label'));
+    }
+    const asked = { ...GOING, requests: [CORRECTION_ASKED] };
+    expect((await open(DataPage, '/account/data?step=correct', { you: asked })).to).toBe(
+      '/me#data',
+    );
+    expect((await open(DataPage, '/account/data?step=correct', { alone: true })).to).toBe(
+      '/me#data',
+    );
   });
 });
 

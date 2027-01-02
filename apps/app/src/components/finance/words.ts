@@ -122,11 +122,6 @@ export function amountField(locale: Locale, written: string): string {
   return locale !== 'en' && /^-?\d+\.\d{1,2}$/.test(written) ? written.replace('.', ',') : written;
 }
 
-/** Several facts on one line. A dot stays with the fact before it, so that a line never starts with one. */
-export function factsText(facts: readonly (string | undefined)[]): string {
-  return facts.filter((fact) => fact !== undefined).join('\u00a0· ');
-}
-
 /**
  * What an expense is called: its shop, or its category when nobody gave a shop, as a photograph sent at a
  * till seldom has one and several of a day would otherwise all read "Expense".
@@ -142,9 +137,13 @@ export function expenseName(
   return category === undefined ? t('finance.expense.noMerchant') : categoryName(category, locale);
 }
 
-/** Several amounts, one per currency, on one line; a dash for none. */
+/** Several amounts, one per currency, on one line: "MDL 1,250.50 and €20.00"; a dash for none. */
 export function moniesText(locale: Locale, monies: readonly Money[]): string {
-  return monies.length === 0 ? '—' : monies.map((money) => moneyText(locale, money)).join(' · ');
+  return monies.length === 0
+    ? '—'
+    : new Intl.ListFormat(siteDateLocale(locale), { type: 'conjunction' }).format(
+        monies.map((money) => moneyText(locale, money)),
+      );
 }
 
 /** A day `YYYY-MM-DD` as the reader's language writes it. */

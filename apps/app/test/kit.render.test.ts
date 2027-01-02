@@ -125,12 +125,10 @@ describe('Tabs', () => {
 });
 
 describe('Stat', () => {
-  test('several amounts are several lines, given as a list or on one line', async () => {
-    for (const value of [['€100', '$300'], '€100 · $300']) {
-      const markup = await draw(Stat, { label: 'Income', value });
-      expect(markup).toContain('<span>€100</span><span>$300</span>');
-      expect(markup).not.toContain('pk-stat--count');
-    }
+  test('several amounts are several lines', async () => {
+    const markup = await draw(Stat, { label: 'Income', value: ['€100', '$300'] });
+    expect(markup).toContain('<span>€100</span><span>$300</span>');
+    expect(markup).not.toContain('pk-stat--count');
     expect(await draw(Stat, { label: 'Teams', value: '1,204' })).toContain('pk-stat--count');
   });
 });

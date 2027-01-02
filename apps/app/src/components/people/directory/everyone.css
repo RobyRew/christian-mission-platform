@@ -35,6 +35,12 @@
 
 .ev-find--title {
   width: 15.5rem;
+  max-width: 100%;
+}
+
+/* Beside the side bar larger text leaves less than that, and the field is as wide as there is room. */
+.pn-actions:has(> .ev-find--title) {
+  min-width: 0;
 }
 
 .ev-find--page {
@@ -507,22 +513,6 @@
 .ev-foot .ap-pages {
   flex-wrap: wrap;
   margin-inline-start: auto;
-}
-
-/*
- * On a phone the bar of the ticked rows is fixed and has two lines, more than the room the frame keeps for the tab bar.
- * The foot of the list is lifted by the rest, and by more where large text gives the bar a third line.
- */
-@media (max-width: 47.999rem) {
-  .pk-hold:has([data-pick-row] input[type='checkbox']:checked) .ev-foot {
-    margin-block-end: 2rem;
-  }
-}
-
-@media (max-width: 19.999rem) {
-  .pk-hold:has([data-pick-row] input[type='checkbox']:checked) .ev-foot {
-    margin-block-end: 5.5rem;
-  }
 }
 
 /* ---- The bar -------------------------------------------------------------------------------------------- */

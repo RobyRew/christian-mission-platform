@@ -6,14 +6,18 @@
  * is carried out (0105_history.sql), and a correction, which somebody makes in the person's record, waits for the button.
  * The table's policies hold who may, whoever wrote the statements (0034_portal.sql): these functions name the refusals.
  *
+ * A correction says what is wrong in the person's own words, which are personal data (0106_correction.sql): they are read
+ * by the person and by the staff above, and go as the request is closed.
+ *
  * Every change is recorded by its action and the names of its fields; every list read is recorded with its
  * count.
  */
 import { isId, normalId } from '@platform/core/access/scopes';
 import { recordAccess, recordChange } from '@platform/db/records';
+import { charCount, normaliseText } from '@platform/forms/text';
 
 import type { Client } from '../application.ts';
-import { PortalError, RequestUndone, type RequestWork } from './errors.ts';
+import { PortalError, RequestUndone, type RequestWork, WordsRefused } from './errors.ts';
 
 export const REQUEST_KINDS = ['export', 'erasure', 'correction'] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];
@@ -25,10 +29,15 @@ export function isRequestKind(value: unknown): value is RequestKind {
   return typeof value === 'string' && (REQUEST_KINDS as readonly string[]).includes(value);
 }
 
+/** The most characters a person says with what is wrong, as `data_request_words` counts them. */
+export const CORRECTION_LONGEST = 1000;
+
 /** One request, as its person sees it. */
 export interface OwnRequest {
   id: string;
   kind: RequestKind;
+  /** What is wrong, of a correction that is open. */
+  words: string | null;
   state: RequestState;
   /** ISO 8601. */
   createdAt: string;
@@ -52,6 +61,7 @@ export interface StaffRequest extends OwnRequest {
 interface Row {
   id: string;
   kind: RequestKind;
+  words: string | null;
   state: RequestState;
   created_at: Date | string;
   closed_at: Date | string | null;
@@ -65,6 +75,7 @@ function ownOf(row: Row): OwnRequest {
   return {
     id: row.id,
     kind: row.kind,
+    words: row.words,
     state: row.state,
     createdAt: iso(row.created_at),
     closedAt: row.closed_at === null ? null : iso(row.closed_at),
@@ -78,6 +89,15 @@ function idOf(value: unknown): string {
   return id;
 }
 
+/** What is wrong, as it is kept, or `WordsRefused` without the words in it. */
+function wordsOf(value: unknown): string {
+  const read = normaliseText(typeof value === 'string' ? value : '', true);
+  if ('error' in read) throw new WordsRefused(read.error);
+  if (read.text === '') throw new WordsRefused('missing');
+  if (charCount(read.text) > CORRECTION_LONGEST) throw new WordsRefused('long');
+  return read.text;
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // The person
 // ---------------------------------------------------------------------------------------------------------
@@ -86,7 +106,7 @@ function idOf(value: unknown): string {
 export async function listOwnRequests(client: Client, person: string): Promise<OwnRequest[]> {
   if (!isId(person)) return [];
   const { rows } = await client.query(
-    `select id::text as id, kind, state, created_at, closed_at
+    `select id::text as id, kind, words, state, created_at, closed_at
        from data_request
       where person_id = $1
       order by state = 'open' desc, created_at desc, id`,
@@ -102,21 +122,23 @@ export async function listOwnRequests(client: Client, person: string): Promise<O
 }
 
 /**
- * Makes the person's request of `input.kind`. Refused: `invalid` for a kind that is none, `exists` when one
- * of that kind is open already. Gives the request made.
+ * Makes the person's request of `input.kind`, a correction with `input.words`. Refused: `invalid` for a kind that is
+ * none, `WordsRefused` for a correction that does not say what is wrong, `exists` when one of that kind is open already.
+ * Gives the request made.
  */
 export async function askRequest(
   client: Client,
   person: string,
-  input: { kind: unknown },
+  input: { kind: unknown; words?: unknown },
 ): Promise<OwnRequest> {
   const { kind } = input;
   if (!isId(person) || !isRequestKind(kind)) throw new PortalError('invalid');
+  const words = kind === 'correction' ? wordsOf(input.words) : null;
   const { rows } = await client.query(
-    `insert into data_request (kind) values ($1)
+    `insert into data_request (kind, words) values ($1, $2)
        on conflict (person_id, kind) where state = 'open' do nothing
-     returning id::text as id, kind, state, created_at, closed_at`,
-    [kind],
+     returning id::text as id, kind, words, state, created_at, closed_at`,
+    [kind, words],
   );
   const [row] = rows as Row[];
   if (row === undefined) throw new PortalError('exists');
@@ -124,7 +146,7 @@ export async function askRequest(
     action: 'data_request.ask',
     entity: 'data_request',
     entityId: row.id,
-    fields: ['kind'],
+    fields: words === null ? ['kind'] : ['kind', 'words'],
   });
   return ownOf(row);
 }
@@ -143,7 +165,7 @@ export async function withdrawRequest(
   const { rows } = await client.query(
     `update data_request set state = 'withdrawn', closed_by = $2
       where id = $1 and person_id = $2 and state = 'open'
-     returning id::text as id, kind, state, created_at, closed_at`,
+     returning id::text as id, kind, words, state, created_at, closed_at`,
     [id, person],
   );
   const [row] = rows as Row[];
@@ -204,7 +226,7 @@ export async function requestWork(client: Client, id: string): Promise<RequestWo
  */
 export async function listRequests(client: Client, zone = 'UTC'): Promise<StaffRequest[]> {
   const { rows } = await client.query(
-    `select r.id::text as id, r.kind, r.state, r.created_at, r.closed_at, r.person_id::text as person,
+    `select r.id::text as id, r.kind, r.words, r.state, r.created_at, r.closed_at, r.person_id::text as person,
             p.given_name || ' ' || p.family_name as person_name,
             (r.created_at at time zone $2 + interval '1 month') at time zone $2 as due_at,
             c.given_name || ' ' || c.family_name as closed_by_name,
@@ -270,7 +292,7 @@ export async function closeRequest(
   const { rows } = await client.query(
     `update data_request set state = 'done', closed_by = $2
       where id = $1 and state = 'open'
-     returning id::text as id, kind, state, created_at, closed_at`,
+     returning id::text as id, kind, words, state, created_at, closed_at`,
     [id, actor],
   );
   const [row] = rows as Row[];

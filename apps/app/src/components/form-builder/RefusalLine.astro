@@ -49,7 +49,7 @@ const lines = (refusal?.kind === 'invalid' ? inFormOrder(refusal.faults) : []).m
       id: named === undefined ? undefined : fault.question,
     };
   }
-  return { text: `${named} · ${words}: ${what}`, id: controlId(fault.question, fault.field) };
+  return { text: `${named}, ${words}: ${what}`, id: controlId(fault.question, fault.field) };
 });
 ---
 

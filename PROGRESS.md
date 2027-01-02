@@ -1636,3 +1636,18 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   for a correction of one's data.
 - Not done: the way for a person to ask for that correction, the pages that manage the website, the words no page uses
   any more.
+
+### 2027-01-02: what the reviews of the one app left (0106)
+
+- 0106: a person asks for a correction of their data on their own page, in their own words, which are kept while the
+  request is open and emptied when it is closed; they withdraw it there. The words of an automatic email that name a
+  village or a leader still secret are asked about before they are saved.
+- The emails of an archived season are read only.
+- Twelve colours tell the teams apart, and from the thirteenth a second mark.
+- More than a hundred people ticked at once are told so before the press; a name of a team that is taken leads to that
+  team; a file dropped on the strip of the materials is taken while its form for a link is open.
+- No facts joined by dots in the app, its messages and its emails; a test reads the sources.
+- All people took the number of its columns from a style attribute, which the policy of the pages leaves out. A test
+  refuses any.
+- Not done: "today" is counted in UTC in the tasks, the exchange rates, the names of exports and the calendar, and is a
+  day behind for the first hours after midnight; the page of Messages is wider than a phone at 200 % text.

@@ -7,6 +7,9 @@
  * Without a script every part is a field of one form. With it (./strip.ts) "Add" opens the browser's chooser at once, a
  * file may be let go anywhere on the page, and the name of the file fills the rest in: "A-son-comes-home_ES.pdf" goes to
  * that lesson as its Spanish. The line under the name says what was understood, and what is wrong with a refused post.
+ *
+ * Opened for a link the strip holds the field of a file too, out of the page and of the post: a file let go over the page
+ * takes the place of the link.
  */
 import { type Locale, translator } from '@platform/i18n';
 import { acceptAttribute } from '@platform/media/kinds';
@@ -112,6 +115,18 @@ const words: StripWords = {
   unseen: t('materials.done.unseen'),
   words: t('materials.wordsNext'),
   languages: { en: inText('en'), ro: inText('ro'), es: inText('es') },
+  ...(asked.link
+    ? {
+        link: {
+          words: t('materials.useLink'),
+          href: to.add({
+            add: 'link',
+            ...(missing === undefined ? {} : { to: missing.material.id, locale: language }),
+          }),
+          title: t('materials.titleNote'),
+        },
+      }
+    : {}),
 };
 const titleFault = fault === 'title' || fault === 'title_long' || fault === 'title_markup';
 ---
@@ -131,10 +146,10 @@ const titleFault = fault === 'title' || fault === 'title_long' || fault === 'tit
   <div class:list={['ma-what', asked.link && 'ma-what--link']}>
     {asked.link ? (
       <>
-        <span class="ma-tile">
+        <span class="ma-tile" data-strip-link>
           <Icon name="link" size={22} />
         </span>
-        <span class="ma-address">
+        <span class="ma-address" data-strip-link>
           <label class="pn-hidden" for="material-url">
             {t('resources.admin.field.url')}
           </label>
@@ -152,6 +167,16 @@ const titleFault = fault === 'title' || fault === 'title_long' || fault === 'tit
             aria-invalid={fault === 'link' || fault === 'none' ? 'true' : undefined}
           />
         </span>
+        <fieldset hidden disabled data-strip-file>
+          <FileField
+            id="material-file"
+            name="file"
+            words={t('materials.file')}
+            accept={acceptAttribute(['pdf'])}
+            describedby="material-line"
+            quiet
+          />
+        </fieldset>
       </>
     ) : (
       <FileField
@@ -174,7 +199,7 @@ const titleFault = fault === 'title' || fault === 'title_long' || fault === 'tit
       {line}
     </p>
   </div>
-  <a class="ma-plain ma-other" href={other}>
+  <a class="ma-plain ma-other" href={other} data-strip-other>
     {t(asked.link ? 'materials.useFile' : 'materials.useLink')}
   </a>
   <div class="ma-picks">

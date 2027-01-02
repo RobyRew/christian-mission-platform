@@ -7,34 +7,62 @@
 
 [data-team] {
   --pk-team: var(--mp-team-none);
+  --pk-team-mark: var(--pk-team);
+  --pk-team-ring: none;
 }
 
-[data-team='blue'] {
+[data-team|='blue'] {
   --pk-team: var(--mp-team-blue);
 }
 
-[data-team='aqua'] {
+[data-team|='aqua'] {
   --pk-team: var(--mp-team-aqua);
 }
 
-[data-team='pink'] {
+[data-team|='pink'] {
   --pk-team: var(--mp-team-pink);
 }
 
-[data-team='green'] {
+[data-team|='green'] {
   --pk-team: var(--mp-team-green);
 }
 
-[data-team='violet'] {
+[data-team|='violet'] {
   --pk-team: var(--mp-team-violet);
 }
 
-[data-team='red'] {
+[data-team|='red'] {
   --pk-team: var(--mp-team-red);
 }
 
-[data-team='yellow'] {
+[data-team|='yellow'] {
   --pk-team: var(--mp-team-yellow);
+}
+
+[data-team|='teal'] {
+  --pk-team: var(--mp-team-teal);
+}
+
+[data-team|='plum'] {
+  --pk-team: var(--mp-team-plum);
+}
+
+[data-team|='olive'] {
+  --pk-team: var(--mp-team-olive);
+}
+
+[data-team|='brown'] {
+  --pk-team: var(--mp-team-brown);
+}
+
+[data-team|='indigo'] {
+  --pk-team: var(--mp-team-indigo);
+}
+
+/* The colour a second time in one season: its square is open, and a ring goes around the initials. */
+[data-team$='-2'] {
+  --pk-team-mark: radial-gradient(circle, transparent 0.1875rem, var(--pk-team) 0.21875rem);
+  --pk-team-ring: inset 0 0 0 0.125rem var(--pk-team);
 }
 
 .pk-face {
@@ -45,6 +73,7 @@
   height: 2.125rem;
   border-radius: 50%;
   background: color-mix(in srgb, var(--pk-team, var(--mp-team-none)) 17%, var(--panel));
+  box-shadow: var(--pk-team-ring, none);
   color: color-mix(in oklab, var(--pk-team, var(--mp-team-none)) 62%, var(--ink));
   font-size: 0.75rem;
   font-weight: 700;
@@ -115,7 +144,7 @@
   width: 0.625rem;
   height: 0.625rem;
   border-radius: 0.25rem;
-  background: var(--pk-team, var(--mp-team-none));
+  background: var(--pk-team-mark, var(--mp-team-none));
 }
 
 @media (forced-colors: active) {

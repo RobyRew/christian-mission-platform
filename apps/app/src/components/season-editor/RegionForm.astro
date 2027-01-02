@@ -94,7 +94,7 @@ const chosen = values['country'] ?? '';
         .filter((country) => !has.includes(country.code))
         .map(({ code, name }) => (
           <option value={code} selected={code === chosen}>
-            {placed.has(code) ? `${name} · ${placed.get(code) ?? ''}` : name}
+            {placed.has(code) ? `${name}, ${placed.get(code) ?? ''}` : name}
           </option>
         ))}
     </select>

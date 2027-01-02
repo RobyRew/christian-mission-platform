@@ -59,7 +59,15 @@ import type pg from 'pg';
 import { asStaff } from '../../../staff.ts';
 import { nameIn } from '../../teams/words.ts';
 import { countIn } from '../overview.ts';
-import { dayText, documentText, moneyText, paidText, personText, stateText } from '../words.ts';
+import {
+  dayText,
+  documentText,
+  moniesText,
+  moneyText,
+  paidText,
+  personText,
+  stateText,
+} from '../words.ts';
 
 import { balanceLines, columnText, rateSourceText, reconciliationStateText } from './words.ts';
 
@@ -305,11 +313,12 @@ function byTeamSheet(words: Words): Sheet {
       units(left),
       text(reconciliationStateText(t, ledger)),
       text(
-        settled
-          .map((each) =>
-            moneyText(words.locale, { amountMinor: each.balance, currency: each.currency }),
-          )
-          .join(' · '),
+        settled.length === 0
+          ? ''
+          : moniesText(
+              words.locale,
+              settled.map((each) => ({ amountMinor: each.balance, currency: each.currency })),
+            ),
       ),
     ];
   });
@@ -636,10 +645,7 @@ function pdfReport(words: Words): Uint8Array<ArrayBuffer> {
     pages.row([
       { value: figure.label, at: LEFT },
       {
-        value:
-          figure.monies.length === 0
-            ? '—'
-            : figure.monies.map((each) => money(each.amountMinor, each.currency)).join(' · '),
+        value: moniesText(locale, figure.monies),
         at: RIGHT,
         right: true,
       },
@@ -693,12 +699,7 @@ function pdfReport(words: Words): Uint8Array<ArrayBuffer> {
       figures.allocationMinor === null || currency === null
         ? '—'
         : money(figures.allocationMinor, currency),
-      ...states.map(
-        (state) =>
-          spentInBase(figures, [state])
-            .map((part) => money(part.amountMinor, part.currency))
-            .join(' · ') || '—',
-      ),
+      ...states.map((state) => moniesText(locale, spentInBase(figures, [state]))),
       left === null || currency === null ? '—' : money(left, currency),
     ];
     pages.row(
@@ -719,7 +720,7 @@ function pdfReport(words: Words): Uint8Array<ArrayBuffer> {
       pages.row([
         { value: categoryName(category, locale), at: LEFT },
         {
-          value: spent.map((part) => money(part.amountMinor, part.currency)).join(' · '),
+          value: moniesText(locale, spent),
           at: RIGHT,
           right: true,
         },

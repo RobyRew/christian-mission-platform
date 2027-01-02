@@ -120,7 +120,7 @@ describe('the combinations of the theme', () => {
       expect(described).toContain(`state in a tag: ${state} on ${state}-soft`);
     }
     const teams = [...theme.keys()].filter((token) => token.startsWith('--mp-team-'));
-    expect(teams).toHaveLength(8);
+    expect(teams).toHaveLength(13);
     for (const token of teams) {
       const team = token.slice('--mp-team-'.length);
       expect(described.filter((what) => what.startsWith(`initials in the ${team} team`))).toEqual([

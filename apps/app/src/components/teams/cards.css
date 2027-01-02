@@ -341,6 +341,7 @@
   color: var(--ink-2);
   font-size: 0.8125rem;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .tm-card-line.tm-warn {
@@ -817,21 +818,23 @@
 
 .tm-levels-row {
   display: flex;
+  flex-wrap: wrap;
   max-width: 100%;
-  border-radius: 9999rem;
+  border-radius: calc(var(--mp-target) / 2);
   background: var(--mp-press);
 }
 
 .tm-levels-row > button {
-  width: var(--mp-target);
+  min-width: var(--mp-target);
   min-height: var(--mp-target);
   margin: 0;
-  padding: 0;
+  padding: 0 0.875rem;
   border: 0;
   border-radius: 9999rem;
   background: none;
   color: var(--ink-2);
   font: inherit;
+  font-size: var(--mp-text-small);
   font-weight: 590;
   cursor: pointer;
 }
@@ -1068,10 +1071,15 @@
   display: none;
 }
 
-/* Without a script the sheet is a part of the page, which stands over the bar of a phone while it holds it open. */
-.pn-main:has(.tm-new[open]) {
-  position: relative;
-  z-index: 50;
+/*
+ * Without a script the sheet is a part of the page, which stands over the bar of a phone while it holds it open. Beside
+ * the side bar there is no such bar, and the page lifted so far came out over the edge of its own sheet.
+ */
+@media (max-width: 63.999rem) {
+  .pn-main:has(.tm-new[open]) {
+    position: relative;
+    z-index: 50;
+  }
 }
 
 @supports (position-anchor: --tm-new) {
@@ -1143,11 +1151,35 @@
   box-sizing: border-box;
   width: 100%;
   min-height: var(--mp-target);
+  padding: 0.5rem 0.75rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 0.875rem;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
+.tm-new-field > input[aria-invalid='true'] {
+  border-width: 0.125rem;
+  border-color: var(--rw-danger);
 }
 
 .tm-new-fault {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
   color: var(--rw-danger);
   font-size: var(--mp-text-small);
+}
+
+.pn .tm-new-fault a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .tm-new-foot {

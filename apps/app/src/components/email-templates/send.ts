@@ -1,7 +1,8 @@
 /**
  * "Send me one" (docs/slices/P1-22.md, section 3.9): the email as it stands in the form, saved or not, sent to the
- * confirmed address of whoever pressed it, in the language they look at. The words are checked as a save checks them
- * and rendered as the email itself is, with the invented people of the letter beside the form.
+ * confirmed address of whoever pressed it, in the language they look at; where the words may not be changed, as it goes
+ * now. The words are checked as a save checks them and rendered as the email itself is, with the invented people of the
+ * letter beside the form.
  *
  * It is a message of its own kind, `template.test`, so that it is counted apart from the emails to people, and it is
  * recorded with the key and the season, never the words or the address.
@@ -75,7 +76,7 @@ export async function sendOne(
     >,
     settings,
     posted === undefined
-      ? undefined
+      ? page.applied
       : {
           key,
           seasonId: season?.id ?? null,

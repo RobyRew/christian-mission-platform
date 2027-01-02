@@ -993,11 +993,11 @@ a.pk-row:active {
     column-gap: 0;
   }
 
-  /* The point stands after a value that has another after it, so that no line starts with one. */
+  /* A comma stands after a value that has another after it, as in a sentence. */
   .pk-table
     .pk-td--sub:not(.pk-td--empty):has(~ .pk-td--sub:not(.pk-td--empty))
     .pk-td-value::after {
-    content: '\00a0·\00a0';
+    content: ',\00a0';
   }
 
   /* No narrower than its longest word, which a share of a narrow row had cut in two. */

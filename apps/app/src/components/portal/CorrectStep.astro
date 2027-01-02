@@ -1,0 +1,66 @@
+---
+/**
+ * The step that asks for a correction of what the person cannot correct themselves (/account/data?step=correct): one
+ * field, what is wrong, in their own words. Words that were not taken stand in it again with the sentence of what to
+ * change; they are personal data and go in the post alone, never in an address.
+ */
+import type { WordsFault } from '@platform/apply/portal/errors';
+import { CORRECTION_LONGEST } from '@platform/apply/portal/requests';
+import { type Locale, type MessageKey, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+
+import { REFUSAL_WORDS } from './words.ts';
+
+import './person.css';
+
+interface Props {
+  /** Where the form posts. */
+  action: string;
+  /** The way out: the page the step was opened from. */
+  back: string;
+  locale: Locale;
+  /** What was typed in a post that was not taken. */
+  typed: string;
+  /** Why it was not taken: the words themselves, or a correction that is open already. */
+  fault: WordsFault | 'exists' | undefined;
+}
+
+const { action, back, locale, typed, fault } = Astro.props;
+const t = translator(locale);
+const FAULT_WORDS: Readonly<Record<WordsFault | 'exists', MessageKey>> = {
+  missing: 'portal.data.correct.missing',
+  long: 'forms.error.too_long',
+  markup: 'forms.error.markup',
+  control_character: 'forms.error.control_character',
+  exists: REFUSAL_WORDS.exists,
+};
+---
+
+<form method="post" action={action} class="pe-erase">
+  <input type="hidden" name="action" value="ask" />
+  <input type="hidden" name="kind" value="correction" />
+  <div class="pe-wrong">
+    <label for="correct-words">{t('portal.data.correct.label')}</label>
+    <textarea
+      id="correct-words"
+      name="words"
+      rows="5"
+      required
+      maxlength={CORRECTION_LONGEST}
+      aria-invalid={fault === undefined ? undefined : 'true'}
+      aria-describedby={fault === undefined ? undefined : 'correct-fault'}
+    >{typed}</textarea>
+    {fault !== undefined && (
+      <p class="pe-fault" id="correct-fault" role="alert">
+        {t(FAULT_WORDS[fault], { max: String(CORRECTION_LONGEST) })}
+      </p>
+    )}
+  </div>
+  <div class="pe-buttons">
+    <Action kind="primary">{t('portal.data.correct.button')}</Action>
+    <Action kind="quiet" href={back}>
+      {t('lifecycle.erase.cancel')}
+    </Action>
+  </div>
+</form>

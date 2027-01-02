@@ -305,10 +305,12 @@ export interface EditorPage {
   key: TemplateKey;
   entry: TemplateEntry;
   season: LevelSeason | undefined;
-  /** Whether the words may be changed at this level at all. */
+  /** Whether the words may be changed here: those the level may have, unless its season is archived. */
   editable: boolean;
   /** The level's own words, when it has them. */
   own: Override | undefined;
+  /** The words that apply now; none when they are the standard ones. */
+  applied: Override | undefined;
   /** The level whose words apply now. */
   applies: LevelName;
   /** The level whose words apply once the level's own are removed. */
@@ -351,8 +353,9 @@ export async function loadEditor(
     key,
     entry,
     season,
-    editable: isEditable(level, key),
+    editable: isEditable(level, key) && season?.state !== 'archived',
     own,
+    applied,
     applies,
     below,
     expected: own === undefined ? '' : own.updatedAt.toISOString(),

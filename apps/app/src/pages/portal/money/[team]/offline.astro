@@ -103,9 +103,7 @@ const back = page === undefined ? undefined : await leaderBack(Astro, actor, pag
     title={t('sync.expense.title')}
     locale={locale}
     actor={actor}
-    documentTitle={
-      page === undefined ? undefined : `${t('sync.expense.title')} · ${page.team.name}`
-    }
+    documentTitle={page === undefined ? undefined : `${t('sync.expense.title')}, ${page.team.name}`}
     back={back}
     offline
   >

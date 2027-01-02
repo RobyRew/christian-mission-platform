@@ -27,7 +27,8 @@ import {
 // docs/slices/P1-13.md (decisions 10 and 28), P1-S4 and docs/slices/P1-22.md, 3.4: what staff do with the list of
 // people in a browser. The rows ticked and the one change made for them, where Enter on a tick must change nothing but
 // opens the sheet that asks for a status; the sheet that narrows the list, on a phone and while the screen widens; the
-// status of a row on a phone; an address of the list from before; and a list saved, opened, renamed and removed. And
+// status of a row on a phone; what the bar of the ticked rows draws on a small desk; the title with a long word and with
+// large text; an address of the list from before; and a list saved, opened, renamed and removed. And
 // 3.1 of the same: an answer given on a record, which asks first in a sheet over it, and is taken back with its email.
 // Signed in as Ana, the System Admin of the seed.
 //
@@ -63,6 +64,8 @@ const CLIENT = {
   answer: 227,
   before: 229,
   everyone: 231,
+  title: 188,
+  desk: 192,
 } as const;
 
 async function asAna(
@@ -182,6 +185,22 @@ test.describe(`the list of people (applications) ${HOME_TAG}`, () => {
   }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await asAna(page, request, testInfo, { client: CLIENT.sheet, path: WAITING });
+
+    // With a row ticked the page ends over the bar at its foot, on however many lines the bar stands.
+    const last = page.locator('[data-pick-row]').last();
+    await last.locator('input[name="item"]').check();
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate(() => {
+        scrollTo(0, document.documentElement.scrollHeight);
+      });
+      const row = await last.boundingBox();
+      const bar = await page.locator('[data-pick-bar]').boundingBox();
+      expect((row?.y ?? 0) + (row?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
+    }
+    await last.locator('input[name="item"]').uncheck();
+    await page.setViewportSize({ width: 390, height: 844 });
+
     const status = page.locator('.ap-status-open').first();
     const size = await status.boundingBox();
     expect(size?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -204,6 +223,68 @@ test.describe(`the list of people (applications) ${HOME_TAG}`, () => {
     // The list under it takes a click.
     await page.locator('.ap-person-name a').first().click();
     await expect(page).toHaveURL((url) => /^\/people\/[0-9a-f-]{36}$/.test(url.pathname));
+    expect(blockedRequests).toEqual([]);
+  });
+
+  test('on a small desk the bar has its own buttons alone, and its list of acts opens over the button', async ({
+    page,
+    request,
+    blockedRequests,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await asAna(page, request, testInfo, { client: CLIENT.desk, path: WAITING });
+    await page.locator('[data-pick-row] input[name="item"]').first().check();
+    const bar = page.locator('[data-pick-bar]');
+    await expect(bar).toBeVisible();
+    // The status line of a phone has two buttons of its own, which a desk has at the end of its title.
+    for (const hand of await page.locator('.ap-foot .ap-hand').all())
+      await expect(hand).toBeHidden();
+
+    const more = bar.locator('button[popovertarget="ap-acts"]');
+    await more.click();
+    const acts = page.locator('#ap-acts');
+    await expect(acts).toBeVisible();
+    const [list, button] = [await acts.boundingBox(), await more.boundingBox()];
+    if (list === null || button === null) throw new Error('The acts or their button have no place');
+    expect(list.y + list.height).toBeLessThanOrEqual(button.y);
+    expect(button.y - (list.y + list.height)).toBeLessThanOrEqual(24);
+    expect(Math.abs(list.x + list.width - (button.x + button.width))).toBeLessThanOrEqual(2);
+    expect(blockedRequests).toEqual([]);
+  });
+
+  test('a title of one long word breaks, and an ordinary word stands whole with the text at 200%', async ({
+    page,
+    request,
+    blockedRequests,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await asAna(page, request, testInfo, { client: CLIENT.title, path: WAITING });
+    // Set by a script: the policy of the page takes no style sheet of a test.
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('font-size', '200%', 'important');
+    });
+    const title = page.getByRole('heading', { level: 1 });
+    /** On how many lines the title stands, and whether the page has to be moved sideways. */
+    const drawn = (text: string) =>
+      title.evaluate((heading, word) => {
+        heading.textContent = word;
+        const range = document.createRange();
+        range.selectNodeContents(heading);
+        return {
+          lines: new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size,
+          sideways: document.documentElement.scrollWidth > window.innerWidth,
+        };
+      }, text);
+    for (const width of [320, 390, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await drawn('Responsabilidades'), String(width)).toEqual({
+        lines: 1,
+        sideways: false,
+      });
+      const long = await drawn('Exemplificare'.repeat(7));
+      expect(long.lines, String(width)).toBeGreaterThan(1);
+      expect(long.sideways, String(width)).toBe(false);
+    }
     expect(blockedRequests).toEqual([]);
   });
 

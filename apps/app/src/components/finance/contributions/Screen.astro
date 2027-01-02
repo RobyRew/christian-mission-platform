@@ -264,7 +264,7 @@ const held = marks
               ticked={held.map(({ application }) => application)}
               locale={locale}
             />
-            <PickBar locale={locale} count={held.length} clear={at()}>
+            <PickBar locale={locale} count={held.length} clear={at()} most={EXPORT_IDS}>
               <span class="co-ticked-sum" data-co-ticked></span>
               <Action form={TICKED} name="action" value="contribution.remind">
                 {t('applications.remind.action')}

@@ -291,6 +291,20 @@ describe('whose settings these are', () => {
     expect(marked).toContain('/season');
   });
 
+  test('each list of links has a name of its own: the bar of the app is called "Sections" too', async () => {
+    for (const lang of ['en', 'ro', 'es'] as const) {
+      const { body } = await open(DatesPage, `/season?lang=${lang}`);
+      const names = tags(body, 'nav').map(({ attributes }) => attributes.get('aria-label'));
+      expect(names).toContain(translator(lang)('panel.tabs'));
+      expect(names).toContain(translator(lang)('season.settings.sections'));
+      // The side bar at a desk and the bar at the foot of a phone are never drawn together.
+      const drawn = new Set(names);
+      drawn.delete(translator(lang)('panel.tabs'));
+      const rest = names.filter((name) => name !== translator(lang)('panel.tabs'));
+      expect(rest).toHaveLength(drawn.size);
+    }
+  });
+
   test('a coordinator of one season opens their own, whichever is in hand, and is not led to its deletion', async () => {
     const { status, body } = await dates({
       as: COORDINATOR,

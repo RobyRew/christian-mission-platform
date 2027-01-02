@@ -48,9 +48,18 @@ const title = t('portal.offline.title');
 </App>
 
 <style is:global>
-  /* The label of a list as the portal's frame draws it, whose sizes this frame has not. */
+  /* The label of a list as the frame of a person's own pages draws it (layouts/portal.css), which this page has not:
+     a heading in ink, no word in capitals. */
+  .app-main .pk-list-group {
+    gap: 0.75rem;
+  }
+
   .app-main .pk-list-group .pk-list-label {
-    color: var(--ink-2);
-    font-size: calc(var(--mp-text-small) * 0.8);
+    padding-inline: 0;
+    color: var(--ink);
+    font-size: calc(var(--mp-text-body) * 1.18);
+    letter-spacing: var(--mp-tracking-heading);
+    line-height: var(--mp-leading-heading);
+    text-transform: none;
   }
 </style>

@@ -65,6 +65,27 @@
   display: none;
 }
 
+/* More are ticked than one press takes: under the rest of the bar, on a line of its own. */
+.pk-hold-most {
+  flex: 1 0 100%;
+  margin: 0;
+  padding-inline: 0.25rem;
+  padding-block-end: 0.25rem;
+  color: var(--rw-warn);
+  font-size: var(--mp-text-small);
+  font-weight: 600;
+}
+
+.pk-hold-most[hidden] {
+  display: none;
+}
+
+/* What would send them rests until they are fewer. */
+.pk-hold .pk-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* Boxes ticked after the page was drawn: without a script the style is what counts them. */
 @media (scripting: none) {
   .pk-hold-count {
@@ -143,6 +164,27 @@
 
   .pn:has(.pk-hold [data-pick-row] input[type='checkbox']:checked) .sh-dock {
     display: none;
+  }
+
+  /*
+   * It is higher than the tab bar, by as many lines as its things to do take: in a narrow window, in larger text, in
+   * another language. The page ends by its height further down, and what the keyboard reaches stops over it, so that the
+   * last rows of the list are never under it. The script tells the height (pick-bar.ts); without one it is taken for two
+   * lines, and for three on a small phone or in larger text. Both rooms stand at the page and not at the row: WebKit
+   * leaves the `scroll-margin` of a field out when the field takes the focus.
+   */
+  html {
+    --pk-bar: clamp(7.5rem, (22rem - 100vw) * 999, 12rem);
+  }
+
+  html:has(.pk-hold [data-pick-row] input[type='checkbox']:checked) {
+    scroll-padding-block-end: calc(var(--pk-bar) + 1.625rem + env(safe-area-inset-bottom));
+  }
+
+  .sh:has(.pk-hold [data-pick-row] input[type='checkbox']:checked) .pn-main {
+    padding-block-end: calc(
+      max(var(--pn-tabbar) + 3rem, var(--pk-bar) + 1.625rem) + env(safe-area-inset-bottom)
+    );
   }
 }
 

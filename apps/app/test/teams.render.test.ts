@@ -8,9 +8,14 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { PLACES } from '@platform/core/access/harness';
 import { translator } from '@platform/i18n';
+import { statsOf } from '@platform/season/teams/board';
+import { TeamError } from '@platform/season/teams/errors';
+import { MOST_MOVED } from '@platform/season/teams/move';
 
 import type * as LeaderOf from '../src/components/leader/load.ts';
 import { loadTeamDays } from '../src/components/leader/load.ts';
+import type * as ActionsOf from '../src/components/teams/actions.ts';
+import { performTeamsAction } from '../src/components/teams/actions.ts';
 import type * as LoadOf from '../src/components/teams/load.ts';
 import {
   loadMoveTargets,
@@ -74,6 +79,10 @@ vi.mock('../src/components/teams/load.ts', async (importOriginal) => ({
   loadTeamPage: vi.fn(),
   loadTeamsPage: vi.fn(),
   loadTeamWork: vi.fn(),
+}));
+vi.mock('../src/components/teams/actions.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof ActionsOf>()),
+  performTeamsAction: vi.fn(),
 }));
 vi.mock('../src/components/leader/load.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof LeaderOf>()),
@@ -213,6 +222,12 @@ describe('the teams', () => {
     expect(part(html, 'h1', '')).toContain('Teams');
   });
 
+  test('the bar of whoever is ticked knows how many one press moves', async () => {
+    const { html } = await teams();
+    expect(html).toMatch(new RegExp(`<[^>]*data-most="${String(MOST_MOVED)}"`));
+    expect(words(html)).toContain(t('pick.most', { count: String(MOST_MOVED) }));
+  });
+
   test('whoever reads them without managing them moves nobody and is offered nothing to do', async () => {
     vi.mocked(loadTeamsPage).mockResolvedValue(teamsPageOf({ manage: false }));
     const { status, html, text } = await teams(
@@ -314,6 +329,75 @@ describe('a new team', () => {
     expect(sheet).toContain('Dealul Verde');
     expect(sheet).not.toContain(`value="${placeAt(1)}"`);
     expect(sheet).toMatch(/<input[^>]*name="back"[^>]*value="\/people"/);
+  });
+
+  test('with a name that is taken says so and leads to the team that has it', async () => {
+    vi.mocked(performTeamsAction).mockRejectedValue(new TeamError('taken', ['name']));
+    const refused = await open(SeasonTeams, POSTS, {
+      pattern: '/admin/seasons/[season]/teams',
+      params: { season: SEASON },
+      form: new URLSearchParams([
+        ['action', 'team.add'],
+        ['new-place', '  livada MARE '],
+      ]),
+    });
+    expect(refused.status).toBe(409);
+    const sheet = part(refused.html, 'dialog', 'id="team-new"');
+    expect(sheet).toMatch(/^<dialog[^>]*\sopen/);
+    const fault = part(sheet, 'p', 'id="team-place-fault"');
+    expect(words(fault)).toContain(t('teams.fault.taken'));
+    expect(/<a[^>]*href="([^"]*)"/.exec(fault)?.[1]).toBe(`/teams/${teamId(2)}`);
+    expect(words(fault)).toContain('Open Livada Mare');
+    // What was typed stands in the field again, with the script (Complete.astro) and in the plain field without it.
+    const again = [...sheet.matchAll(/<input[^>]*name="new-place"[^>]*>/g)].map(([field]) => field);
+    expect(again).toHaveLength(2);
+    for (const field of again) expect(field).toMatch(/value="\s*livada MARE\s*"/);
+  });
+});
+
+describe('the experience of people', () => {
+  /** The people of the second team with these levels, the others with none written down. */
+  const levelled = (...levels: (1 | 2 | 3)[]) => {
+    const board = boardOf();
+    const teams = board.teams.map((team, index) => {
+      if (index !== 1) return team;
+      const members = team.members.map((person, at) => ({ ...person, level: levels[at] ?? null }));
+      return { ...team, members, stats: statsOf(members) };
+    });
+    return { ...board, teams };
+  };
+
+  test('is chosen in words for somebody in hand, and the one they have is pressed', async () => {
+    const { html } = await teams(`?person=${someone(boardOf(), 'Victor').person}`);
+    const choices = [...html.matchAll(/<button[^>]*name="level"[^>]*>[\s\S]*?<\/button>/g)].map(
+      ([button]) => `${words(button).trim()}${button.includes('aria-pressed="true"') ? ' *' : ''}`,
+    );
+    expect(choices).toEqual(['None', 'Some *', 'A lot']);
+  });
+
+  test.each([
+    ['en', 'Experience', '2 with none, 1 with some, 1 with a lot'],
+    ['ro', 'Experiență', '2 fără, 1 cu puțină, 1 cu multă'],
+    ['es', 'Experiencia', '2 sin experiencia, 1 con alguna, 1 con mucha'],
+  ])('of a team says in words how many have how much (%s)', async (lang, name, line) => {
+    const board = levelled(1, 2, 1, 3);
+    const [, team] = board.teams;
+    if (team === undefined) throw new Error('No second team');
+    vi.mocked(loadTeamPage).mockResolvedValue({
+      board,
+      team,
+      opening: openingOf(),
+      days: daysOf(),
+      locations: [],
+      manage: true,
+    });
+    const { text } = await open(TeamPage, `/teams/${teamId(2)}?lang=${lang}`, {
+      pattern: '/teams/[team]',
+      params: { team: teamId(2) },
+    });
+    expect(text).toContain(`${name} ${line}`);
+    // "Experience 1: 4" said a number that only the organisation's papers explain.
+    expect(text).not.toMatch(new RegExp(`${name} \\d:`));
   });
 });
 
@@ -461,6 +545,17 @@ describe('the post of a move', () => {
   test('an Undo says on the page it came from what became of it', async () => {
     vi.mocked(performUndo).mockResolvedValue('undone');
     expect((await post(['action', 'undo'], ['act', ACT])).to).toBe('/teams?undo=undone');
+  });
+
+  // The page of a browser without the script of the bar, which says it before the press.
+  test('one of more people than it moves says how many it takes', async () => {
+    vi.mocked(performMove).mockRejectedValue(new TeamError('invalid', ['most']));
+    const { status, html } = await post(
+      ['person', `${ilinca.person}:-`],
+      ['team', `${teamId(5)}:helper`],
+    );
+    expect(status).toBe(422);
+    expect(words(part(html, 'div', 'role="alert"'))).toContain('No more than 100 at once');
   });
 
   test('one that names no team draws the teams again, with whoever was ticked still ticked', async () => {

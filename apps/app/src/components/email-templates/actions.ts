@@ -13,6 +13,11 @@
  * it with the stored version before it asks, and its question carries the version that was posted
  * (hardening review H6, P1-14.1): the question used to be asked without the comparison and to carry the
  * version read afresh, so a confirmed reset removed words saved meanwhile, which the person never saw.
+ *
+ * Whoever gets one of these emails may not know their team yet. A save whose words name a village, a team or a leader
+ * that is still a secret asks first (docs/slices/P1-24.md, rule 6), of the season or, for the organisation's words, of
+ * every season within reach; a name that stands in the stored words already was asked about when it was written. The
+ * words of an archived season are refused, whatever the form says.
  */
 import { EmailError } from '@platform/email/errors';
 import {
@@ -22,6 +27,7 @@ import {
 } from '@platform/email/templates/catalogue';
 import {
   checkOverride,
+  type Override,
   type OverrideTexts,
   readOverrides,
   resetOverride,
@@ -29,13 +35,16 @@ import {
 } from '@platform/email/templates/store';
 import { recordChange } from '@platform/db/records';
 import type { Translated } from '@platform/forms/definition';
+import { secretNames, secretsIn } from '@platform/season/teams/secret';
 import type pg from 'pg';
 
+import { answerOf } from '../panel/question.ts';
+import type { SecretWords } from '../panel/secret-words.ts';
 import { FieldFaults, oneLine, UnknownAction } from '../staff/form.ts';
 
 import { MOST_PARAGRAPHS, seasonOfLevel } from './load.ts';
 import { isEditable, type Level } from './paths.ts';
-import { TemplateNotFound } from './refusal.ts';
+import { ArchivedSeason, TemplateNotFound } from './refusal.ts';
 
 /**
  * The largest form the editor reads, in bytes: 24 texts of up to 1,000 code points, each written escaped
@@ -44,10 +53,14 @@ import { TemplateNotFound } from './refusal.ts';
 export const TEMPLATE_FORM_MAX_BYTES = 196_608;
 
 /**
- * What a post did: an action done, or the question asked before a reset, with the version the reset was
- * posted with (`expected` as the form wrote it), which the question's form carries.
+ * What a post did: an action done; the question asked before a reset, with the version the reset was
+ * posted with (`expected` as the form wrote it), which the question's form carries; or the one before a save, of the
+ * secret names its words hold.
  */
-export type Outcome = { done: 'save' | 'reset' } | { confirm: 'reset'; expected: string };
+export type Outcome =
+  | { done: 'save' | 'reset' }
+  | { confirm: 'reset'; expected: string }
+  | { confirm: 'save'; secrets: SecretWords };
 
 export interface PostInput {
   level: Level;
@@ -155,6 +168,27 @@ export function entityOf(key: TemplateKey): string {
   return `email_template.${key}`;
 }
 
+/** Every text of the words of an email, in every language. */
+function textsOf(words: OverrideTexts | undefined): (string | undefined)[] {
+  if (words === undefined) return [];
+  return [words.subject, words.preheader, words.heading, ...words.paragraphs, words.action].flatMap(
+    (text) => [text?.en, text?.ro, text?.es],
+  );
+}
+
+/** The level's own words as they are stored, when they are the version the form was drawn with; else `stale`. */
+async function storedWords(
+  client: pg.PoolClient,
+  key: TemplateKey,
+  season: string | null,
+  expected: Date | undefined,
+): Promise<Override | undefined> {
+  const stored = await readOverrides(client, key, season ?? undefined);
+  const own = season === null ? stored.org : stored.season;
+  if (own?.updatedAt.getTime() !== expected?.getTime()) throw new EmailError('invalid', 'stale');
+  return own;
+}
+
 async function save(
   client: pg.PoolClient,
   input: PostInput,
@@ -165,6 +199,13 @@ async function save(
   const faults = faultsOfTexts(input.key, posted, input.allowedOrigins);
   if (faults.size > 0) throw new FieldFaults(faults);
   const expected = expectedOf(input.form);
+  if (answerOf(input.form) !== 'yes') {
+    const own = await storedWords(client, input.key, season, expected);
+    const secret = await secretNames(client, season);
+    const known = secretsIn(secret, textsOf(own));
+    const names = secretsIn(secret, textsOf(posted.texts)).filter((name) => !known.includes(name));
+    if (names.length > 0) return { confirm: 'save', secrets: { names, readers: 'people' } };
+  }
   const saved = await saveOverride(client, {
     key: input.key,
     seasonId: season,
@@ -197,9 +238,7 @@ async function reset(
   if (expected === undefined) throw new EmailError('invalid', 'stale');
   // The version is compared before the question is asked: words saved or removed since the editor read
   // them are refused as stale, and the question is never asked of words the person did not see.
-  const stored = await readOverrides(client, input.key, season ?? undefined);
-  const own = season === null ? stored.org : stored.season;
-  if (own?.updatedAt.getTime() !== expected.getTime()) throw new EmailError('invalid', 'stale');
+  await storedWords(client, input.key, season, expected);
   if (input.form.get('confirm') !== 'yes') {
     return { confirm: 'reset', expected: expected.toISOString() };
   }
@@ -214,11 +253,13 @@ async function reset(
 
 /**
  * Runs the action a form posts on `key` at `level`, inside the page's transaction. A key whose words the level may not
- * change is answered as one that does not exist, though its email stands in the list.
+ * change is answered as one that does not exist, though its email stands in the list; an archived season keeps its words.
  */
 export async function performPost(client: pg.PoolClient, input: PostInput): Promise<Outcome> {
   if (!isEditable(input.level, input.key)) throw new TemplateNotFound();
-  const season = (await seasonOfLevel(client, input.level))?.id ?? null;
+  const of = await seasonOfLevel(client, input.level);
+  if (of?.state === 'archived') throw new ArchivedSeason();
+  const season = of?.id ?? null;
   switch (input.form.get('action')) {
     case 'save':
       return save(client, input, season);

@@ -111,7 +111,9 @@ describe('what was asked for', () => {
 
   test('a correction leads to the record, and is marked done by whoever made it', async () => {
     const row = rowOf((await draw()).body, 'Ioana Example');
-    expect(words(row)).toContain('Asked on 12 May for their data to be corrected.');
+    expect(words(row)).toContain(
+      'Asked on 12 May for their data to be corrected. My birth date is a day early. It is 12 April 1998.',
+    );
     expect(row).toContain(`href="/everyone/${id(203)}"`);
     expect(row).toContain('name="action" value="close"');
     expect(buttons(row)).toEqual([

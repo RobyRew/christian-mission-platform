@@ -162,6 +162,7 @@ function noteOf(request: StaffRequest): string | undefined {
                         </a>
                       )}
                       <span class="lc-line">{askedText(t, locale, request)}</span>
+                      {request.words !== null && <p class="lc-said">{request.words}</p>}
                       {note !== undefined && <span class="lc-line">{note}</span>}
                     </div>
                     <span class:list={['lc-due', due.late && 'lc-due--late']}>{due.text}</span>

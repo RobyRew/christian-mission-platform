@@ -21,7 +21,7 @@ import { type TeamColour } from '../panel/faces.ts';
 import { fullName, languagesOf, listed, shortName, wishLines } from './cards.ts';
 import { OUT } from './moving.ts';
 import type { Hand } from './TeamCard.astro';
-import { functionText } from './words.ts';
+import { functionText, levelText } from './words.ts';
 
 interface Props {
   hand: Hand;
@@ -109,7 +109,7 @@ const stays = person.consentMissing;
           value={person.level === each ? 'none' : String(each)}
           aria-pressed={person.level === each ? 'true' : 'false'}
         >
-          {String(each)}
+          {levelText(t, each)}
         </button>
       ))}
     </span>

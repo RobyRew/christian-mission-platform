@@ -41,6 +41,8 @@ export interface Held {
   /** The confirmed address of whoever asks; null for an account without one. */
   address: string | null;
   queued: Queued[];
+  /** The villages, teams and leaders that are still a secret, by the season they are of; `null` reads them all. */
+  secrets: { season: string; kind: 'place' | 'team' | 'leader'; name: string }[];
   recorded: { action: unknown; entity: unknown; season: unknown }[];
   /** Run after a read of the table: somebody else's save between two statements of the page. */
   afterRead?: (() => void) | undefined;
@@ -50,6 +52,7 @@ export const held = (over: Partial<Held> = {}): Held => ({
   rows: [],
   address: 'mircea@example.org',
   queued: [],
+  secrets: [],
   recorded: [],
   ...over,
 });
@@ -110,6 +113,11 @@ function answerOf(state: Held, text: string, values: unknown[]): readonly object
   if (/select id::text as id, name from season\s+where id = any/.test(text)) {
     const asked = values[0] as string[];
     return asked.includes(SEASON_ID) ? [{ id: SEASON_ID, name: FRAME_SEASON.name }] : [];
+  }
+  if (text.includes('from secret_names(')) {
+    return state.secrets
+      .filter(({ season }) => values[0] === null || season === values[0])
+      .map(({ kind, name }) => ({ kind, name, written: [name] }));
   }
   if (/^\s*delete from email_template/.test(text)) {
     const gone = state.rows.filter(

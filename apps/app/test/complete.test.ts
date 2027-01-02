@@ -2,6 +2,9 @@
 // need no browser: which answers hold what is typed, which rows lie between two, what letting go over a team does, how
 // fast a list scrolls at its edge, what the numbers are called, and the colour of a team. What the scripts do on a page
 // is in tests/e2e/specs/complete.spec.ts, what the routes answer in complete.integration.test.ts.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, test, vi } from 'vitest';
 
 import { searchWords } from '@platform/db/search';
@@ -10,7 +13,7 @@ import { holds, narrowed } from '../src/components/panel/complete.ts';
 import { type DragWords, foreseen, namesIn, pull } from '../src/components/panel/drag.ts';
 import { TEAM_COLOURS, teamColour } from '../src/components/panel/faces.ts';
 import { isPageKey } from '../src/components/panel/keys.ts';
-import { between } from '../src/components/panel/pick-bar.ts';
+import { between, tooMany } from '../src/components/panel/pick-bar.ts';
 import { counted, filled } from '../src/components/panel/said.ts';
 
 describe('the answers that are there while a new one is asked for', () => {
@@ -83,6 +86,26 @@ describe('what letting go over a team does', () => {
   });
 });
 
+test('more in hand than one press takes are refused in the words of the bar of their list', () => {
+  const SAID = 'No more than 100 at once';
+  /** A list with this bar; what is asked of it is all a page gives. */
+  const list = (most: string | undefined): Element => {
+    const bar = {
+      dataset: most === undefined ? {} : { most },
+      querySelector: () => (most === undefined ? null : { textContent: `\n  ${SAID} ` }),
+    };
+    return { closest: () => null, querySelector: () => bar } as unknown as Element;
+  };
+  const inside = (round: Element) => ({ closest: () => round }) as unknown as Element;
+  expect(tooMany(list('100'), 101)).toBe(SAID);
+  expect(tooMany(list('100'), 100)).toBeUndefined();
+  expect(tooMany(list(undefined), 4000)).toBeUndefined();
+  // The rows are dragged in a part of the list, or the list lies in what they are dragged in.
+  expect(tooMany(inside(list('100')), 101)).toBe(SAID);
+  const none = { closest: () => null, querySelector: () => null } as unknown as Element;
+  expect(tooMany(none, 4000)).toBeUndefined();
+});
+
 test('the hand names three and leaves the others to its number', () => {
   const hand = ['Ana', 'Ion', 'Eva', 'Dan'].map((short) => ({ short }));
   expect(namesIn(hand.slice(0, 3))).toBe('Ana, Ion, Eva');
@@ -111,9 +134,36 @@ test('a number is said in the form its language gives it', () => {
   expect(filled('{a} and {b}', { a: '1' })).toBe('1 and {b}');
 });
 
-test('the first seven teams of a season have a colour each, and the eighth the first again', () => {
+test('the first twelve teams of a season have a colour each, and the next twelve the same with a second mark', () => {
+  expect(TEAM_COLOURS).toHaveLength(12);
   expect(TEAM_COLOURS.map((_, order) => teamColour(order))).toEqual([...TEAM_COLOURS]);
-  expect(teamColour(7)).toBe(TEAM_COLOURS[0]);
+  expect(teamColour(7)).not.toBe(teamColour(0));
+  expect(teamColour(12)).toBe(`${TEAM_COLOURS[0]}-2`);
+  const looks = Array.from({ length: 24 }, (_, order) => teamColour(order));
+  expect(new Set(looks).size).toBe(24);
+  expect(teamColour(24)).toBe(teamColour(0));
+});
+
+test('each colour of a team is drawn: its token, and a mark of its own where it comes a second time', () => {
+  const css = readFileSync(
+    fileURLToPath(new URL('../src/components/panel/face.css', import.meta.url)),
+    'utf8',
+  );
+  const tokens = readFileSync(
+    fileURLToPath(new URL('../../../packages/ui/src/tokens.css', import.meta.url)),
+    'utf8',
+  );
+  for (const colour of TEAM_COLOURS) {
+    // `|=` takes the colour and the same with its second mark.
+    expect(css).toContain(`[data-team|='${colour}'] {\n  --pk-team: var(--mp-team-${colour});`);
+    // Once for a light page, and for a dark one by the person's choice and by the device's.
+    expect(tokens.split(`--mp-team-${colour}:`)).toHaveLength(4);
+  }
+  const second = /\[data-team\$='-2'\] \{([^}]*)\}/.exec(css)?.[1];
+  expect(second).toContain('--pk-team-mark: radial-gradient(');
+  expect(second).toContain('--pk-team-ring: inset');
+  expect(css).toMatch(/\.pk-team::before \{[^}]*background: var\(--pk-team-mark,/);
+  expect(css).toMatch(/\.pk-face \{[^}]*box-shadow: var\(--pk-team-ring, none\)/);
 });
 
 describe('a letter is a key of the page', () => {

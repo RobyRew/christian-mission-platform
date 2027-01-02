@@ -201,6 +201,20 @@ describe('the emails of a season', () => {
     expect(decoded(body)).not.toContain(t('templates.editor.button.below'));
   });
 
+  test('the button back to the shared words says what it does, and not whose words they are', () => {
+    for (const locale of ['en', 'ro', 'es'] as const) {
+      const say = translator(locale);
+      const button = say('templates.editor.button.below');
+      expect(button.length, button).toBeLessThanOrEqual(18);
+      // The mark of a row says that the words are the organisation's: the same words on a button read as a mark.
+      expect(button).not.toBe(say('templates.editor.level.organisation'));
+      expect(button).not.toBe(say('templates.editor.use.organisation'));
+    }
+    // Not "Ia": its capital is drawn as a small l, and "la textele comune" is a label again.
+    expect(translator('ro')('templates.editor.button.below')).toMatch(/^Pune /);
+    expect(translator('es')('templates.editor.button.below')).toMatch(/^Usar /);
+  });
+
   test('an email it may have no words of its own for is 404', async () => {
     const { status, body } = await open(SeasonOne, '/season/emails/trip.reminder');
     expect(status).toBe(404);
@@ -352,13 +366,15 @@ describe('"Send me one"', () => {
 
   test('a fixed email is sent as it is, whatever the post holds', async () => {
     const state = held();
-    const { status } = await open(Posts, '/admin/email-templates/trip.reminder', {
+    const { status, body } = await open(Posts, '/admin/email-templates/trip.reminder', {
       state,
       body: { send: 'one', shown: 'ro', 'heading.en': 'Other words' },
     });
     expect(status).toBe(200);
     expect(state.queued[0]).toMatchObject({ locale: 'ro' });
     expect(state.queued[0]?.text).not.toContain('Other words');
+    // Nothing was typed that the page could keep: its letter is the email as it stands.
+    expect(letterIn(body, 'ro')).toContain(translator('ro')('email.trip.reminder.heading'));
   });
 });
 
@@ -409,6 +425,145 @@ describe('a save', () => {
     const links = [...body.matchAll(/<a href="#(tpl-[^"]+)"/g)].map(([, id]) => id);
     expect(links).toEqual(['tpl-heading-en', 'tpl-action-en']);
     expect(fieldOf(body, 'heading.en')?.get('value')).toBe('Hello {team}');
+  });
+});
+
+// docs/slices/P1-24.md, rule 6: whoever is accepted may not know their team yet.
+describe('words that name a village, a team or a leader that is still a secret', () => {
+  const SECRETS: Held['secrets'] = [
+    { season: SEASON_ID, kind: 'place', name: 'Valea Exemplu' },
+    { season: SEASON_ID, kind: 'leader', name: 'Radu Example' },
+    { season: OTHER, kind: 'team', name: 'Riverside' },
+  ];
+  const NAMES = { 'paragraphs.1.en': 'You go to valea EXEMPLU, with Radu Example.' };
+  const question = (body: string): string =>
+    /<dialog[^>]*\sopen[\s\S]*?<\/dialog>/.exec(body)?.[0] ?? '';
+  const save = (state: Held, over: Record<string, string>, of: 'season' | 'organisation') => {
+    const [page, at] =
+      of === 'season' ? ([SeasonPosts, SEASON_POSTS] as const) : ([Posts, POSTS] as const);
+    return open(page, at, { state, body: { action: 'save', ...WORDS, ...over } });
+  };
+  const ofSeason = { season_id: SEASON_ID };
+
+  test.each([
+    ['season', ofSeason],
+    ['organisation', {}],
+  ] as const)('are asked about before they are saved as the %s’s', async (level, over) => {
+    const state = held({ rows: [wordsRow(over)], secrets: SECRETS });
+    const asked = await save(state, NAMES, level);
+    expect([asked.status, asked.to]).toEqual([200, undefined]);
+    expect([state.rows, state.recorded]).toEqual([[wordsRow(over)], []]);
+    const sheet = question(asked.body);
+    expect(textOf(sheet)).toContain('Valea Exemplu');
+    expect(textOf(sheet)).toContain('Radu Example');
+    expect(textOf(sheet)).toContain(t('secretWords.readers.people'));
+    // Everything typed goes with the answer, and stands in the form behind it.
+    const fields = tags(sheet, 'input').map(({ attributes }) => [
+      attributes.get('name'),
+      attributes.get('value'),
+    ]);
+    expect(fields).toContainEqual(['paragraphs.1.en', NAMES['paragraphs.1.en']]);
+    expect(fields).toContainEqual(['expected', SAVED.toISOString()]);
+    expect(fieldOf(asked.body, 'heading.en')?.get('value')).toBe(WORDS['heading.en']);
+
+    const kept = await save(state, { ...NAMES, confirm: 'no' }, level);
+    expect([kept.status, kept.to, question(kept.body)]).toEqual([200, undefined, '']);
+    expect(kept.body).toContain(NAMES['paragraphs.1.en']);
+    expect(state.rows).toEqual([wordsRow(over)]);
+
+    expect((await save(state, { ...NAMES, confirm: 'yes' }, level)).to).toContain('?done=save');
+    expect(state.recorded).toHaveLength(1);
+    expect(JSON.stringify(state.rows)).toContain(NAMES['paragraphs.1.en']);
+  });
+
+  test('are looked for in every text and language, in the season alone for its own words', async () => {
+    for (const field of ['heading.en', 'paragraphs.0.ro', 'action.es']) {
+      const state = held({ rows: [wordsRow()], secrets: SECRETS });
+      const { body } = await save(state, { [field]: 'Valea Exemplu' }, 'organisation');
+      expect(textOf(question(body)), field).toContain('Valea Exemplu');
+    }
+    const team = { 'heading.en': 'Welcome to Riverside' };
+    const every = held({ rows: [wordsRow()], secrets: SECRETS });
+    expect(question((await save(every, team, 'organisation')).body)).not.toBe('');
+    const one = held({ rows: [wordsRow(ofSeason)], secrets: SECRETS });
+    expect((await save(one, team, 'season')).to).toContain('?done=save');
+    // The subject, where it is the office's own.
+    const consent = '/admin/email-templates/guardian.consent_request';
+    const typed = {
+      ...WORDS,
+      expected: '',
+      'subject.en': 'About Valea Exemplu',
+      'heading.en': 'A question for you',
+      'paragraphs.0.en': 'Please answer it.',
+    };
+    const { body } = await open(Posts, consent, {
+      state: held({ secrets: SECRETS }),
+      body: { action: 'save', ...typed },
+    });
+    expect(textOf(question(body))).toContain('Valea Exemplu');
+  });
+
+  test('a name that stood in the words before is not asked about again', async () => {
+    const before = wordsRow({ heading: { en: 'Welcome to Valea Exemplu' } });
+    const state = held({ rows: [before], secrets: SECRETS });
+    const { to } = await save(state, { 'heading.en': 'See you in Valea Exemplu' }, 'organisation');
+    expect(to).toContain('?done=save');
+  });
+
+  test('over words somebody else saved meanwhile nothing is asked', async () => {
+    const state = held({ rows: [wordsRow()], secrets: SECRETS });
+    const { status, body } = await save(
+      state,
+      { ...NAMES, expected: '2027-01-01T00:00:00.000Z' },
+      'organisation',
+    );
+    expect([status, question(body)]).toEqual([409, '']);
+  });
+});
+
+describe('an archived season', () => {
+  const words = wordsRow({ season_id: SEASON_ID, heading: { en: 'Kept as it was' } });
+  beforeEach(() => {
+    vi.mocked(getSeason).mockResolvedValue(settingsSeason({ state: 'archived' }));
+  });
+
+  test('draws an email as it stood, with nothing to change in it', async () => {
+    const { status, body } = await open(SeasonOne, `/season/emails/${KEY}`, {
+      state: held({ rows: [words] }),
+    });
+    expect(status).toBe(200);
+    expect(letterIn(body, 'en')).toContain('Kept as it was');
+    expect(body).toContain(t('season.knows.archived'));
+    expect(fieldOf(body, 'heading.en')).toBeUndefined();
+    expect(body).not.toContain('value="save"');
+    expect(body).not.toContain('value="reset"');
+  });
+
+  test.each([
+    ['save', { ...WORDS }],
+    ['save', { ...WORDS, confirm: 'yes' }],
+    ['reset', { expected: SAVED.toISOString(), confirm: 'yes' }],
+  ])('refuses a %s that comes by its address', async (action, fields) => {
+    const state = held({ rows: [words] });
+    const { status, to, body } = await open(SeasonPosts, SEASON_POSTS, {
+      state,
+      body: { action, ...fields },
+    });
+    expect([status, to]).toEqual([409, undefined]);
+    expect([state.rows, state.recorded]).toEqual([[words], []]);
+    expect(textOf(body).split(t('season.knows.archived'))).toHaveLength(2);
+    expect(letterIn(body, 'en')).toContain('Kept as it was');
+  });
+
+  test('"Send me one" sends it as it stood, whatever the post holds', async () => {
+    const state = held({ rows: [words] });
+    const { status } = await open(SeasonPosts, SEASON_POSTS, {
+      state,
+      body: { send: 'one', ...WORDS },
+    });
+    expect(status).toBe(200);
+    expect(state.queued[0]?.text).toContain('Kept as it was');
+    expect(state.queued[0]?.text).not.toContain('Welcome');
   });
 });
 

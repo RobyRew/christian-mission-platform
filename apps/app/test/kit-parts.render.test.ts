@@ -20,6 +20,7 @@ import Beside from '../src/components/panel/Beside.astro';
 import DoneLine from '../src/components/panel/DoneLine.astro';
 import PersonList from '../src/components/panel/PersonList.astro';
 import PersonRow from '../src/components/panel/PersonRow.astro';
+import PickBar from '../src/components/panel/PickBar.astro';
 import { DONE_LINE, RECORD_HEADING } from '../src/components/panel/record.ts';
 import Strip from '../src/components/panel/Strip.astro';
 
@@ -318,6 +319,31 @@ describe('the row of a person or a thing', () => {
     expect(await draw(PersonList, { label: 'Teams' })).toMatch(
       /<ul role="list" aria-label="Teams">/,
     );
+  });
+});
+
+describe('the bar of what is ticked', () => {
+  const bar = (count: number, most?: number) =>
+    draw(
+      PickBar,
+      { locale: 'en', count, clear: '/teams', most },
+      { default: '<button>Move</button>' },
+    );
+
+  test('says how many one press takes as soon as more are ticked, and not before', async () => {
+    const said = t('pick.most', { count: '100' });
+    const fewer = await bar(100, 100);
+    expect(fewer).toContain('data-most="100"');
+    expect(fewer).toMatch(new RegExp(`data-pick-most hidden[^>]*>\\s*${said}`));
+    const more = await bar(112, 100);
+    expect(more).toContain('112 people');
+    expect(more).toMatch(new RegExp(`data-pick-most>\\s*${said}`));
+  });
+
+  test('says nothing of it where the server takes whatever a page holds', async () => {
+    const markup = await bar(3);
+    expect(markup).not.toContain('data-most');
+    expect(markup).not.toContain('data-pick-most');
   });
 });
 

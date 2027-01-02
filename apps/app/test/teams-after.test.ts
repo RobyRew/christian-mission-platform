@@ -134,6 +134,22 @@ describe('who has not opened theirs', () => {
 });
 
 describe('the reminder', () => {
+  // A button "Remind" for a leader was drawn where the server answered no such thing: the one there is now posts the
+  // reminder of an application, which knows an unopened team (db/migrations/0096_team_clues.sql, `reminder_state`).
+  test('is offered for a leader who has not opened theirs like for everybody of the team', async () => {
+    const leader = board.teams[5]?.members[0];
+    if (leader === undefined) throw new Error('No sixth leader');
+    expect(leader.member?.function).toBe('leader');
+    const shut = openings(members.length).map((each) =>
+      each.person === leader.person ? { ...each, state: 'ready' as const, openedAt: null } : each,
+    );
+    vi.mocked(readOpenings).mockResolvedValue(shut);
+    vi.mocked(askRemind).mockImplementation((_pool, _actor, _settings, ids) =>
+      Promise.resolve({ people: ids.map((id) => asked(id)), preview: null }),
+    );
+    expect((await load())?.remind).toEqual([leader.application]);
+  });
+
   test('is offered for those it reaches of the team, who were told a day ago or more', async () => {
     const told = openings(34).map((each, index) =>
       index === 35 ? { ...each, toldAt: new Date(NOW.getTime() - DAY / 2) } : each,

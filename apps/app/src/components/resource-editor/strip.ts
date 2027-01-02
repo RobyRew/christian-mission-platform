@@ -2,7 +2,8 @@
  * The quicker ways of the strip that adds a material (AddStrip.astro). "Add" at the end of the title opens the strip and
  * the browser's chooser without another page; a file may be let go anywhere over the page; and the name of the file says
  * its title, its language and the material it belongs to (./propose.ts), which the fields take as long as nobody chose
- * something else in them. The form is sent by its button as it is without this script.
+ * something else in them. A strip that was opened for a link becomes one for the file that is let go. The form is sent by
+ * its button as it is without this script.
  */
 import { filled, wordsOn } from '../panel/said.ts';
 import { choiceOf, proposed, type Taker } from './propose.ts';
@@ -15,6 +16,8 @@ export interface StripWords {
   /** Said of a new song while no file is chosen. */
   words: string;
   languages: Readonly<Record<string, string>>;
+  /** Of a strip opened for a link: what leads back to the link once a file took its place, and the note of the title. */
+  link?: { words: string; href: string; title: string } | undefined;
 }
 
 const hasFiles = (event: DragEvent): boolean =>
@@ -24,6 +27,8 @@ export function startStrip(document: Document): void {
   const strip = document.querySelector<HTMLFormElement>('form[data-strip]');
   if (strip === null) return;
   const file = strip.querySelector<HTMLInputElement>('input[type="file"]');
+  /** The field of the file while the strip takes a link: it is not in the page, and posts nothing. */
+  let kept = strip.querySelector<HTMLFieldSetElement>('fieldset[data-strip-file]');
   const line = strip.querySelector<HTMLElement>('[data-strip-line]');
   const to = strip.querySelector<HTMLSelectElement>('select[name="to"]');
   const locale = strip.querySelector<HTMLSelectElement>('select[name="locale"]');
@@ -64,7 +69,7 @@ export function startStrip(document: Document): void {
     line.classList.remove('ma-line--fault');
     line.textContent =
       material === undefined
-        ? file?.files?.length === 0
+        ? kept === null && file?.files?.length === 0
           ? to.value === 'new.song'
             ? says.words
             : ''
@@ -92,6 +97,20 @@ export function startStrip(document: Document): void {
       named = title.value;
     }
     tell();
+  };
+
+  /** The strip takes a file from now on: what was typed as a link goes, and "Use a link" leads back to it. */
+  const takeFile = (): void => {
+    if (kept === null) return;
+    for (const part of strip.querySelectorAll('[data-strip-link]')) part.remove();
+    kept.replaceWith(...kept.childNodes);
+    kept = null;
+    const other = strip.querySelector<HTMLAnchorElement>('a[data-strip-other]');
+    if (other !== null && says.link !== undefined) {
+      other.href = says.link.href;
+      other.textContent = says.link.words;
+      title.placeholder = says.link.title;
+    }
   };
 
   to.addEventListener('change', () => {
@@ -137,6 +156,7 @@ export function startStrip(document: Document): void {
     const first = event.dataTransfer?.files[0];
     if (first === undefined) return;
     event.preventDefault();
+    takeFile();
     // The form takes one file: of several let go together only the first is named, as only the first would be sent.
     const one = new DataTransfer();
     one.items.add(first);

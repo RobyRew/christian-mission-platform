@@ -27,7 +27,7 @@ const month = new Intl.DateTimeFormat(siteDateLocale(locale), {
   timeZone: 'UTC',
 }).format(new Date(`${event.when.day}T00:00:00Z`));
 /** The weekday, the hours and the place, on one line. */
-const line = [row.soon ?? row.weekday, row.time.replace(' · ', ', '), row.place]
+const line = [row.soon ?? row.weekday, row.time, row.place]
   .filter((fact) => fact !== undefined)
   .join(', ');
 const more =

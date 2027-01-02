@@ -3,6 +3,8 @@
  * docs/slices/P1-23.md, section 4). The worker writes a row when the device holds the address its template names, which
  * is the kept list; the row itself leads to the place, and the worker answers the place with that list.
  */
+import { readFileSync } from 'node:fs';
+
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { expect, test } from 'vitest';
 
@@ -23,4 +25,12 @@ test('the row of the materials waits for the kept list and leads to Materials', 
   ].map(([, held, row]) => ({ held, leads: /href="([^"]+)"/.exec(row ?? '')?.[1] }));
   expect(rows).toContainEqual({ held: READING_LIST, leads: MATERIALS_PATH });
   expect(OFFLINE_PATHS).toContain(MATERIALS_PATH);
+});
+
+test('the name over what the device holds is a heading of the page, and no small capitals', () => {
+  const page = readFileSync(new URL('../src/pages/offline.astro', import.meta.url), 'utf8');
+  const label = page.split('.app-main .pk-list-group .pk-list-label {')[1]?.split('}')[0] ?? '';
+  expect(label).toContain('text-transform: none;');
+  expect(label).toContain('color: var(--ink);');
+  expect(page).not.toMatch(/text-transform: uppercase|small-caps/);
 });

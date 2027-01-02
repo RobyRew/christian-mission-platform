@@ -342,14 +342,6 @@
 
 /* ---- One material --------------------------------------------------------------------------------------- */
 
-/*
- * The title is what the office typed: the frame gives it a column as wide as its longest word, which on a narrow phone
- * with large text is wider than the page. As a block it takes the width there is and breaks the word.
- */
-.pn-main:has(.rd) .pn-titled {
-  display: block;
-}
-
 .rd-about {
   display: flex;
   flex-wrap: wrap;

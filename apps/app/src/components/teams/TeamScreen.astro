@@ -14,9 +14,10 @@
 import type { Actor } from '@platform/core/access/authorize';
 import { type Locale, plural, translator } from '@platform/i18n';
 import type { Candidate } from '@platform/season/teams/board';
-import { ageGroupsText } from '@platform/season/teams/input';
+import { ageGroupsText, LEVELS } from '@platform/season/teams/input';
 import type { ListedTask } from '@platform/season/tasks/tasks';
 import type { DayNote } from '@platform/season/teams/day';
+import { MOST_MOVED } from '@platform/season/teams/move';
 import PlaceIcon from '@platform/ui/components/PlaceIcon.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
@@ -48,7 +49,7 @@ import { openingLine } from './opening-words.ts';
 import { backOf, movePath, teamAt, teamPath } from './paths.ts';
 import Pick from './Pick.astro';
 import TeamFields from './TeamFields.astro';
-import { ageGroupsLine, functionText, languageWithin, nameIn } from './words.ts';
+import { ageGroupsLine, functionText, languageWithin, levelCount, nameIn } from './words.ts';
 import './cards.css';
 import './opening.css';
 
@@ -130,12 +131,18 @@ const counted: [string, string][] =
                 ),
               ] as [string, string],
             ]),
-        ...(['1', '2', '3'] as const)
-          .filter((level) => stats.levels[level] > 0)
-          .map((level): [string, string] => [
-            t('teams.level.value', { level }),
-            number(stats.levels[level]),
-          ]),
+        ...(LEVELS.every((level) => stats.levels[level] === 0)
+          ? []
+          : [
+              [
+                t('teams.field.level'),
+                listed(
+                  LEVELS.filter((level) => stats.levels[level] > 0).map((level) =>
+                    levelCount(t, level, number(stats.levels[level])),
+                  ),
+                ),
+              ] as [string, string],
+            ]),
       ];
 const roleOf = (person: Candidate): string =>
   listed([
@@ -338,7 +345,7 @@ const seasonName = page === undefined ? undefined : nameIn(page.board.season.nam
           </ul>
         )}
         {manage && (
-          <PickBar locale={locale} count={held} clear={self}>
+          <PickBar locale={locale} count={held} clear={self} most={MOST_MOVED}>
             <button
               type="submit"
               class="se-button pk-button pk-button--quiet"

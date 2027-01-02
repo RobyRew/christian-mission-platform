@@ -8,6 +8,7 @@
  * - A row that is ticked takes every ticked row along; one that is not is taken alone, and the ticks become its own.
  * - A target says before one lets go what will be: "Place 3 here, 8 of 8 then", or why nothing will. It says the same
  *   to whoever points at it or reaches it by the keyboard while rows are ticked.
+ * - More in hand than one press takes are taken by no target: each says how many it takes, as the bar does.
  * - Near an edge the list, or the page, scrolls. Escape, a window left behind and a place that is no target put
  *   everything back, the ticks too.
  * - What is in hand, what a target says and that nobody was moved are heard as well as seen.
@@ -20,6 +21,7 @@
  * An item without a box of its own is posted under the name `data-drag-field` of the area, and one whose box is off is
  * taken by nobody: what is off is not posted, and a page turns it off for whoever cannot be moved.
  */
+import { tooMany } from './pick-bar.ts';
 import { filled, wordsOn } from './said.ts';
 
 /** What the hand and the targets say, in the page's language. */
@@ -186,7 +188,9 @@ export function holdDrag(area: HTMLElement): void {
   // What a target says stands in its note, in the place of what it said; `untell` puts that back.
   const notes = new Map<HTMLElement, { text: string; hidden: HTMLElement['hidden'] }>();
   const tell = (target: HTMLElement, hand: readonly InHand[]): { text: string; takes: boolean } => {
-    const told = foreseen(says, hand, targetOf(target), lang);
+    const given = targetOf(target);
+    const refuses = given.refuses ?? tooMany(area, hand.length);
+    const told = foreseen(says, hand, { ...given, refuses }, lang);
     const note = target.querySelector<HTMLElement>('[data-drop-note]');
     if (note !== null) {
       if (!notes.has(target)) {

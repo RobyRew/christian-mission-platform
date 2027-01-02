@@ -76,6 +76,7 @@ export const OFFICE: You = {
 export const COPY_ASKED: You['requests'][number] = {
   id: '5eed0202-0001-4000-8000-000000000001',
   kind: 'export',
+  words: null,
   state: 'open',
   createdAt: '2027-04-13T10:00:00.000Z',
   closedAt: null,
@@ -84,6 +85,12 @@ export const ERASURE_ASKED: You['requests'][number] = {
   ...COPY_ASKED,
   id: '5eed0202-0001-4000-8000-000000000002',
   kind: 'erasure',
+};
+export const CORRECTION_ASKED: You['requests'][number] = {
+  ...COPY_ASKED,
+  id: '5eed0202-0001-4000-8000-000000000004',
+  kind: 'correction',
+  words: 'My birth date is a day early.',
 };
 export const COPY_DONE: You['requests'][number] = {
   ...COPY_ASKED,

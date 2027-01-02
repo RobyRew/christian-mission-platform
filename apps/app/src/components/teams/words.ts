@@ -21,9 +21,30 @@ export function functionText(t: Translate, value: TeamFunction): string {
   return t(FUNCTION_WORDS[value]);
 }
 
-/** A level in words, or "not set". */
-export function levelText(t: Translate, level: Level | null): string {
-  return level === null ? t('teams.level.none') : t('teams.level.value', { level: String(level) });
+/**
+ * What each step of somebody's experience says: a number is read as an amount of something, and its scale is nowhere on
+ * the page. The steps are kept as 1 to 3 (A-19).
+ */
+const LEVEL_WORDS: Readonly<Record<Level, MessageKey>> = {
+  1: 'teams.level.1',
+  2: 'teams.level.2',
+  3: 'teams.level.3',
+};
+
+const LEVEL_COUNTS: Readonly<Record<Level, MessageKey>> = {
+  1: 'teams.level.count.1',
+  2: 'teams.level.count.2',
+  3: 'teams.level.count.3',
+};
+
+/** A step of experience in words, to read beside "Experience": "None". */
+export function levelText(t: Translate, level: Level): string {
+  return t(LEVEL_WORDS[level]);
+}
+
+/** How many have that experience, to read beside "Experience" too: "4 with none". */
+export function levelCount(t: Translate, level: Level, count: string): string {
+  return t(LEVEL_COUNTS[level], { count });
 }
 
 /** A language of the application's list in words; a key the list does not know as it is. */

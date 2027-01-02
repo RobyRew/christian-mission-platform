@@ -245,7 +245,8 @@
 
   /*
    * A team's colour: its square, its places taken, and the ground of its people's initials. The name stands beside
-   * it always. `none` is for somebody without a team.
+   * it always. They stand in the order a season's teams take them, twelve of them, each as far from every other as an eye
+   * tells two small squares apart (test/team-colours.test.ts). `none` is for somebody without a team.
    */
   --mp-team-blue: #257de0;
   --mp-team-aqua: #00977a;
@@ -254,6 +255,11 @@
   --mp-team-violet: #6a4ce2;
   --mp-team-red: #dd3d3f;
   --mp-team-yellow: #b87a00;
+  --mp-team-teal: #14587e;
+  --mp-team-plum: #7d1470;
+  --mp-team-olive: #454e08;
+  --mp-team-brown: #8f3511;
+  --mp-team-indigo: #2a1fa8;
   --mp-team-none: #8a847a;
 
   /*
@@ -438,6 +444,11 @@
     --mp-team-violet: #a596f5;
     --mp-team-red: #f47a7a;
     --mp-team-yellow: #e0a53a;
+    --mp-team-teal: #9ccae8;
+    --mp-team-plum: #d04ac6;
+    --mp-team-olive: #bccd34;
+    --mp-team-brown: #c96a2c;
+    --mp-team-indigo: #6f6cff;
     --mp-team-none: #9a9186;
 
     --mp-sea-orange-sky-a: #4a2f4d;
@@ -600,6 +611,11 @@
     --mp-team-violet: #a596f5;
     --mp-team-red: #f47a7a;
     --mp-team-yellow: #e0a53a;
+    --mp-team-teal: #9ccae8;
+    --mp-team-plum: #d04ac6;
+    --mp-team-olive: #bccd34;
+    --mp-team-brown: #c96a2c;
+    --mp-team-indigo: #6f6cff;
     --mp-team-none: #9a9186;
 
     --mp-sea-orange-sky-a: #4a2f4d;

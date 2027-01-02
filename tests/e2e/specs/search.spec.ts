@@ -17,7 +17,7 @@ import { endProviderSessions, keyTo, signIn } from '../support/staff-browser.ts'
 // go through what is found, Return opens the first line and Escape gives the page back. On a phone where scripts do
 // not run: Menu, the form and the page that answers it. Whoever sees no number of a person finds none here; what is
 // typed stands in no address the browser asks for; and a thing to do opens the page that does it
-// (docs/slices/P1-23.md, section 9).
+// (docs/slices/P1-23.md, section 9). And where a phone has the search of whoever has no Menu.
 //
 // Tagged `@home`: the tests sign in as people of the seed and read the home database. They change nothing in it but
 // the sessions and the record of what was read.
@@ -226,6 +226,18 @@ test.describe('the search of the control panel', { tag: HOME_TAG }, () => {
       search(page).getByRole('heading', { name: en['panel.page.contributions'] }),
     ).toBeVisible();
     await expect(search(page).locator('a[href^="tel:"], a[href^="mailto:"]')).toHaveCount(0);
+
+    // Their bar on a phone has no Menu: the search stands on the line of the title, beside their picture.
+    for (const width of [390, 360, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      const button = await page.locator('.sr-open--small').boundingBox();
+      const picture = await page.locator('.sh-me--small').boundingBox();
+      if (button === null || picture === null) throw new Error('The search or the picture is away');
+      expect(button.x, String(width)).toBeGreaterThanOrEqual(0);
+      expect(button.x + button.width, String(width)).toBeLessThanOrEqual(picture.x);
+      const apart = button.y + button.height / 2 - (picture.y + picture.height / 2);
+      expect(Math.abs(apart), String(width)).toBeLessThanOrEqual(4);
+    }
   });
 
   test.describe('on a phone where scripts do not run', () => {

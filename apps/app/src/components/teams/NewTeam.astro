@@ -34,6 +34,8 @@ interface Props {
   typed?: string | undefined;
   chosen?: string | undefined;
   fault?: string | undefined;
+  /** The team that has what was asked for: the way on from the fault. */
+  there?: { name: string; href: string } | undefined;
   locale: Locale;
 }
 
@@ -48,6 +50,7 @@ const {
   typed,
   chosen,
   fault,
+  there,
   locale,
 } = Astro.props;
 const t = translator(locale);
@@ -99,7 +102,7 @@ const said = fault === undefined ? undefined : 'team-place-fault';
         locale={locale}
         source={withQuery('/admin/complete/places', Astro.url, { season })}
         icon="pin"
-        add={{ name: 'new-place', text: t('complete.place.add') }}
+        add={{ name: 'new-place', text: t('complete.place.add'), typed }}
         inline
       >
         <select
@@ -123,13 +126,25 @@ const said = fault === undefined ? undefined : 'team-place-fault';
       {fault !== undefined && (
         <p class="tm-new-fault" id={said}>
           {fault}
+          {there !== undefined && (
+            <a href={there.href}>{t('teams.new.there', { team: there.name })}</a>
+          )}
         </p>
       )}
     </div>
     <noscript>
       <div class="tm-new-field">
         <label for="team-place-new">{t('teams.new.other')}</label>
-        <input id="team-place-new" name="new-place" maxlength="120" value={typed} />
+        <input
+          type="text"
+          id="team-place-new"
+          name="new-place"
+          maxlength="120"
+          value={typed}
+          autocomplete="off"
+          aria-describedby={typed === undefined ? undefined : said}
+          aria-invalid={typed === undefined || fault === undefined ? undefined : 'true'}
+        />
       </div>
     </noscript>
     <div class="tm-new-foot">

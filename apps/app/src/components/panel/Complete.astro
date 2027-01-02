@@ -17,7 +17,8 @@
  *   under its name and `data-initials` for a face.
  * - `add`: the last row, which takes what was typed as something new. It posts the words under `name`, and nothing under
  *   the select's own name; the page's action adds the thing where the person may. `text` holds `{words}`, and is
- *   "Add “…”" when the page says nothing more of it.
+ *   "Add “…”" when the page says nothing more of it. `typed` is what was added in a post that was refused: the field
+ *   holds it again, as the plain field of a page without a script does.
  * - `icon`: before the field, and before an answer that has no initials.
  * - `inline`: the answers stand in the flow, for a sheet, and not over what follows.
  */
@@ -34,7 +35,7 @@ import './complete.css';
 interface Props {
   locale: Locale;
   source?: string | undefined;
-  add?: { name: string; text?: string } | undefined;
+  add?: { name: string; text?: string; typed?: string | undefined } | undefined;
   icon?: IconName | undefined;
   placeholder?: string | undefined;
   inline?: boolean;
@@ -70,7 +71,9 @@ const words: CompleteWords = {
     <ul role="listbox" aria-label={label ?? t('search.title')} hidden data-complete-list></ul>
     <p class="pk-complete-said pn-hidden" role="status" data-complete-said></p>
   </div>
-  {add !== undefined && <input type="hidden" name={add.name} disabled data-complete-added />}
+  {add !== undefined && (
+    <input type="hidden" name={add.name} value={add.typed} disabled data-complete-added />
+  )}
   {icon !== undefined && (
     <template data-complete-icon>
       <Icon name={icon} size={16} />

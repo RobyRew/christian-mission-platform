@@ -36,7 +36,8 @@ export class ErasureUnconfirmed extends Error {
 /**
  * Asks for a request (`action=ask`, `kind`) or withdraws one (`action=withdraw`, `id`) of the person's own. The
  * erasure is asked for only with `confirm=yes`, the box of the step that names what is lost: it used to be one tap
- * on the page's brightest button, chosen beforehand once a copy had been asked for.
+ * on the page's brightest button, chosen beforehand once a copy had been asked for. A correction says what is wrong
+ * (`words`).
  */
 export async function actOnOwnRequest(
   client: pg.PoolClient,
@@ -47,7 +48,8 @@ export async function actOnOwnRequest(
   if (action === 'ask') {
     const kind = form.get('kind');
     if (kind === 'erasure' && form.get('confirm') !== 'yes') throw new ErasureUnconfirmed();
-    return { done: 'asked', request: await askRequest(client, person, { kind }) };
+    const input = kind === 'correction' ? { kind, words: form.get('words') } : { kind };
+    return { done: 'asked', request: await askRequest(client, person, input) };
   }
   if (action === 'withdraw') {
     return {

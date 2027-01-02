@@ -12,6 +12,8 @@ import type { AstroGlobal } from 'astro';
 
 import { templateSettings } from '../../mail.ts';
 import { asStaff, readForm, type StaffRequest } from '../../staff.ts';
+import { answerOf, type Kept, keptFields } from '../panel/question.ts';
+import type { SecretWords } from '../panel/secret-words.ts';
 import { postedValues, type Values } from '../staff/form.ts';
 
 import { type Outcome, performPost, TEMPLATE_FORM_MAX_BYTES } from './actions.ts';
@@ -71,6 +73,8 @@ export type EditorResult =
       typed: Values | undefined;
       /** The address "Send me one" sent it to. */
       sent: string | undefined;
+      /** The question before words are saved that name a secret, and everything it posts again. */
+      asks: { secrets: SecretWords; fields: Kept[] } | undefined;
       /** The question asked before a reset. */
       confirm: 'reset' | undefined;
       /**
@@ -88,6 +92,7 @@ const NOTHING = {
   posted: undefined as Values | undefined,
   typed: undefined as Values | undefined,
   sent: undefined as string | undefined,
+  asks: undefined as { secrets: SecretWords; fields: Kept[] } | undefined,
   confirm: undefined as 'reset' | undefined,
   confirmExpected: undefined as string | undefined,
 };
@@ -132,6 +137,9 @@ export async function emailPage(
           }),
         );
         drawn.posted = postedValues(read);
+      } else if (read.get('action') === 'save' && answerOf(read) === 'no') {
+        // The way back of the question before a save: the form as it was typed, and nothing saved.
+        drawn.posted = postedValues(read);
       } else {
         const outcome: Outcome = await asStaff(pool, staff.actor, 'seasons.manage', (client) =>
           performPost(client, {
@@ -142,7 +150,10 @@ export async function emailPage(
             allowedOrigins: settings.allowedOrigins,
           }),
         );
-        if ('confirm' in outcome) {
+        if ('secrets' in outcome) {
+          drawn.asks = { secrets: outcome.secrets, fields: keptFields(read) };
+          drawn.posted = postedValues(read);
+        } else if ('confirm' in outcome) {
           drawn.confirm = outcome.confirm;
           drawn.confirmExpected = outcome.expected;
         } else {
@@ -183,6 +194,7 @@ export async function emailPage(
   ) {
     drawn.typed = typedOf(posted);
     drawn.posted = undefined;
+    drawn.asks = undefined;
     // What was sent went, whoever saved meanwhile: the page says both.
     drawn.refusal = { kind: 'stale', status: 409 };
   }
@@ -221,9 +233,13 @@ export function keyLeads(
 }
 
 /** What the page of an email draws while there is no season it could be of, or none could be read. */
-export function unread(locale: Locale, status: number): Extract<EditorResult, { kind: 'draw' }> {
+export function unread(
+  locale: Locale,
+  status: number,
+): Extract<EditorResult, { kind: 'draw' }> & { data: undefined } {
   return {
     ...NOTHING,
+    data: undefined,
     refusal: status === 404 ? { kind: 'not_found', status } : { kind: 'failed', status: 500 },
     shown: locale,
   };

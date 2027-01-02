@@ -33,7 +33,7 @@ export function fieldLabel(t: Translate, name: string, type: QuestionType | unde
 }
 
 /**
- * A field at fault in words, `Option 3 · Romanian`, from its name in the form; empty for a field that no
+ * A field at fault in words, `Option 3, Romanian`, from its name in the form; empty for a field that no
  * form of the question draws.
  */
 export function fieldWords(t: Translate, field: string, type: QuestionType | undefined): string {
@@ -49,7 +49,7 @@ export function fieldWords(t: Translate, field: string, type: QuestionType | und
         ? ''
         : t('questions.option.heading', { number });
   if (of === '' || language === undefined) return of;
-  return `${of} · ${languageLabel(t, 'questions', language as Locale)}`;
+  return `${of}, ${languageLabel(t, 'questions', language as Locale)}`;
 }
 
 /** The settings of a question in words, for a version read only: what its type limits, one line each. */

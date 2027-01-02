@@ -17,7 +17,6 @@ import {
   daysNow,
   doneText,
   expenseName,
-  factsText,
   moneyLarge,
 } from '../src/components/finance/words.ts';
 
@@ -269,13 +268,12 @@ describe('the lines and the words around an expense', () => {
     expect(name(null, FOOD)).toBe(t('finance.expense.noMerchant'));
   });
 
-  test('an amount has the decimal mark of the language, and a dot never starts a line', () => {
+  test('an amount has the decimal mark of the language, and a minus stays with its amount', () => {
     expect(amountField('ro', '1250.50')).toBe('1250,50');
     expect(amountField('en', '1250.50')).toBe('1250.50');
     expect(amountField('es', '12.345')).toBe('12.345');
     const correction = { amountMinor: -5_050, currency: 'MDL' } as const;
     expect(moneyLarge('en', correction)).toBe('-\u2060MDL 50.50');
     expect(moneyLarge('ro', correction)).toBe('-\u206050,50 MDL');
-    expect(factsText(['a', undefined, 'b'])).toBe('a\u00a0· b');
   });
 });

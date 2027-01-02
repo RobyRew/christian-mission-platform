@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+
 import type { Locator, Page } from '@playwright/test';
 
 import { en } from '../../../packages/i18n/src/messages/en.ts';
@@ -137,6 +139,30 @@ test.describe('a field that completes', () => {
           fields: [
             ['location', ''],
             ['new-place', 'Deal'],
+          ],
+        },
+      ]);
+  });
+
+  test('holds what was added in a post that was refused, and sends it again under its own name', async ({
+    page,
+  }) => {
+    const kept = await readFile(new URL('../support/parts.html', import.meta.url), 'utf8');
+    const body = kept.replace(
+      /id="team-place"[\s\S]*?name="new-place"(?= disabled data-complete-added)/,
+      '$& value="Livada Mare"',
+    );
+    const parts = await open(page, { body, answer: () => [] });
+    await expect(place(page)).toHaveValue('Livada Mare');
+    await page.getByRole('button', { name: 'Make the team' }).click();
+    await expect
+      .poll(() => parts.sent)
+      .toEqual([
+        {
+          path: '/made',
+          fields: [
+            ['location', ''],
+            ['new-place', 'Livada Mare'],
           ],
         },
       ]);
@@ -420,6 +446,36 @@ test.describe('the bar under a list with what is ticked in it', () => {
     await expect(page.getByRole('combobox', { name: 'Shop' })).toHaveValue('x');
   });
 
+  test('with more ticked than one press takes says so, and what would send them rests until they are fewer', async ({
+    page,
+  }) => {
+    const most = filled(en['pick.most'], { count: '3' });
+    const kept = await readFile(new URL('../support/parts.html', import.meta.url), 'utf8');
+    const body = kept
+      .replace('data-pick-bar', 'data-pick-bar data-most="3"')
+      .replace(
+        '<b class="pk-hold-counted">',
+        `<p class="pk-hold-most" data-pick-most hidden>${most}</p>$&`,
+      );
+    await open(page, { body });
+    const move = bar(page).getByRole('button', { name: 'Move to' });
+    const team = page.locator('[data-drop="lunca"] button, button[data-drop="lunca"]').first();
+    await expect(move).toBeEnabled();
+    await expect(bar(page).getByText(most)).toBeHidden();
+
+    await box(page, 'Mihai Dobre').check();
+    await expect(bar(page)).toContainText('4 people');
+    await expect(bar(page).getByText(most)).toBeVisible();
+    await expect(page.locator('[data-pick-said]')).toHaveText(`4 people. ${most}`);
+    await expect(move).toBeDisabled();
+    await expect(team).toBeDisabled();
+
+    await box(page, 'Mihai Dobre').uncheck();
+    await expect(bar(page).getByText(most)).toBeHidden();
+    await expect(move).toBeEnabled();
+    await expect(team).toBeEnabled();
+  });
+
   test('its cross lets go and leaves the focus in the list; a key presses what it can do', async ({
     page,
   }) => {
@@ -576,6 +632,34 @@ test.describe('people taken in hand', () => {
           ],
         },
       ]);
+  });
+
+  test('more than one press takes are taken by no team, and each says how many it takes', async ({
+    page,
+  }) => {
+    const most = filled(en['pick.most'], { count: '2' });
+    const kept = await readFile(new URL('../support/parts.html', import.meta.url), 'utf8');
+    const body = kept
+      .replace('data-pick-bar', 'data-pick-bar data-most="2"')
+      .replace(
+        '<b class="pk-hold-counted">',
+        `<p class="pk-hold-most" data-pick-most hidden>${most}</p>$&`,
+      );
+    const parts = await open(page, { body });
+    await take(page, grip(page, 'ilinca'));
+    await over(page, rail(page, 'lunca'));
+    await expect(note(rail(page, 'lunca'))).toHaveText(most);
+    await expect(said(page, '#people')).toHaveText(`Lunca Mare: ${most}`);
+    await page.mouse.up();
+    await expect(hand(page)).toHaveCount(0);
+    await expect(boxes(page)).toHaveCount(3);
+    expect(parts.sent).toEqual([]);
+
+    // Somebody who is not ticked goes alone, and one is never too many.
+    await take(page, grip(page, 'sara'));
+    await over(page, rail(page, 'lunca'));
+    await expect(note(rail(page, 'lunca'))).toHaveText('Place Sara here, 6 of 8 then');
+    await page.keyboard.press('Escape');
   });
 
   test('Escape and a place that is no team put everything back', async ({ page }) => {

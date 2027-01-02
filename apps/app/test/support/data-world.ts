@@ -34,6 +34,7 @@ export function request(n: number, given: Partial<StaffRequest>): StaffRequest {
     person: id(200 + n),
     personName: `Person ${String(n)}`,
     kind: 'export',
+    words: null,
     state: 'open',
     createdAt: '2027-05-01T10:00:00.000Z',
     dueAt: '2027-06-01T10:00:00.000Z',
@@ -116,6 +117,7 @@ export function ordinaryDay(): DataPage {
     request(3, {
       personName: 'Ioana Example',
       kind: 'correction',
+      words: 'My birth date is a day early.\nIt is 12 April 1998.',
       createdAt: '2027-05-12T10:00:00.000Z',
       dueAt: '2027-06-12T10:00:00.000Z',
     }),

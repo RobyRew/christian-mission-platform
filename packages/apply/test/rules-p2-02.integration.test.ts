@@ -15,6 +15,7 @@ import { comingDates, type NextStep, nextStepOf, readDashboard } from '../src/po
 import {
   isPortalError,
   isRequestUndone,
+  isWordsRefused,
   type PortalErrorCode,
   type RequestWork,
 } from '../src/portal/errors.ts';
@@ -22,6 +23,8 @@ import { setLanguage } from '../src/portal/profile.ts';
 import {
   askRequest,
   closeRequest,
+  CORRECTION_LONGEST,
+  listOwnRequests,
   listRequests,
   type RequestKind,
   withdrawRequest,
@@ -135,6 +138,78 @@ describe('askRequest (requests.ts)', () => {
   });
 });
 
+// docs/slices/P1-22.md, 3.9; 0106_correction.sql.
+describe('askRequest, a correction (requests.ts)', () => {
+  const WORDS = 'My birth date is a day early.\nIt is 12 April.';
+  const correct = (person: string, words: unknown) =>
+    asApp(world, own(person), (client) =>
+      askRequest(client, person, { kind: 'correction', words }),
+    );
+  const ofOwn = (person: string) =>
+    asApp(world, own(person), (client) => listOwnRequests(client, person));
+  const ofOffice = async (boss: string, id: string) =>
+    (await asApp(world, exporter(boss), listRequests)).find((each) => each.id === id);
+
+  test('is asked for with what is wrong, which its person and the office read, and is recorded without it', async () => {
+    const person = await seedPerson(world);
+    const boss = await seedPerson(world, { givenName: 'Boss' });
+    const made = await correct(person, `  ${WORDS.replace('\n', '\r\n')}  `);
+    expect(made).toMatchObject({ kind: 'correction', state: 'open', words: WORDS });
+    expect(await ofOwn(person)).toMatchObject([{ id: made.id, words: WORDS }]);
+    expect(await ofOffice(boss, made.id)).toMatchObject({ words: WORDS, work: null });
+    const recorded = await adminRows<{ action: string; fields: string[]; whole: string }>(
+      world,
+      `select e.action, e.fields, to_jsonb(e)::text as whole from audit_event e where e.entity_id = $1`,
+      [made.id],
+    );
+    expect(recorded).toMatchObject([{ action: 'data_request.ask', fields: ['kind', 'words'] }]);
+    expect(recorded[0]?.whole).not.toContain('birth date');
+  });
+
+  test('without words, with too many and with markup it is refused, and nothing is asked', async () => {
+    const person = await seedPerson(world);
+    const faultOf = async (words: unknown): Promise<string | undefined> => {
+      try {
+        await correct(person, words);
+        return undefined;
+      } catch (error) {
+        // Neither the message nor the error hands on what was typed: it can reach a log.
+        expect(JSON.stringify([String(error), error])).not.toContain('typed');
+        return isWordsRefused(error) ? error.fault : String(error);
+      }
+    };
+    expect(await faultOf(undefined)).toBe('missing');
+    expect(await faultOf(' \n ')).toBe('missing');
+    expect(await faultOf('typed '.repeat(CORRECTION_LONGEST / 5))).toBe('long');
+    expect(await faultOf('typed <b>here</b>')).toBe('markup');
+    expect(await ofOwn(person)).toEqual([]);
+    expect(await faultOf('a'.repeat(CORRECTION_LONGEST))).toBeUndefined();
+  });
+
+  test('its words go as it is withdrawn and as it is done', async () => {
+    const boss = await seedPerson(world, { givenName: 'Boss' });
+    const person = await seedPerson(world);
+    const first = await correct(person, WORDS);
+    const back = await asApp(world, own(person), (client) =>
+      withdrawRequest(client, person, { id: first.id }),
+    );
+    expect(back).toMatchObject({ state: 'withdrawn', words: null });
+    const second = await correct(person, WORDS);
+    await asApp(world, exporter(boss), (client) => closeRequest(client, boss, { id: second.id }));
+    expect((await ofOwn(person)).map(({ state, words }) => [state, words])).toEqual([
+      ['done', null],
+      ['withdrawn', null],
+    ]);
+    expect(
+      await adminRows(
+        world,
+        `select id from data_request where person_id = $1 and words is not null`,
+        [person],
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe('withdrawRequest (requests.ts)', () => {
   test('another person’s request gives not_found, a closed one gives closed, an open one of the person is withdrawn', async () => {
     const person = await seedPerson(world);
@@ -176,7 +251,10 @@ describe('closeRequest (requests.ts)', () => {
     }
   };
   const asked = (person: string, kind: RequestKind): Promise<string> =>
-    asApp(world, own(person), async (client) => (await askRequest(client, person, { kind })).id);
+    asApp(world, own(person), async (client) => {
+      const words = kind === 'correction' ? 'My city is wrong.' : undefined;
+      return (await askRequest(client, person, { kind, words })).id;
+    });
   const close = (boss: string, id: string) =>
     asApp(world, exporter(boss), (client) => closeRequest(client, boss, { id }));
   const work = async (boss: string, id: string) =>

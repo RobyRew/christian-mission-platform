@@ -80,8 +80,9 @@ import { FORM_MAX_BYTES } from '../src/staff.ts';
 import { ownScripts } from './support/scripts.ts';
 
 /**
- * The stand-ins: a connection inside a transaction, a second one that the pool hands out outside any, and
- * whether a transaction under a context is running.
+ * The stand-ins: a connection inside a transaction, a second one that the pool hands out outside any,
+ * whether a transaction under a context is running, and what the frame reads of the seasons, which is nothing unless a
+ * test holds some.
  */
 const standIn = vi.hoisted(() => {
   const empty = (): Promise<{ rows: never[]; rowCount: number }> =>
@@ -95,7 +96,9 @@ const standIn = vi.hoisted(() => {
     on: (): unknown => pool,
     end: (): Promise<void> => Promise.resolve(),
   };
-  return { client, connected, pool, inTransaction: false };
+  /** What `panelFrame` answers while a test says so; else its own answer. */
+  const frame: unknown = undefined;
+  return { client, connected, pool, inTransaction: false, frame };
 });
 
 // The frame counts what waits for the person, in transactions of its own (src/panel/waiting.ts); these tests hold
@@ -405,16 +408,17 @@ beforeEach(() => {
   contexts = [];
   writes = [];
   standIn.inTransaction = false;
+  standIn.frame = undefined;
 
   vi.mocked(withContext).mockImplementation((async (
     _pool: unknown,
     context: unknown,
     work: (client: unknown) => Promise<unknown>,
   ) => {
-    // The frame reads the person and what they have not read in their own context: nothing here, and
-    // no transaction of the page's.
+    // The frame reads the person, the seasons and what they have not read in their own context: nothing here unless a
+    // test holds it, and no transaction of the page's.
     if ((context as { actor?: { purpose?: string } }).actor?.purpose === '')
-      return Promise.resolve(undefined);
+      return Promise.resolve(standIn.frame);
     contexts.push(context);
     standIn.inTransaction = true;
     try {
@@ -1341,6 +1345,30 @@ describe('POR-03. the songs of a season in their order', () => {
     expect(inOrder()).toEqual([SONG]);
   });
 
+  test('the address after a post names the season where another would stand without it, and only there', async () => {
+    const seasonOf = (id: string, featured: boolean) => ({
+      id,
+      slug: `example-${id.slice(-1)}`,
+      name: { en: 'Example season' },
+      state: 'registration_open',
+      featured,
+      today: '2026-06-01',
+      days: { starts_on: featured ? '2026-07-10' : '2026-08-10' },
+    });
+    const posted = async (address: string): Promise<string | null> => {
+      const fields = { action: 'add', season: OPEN, resource: EVENING };
+      const back = expectDone(await forge(address, fields), PLACE, 'setlist.add');
+      await forge(SETLISTS, { ...fields, action: 'remove' });
+      return back.searchParams.get('season');
+    };
+    standIn.frame = { name: undefined, seasons: [seasonOf(OPEN, true), seasonOf(PAST, false)] };
+    expect(await posted(SETLISTS)).toBeNull();
+    // An address that named it keeps it, as it does after every other post of the list.
+    expect(await posted(`${SETLISTS}?season=${OPEN}`)).toBe(OPEN);
+    standIn.frame = { name: undefined, seasons: [seasonOf(PAST, true), seasonOf(OPEN, false)] };
+    expect(await posted(SETLISTS)).toBe(OPEN);
+  });
+
   test('a song of other seasons is given the season with its place in the list, and Undo takes both back', async () => {
     rows.set(EVENING, { ...held(EVENING), publishedAt: PUBLISHED, seasons: [tagOf(PAST)] });
     const back = expectDone(await pressRow(SEASON, EVENING, 'add'), PLACE, 'setlist.add');
@@ -1725,8 +1753,30 @@ describe('19. the strip adds a material', () => {
     expect(file.controls.some((control) => control.type === 'file')).toBe(true);
     expect(file.controls.some((control) => control.name === 'url')).toBe(false);
     const link = await stripOf(`${SEASON}&add=link`);
-    expect(link.controls.some((control) => control.type === 'file')).toBe(false);
     expect(link.controls.some((control) => control.name === 'url')).toBe(true);
+  });
+
+  test('opened for a link holds the field of a file that is let go over the page, unseen and unsent until then', async () => {
+    const strip = await stripOf(`${SEASON}&add=link`);
+    const field = strip.controls.find((control) => control.type === 'file');
+    const held = field?.element.around.find((each) => each.tag === 'fieldset');
+    expect(held?.attributes.has('hidden')).toBe(true);
+    expect(held?.attributes.has('disabled')).toBe(true);
+    // The marks by which the script (strip.ts) finds the field, and the link that leads back to a link.
+    expect(held?.attributes.has('data-strip-file')).toBe(true);
+    expect(strip.element.inner).toMatch(/<a\b[^>]*data-strip-other/);
+    // The link's own parts are marked, for the script to take them away with what was typed in them.
+    const url = strip.controls.find((control) => control.name === 'url');
+    expect(url?.element.around.some((each) => each.attributes.has('data-strip-link'))).toBe(true);
+    const words = JSON.parse(strip.element.attributes.get('data-words') ?? '{}') as {
+      link?: { words: string; href: string };
+    };
+    expect(words.link?.words).toBe(t('materials.useLink'));
+    expect(words.link?.href).toContain('add=link');
+    const file = await stripOf(`${SEASON}&add=1`);
+    expect(JSON.parse(file.element.attributes.get('data-words') ?? '{}')).not.toHaveProperty(
+      'link',
+    );
   });
 
   test('a lesson has a number in the strip where the list writes it, and none in the list of every year', async () => {

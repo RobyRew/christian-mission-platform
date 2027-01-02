@@ -329,7 +329,7 @@
   height: 0.5625rem;
   margin-inline-end: 0.3125rem;
   border-radius: 0.21875rem;
-  background: var(--oc-team);
+  background: var(--pk-team-mark, var(--oc-team));
   content: '';
 }
 

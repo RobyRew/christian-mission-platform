@@ -17,6 +17,7 @@
   --sh-round: 1.375rem;
   --sh-text: 0.9375rem;
   --sh-line: 0.8125rem;
+  --sh-me: min(var(--mp-target), max(14vw, 1.375rem));
   --ground: var(--mp-sheet);
 
   background: var(--mp-sheet);
@@ -366,19 +367,20 @@
   color: var(--ink-3);
 }
 
+/* With larger text it keeps its size, and the title beside it the room. */
 .sh-me--small {
   justify-content: center;
-  width: var(--mp-target);
-  min-height: var(--mp-target);
+  width: var(--sh-me);
+  min-height: var(--sh-me);
   margin: 0;
   padding: 0;
   border-radius: 9999rem;
 }
 
 .sh-me--small .sh-face {
-  width: 2.5rem;
-  height: 2.5rem;
-  font-size: 0.8125rem;
+  width: calc(var(--sh-me) - 0.25rem);
+  height: calc(var(--sh-me) - 0.25rem);
+  font-size: min(0.8125rem, 4vw);
 }
 
 /* ---- What opens over a page: the seasons, New, and on a phone the views and "Also here" ----------------------- */
@@ -527,12 +529,15 @@
 }
 
 /*
- * The title and the help at its end, which keeps its own column beside a title of two lines; the text it opens goes
+ * The title and the help at its end, which keeps its own place beside a title of two lines; the text it opens goes
  * under both, as wide as they are and never the reason for their width.
+ *
+ * The two are a line that does not wrap: what stands beside them goes to the next line before an ordinary word of the
+ * title is parted, since the line counts as wide as its longest word. The title itself may be narrower than its
+ * longest word, which a column of a grid as wide as min-content may not: a word that is longer than the page breaks.
  */
 .pn-titled {
-  display: grid;
-  grid-template-columns: minmax(min-content, max-content) auto;
+  display: flex;
   align-content: center;
   align-items: center;
   min-width: 0;
@@ -540,8 +545,22 @@
   min-height: var(--mp-target);
 }
 
+.pn-titled > .pn-title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* Open, the text has a line of its own, and the title leaves the "i" its room. */
+.pn-titled:has(> .pk-help[open]) {
+  flex-wrap: wrap;
+}
+
+.pn-titled:has(> .pk-help[open]) > .pn-title {
+  max-width: calc(100% - var(--mp-target) - 0.125rem);
+}
+
 .pn-titled:has(> .pk-help[open]) > .pk-help-text {
-  grid-column: 1 / -1;
+  flex: none;
   box-sizing: border-box;
   width: 0;
   min-width: 100%;
@@ -556,8 +575,8 @@
 .pn-title {
   max-width: 100%;
   margin: 0;
-  /* With the text at twice its size a word of fourteen letters still stands whole on a phone's line. */
-  font-size: min(1.75rem, 10vw);
+  /* With the text at twice its size a word of seventeen letters still has its line on a phone, beside the picture. */
+  font-size: min(1.75rem, 9.9vw - 0.29rem);
   font-weight: 760;
   letter-spacing: -0.022em;
   line-height: 1.15;
@@ -712,12 +731,13 @@
 
   /* The picture stands at the upper end, in room the rest of the line leaves it. */
   .pn-head:has(> .sh-me--small) {
-    padding-inline-end: calc(var(--mp-target) + 0.375rem);
+    padding-inline-end: calc(var(--sh-me) + 0.375rem);
   }
 
+  /* With larger text it is smaller than what stands on its line, and keeps to the middle of it. */
   .pn-head > .sh-me--small {
     position: absolute;
-    inset-block-start: 0;
+    inset-block-start: calc((var(--mp-target) - var(--sh-me)) / 2);
     inset-inline-end: 0;
   }
 
@@ -727,6 +747,7 @@
 
   /* Where the title leaves them no room they go under it together, and not an action by itself. */
   .sh-line {
+    box-sizing: border-box;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1197,6 +1218,80 @@
   }
 }
 
+/*
+ * The search of a phone stands beside the picture on every page, in one place: put in the line of the views and the
+ * actions it was now over them and now among them, by the length of a word. The head keeps the room of both at its end.
+ */
+@media (max-width: 63.999rem) {
+  .pn-head:has(> .sr-open--small) {
+    --pn-beside: calc(2 * var(--sh-me) + 0.625rem);
+
+    padding-inline-end: var(--pn-beside);
+  }
+
+  .pn-head > .sr-open--small {
+    position: absolute;
+    inset-block-start: calc((var(--mp-target) - var(--sh-me)) / 2);
+    inset-inline-end: calc(var(--sh-me) + 0.25rem);
+    width: var(--sh-me);
+    min-height: var(--sh-me);
+    margin: 0;
+  }
+}
+
+/* Views, and buttons that keep their words, have the line under them there, as wide as the page; a drawing alone stays. */
+@media (max-width: 47.999rem) {
+  .pn-head:has(> .sr-open--small):not(:has(> .pn-back))
+    > .sh-line:has(
+      .sh-views-button,
+      .pn-actions > .pk-button--labelled,
+      .pn-actions .rw-btn--primary:not(.sh-new)
+    ) {
+    width: calc(100% + var(--pn-beside));
+    max-width: none;
+    margin-inline-end: calc(-1 * var(--pn-beside));
+  }
+}
+
+/* A page may pass its actions and have none to show: the empty line takes no room from the title and the search. */
+@media (max-width: 63.999rem) {
+  .sh-line:has(> .pn-actions:only-child:empty) {
+    display: none;
+  }
+}
+
+/*
+ * A small phone, and larger text: between the way back and the picture a title of several words stood a word a line. It
+ * has a line of its own under them there, as wide as the page, and the search stays on the line above it. Both lengths
+ * below are nothing or all there is, by the width of 22 letters' room: a query in rem would go by the letters the
+ * browser starts with, and not by those of a page whose own are larger. A chat keeps its one line, whose room is the
+ * messages'.
+ */
+@media (max-width: 63.999rem) {
+  .sh:not(.pt--app) .pn-head:has(> .pn-back) {
+    --pn-beside: calc(var(--sh-me) + 0.375rem);
+
+    padding-inline-end: clamp(0rem, (100vw - 22rem) * 999, var(--pn-beside));
+  }
+
+  .sh:not(.pt--app) .pn-head:has(> .pn-back):has(> .sr-open--small) {
+    --pn-beside: calc(2 * var(--sh-me) + 0.625rem);
+  }
+
+  .sh:not(.pt--app) .pn-back ~ .pn-titled {
+    min-width: clamp(0rem, (22rem - 100vw) * 999, 100%);
+  }
+
+  /*
+   * Alone on that line a word of seventeen letters has the room of the picture as well, and the title is set as large as
+   * it allows: in the size it has beside the picture it was smaller than the headings under it. Wider than 22 letters'
+   * room both sizes are the title's own.
+   */
+  :where(.sh:not(.pt--app) .pn-back ~ .pn-titled:not(:has(> .pk-help))) > .pn-title {
+    font-size: min(1.75rem, 11.5vw - 0.25rem);
+  }
+}
+
 /* ---- "Also here": the quiet row under the title ---------------------------------------------------------------------- */
 
 .sh-also {
@@ -1221,6 +1316,11 @@
 /* ---- From 64 rem: the side bar on the sand, the work on the sheet ------------------------------------------------- */
 
 @media (min-width: 64rem) {
+  /* The same word beside the side bar, which takes half of a small window whose text is twice its size. */
+  .pn-title {
+    font-size: min(1.75rem, (100vw - var(--pn-side) - 4rem) / 9);
+  }
+
   .sh:not(.pt--one) {
     background: var(--mp-frame);
   }

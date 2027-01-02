@@ -35,6 +35,28 @@ export function isPortalError(error: unknown, code?: PortalErrorCode): error is 
   return error instanceof PortalError && (code === undefined || error.code === code);
 }
 
+/** Why the words of a correction were not taken: none, more than `CORRECTION_LONGEST`, or signs a text may not hold. */
+export type WordsFault = 'missing' | 'long' | 'markup' | 'control_character';
+
+/**
+ * A correction was asked for without words that say what is wrong. A refusal of its own and not a code of
+ * `PortalError`: the step draws it at its field, and only a person's own page can meet it. It never holds the words.
+ */
+export class WordsRefused extends Error {
+  readonly fault: WordsFault;
+
+  constructor(fault: WordsFault) {
+    super(`Correction words ${fault}`);
+    this.name = 'WordsRefused';
+    this.fault = fault;
+  }
+}
+
+/** True when `error` is a `WordsRefused`. */
+export function isWordsRefused(error: unknown): error is WordsRefused {
+  return error instanceof WordsRefused;
+}
+
 /**
  * What is still to do of a request about personal data before it can be marked done (docs/slices/P1-22.md, repair 5):
  *

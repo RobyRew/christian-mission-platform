@@ -104,6 +104,7 @@ a.lc-name {
   font-weight: 620;
 }
 
+/* At the end of its line, also where a narrow window or larger text leaves it a line of its own. */
 .lc-does {
   display: flex;
   flex-wrap: wrap;
@@ -111,6 +112,25 @@ a.lc-name {
   max-width: 100%;
   gap: 0.5rem;
   justify-content: flex-end;
+  margin-inline-start: auto;
+}
+
+/* What somebody wrote is wrong, with the lines they wrote it in. */
+.lc-said {
+  max-width: var(--mp-measure);
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* Beside many lines the day and the buttons stand where those of every other row do, and not half a page lower. */
+@media (min-width: 48rem) {
+  .lc-row:has(.lc-said) > :is(.lc-due, .lc-does) {
+    display: flex;
+    align-items: center;
+    align-self: flex-start;
+    min-height: var(--mp-target);
+  }
 }
 
 /* On a phone the day stands under the name, and what can be done at the end of its line, in every row alike. */
@@ -123,9 +143,12 @@ a.lc-name {
   .lc-fold .lc-row > .lc-main {
     flex-basis: 100%;
   }
+}
 
-  .lc-does {
-    margin-inline-start: auto;
+/* The smallest phone with its text at twice the size: the words of a button stand on one line, its ends give way. */
+@media (max-width: 18rem) {
+  .pn .lc-does .pk-button {
+    padding-inline: 0.625rem;
   }
 }
 

@@ -18,6 +18,8 @@
  *   counted by the style too, since the server's was right for the boxes it drew.
  * - `count`: how many boxes the server drew ticked, as after a move that left some behind.
  * - `clear`: the address of the page with nothing ticked, where the cross leads without a script.
+ * - `most`: how many one press takes, where the server refuses more. With more ticked the bar says so, and what would
+ *   send them rests (./pick-bar.ts); without a script the page that refuses them says it here.
  * - `counts`: the message with the number, by its forms; people unless told otherwise.
  * - The slot holds the things to do, the main one last. What stands in an element with
  *   `data-pick-key="m"` answers to that letter.
@@ -35,15 +37,15 @@ interface Props {
   locale: Locale;
   count: number;
   clear: string;
+  most?: number | undefined;
   counts?: string;
 }
 
-const { locale, count, clear, counts = 'search.people' } = Astro.props;
+const { locale, count, clear, most, counts = 'search.people' } = Astro.props;
 const t: Translate = translator(locale);
 const words: PickWords = { count: formsOf(t, counts) };
-const said = t(plural(locale, counts, count), {
-  count: new Intl.NumberFormat(locale).format(count),
-});
+const number = (value: number): string => new Intl.NumberFormat(locale).format(value);
+const said = t(plural(locale, counts, count), { count: number(count) });
 ---
 
 <div
@@ -52,6 +54,7 @@ const said = t(plural(locale, counts, count), {
   aria-label={t('pick.label')}
   data-pick-bar
   data-words={JSON.stringify(words)}
+  data-most={most}
 >
   <a class="pk-hold-round" href={clear} aria-label={t('pick.clear')} data-pick-clear>
     <Icon name="x" size={20} />
@@ -63,6 +66,11 @@ const said = t(plural(locale, counts, count), {
   <div class="pk-hold-do">
     <slot />
   </div>
+  {most !== undefined && (
+    <p class="pk-hold-most" data-pick-most hidden={count <= most}>
+      {t('pick.most', { count: number(most) })}
+    </p>
+  )}
 </div>
 <p class="pn-hidden" role="status" data-pick-said></p>
 

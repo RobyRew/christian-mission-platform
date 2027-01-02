@@ -282,6 +282,12 @@ describe('the view', () => {
     expect(ofTicked).toEqual(['contribution.remind', 'contribution.paid']);
   });
 
+  test('tells the bar how many one post takes, for the list has no pages and holds more', async () => {
+    const { body } = await draw();
+    expect(elementOf(body, 'div', 'data-pick-bar')).toContain('data-most="50"');
+    expect(wordsOf(elementOf(body, 'p', 'data-pick-most hidden'))).toBe('No more than 50 at once');
+  });
+
   test('gives the reader nothing to press on their own row', async () => {
     const row = rowOf((await draw()).body, OWN);
     expect(wordsOf(row)).toContain('Teo Exemplu');

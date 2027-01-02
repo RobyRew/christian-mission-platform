@@ -44,7 +44,21 @@ const FRAME = ['--mp-frame', '--mp-sheet', '--mp-well'] as const;
 const SEASONS = ['orange', 'green', 'rose', 'blue', 'violet', 'grey'] as const;
 
 /** The colours a team can have (docs/slices/P1-23.md, section 6), and the one of whoever has no team. */
-const TEAMS = ['blue', 'aqua', 'pink', 'green', 'violet', 'red', 'yellow', 'none'] as const;
+const TEAMS = [
+  'blue',
+  'aqua',
+  'pink',
+  'green',
+  'violet',
+  'red',
+  'yellow',
+  'teal',
+  'plum',
+  'olive',
+  'brown',
+  'indigo',
+  'none',
+] as const;
 
 function name(paint: Paint): string {
   if (typeof paint === 'string') {

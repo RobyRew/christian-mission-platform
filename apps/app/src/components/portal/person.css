@@ -442,6 +442,34 @@
   font-size: var(--mp-text-small);
 }
 
+/* What is wrong in the data: a field as wide as a line is read well. */
+.pe-wrong {
+  display: grid;
+  gap: 0.5rem;
+  max-width: var(--mp-measure);
+}
+
+.pe-wrong label {
+  font-weight: var(--mp-weight-heading);
+}
+
+.pn .pe-wrong textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+
+.pn .pe-wrong textarea[aria-invalid='true'] {
+  border-color: var(--rw-danger);
+}
+
 /* At twice the size of the text a button's words are wider than its card: they take a second line. */
 .pn :is(.pe-stack, .pe-buttons) .pk-button {
   white-space: normal;

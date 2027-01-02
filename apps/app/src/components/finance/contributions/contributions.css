@@ -408,33 +408,6 @@
   }
 }
 
-/*
- * That bar is higher than the tab bar it stands in the place of, most where its buttons take a line each: the end of the
- * page, and what the keyboard reaches, come out over it.
- */
-@media (max-width: 63.999rem) {
-  .co:has([data-pick-row] input[type='checkbox']:checked)::after {
-    height: 1.5rem;
-    content: '';
-  }
-
-  html:has(.co [data-pick-row] input[type='checkbox']:checked) {
-    scroll-padding-block-end: calc(9rem + env(safe-area-inset-bottom));
-  }
-
-  @container co (max-width: 21.999rem) {
-    .co:has([data-pick-row] input[type='checkbox']:checked)::after {
-      height: 8rem;
-    }
-  }
-}
-
-@media (max-width: 23.999rem) {
-  html:has(.co [data-pick-row] input[type='checkbox']:checked) {
-    scroll-padding-block-end: calc(14.5rem + env(safe-area-inset-bottom));
-  }
-}
-
 /* ---- Of whom no sum is asked ----------------------------------------------------------------------------------- */
 
 .co-wish > summary {

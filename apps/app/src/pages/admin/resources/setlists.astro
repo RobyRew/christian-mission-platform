@@ -14,6 +14,7 @@ import { leadsOn, listFrom, materialsHome } from '../../../components/resource-e
 import { type Refusal, refusalOf } from '../../../components/resource-editor/refusal.ts';
 import { parseSetlistAction, performSetlistAction } from '../../../components/setlists/actions.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
+import { panelFrame } from '../../../panel/season.ts';
 import { readForm, staffRequest } from '../../../staff.ts';
 
 export const prerender = false;
@@ -28,8 +29,11 @@ if (Astro.request.method === 'POST') {
     posted = form.get('season');
     const action = parseSetlistAction(form);
     const done = await performSetlistAction(Astro.locals.services().pool, { actor, action });
+    // The season is said where the list would stand in another one without it.
+    const page = { pattern: '/materials', params: {} };
+    const { season } = await panelFrame(Astro.locals, actor, page, Astro.url);
     Astro.locals.seeOther = withQuery(materialsHome(actor).list, Astro.url, {
-      season: action.season,
+      ...(season?.id === action.season.toLowerCase() ? {} : { season: action.season }),
       done: `setlist.${done.action}`,
       row: action.resource,
       ...(done.was === undefined ? {} : { was: String(done.was) }),

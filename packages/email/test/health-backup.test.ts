@@ -47,9 +47,9 @@ describe('the copies in the health email', () => {
   });
 
   test.each([
-    ['en', 'Last good backup: Today, 03:10 UTC · 312 MB.'],
-    ['ro', 'Ultima copie de siguranță reușită: Azi, 03:10 UTC · 312 MB.'],
-    ['es', 'Última copia de seguridad correcta: Hoy, 03:10 UTC · 312 MB.'],
+    ['en', 'Last good backup: Today, 03:10 UTC, 312 MB.'],
+    ['ro', 'Ultima copie de siguranță reușită: Azi, 03:10 UTC, 312 MB.'],
+    ['es', 'Última copia de seguridad correcta: Hoy, 03:10 UTC, 312 MB.'],
   ] as const)('the last good one in %s, with no warning', (locale, line) => {
     const at = new Date('2027-03-02T03:10:00Z');
     expect(backupLines({ latest: { at, ok: true }, good: good(at.toISOString()) }, locale)).toEqual(
@@ -60,7 +60,7 @@ describe('the copies in the health email', () => {
   test('the latest failed: the last good one, and a warning', () => {
     const latest = { at: new Date('2027-03-02T03:10:00Z'), ok: false };
     expect(backupLines({ latest, good: good('2027-03-01T03:10:00Z') })).toEqual([
-      'Last good backup: Yesterday, 03:10 UTC · 312 MB.',
+      'Last good backup: Yesterday, 03:10 UTC, 312 MB.',
       'Warning: the latest backup failed: Today, 03:10 UTC.',
     ]);
     expect(backupLines({ latest, good: undefined })).toEqual([
@@ -71,7 +71,7 @@ describe('the copies in the health email', () => {
   test('older than 36 hours: a warning', () => {
     const at = new Date('2027-02-28T17:59:00Z');
     expect(backupLines({ latest: { at, ok: true }, good: good(at.toISOString()) })).toEqual([
-      'Last good backup: 28 Feb 2027, 17:59 UTC · 312 MB.',
+      'Last good backup: 28 Feb 2027, 17:59 UTC, 312 MB.',
       translate('en', 'email.report.health.backupLate'),
     ]);
   });

@@ -51,7 +51,7 @@ function titleOf(): string {
       const { season, editing } = drawn.page;
       return editing === undefined
         ? t('applyOne.title', { season: season.name })
-        : `${t('applyOne.edit')} · ${season.name}`;
+        : `${t('applyOne.edit')}, ${season.name}`;
     }
     case 'status': {
       const { page, context } = drawn;

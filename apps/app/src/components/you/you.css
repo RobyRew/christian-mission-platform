@@ -94,6 +94,19 @@
   font-size: var(--mp-text-small);
 }
 
+/* What the person wrote, with the lines they wrote it in. */
+.yo-wrote {
+  margin-block-start: 0.25rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* Its button stays at the head of the row, however many lines were written. */
+.yo-row:has(.yo-wrote) > form {
+  align-self: flex-start;
+}
+
 .yo-fold-end {
   flex: none;
   margin-inline-start: auto;

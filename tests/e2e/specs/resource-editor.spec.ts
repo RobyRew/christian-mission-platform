@@ -636,6 +636,23 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
       await review('strip-missing', 1);
       await open(PLACE, 'add=link');
       await review('strip-link', 1);
+      // A file let go over the page while the strip is open for a link takes the place of the link.
+      await strip.locator('input[name="url"]').fill(LINK);
+      const taken = await page.evaluate(() => {
+        const files = new DataTransfer();
+        files.items.add(new File(['example'], 'A-day-by-the-lake_RO.pdf'));
+        const press = { dataTransfer: files, bubbles: true, cancelable: true };
+        document.body.dispatchEvent(new DragEvent('dragover', press));
+        const drop = new DragEvent('drop', press);
+        document.body.dispatchEvent(drop);
+        return drop.defaultPrevented;
+      });
+      expect(taken).toBe(true);
+      await expect(strip.locator('input[name="url"]')).toHaveCount(0);
+      await expect(strip.locator('input[type="file"]')).toBeEnabled();
+      await expect(strip.getByText('A-day-by-the-lake_RO.pdf')).toBeVisible();
+      await expect(strip.locator('select[name="locale"]')).toHaveValue('ro');
+      await open(PLACE, 'add=link');
       const refusedTitle = strip.locator('input[name="title"]');
       await strip.locator('input[name="url"]').fill(LINK);
       await refusedTitle.fill('<b>Example</b>');

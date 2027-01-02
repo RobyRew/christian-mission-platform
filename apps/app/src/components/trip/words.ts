@@ -122,9 +122,9 @@ export function dayBeside(day: string, days: number): string {
   return at.toISOString().slice(0, 10);
 }
 
-/** A day and an hour, either part of which may be missing: `Mon, 6 Jul · 14:30`. */
+/** A day and an hour, which may be missing: `Mon, 6 Jul, 14:30`. */
 export function whenText(day: string, hour: string | null, locale: Locale): string {
-  return hour === null ? shortDay(day, locale) : `${shortDay(day, locale)} · ${hour}`;
+  return hour === null ? shortDay(day, locale) : `${shortDay(day, locale)}, ${hour}`;
 }
 
 /** An adult or a child size in words, as the application's options name them. */
@@ -137,16 +137,6 @@ export function sizeText(t: Translate, size: TshirtSize | ChildSize): string {
 /** A cut in words. */
 export function fitText(t: Translate, fit: TshirtFit): string {
   return t(`apply.option.tshirtFits.${fit}`);
-}
-
-/** The T-shirt a person asked for, as one line: "Size M · Straight cut"; nothing for one without a size. */
-export function shirtText(
-  t: Translate,
-  shirt: { size: TshirtSize | null; fit: TshirtFit | null },
-): string | undefined {
-  if (shirt.size === null) return undefined;
-  const size = sizeText(t, shirt.size);
-  return shirt.fit === null ? size : `${size} · ${fitText(t, shirt.fit)}`;
 }
 
 /** The sentence of each refusal; `form` is a post the page did not read, `failed` anything else. */

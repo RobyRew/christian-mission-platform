@@ -248,9 +248,11 @@
     display: none;
   }
 
+  /* The line of a title is as wide as the page on a small phone (layouts/one.css), which made the page scroll sideways. */
   .pn-main:has(.pk-beside--open) > .pn-head > .pn-titled {
     position: absolute;
     width: 0.0625rem;
+    min-width: 0 !important;
     height: 0.0625rem;
     overflow: hidden;
     clip-path: inset(50%);

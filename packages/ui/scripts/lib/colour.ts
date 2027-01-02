@@ -123,6 +123,12 @@ export function mixOklab(one: Colour, other: Colour, share: number): Colour {
   return fromOklab([blend(l1, l2), blend(a1, a2), blend(b1, b2)]);
 }
 
+/** How far two opaque colours are from each other in OKLab, which is about as far as an eye sees them. */
+export function distanceOklab(one: Colour, other: Colour): number {
+  const from = toOklab(other);
+  return Math.hypot(...toOklab(one).map((part, axis) => part - (from[axis] ?? 0)));
+}
+
 /** An opaque colour as `#rrggbb`. */
 export function toHex(colour: Colour): string {
   const pair = (channel: number): string => Math.round(channel).toString(16).padStart(2, '0');

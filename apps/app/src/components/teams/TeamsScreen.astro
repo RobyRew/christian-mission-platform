@@ -19,6 +19,7 @@ import type { Actor } from '@platform/core/access/authorize';
 import { normalId } from '@platform/core/access/scopes';
 import { type Locale, translator } from '@platform/i18n';
 import type { Candidate } from '@platform/season/teams/board';
+import { MOST_MOVED } from '@platform/season/teams/move';
 import { wishesOf } from '@platform/season/teams/wish';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
@@ -40,6 +41,7 @@ import { withQuery } from '../staff/paths.ts';
 
 import { loadAfter } from './after.ts';
 import { factsOf, fullName, nextAfter, placeable, rarestLanguage, shortName } from './cards.ts';
+import { plain } from './find-team.ts';
 import InHand from './InHand.astro';
 import Lines from './Lines.astro';
 import { loadPlacesBefore, loadShirts } from './load.ts';
@@ -202,6 +204,18 @@ const faultOfNew =
         ? t('teams.fault.taken')
         : t('teams.fault.invalid')
     : undefined;
+/** The team that has the name or the place that was asked for: the sheet that says "taken" leads to it. */
+const wanted =
+  refusedNew && refusal?.kind === 'refused' && refusal.code === 'taken'
+    ? (posted?.['new-place']?.trim() ?? '') ||
+      (page?.locations.find((place) => place.id === posted?.['location'])?.name ?? '')
+    : '';
+const holder =
+  wanted === ''
+    ? undefined
+    : teams.find(
+        (team) => plain(team.name) === plain(wanted) || team.location === posted?.['location'],
+      );
 const used = new Set(teams.map((team) => team.location));
 const free = (page?.locations ?? []).filter((place) => !place.archived && !used.has(place.id));
 const before =
@@ -525,7 +539,7 @@ const post = withQuery(teamsPath(season), url);
             </div>
           </DragArea>
           {manage && (
-            <PickBar locale={locale} count={held} clear={self}>
+            <PickBar locale={locale} count={held} clear={self} most={MOST_MOVED}>
               <button
                 type="submit"
                 class="se-button pk-button pk-button--quiet tm-out"
@@ -567,6 +581,7 @@ const post = withQuery(teamsPath(season), url);
           typed={posted?.['new-place']}
           chosen={posted?.['location']}
           fault={faultOfNew}
+          there={holder && { name: holder.name, href: teamHref(holder.id) }}
           locale={locale}
         />
       )}

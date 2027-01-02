@@ -432,10 +432,12 @@ export function holdComplete(root: HTMLElement): void {
 
   if (select !== undefined) {
     const [chosen] = select.selectedOptions;
+    // What was added in a post that was refused stands in the field again, to be read beside what is wrong with it.
+    const again = select.value === '' ? (added?.value.trim() ?? '') : '';
     stand({
       value: select.value,
-      name: select.value === '' ? '' : (chosen?.text.trim() ?? ''),
-      adds: false,
+      name: select.value === '' ? again : (chosen?.text.trim() ?? ''),
+      adds: again !== '',
     });
   }
   root.setAttribute('data-complete-held', '');

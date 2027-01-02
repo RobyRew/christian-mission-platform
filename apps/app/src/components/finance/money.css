@@ -374,6 +374,7 @@
   gap: 0.5625rem;
   min-width: 0;
   color: var(--ink-2);
+  overflow-wrap: anywhere;
 }
 
 .pn .mo-next a {

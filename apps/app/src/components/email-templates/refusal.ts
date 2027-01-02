@@ -3,9 +3,9 @@
  * the season editor draws its refusals, docs/slices/P1-01.md, part 2, ruling 26): the page is drawn again,
  * without a redirect, with the status of the refusal. `invalid` is 422 with each field's fault beside it and
  * the values posted kept; `stale` is 409 with the page read again and what was typed beside it, to copy; a key or a
- * season that does not exist is 404. A form the page does not read keeps the status `readForm` gave it
- * (400, 413 or 415), and a post that names no action of the page is 400. Anything else is logged by its
- * name and code, never its message, and answered 500.
+ * season that does not exist is 404, and the words of an archived season are kept as they are: 409. A form the page does
+ * not read keeps the status `readForm` gave it (400, 413 or 415), and a post that names no action of the page is 400.
+ * Anything else is logged by its name and code, never its message, and answered 500.
  */
 import { EmailError } from '@platform/email/errors';
 
@@ -17,6 +17,8 @@ export type Refusal =
   | { kind: 'invalid'; status: 422; faults: Faults }
   | { kind: 'stale'; status: 409 }
   | { kind: 'not_found'; status: 404 }
+  /** The words of a season that is archived. */
+  | { kind: 'archived'; status: 409 }
   /** "Send me one" pressed by somebody without a confirmed address of their own. */
   | { kind: 'no_address'; status: 409 }
   /** "Send me one" pressed more often than `TEST_LIMIT` of send.ts lets through. */
@@ -29,6 +31,14 @@ export class TemplateNotFound extends Error {
   constructor() {
     super('The address names no template that may be edited here');
     this.name = 'TemplateNotFound';
+  }
+}
+
+/** The season is archived: its emails keep the words they had. */
+export class ArchivedSeason extends Error {
+  constructor() {
+    super('The season is archived');
+    this.name = 'ArchivedSeason';
   }
 }
 
@@ -62,6 +72,7 @@ export function refusalOf(error: unknown, where: { requestId: string; page: stri
   const form = formRefusalOf(error);
   if (form !== undefined) return form;
   if (error instanceof TemplateNotFound) return { kind: 'not_found', status: 404 };
+  if (error instanceof ArchivedSeason) return { kind: 'archived', status: 409 };
   if (error instanceof NoAddress) return { kind: 'no_address', status: 409 };
   if (error instanceof TooManyTests) {
     return { kind: 'too_many', status: 429, retryAfterSeconds: error.retryAfterSeconds };

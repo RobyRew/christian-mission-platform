@@ -52,6 +52,17 @@ describe('a field that completes', () => {
     expect(body).toMatch(/<input type="hidden" name="new-place" disabled data-complete-added/);
   });
 
+  test('keeps what was added in a post that was refused, and posts it no more than before', async () => {
+    const body = await draw(
+      Complete,
+      { locale: 'en', add: { name: 'new-place', typed: 'Livada Mare' } },
+      { default: SELECT },
+    );
+    expect(body).toMatch(
+      /<input type="hidden" name="new-place" value="Livada Mare" disabled data-complete-added/,
+    );
+  });
+
   test('carries its words in each language, with their holes open', async () => {
     for (const locale of LOCALES) {
       const t = translator(locale);

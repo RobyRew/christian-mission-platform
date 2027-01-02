@@ -24,9 +24,7 @@ interface Props {
 
 const { label, value, detail = [], parts = [], hint, href, icon } = Astro.props;
 const Tag = href === undefined ? 'div' : 'a';
-// Amounts written on one line with a point between them are lines too: three currencies broke the headline.
-const values =
-  value === undefined ? [] : typeof value === 'string' ? value.split(' · ') : [...value];
+const values = value === undefined ? [] : typeof value === 'string' ? [value] : [...value];
 // A count, a share or a dash; an amount carries the letters or the sign of its currency.
 const isCount =
   values.length === 1 && parts.length === 0 && /^[\d\s.,/%–—-]*$/.test(values[0] ?? '');

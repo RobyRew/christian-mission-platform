@@ -1,9 +1,10 @@
 ---
 /**
- * My data: what the platform keeps of the person, which they correct in their application; a copy of all of it, asked
- * for or, once the office made it, downloaded; and the erasure, which has a step of its own that says what is lost
- * (pages/account/data.astro, `?step=erase`). A request that is open says since when, and is withdrawn here. The posts go
- * to the address of the data as they did.
+ * My data: what the platform keeps of the person, which they correct in their application; what is wrong beside that,
+ * which they ask the office to correct in a step of its own (pages/account/data.astro, `?step=correct`); a copy of all
+ * of it, asked for or, once the office made it, downloaded; and the erasure, whose step says what is lost
+ * (`?step=erase`). A request that is open says since when, and is withdrawn here. The posts go to the address of the data
+ * as they did.
  */
 import type { OwnRequest } from '@platform/apply/portal/requests';
 import type { Profile } from '@platform/apply/portal/profile';
@@ -31,6 +32,7 @@ const day = (iso: string): string => dayText(iso.slice(0, 10), locale);
 const openOf = (kind: OwnRequest['kind']): OwnRequest | undefined =>
   requests.find((one) => one.kind === kind && one.state === 'open');
 const copy = openOf('export');
+const correction = openOf('correction');
 const erasure = openOf('erasure');
 const closed = requests.filter((one) => one.state !== 'open');
 const countryOf = (code: string | null): string | null =>
@@ -67,6 +69,31 @@ const facts =
       {t('you.data.correct')}
     </a>
     <ul class="yo-rows yo-after">
+      {correction === undefined ? (
+        <li>
+          <a class="yo-row yo-way" href={withQuery(DATA_PATH, Astro.url, { step: 'correct' })}>
+            <span class="yo-grow">{t('portal.data.askCorrect')}</span>
+            <Icon name="chevronRight" size={17} class="yo-fold-end" />
+          </a>
+        </li>
+      ) : (
+        <li class="yo-row">
+          <span class="yo-grow">
+            <span id="correct">{t(KIND_WORDS.correction.name)}</span>
+            <span class="yo-quiet yo-under">
+              {t('portal.data.asked', { date: day(correction.createdAt) })}
+            </span>
+            {correction.words !== null && <span class="yo-under yo-wrote">{correction.words}</span>}
+          </span>
+          <form method="post" action={action}>
+            <input type="hidden" name="action" value="withdraw" />
+            <input type="hidden" name="id" value={correction.id} />
+            <button type="submit" class="yo-act" aria-describedby="correct">
+              {t('portal.data.withdraw')}
+            </button>
+          </form>
+        </li>
+      )}
       <li class="yo-row">
         <span class="yo-grow">
           <span id="copy">{t(KIND_WORDS.export.name)}</span>
