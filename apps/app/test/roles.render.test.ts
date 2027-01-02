@@ -675,6 +675,7 @@ function assignmentOf(scope: AssignmentView['scope']): AssignmentView {
     waiting: false,
     delegatedFrom: null,
     permission: null,
+    rests: false,
   };
 }
 

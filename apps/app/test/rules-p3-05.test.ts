@@ -4,7 +4,7 @@
 // checked is which of them a post reaches. Every id is invented.
 import type { Actor } from '@platform/core/access/authorize';
 import { translator } from '@platform/i18n';
-import { deleteAsset } from '@platform/media/assets';
+import { deleteAsset, type MediaAsset } from '@platform/media/assets';
 import { AssetError } from '@platform/media/errors';
 import { MAX_IMAGE_BYTES, MAX_PDF_BYTES } from '@platform/media/kinds';
 import { acceptUpload } from '@platform/media/upload';
@@ -44,7 +44,24 @@ vi.mock('@platform/media/upload', async (importOriginal) => {
   const actual: object = await importOriginal();
   return { ...actual, acceptUpload: vi.fn() };
 });
-vi.mock('../src/stores.ts', () => ({ appStores: () => ({}) }));
+const store = vi.hoisted(() => ({
+  /** What the private store holds, by key, and every key that was asked for. */
+  files: new Map<string, string>(),
+  asked: [] as string[],
+}));
+vi.mock('../src/stores.ts', () => ({
+  appStores: () => ({
+    private: {
+      get: (key: string) => {
+        store.asked.push(key);
+        const held = store.files.get(key);
+        return Promise.resolve(
+          held === undefined ? null : { body: new Response(held).body, size: held.length },
+        );
+      },
+    },
+  }),
+}));
 vi.mock('../src/staff.ts', async (importOriginal) => {
   const actual: object = await importOriginal();
   return {
@@ -218,6 +235,72 @@ describe("a task's file that is not there is a 404 without a read of the store",
     expect(away.status).toBe(404);
     const refused = await serveAttachment(() => Promise.reject(new Error('A fault')), where);
     expect(refused.status).toBe(503);
+  });
+});
+
+// docs/hardening.md, review H7, files: the original of a picture was served, with the place, the hour and the phone.
+describe('a picture of a task is served as its copy, without what the phone wrote into it', () => {
+  const where = { route: '/portal/team/tasks/[task]/attachment', requestId: 'request-1' };
+  const FILE = '7a5c0000-0000-4000-8000-00000000f11f';
+  const ORIGINAL = 'the original: Exif GPSLatitude';
+
+  function assetOf(over: Partial<MediaAsset>): MediaAsset {
+    return {
+      id: FILE,
+      kind: 'image',
+      contentType: 'image/jpeg',
+      name: 'the list.jpg',
+      state: 'ready',
+      variants: [
+        { format: 'avif', width: 1600, height: 1200, bytes: 9 },
+        { format: 'webp', width: 640, height: 480, bytes: 9 },
+        { format: 'webp', width: 1600, height: 1200, bytes: 9 },
+      ],
+      ...over,
+    } as MediaAsset;
+  }
+
+  beforeEach(() => {
+    store.asked.length = 0;
+    store.files.clear();
+    store.files.set(`${FILE}/original`, ORIGINAL);
+    store.files.set(`${FILE}/640.webp`, 'the copy at 640');
+    store.files.set(`${FILE}/1600.webp`, 'the copy at 1600');
+  });
+
+  test('the largest WebP copy, and the original is not read', async () => {
+    const answer = await serveAttachment(() => Promise.resolve(assetOf({})), where);
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get('content-type')).toBe('image/webp');
+    expect(answer.headers.get('content-disposition')).toMatch(/^attachment;/);
+    expect(answer.headers.get('cache-control')).toBe('private, no-store');
+    expect(await answer.text()).toBe('the copy at 1600');
+    expect(store.asked).toEqual([`${FILE}/1600.webp`]);
+  });
+
+  test('a picture whose copies are not made yet is 409, one that failed or lost its copy 404; none gives the original', async () => {
+    const status = async (over: Partial<MediaAsset>): Promise<number> =>
+      (await serveAttachment(() => Promise.resolve(assetOf(over)), where)).status;
+    expect(await status({ state: 'pending', variants: [] })).toBe(409);
+    expect(await status({ state: 'failed', variants: [] })).toBe(404);
+    expect(await status({ variants: [] })).toBe(404);
+    store.files.delete(`${FILE}/1600.webp`);
+    expect(await status({})).toBe(404);
+    expect(store.asked).not.toContain(`${FILE}/original`);
+  });
+
+  test('a PDF is served as it was uploaded, under the name the task gives it', async () => {
+    const pdf = assetOf({
+      kind: 'pdf',
+      contentType: 'application/pdf',
+      name: 'plan.pdf',
+      variants: [],
+    });
+    const answer = await serveAttachment(() => Promise.resolve(pdf), where);
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get('content-type')).toBe('application/pdf');
+    expect(answer.headers.get('content-disposition')).toContain('filename="plan.pdf"');
+    expect(await answer.text()).toBe(ORIGINAL);
   });
 });
 

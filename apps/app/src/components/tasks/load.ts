@@ -6,6 +6,7 @@
  * or a form is drawn: every post is guarded on its own.
  */
 import { type Actor, authorize, isPlain } from '@platform/core/access/authorize';
+import { getAsset, type MediaAsset } from '@platform/media/assets';
 import { TaskError } from '@platform/season/tasks/errors';
 import {
   attachmentOf,
@@ -15,7 +16,6 @@ import {
   listTaskTeams,
   readTask,
   type TaskDetail,
-  type TaskFile,
   type TaskPerson,
   type TaskSeason,
   type TaskTeam,
@@ -222,11 +222,18 @@ export async function loadSeasonTasks(
   return { ...page, colours: await loadTeamColours(pool, actor, season) };
 }
 
+/** The file of a task the context reads, under the name the task gives it, or null. */
+export async function taskFile(client: pg.PoolClient, task: string): Promise<MediaAsset | null> {
+  const file = await attachmentOf(client, task);
+  const asset = file === null ? null : await getAsset(client, file.id);
+  return asset === null ? null : { ...asset, name: file?.name ?? null };
+}
+
 /** The file of a task the person reads in their own context, or null. */
 export function loadOwnAttachment(
   pool: pg.Pool,
   person: string,
   task: string,
-): Promise<TaskFile | null> {
-  return asOwn(pool, person, (client) => attachmentOf(client, task));
+): Promise<MediaAsset | null> {
+  return asOwn(pool, person, (client) => taskFile(client, task));
 }

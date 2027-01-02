@@ -282,6 +282,33 @@ describe('somebody under 18 who waits for a parent', () => {
     expect(words(page)).toContain(t('applicationPage.guardian.limit'));
   });
 
+  // docs/hardening.md, H7: a no is asked about again under the details it was given to.
+  test('after a no the same parent is asked again, and the card leads to no other address', async () => {
+    const own = asked(4, { outcome: 'declined' });
+    const guardian = { ...own.guardian, refused: true } as OwnView['guardian'];
+    const page = await status({ own: { ...own, guardian } });
+    expect(tag(page, 'h1').map(words)).toEqual([t('applicationPage.state.refused')]);
+    expect(posts(page)).toContain('ask');
+    expect(edits(page).filter((href) => href.endsWith('#section-guardian'))).toEqual([]);
+  });
+
+  test('once the details were changed after a no there is no "Ask again", and the reason leads to the team', async () => {
+    const own = asked(4, { outcome: 'declined' });
+    const guardian = {
+      ...own.guardian,
+      refused: true,
+      canAsk: false,
+      limit: 'refused',
+    } as OwnView['guardian'];
+    const page = await status({ own: { ...own, guardian } });
+    expect(posts(page)).toEqual(['withdraw']);
+    expect(edits(page).filter((href) => href.endsWith('#section-guardian'))).toEqual([]);
+    expect(words(page)).toContain(t('applicationPage.guardian.limitRefused'));
+    expect(words(page).split(t('applicationPage.question'))).toHaveLength(
+      words(await status({ own })).split(t('applicationPage.question')).length + 1,
+    );
+  });
+
   test('the parent is not named: their name, address and phone are private answers', async () => {
     const page = await status({ own: asked(4) });
     expect(words(byId(page, 'guardian'))).toBe(t('applicationPage.parent'));

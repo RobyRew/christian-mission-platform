@@ -2,7 +2,7 @@
  * The upload of pictures to the library (docs/slices/P2-09.md, PUB-08; docs/slices/P1-22.md, repair 32): `POST` only,
  * under `content.manage` for the organisation, `multipart/form-data` with the pictures in `file`, up to ten in one post
  * (docs/slices/P4-07.md, choice 8). Each picture is stored and given a gallery item that is not published. The limits
- * are those of every upload of `app` (src/upload.ts), the post's size twice one picture's, one upload of the limit per
+ * are those of every upload of `app` (src/upload.ts), the post's size that of one picture, one upload of the limit per
  * picture.
  *
  * A form is answered with the way on: one picture leads to its record (`?done=gallery.upload`), where its words are

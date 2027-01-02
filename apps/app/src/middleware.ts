@@ -66,6 +66,7 @@ import { type AppSettings, loadSettings } from './settings.ts';
 import { EDITOR_PAGE, keepSiteWord } from './site-word.ts';
 import { seeOther } from './staff.ts';
 import { secondFactorOf, STEP_UP_PATH } from './step-up.ts';
+import { leaveRoom } from './upload.ts';
 
 /** What the routes of this process share, made once at the first request that needs one of them. */
 export interface AppServices {
@@ -639,4 +640,19 @@ function lazyLoaders(
   };
 }
 
-export const onRequest = sequence(requestIds, policy, appearance, guarded);
+/**
+ * Gives back the place a large upload holds in the room of them all (./upload.ts) once its route has answered or
+ * failed: here and not in each route, so that no way out of one keeps a place, which would refuse every later upload
+ * of that person (docs/hardening.md, review H7, files). It stands around the guard, which alone hands on another
+ * request than the one that came, and then only one without a body.
+ */
+const room = defineMiddleware(async (context, next) => {
+  const { request } = context;
+  try {
+    return await next();
+  } finally {
+    leaveRoom(request);
+  }
+});
+
+export const onRequest = sequence(requestIds, policy, appearance, room, guarded);

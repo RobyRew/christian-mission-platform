@@ -11,6 +11,11 @@
  *   said, so a body that runs past the cap is refused with 413 too.
  * - The limit: 30 uploads per person in ten minutes, from P0-10's `TokenBucket`; beyond it 429 with
  *   `Retry-After`. It is counted in memory only and empties at a restart.
+ * - The room: a body above `LARGE_BODY_BYTES` is read only while the process has room for it (`LARGE_BODIES` of
+ *   ./limit.ts), one at a time for each person; without room it is refused with 503 and `Retry-After` before a byte
+ *   of it is read. It holds its place until its answer is made, since its file stays in memory until it is stored:
+ *   the middleware gives the place back (`leaveRoom`), and a body that was not read to its end gives it back at once
+ *   (docs/hardening.md, review H7, files).
  * - The file goes to `acceptUpload` with the one kind the route takes, which decides its type from its
  *   bytes.
  *
@@ -22,6 +27,8 @@ import { MAX_IMAGE_BYTES, MAX_PDF_BYTES } from '@platform/media/kinds';
 import type { MediaStores } from '@platform/media/store';
 import { acceptUpload } from '@platform/media/upload';
 
+import { LARGE_BODIES, type LargeBodies } from './limit.ts';
+
 /** Room for the parts of a multipart form other than its file: boundaries, headers and short fields. */
 export const FORM_OVERHEAD_BYTES = 65_536;
 
@@ -30,6 +37,12 @@ export const UPLOAD_MAX_BYTES = MAX_IMAGE_BYTES + FORM_OVERHEAD_BYTES;
 
 /** The largest body of a PDF upload, in bytes (P1-08 decision 20). */
 export const PDF_UPLOAD_MAX_BYTES = MAX_PDF_BYTES + FORM_OVERHEAD_BYTES;
+
+/** A body that declares more than this, in bytes, takes a place in the room of the large ones. */
+export const LARGE_BODY_BYTES = 1_048_576;
+
+/** When a body there was no room for may be sent again, in seconds. */
+export const ROOM_RETRY_SECONDS = 60;
 
 /** The figures of ruling 28: 30 uploads at once and 30 more each ten minutes, per person. */
 export const UPLOAD_LIMIT = {
@@ -53,15 +66,19 @@ const PHRASES = {
   413: 'Content Too Large',
   415: 'Unsupported Media Type',
   429: 'Too Many Requests',
+  503: 'Service Unavailable',
 } as const;
 
 export type RefusalStatus = keyof typeof PHRASES;
 
 /**
  * A plain-text answer with its status's reason phrase, stored by no one; `retryAfter`, in whole seconds,
- * is written as `Retry-After` (at least 1).
+ * is written as `Retry-After` (at least 1). A 503, for want of room, always says when to come back.
  */
-export function plainRefusal(status: RefusalStatus, retryAfter?: number): Response {
+export function plainRefusal(
+  status: RefusalStatus,
+  retryAfter: number | undefined = status === 503 ? ROOM_RETRY_SECONDS : undefined,
+): Response {
   const headers = new Headers({
     'Content-Type': 'text/plain; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -100,11 +117,11 @@ export function capUpload(request: Request, maxBytes: number = UPLOAD_MAX_BYTES)
   return null;
 }
 
-/** A body this module refused while reading it: its status says why. */
+/** A body this module refused, before or while it was read: its status says why. */
 export class UploadRefusal extends Error {
-  readonly status: 400 | 413 | 415;
+  readonly status: 400 | 413 | 415 | 503;
 
-  constructor(status: 400 | 413 | 415) {
+  constructor(status: 400 | 413 | 415 | 503) {
     super(`The upload was refused with ${String(status)}`);
     this.name = 'UploadRefusal';
     this.status = status;
@@ -150,22 +167,47 @@ export function countedBody(
   return { stream, passed: () => passed };
 }
 
+/** What gives back the place of each request whose large body was read, until its answer is made. */
+const PLACES = new WeakMap<Request, () => void>();
+
+/**
+ * Gives back the place the body of `request` holds in the room of the large ones; nothing when it holds none. The
+ * middleware calls it once the route has answered or failed, so that no route can keep a place.
+ */
+export function leaveRoom(request: Request): void {
+  PLACES.get(request)?.();
+  PLACES.delete(request);
+}
+
 /**
  * The fields of a form posted as `multipart/form-data`, its body capped and counted. Refused before
- * anything is read: a body of another type (415), or one without `Content-Length` or above `maxBytes`
- * (413). Refused while reading: a body that runs past `maxBytes` (413), or one that is no multipart form
- * (400). Each refusal is thrown as `UploadRefusal`.
+ * anything is read: a body of another type (415), one without `Content-Length` or above `maxBytes`
+ * (413), or a large one there is no room for (503). Refused while reading: a body that runs past `maxBytes`
+ * (413), or one that is no multipart form or broke off (400). Each refusal is thrown as `UploadRefusal`.
  *
- * The parser is the platform's: it holds the form in memory, which the cap bounds.
+ * `person` is whom the place of a large body is held for, one at a time; `null` only for a caller that has made room
+ * itself (/apply, whose visitors have no person: components/apply/handle.ts). The place is given back here when the
+ * body is refused, and by `leaveRoom` once the request is answered.
+ *
+ * The parser is the platform's: it holds the form in memory, which the cap bounds for one request and the room
+ * for all of them.
  */
 export async function readUploadForm(
   request: Request,
+  person: string | null,
   maxBytes: number = UPLOAD_MAX_BYTES,
+  bodies: LargeBodies = LARGE_BODIES,
 ): Promise<FormData> {
   if (mediaTypeOf(request) !== 'multipart/form-data') throw new UploadRefusal(415);
   if (capUpload(request, maxBytes) !== null) throw new UploadRefusal(413);
   const body = request.body;
   if (body === null) throw new UploadRefusal(400);
+  const declared = Number(request.headers.get('content-length'));
+  if (person !== null && declared > LARGE_BODY_BYTES) {
+    const release = bodies.hold(person, declared);
+    if (release === undefined) throw new UploadRefusal(503);
+    PLACES.set(request, release);
+  }
   const counted = countedBody(body, maxBytes);
   const contentType = request.headers.get('content-type') ?? '';
   try {
@@ -173,6 +215,7 @@ export async function readUploadForm(
       headers: { 'Content-Type': contentType },
     }).formData();
   } catch {
+    leaveRoom(request);
     throw new UploadRefusal(counted.passed() ? 413 : 400);
   }
 }

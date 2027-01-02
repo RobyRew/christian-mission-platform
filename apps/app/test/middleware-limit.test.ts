@@ -22,6 +22,7 @@ import { IDENTITY_PATHS } from '@platform/core/identity';
 import { onRequest } from '../src/middleware.ts';
 import { POST as receiveEvent } from '../src/pages/hooks/idp.ts';
 import { STEP_UP_PATH } from '../src/step-up.ts';
+import { LARGE_BODY_BYTES, readUploadForm, UploadRefusal } from '../src/upload.ts';
 
 vi.mock('astro:middleware', () => ({
   defineMiddleware: (handler: MiddlewareHandler): MiddlewareHandler => handler,
@@ -322,6 +323,73 @@ describe('the page of an invitation is limited by address and token (H6, P1-S5.5
     // Another link from the same address, and the same link from another address, are not held by it.
     expect((await answer(inviteOf('U'.repeat(43), 'GET', peer), next)).status).not.toBe(429);
     expect((await answer(inviteOf(token, 'GET', '198.51.100.82'), next)).status).not.toBe(429);
+  });
+});
+
+// docs/hardening.md, review H7, files: a large upload holds its place in the room of them all until its answer is made.
+// The route here is a stand-in that reads the form as every upload route does, behind a post the guard lets by.
+describe('the place of a large upload is given back with its answer (H7, files)', () => {
+  const PERSON = 'person-example-uploads';
+
+  /** A post whose form declares more than 1 MiB, from the peer `peer`. */
+  async function uploadOf(peer: string): Promise<APIContext> {
+    const form = new FormData();
+    form.set('file', new File([new Uint8Array(8)], 'example.png'));
+    const packed = new Response(form);
+    const url = new URL(IDENTITY_PATHS.signOut, ORIGIN);
+    return {
+      request: new Request(url, {
+        method: 'POST',
+        headers: {
+          origin: ORIGIN,
+          host: url.host,
+          'content-type': packed.headers.get('content-type') ?? '',
+          'content-length': String(LARGE_BODY_BYTES + 1),
+        },
+        body: await packed.arrayBuffer(),
+      }),
+      url,
+      params: {},
+      routePattern: IDENTITY_PATHS.signOut,
+      locals: {},
+      cookies: NO_COOKIES,
+      clientAddress: peer,
+    } as unknown as APIContext;
+  }
+
+  /** What the person's own large upload meets now: `undefined` when it is read, else the status it is refused with. */
+  async function refused(): Promise<number | undefined> {
+    const context = await uploadOf('198.51.100.90');
+    let status: number | undefined;
+    await answer(context, async () => {
+      await readUploadForm(context.request, PERSON).catch((error: unknown) => {
+        status = error instanceof UploadRefusal ? error.status : 0;
+      });
+      return new Response(null, { status: ROUTE_STATUS });
+    });
+    return status;
+  }
+
+  test('a route that answers, and one that fails after it read the form, leave no place behind', async () => {
+    const context = await uploadOf('198.51.100.91');
+    const answered = await answer(context, async () => {
+      await readUploadForm(context.request, PERSON);
+      // The control: while the route works, the person's place is taken.
+      expect(await refused()).toBe(503);
+      return new Response(null, { status: ROUTE_STATUS });
+    });
+    expect(answered.status).toBe(ROUTE_STATUS);
+    expect(await refused()).toBeUndefined();
+
+    const failing = await uploadOf('198.51.100.92');
+    await expect(
+      answer(failing, async () => {
+        await readUploadForm(failing.request, PERSON);
+        expect(await refused()).toBe(503);
+        throw new Error('the file could not be stored');
+      }),
+    ).rejects.toThrow('the file could not be stored');
+    expect(await refused()).toBeUndefined();
   });
 });
 

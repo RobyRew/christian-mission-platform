@@ -52,7 +52,7 @@ types, and every unit, integration and browser test that exists.
 | P3-03 — exchange rates and conversion                                                                       | Tests of the rules below, the job's first run against the real address of the bank's daily rates (the parser was tried on one day of the real feed on 2026-12-14 and read it; the hour of the job is an assumption), the portal's money pages seen by a Team Leader whose role is active, readings.                                                                                              |
 | P3-04 — review, reconciliation, closing, the export pack                                                    | Tests of the rules below, **a review of who decides an expense and who closes** first, the export with real photographs and a large season (it is made inside the request), the PDF with Romanian letters (written by hand, their marks are lost), the pages not seen in a browser (the close form, the send-back form), readings.                                                               |
 | P3-06 — offline writing and sync                                                                            | Tests of the rules below, the held path (a refused write on replay) and its removal tried in a browser, a job that removes old sync rows, a notice on the dashboard for a refused write, a phone left offline for a day on staging, readings.                                                                                                                                                    |
-| P4-02 — data lifecycle                                                                                      | **A review first**: the erasure removes for good and the owner's functions read every table that names a person. Tests of the rules below, the erasure and the export tried end to end on staging with an invented person, the season-wide deletion of ADM-04 (not built), the public copy of an erased testimonial's photograph, the account at the identity provider (not deleted), readings.  |
+| P4-02 — data lifecycle                                                                                      | **A review first**: the erasure removes for good and the owner's functions read every table that names a person. Tests of the rules below, the erasure and the export tried end to end on staging with an invented person, the season-wide deletion of ADM-04 (not built), the account at the identity provider (not deleted), readings.                                                         |
 | P2-15 — the links between the parts                                                                         | Tests of the rules below (the Team Leader's read of travel is a new policy), the gallery teaser seen with pictures, the clone page seen in a browser, readings.                                                                                                                                                                                                                                  |
 | P4-06 — a season's deletion, the seed's Treasurer and minor, reminders, retention of sync rows and captures | **A review first**: the deletion of a season removes for good. Tests of the rules below, the deletion tried end to end on staging with an invented season, browser specs of its two pages, readings.                                                                                                                                                                                             |
 | P4-07 — more gaps the builders named                                                                        | Tests of the rules below, the app's integration and browser tests on the merged tree (not run before the push), browser specs, readings.                                                                                                                                                                                                                                                         |
@@ -197,7 +197,7 @@ gone. Its rules as they hold now:
 - /icons/[icon] serves only the listed names, anything else is 404; the mark stays inside the 0.4 safe zone: apps/app/src/portal/install.ts
 - The manifest takes its name from ORG_NAME, falls back to 'Your portal' as short name past 12 graphemes, and its colours from the tokens: install.ts manifestOf
 - The service worker answers only portal navigations offline and caches only /offline and its CSS, never a session page: apps/app/src/portal/worker.ts
-- Sign out everywhere drops every session of the account, the current one included: components/portal/actions.ts signOutEverywhere
+- Sign out everywhere drops every session of the account, the current one included: components/portal/actions.ts signOutEverywhere (more since review H7, "the sign-out on every device")
 - /account POST saves the language and redirects without ?lang, so the new language shows; a person-less account gets 400: apps/app/src/pages/account.astro
 - /admin/requests guard is exports.people on the organisation for both GET and POST: apps/app/src/routes.ts
 
@@ -894,7 +894,7 @@ Not built or not tried in this part, as its builder listed it:
 Not built or not tried in this part, as its builder listed it:
 
 - The season-wide deletion of ADM-04 (one season's personal data, 24 months after it ends, export ZIP first, needs seasons.delete_data) is not built. The slice doc lists it as owed.
-- When a published testimonial's photo is freed by an erasure, its public-store copy stays (the worker only holds the private store).
+- When a published testimonial's photo was freed by an erasure, its public-store copy stayed (the worker only held the private store). Changed in H7, "erasure of public copies" (0109).
 - The 24-month limit on supervised conversations is not a setting here: those messages live in the chat service, not in this database (choice 8).
 - The account at the identity provider is not deleted: the erasure clears account_sub and drops the sessions; deleting the provider account is left to the provider's console.
 - Sealed C3 values are named in the export without their content (choice 5).
@@ -965,7 +965,7 @@ Not built in this part, as its builder listed it:
 - Delivery of an event notice skips readers as unresolved when event_public no longer shows the event or it is cancelled; eventWhen writes days or a span of days for an all-day event, and day and hour with the zone otherwise — packages/email/src/campaigns/delivery.ts, newsletter.ts
 - claim_person grants Alumni only for archived seasons of the claimed record's participations, never twice, and only on the imported-record path — 0058_more_gaps.sql
 - campaignsOn reads true without a row; setCampaigns upserts in the person's own context; switchNotice accepts kind 'campaigns' for any person and still refuses staff kinds the person does not receive — packages/email/src/campaigns/choice.ts, apps/app/src/components/notifications/notices.ts
-- takePictures: 413 above 2 × MAX_IMAGE_BYTES; upload.type with no file; upload.many above 10; 429 when the bucket lacks one token per picture; a refused picture stops the post and keeps those before it — apps/app/src/components/showcase/pictures.ts
+- takePictures: 413 above one picture's cap, UPLOAD_MAX_BYTES (twice that until review H7); upload.type with no file; upload.many above 10; 429 when the bucket lacks one token per picture; a refused picture stops the post and keeps those before it — apps/app/src/components/showcase/pictures.ts
 - The upload route sends one picture to its item page and several to the waiting tab — apps/app/src/pages/admin/gallery/upload.ts
 - The unsubscribe page shows the way back only after use: the settings link for a person's token, the public box for a subscription — apps/app/src/pages/unsubscribe.astro
 
@@ -1066,7 +1066,8 @@ made before 0074 cannot be sent again.
 - secret_names gives the villages and teams that are a secret to the contexts that write events, messages, surveys, materials and the words of the automatic emails, and the leaders' names to whoever reads the teams alone: 0090 and 0106 secret_names
 - The words of an automatic email ask before they are saved, a season's own of its secrets and the organisation's of every season in reach; the words of an archived season are refused: apps/app/src/components/email-templates/actions.ts
 - Typed words are compared folded for accents and case, whole words only, in every language typed, and never refused: packages/season/src/teams/secret.ts secretsIn
-- The region beside a person of a public page is refused when it names a village of the list, open or secret, of any season: 0090 names_a_village, apps/app/src/components/page-editor/village.ts
+- What a public page says beside a person (the region, the role, the words of the portrait, what stands behind the name, the heading over the people) is refused when it names a village of the list, open or secret, of any season: 0090 names_a_village, apps/app/src/components/page-editor/village.ts
+- The words of a picture that name a village, or a team or a leader still a secret, are asked about before visitors read them, and not refused: a village may stand under a picture of the place alone: apps/app/src/components/showcase/named.ts
 - An event asks before it is saved unless its team alone or a role of the office reads it, a material whenever it is saved; words that said the same to the same readers before ask nothing: apps/app/src/components/events/actions.ts, components/resource-editor/actions.ts
 - An announcement, a campaign and a survey say it in the question that stands before they are sent, whose way back is then "Change it": apps/app/src/pages/admin/seasons/[season]/announcements.astro, components/campaigns/AppSheet.astro and SendSheet.astro, components/surveys/SurveyScreen.astro
 
@@ -1551,3 +1552,125 @@ style sheets in one document change each other, so it is a document of its own. 
 
 Held by `packages/core/src/http/framed-page.test.ts`, `apps/app/test/page-canvas.render.test.ts`, over HTTP by
 `apps/app/test/page-editor.integration.test.ts`, and in a browser by `tests/e2e/specs/security-base.spec.ts`.
+
+## Hardening review H7 (2027-01-02)
+
+### H7, delegations and the lowest age
+
+- A delegation rests while the person who gave it is suspended (`delegation_rests`, 0112): before, whoever a suspended
+  person had delegated to, which may be a second account of theirs, went on under that person's role. `readActor` and the
+  functions that ask the assignments past the context leave it out; nothing is written, so it comes back when the
+  suspension is lifted, and a role a suspended person granted stays. The pages that list it say that it is paused and not
+  why, since a Coordinator of one season is not told who is suspended. `packages/db/test/h7-delegation.integration.test.ts`
+  names every function that counts an assignment without asking.
+- That the lowest age can be worked out by trying birth dates in the form is written beside the setting in
+  `docs/plan/03-data-and-permissions.md` as known and accepted. No code changed.
+
+### H7, erasure of public copies
+
+- The erasure of a person and the deletion of a season deleted the row of a published testimonial's photograph, and with
+  it the names of its copies in the public store, so `/files/<name>` went on answering them and nothing could take them
+  away. `lifecycle_free_assets` keeps those names in `erased_public_file` in the same transaction (0109), and the
+  worker's erasure lane deletes each file under the lock of the public store, unless another published asset names it.
+  A name is forgotten after its file is deleted, so one the store did not delete is tried again every minute, and that
+  run is recorded as failed. The worker takes `FILES_PUBLIC_DIR` for this whether or not it draws the season's pictures;
+  without it the names wait and the line `erasures carried out` says how many.
+  `apps/worker/src/lifecycle/retention.integration.test.ts`, `packages/db/test/rules-p4-02.integration.test.ts`.
+- Left: the copies of erasures carried out before 0109 have no name in the database. They are the files of the public
+  store that neither `media_asset` nor `season_picture` names, to be looked for once on each server that has carried an
+  erasure out. A private file the store does not delete is not tried again: its key is given to one run alone.
+
+### H7, the words beside a person and the copies left public
+
+- A page's card of a person was compared with the villages in its region alone, so the role, the words of the portrait,
+  the heading over the people and what stands behind the name ("Ana, " and a village) took one. `villageFaults`
+  compares each of them at a save, at a publication and when an hour is given, and refuses it beside its own field; the
+  names of people are read for the question about secrets too. What somebody is called is not compared, a family name
+  included: the comparison begins at the first mark or small word behind the name. A village written straight after a
+  name, with nothing between, is therefore taken for a family name, and a family name with a small word in it ("de la")
+  is compared from that word on. `apps/app/test/page-village.test.ts`, `apps/app/test/page-editor.integration.test.ts`.
+- The words of a picture were read by nobody before visitors were. `gallery.publish`, and `gallery.save` of a picture
+  that is on the site, ask when they name a village or what is still a secret (`namedInPicture`); publishing several
+  leaves such a picture out and counts it, and its own page asks. `apps/app/test/pictures.render.test.ts`,
+  `apps/app/test/website-library.integration.test.ts`.
+- A public copy that the store did not delete, when a picture or a testimonial was taken off, was told to nobody. It
+  is logged with the asset's id (`moving` in `components/showcase/actions.ts`), and so is one that a failed
+  publication left. A picture that is down already is withdrawn again by the same act, which its page offers while the
+  copy is there. `packages/db/test/rules-p2-09-showcase.integration.test.ts`.
+- Left: the portrait of a testimonial its author withdrew is taken back by deleting the testimonial, after the line in
+  the log. A page that was given its hour before this change goes out at it with the words it has, and the command that
+  loads the first content publishes its pages without comparing them with the villages.
+
+### H7, files
+
+- A published file was sent with a cache life of a year, so a photograph taken off the site could be read at its address
+  for as long in a network in front of the site. `publicFileHeaders` now says an hour, as the drawn pictures do. What a
+  network took in before keeps its year until it is cleared once (`docs/deployment.md`, "Behind a content-delivery
+  network", step 3), and a browser's own copy is out of reach. `packages/media/test/serve.test.ts`,
+  `tests/e2e/specs/files.spec.ts`.
+- Only `/apply` limited how many large bodies `app` holds in memory at once, so a few photographs of 25 MiB sent
+  together could ask for more than its container has. `readUploadForm` now takes a place in the same room (27 MiB,
+  `LARGE_BODIES`) for a body of more than 1 MiB, one for each person, and answers 503 with `Retry-After` when there is
+  none. A caller names the person or says that it made room itself, so none can forget it. The place is given back when
+  the body breaks off or is refused, and by the middleware when the route has answered or failed. A recording of 30 MiB
+  is larger than the room and is taken when nothing else is held. The post of several pictures of the gallery, which
+  only a browser without the page's script sends, may be as large as one picture and no longer as two.
+  `apps/app/test/upload.test.ts`, `apps/app/test/middleware-limit.test.ts`,
+  `apps/app/test/rules-p2-09.integration.test.ts`, `apps/app/test/page-files.integration.test.ts`.
+- The picture of a task was given to its team as it was uploaded, with the place and the hour it was taken and the phone.
+  `serveAttachment` gives its largest WebP copy, 409 while the copies are being made; a PDF is given as it was
+  uploaded. `apps/app/test/rules-p3-05.test.ts`, `apps/app/test/rules-p3-05.integration.test.ts`.
+- `/apply/<season>/photo` went on answering with the main picture of an archived season, which archiving takes off the
+  site; it is 404 now. `apps/app/test/apply-one.integration.test.ts`.
+- Left: whoever sends a large body slowly holds its place until the server ends the request, which Node does after about
+  five minutes, and the large uploads of others wait for that time. Where the form of an open season asks for a file, a
+  visitor needs no account for it, so one address can keep the office and the leaders from sending photographs; before
+  this change it kept other applicants alone from sending files. A second room would close that and needs more memory: a
+  form of 25 MiB, read through the same parser in a Node process of its own on a computer, took about 75 MiB more at its
+  peak, three times its size as `limit.ts` says, and the container has 192 MiB. The container was not measured.
+
+### H7, the parent's consent
+
+- An applicant under 18 whose parent had said no could write another address and send the link there, and a yes from it
+  stood over the no. `guardian_request_issue` answers `declined` once the details were written after the request that was
+  declined (`guardian_once_refused`, 0110): the same parent is asked again as before, and the page leads to the team in
+  place of "Ask again" and no longer to another address after a no. What staff record then counts; a no they record does
+  not open the link to the new details, which would undo that no as it did the first.
+  `packages/apply/test/guardian.integration.test.ts`, `apps/app/test/application.integration.test.ts`.
+- An applicant could give their own address as the parent's and agree for them. No link goes to the mailbox the applicant
+  has proven (`requestGuardianConsent`, `guardian_request_applicant`, 0110); the application is taken all the same, the
+  page says that the team asks by phone or on paper, and the applicant's own phone is taken as the parent's. Beside a
+  consent given by the link staff read that the applicant typed its address. `apps/app/test/record.render.test.ts`.
+- A name of up to 100 characters took a web address, and the names of the applicant and of the parent begin the email to
+  an address nobody has proven. `personName` (`packages/apply/src/core.ts`) refuses a name that holds `://`, `www.`, `@`
+  or a dot with two letters right behind it, and the form asks for a space after the dot.
+  `packages/apply/test/core.test.ts`.
+- Left: a second mailbox of the applicant's passes for a parent's, and a false parent named at the first sending is not
+  seen. Only the time the details were written is compared, so the same address typed again after a no leads to the team
+  too, and an edit begun before a request and saved after it carries the earlier time. A link that was on its way to the
+  applicant's own mailbox before this change can be answered until it ends. Between asking the same parent again and
+  their answer the page still offers "Change the address", which leads to the team. A name that was sent before this
+  change is not read again.
+
+### H7, the sign-out on every device
+
+- "Sign out of all" deleted the rows of the account and left the sign-in service's own session on each device, so one
+  press on "Sign in" entered the account again without the password. The press now keeps its moment
+  (`signed_out_everywhere`, 0111), and `createAuth` refuses, at the callback and at every read of a session, an
+  authentication older than it or of no known time; the callback then begins a sign-in with `prompt=login`, back to the
+  same address. The browser of the press leaves through the service's end of session, as the sign-out does.
+  `apps/app/test/session.integration.test.ts`, `apps/app/test/step-up.integration.test.ts`,
+  `packages/db/test/signed-out.integration.test.ts`, and the button with two devices in `tests/e2e/specs/session.spec.ts`.
+- The suspension of a person, the handbook's other answer to a stolen device, left the same way back for the day it is
+  lifted. It keeps the moment too (`endSessions`). `apps/app/test/session.integration.test.ts`.
+- A session that was being renewed at that moment was written back by the session helper and lived on. The helper still
+  writes it; the same read that renewed it refuses it and deletes its row. `apps/app/test/session.integration.test.ts`.
+- A device went on being told of a person's notices after both sign-outs. The service worker ends the browser's
+  subscription at both posts, and "Sign out of all" deletes the person's rows of `push_subscription` before the
+  sessions. `apps/app/test/worker.test.ts`, `apps/app/test/rules-p2-12.integration.test.ts`.
+- Left: the sessions at the sign-in service on the other devices stay alive, and another application that uses the same
+  service would still take them. The moment is kept for 30 days after it last refused a session: a service set to keep
+  its sessions longer needs a longer time, by a migration. A new `APP_SESSION_SECRET` forgets the moments. After the
+  sign-out of one device alone, its row of `push_subscription` stays until the push service says that it is gone. An
+  applicant's pass, which a mailed code gives without an account, is ended in the browser of the press alone; on another
+  device it opens that application until its day is over.

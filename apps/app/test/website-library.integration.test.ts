@@ -29,6 +29,7 @@ import {
 } from '../../../packages/db/test/support/database.ts';
 import { plainPng } from '../../../packages/media/test/support/images.ts';
 import {
+  namedInPicture,
   performNewTestimonial,
   performPictureAction,
   performTestimonialAction,
@@ -267,6 +268,49 @@ describe('the library of pictures', () => {
       expect(await shown([id])).toEqual([{ shown: false, consent: false }]);
       await publish(await versionOf(id), true);
       expect(await shown([id])).toEqual([{ shown: true, consent: true }]);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'one whose words name a village is not published with others, and its page asks before it is, or before they change',
+    async () => {
+      const [village] = await rows<{ name: string }>(
+        `select name from location order by length(name) desc limit 1`,
+      );
+      const name = village?.name ?? '';
+      const { id } = await described(`The team in ${name}`);
+      expect(await publishPictures(pool, director, [{ id, expected: 1 }])).toEqual({
+        published: 0,
+        refused: 1,
+      });
+      expect(await shown([id])).toEqual([{ shown: false, consent: false }]);
+
+      const asks = async (action: string, words: string): Promise<boolean | undefined> =>
+        (
+          await namedInPicture(
+            pool,
+            director,
+            id,
+            form({ action, expected: String(await versionOf(id)), 'alt.en': words }),
+          )
+        )?.village;
+      expect(await asks('gallery.publish', `Ana in ${name}`)).toBe(true);
+      expect(await asks('gallery.publish', 'Ana in the north')).toBeUndefined();
+      // Nobody reads the words of a picture that is not on the site.
+      expect(await asks('gallery.save', `Ana in ${name}`)).toBeUndefined();
+
+      const answered = form({
+        action: 'gallery.publish',
+        expected: '1',
+        'alt.en': `The church of ${name}`,
+        consentAsked: 'yes',
+        consent: 'yes',
+      });
+      await performPictureAction(pool, director, id, answered);
+      expect(await shown([id])).toEqual([{ shown: true, consent: true }]);
+      expect(await asks('gallery.save', `The church of ${name}`)).toBeUndefined();
+      expect(await asks('gallery.save', `Ana in ${name}`)).toBe(true);
     },
     LONG_TIMEOUT,
   );

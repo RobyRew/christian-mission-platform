@@ -353,14 +353,16 @@ Commands run on the server, in the deployment's directory.
 ### A laptop or a key is stolen, or data has leaked
 
 - **Tell:** someone says so, or panel → **Opened or exported** shows reads nobody can explain.
-- **First, within the hour:** a person's device: they **sign out everywhere** in the portal, from another
-  device, or a System Admin suspends their account in **People**. A server or provider key: remove it where it
-  opens a door.
+- **First, within the hour:** a person's device: they press **Sign out of all** in the portal, under their
+  sessions, from another device. Every device, theirs too, is then asked for the password again, and none is told of
+  their notices until they turn that on again. If whoever has the device may know the password, a new password first.
+  If they cannot do it at once, a System Admin suspends their account in **People**. A server or provider key:
+  remove it where it opens a door.
 - **Next:** keep the logs; write what leaked, whose, from when to when; then:
 
 | Leaked                     | Do                                                                                         |
 | -------------------------- | ------------------------------------------------------------------------------------------ |
-| `APP_SESSION_SECRET`       | A new value; everyone is signed out                                                        |
+| `APP_SESSION_SECRET`       | A new value; everyone is signed out. Who pressed **Sign out of all** lately does it again  |
 | A database role's password | A new value in its address; the next deploy sets it. The superuser's: call the developer   |
 | The receipt reader's token | New in Cloudflare (Workers AI only), then in the settings; empty `RECEIPT_READER` stops it |
 | A mail or bot-check key    | New at the provider, then in the settings                                                  |

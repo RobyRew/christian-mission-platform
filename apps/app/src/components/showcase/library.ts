@@ -21,8 +21,10 @@ import {
 import type { SeasonChoice } from '@platform/showcase/testimonials';
 
 import { asStaff } from '../../staff.ts';
+import type { Kept } from '../panel/question.ts';
 import type { Values } from '../staff/form.ts';
 import { CONTENT } from './load.ts';
+import type { NamedWords } from './named.ts';
 import { type Refusal, refusalOf } from './refusal.ts';
 
 export interface OpenPicture {
@@ -48,6 +50,8 @@ export interface LibraryPost {
   /** What was typed in the form of a picture that was refused, or stands behind a question. */
   values?: Values | undefined;
   asked?: 'gallery.unpublish' | 'gallery.delete' | 'pictures.publish' | undefined;
+  /** What the words of a picture name, asked about before visitors read them, with the post as its answer sends it again. */
+  named?: { words: NamedWords; publishes: boolean; fields: readonly Kept[] } | undefined;
   /** The pictures that are ticked, as the boxes post them. */
   ticked?: readonly string[] | undefined;
   /** The sheet that publishes several was answered without the word of who is seen on them. */

@@ -7,8 +7,11 @@
  * The rows are read as the cluster's superuser, so that what the table holds is seen as a backup would see
  * it.
  */
+import { createHash } from 'node:crypto';
+
 import { IDENTITY_PATHS } from '@platform/core/identity';
-import { type CookieOptions, type RouteContext } from '@robyrew/astro-logto';
+import { createLogger } from '@platform/core/log';
+import { type CookieOptions, LOGTO_ACR, type RouteContext } from '@robyrew/astro-logto';
 import { type FakeLogto, startFakeLogto } from '@robyrew/astro-logto/testing';
 import type pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
@@ -20,6 +23,7 @@ import {
 } from '../../../packages/db/test/support/database.ts';
 import { loadSettings } from '../src/settings.ts';
 import { createAuth, readSession } from '../src/session.ts';
+import { signedOutMark } from '../src/signed-out.ts';
 
 const LONG_TIMEOUT = 60_000;
 
@@ -33,9 +37,10 @@ const READER_SECRET = 'session-test-reader-secret';
 const SESSION_SECRET = 'an-invented-session-secret-of-the-test-0001';
 const OTHER_SESSION_SECRET = 'another-invented-session-secret-of-the-test-02';
 
-/** Two accounts of the stand-in, invented. */
+/** Three accounts of the stand-in, invented. */
 const LENA = { id: 'user-lena', username: 'lena_example', primaryEmail: 'lena@example.org' };
 const OMAR = { id: 'user-omar', username: 'omar_example', primaryEmail: 'omar@example.org' };
+const NIA = { id: 'user-nia', username: 'nia_example', primaryEmail: 'nia@example.org' };
 
 let database: MigratedDatabase;
 let provider: FakeLogto;
@@ -71,7 +76,7 @@ beforeAll(async () => {
   provider = await startFakeLogto({
     apps: { [APP_ID]: APP_SECRET },
     m2mApps: { [READER_ID]: READER_SECRET },
-    users: [LENA, OMAR],
+    users: [LENA, OMAR, NIA],
   });
   pool = createPool(database.urls.app, 4);
   auth = createAuth(settingsWith(SESSION_SECRET), pool);
@@ -387,6 +392,262 @@ describe('43. the session of app in app_session', () => {
           expect(written.includes(secret), 'a row holds a value in clear').toBe(false);
         }
       }
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// "Sign out of all" (docs/hardening.md, "Hardening review H7").
+// ---------------------------------------------------------------------------------------------------------
+
+describe('an account signed out on every device', () => {
+  const MINUTE = 60_000;
+
+  /** Runs `work` with the clock of this process, which the stand-in reads too, `ago` milliseconds back. */
+  async function atClock<T>(ago: number, work: () => Promise<T>): Promise<T> {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() - ago);
+    try {
+      return await work();
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  /** A browser of `account` that signed in 20 minutes ago, and whose session at the sign-in service is as old. */
+  async function deviceOf(account: string): Promise<Jar> {
+    provider.endSession(account);
+    return atClock(20 * MINUTE, async () => new Map([[auth.cookieName, await signedIn(account)]]));
+  }
+
+  /** The press of the button, in the browser of `jar`. */
+  function pressed(jar: Jar, account: string, using: Auth = auth): Promise<Response> {
+    const context = contextFor(`${APP_ORIGIN}/account/sessions`, jar);
+    const headers = new Headers(context.request.headers);
+    headers.set('origin', APP_ORIGIN);
+    return using.signOutEverywhere(
+      { ...context, request: new Request(context.url, { method: 'POST', headers }) },
+      account,
+    );
+  }
+
+  function readFrom(jar: Jar, using: Auth = auth): ReturnType<typeof readSession> {
+    return readSession(using, requestWith(jar.get(auth.cookieName) ?? ''));
+  }
+
+  // The devices of the next test signed in 20 minutes ago, before the moment of this one.
+  afterEach(async () => {
+    await withClient(database.urls.admin, (client) =>
+      client.query('delete from signed_out_everywhere'),
+    );
+  });
+
+  test(
+    "the sign-in service's live session opens the account on no device: the callback asks for a new authentication, which stands",
+    async () => {
+      const stolen = await deviceOf(OMAR.id);
+      const own: Jar = new Map([[auth.cookieName, await signedIn(OMAR.id)]]);
+      expect((await readFrom(stolen))?.sub).toBe(OMAR.id);
+
+      const left = await pressed(own, OMAR.id);
+      // This browser leaves through the sign-in service's end of session, as a sign-out does.
+      expect(left.status).toBe(303);
+      expect(left.headers.get('location') ?? '').toContain(`${provider.endpoint}/oidc/session/end`);
+      expect(own.has(auth.cookieName)).toBe(false);
+      expect(await readFrom(stolen)).toBeUndefined();
+
+      // The stolen device's session at the service was never ended: it answers the sign-in at once.
+      const start = await auth.signIn(
+        contextFor(`${APP_ORIGIN}${IDENTITY_PATHS.signIn}?returnTo=/admin/applications`, stolen),
+      );
+      const silent = new URL(start.headers.get('location') ?? '');
+      expect(silent.searchParams.has('max_age')).toBe(false);
+      const before = await sessionIds();
+      const asked = await finishSignIn(auth, stolen, silent.href, OMAR.id);
+
+      const again = new URL(asked.headers.get('location') ?? '');
+      expect(again.origin).toBe(provider.endpoint);
+      expect(again.pathname).toBe('/oidc/auth');
+      expect((again.searchParams.get('prompt') ?? '').split(' ')).toContain('login');
+      expect(again.searchParams.get('max_age')).toBe('0');
+      // What is there is the sign-in that waits, of nobody yet.
+      expect((await rowsSince(before)).map((row) => row.user_key)).toEqual([null]);
+      expect(await readFrom(stolen)).toBeUndefined();
+
+      // Whoever knows the password is in at once, where they were going, and stays in.
+      const done = await finishSignIn(auth, stolen, again.href, OMAR.id);
+      expect(done.headers.get('location')).toBe('/admin/applications');
+      expect((await readFrom(stolen))?.sub).toBe(OMAR.id);
+      expect((await readFrom(stolen))?.sub).toBe(OMAR.id);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'the second step asked for at once after it stands too, and another account is not touched',
+    async () => {
+      const other = await deviceOf(LENA.id);
+      provider.updateUser(OMAR.id, { secondFactor: true });
+      try {
+        const own = await deviceOf(OMAR.id);
+        await pressed(own, OMAR.id);
+
+        const start = await auth.signIn(
+          contextFor(`${APP_ORIGIN}/auth/step-up?returnTo=/admin/roles`, own),
+          { fresh: true, acrValues: [LOGTO_ACR.mfa] },
+        );
+        const done = await finishSignIn(auth, own, start.headers.get('location') ?? '', OMAR.id);
+        expect(done.headers.get('location')).toBe('/admin/roles');
+        const session = await readFrom(own);
+        expect(session?.sub).toBe(OMAR.id);
+        expect(session?.acr).toBe(LOGTO_ACR.mfa);
+      } finally {
+        provider.updateUser(OMAR.id, { secondFactor: false });
+      }
+      expect((await readFrom(other))?.sub).toBe(LENA.id);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    "an account the office suspended comes back with a new authentication alone, once the suspension is lifted: the sign-in service's live session opens it no more",
+    async () => {
+      const stolen = await deviceOf(OMAR.id);
+      expect((await readFrom(stolen))?.sub).toBe(OMAR.id);
+      await auth.endSessions(OMAR.id);
+      expect(await readFrom(stolen)).toBeUndefined();
+
+      // Whether the suspension stands is asked of the person, later: what is asked here is of the account alone.
+      const { authorization } = await beginSignIn(auth, stolen);
+      const asked = await finishSignIn(auth, stolen, authorization, OMAR.id);
+      const again = new URL(asked.headers.get('location') ?? '');
+      expect(again.origin).toBe(provider.endpoint);
+      expect((again.searchParams.get('prompt') ?? '').split(' ')).toContain('login');
+      expect(await readFrom(stolen)).toBeUndefined();
+
+      await finishSignIn(auth, stolen, again.href, OMAR.id);
+      expect((await readFrom(stolen))?.sub).toBe(OMAR.id);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'a session being renewed at that moment is not written back',
+    async () => {
+      const before = await sessionIds();
+      const device = await deviceOf(LENA.id);
+      const key = (await rowsSince(before))[0]?.user_key;
+      expect(key).toEqual(expect.any(String));
+      const own: Jar = new Map([[auth.cookieName, await signedIn(LENA.id)]]);
+      // The renewal is held before its write, after the service's answer, while the button is pressed elsewhere.
+      let writes = 0;
+      const answered = Promise.withResolvers<undefined>();
+      const released = Promise.withResolvers<undefined>();
+      const renewing = createAuth(settingsWith(SESSION_SECRET), {
+        query: async (text, values) => {
+          if (text.startsWith('INSERT')) {
+            writes += 1;
+            answered.resolve(undefined);
+            await released.promise;
+          }
+          return pool.query(text, values);
+        },
+      });
+
+      const grants = tokenRequests();
+      const reading = readFrom(device, renewing);
+      await answered.promise;
+      expect(tokenRequests()).toBeGreaterThan(grants);
+      await pressed(own, LENA.id);
+      released.resolve(undefined);
+      expect(await reading).toBeUndefined();
+      expect(writes).toBe(1);
+      expect((await sessionRows()).filter((row) => row.user_key === key)).toEqual([]);
+      expect(await readFrom(device)).toBeUndefined();
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'a session written by a callback at that moment is refused when it is read, its row alone removed',
+    async () => {
+      const before = await sessionIds();
+      const device = await deviceOf(LENA.id);
+      const [old] = await rowsSince(before);
+      expect(old).toBeDefined();
+      await pressed(await deviceOf(LENA.id), LENA.id);
+      const back: Jar = new Map();
+      const { authorization } = await beginSignIn(auth, back);
+      provider.endSession(LENA.id);
+      await finishSignIn(auth, back, authorization, LENA.id);
+
+      // As a callback would leave it whose claims were read before the press and whose row was written after it.
+      await withClient(database.urls.admin, (client) =>
+        client.query(
+          `insert into app_session (id, data, created_at, expires_at, user_key)
+           values ($1, $2, $3, $4, $5)`,
+          [old?.id, old?.data, old?.created_at, old?.expires_at, old?.user_key],
+        ),
+      );
+      expect((await sessionIds()).has(old?.id ?? '')).toBe(true);
+      expect(await readFrom(device)).toBeUndefined();
+      expect((await sessionIds()).has(old?.id ?? '')).toBe(false);
+      expect((await readFrom(back))?.sub).toBe(LENA.id);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'the moment is kept under a mark that names no account, and goes with the erasure of its person',
+    async () => {
+      const kept = async (): Promise<string[]> =>
+        withClient(database.urls.admin, async (client) =>
+          (
+            await client.query<{ account: Buffer }>('select account from signed_out_everywhere')
+          ).rows.map((row) => row.account.toString('hex')),
+        );
+      const before = await kept();
+      const device = await deviceOf(NIA.id);
+      await pressed(device, NIA.id);
+      const [mark, ...more] = (await kept()).filter((each) => !before.includes(each));
+      expect(more).toEqual([]);
+      expect(mark).toMatch(/^[0-9a-f]{64}$/);
+      // No plain digest of the account's id: the key is the deployment's.
+      expect(mark).not.toBe(createHash('sha256').update(NIA.id).digest('hex'));
+      expect(mark).toBe(Buffer.from(signedOutMark(SESSION_SECRET, NIA.id)).toString('hex'));
+      expect(mark).not.toBe(
+        Buffer.from(signedOutMark(OTHER_SESSION_SECRET, NIA.id)).toString('hex'),
+      );
+
+      provider.endSession(NIA.id);
+      const again = await signedIn(NIA.id);
+      await auth.forgetAccount(NIA.id);
+      expect(await readSession(auth, requestWith(again))).toBeUndefined();
+      expect(await kept()).toEqual(before);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'a moment that cannot be read refuses the session, and its line names nothing of the failure',
+    async () => {
+      const device = await deviceOf(LENA.id);
+      const lines: string[] = [];
+      const failing = createAuth(
+        settingsWith(SESSION_SECRET),
+        {
+          query: (text, values) =>
+            text.includes('signed_out_since')
+              ? Promise.reject(new Error('no connection to db.example.org'))
+              : pool.query(text, values),
+        },
+        createLogger({ service: 'app', write: (line) => lines.push(line) }),
+      );
+      expect(await readFrom(device, failing)).toBeUndefined();
+      expect(lines.join('')).not.toContain('db.example.org');
+      // The row stays: the next read, with a database that answers, finds the session.
+      expect((await readFrom(device))?.sub).toBe(LENA.id);
     },
     LONG_TIMEOUT,
   );

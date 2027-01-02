@@ -475,7 +475,7 @@ The platform keeps files through `packages/media` (`@platform/media`, [slices/P1
   published assets through the view `media_public`, never the table.
 - **Routes** come with the slices that serve files (P1-04, P1-13). Each answer carrying a file takes its
   headers from `src/serve.ts`: `privateFileHeaders` for a private file after a permission check in `app`
-  (always an attachment, never cached), `publicFileHeaders` for a published copy (cached for a year; a PDF
+  (always an attachment, never cached), `publicFileHeaders` for a published copy (cached for an hour; a PDF
   is an attachment). Both set `nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`.
 - **Only the worker imports `@platform/media/process`**, the one module that imports `sharp`, so neither
   `web` nor `app` bundles the image library. The worker's Vite settings name `sharp` as external, and
@@ -1164,6 +1164,15 @@ Every request to `app` passes one guard, chosen by the route it reached ([slices
   key drawn from `APP_SESSION_SECRET`, an id that is an HMAC of the cookie's value and a user key that is an
   HMAC of the account's id: nothing in it opens without the secret, and a row sealed under another secret
   is dropped when read. A store that cannot be read is read as signed out (the lead's ruling 5).
+- **"Sign out of all" keeps its moment** (`signOutEverywhere` of `createAuth`, `src/signed-out.ts`,
+  `0111_signed_out_everywhere.sql`): the rows of the account are deleted, and every session, at the callback and at each
+  read, whose `auth_time` is older than that moment or missing is refused. The sign-in service keeps a session of its
+  own on each device, which answers a sign-in without the password; the callback then begins another one with
+  `prompt=login`, back to the same address. A read that is refused deletes that row alone. The moment is kept under an
+  HMAC of the account's id whose key is drawn from `APP_SESSION_SECRET`, for 30 days after it last refused one. It is
+  compared by the second, as the service gives `auth_time`, so the clocks of the database and of the service have to
+  agree. The suspension of a person keeps the moment too (`endSessions`): the account gives no person while it lasts,
+  and a device would otherwise come back without the password once it is lifted.
 - **The loaders of a request** (`src/loaders.ts`, decision 24), in order: the session, the person of the
   account (`findPerson`), the actor (`loadActor`, as without a second factor), the second factor. Each runs
   only when the guard reaches it, at most once, and its answer is kept for the request; a `public` or
@@ -1277,7 +1286,9 @@ Every request to `app` passes one guard, chosen by the route it reached ([slices
   - **Before the body** of a post is read, `answerPost` takes from the limit per address, and a body of more than
     1 MB is read only with a session, a pass or the form's token in the address (`FORM_PARAMETER`), while
     `LARGE_BODIES` of `limit.ts` has room. A post of more fields than the form can have is not read further
-    (`hasTooMany` of `posted.ts`).
+    (`hasTooMany` of `posted.ts`). Every other upload of `app` shares that room: `readUploadForm` of `upload.ts` takes a
+    place for a body of more than 1 MiB, one for each person, and answers 503 with `Retry-After` when there is none; the
+    middleware gives the place back once the route has answered (`leaveRoom`).
   - **A post** of the form goes to `performOne` (`save.ts`): the guards of `guards.ts` (the token of this
     browser, the honeypot, the two seconds, the limit per address), every answer (`checkOne` of
     `@platform/apply/one`), then the proof of the address (`proof.ts`), and only then the person, the files and

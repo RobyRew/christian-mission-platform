@@ -156,6 +156,7 @@ const ERROR_CODES = [
   'not_an_email',
   'not_a_contact',
   'same_phone',
+  'not_a_name',
   'wrong_type',
   'unknown_field',
   'too_young',

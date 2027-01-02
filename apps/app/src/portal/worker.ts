@@ -91,7 +91,8 @@ import {
 
 /**
  * The value of the field `action` of the sessions page's post that signs out on every device
- * (src/pages/account/sessions.astro); the worker forgets its caches and its queue at that post.
+ * (src/pages/account/sessions.astro); the worker forgets its caches and its queue at that post, and ends the
+ * browser's subscription to push.
  */
 export const SIGN_OUT_EVERYWHERE = 'everywhere';
 
@@ -508,6 +509,16 @@ const dropWrites = () => inQueue('readwrite', (store) => store.clear());
 async function forgetWriting() {
   await Promise.all([caches.delete(WRITING), caches.delete(SHELF)]);
   try { await dropWrites(); } catch { /* no queue was made */ }
+}
+
+// At a sign-out post: the browser's subscription to push. Who signs out is told nothing more on this device, where
+// somebody else may sit next (docs/hardening.md, review H7). The push service then says the device is gone, and the job
+// that sends removes it. A browser without push has none to end; one that fails to keeps it, as before.
+async function forgetPush() {
+  try {
+    const held = await self.registration.pushManager?.getSubscription();
+    await held?.unsubscribe();
+  } catch { /* the person removes the device in their settings */ }
 }
 
 // At the opening of a person's team: what the device keeps was read while the team was a secret to them, so both lists
@@ -1217,7 +1228,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (request.method === 'POST' && url.pathname === SIGN_OUT) {
-    event.waitUntil(Promise.all([forget(), forgetWriting()]));
+    event.waitUntil(Promise.all([forget(), forgetWriting(), forgetPush()]));
     return;
   }
   // docs/hardening.md, review H5, P2-02.1: the sign-out on every device posts action=everywhere to the
@@ -1226,7 +1237,9 @@ self.addEventListener('fetch', (event) => {
   // goes on below as before. A post there that names another action forgets nothing.
   if (request.method === 'POST' && url.pathname === SESSIONS) {
     event.waitUntil(request.clone().formData().then(
-      (form) => form.get('action') === EVERYWHERE ? Promise.all([forget(), forgetWriting()]) : undefined,
+      (form) => form.get('action') === EVERYWHERE
+        ? Promise.all([forget(), forgetWriting(), forgetPush()])
+        : undefined,
       () => undefined,
     ));
   }

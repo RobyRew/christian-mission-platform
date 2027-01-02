@@ -8,7 +8,9 @@
  * - The list: what is not on the site, what is, and the posts of the organisation's accounts. Those that are ready and
  *   have their words can be ticked and published together, behind a sheet that asks for the word of who is seen on them.
  * - An open picture stands beside the same list. "Publish" saves what is typed and puts it on the site; to take one off
- *   that a page or a season uses, and to delete one, asks first and names the places.
+ *   that a page or a season uses, and to delete one, asks first and names the places. Words that name a village are
+ *   asked about before visitors read them.
+ * - A picture that was taken off and whose public copy stayed, since the store failed then, can be taken off again.
  *
  * Every form works without a script.
  */
@@ -29,6 +31,7 @@ import Empty from '../panel/Empty.astro';
 import Notice from '../panel/Notice.astro';
 import PickBar from '../panel/PickBar.astro';
 import Question from '../panel/Question.astro';
+import { secretQuestion } from '../panel/secret-words.ts';
 import Strip from '../panel/Strip.astro';
 import { withQuery } from '../staff/paths.ts';
 import { MOST_PUBLISHED } from './actions.ts';
@@ -65,7 +68,11 @@ const url = Astro.url;
 const { library } = read;
 const open = library?.open;
 const item = open?.item;
-const drawn = post.refusal === undefined && post.asked === undefined && post.tooMany !== true;
+const drawn =
+  post.refusal === undefined &&
+  post.asked === undefined &&
+  post.named === undefined &&
+  post.tooMany !== true;
 
 const VIEW_WORDS: Readonly<Record<GalleryView, MessageKey>> = {
   waiting: 'showcase.view.waiting',
@@ -136,6 +143,26 @@ const undo =
           ['confirm', 'yes'],
         ] as const,
       };
+
+/** A copy visitors can still fetch of a picture that nothing shows. */
+const leftPublic =
+  item?.publishedAt === null && item.asset.visibility === 'public' && open?.uses.length === 0;
+
+/** The question about the names in its words: what is a secret first, then that no village stands beside a person. */
+const named = (() => {
+  if (post.named === undefined) return undefined;
+  const { words, publishes, fields } = post.named;
+  const secret =
+    words.secrets.length === 0
+      ? { title: t('showcase.ask.village'), lines: [] }
+      : secretQuestion(t, locale, { names: words.secrets, readers: 'public' });
+  return {
+    title: secret.title,
+    lines: [...secret.lines, ...(words.village ? [t('showcase.ask.beside')] : [])],
+    does: t(publishes ? 'showcase.button.publish' : 'secretWords.save'),
+    fields,
+  };
+})();
 
 const ticked = post.ticked ?? [];
 const many = ticked.length;
@@ -262,6 +289,11 @@ const MENU_ID = 'picture-more';
             >
               <form method="post" action={action}>
                 <input type="hidden" name="expected" value={version} />
+                {leftPublic && (
+                  <button type="submit" class="pn-menu-row" name="action" value="gallery.unpublish">
+                    <span>{t('showcase.button.takeOff')}</span>
+                  </button>
+                )}
                 <button type="submit" class="pn-menu-row" name="action" value="gallery.delete">
                   <span>{t('showcase.button.delete')}</span>
                 </button>
@@ -319,6 +351,18 @@ const MENU_ID = 'picture-more';
               {t('showcase.button.save')}
             </Action>
           </Strip>
+        )}
+        {named !== undefined && (
+          <Question
+            slot="question"
+            title={named.title}
+            lines={named.lines}
+            does={named.does}
+            keeps={t('secretWords.change')}
+            action={action}
+            fields={named.fields}
+            locale={locale}
+          />
         )}
         {(post.asked === 'gallery.delete' || post.asked === 'gallery.unpublish') && (
           <Question

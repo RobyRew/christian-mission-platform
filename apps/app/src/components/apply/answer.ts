@@ -19,19 +19,21 @@ export class Unread extends Error {
   }
 }
 
-/** The form of a post, `multipart/form-data` or not, its body capped and counted while it is read. */
+/**
+ * The form of a post, `multipart/form-data` or not, its body capped and counted while it is read. A large body takes
+ * no place here: the page that reads one has made room for it, by the client address (./handle.ts).
+ */
 export async function readPost(request: Request, maxBytes: number): Promise<FormData> {
   try {
     if (mediaTypeOf(request) === 'multipart/form-data') {
-      return await readUploadForm(request, maxBytes);
+      return await readUploadForm(request, null, maxBytes);
     }
     const data = new FormData();
     for (const [name, value] of await readForm(request, maxBytes)) data.append(name, value);
     return data;
   } catch (error) {
-    if (error instanceof UploadRefusal || error instanceof FormRefusal) {
-      throw new Unread(error.status);
-    }
+    if (error instanceof FormRefusal) throw new Unread(error.status);
+    if (error instanceof UploadRefusal && error.status !== 503) throw new Unread(error.status);
     throw error;
   }
 }

@@ -2,7 +2,7 @@
 /**
  * One row of "Someone stands in for me" (docs/slices/P2-11.md): the other person and how long, the role with the one
  * permission of it when it is not the whole role, and its place; for one the person made that has not ended, End, which
- * asks before it is done.
+ * asks before it is done. One that rests says so and not why: that whoever gave it is suspended is the office's to know.
  */
 import type { DelegationView } from '@platform/db/delegations';
 import { type Locale, translator } from '@platform/i18n';
@@ -46,6 +46,7 @@ const lines =
           from,
           last === undefined ? undefined : t('access.until', { day: last }),
           view.active ? undefined : t('roles.state.waiting'),
+          view.rests ? t('access.standsIn.rests') : undefined,
         ].filter((line) => line !== undefined);
 const name = personLine(t, personName(view));
 ---

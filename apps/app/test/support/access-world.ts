@@ -47,6 +47,7 @@ export function held(number: number, over: Partial<AssignmentView> = {}): Assign
     waiting: false,
     delegatedFrom: null,
     permission: null,
+    rests: false,
     ...over,
   };
 }

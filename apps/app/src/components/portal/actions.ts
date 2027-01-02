@@ -10,9 +10,12 @@ import {
   type OwnRequest,
   withdrawRequest,
 } from '@platform/apply/portal/requests';
+import { removeDevices } from '@platform/email/notify/devices';
 import type { Locale } from '@platform/i18n';
+import type { RouteContext } from '@robyrew/astro-logto';
 import type pg from 'pg';
 
+import { asOwn } from '../../applicant.ts';
 import type { AppAuth } from '../../session.ts';
 import { UnknownAction } from '../staff/form.ts';
 
@@ -71,12 +74,16 @@ export async function closeStaffRequest(
 }
 
 /**
- * Ends every session of the account `sub` in this service (decision 7), this one included: the session
- * store drops each row of the account.
+ * Signs the account out on every device (decision 7), this one included, and gives the answer that leaves this browser
+ * (`signOutEverywhere` of the session). The person's devices stop being told of notices first, while a failure still
+ * leaves the session to press the button again with: a device that is not in the person's hands never runs the service
+ * worker's part of it (src/portal/worker.ts). An account without a person has no devices.
  */
 export async function signOutEverywhere(
-  auth: Pick<AppAuth, 'revokeUser'>,
-  sub: string,
-): Promise<void> {
-  await auth.revokeUser(sub);
+  context: RouteContext,
+  services: { auth: Pick<AppAuth, 'signOutEverywhere'>; pool: pg.Pool },
+  account: { sub: string; person: string | undefined },
+): Promise<Response> {
+  if (account.person !== undefined) await asOwn(services.pool, account.person, removeDevices);
+  return services.auth.signOutEverywhere(context, account.sub);
 }

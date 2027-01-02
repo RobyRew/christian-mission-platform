@@ -67,7 +67,7 @@ export async function uploadForm(
   const limited = takeUpload(person);
   if (limited !== null) return limited;
   try {
-    return await readUploadForm(context.request, RECEIPT_UPLOAD_MAX_BYTES);
+    return await readUploadForm(context.request, person, RECEIPT_UPLOAD_MAX_BYTES);
   } catch (error) {
     if (error instanceof UploadRefusal) return plainRefusal(error.status);
     throw error;

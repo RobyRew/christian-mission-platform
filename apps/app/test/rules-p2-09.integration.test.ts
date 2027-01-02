@@ -26,6 +26,7 @@ import {
 import { plainPng } from '../../../packages/media/test/support/images.ts';
 import { POST as postPhoto } from '../src/pages/portal/testimonials/[season]/photo.ts';
 import { type Guard, routeOf } from '../src/routes.ts';
+import { leaveRoom, readUploadForm } from '../src/upload.ts';
 
 const LONG_TIMEOUT = 120_000;
 const SUMMER_CAMPS = '5eed0002-0000-4000-8000-000000000001';
@@ -194,7 +195,8 @@ describe("P2-09 upload of a participant's portrait", () => {
   /** The route's answer to a post of `fields` and a small PNG, as a request of Nadia's carries it. */
   async function post(
     fields: Record<string, string>,
-  ): Promise<{ status: number; location: string | null }> {
+    declared?: number,
+  ): Promise<{ status: number; location: string | null; retryAfter: string | null }> {
     counter += 1;
     const form = new FormData();
     for (const [name, value] of Object.entries(fields)) form.set(name, value);
@@ -212,7 +214,7 @@ describe("P2-09 upload of a participant's portrait", () => {
         method: 'POST',
         headers: {
           'content-type': packed.headers.get('content-type') ?? '',
-          'content-length': String(body.length),
+          'content-length': String(declared ?? body.length),
         },
         body,
       },
@@ -229,8 +231,17 @@ describe("P2-09 upload of a participant's portrait", () => {
       url: new URL(request.url),
       locals,
     } as unknown as APIContext;
-    const response = await postPhoto(context);
-    return { status: response.status, location: response.headers.get('location') };
+    try {
+      const response = await postPhoto(context);
+      return {
+        status: response.status,
+        location: response.headers.get('location'),
+        retryAfter: response.headers.get('retry-after'),
+      };
+    } finally {
+      // As the middleware does once the route has answered (src/middleware.ts).
+      leaveRoom(request);
+    }
   }
 
   test(
@@ -250,6 +261,43 @@ describe("P2-09 upload of a participant's portrait", () => {
       );
       expect(after?.photo).not.toBeNull();
       expect([after?.given_by, after?.means]).toEqual(['self', 'online']);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'while another person’s large upload is read, hers is 503 with Retry-After and nothing is stored; then it is taken',
+    async () => {
+      // docs/hardening.md, review H7, files: each upload held its whole body in memory whatever the others held.
+      const LARGE = 20 * 1_048_576;
+      let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+      const body = new ReadableStream<Uint8Array>({
+        start(given) {
+          controller = given;
+        },
+      });
+      const other = {
+        headers: new Headers({
+          'content-type': 'multipart/form-data; boundary=example-boundary',
+          'content-length': String(LARGE),
+        }),
+        body,
+      } as unknown as Request;
+      const reading = readUploadForm(other, 'person-example-other').catch(() => 'broke off');
+
+      const row = await resetTestimonial('pending');
+      const before = await storedEver();
+      const fields = { expected: String(row.version), consent: 'yes' };
+      const refused = await post(fields, LARGE);
+      expect(refused.status).toBe(503);
+      expect(Number(refused.retryAfter)).toBeGreaterThan(0);
+      expect(await storedEver()).toBe(before);
+
+      controller?.error(new Error('the connection broke'));
+      expect(await reading).toBe('broke off');
+      const taken = await post(fields, LARGE);
+      expect(taken.status).toBe(303);
+      expect(taken.location).toContain('done=photo.set');
     },
     LONG_TIMEOUT,
   );

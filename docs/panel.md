@@ -629,7 +629,8 @@ that comes back from the second step (`page.ts`).
 - The leaders in the list come from the teams (`leadersOf` of `packages/season/src/teams/leads.ts`): made in Teams, read
   with `teams.read` alone, and named by nobody while the teams are a secret (docs/slices/P1-24.md, 2.3).
 - Who stands in for a role of a season is ended on Access by the address of that season, as the role is held there. A
-  person's own are at `/admin/delegations` (`components/delegations`).
+  person's own are at `/admin/delegations` (`components/delegations`). One whose giver is suspended says on both that it
+  is paused, and not why; it can still be ended (docs/slices/P2-11.md, choice 3).
 
 ### The automatic emails
 
@@ -855,6 +856,9 @@ organisation. `/admin/pages` and what stood under it lead on and keep their post
 - The first change of a page without a draft opens one. To remove a part, to throw the draft away, to publish and to put an
   older version over a draft ask once (`Ask.astro`); the question before a publication has the day, and names a village
   or a team that is still a secret.
+- Beside a person a page names a region at most (`village.ts`): a village in the region, the role, the words of the
+  portrait, behind the name or in the heading over the people is refused beside its field, at a save and before a
+  publication. What somebody is called is not compared.
 - A part changes its place by its handle, in the list and in the frame, or by "Up" and "Down".
 - The versions are a sheet with what changed, the hour and who it was: the name for whoever holds `roles.assign`, "You" or
   "A colleague" for everybody else. Hours are written in the organisation's zone and, by `hours.ts`, in the reader's.
@@ -894,6 +898,10 @@ post; `told.ts` and `library.ts` read it in one transaction, with one record of 
 - That consent is kept with the picture (`consent_recorded_at`, 0108), and the table refuses to show one without it. A
   picture that was on the site before 0108 stays there, and its page says that none is written down; once it is taken off
   it has no `Undo`, since it goes back only with one.
+- The words of a picture that name a village, or a team or a leader still a secret, are asked about before visitors read
+  them (`named.ts`): at "Publish", and at "Save" of a picture that is on the site, for the texts it did not have yet. A
+  village may stand under a picture of the place alone, so nothing is refused. Publishing several leaves such a picture
+  out and counts it; its own page asks.
 - `pictureUses` names the pages and the seasons a picture stands in. To take a used one off the site asks first, with
   the places that lose it and those that keep a copy of their own; to delete one always asks.
 

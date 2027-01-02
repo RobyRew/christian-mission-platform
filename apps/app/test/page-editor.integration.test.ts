@@ -1134,6 +1134,104 @@ describe('33. save checks each field of a block with its length, the field named
     expect(answer.status).toBe(303);
   });
 
+  test('H7. what a person does and what stands behind their name take no village, in any language', async () => {
+    await opened('about');
+    for (const [control, words] of [
+      ['people.1.role.en', 'Leads the camp in Example Hill'],
+      ['people.1.role.ro', 'Conduce tabăra din Example Hill'],
+      ['people.1.name', 'Ana, Example Hill'],
+      ['people.1.name', 'Ana Example from Example Hill'],
+      ['heading.en', 'The team in Example Hill'],
+    ] as const) {
+      await expectSaveRefused({
+        key: 'about',
+        block: 'bseedteam01',
+        changes: { [control]: words },
+        control,
+        fault: 'content.fault.village',
+      });
+    }
+  });
+
+  test('H7. somebody who is called what a village is called is taken, by either name, and so is a role without one', async () => {
+    await opened('about');
+    await withClient(database.urls.admin, (client) =>
+      client.query(`insert into location (name) values ('Florin')`),
+    );
+    try {
+      for (const name of ['Florin Example', 'Sam Florin', 'Sam Example']) {
+        const { answer } = await submit(
+          'about',
+          'save',
+          { 'people.1.name': name, 'people.1.role.en': 'Leads the kitchen' },
+          part('bseedteam01'),
+        );
+        expect(answer.status, `${name}: ${roleText(answer.body, 'alert')}`).toBe(303);
+      }
+      await expectSaveRefused({
+        key: 'about',
+        block: 'bseedteam01',
+        changes: { 'people.1.name': 'Sam Example, Florin' },
+        control: 'people.1.name',
+        fault: 'content.fault.village',
+      });
+    } finally {
+      await withClient(database.urls.admin, (client) =>
+        client.query(`delete from location where name = 'Florin'`),
+      );
+    }
+  });
+
+  test('H7. the words of a portrait take no village, and a draft that holds one is not published', async () => {
+    const before = await opened('about');
+    const asset = '5eed0099-0000-4000-8000-0000000000c7';
+    /** Writes the draft past the editor, with `over` on the second person of the team. */
+    const write = async (over: StoredBlock): Promise<void> => {
+      const blocks = structuredClone(before.blocks) as StoredBlock[];
+      const team = blocks.find((block) => block.key === 'bseedteam01') as { people: StoredBlock[] };
+      Object.assign(team.people[1] ?? {}, over);
+      await withClient(database.urls.admin, (client) =>
+        client.query(
+          'update page_revision set blocks = $1::jsonb, version = version + 1 where id = $2',
+          [JSON.stringify(blocks), before.id],
+        ),
+      );
+    };
+    await withClient(database.urls.admin, async (client) => {
+      await client.query(
+        `insert into media_asset (id, kind, content_type, hash, byte_size, state, uploaded_by)
+         values ($1, 'image', 'image/jpeg', $2, 1, 'pending', $3)`,
+        [asset, 'c'.repeat(64), ANA_PERSON],
+      );
+      await client.query(
+        'insert into page_revision_media (revision_id, asset_id) values ($1, $2)',
+        [before.id, asset],
+      );
+    });
+    try {
+      await write({ picture: { asset, alt: { en: 'Example portrait' } } });
+      await expectSaveRefused({
+        key: 'about',
+        block: 'bseedteam01',
+        changes: { 'people.1.picture.alt.en': 'Sam in front of the church of Example Hill' },
+        control: 'people.1.picture.alt.en',
+        fault: 'content.fault.village',
+      });
+
+      await write({ role: { en: 'Leads the camp in Example Hill' } });
+      const held = await draftOf('about');
+      const { answer } = await submit('about', 'publish');
+      expect(answer.status).toBe(422);
+      expect(textOf(answer.body)).toContain(t('content.fault.village'));
+      expect(await draftOf('about')).toEqual(held);
+    } finally {
+      await write({});
+      await withClient(database.urls.admin, (client) =>
+        client.query('delete from page_revision_media where asset_id = $1', [asset]),
+      );
+    }
+  });
+
   test('a page is not published, now or on a day, with the name of a village that joined the list since it was written', async () => {
     const before = await draftOf('about');
     const day = new Date(Date.now() + 7 * 24 * 3_600_000).toISOString().slice(0, 16);

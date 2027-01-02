@@ -58,6 +58,8 @@ const CLIENT = {
   noPerson: 104,
   notListed: 105,
   step: 106,
+  everywhere: 107,
+  otherDevice: 108,
 } as const;
 
 /** The address of the sign-in that comes back to `path`, as the card of the door writes it. */
@@ -335,6 +337,61 @@ test.describe(`the session of app ${HOME_TAG}`, () => {
     await page.getByRole('link', { name: en['door.continue'], exact: true }).click();
     await expect(page).toHaveURL((url) => url.origin === IDP_ORIGIN);
     await expect(page.getByRole('link', { name: ANA.username })).toBeVisible();
+    expect(blockedRequests).toEqual([]);
+  });
+
+  test('"Sign out of all" leaves through the provider, ends the session of another device, and each signs in again', async ({
+    page,
+    browser,
+    blockedRequests,
+  }) => {
+    await page.context().setExtraHTTPHeaders(clientHeaders(CLIENT.everywhere));
+    await signIn(page, ANA);
+    const { viewport, userAgent, isMobile, hasTouch } = test.info().project.use;
+    const other = await browser.newContext({
+      viewport: viewport ?? null,
+      ...(userAgent === undefined ? {} : { userAgent }),
+      ...(isMobile === undefined ? {} : { isMobile }),
+      ...(hasTouch === undefined ? {} : { hasTouch }),
+      extraHTTPHeaders: clientHeaders(CLIENT.otherDevice),
+    });
+    try {
+      const second = await other.newPage();
+      await second.goto(`${APP_ORIGIN}${signInFor(OWN_PATH)}`);
+      const list = second.getByRole('link', { name: ANA.username });
+      // The stand-in asks who it is only where it holds no session.
+      if (new URL(second.url()).origin === IDP_ORIGIN) await list.click();
+      await second.waitForURL(`${APP_ORIGIN}${OWN_PATH}`);
+      expect(await readAs(second, OWN_PATH)).toEqual({ status: 200, error: undefined });
+
+      const all = page.getByRole('button', {
+        name: en['portal.sessions.everywhere.button'],
+        exact: true,
+      });
+      await page
+        .locator('details')
+        .filter({ has: page.locator('input[value="everywhere"]') })
+        .locator('summary')
+        .click();
+      await all.click();
+      await expectCard(page);
+      const sid = (await page.context().cookies(APP_ORIGIN)).find(({ name }) => name === 'sid');
+      expect(sid).toBeUndefined();
+      expect(await readAs(second, OWN_PATH)).toEqual({ status: 303, error: undefined });
+
+      // Each device is asked who it is again, and stays signed in once it has answered.
+      for (const device of [page, second]) {
+        await device.goto(`${APP_ORIGIN}${OWN_PATH}`);
+        await expectCard(device);
+        await device.getByRole('link', { name: en['door.continue'], exact: true }).click();
+        await expect(device).toHaveURL((url) => url.origin === IDP_ORIGIN);
+        await device.getByRole('link', { name: ANA.username }).click();
+        await device.waitForURL((url) => url.origin === APP_ORIGIN && url.pathname === OWN_PATH);
+        expect(await readAs(device, OWN_PATH)).toEqual({ status: 200, error: undefined });
+      }
+    } finally {
+      await other.close();
+    }
     expect(blockedRequests).toEqual([]);
   });
 

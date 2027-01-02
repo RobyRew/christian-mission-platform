@@ -4,10 +4,15 @@
  * picture between the stores runs on one connection outside a transaction, with the context of that
  * permission (`staffContext`), since `@platform/media` opens its own. Each gives the word of the line
  * `?done=` shows after it. A post that names no action of its page is `UnknownAction` (400).
+ *
+ * A public copy that an act was to take back and could not is logged with the asset's id (`moving`): the result was
+ * dropped here, and the act is done all the same.
  */
 import type { Actor } from '@platform/core/access/authorize';
+import { createLogger } from '@platform/core/log';
+import type { MediaClient } from '@platform/media/assets';
 import { sendOwn } from '@platform/showcase/own';
-import { isShowcaseError } from '@platform/showcase/errors';
+import { isShowcaseError, NotWithdrawnError } from '@platform/showcase/errors';
 import { type GalleryChange, getGalleryItem, saveGalleryItem } from '@platform/showcase/gallery';
 import {
   readConsent,
@@ -17,6 +22,7 @@ import {
   readVersion,
 } from '@platform/showcase/input';
 import {
+  type ChangeResult,
   deleteGalleryItem,
   deleteTestimonial,
   publishGalleryItem,
@@ -42,9 +48,38 @@ import { onConnection } from '../../upload.ts';
 import { UnknownAction } from '../staff/form.ts';
 
 import { CONTENT, MODERATE, SUBMIT } from './load.ts';
+import { namedIn, type NamedWords } from './named.ts';
+
+const log = createLogger({ service: 'app' });
 
 function reader(form: URLSearchParams): (field: string) => unknown {
   return (field) => form.get(field);
+}
+
+/**
+ * Runs an act that moves a picture between the stores, on a connection outside a transaction. Copies it left public are
+ * logged with their ids, beside the act and the row it was of (the season, for an author's own). A `NotWithdrawnError`
+ * is logged the same and its cause thrown on, to be answered as that error.
+ */
+async function moving(
+  pool: pg.Pool,
+  { act, of }: { act: string; of: string },
+  work: (client: MediaClient) => Promise<ChangeResult>,
+): Promise<void> {
+  try {
+    const { notWithdrawn } = await onConnection(pool, work);
+    if (notWithdrawn.length > 0) {
+      log.warn('showcase pictures not withdrawn', { act, of, assets: notWithdrawn.join(',') });
+    }
+  } catch (error) {
+    if (!(error instanceof NotWithdrawnError)) throw error;
+    log.error('showcase pictures left public by a failed publication', {
+      act,
+      of,
+      assets: error.notWithdrawn.join(','),
+    });
+    throw error.cause;
+  }
 }
 
 /** The post of the new testimonial's page: adds it, with a consent when one is given, and gives its id. */
@@ -103,10 +138,14 @@ export async function performTestimonialAction(
       );
       return action;
     case 'testimonial.publish':
-      await onConnection(pool, (client) => publishTestimonial({ ...outside, client }));
+      await moving(pool, { act: action, of: id }, (client) =>
+        publishTestimonial({ ...outside, client }),
+      );
       return action;
     case 'testimonial.unpublish':
-      await onConnection(pool, (client) => unpublishTestimonial({ ...outside, client }));
+      await moving(pool, { act: action, of: id }, (client) =>
+        unpublishTestimonial({ ...outside, client }),
+      );
       return action;
     case 'testimonial.delete':
       await onConnection(pool, (client) => deleteTestimonial({ ...outside, client }));
@@ -131,8 +170,32 @@ function readPicture(form: URLSearchParams): GalleryChange {
 }
 
 /**
+ * What is asked before `gallery.publish`, and before a `gallery.save` of a picture that is on the site: the names that
+ * stand in its words, as they were typed or, where the post carries none, as they are kept. Nothing where no visitor
+ * would read them yet, nor for a picture that was changed since it was drawn: the act itself refuses that one.
+ */
+export async function namedInPicture(
+  pool: pg.Pool,
+  actor: Actor,
+  id: string,
+  form: URLSearchParams,
+): Promise<NamedWords | undefined> {
+  const action = form.get('action');
+  if (action !== 'gallery.publish' && action !== 'gallery.save') return undefined;
+  const expected = readVersion(form.get('expected'));
+  const typed = action === 'gallery.save' || form.has('alt.en') ? readPicture(form) : undefined;
+  return asStaff(pool, actor, CONTENT, async (client) => {
+    const item = await getGalleryItem(client, id);
+    const shown = item.publishedAt !== null;
+    if (item.version !== expected || (action === 'gallery.save' && !shown)) return undefined;
+    return namedIn(client, typed ?? item, shown ? item : undefined);
+  });
+}
+
+/**
  * A post of a picture's page: save its words, publish, take off the site or delete it. What is typed in the form of
- * the picture is saved before it is published, so that the site shows what the person saw.
+ * the picture is saved before it is published, so that the site shows what the person saw. The page asks first what
+ * there is to ask (`namedInPicture`).
  */
 export async function performPictureAction(
   pool: pg.Pool,
@@ -155,13 +218,15 @@ export async function performPictureAction(
       return action;
     case 'gallery.publish': {
       const version = form.has('alt.en') ? await save() : expected;
-      await onConnection(pool, (client) =>
+      await moving(pool, { act: action, of: id }, (client) =>
         publishGalleryItem({ ...outside, client, expected: version }),
       );
       return action;
     }
     case 'gallery.unpublish':
-      await onConnection(pool, (client) => unpublishGalleryItem({ ...outside, client }));
+      await moving(pool, { act: action, of: id }, (client) =>
+        unpublishGalleryItem({ ...outside, client }),
+      );
       return action;
     case 'gallery.delete':
       await onConnection(pool, (client) => deleteGalleryItem({ ...outside, client }));
@@ -195,6 +260,9 @@ export function tickedOf(form: URLSearchParams): Ticked[] {
  * One that is refused (its words are missing, it is still being prepared, somebody changed it) stays as it is and is
  * counted; a failure that is no refusal is thrown. One that was changed since is looked at again at the end: the same
  * button pressed twice, or a colleague, may have put it on the site, and it is not told as left out then.
+ *
+ * One whose words name a village, a team or a leader (`namedIn`) is left as it is and counted too: the question is about
+ * who is seen on that picture, and its own page asks it.
  */
 export async function publishPictures(
   pool: pg.Pool,
@@ -214,10 +282,16 @@ export async function publishPictures(
   let refused = 0;
   for (const { id, expected } of ticked) {
     try {
-      const version = await asStaff(pool, actor, CONTENT, (client) =>
-        saveGalleryItem(client, { id, expected, values: { consent: true } }),
-      );
-      await onConnection(pool, (client) =>
+      const version = await asStaff(pool, actor, CONTENT, async (client) => {
+        const asks = await namedIn(client, await getGalleryItem(client, id));
+        if (asks !== undefined) return undefined;
+        return saveGalleryItem(client, { id, expected, values: { consent: true } });
+      });
+      if (version === undefined) {
+        refused += 1;
+        continue;
+      }
+      await moving(pool, { act: 'pictures.publish', of: id }, (client) =>
         publishGalleryItem({ ...outside, client, id, expected: version }),
       );
     } catch (error) {
@@ -253,7 +327,7 @@ export async function performOwn(
     }
     case 'own.withdraw': {
       const expected = readVersion(version);
-      await onConnection(pool, (client) =>
+      await moving(pool, { act: action, of: season }, (client) =>
         withdrawOwn({
           client,
           stores: appStores(),

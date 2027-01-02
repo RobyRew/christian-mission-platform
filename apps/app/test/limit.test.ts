@@ -362,4 +362,17 @@ describe('the large bodies a process holds at once', () => {
     expect(bodies.hold('a', 60)).toBeDefined();
     expect(bodies.hold('c', 1)).toBeUndefined();
   });
+
+  // docs/hardening.md, review H7, files: a recording may be larger than the room, and was not to be refused for ever.
+  test('one larger than the room is taken alone, and nothing beside it', () => {
+    const bodies = new LargeBodies(100);
+    const small = bodies.hold('a', 1);
+    expect(bodies.hold('b', 101)).toBeUndefined();
+    small?.();
+    const large = bodies.hold('b', 101);
+    expect(large).toBeDefined();
+    expect(bodies.hold('a', 1)).toBeUndefined();
+    large?.();
+    expect(bodies.hold('a', 100)).toBeDefined();
+  });
 });

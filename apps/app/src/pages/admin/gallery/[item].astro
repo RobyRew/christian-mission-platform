@@ -4,13 +4,14 @@
  * read of this address leads on to `/website/pictures/<id>` (docs/slices/P1-23.md, section 4). Each post carries
  * `action` and the version read and leads back there, a deletion to the library. A refused post is drawn again with its
  * status and what was typed. To delete a picture asks first, and so does to take one off the site that a page or a
- * season uses, with the names of the places.
+ * season uses, with the names of the places. Words that name a village, or what is still a secret, are asked about
+ * before visitors read them (../../../components/showcase/named.ts); "Change it" draws them again as they were typed.
  */
 import { normalId } from '@platform/core/access/scopes';
 import { isGalleryView } from '@platform/showcase/gallery';
 
-import { answerOf } from '../../../components/panel/question.ts';
-import { performPictureAction } from '../../../components/showcase/actions.ts';
+import { answerOf, keptFields } from '../../../components/panel/question.ts';
+import { namedInPicture, performPictureAction } from '../../../components/showcase/actions.ts';
 import {
   type LibraryPost,
   type LibraryRead,
@@ -45,13 +46,19 @@ if (id === undefined) {
     const action = form.get('action');
     // What was typed comes back with a refusal; the buttons outside the form of the picture post none of it.
     if (form.has('alt.en')) post.values = postedValues(form);
-    const asks = answerOf(form) !== 'yes';
+    const answer = answerOf(form);
+    const asks = answer === 'ask';
     if (asks && action === 'gallery.delete') post.asked = action;
     if (asks && action === 'gallery.unpublish') {
       read = await readAgain(id);
       if ((read.library?.open?.uses.length ?? 0) > 0) post.asked = action;
     }
-    if (post.asked === undefined && read?.missing !== true) {
+    const words = asks ? await namedInPicture(locals.services().pool, actor, id, form) : undefined;
+    if (words !== undefined) {
+      post.named = { words, publishes: action === 'gallery.publish', fields: keptFields(form) };
+    }
+    const waits = answer === 'no' || post.asked !== undefined || post.named !== undefined;
+    if (!waits && read?.missing !== true) {
       const done = await performPictureAction(locals.services().pool, actor, id, form);
       locals.seeOther =
         done === 'gallery.delete'

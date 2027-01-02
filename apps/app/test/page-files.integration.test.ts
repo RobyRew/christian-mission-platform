@@ -1086,6 +1086,48 @@ describe('34. the cap comes before the bucket: an upload the cap refuses takes n
   });
 });
 
+// docs/hardening.md, review H7, files: each upload held its whole body in memory, whatever the others held.
+describe('H7. a large upload is read only while there is room for it, and its place is given back', () => {
+  /** A picture with bytes after its end, so that the body is above 1 MiB. */
+  async function largePicture(name: string): Promise<Answer> {
+    const bytes = Buffer.alloc(2 * 1_048_576);
+    (await orientedJpeg()).copy(bytes);
+    return upload(ana, UPLOAD_PAGE, UPLOAD_HERO, { bytes, name, type: 'image/jpeg' });
+  }
+
+  test('503 with Retry-After beside another large one; after that connection broke it is taken, and so is the next', async () => {
+    const before = await stateOf(UPLOAD_PAGE);
+    const head = headOf(UPLOAD_PAGE, { 'Content-Length': String(UPLOAD_MAX_BYTES) });
+    const start = Buffer.from(`--${BOUNDARY}\r\n`, 'latin1');
+    const broken = sendHeadOnly(head, start, 4_000);
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 1_500);
+    });
+    const beside = await sendHeadOnly(head, start);
+    expect(beside?.status).toBe(503);
+    expect(beside?.head).toMatch(/^retry-after: [1-9][0-9]*\r?$/im);
+    // The first was never answered: its socket is closed from here, in the middle of its body.
+    expect(await broken).toBeUndefined();
+    expect(await stateOf(UPLOAD_PAGE)).toEqual(before);
+
+    let taken = await largePicture('example-after-broken.jpg');
+    for (let tries = 0; taken.status === 503 && tries < 3; tries += 1) {
+      // The service hears of the closed socket a moment after it was closed.
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 1_000);
+      });
+      taken = await largePicture('example-after-broken.jpg');
+    }
+    expect(taken.status, taken.text.slice(0, 200)).toBe(303);
+    expect(outcomeOf(taken).done).toBe('upload');
+
+    // The one that was taken left no place behind either: its answer gave it back.
+    const next = await largePicture('example-after-taken.jpg');
+    expect(next.status, next.text.slice(0, 200)).toBe(303);
+    expect(outcomeOf(next).done).toBe('upload');
+  });
+});
+
 describe('33. statuses of the upload outside its redirect', () => {
   test('a file of MAX_IMAGE_BYTES + 1 bytes in a body within the cap is 413; nothing stored, the draft as it was', async () => {
     const jpeg = await orientedJpeg();

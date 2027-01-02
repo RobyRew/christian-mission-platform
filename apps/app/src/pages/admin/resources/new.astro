@@ -40,6 +40,7 @@ import {
   mediaTypeOf,
   PDF_UPLOAD_MAX_BYTES,
   readUploadForm,
+  ROOM_RETRY_SECONDS,
   takeUpload,
   UploadRefusal,
 } from '../../../upload.ts';
@@ -73,7 +74,7 @@ if (Astro.request.method === 'POST' && mediaTypeOf(Astro.request) === 'multipart
   if (limited !== null) return limited;
   let typed = new URLSearchParams();
   try {
-    const form = await readUploadForm(Astro.request, PDF_UPLOAD_MAX_BYTES);
+    const form = await readUploadForm(Astro.request, actor.person, PDF_UPLOAD_MAX_BYTES);
     typed = textsOf(form);
     const outcome = await addMaterial({
       pool: Astro.locals.services().pool,
@@ -107,6 +108,8 @@ if (Astro.request.method === 'POST' && mediaTypeOf(Astro.request) === 'multipart
       status = 413;
     } else if (error instanceof UploadRefusal) {
       refusal = { kind: 'form', status: error.status };
+      if (error.status === 503)
+        Astro.response.headers.set('Retry-After', String(ROOM_RETRY_SECONDS));
     } else {
       refusal = refusalOf(error, where);
     }

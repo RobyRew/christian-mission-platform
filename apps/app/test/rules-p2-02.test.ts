@@ -7,6 +7,8 @@
 import { runInNewContext } from 'node:vm';
 import { inflateSync } from 'node:zlib';
 
+import type { RouteContext } from '@robyrew/astro-logto';
+import type pg from 'pg';
 import { describe, expect, test } from 'vitest';
 
 import type { Actor } from '@platform/core/access/authorize';
@@ -368,18 +370,25 @@ describe('the service worker (worker.ts)', { timeout: 60_000 }, () => {
 });
 
 describe('signOutEverywhere (components/portal/actions.ts)', () => {
-  test('revokes every session of the account, naming the account and no session', async () => {
-    const revoked: string[] = [];
-    await signOutEverywhere(
+  // The devices of an account with a person are in rules-p2-12.integration.test.ts, over the database.
+  test('of an account without a person names the account alone, asks the database nothing and gives the way out', async () => {
+    const asked: string[] = [];
+    const answer = new Response(null, { status: 303 });
+    const left = await signOutEverywhere(
+      {} as RouteContext,
       {
-        revokeUser: (sub: string) => {
-          revoked.push(sub);
-          return Promise.resolve();
+        pool: {} as unknown as pg.Pool,
+        auth: {
+          signOutEverywhere: (_context, sub) => {
+            asked.push(sub);
+            return Promise.resolve(answer);
+          },
         },
       },
-      'sub-example-1',
+      { sub: 'sub-example-1', person: undefined },
     );
-    expect(revoked).toEqual(['sub-example-1']);
+    expect(asked).toEqual(['sub-example-1']);
+    expect(left).toBe(answer);
   });
 });
 

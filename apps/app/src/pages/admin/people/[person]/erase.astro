@@ -7,9 +7,9 @@
  * erasure, with a box that confirms it. The post's guard asks the recent sign-in itself; without one the page
  * draws the way to it, not the form.
  *
- * The post decides in a context made for that permission, drops the account's sessions, and comes back with
- * `?done=decided`; the worker's `retention` lane carries the erasure out within a minute. A refusal of the
- * rules is drawn again with its status and its sentence. No script.
+ * The post decides in a context made for that permission, drops the account's sessions and what is kept of a sign-out on
+ * every device, and comes back with `?done=decided`; the worker's `retention` lane carries the erasure out within a
+ * minute. A refusal of the rules is drawn again with its status and its sentence. No script.
  */
 import { isLifecycleError } from '@platform/db/lifecycle/errors';
 import type { MessageKey } from '@platform/i18n';
@@ -62,7 +62,7 @@ if (Astro.request.method === 'POST') {
     await performErasure(pool, actor, {
       person,
       form,
-      revoke: (account) => auth.revokeUser(account),
+      revoke: (account) => auth.forgetAccount(account),
     });
     Astro.locals.seeOther = withQuery(path, Astro.url, { ...asking, done: 'decided' });
   } catch (error) {

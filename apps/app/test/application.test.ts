@@ -85,6 +85,7 @@ describe('what the sentences say, in each language', () => {
         'applicationPage.guardian.noEmail',
         'applicationPage.guardian.undelivered',
         'applicationPage.guardian.limitAll',
+        'applicationPage.guardian.limitRefused',
         'applicationPage.done.noEmail',
       ],
       { en: /by phone or on paper/, ro: /la telefon sau pe hârtie/, es: /por teléfono o en papel/ },

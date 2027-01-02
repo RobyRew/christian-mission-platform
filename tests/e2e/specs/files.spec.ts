@@ -23,8 +23,9 @@ function expectFileHeaders(headers: Headers, what: string): void {
   expect(headers['content-type'], what).toBe(PUBLIC_FILE.contentType);
   expect(headers['content-length'], what).toBe(SIZE);
   expect(headers['content-disposition'], what).toBe('inline');
-  // The name of a copy is the digest of its bytes, so any cache may keep it for good.
-  expect(headers['cache-control'], what).toBe('public, max-age=31536000, immutable');
+  // A cache keeps a copy for an hour, so that one taken off the site leaves it within the hour (docs/hardening.md,
+  // review H7, files).
+  expect(headers['cache-control'], what).toBe('public, max-age=3600');
   // The base headers of the site (docs/slices/P0-10.md, decision 3), over HTTP.
   expect(headers['x-content-type-options'], what).toBe('nosniff');
   expect(headers['referrer-policy'], what).toBe('strict-origin-when-cross-origin');

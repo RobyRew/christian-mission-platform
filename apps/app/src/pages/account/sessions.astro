@@ -4,25 +4,28 @@
  * part of the person's own settings now (pages/me/index.astro, "Sign-in and second step"), and a read of this address
  * leads there; the form on it posts here.
  *
- * The post drops every session of the account in this service, this one included (`revokeUser`), ends an applicant's
- * pass this browser holds, as the sign-out does (src/pass.ts), and sends the browser to `/`, the card of the door
- * (docs/slices/P1-23.md, section 2). It needs no person: an account without one has sessions too. A post of another
- * form is drawn with its status and a sentence; a failure is logged by its name and code and answered 500. No script.
+ * The post signs the account out on every device, this one included (`signOutEverywhere`), takes away the word the
+ * public site reads and an applicant's pass this browser holds, as the sign-out does (src/pass.ts), and leaves as the
+ * sign-out leaves: through the sign-in service's end of session to `/`, the card of the door (docs/slices/P1-23.md,
+ * section 2). Each device signs in with the password again (src/session.ts). It needs no person: an account without one
+ * has sessions too. A post of another form is drawn with its status and a sentence; a failure is logged by its name and
+ * code and answered 500. No script.
  */
 import { applicantRequest } from '../../applicant.ts';
-import { DOOR_PATH } from '../../components/door/paths.ts';
 import { signOutEverywhere } from '../../components/portal/actions.ts';
 import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
 import { youAddress } from '../../components/you/paths.ts';
 import Refused from '../../components/you/Refused.astro';
 import { endPass } from '../../pass.ts';
+import { dropSiteWord } from '../../site-word.ts';
 import { readForm } from '../../staff.ts';
 
 export const prerender = false;
 
-const { session, locale, t } = await applicantRequest(Astro);
+const { session, person, locale, t } = await applicantRequest(Astro);
 
 let refused: 400 | 413 | 415 | 500 | undefined;
+let left: Response | undefined;
 if (Astro.request.method === 'POST') {
   try {
     const form = await readForm(Astro.request);
@@ -30,9 +33,9 @@ if (Astro.request.method === 'POST') {
       refused = 400;
     } else {
       const { services, settings } = Astro.locals;
-      await signOutEverywhere(services().auth, session.sub);
+      left = await signOutEverywhere(Astro, services(), { sub: session.sub, person });
+      dropSiteWord(Astro.cookies, settings);
       await endPass(Astro.cookies, settings, () => services().pool);
-      Astro.locals.seeOther = DOOR_PATH;
     }
   } catch (error) {
     refused =
@@ -46,6 +49,7 @@ if (Astro.request.method === 'POST') {
   Astro.locals.seeOther = youAddress(Astro.url, 'sign-in');
 }
 if (refused !== undefined) Astro.response.status = refused;
+if (left !== undefined) return left;
 ---
 
 {refused !== undefined && (

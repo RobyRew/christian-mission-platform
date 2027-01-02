@@ -628,7 +628,7 @@ limit by `NODE_OPTIONS`, which the file sets:
 | --------------------------- | ------- | ------- | ----------------------------------------------------------------- |
 | `db`                        | 192 MiB | —       | Shared buffers 32 MB, 40 connections.                             |
 | `web`                       | 160 MiB | 96 MiB  |                                                                   |
-| `app`                       | 192 MiB | 128 MiB |                                                                   |
+| `app`                       | 192 MiB | 128 MiB | Uploads are outside the heap; large ones share a room of 27 MiB.  |
 | `worker`                    | 256 MiB | 128 MiB | The image library's memory is outside the heap; its cache is off. |
 | `backup`, `restore`         | 192 MiB | 96 MiB  | PostgreSQL's program runs beside Node in the same container.      |
 | each other one-shot service | 128 MiB | —       |                                                                   |
@@ -672,7 +672,15 @@ deploy replaces the digests in it and nothing else.
    exactly the visitor in `X-Forwarded-For`, and the reverse proxy keeps that header from the network's ranges
    only; the platform reads the rightmost entry that lies in no trusted range.
 3. Proxy both records. A cache rule bypasses the cache for the application's host; the public site keeps the
-   network's default, which caches no HTML.
+   network's default, which caches no HTML. It does keep the files of `/files/` by their extension, for as long as
+   their own header says: an hour. No rule of the network may keep them longer, since a photograph or a PDF taken off
+   the site is readable at its address until the network lets its copy go.
+   **Clear once.** Until 2027-01-02 that header said a year. On a deployment that stood behind the network before the
+   release that says an hour, staging among them, clear the network's cache of the public host's `/files/` once after
+   that release is out (by that prefix, or the whole cache of the zone where the network has no clearing by prefix):
+   what it took in before keeps its year otherwise. _Check:_ the next answer for one file is no hit and carries
+   `max-age=3600`. A deployment proxied after that release has nothing to clear. A browser that took a file in before
+   keeps its own copy; nothing here reaches it.
 4. The origin keeps its own certificates, which the network checks in its strict mode. Origin pulls carry
    the network's client certificate; when the server requires that certificate, the platform's routers are
    covered by the reverse proxy's default TLS option with no change to the compose file.

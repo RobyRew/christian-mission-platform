@@ -23,7 +23,7 @@ import {
 import { MAX_AUDIO_BYTES } from '../../../packages/media/src/kinds.ts';
 import { plainPdf } from '../../../packages/media/test/support/images.ts';
 import { POST as uploadAudio } from '../src/pages/admin/resources/[resource]/audio.ts';
-import { FORM_OVERHEAD_BYTES } from '../src/upload.ts';
+import { FORM_OVERHEAD_BYTES, leaveRoom } from '../src/upload.ts';
 import { actorOf, PERSONAS, PLACES } from '@platform/core/access/harness';
 import { readingContexts } from '../src/components/portal-resources/load.ts';
 import { rangeOf, sliceOf } from '../src/components/portal-resources/serve.ts';
@@ -130,13 +130,19 @@ describe('P2-05 the audio upload', () => {
       services: () => ({ pool: app }),
       requestId: 'example-request',
     };
-    return uploadAudio({
-      params: { resource: id },
-      url: new URL(url),
-      request: new Request(url, { method: 'POST', headers, body }),
-      cookies: { get: () => undefined },
-      locals,
-    } as unknown as Parameters<typeof uploadAudio>[0]);
+    const request = new Request(url, { method: 'POST', headers, body });
+    try {
+      return await uploadAudio({
+        params: { resource: id },
+        url: new URL(url),
+        request,
+        cookies: { get: () => undefined },
+        locals,
+      } as unknown as Parameters<typeof uploadAudio>[0]);
+    } finally {
+      // As the middleware does once the route has answered (src/middleware.ts).
+      leaveRoom(request);
+    }
   }
 
   function where(answer: Response): string {
@@ -181,6 +187,17 @@ describe('P2-05 the audio upload', () => {
       expect(answer.status).toBe(303);
       expect(where(answer)).toContain('done=audio');
       expect(await audioAssets()).toBe(before + 1);
+      expect(await audioOf(id)).not.toBeNull();
+    });
+
+    test('a recording of the largest size is taken, though it is larger than the room for large bodies', async () => {
+      // docs/hardening.md, review H7, files.
+      const id = await addResource('song');
+      const start = generatedAudio();
+      const largest = Buffer.concat([start, Buffer.alloc(MAX_AUDIO_BYTES - start.length)]);
+      const answer = await post(id, largest);
+      expect(answer.status).toBe(303);
+      expect(where(answer)).toContain('done=audio');
       expect(await audioOf(id)).not.toBeNull();
     });
 

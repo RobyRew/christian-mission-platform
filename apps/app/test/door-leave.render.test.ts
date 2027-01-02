@@ -90,9 +90,13 @@ describe('the sign-out', () => {
   });
 });
 
-test('the sign-out on every device ends the pass of this browser too', async () => {
+// docs/hardening.md, review H7: it ended at `/` at once, and the sign-in service's session of this browser stayed.
+test('the sign-out on every device leaves as the sign-out does, and ends the pass of this browser too', async () => {
   const container = await AstroContainer.create();
-  const revokeUser = vi.fn(() => Promise.resolve());
+  const end = 'https://id.example.org/oidc/session/end';
+  const signOutEverywhere = vi.fn((_context: unknown, _sub: string) =>
+    Promise.resolve(new Response(null, { status: 303, headers: { location: end } })),
+  );
   const locals = {
     settings: { ...SETTINGS, organisation: 'Example Missions', webOrigin: 'https://example.org' },
     requestId: 'example-request-id',
@@ -102,9 +106,9 @@ test('the sign-out on every device ends the pass of this browser too', async () 
       actor: undefined,
       decision: undefined,
     },
-    services: () => ({ pool: POOL, auth: { revokeUser } }),
+    services: () => ({ pool: POOL, auth: { signOutEverywhere } }),
   };
-  await container.renderToResponse(SessionsPage, {
+  const answer = await container.renderToResponse(SessionsPage, {
     request: new Request(`${ORIGIN}/account/sessions`, {
       method: 'POST',
       headers: {
@@ -116,9 +120,11 @@ test('the sign-out on every device ends the pass of this browser too', async () 
     }),
     locals: locals as never,
   });
-  expect(revokeUser).toHaveBeenCalledExactlyOnceWith('example-account');
+  expect(signOutEverywhere).toHaveBeenCalledOnce();
+  expect(signOutEverywhere.mock.calls[0]?.[1]).toBe('example-account');
   expect(leavePass).toHaveBeenCalledExactlyOnceWith(POOL, TOKEN);
-  expect(locals).toHaveProperty('seeOther', '/');
+  expect([answer.status, answer.headers.get('location')]).toEqual([303, end]);
+  expect(locals).not.toHaveProperty('seeOther');
 });
 
 describe('the callback', () => {

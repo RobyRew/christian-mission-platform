@@ -3,7 +3,8 @@
  * The parent or guardian somebody under 18 waits for (docs/slices/P1-12.md, part 3, ruling 47; docs/slices/P1-23.md, the
  * picture of who waits for a parent): when they were asked and what became of the email, "Ask again" while the limits of
  * asking allow it, the way to change their address while the details may still be changed, and what they are asked, until
- * they have said no.
+ * they have said no. After a no the same parent is asked again and no other, so the card leads to no change of address, and
+ * to the team once the details were changed.
  *
  * Where the title of the page is another state, the waiting list or a place in the team, the heading of the card says
  * what became of the parent's yes (`titled` is false).
@@ -48,7 +49,7 @@ const given = state === 'details' || state === 'no-email' ? null : own.parts.gua
 const editable = own.status === 'submitted' && page.steps.includes('guardian');
 // A request needs the details; without them the way on is the form.
 const asks = canAsk && state !== 'details';
-// No email can go out again: the day's limit says until when, the whole application's leads to the team.
+// No email can go out again: the day's limit says until when, the other two lead to the team.
 const spent = state === 'details' ? null : limit;
 const edit = `${editAddress(season.slug, url)}#section-guardian`;
 const asked = [
@@ -102,14 +103,14 @@ const asked = [
           </button>
         </OwnForm>
       )}
-      {editable && (
+      {editable && state !== 'declined' && (
         <a class:list={['own-btn', asks ? 'own-btn--soft' : 'own-btn--main']} href={edit}>
           {t(asks ? 'applicationPage.guardian.change' : 'applicationPage.guardian.fill')}
         </a>
       )}
     </div>
   )}
-  {spent === 'all' && (
+  {(spent === 'all' || spent === 'refused') && (
     <a class="own-btn own-btn--soft" href={siteContact(Astro.locals.settings, locale)}>
       {t('applicationPage.question')}
     </a>

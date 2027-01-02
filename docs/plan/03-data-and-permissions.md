@@ -47,12 +47,19 @@ Key columns and constraints only.
   field and not the number. Everyone else has one question, `season_takes_age` (season, birth date), answered with
   yes or no; the form, a save and the sending of an application ask it, and a trigger asks it again when an
   application is sent or a sent one gets another birth date. The children who travel with a participant and the
-  accounts are not asked about *(docs/slices/P1-22.md, P-297)*.
+  accounts are not asked about *(docs/slices/P1-22.md, P-297)*. Whoever tries several birth dates in the form can work
+  the number out from its answers: any form that says at once whether an age is taken gives it away in the end. This is
+  known and accepted, since the number is a setting of the office and nobody's personal data. Only taking every
+  application and leaving the answer to the office would close it, which is for the owner to decide.
 - `season_photo` — season, picture, position 1 to 3: the photographs staff chose for the pictures people share, from
   the season's hero and the published uploads of the gallery. `season_picture` — one row for each picture the
   worker drew: season (none: the organisation's card), style, photograph, language, format, the name of its file,
   the digest of what it was made from, when it was retired. Both C2. What may be used and what may be seen at a
   moment is asked of the views `season_photo_usable` and `season_picture_public` *(docs/slices/P1-21.md)*.
+- `erased_public_file` — the name of a copy in the public store whose asset an erasure deleted, and when: a row for
+  each copy, until the worker has deleted the file too. It names no person and no asset. C2, because the name is the
+  address of a photograph while the file stands. Read and deleted under `retention` alone, through
+  `erased_public_files` and `erased_public_files_done` *(migration 0109)*.
 - `location` — catalogue; `team` — season × location, expected children, age groups (JSON), album link.
 - `team_member` — team, person, function (leader, assistant leader, teacher, helper, other). Unique (team,
   person).
@@ -99,6 +106,11 @@ Key columns and constraints only.
   account, the sealed fields, when it ends. The marks and the seal are made in `app` from the account, a value of the
   browser and the address of the form, so the row names no person and the database cannot read it. Class C2. Given
   once and removed; what ended is removed under `retention` *(docs/slices/P1-22.md, 3.1)*.
+- `signed_out_everywhere` — when an account was last signed out on every device, by its person or by a
+  suspension: a mark of the account, the moment, until when it is kept (30 days from the press or from the last
+  session it refused, longer than a session lives). The mark is made in `app` under the deployment's key, so the
+  row names no person. Class C2. Read and written through functions alone; removed with the person's erasure, and
+  under `retention` when its time is over *(review H7)*.
 - `saved_view` — owner, screen, the view's URL state, name.
 
 **Content**
@@ -267,7 +279,9 @@ assignment can have an end date.
 - Delegation: a Coordinator, Treasurer or Regional Coordinator can pass their role, or one of its permissions,
   to another person inside their own scope, for a period or for good. A delegation never reaches beyond what
   the table lets the delegator grant, except their own role in their own scope. It records its source and ends
-  when the source assignment ends. System Admin and Director are not delegated; they are granted.
+  when the source assignment ends. It rests while the person who gave it is suspended, and comes back when the
+  suspension is lifted; a role a suspended person granted is an act of the office and stays. System Admin and Director
+  are not delegated; they are granted.
 - Nobody grants or delegates to themselves.
 - A role added by a System Admin can be granted only by someone who holds every permission in it, in that scope.
 - When a System Admin changes a role's permissions, existing grants and the table above are checked again.

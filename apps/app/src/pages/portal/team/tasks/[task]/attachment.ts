@@ -1,6 +1,7 @@
 /**
  * The file of a task in the portal (docs/slices/P3-05.md, choice 8). `GET`, behind the session guard: the file
- * of a task the person reads in their own context, as an attachment stored by no one; 404 for none. `POST`,
+ * of a task the person reads in their own context, a picture as its copy without the phone's data, as an attachment
+ * stored by no one; 404 for none. `POST`,
  * behind `tasks.manage` in any place: a new file from a leader of the task's team, multipart with `file`, made
  * the task's under `tasks.manage`; the answer leads back to the task's page of changes
  * (components/tasks/attachment.ts).

@@ -15,6 +15,8 @@
  *   names another person signed in on the device. The sign-in's callback lets go of both caches.
  * - Review H5, P2-02.1: the sign-out on every device (a post of action=everywhere to the sessions page) left
  *   both caches and what waits on the device. The worker now forgets them at that post as at the sign-out's.
+ * - Review H7: a device went on being told of the notices of whoever signed out of it. Both sign-out posts end the
+ *   browser's subscription to push.
  * - docs/slices/P1-24.md, section 3: what is kept was read while the team was a secret, so the press that opens it makes
  *   both lists due again.
  *
@@ -197,16 +199,35 @@ interface Running {
   fetched: { path: string; method: string }[];
   shown: { title: string; options: { data: { url: string } } }[];
   opened: string[];
+  /** How often the browser's subscription to push was ended; the browser holds one until then. */
+  unsubscribed: () => number;
   dispatch(type: string, event: Record<string, unknown>): Promise<unknown>;
 }
 
-function startWorker(network: Network): Running {
+/** A worker in a browser that holds a subscription to push, or in one that has no push at all. */
+function startWorker(network: Network, push: 'held' | 'none' | 'failing' = 'held'): Running {
   const handlers = new Map<string, (event: unknown) => void>();
   const caches = new FakeCaches();
   const queue = new Map<string, Entry>();
   const fetched: { path: string; method: string }[] = [];
   const shown: Running['shown'] = [];
   const opened: string[] = [];
+  let unsubscribed = 0;
+  const pushManager = {
+    getSubscription: () =>
+      push === 'failing'
+        ? Promise.reject(new Error('no push service'))
+        : Promise.resolve(
+            unsubscribed > 0
+              ? null
+              : {
+                  unsubscribe: () => {
+                    unsubscribed += 1;
+                    return Promise.resolve(true);
+                  },
+                },
+          ),
+  };
   const self = {
     location: { origin: ORIGIN, host: new URL(ORIGIN).host },
     addEventListener: (type: string, handler: (event: unknown) => void) =>
@@ -216,6 +237,7 @@ function startWorker(network: Network): Running {
         shown.push({ title, options });
         return Promise.resolve();
       },
+      ...(push === 'none' ? {} : { pushManager }),
     },
     clients: {
       matchAll: () => Promise.resolve([]),
@@ -252,6 +274,7 @@ function startWorker(network: Network): Running {
     fetched,
     shown,
     opened,
+    unsubscribed: () => unsubscribed,
     async dispatch(type, event) {
       const waits: Promise<unknown>[] = [];
       let answered: Promise<unknown> | undefined;
@@ -611,6 +634,49 @@ describe('the device forgets what the session leaves and keeps what its person w
       expect(running.caches.named.has(SHELF), request.url).toBe(false);
     }
   });
+
+  test("both sign-outs end the browser's subscription to push, once, and no other post or page does (H7)", async () => {
+    const posted = (path: string, action?: string): Request => {
+      const request = new Request(new URL(path, ORIGIN), {
+        method: 'POST',
+        ...(action === undefined ? {} : { body: new URLSearchParams({ action }) }),
+      });
+      Object.defineProperty(request, 'mode', { value: 'navigate' });
+      return request;
+    };
+    const ended: [string, string | undefined, number][] = [];
+    for (const [path, action] of [
+      [IDENTITY_PATHS.signOut, undefined],
+      [SESSIONS_PATH, SIGN_OUT_EVERYWHERE],
+      [SESSIONS_PATH, 'session.end'],
+      ['/me', 'mute'],
+    ] as const) {
+      const running = startWorker(() => new Response(null, { status: 303 }));
+      await running.dispatch('fetch', { request: posted(path, action) });
+      await running.dispatch('fetch', navigation('/home'));
+      ended.push([path, action, running.unsubscribed()]);
+    }
+    expect(ended).toEqual([
+      [IDENTITY_PATHS.signOut, undefined, 1],
+      [SESSIONS_PATH, SIGN_OUT_EVERYWHERE, 1],
+      [SESSIONS_PATH, 'session.end', 0],
+      ['/me', 'mute', 0],
+    ]);
+  });
+
+  test.each(['none', 'failing'] as const)(
+    'a sign-out forgets the rest in a browser whose push is %s (H7)',
+    async (push) => {
+      const running = startWorker(() => new Response(null, { status: 303 }), push);
+      await keptFor(running, FIRST, 60 * 1000);
+      running.queue.set('w1', waitingOf(FIRST, 'w1'));
+      await running.dispatch('fetch', {
+        request: new Request(new URL(IDENTITY_PATHS.signOut, ORIGIN), { method: 'POST' }),
+      });
+      expect(running.queue.size).toBe(0);
+      expect(running.caches.named.has(WRITING_CACHE)).toBe(false);
+    },
+  );
 
   test('a post to the sessions page that names another action forgets nothing (P2-02.1)', async () => {
     const running = startWorker(() => new Response(null, { status: 400 }));

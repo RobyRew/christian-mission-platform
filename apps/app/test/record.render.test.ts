@@ -366,6 +366,23 @@ describe('what the record says of an answer', () => {
     );
   });
 
+  // docs/hardening.md, H7: nobody has proven that the address of the link is a parent's.
+  test('a consent given by the link says that the applicant typed the address, and no other answer does', async () => {
+    const typed = translator('en')('applications.consent.byLink');
+    const minor = { minor: true, age: 17, guardian: { request: null, consentGiven: true } };
+    const consent = async (record_: object, detail: object = {}): Promise<string> =>
+      wordsOf(line(await record(ana({ detail: { ...minor, consents: [record_], ...detail } }))));
+    const given = yes('guardian_processing');
+    expect(await consent({ ...given, byLink: true })).toContain(typed);
+    expect(await consent({ ...given, byLink: false, recordedBy: 'Ruth Example' })).not.toContain(
+      typed,
+    );
+    // Of somebody of the office whose name is no longer known it is no answer by the link either.
+    expect(await consent({ ...given, byLink: false })).not.toContain(typed);
+    const no = { guardian: { request: null, consentGiven: false } };
+    expect(await consent({ ...given, given: false, byLink: true }, no)).not.toContain(typed);
+  });
+
   test('that somebody reads it stands at the decision, for a minor who waits for a parent too', async () => {
     const decision = async (screen: DetailScreen): Promise<string> => {
       const steps = line(await record(screen));

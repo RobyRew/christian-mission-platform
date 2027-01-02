@@ -287,12 +287,13 @@ export function takeTryOfAll(buckets: CodeBuckets = CODE_BUCKETS): CodeTake {
 /**
  * How many bytes of large bodies this process holds at once: a form is read into memory whole, on a server the
  * services share (`readUploadForm` of ./upload.ts), and takes about three times its size while it is parsed. Room
- * for one file at the largest its kind may be, or for several of a phone's photographs. A body is large above what
- * the answers of a form need.
+ * for one picture or PDF at the largest its kind may be, or for several of a phone's photographs; a recording may be
+ * larger and is taken when nothing else is held. One room for every upload of `app`: an application's files, held
+ * by the client address, and every other upload, held by the person (docs/hardening.md, review H7, files).
  */
 export const LARGE_BODIES_AT_ONCE = 28_311_552;
 
-/** The large bodies being read: their bytes in all, and the client addresses they come from. */
+/** The large bodies being read: their bytes in all, and whom they come from. */
 export class LargeBodies {
   readonly #most: number;
   #held = 0;
@@ -304,10 +305,13 @@ export class LargeBodies {
 
   /**
    * Makes room for a body of `bytes` from `key`, one at a time for each: gives what lets the room go, or
-   * `undefined` when there is none. Slow senders of one address hold one place and not every place.
+   * `undefined` when there is none. Slow senders of one address hold one place and not every place. A body larger
+   * than the whole room is taken when nothing else is held, and nothing beside it until it is let go: refused, it
+   * would be refused for ever. How large a body may be at all is the caller's to say.
    */
   hold(key: string, bytes: number): (() => void) | undefined {
-    if (this.#from.has(key) || this.#held + bytes > this.#most) return undefined;
+    if (this.#from.has(key)) return undefined;
+    if (this.#held > 0 && this.#held + bytes > this.#most) return undefined;
     this.#from.add(key);
     this.#held += bytes;
     let held = true;

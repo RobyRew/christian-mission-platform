@@ -25,6 +25,7 @@ import {
   PICTURES_MAX_BYTES,
   takePictures,
 } from '../src/components/showcase/pictures.ts';
+import { LARGE_BODIES_AT_ONCE } from '../src/limit.ts';
 import { POST as uploadRoute } from '../src/pages/admin/gallery/upload.ts';
 import { acceptImage, FORM_OVERHEAD_BYTES, UPLOAD_BUCKET } from '../src/upload.ts';
 
@@ -248,8 +249,10 @@ describe('takePictures', () => {
     expect(attach).toHaveBeenCalledTimes(2);
   });
 
-  test('a post declared above twice one picture and the form overhead is refused 413 with nothing stored', async () => {
-    expect(PICTURES_MAX_BYTES).toBe(2 * MAX_IMAGE_BYTES + FORM_OVERHEAD_BYTES);
+  // Twice one picture until docs/hardening.md, review H7, files: more than the room for every large body at once.
+  test('a post declared above one picture and the form overhead is refused 413 with nothing stored', async () => {
+    expect(PICTURES_MAX_BYTES).toBe(MAX_IMAGE_BYTES + FORM_OVERHEAD_BYTES);
+    expect(PICTURES_MAX_BYTES).toBeLessThanOrEqual(LARGE_BODIES_AT_ONCE);
     const answer = await run(
       await postOf({ files: 1, declared: PICTURES_MAX_BYTES + 1 }),
       person(),

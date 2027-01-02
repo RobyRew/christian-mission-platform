@@ -2,6 +2,10 @@
  * The file of a task (docs/slices/P3-05.md, choice 8), shared by the portal's and the control panel's
  * endpoints: serving it to whoever reads the task, and receiving a new one from whoever manages it.
  *
+ * Serving: a PDF as it was uploaded, a picture as its largest WebP copy, which carries nothing the phone wrote into
+ * it, as the files of an application are served (docs/hardening.md, review H7, files: the original was served, with
+ * the place and the hour it was taken). A picture whose copies are still being made is 409, one that failed 404.
+ *
  * Receiving, in this order: the cap (413 before a byte is read, for a body above the larger of the image's and
  * the PDF's limits and 64 KiB), the media type (415), the person's uploads (429), the form through the counting
  * reader; then the file is stored as a private asset of the kind its bytes say (an image or a PDF), and made
@@ -11,12 +15,11 @@
  */
 import type { APIContext } from 'astro';
 import { createLogger } from '@platform/core/log';
-import { deleteAsset, isAssetId, originalKey } from '@platform/media/assets';
+import { deleteAsset, type MediaAsset, originalKey, variantKey } from '@platform/media/assets';
 import { AssetError, UploadError } from '@platform/media/errors';
 import { privateFileHeaders } from '@platform/media/serve';
 import { acceptUpload, cleanName } from '@platform/media/upload';
 import { TaskError } from '@platform/season/tasks/errors';
-import type { TaskFile } from '@platform/season/tasks/tasks';
 import type pg from 'pg';
 
 import { failureFields } from '../../database.ts';
@@ -40,8 +43,8 @@ const log = createLogger({ service: 'app' });
 /** The largest body of a task's file: an image's or a PDF's, whichever is larger, and the form. */
 export const TASK_UPLOAD_MAX_BYTES = Math.max(UPLOAD_MAX_BYTES, PDF_UPLOAD_MAX_BYTES);
 
-function notFound(): Response {
-  return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+function bare(status: 404 | 409 | 503): Response {
+  return new Response(null, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
 /** Deletes the files no task names any more; one something else still names is kept, a failure is logged. */
@@ -63,27 +66,39 @@ export async function discardAsset(
   }
 }
 
-/** The file `read` finds for the reader, as an attachment stored by no one; 404 when there is none. */
+/**
+ * The file `read` finds for the reader, as an attachment stored by no one; 404 when there is none, or no copy of a
+ * picture, and 409 for a picture whose copies are not made yet.
+ */
 export async function serveAttachment(
-  read: () => Promise<TaskFile | null>,
+  read: () => Promise<MediaAsset | null>,
   where: { route: string; requestId: string },
 ): Promise<Response> {
   try {
     const asset = await read();
-    if (asset === null || !isAssetId(asset.id)) return notFound();
-    const file = await appStores().private.get(originalKey(asset.id));
-    if (file === null) return notFound();
+    if (asset === null) return bare(404);
+    let copy: { format: 'webp'; width: number } | undefined;
+    if (asset.kind !== 'pdf') {
+      if (asset.state === 'pending') return bare(409);
+      const widths = asset.variants.filter(({ format }) => format === 'webp');
+      if (asset.state !== 'ready' || widths.length === 0) return bare(404);
+      copy = { format: 'webp', width: Math.max(...widths.map(({ width }) => width)) };
+    }
+    const key =
+      copy === undefined ? originalKey(asset.id) : variantKey(asset.id, copy.width, 'webp');
+    const file = await appStores().private.get(key);
+    if (file === null) return bare(404);
     return new Response(file.body, {
       status: 200,
       headers: {
-        ...privateFileHeaders(asset),
+        ...privateFileHeaders(asset, copy),
         'Content-Length': String(file.size),
       },
     });
   } catch (error) {
-    if (error instanceof TaskError && error.code === 'not_found') return notFound();
+    if (error instanceof TaskError && error.code === 'not_found') return bare(404);
     log.error('task file failed', { ...where, ...failureFields(error) });
-    return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    return bare(503);
   }
 }
 
@@ -107,7 +122,7 @@ export async function receiveAttachment(
   if (limited !== null) return limited;
   let form: FormData;
   try {
-    form = await readUploadForm(context.request, TASK_UPLOAD_MAX_BYTES);
+    form = await readUploadForm(context.request, options.person, TASK_UPLOAD_MAX_BYTES);
   } catch (error) {
     if (error instanceof UploadRefusal) return plainRefusal(error.status);
     throw error;

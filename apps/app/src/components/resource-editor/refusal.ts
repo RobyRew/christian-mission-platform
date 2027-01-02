@@ -28,6 +28,8 @@ export type Refusal =
   | { kind: 'not_found'; status: 404 }
   | { kind: 'not_allowed'; status: 403 }
   | FormStatus
+  /** A file there was no room for now (../../upload.ts). */
+  | { kind: 'form'; status: 503 }
   | Failure;
 
 /** The code PostgreSQL gives a statement the role or its row security does not allow. */

@@ -208,9 +208,10 @@ export async function loadWebsite(
   return { ...read, visits, names };
 }
 
-/** Every text of the parts, in every language. */
+/** Every text of the parts, in every language, and the names of people, which are in none (`textsOf` has no name). */
 function wordsOf(blocks: readonly Block[]): string[] {
-  return blocks.flatMap((block) =>
-    textsOf(block).flatMap(([, text]) => LOCALES.flatMap((locale) => text[locale] ?? [])),
-  );
+  return blocks.flatMap((block) => [
+    ...(block.type === 'people' ? block.people.map(({ name }) => name) : []),
+    ...textsOf(block).flatMap(([, text]) => LOCALES.flatMap((locale) => text[locale] ?? [])),
+  ]);
 }

@@ -7,14 +7,18 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { MAX_IMAGE_BYTES } from '../../../packages/media/src/kinds.ts';
+import { MAX_AUDIO_BYTES, MAX_IMAGE_BYTES } from '../../../packages/media/src/kinds.ts';
+import { LARGE_BODIES_AT_ONCE, LargeBodies } from '../src/limit.ts';
 import {
   FORM_OVERHEAD_BYTES,
+  LARGE_BODY_BYTES,
+  ROOM_RETRY_SECONDS,
   UPLOAD_LIMIT,
   UPLOAD_MAX_BYTES,
   UploadRefusal,
   capUpload,
   countedBody,
+  leaveRoom,
   plainRefusal,
   readUploadForm,
   takeUpload,
@@ -80,10 +84,13 @@ function multipartOf(size: number): Uint8Array {
   return whole;
 }
 
+/** The person whose uploads the tests of the cap read; none of them finds the room of large bodies taken. */
+const SENDER = 'person-example-sender';
+
 /** The status `readUploadForm` refuses the request with, or `undefined` when it reads it. */
 async function refusalOf(request: Request, maxBytes?: number): Promise<number | undefined> {
   try {
-    await readUploadForm(request, maxBytes);
+    await readUploadForm(request, SENDER, maxBytes);
     return undefined;
   } catch (error) {
     if (error instanceof UploadRefusal) return error.status;
@@ -180,6 +187,7 @@ describe('29. the cap of an upload (ruling 28, P1-04 decision 23)', () => {
         { 'content-type': MULTIPART, 'content-length': String(form.byteLength) },
         streamOf([form.subarray(0, 50), form.subarray(50)]),
       ),
+      SENDER,
     );
     expect(fields.get('expected')).toBe('3');
     const file = fields.get('file');
@@ -221,6 +229,176 @@ describe('29. the counting reader', () => {
     const counted = countedBody(streamOf([bytes('abc'), bytes('def')]), 6);
     expect(await new Response(counted.stream).text()).toBe('abcdef');
     expect(counted.passed()).toBe(false);
+  });
+});
+
+// docs/hardening.md, review H7, files: each upload held its whole body in memory whatever the others held, so a few
+// large ones at the same moment passed what the container has.
+describe('the room for the large bodies of every upload', () => {
+  const MIB = 1_048_576;
+
+  /** A body the test sends and ends, or breaks off, when it wants to. */
+  function held(): {
+    stream: ReadableStream<Uint8Array>;
+    send: (chunk: Uint8Array) => void;
+    end: () => void;
+    breakOff: () => void;
+  } {
+    let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const stream = new ReadableStream<Uint8Array>({
+      start(given) {
+        controller = given;
+      },
+    });
+    return {
+      stream,
+      send: (chunk) => controller?.enqueue(chunk),
+      end: () => controller?.close(),
+      breakOff: () => controller?.error(new Error('the connection broke')),
+    };
+  }
+
+  /** A form that declares `declared` bytes; what it sends is a small one, since the room goes by what is declared. */
+  function formOf(declared: number, body = streamOf([multipartOf(100)])): Request {
+    return requestOf({ 'content-type': MULTIPART, 'content-length': String(declared) }, body);
+  }
+
+  async function statusOf(reading: Promise<FormData>): Promise<number> {
+    try {
+      await reading;
+      return 200;
+    } catch (error) {
+      if (error instanceof UploadRefusal) return error.status;
+      throw error;
+    }
+  }
+
+  const MOST = MAX_AUDIO_BYTES + FORM_OVERHEAD_BYTES;
+
+  test('while one large form is being read, one of another person is 503 before a byte of it is read', async () => {
+    const bodies = new LargeBodies();
+    const first = held();
+    const firstRequest = formOf(20 * MIB, first.stream);
+    const reading = readUploadForm(firstRequest, 'person-example-a', MOST, bodies);
+
+    const body = untouchable();
+    const second = readUploadForm(formOf(20 * MIB, body.stream), 'person-example-b', MOST, bodies);
+    expect(await statusOf(second)).toBe(503);
+    expect(body.pulled(), 'the body was asked for a byte').toBe(false);
+
+    // The file of a form that was read is still in memory until it is stored: its place is held until the answer.
+    first.send(multipartOf(100));
+    first.end();
+    expect(await statusOf(reading)).toBe(200);
+    expect(
+      await statusOf(readUploadForm(formOf(20 * MIB), 'person-example-b', MOST, bodies)),
+      'before the answer to the first',
+    ).toBe(503);
+
+    leaveRoom(firstRequest);
+    expect(
+      await statusOf(readUploadForm(formOf(20 * MIB), 'person-example-b', MOST, bodies)),
+      'after it',
+    ).toBe(200);
+  });
+
+  test('a person has one place: the second of their large forms is 503 while it would fit beside the first', async () => {
+    const bodies = new LargeBodies();
+    const first = held();
+    void readUploadForm(formOf(2 * MIB, first.stream), 'person-example-a', MOST, bodies).catch(
+      () => undefined,
+    );
+
+    expect(await statusOf(readUploadForm(formOf(2 * MIB), 'person-example-a', MOST, bodies))).toBe(
+      503,
+    );
+    // The control: the same form of another person fits.
+    expect(await statusOf(readUploadForm(formOf(2 * MIB), 'person-example-b', MOST, bodies))).toBe(
+      200,
+    );
+  });
+
+  test('a form of at most 1 MiB is read whatever is held', async () => {
+    const bodies = new LargeBodies(1);
+    expect(bodies.hold('someone-else', 1)).toBeDefined();
+
+    expect(LARGE_BODY_BYTES).toBe(MIB);
+    expect(
+      await statusOf(readUploadForm(formOf(LARGE_BODY_BYTES), 'person-example-a', MOST, bodies)),
+    ).toBe(200);
+    expect(
+      await statusOf(
+        readUploadForm(formOf(LARGE_BODY_BYTES + 1), 'person-example-a', MOST, bodies),
+      ),
+    ).toBe(503);
+  });
+
+  test('a recording of the largest size is taken when nothing else is held, and nothing beside it', async () => {
+    expect(MOST, 'the recording is larger than the whole room').toBeGreaterThan(
+      LARGE_BODIES_AT_ONCE,
+    );
+    const bodies = new LargeBodies();
+    const recording = formOf(MOST);
+    expect(await statusOf(readUploadForm(recording, 'person-example-a', MOST, bodies))).toBe(200);
+    expect(await statusOf(readUploadForm(formOf(2 * MIB), 'person-example-b', MOST, bodies))).toBe(
+      503,
+    );
+    leaveRoom(recording);
+
+    // With a photograph on its way the recording waits, as any other body there is no room for.
+    const photograph = formOf(2 * MIB);
+    expect(await statusOf(readUploadForm(photograph, 'person-example-b', MOST, bodies))).toBe(200);
+    expect(await statusOf(readUploadForm(formOf(MOST), 'person-example-a', MOST, bodies))).toBe(
+      503,
+    );
+  });
+
+  test('a form that was not read to its end gives its place back: broken off, past its cap, or no form', async () => {
+    const bodies = new LargeBodies();
+    const taken = async (): Promise<number> => {
+      const request = formOf(20 * MIB);
+      const status = await statusOf(readUploadForm(request, 'person-example-b', MOST, bodies));
+      leaveRoom(request);
+      return status;
+    };
+
+    const broken = held();
+    const reading = readUploadForm(
+      formOf(20 * MIB, broken.stream),
+      'person-example-a',
+      MOST,
+      bodies,
+    );
+    broken.send(multipartOf(100).subarray(0, 60));
+    expect(await taken(), 'while the first is read').toBe(503);
+    broken.breakOff();
+    expect(await statusOf(reading)).toBe(400);
+    expect(await taken(), 'after it broke off').toBe(200);
+
+    const past = formOf(LARGE_BODY_BYTES + 1, streamOf([new Uint8Array(LARGE_BODY_BYTES + 3)]));
+    expect(
+      await statusOf(readUploadForm(past, 'person-example-a', LARGE_BODY_BYTES + 2, bodies)),
+    ).toBe(413);
+    expect(await taken(), 'after one that ran past its cap').toBe(200);
+
+    const none = formOf(20 * MIB, streamOf([bytes('no form at all')]));
+    expect(await statusOf(readUploadForm(none, 'person-example-a', MOST, bodies))).toBe(400);
+    expect(await taken(), 'after one that is no form').toBe(200);
+  });
+
+  test('a caller that made room itself takes no place', async () => {
+    const bodies = new LargeBodies();
+    expect(bodies.hold('192.0.2.1', 20 * MIB)).toBeDefined();
+    expect(await statusOf(readUploadForm(formOf(20 * MIB), null, MOST, bodies))).toBe(200);
+    expect(bodies.hold('person-example-a', 7 * MIB)).toBeDefined();
+  });
+
+  test('the 503 is plain, stored by no one, and says when to come back', async () => {
+    const answer = plainRefusal(503);
+    expect(answer.status).toBe(503);
+    expect(answer.headers.get('retry-after')).toBe(String(ROOM_RETRY_SECONDS));
+    expect(answer.headers.get('cache-control')).toBe('no-store');
+    expect(await answer.text()).toBe('Service Unavailable\n');
   });
 });
 

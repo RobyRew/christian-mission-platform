@@ -454,6 +454,22 @@ test('whoever stands in for somebody has a row with End, and is not among those 
   expect(form?.markup).toContain('value="revoke"');
 });
 
+test('a stand-in that rests says so and not why, and can still be ended', async () => {
+  expect(rowsUnder((await access()).body, t('access.standsIn'))[0]).not.toContain(
+    t('access.standsIn.rests'),
+  );
+  vi.mocked(listAssignments).mockResolvedValue(
+    standing().map((view) => ({ ...view, rests: view.delegatedFrom !== null })),
+  );
+  const { body } = await access();
+  const [row] = rowsUnder(body, t('access.standsIn'));
+  expect(row).toContain(t('access.standsIn.rests'));
+  expect(row).not.toMatch(/suspen/i);
+  expect(row).toContain(t('access.standsIn.end'));
+  // It is said of the delegation alone: the roles that were given stand as they did.
+  expect(body.split(t('access.standsIn.rests'))).toHaveLength(2);
+});
+
 test('whoever stands in for a role of one season is ended on Access by the page of that season', async () => {
   vi.mocked(listAssignments).mockResolvedValue([
     ...standing(),

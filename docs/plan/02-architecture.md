@@ -111,7 +111,8 @@ docs/           this plan, later the living documentation
   later growth. Nothing depends on which one is active.
 - Private by default. A private file is served only by an `app` route that checks permission, with
   `Content-Disposition`, the stored content type and `nosniff`. Published public assets are copied to a public
-  prefix with content-hashed names and long cache lifetimes.
+  prefix with content-hashed names, and a cache keeps one for an hour, so that a file taken off the site leaves a
+  network in front of it within the hour (until 2027-01-02 it was a year).
 - Uploads: size limits per kind, type decided from the file's first bytes against an allowlist, a SHA-256 of the
   content, images re-encoded (EXIF and location removed) into responsive AVIF and WebP by the worker. Video is
   linked, not hosted, except the short home-page loop, which is a prepared asset.

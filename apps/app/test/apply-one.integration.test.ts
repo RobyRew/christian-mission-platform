@@ -457,10 +457,16 @@ describe('the picture of the season', () => {
         ]),
       ],
     );
-    const slugs = { shown: 'example-with-picture', draft: 'example-draft-picture' };
+    const slugs = {
+      shown: 'example-with-picture',
+      draft: 'example-draft-picture',
+      // docs/hardening.md, review H7, files: archiving takes the picture off the site and leaves the season naming it.
+      archived: 'example-archived-picture',
+    };
     for (const [slug, state] of [
       [slugs.shown, 'registration_open'],
       [slugs.draft, 'draft'],
+      [slugs.archived, 'archived'],
     ]) {
       const [row] = await adminRows<{ id: string }>(
         world,
@@ -486,7 +492,7 @@ describe('the picture of the season', () => {
     expect(headerOf(photo, 'content-security-policy')).toContain("default-src 'none'");
     const page = await visitor.get(`/apply/${slugs.shown}`);
     expect(page.body).toMatch(/<img[^>]+src="\/apply\/example-with-picture\/photo"/);
-    for (const path of [slugs.draft, 'no-such-season', season.slug]) {
+    for (const path of [slugs.draft, slugs.archived, 'no-such-season', season.slug]) {
       expect((await visitor.get(`/apply/${path}/photo`)).status, path).toBe(404);
     }
   });

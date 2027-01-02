@@ -44,6 +44,8 @@ export type Refusal =
   | { kind: 'reason'; status: 403 }
   | { kind: 'not_found'; status: 404 }
   | FormStatus
+  /** A file there was no room for now (../../upload.ts). */
+  | { kind: 'form'; status: 503 }
   | Failure;
 
 /** True when `value` names why an application of a selection was left as it was. */

@@ -1309,6 +1309,21 @@ describe('36. publish: publishPage outside a transaction, and its record writes 
     expect(findSecrets).not.toHaveBeenCalled();
   });
 
+  test('H7. the names of people are read with the texts, for the same question', async () => {
+    const team = { key: 'bexampleppl', type: 'people' } as const;
+    vi.mocked(getDraft).mockResolvedValue(
+      draft({
+        blocks: [
+          ...blocks(),
+          { ...team, people: [{ name: 'Ana, Example Valley', role: { en: 'Leads the kitchen' } }] },
+        ],
+      }),
+    );
+    await draw({ path: `${PATH}?show=publish` });
+    const [[, , texts] = []] = vi.mocked(findSecrets).mock.calls;
+    expect(texts).toEqual(expect.arrayContaining(['Ana, Example Valley', 'Leads the kitchen']));
+  });
+
   test('36. publishPage runs on a connection of the pool outside a transaction, with the person, the stores and expected', async () => {
     let during: boolean | undefined;
     vi.mocked(publishPage).mockImplementation(() => {

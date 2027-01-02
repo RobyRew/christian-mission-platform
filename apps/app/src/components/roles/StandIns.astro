@@ -2,6 +2,7 @@
 /**
  * Whoever stands in for somebody now, and until when (docs/slices/P1-23.md, section 5). Each chose their own under
  * "Someone stands in for me", which stays with the person; here one is ended by whoever may change the role it is of.
+ * One that rests (0112) says so and not why: whoever gives the roles of one season is not told that somebody is suspended.
  */
 import { mayChange } from '@platform/core/access/assignments';
 import type { Scope } from '@platform/core/access/scopes';
@@ -52,6 +53,7 @@ const forWhom = ({ view, for: other }: StandsIn): string => {
         <span class="ro-who">
           <span class="ro-name">{name}</span>
           <span class="ro-under">{forWhom(each)}</span>
+          {view.rests && <span class="ro-under">{t('access.standsIn.rests')}</span>}
         </span>
         <span class="ro-roles">
           <span class="ro-role">

@@ -177,6 +177,7 @@ export interface RemindOutcome {
 const PARENT_REASONS: Readonly<Record<Exclude<GuardianReminded, 'issued'>, LeftReason>> = {
   'no-email': 'no_email',
   'not-sent': 'failed',
+  declined: 'declined',
   limit: 'limit',
   gone: 'nothing',
 };

@@ -10,6 +10,12 @@
  * A deployment may admit listed accounts only (decision 32): `admits` is the check. When the deployment
  * lists its accounts, the callback refuses an account it does not list before anything of it is kept, and
  * answers a page of status 403 that names neither the account nor the list; the log line carries a count.
+ *
+ * An account can be signed out on every device (docs/slices/P2-02.md, decision 7; docs/hardening.md, "Hardening review
+ * H7"). Removing its rows left two ways back: the sign-in service has a session of its own on each device and answers
+ * the next sign-in without asking for the password, and the helper writes a session it is renewing back after the
+ * removal. So the moment is kept (./signed-out.ts), and an authentication older than it is refused at the callback,
+ * which sends the browser to authenticate again, and at every read, which removes the session's row.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
@@ -22,6 +28,7 @@ import {
   createLogtoAuth,
   type LogtoAuth,
   type LogtoClaims,
+  type RequestLike,
   type RouteContext,
   type SessionStore,
 } from '@robyrew/astro-logto';
@@ -33,6 +40,7 @@ import { failureFields } from './database.ts';
 import type { Session } from './guard.ts';
 import { escapeHtml, webAddress } from './layouts/frame.ts';
 import type { AppSettings, IdentitySettings } from './settings.ts';
+import { databaseMoments, memoryMoments } from './signed-out.ts';
 import { SESSION_LIFE_MS } from './site-word.ts';
 import { SIGN_IN_FAILED_PATH } from './step-up.ts';
 
@@ -44,7 +52,21 @@ export interface AccountFacts {
   verifiedEmail: string | undefined;
 }
 
-export type AppAuth = LogtoAuth<AccountFacts>;
+export interface AppAuth extends LogtoAuth<AccountFacts> {
+  /**
+   * Signs the account `sub` out on every device: keeps the moment, ends the sign-in service's session of the browser
+   * of `context` as the sign-out does, and removes every session of the account. Gives the sign-out's answer, which
+   * leads to the sign-in service and back to the card of the door.
+   */
+  signOutEverywhere(context: RouteContext, sub: string): Promise<Response>;
+  /**
+   * Removes every session of an account whose person is suspended, and keeps the moment: the sessions of the sign-in
+   * service on its devices would open the account again, without the password, once the suspension is lifted.
+   */
+  endSessions(sub: string): Promise<void>;
+  /** Removes every session of an account whose person is erased, and the moment kept for it. */
+  forgetAccount(sub: string): Promise<void>;
+}
 
 /** What the session reads of `app`'s settings. */
 export type SessionSettings = Pick<
@@ -106,9 +128,17 @@ export function helperLogger(logger: Logger): Pick<Console, 'error' | 'warn'> {
   };
 }
 
-/** The mark of one callback: set when its account was refused for not being listed. */
+/** The mark of one callback. */
 interface CallbackMark {
+  /** Its account was refused for not being listed. */
   refused: boolean;
+  /** Its account was signed out on every device after the authentication the sign-in service answered with. */
+  outdated: boolean;
+}
+
+/** The mark of one read of a session: the row it was read from. */
+interface ReadMark {
+  row: string | undefined;
 }
 
 /** A refusal of `resolveUser` for an account the deployment does not list. Its message names no account. */
@@ -119,8 +149,43 @@ class NotAdmitted extends Error {
   }
 }
 
+/** A refusal of `resolveUser` for an authentication older than the account's sign-out on every device. */
+class SignedOutSince extends Error {
+  constructor() {
+    super('The account was signed out on every device since this authentication');
+    this.name = 'SignedOutSince';
+  }
+}
+
 /** The callbacks running in this process, each with its own mark. */
 const callbacks = new AsyncLocalStorage<CallbackMark>();
+
+/** The reads of a session running in this process, each with its own mark. */
+const reads = new AsyncLocalStorage<ReadMark>();
+
+/**
+ * When the claims say the account authenticated (`auth_time`, which the client's type does not name), in milliseconds;
+ * `null` when they do not say it.
+ */
+function authenticatedAtOf(claims: object): number | null {
+  const at = (claims as { auth_time?: unknown }).auth_time;
+  return typeof at === 'number' && Number.isFinite(at) && at > 0 ? at * 1000 : null;
+}
+
+/** The store, which tells the read under way which row it loads: the helper names none to `resolveUser`. */
+function telling(store: SessionStore): SessionStore {
+  return {
+    load: (id) => {
+      const read = reads.getStore();
+      if (read !== undefined) read.row = id;
+      return store.load(id);
+    },
+    save: (id, blob, expiresAt, userKey) => store.save(id, blob, expiresAt, userKey),
+    drop: (id) => store.drop(id),
+    dropUser: (userKey) => store.dropUser(userKey),
+    prune: (now) => store.prune?.(now),
+  };
+}
 
 /** The language of the refusal's page: `?lang=`, the language cookie, then the browser's languages. */
 function localeOf(context: RouteContext): Locale {
@@ -180,6 +245,11 @@ export function notAdmittedPage(
  * writes none, drops the row of the sign-in in progress and clears the cookies, and the callback answers
  * the refusal's page in place of the helper's redirect. `resolveUser` refuses such an account at every
  * later request too, so a session made before the list was set is read as none.
+ *
+ * A callback whose authentication is older than the account's sign-out on every device answers with a sign-in that asks
+ * for a new one (`fresh`), to the same address. The sign-in service asks the person each time, so nothing goes round by
+ * itself; one that answers it with an old authentication all the same is refused by the helper, on the page of a
+ * sign-in that did not complete.
  */
 export function createAuth(
   settings: SessionSettings,
@@ -187,7 +257,14 @@ export function createAuth(
   logger: Logger = createLogger({ service: 'app' }),
 ): AppAuth {
   const allowed = settings.allowedSubs;
-  const store = 'query' in source ? postgresSessionStore(source, { table: SESSION_TABLE }) : source;
+  const { kept, moments } =
+    'query' in source
+      ? {
+          kept: postgresSessionStore(source, { table: SESSION_TABLE }),
+          moments: databaseMoments(source, settings.sessionSecret),
+        }
+      : { kept: source, moments: memoryMoments() };
+  const store = telling(kept);
   let refusals = 0;
   let drops = 0;
 
@@ -202,6 +279,21 @@ export function createAuth(
       drops += 1;
       // A count, never the account's id (decision 32).
       logger.warn('session dropped: account not listed', { drops });
+    } catch (failure) {
+      logger.error('session drop failed', failureFields(failure));
+    }
+  }
+
+  /**
+   * Removes the row of the session being read, whose account was signed out on every device since. The row alone: the
+   * account's others may be of sign-ins made after. Left in place it would outlive the moment, since the helper renews
+   * a row before it is refused. A store that fails here is logged by name and code; the session is refused all the same.
+   */
+  async function dropRead(): Promise<void> {
+    const row = reads.getStore()?.row;
+    if (row === undefined) return;
+    try {
+      await store.drop(row);
     } catch (failure) {
       logger.error('session drop failed', failureFields(failure));
     }
@@ -226,6 +318,12 @@ export function createAuth(
         else mark.refused = true;
         throw new NotAdmitted();
       }
+      if (await moments.since(claims.sub, authenticatedAtOf(claims))) {
+        const mark = callbacks.getStore();
+        if (mark === undefined) await dropRead();
+        else mark.outdated = true;
+        throw new SignedOutSince();
+      }
       return accountFacts(claims);
     },
     paths: {
@@ -238,9 +336,33 @@ export function createAuth(
     logger: helperLogger(logger),
   });
 
+  /**
+   * Begins a sign-in that asks for a new authentication, back to `returnTo`. It is begun here and not by an address of
+   * its own, so that no link asks for it; the callback took a token of the sign-in bucket for both.
+   */
+  function signInAfresh(context: RouteContext, returnTo: string | undefined): Promise<Response> {
+    const url = new URL(IDENTITY_PATHS.signIn, settings.origin);
+    if (returnTo !== undefined) url.searchParams.set('returnTo', returnTo);
+    return auth.signIn(
+      {
+        url,
+        request: context.request,
+        cookies: context.cookies,
+        redirect: (path, status) => context.redirect(path, status),
+      },
+      { fresh: true },
+    );
+  }
+
   async function callback(context: RouteContext): Promise<Response> {
-    const mark: CallbackMark = { refused: false };
+    const mark: CallbackMark = { refused: false, outdated: false };
+    // The helper's cookie of the address to come back to, which a failed callback clears.
+    const returnTo = context.cookies.get(`${auth.cookieName}_rt`)?.value;
     const response = await callbacks.run(mark, () => auth.callback(context));
+    if (mark.outdated) {
+      logger.info('sign-in asked again: signed out on every device since');
+      return signInAfresh(context, returnTo);
+    }
     if (!mark.refused) return response;
     refusals += 1;
     // A count, never the account's id (decision 32).
@@ -252,7 +374,28 @@ export function createAuth(
     );
   }
 
-  return { ...auth, callback };
+  return {
+    ...auth,
+    callback,
+    getSession: (request: RequestLike) =>
+      reads.run({ row: undefined }, () => auth.getSession(request)),
+    async signOutEverywhere(context, sub) {
+      // The moment first: whatever is written after it, by a callback or a renewal under way, is refused when read.
+      await moments.keep(sub);
+      // Before the rows go: the sign-out reads this browser's to end the sign-in service's session.
+      const answer = await auth.signOut(context);
+      await auth.revokeUser(sub);
+      return answer;
+    },
+    async endSessions(sub) {
+      await moments.keep(sub);
+      await auth.revokeUser(sub);
+    },
+    async forgetAccount(sub) {
+      await auth.revokeUser(sub);
+      await moments.forget(sub);
+    },
+  };
 }
 
 /** The word of the answer an identity route gives when the helper's call fails. */

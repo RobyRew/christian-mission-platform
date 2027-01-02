@@ -309,6 +309,17 @@ describe('someone stands in for me', () => {
     expect(rowsOf((await page()).body)[0]).toContain(t('roles.state.waiting'));
   });
 
+  test('one that rests says so to whoever stands in, and not why', async () => {
+    vi.mocked(readDelegations).mockResolvedValue({
+      by: [],
+      to: [lent(43, { rests: true }), lent(44, { rests: false })],
+    });
+    const rows = rowsOf((await page()).body);
+    expect(rows[0]).toContain(t('access.standsIn.rests'));
+    expect(rows[1]).not.toContain(t('access.standsIn.rests'));
+    expect(rows[0]).not.toMatch(/suspen/i);
+  });
+
   test('offers the roles the reader holds, whole or by one permission, and a sentence to whoever holds none', async () => {
     const { body } = await page();
     const field = /<select\b[^>]*id="delegate-what"[^>]*>([\s\S]*?)<\/select>/.exec(body)?.[1];

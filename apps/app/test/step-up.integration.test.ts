@@ -16,6 +16,8 @@
  *   minutes; after them the factor list is asked (ruling 31).
  * - The second step of docs/slices/P1-22.md, 3.1: a browser whose sign-in grew old under a form is asked for the step
  *   over the form, and finds what was typed after it, once, on the same page, account and browser alone.
+ * - "Sign out of all" (docs/hardening.md, review H7): a device whose session at the sign-in service is alive is asked
+ *   for the password again, and works after it, the second step included.
  *
  * The pages are Astro routes and the integration settings compile no `.astro` file, so the file starts the
  * build of `apps/app` (`node .`) and asks it as a browser would. The build must be current: run
@@ -93,18 +95,21 @@ const ANA = seedPerson('user-ana');
  * sign-in is of a first factor; a step-up asks for the class `mfa`, which the account reaches with its
  * factor. Eli is an Editor (written by this file), who may not grant; Nia has no factor and cannot bind
  * one, so her step-up does not complete. Ivo is an Editor too (written by this file), whose step-up completes
- * and whose factor list is empty (`emptyLists`), as after his factor was removed at the provider.
+ * and whose factor list is empty (`emptyLists`), as after his factor was removed at the provider. Mia is an Editor
+ * (written by this file) who signs out on every device: no other test signs in as her, since her older sign-ins end.
  */
 const ACCOUNTS = [
   { id: 'user-ana', email: 'ana@example.org', factor: true, binds: false },
   { id: 'user-eli', email: 'eli@example.org', factor: true, binds: false },
   { id: 'user-nia', email: 'nia@example.org', factor: false, binds: false },
   { id: 'user-ivo', email: 'ivo@example.org', factor: true, binds: false },
+  { id: 'user-mia', email: 'mia@example.org', factor: true, binds: false },
 ] as const;
 
 const ELI = '5eed0035-0000-4000-8000-000000000001';
 const NIA = '5eed0035-0000-4000-8000-000000000002';
 const IVO = '5eed0035-0000-4000-8000-000000000003';
+const MIA = '5eed0035-0000-4000-8000-000000000004';
 /** The featured season of the seed. */
 const SUMMER = '5eed0002-0000-4000-8000-000000000001';
 
@@ -559,6 +564,7 @@ beforeAll(async () => {
       [ELI, 'Eli', 'user-eli'],
       [NIA, 'Nia', 'user-nia'],
       [IVO, 'Ivo', 'user-ivo'],
+      [MIA, 'Mia', 'user-mia'],
     ] as const) {
       await client.query(
         `insert into person (id, given_name, family_name, locale, source, account_sub)
@@ -566,7 +572,7 @@ beforeAll(async () => {
         [id, given, account],
       );
     }
-    for (const editor of [ELI, IVO]) {
+    for (const editor of [ELI, IVO, MIA]) {
       await client.query(
         `insert into role_assignment (id, person_id, role, scope_type, granted_by, reason, active)
          values ($1, $2, 'editor', 'org', $3, 'Example: an editor of the step-up test', true)`,
@@ -903,6 +909,95 @@ describe('test 36: the recent-sign-in guard', () => {
     const after = await post(stepped, ROLES_PATH, NO_ASSIGNMENT);
     expect(after.status).toBe(403);
     expect(refusalOf(after)).toBe('forbidden');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// "Sign out of all" (docs/hardening.md, "Hardening review H7")
+// ---------------------------------------------------------------------------------------------------------
+
+describe('the sign-out on every device', () => {
+  const EDITOR_PAGE = '/website';
+
+  /** The people whose devices are told of notices. */
+  async function told(): Promise<string[]> {
+    return withClient(database.urls.admin, async (client) =>
+      (
+        await client.query<{ person: string }>(
+          'select person_id::text as person from push_subscription where person_id = any($1::uuid[])',
+          [[MIA, ELI]],
+        )
+      ).rows.map((row) => row.person),
+    );
+  }
+
+  /** The provider's answer to the request an answer of the service leads to, followed by the browser of `jar`. */
+  async function answered(jar: Jar, authorization: URL): Promise<Answer> {
+    const callback = new URL(provider.authorize(authorization.href, 'user-mia'));
+    return browse(jar, `${callback.pathname}${callback.search}`);
+  }
+
+  async function opens(jar: Jar): Promise<boolean> {
+    return (await browse(jar, EDITOR_PAGE)).status === 200;
+  }
+
+  test('leaves no device a way back without the password, and each works again after it, with the second step too', async () => {
+    await withClient(database.urls.admin, async (client) => {
+      for (const person of [MIA, ELI]) {
+        await client.query(
+          `insert into push_subscription (person_id, endpoint, p256dh, auth, locale)
+           values ($1, $2, $3, $4, 'en')`,
+          [
+            person,
+            `https://fcm.googleapis.com/fcm/send/${person}`,
+            `B${'A'.repeat(86)}`,
+            'A'.repeat(22),
+          ],
+        );
+      }
+    });
+    provider.endSession('user-mia');
+    const stolen = await sessionMadeAgo('user-mia', 20 * MINUTE, 'step-up');
+    const own: Jar = new Map();
+    await signInOverHttp(own, IDENTITY_PATHS.signIn, 'user-mia');
+    expect([await opens(stolen), await opens(own)]).toEqual([true, true]);
+
+    const left = await press(
+      own,
+      '/account/sessions',
+      new URLSearchParams({ action: 'everywhere' }),
+    );
+    expect(await opens(stolen), 'the session of the other device').toBe(false);
+
+    // The other device's session at the provider is alive, and answers the sign-in without asking for anything.
+    const start = `${IDENTITY_PATHS.signIn}?returnTo=${EDITOR_PAGE}`;
+    const asked = await answered(stolen, authorizationOf(await browse(stolen, start)));
+    expect(await opens(stolen), 'the other device after a sign-in nobody was asked for').toBe(
+      false,
+    );
+    const again = authorizationOf(asked);
+    expect(promptOf(again)).toContain('login');
+    expect(again.searchParams.get('max_age')).toBe('0');
+
+    const done = await answered(stolen, again);
+    expect(headerOf(done, 'location')).toBe(EDITOR_PAGE);
+    expect(await opens(stolen), 'the other device after the password').toBe(true);
+    const stepped = await signInOverHttp(
+      stolen,
+      `/auth/step-up?returnTo=${EDITOR_PAGE}`,
+      'user-mia',
+    );
+    expect(headerOf(stepped, 'location')).toBe(EDITOR_PAGE);
+    expect(await opens(stolen), 'the other device after the second step').toBe(true);
+
+    // The browser of the press left through the provider's end of session, signed out, and signs in again.
+    expect(left.status).toBe(303);
+    expect(headerOf(left, 'location')).toContain(`${provider.endpoint}/oidc/session/end`);
+    expect(await opens(own)).toBe(false);
+    expect(headerOf(await signInOverHttp(own, start, 'user-mia'), 'location')).toBe(EDITOR_PAGE);
+    expect(await opens(own)).toBe(true);
+
+    expect(await told()).toEqual([ELI]);
   });
 });
 

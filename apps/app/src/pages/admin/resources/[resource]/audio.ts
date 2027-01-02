@@ -169,7 +169,7 @@ export const POST = (async (context) => {
   if (limited !== null) return limited;
   let form: FormData;
   try {
-    form = await readUploadForm(context.request, AUDIO_UPLOAD_MAX_BYTES);
+    form = await readUploadForm(context.request, actor.person, AUDIO_UPLOAD_MAX_BYTES);
   } catch (error) {
     if (error instanceof UploadRefusal) return plainRefusal(error.status);
     throw error;

@@ -207,7 +207,7 @@ export const POST = (async (context) => {
   if (limited !== null) return limited;
   let form: FormData;
   try {
-    form = await readUploadForm(context.request);
+    form = await readUploadForm(context.request, actor.person);
   } catch (error) {
     if (error instanceof UploadRefusal) return plainRefusal(error.status);
     throw error;

@@ -1,7 +1,8 @@
 ---
 /**
  * What a parent or guardian answered for a minor (docs/slices/P1-13.md, decisions 13, 14 and 20; docs/slices/P1-22.md,
- * 3.4, "Parent's consent"): whether it is given, on which day, or when they were asked last; then each text with yes or
+ * 3.4, "Parent's consent"): whether it is given, on which day, or when they were asked last; for one given by the link,
+ * that the applicant typed the address it went to, which nobody has proven to be a parent's; then each text with yes or
  * no and who recorded it. What the applicant agreed to themselves stands among their answers (Answers.astro).
  */
 import { GUARDIAN_CONSENTS } from '@platform/apply/consents';
@@ -19,6 +20,8 @@ interface Props {
 const { detail, locale } = Astro.props;
 const t = translator(locale);
 const latest = latestConsents(detail);
+const parent = parentOf(detail);
+const byLink = parent.state === 'given' && latest.get('guardian_processing')?.byLink === true;
 const rows = GUARDIAN_CONSENTS.flatMap((kind) => {
   const record = latest.get(kind);
   return record === undefined
@@ -36,7 +39,10 @@ const rows = GUARDIAN_CONSENTS.flatMap((kind) => {
 });
 ---
 
-<p>{parentText(t, locale, parentOf(detail))}</p>
+<p>
+  {parentText(t, locale, parent)}
+  {byLink && <span class="pr-by">{t('applications.consent.byLink')}</span>}
+</p>
 {rows.length > 0 && (
   <dl class="pr-facts pr-facts--inner">
     {rows.map((row) => (

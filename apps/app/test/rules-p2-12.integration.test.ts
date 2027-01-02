@@ -1,9 +1,11 @@
 /**
  * The rules of notifications that live in the code of `app` (docs/hardening.md, P2-12): the answer of
  * /notifications/<id> for an id that is not the person's, the posts the settings accept, the count of what is not
- * read, and the list that is read when it is seen (docs/slices/P1-23.md, section 10). The database is this file's own, with invented people written through the superuser.
+ * read, the list that is read when it is seen (docs/slices/P1-23.md, section 10), and the devices of a person who signs
+ * out on every device. The database is this file's own, with invented people written through the superuser.
  */
 import { createPool, withClient } from '@platform/db/client';
+import type { RouteContext } from '@robyrew/astro-logto';
 import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 
@@ -14,6 +16,7 @@ import {
 import { asOwn } from '../src/applicant.ts';
 import { settingsAction } from '../src/components/notifications/actions.ts';
 import { bellCount, loadList, loadSeen } from '../src/components/notifications/load.ts';
+import { signOutEverywhere } from '../src/components/portal/actions.ts';
 import { formRefusalOf } from '../src/components/staff/refusal.ts';
 import { UnknownAction } from '../src/components/staff/form.ts';
 import { GET as openNotification } from '../src/pages/notifications/[notification].ts';
@@ -179,5 +182,66 @@ describe('the list that is read when it is seen (loadSeen)', () => {
     expect(await bellCount(app, FIRST)).toBe(52);
     expect((await asOwn(app, FIRST, loadSeen)).rows).toHaveLength(50);
     expect(await bellCount(app, FIRST)).toBe(0);
+  });
+});
+
+// docs/hardening.md, review H7: a device that is not in the person's hands went on telling their notices.
+describe('the devices of a person who signs out on every device (signOutEverywhere)', () => {
+  const leaving = new Response(null, { status: 303 });
+
+  /** Presses the button as `person`; gives the accounts signed out and how many devices were left at that moment. */
+  async function press(person: string | undefined): Promise<[string, number][]> {
+    const ended: [string, number][] = [];
+    const auth = {
+      signOutEverywhere: async (_context: unknown, sub: string): Promise<Response> => {
+        ended.push([sub, (await devices()).length]);
+        return leaving;
+      },
+    };
+    const answer = await signOutEverywhere(
+      {} as RouteContext,
+      { auth, pool: app },
+      { sub: 'example-account', person },
+    );
+    expect(answer).toBe(leaving);
+    return ended;
+  }
+
+  async function devices(): Promise<string[]> {
+    const result = await admin(
+      'select person_id::text as person from push_subscription order by person_id, endpoint',
+    );
+    return (result.rows as { person: string }[]).map((row) => row.person);
+  }
+
+  beforeEach(async () => {
+    await admin('delete from push_subscription');
+    for (const [person, name] of [
+      [FIRST, 'phone'],
+      [FIRST, 'laptop'],
+      [SECOND, 'tablet'],
+    ] as const) {
+      await admin(
+        `insert into push_subscription (person_id, endpoint, p256dh, auth, locale)
+         values ($1, $2, $3, $4, 'en')`,
+        [
+          person,
+          `https://fcm.googleapis.com/fcm/send/${name}`,
+          `B${'A'.repeat(86)}`,
+          'A'.repeat(22),
+        ],
+      );
+    }
+  });
+
+  test('are all removed before the sessions end, and nobody else’s is', async () => {
+    expect(await devices()).toEqual([FIRST, FIRST, SECOND]);
+    expect(await press(FIRST)).toEqual([['example-account', 1]]);
+    expect(await devices()).toEqual([SECOND]);
+  });
+
+  test('are nobody’s for an account without a person, which is signed out all the same', async () => {
+    expect(await press(undefined)).toEqual([['example-account', 3]]);
+    expect(await devices()).toEqual([FIRST, FIRST, SECOND]);
   });
 });

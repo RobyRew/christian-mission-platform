@@ -22,7 +22,7 @@ export type KeptExpenseOutcome =
   | { kind: 'seen' }
   /** Refused: `error` is drawn as the money pages draw a refusal, with the fields that were posted. */
   | { kind: 'refused'; error: unknown; form: URLSearchParams | undefined }
-  /** The photograph was not taken: of a type not kept, not stored, or one upload too many. */
+  /** The photograph was not taken: of a type not kept, not stored, one upload too many, or no room for it now. */
   | { kind: 'photo'; code: 'type' | 'failed' | 'busy'; form: URLSearchParams | undefined };
 
 /** The text fields of a multipart form. */
@@ -41,7 +41,9 @@ export async function receiveKeptExpense(
 ): Promise<KeptExpenseOutcome> {
   const body = await uploadForm(context, actor.person);
   if (body instanceof Response) {
-    if (body.status === 429) return { kind: 'photo', code: 'busy', form: undefined };
+    if (body.status === 429 || body.status === 503) {
+      return { kind: 'photo', code: 'busy', form: undefined };
+    }
     const status = body.status === 413 || body.status === 415 ? body.status : 400;
     return { kind: 'refused', error: new FormRefusal(status), form: undefined };
   }

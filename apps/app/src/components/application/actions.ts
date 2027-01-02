@@ -100,9 +100,10 @@ type View = Extract<OwnOutcome, { view: unknown }>;
 
 /**
  * What a refusal is of, when its code does not say it: an address another person holds (`held`), the limits of asking a
- * guardian (`guardian`) and not the one of the network address, or fields of the travel details (`travel`).
+ * guardian (`guardian`) and not the one of the network address, other details of a guardian after a no (`declined`), or
+ * fields of the travel details (`travel`).
  */
-export type RefusalCause = 'held' | 'guardian' | 'travel';
+export type RefusalCause = 'held' | 'guardian' | 'declined' | 'travel';
 
 /**
  * The travel details drawn again after a post: as they were typed, with the version they were drawn from and the fields at
@@ -215,6 +216,8 @@ function refusalOf(
         expected,
         ...(page.own.guardian.limit === 'all' ? {} : { retryAfter: ASK_AGAIN_SECONDS }),
       };
+    case 'declined':
+      return { status: 409, refusal: { code: 'not-editable' }, cause: 'declined', expected };
     case 'not-found':
       // A guardian is asked for a minor's application that is sent, not decided and holds the details:
       // any other is answered as one that takes no such request.
@@ -293,7 +296,7 @@ async function run(
     throw new KeysFailed(error);
   });
   // Asked here and not through `askGuardian`, which logs a refusal and answers nothing: the person who asks is
-  // told of the limit, and of details without an email address.
+  // told of the limit, of a no to other details, and of details without an email address of the guardian's own.
   const asked = await withContext(pool, { system: 'guardian-consent' }, (client) =>
     requestGuardianConsent(client, ring, { person, application, settings: services.mail }),
   );

@@ -27,6 +27,7 @@ const REFUSED: Readonly<Record<OwnRefusal['code'], MessageKey>> = {
 const REFUSED_FOR: Readonly<Record<RefusalCause, MessageKey>> = {
   held: 'applicationPage.refused.held',
   guardian: 'applicationPage.refused.asked',
+  declined: 'applicationPage.refused.declined',
   travel: 'trip.refused.invalid',
 };
 
@@ -53,8 +54,8 @@ export const STATUS: Readonly<Record<ApplicationStatus, MessageKey>> = {
  * - `not-asked`: the application is not sent, and nobody has been asked.
  * - `details`: the application is sent and the guardian's details are missing or not whole, which a save
  *   that makes the applicant a minor leaves behind.
- * - `no-email`: sent, and no request was made: the details hold no email address, or the request was
- *   refused when the application was sent. `OwnView` does not tell the two apart, so the words say both.
+ * - `no-email`: sent, and no request was made: the details hold no email address, or the applicant's own, or the
+ *   request was refused when the application was sent. `OwnView` does not tell them apart, so the words say each.
  * - `waiting`, `asked`: a request stands, its email still to go out or handed to a mail server.
  * - `undelivered`, `unsent`: the email was refused or came back, or was never queued.
  * - `expired`: the link of the latest request can no longer be used, and no answer came.
@@ -101,10 +102,11 @@ export const GUARDIAN: Readonly<Record<GuardianState, MessageKey>> = {
   declined: 'applicationPage.guardian.declined',
 };
 
-/** Why the guardian cannot be asked again for now, or at all (ruling 75). */
+/** Why the guardian cannot be asked again for now, at all (ruling 75), or under other details than a no was given to. */
 export const GUARDIAN_LIMIT: Readonly<Record<GuardianLimit, MessageKey>> = {
   day: 'applicationPage.guardian.limit',
   all: 'applicationPage.guardian.limitAll',
+  refused: 'applicationPage.guardian.limitRefused',
 };
 
 /** The name of a step, as the form's own heading writes it. */

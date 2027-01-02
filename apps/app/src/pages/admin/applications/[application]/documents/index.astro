@@ -3,9 +3,10 @@
  * The files staff add to an application and remove (docs/slices/P1-13.md, decision 19), behind
  * `applications.decide` in any place; a multipart form with `action` `add` (the file, its name, the version)
  * or `remove` (the file's id and `confirm=yes`). In this order: the cap, 413 before a byte is read; the media
- * type, 415; the person's uploads, 429 with `Retry-After`; the form, read through the counting reader; then
- * the store and the row (`actions.ts`). Done, 303 to the detail with `?done=document` or
- * `?done=documentRemoved`; refused, the detail is drawn again here with the status.
+ * type, 415; the person's uploads, 429 with `Retry-After`; the form, read through the counting reader, 503 with
+ * `Retry-After` when there is no room for a large one; then the store and the row (`actions.ts`). Done, 303 to
+ * the detail with `?done=document` or `?done=documentRemoved`; refused, the detail is drawn again here with the
+ * status.
  */
 import { actOnDocument, parseDocument } from '../../../../../components/applications/actions.ts';
 import Detail, { type DetailForm } from '../../../../../components/applications/Detail.astro';
@@ -25,6 +26,7 @@ import {
   mediaTypeOf,
   plainRefusal,
   readUploadForm,
+  ROOM_RETRY_SECONDS,
   takeUpload,
 } from '../../../../../upload.ts';
 import { MAX_IMAGE_BYTES, MAX_PDF_BYTES } from '@platform/media/kinds';
@@ -52,13 +54,15 @@ if (early !== null) {
 let refusal: Refusal | undefined;
 if (early === null)
   try {
-    const action = parseDocument(await readUploadForm(Astro.request, MAX_BYTES));
+    const action = parseDocument(await readUploadForm(Astro.request, actor.person, MAX_BYTES));
     await actOnDocument(pool, actor, { application: id, action, stores: appStores(), where });
     Astro.locals.seeOther = viewAddress(applicationPath(id), view, Astro.url, {
       done: action.kind === 'add' ? 'document' : 'documentRemoved',
     });
   } catch (error) {
     refusal = refusalOf(error, where);
+    if (refusal.status === 503)
+      Astro.response.headers.set('Retry-After', String(ROOM_RETRY_SECONDS));
   }
 
 const holder = appKeyRing(Astro.locals.settings);

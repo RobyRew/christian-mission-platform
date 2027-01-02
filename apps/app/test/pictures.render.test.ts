@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { withContext } from '@platform/db/context';
 import { translator } from '@platform/i18n';
-import { ShowcaseError } from '@platform/showcase/errors';
+import { NotWithdrawnError, ShowcaseError } from '@platform/showcase/errors';
 import {
   countGallery,
   type GalleryItem,
@@ -18,7 +18,11 @@ import {
   pictureUses,
   saveGalleryItem,
 } from '@platform/showcase/gallery';
-import { publishGalleryItem, unpublishGalleryItem } from '@platform/showcase/pictures';
+import {
+  type ChangeResult,
+  publishGalleryItem,
+  unpublishGalleryItem,
+} from '@platform/showcase/pictures';
 
 import { MOST_PUBLISHED, tickedOf } from '../src/components/showcase/actions.ts';
 import { lostText, usesText } from '../src/components/showcase/uses.ts';
@@ -91,6 +95,49 @@ const USES: PictureUse[] = [
   { kind: 'season', season: SEASON.id, name: SEASON.name },
 ];
 
+/** What an act that moves a picture between the stores left. */
+const moved = (over: Partial<ChangeResult> = {}): ChangeResult => ({
+  published: [],
+  withdrawn: [],
+  notWithdrawn: [],
+  deleted: [],
+  ...over,
+});
+
+/** What the database says of the words it is asked about: the places that are a secret, and the villages of the list. */
+let places: { secret: string[]; listed: string[] } = { secret: [], listed: [] };
+
+/** The statements of the two questions about names; any other finds nothing. */
+function answerNames(text: string, values: unknown[] = []): { rows: unknown[]; rowCount: number } {
+  const rows = text.includes('secret_names')
+    ? places.secret.map((name) => ({ kind: 'place', name, written: [name] }))
+    : text.includes('names_a_village')
+      ? [
+          {
+            named: (values[0] as string[]).map((said) =>
+              [...places.secret, ...places.listed].some((name) => said.includes(name)),
+            ),
+          },
+        ]
+      : [];
+  return { rows, rowCount: rows.length };
+}
+
+/** Runs `work` and gives the lines it logged, each as it was written. */
+async function logged(work: () => Promise<unknown>): Promise<Record<string, unknown>[]> {
+  const lines: string[] = [];
+  const write = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => {
+    lines.push(String(chunk));
+    return true;
+  });
+  try {
+    await work();
+  } finally {
+    write.mockRestore();
+  }
+  return lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
 const box = (item: GalleryItem): readonly [string, string] => [
   'item',
   `${item.id}:${String(item.version)}`,
@@ -98,13 +145,14 @@ const box = (item: GalleryItem): readonly [string, string] => [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  places = { secret: [], listed: [] };
   vi.mocked(withContext).mockImplementation(((
     _pool: unknown,
     _context: unknown,
     work: (client: unknown) => Promise<unknown>,
   ) =>
     work({
-      query: () => Promise.resolve({ rows: [], rowCount: 0 }),
+      query: (text: string, values?: unknown[]) => Promise.resolve(answerNames(text, values)),
     })) as unknown as typeof withContext);
   vi.mocked(countGallery).mockResolvedValue({ waiting: 4, published: 12, accounts: 2 });
   vi.mocked(listGallery).mockResolvedValue(ALL);
@@ -114,8 +162,8 @@ beforeEach(() => {
     Promise.resolve([...ALL, ON_SITE].find((each) => each.id === id) ?? READY),
   );
   vi.mocked(saveGalleryItem).mockResolvedValue(4);
-  vi.mocked(publishGalleryItem).mockResolvedValue({ version: 5 } as never);
-  vi.mocked(unpublishGalleryItem).mockResolvedValue({ version: 6 } as never);
+  vi.mocked(publishGalleryItem).mockResolvedValue(moved());
+  vi.mocked(unpublishGalleryItem).mockResolvedValue(moved());
 });
 
 describe('/website/pictures', () => {
@@ -211,6 +259,16 @@ describe('one picture', () => {
     expect(acts(shown.main)).toEqual(['gallery.save', 'gallery.unpublish']);
   });
 
+  test('taken off while its public copy stayed can be taken off again; one a page uses has its copy by right', async () => {
+    const left = picture(7, { asset: { ...picture(7).asset, visibility: 'public' } });
+    vi.mocked(getGalleryItem).mockResolvedValue(left);
+    const page = await draw(Page, `${LIST}/${left.id}`);
+    expect(actsIn(page.main)).toContain('gallery.unpublish');
+    vi.mocked(pictureUses).mockResolvedValue(USES);
+    const used = await draw(Page, `${LIST}/${left.id}`);
+    expect(actsIn(used.main)).not.toContain('gallery.unpublish');
+  });
+
   test('that is not there, or is no id, is not found', async () => {
     vi.mocked(getGalleryItem).mockRejectedValue(new ShowcaseError('not_found'));
     expect((await draw(Page, `${LIST}/${idOf(9)}`)).status).toBe(404);
@@ -293,6 +351,19 @@ describe('several published together', () => {
     expect(publishGalleryItem).not.toHaveBeenCalled();
   });
 
+  test('one whose words name a village is left for its own page, which asks, and no consent is kept with it', async () => {
+    places.listed = ['Example Hollow'];
+    vi.mocked(getGalleryItem).mockImplementation((_client, id) =>
+      Promise.resolve(
+        id === READY.id ? { ...READY, caption: { en: 'Ana in Example Hollow' } } : ROMANIAN,
+      ),
+    );
+    const { to } = await press(box(READY), box(ROMANIAN), ['confirm', 'yes'], ['consent', 'yes']);
+    expect(to).toBe(`${LIST}?done=pictures.publish&count=1&left=1`);
+    expect(vi.mocked(saveGalleryItem).mock.calls.map(([, { id }]) => id)).toEqual([ROMANIAN.id]);
+    expect(vi.mocked(publishGalleryItem).mock.calls.map(([{ id }]) => id)).toEqual([ROMANIAN.id]);
+  });
+
   test('the way back keeps the boxes ticked', async () => {
     const list = await press(box(READY), ['confirm', 'no']);
     expect(list.main).not.toContain('Publish 1 picture?');
@@ -372,11 +443,148 @@ describe('the posts of one picture', () => {
     expect(unpublishGalleryItem).toHaveBeenCalledTimes(2);
   });
 
+  test('a copy that could not be taken back is logged by its asset, and the act is done', async () => {
+    const asset = ON_SITE.asset.id;
+    vi.mocked(unpublishGalleryItem).mockResolvedValue(moved({ notWithdrawn: [asset] }));
+    let to: string | undefined;
+    const lines = await logged(async () => {
+      const fields = { action: 'gallery.unpublish', expected: '3' };
+      ({ to } = await draw(OldPage, `${POST}/${ON_SITE.id}`, { fields }));
+    });
+    expect(to).toBe(`${LIST}/${ON_SITE.id}?done=gallery.unpublish`);
+    expect(lines).toEqual([
+      expect.objectContaining({
+        level: 'warn',
+        act: 'gallery.unpublish',
+        of: ON_SITE.id,
+        assets: asset,
+      }),
+    ]);
+  });
+
+  test('a publication that failed and left its copy public is logged by its asset, and answered as what failed', async () => {
+    const asset = READY.asset.id;
+    vi.mocked(publishGalleryItem).mockRejectedValue(
+      new NotWithdrawnError(new ShowcaseError('stale'), [asset]),
+    );
+    let status = 0;
+    const lines = await logged(async () => {
+      const fields = { action: 'gallery.publish', expected: '3' };
+      ({ status } = await draw(OldPage, at, { fields }));
+    });
+    expect(status).toBe(409);
+    expect(lines).toEqual([expect.objectContaining({ level: 'error', assets: asset })]);
+  });
+
   test('to delete one always asks', async () => {
     const sheet = await draw(OldPage, at, { fields: { action: 'gallery.delete', expected: '3' } });
     expect(sheet.to).toBeUndefined();
     expect(sheet.text).toContain(t('showcase.ask.delete'));
     expect(sheet.text).toContain(t('showcase.ask.gone'));
+  });
+});
+
+describe('words that name a village, asked about before visitors read them', () => {
+  const at = `${POST}/${READY.id}`;
+  const WORDS = {
+    expected: '3',
+    'alt.en': 'The team at a table',
+    'caption.en': 'Ana and the children in Example Hollow',
+    season: SEASON.id,
+    consentAsked: 'yes',
+    consent: 'yes',
+  };
+  const publish = { ...WORDS, action: 'gallery.publish' };
+  /** The fields the sheet of the question sends again. */
+  const sent = (main: string): Record<string, string> =>
+    Object.fromEntries(
+      [
+        ...(/<dialog\b[\s\S]*?<\/dialog>/.exec(main)?.[0] ?? '').matchAll(
+          /<input type="hidden" name="([^"]*)" value="([^"]*)"/g,
+        ),
+      ].map(([, name = '', value = '']) => [name, value]),
+    );
+
+  test('a place that is a secret is named, with who would read it, and nothing is kept or published', async () => {
+    places.secret = ['Example Hollow'];
+    const sheet = await draw(OldPage, at, { fields: publish });
+    expect(sheet.to).toBeUndefined();
+    expect(sheet.status).toBe(200);
+    expect(sheet.text).toContain(t('secretWords.title.place', { names: 'Example Hollow' }));
+    expect(sheet.text).toContain(t('secretWords.readers.public'));
+    expect(sheet.text).toContain(t('showcase.ask.beside'));
+    expect(sent(sheet.main)).toEqual(publish);
+    expect(saveGalleryItem).not.toHaveBeenCalled();
+    expect(publishGalleryItem).not.toHaveBeenCalled();
+  });
+
+  test('a village that is open asks who is seen, and the answer publishes what was typed', async () => {
+    places.listed = ['Example Hollow'];
+    const sheet = await draw(OldPage, at, { fields: publish });
+    expect(sheet.text).toContain(t('showcase.ask.village'));
+    expect(sheet.text).toContain(t('showcase.ask.beside'));
+    expect(publishGalleryItem).not.toHaveBeenCalled();
+    const { to } = await draw(OldPage, at, { fields: { ...sent(sheet.main), confirm: 'yes' } });
+    expect(to).toBe(`${LIST}/${READY.id}?done=gallery.publish`);
+    expect(vi.mocked(saveGalleryItem).mock.calls[0]?.[1].values.caption).toEqual({
+      en: WORDS['caption.en'],
+    });
+    expect(publishGalleryItem).toHaveBeenCalledTimes(1);
+  });
+
+  test('"Change it" draws the words as they were typed, and keeps nothing', async () => {
+    places.listed = ['Example Hollow'];
+    const page = await draw(OldPage, at, { fields: { ...publish, confirm: 'no' } });
+    expect(page.status).toBe(200);
+    expect(page.main).not.toContain('<dialog');
+    expect(page.main).toContain(`value="${WORDS['caption.en']}"`);
+    expect(saveGalleryItem).not.toHaveBeenCalled();
+    expect(publishGalleryItem).not.toHaveBeenCalled();
+  });
+
+  test('a picture that is published with the words it has is asked about by those', async () => {
+    places.listed = ['Example Hollow'];
+    vi.mocked(getGalleryItem).mockResolvedValue({
+      ...READY,
+      alt: { en: 'A field', ro: 'Un câmp în Example Hollow' },
+    });
+    const bare = { action: 'gallery.publish', expected: '3' };
+    const sheet = await draw(OldPage, at, { fields: bare });
+    expect(sheet.text).toContain(t('showcase.ask.village'));
+    expect(publishGalleryItem).not.toHaveBeenCalled();
+  });
+
+  test('a save asks only of a picture that is on the site, and only for words it did not have', async () => {
+    places.listed = ['Example Hollow'];
+    const save = { ...WORDS, action: 'gallery.save' };
+    expect((await draw(OldPage, at, { fields: save })).to).toBe(
+      `${LIST}/${READY.id}?done=gallery.save`,
+    );
+    const shownAt = `${POST}/${ON_SITE.id}`;
+    const asked = await draw(OldPage, shownAt, { fields: save });
+    expect(asked.to).toBeUndefined();
+    expect(asked.text).toContain(t('secretWords.save'));
+    expect(saveGalleryItem).toHaveBeenCalledTimes(1);
+    vi.mocked(getGalleryItem).mockResolvedValue({
+      ...ON_SITE,
+      caption: { en: WORDS['caption.en'] },
+    });
+    expect((await draw(OldPage, shownAt, { fields: save })).to).toBe(
+      `${LIST}/${ON_SITE.id}?done=gallery.save`,
+    );
+  });
+
+  test('the caption a provider gave a synced post is not read: nobody here wrote it', async () => {
+    places.listed = ['Example Hollow'];
+    vi.mocked(getGalleryItem).mockResolvedValue({
+      ...READY,
+      source: 'instagram',
+      post: { permalink: null, caption: 'A day in Example Hollow', likes: null, comments: null },
+    });
+    const { to } = await draw(OldPage, at, {
+      fields: { action: 'gallery.publish', expected: '3' },
+    });
+    expect(to).toBe(`${LIST}/${READY.id}?done=gallery.publish`);
   });
 });
 

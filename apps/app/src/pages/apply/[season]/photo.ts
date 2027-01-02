@@ -1,8 +1,9 @@
 /**
  * The picture of a season on the card of its form (docs/slices/P1-19.md, "How it looks"): `GET`, for anyone. It
- * answers the one variant the card draws (`photoOf`) of the picture of a season out of draft, which the public
- * site shows; from here, since a page of this service loads pictures from its own origin alone. Any other
- * address, a season in draft among them, is 404 without a body.
+ * answers the one variant the card draws (`photoOf`) of the picture of a season the public site shows; from here,
+ * since a page of this service loads pictures from its own origin alone. Any other address, a season in draft
+ * among them, is 404 without a body, and so is an archived season: archiving takes its picture off the site and
+ * leaves the season naming it (docs/hardening.md, review H7, files).
  *
  * A failure is logged by its name and code under the route's pattern and answered 500 without a body.
  */
@@ -30,7 +31,7 @@ export const GET = (async ({ locals, params }) => {
   try {
     const { pool } = locals.services();
     const season = await seasonBySlug(pool, params['season']);
-    if (season === null) return bare(404);
+    if (season === null || season.state === 'archived') return bare(404);
     const { rows } = await pool.query<{ asset: string | null }>(
       `select hero_asset_id::text as asset from season where id = $1`,
       [season.id],

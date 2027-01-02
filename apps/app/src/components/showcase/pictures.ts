@@ -9,14 +9,13 @@
  * redirect to the page (`?done=<done>`, or `?error=upload.<code>`), which an endpoint cannot draw.
  *
  * The gallery takes several pictures in one post (docs/slices/P4-07.md, choice 8): `takePictures`, up to
- * `MOST_PICTURES`, the post at most twice the size of one picture, one upload of the limit per picture.
+ * `MOST_PICTURES`, the post no larger than one picture may be, one upload of the limit per picture.
  */
 import type { APIContext } from 'astro';
 import type { Actor } from '@platform/core/access/authorize';
 import { createLogger } from '@platform/core/log';
 import { deleteAsset, type MediaAsset, variantKey } from '@platform/media/assets';
 import { UploadError } from '@platform/media/errors';
-import { MAX_IMAGE_BYTES } from '@platform/media/kinds';
 import type { MediaClient } from '@platform/media/assets';
 import { privateFileHeaders } from '@platform/media/serve';
 import { isShowcaseError } from '@platform/showcase/errors';
@@ -27,13 +26,13 @@ import { appStores } from '../../stores.ts';
 import {
   acceptImage,
   capUpload,
-  FORM_OVERHEAD_BYTES,
   mediaTypeOf,
   onConnection,
   plainRefusal,
   readUploadForm,
   takeUpload,
   UPLOAD_BUCKET,
+  UPLOAD_MAX_BYTES,
   UploadRefusal,
 } from '../../upload.ts';
 import { withQuery } from '../staff/paths.ts';
@@ -107,7 +106,7 @@ export async function takePicture(options: {
   if (limited !== null) return limited;
   let form: FormData;
   try {
-    form = await readUploadForm(context.request);
+    form = await readUploadForm(context.request, actor.person);
   } catch (error) {
     if (error instanceof UploadRefusal) return plainRefusal(error.status);
     throw error;
@@ -151,8 +150,12 @@ export async function takePicture(options: {
 /** The most pictures one post of the gallery takes (docs/slices/P4-07.md, choice 8). */
 export const MOST_PICTURES = 10;
 
-/** The largest body of a post of several pictures: twice one picture, and the form's other parts. */
-export const PICTURES_MAX_BYTES = 2 * MAX_IMAGE_BYTES + FORM_OVERHEAD_BYTES;
+/**
+ * The largest body of a post of several pictures: that of one picture, all of them together (docs/hardening.md,
+ * review H7, files: it was twice as much, which is more than the room for every large body at once). The page's
+ * script sends each picture in a post of its own, so the several share it only where no script runs.
+ */
+export const PICTURES_MAX_BYTES = UPLOAD_MAX_BYTES;
 
 /** The pictures of a post, in its order: every `file` part that holds bytes. */
 export function picturesOf(form: FormData): File[] {
@@ -182,7 +185,7 @@ export async function takePictures(options: {
   if (limited !== null) return limited;
   let form: FormData;
   try {
-    form = await readUploadForm(context.request, PICTURES_MAX_BYTES);
+    form = await readUploadForm(context.request, actor.person, PICTURES_MAX_BYTES);
   } catch (error) {
     if (error instanceof UploadRefusal) return plainRefusal(error.status);
     throw error;

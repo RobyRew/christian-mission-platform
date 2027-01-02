@@ -182,7 +182,7 @@ async function ready(
   const season = options.season ?? (await seasonOf(world));
   const who =
     options.who ?? (await member(world, { locale: options.locale ?? 'en', givenName: 'Ilinca' }));
-  const birthDate = await yearsBefore(world, season.startsOn, options.minor === true ? 15 : 30);
+  const birthDate = await yearsBefore(world, season.startsOn, options.minor === true ? 16 : 30);
   const application = await fillApplication(world, who.person, season.id, {
     birthDate,
     givenName: 'Ilinca',
@@ -1121,6 +1121,62 @@ describe("ruling 47: the guardian's part of a minor", () => {
       expect(pages.given.blocks).toContain(t(SAID.submitted));
       expect(pages.declined.blocks).toContain(t('applicationPage.state.refused'));
       expect(asks(pages.declined)).toBe(1);
+    },
+    LONG_TIMEOUT,
+  );
+
+  // docs/hardening.md, H7.
+  test(
+    'after a no, other details are not asked: no form, the way to the team, and a kept form is refused with nothing sent',
+    async () => {
+      const who = await sent({ minor: true });
+      await answered(who.application.id, 'declined');
+      const kept = await inState(who, 'declined');
+      expect(asks(kept)).toBe(1);
+      const form = formFor(kept.answer.body, 'ask');
+
+      const other = newAddress('other-guardian');
+      await saveOwnStep(
+        world,
+        who.person,
+        { id: who.application.id, version: await versionOf(world, who.application.id) },
+        'guardian',
+        { guardian: { ...GUARDIAN, email: other } },
+      );
+      const page = await inState(who, 'declined');
+      expect(asks(page)).toBe(0);
+      expect(page.text).toContain(t('applicationPage.guardian.limitRefused'));
+      expect(waysToTeam(page)).toBe(2);
+
+      const answer = await who.post(
+        targetOf(form, kept.url),
+        filled(form, 'ask', { expected: String(await versionOf(world, who.application.id)) }),
+      );
+      expect(expectRefusal(answer, 409).text).toContain(t('applicationPage.refused.declined'));
+      expect(await requestCount(who.application.id)).toBe(1);
+      expect(await messagesTo('guardian.consent_request', other)).toBe(0);
+      expectNone(answer, [...GUARDIAN_VALUES, other]);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    "H7: the applicant's own address given as the guardian's: sent all the same, with no link, and the page says who asks",
+    async () => {
+      const who = await ready({ minor: true });
+      const email = await addressOf(who.person);
+      const application = await saveOwnStep(world, who.person, who.application, 'guardian', {
+        guardian: { ...GUARDIAN, email },
+      });
+      expect(await submitOwn(world, who.person, application, randomUUID())).toBe('submitted');
+      expect(await requestCount(application.id)).toBe(0);
+      expect(await messagesTo('guardian.consent_request', email)).toBe(0);
+
+      const page = await inState(who, 'noEmail');
+      const form = formFor(page.answer.body, 'ask');
+      const done = doneAt(await who.post(targetOf(form, page.url), filled(form, 'ask')));
+      expect(done.searchParams.get('asked')).toBe('no-email');
+      expect(await requestCount(application.id)).toBe(0);
     },
     LONG_TIMEOUT,
   );
