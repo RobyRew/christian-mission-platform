@@ -3,7 +3,9 @@
  * The main action of the site for the season's state (`mainActionOf`, src/home.ts) as a button: apply, "Get
  * notified", "See how it went" and the sign-in filled, donate outlined, as it is everywhere (docs/plan/05-design.md §2).
  *
- * `anchor`: the action stands in the page's first screen, so the season's button of the bar steps aside for it.
+ * The season's button of the bar steps aside while this one is in sight (SiteHeader.astro). `anchor`: it stands in the
+ * page's first screen (`data-apply-anchor`), so the bar is drawn without its button from the start; otherwise it is the
+ * page's last one (`data-apply-end`).
  */
 import type { MainAction } from '@platform/home/compose';
 import { translator } from '@platform/i18n';
@@ -26,6 +28,7 @@ const t = translator(Astro.locals.locale);
   size="large"
   class="h-auto max-w-full py-2 text-center whitespace-normal"
   data-apply-anchor={anchor ? '' : undefined}
+  data-apply-end={anchor ? undefined : ''}
 >
   {t(ACTION_NAMES[action.kind])}
 </Button>

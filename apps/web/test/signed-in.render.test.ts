@@ -77,16 +77,13 @@ describe('the way to the page’s editor', () => {
   test('is for whoever may edit alone, in the bar and in the menu', async () => {
     expect(edits(await draw(undefined))).toEqual([]);
     expect(edits(await draw('yes'))).toEqual([]);
-    const one = { href: `${APP}/admin/pages/about`, words: 'Edit this page' };
+    const one = { href: `${APP}/website/about`, words: 'Edit this page' };
     expect(edits(await draw('edit'))).toEqual([one, one]);
   });
 
   test('leads to the editor of the page one reads, and is not there on a page without one', async () => {
     const home = edits(await draw('edit', { path: '/' }));
-    expect(home.map(({ href }) => href)).toEqual([
-      `${APP}/admin/pages/home`,
-      `${APP}/admin/pages/home`,
-    ]);
+    expect(home.map(({ href }) => href)).toEqual([`${APP}/website/home`, `${APP}/website/home`]);
     expect(edits(await draw('edit', { path: '/gallery' }))).toEqual([]);
   });
 

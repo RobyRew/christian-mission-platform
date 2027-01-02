@@ -27,8 +27,14 @@ import { type Locale, translate, translator } from '@platform/i18n';
 import { siteDateLocale, yearsText } from '@platform/i18n/dates';
 import type { PublicSeason } from '@platform/season/public';
 
-import { ownText } from './link-preview.ts';
-import { hasWords, headingsBelow, textParts, type TextPart, withoutHeading } from './page-parts.ts';
+import {
+  hasWords,
+  headingsBelow,
+  ownText,
+  textParts,
+  type TextPart,
+  withoutHeading,
+} from './parts.ts';
 
 /** The first text's address, whatever its block's key is. */
 export const DOES_ID = 'does';

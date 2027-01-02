@@ -6,7 +6,7 @@
  * It reads nothing: the page gives the published blocks of `home`, their images and the season's, the featured season
  * with the steps of its dated line, the regions, the visitor's `Accept-Language`, and the addresses of the main
  * actions. `composeHome` orders the sections; each is drawn here by the home page's component or by P1-04's component
- * of its type, in the column of the site (`SECTION_CLASS`).
+ * of its type, in the column of the site (`HOME_SECTION`, ./section.ts).
  *
  * The values of the season's variables are made once, with the visitor's region as the `cost` region
  * (P1-01 decision 13), and given to every text. Only the opening's picture is fetched at once and first;
@@ -19,7 +19,7 @@
  * The page adds no space below its last section: the site's footer opens with the section gap, and a
  * padding here doubled it.
  */
-import type { Block, RichTextBlock } from '@platform/content/blocks';
+import type { Block, PeopleBlock, QuestionsBlock, RichTextBlock } from '@platform/content/blocks';
 import CallToAction from '@platform/content/components/CallToAction.astro';
 import DonateBand from '@platform/content/components/DonateBand.astro';
 import Facts from '@platform/content/components/Facts.astro';
@@ -32,13 +32,12 @@ import Story from '@platform/content/components/Story.astro';
 import { giveHref } from '@platform/content/components/give.ts';
 import { type BlockFeeds, drawnItems } from '@platform/content/feeds';
 import type { PublicImage } from '@platform/content/public';
-import { SECTION_CLASS } from '@platform/content/section';
 import { pageValues, resolvedRichText, resolvedText, type Values } from '@platform/content/values';
 import type { Locale } from '@platform/i18n';
 import { factsOf, type PublicRegion, type PublicSeason } from '@platform/season/public';
 import type { Step } from '@platform/ui/dated-line';
 
-import { composeHome, homeState, mainAction } from '../compose.ts';
+import { composeHome, type HomeSection, homeState, mainAction } from '../compose.ts';
 import { regionFromLanguages } from '../region.ts';
 import FinalCall from './FinalCall.astro';
 import HomeCare from './HomeCare.astro';
@@ -49,6 +48,7 @@ import HomeHero from './HomeHero.astro';
 import HomeNumbers from './HomeNumbers.astro';
 import HomePictures from './HomePictures.astro';
 import HomeVoices from './HomeVoices.astro';
+import { HOME_SECTION } from './section.ts';
 
 interface Props {
   blocks: readonly Block[];
@@ -82,6 +82,11 @@ interface Props {
   now: Date;
   /** The items of the blocks the site fills from what is published (docs/slices/P2-15.md). */
   feeds?: BlockFeeds | undefined;
+  /**
+   * Which of its parts are drawn: all of them without it. The page editor of `app` draws the page one part at a time,
+   * each as the site has it, with the block it comes from (docs/slices/P1-23.md, section 4, Website).
+   */
+  only?: ((section: HomeSection) => boolean) | undefined;
 }
 
 const {
@@ -100,6 +105,7 @@ const {
   src,
   now,
   feeds,
+  only = () => true,
 } = Astro.props;
 
 const state = homeState(season, now);
@@ -145,9 +151,37 @@ const sections = composeHome({
 }).filter(
   // A call whose words do not resolve gives the end of the page back to the site's own.
   (section) =>
-    section.kind !== 'final' ||
-    (resolvedText(section.block.line, locale, values) ?? '').trim() !== '',
+    (section.kind !== 'final' ||
+      (resolvedText(section.block.line, locale, values) ?? '').trim() !== '') &&
+    only(section),
 );
+
+/** The most questions the page draws, of all its blocks together (docs/slices/P1-22.md, 3.14). */
+const QUESTIONS_MOST = 5;
+/**
+ * The questions the page draws of each block: the first five that have words and an answer. They are counted here,
+ * after the blank ones are out, since a blank one would take the place of one that can be read.
+ */
+const asked = new Map<Block, QuestionsBlock['items']>();
+let room = QUESTIONS_MOST;
+for (const block of blocks) {
+  if (block.type !== 'questions') continue;
+  const items = block.items
+    .filter(({ question, answer }) =>
+      [question, answer].every((text) => (resolvedText(text, locale, values) ?? '') !== ''),
+    )
+    .slice(0, room);
+  room -= items.length;
+  asked.set(block, items);
+}
+
+/** `block` with a way to write to a person only where the form of About us offers their subject, as HomeCare has it. */
+const reachable = (block: PeopleBlock): PeopleBlock => ({
+  ...block,
+  people: block.people.map(({ contact, ...person }) =>
+    contact !== undefined && routes.includes(contact) ? { ...person, contact } : person,
+  ),
+});
 
 /** A rich text with something to draw once resolved: its component writes no wrapper of its own. */
 function hasRichText(block: RichTextBlock): boolean {
@@ -253,17 +287,22 @@ function hasRichText(block: RichTextBlock): boolean {
                 values={values}
                 donateButtonId={donate}
                 from={from}
-                class={SECTION_CLASS}
+                class={HOME_SECTION}
               />
             );
           case 'questions':
             return (
-              <Questions block={block} locale={locale} values={values} class={SECTION_CLASS} />
+              <Questions
+                block={{ ...block, items: asked.get(block) ?? [] }}
+                locale={locale}
+                values={values}
+                class={`${HOME_SECTION} max-md:*:gap-5`}
+              />
             );
           case 'rich_text':
             return (
               hasRichText(block) && (
-                <section id={block.key} class:list={[SECTION_CLASS, 'text-body text-ink']}>
+                <section id={block.key} class:list={[HOME_SECTION, 'text-body text-ink']}>
                   <div class="flex max-w-measure flex-col gap-4 [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-ink-2">
                     <RichText block={block} locale={locale} values={values} />
                   </div>
@@ -271,23 +310,19 @@ function hasRichText(block: RichTextBlock): boolean {
               )
             );
           case 'people':
-            // No place stands beside a person on this page, so what an editor wrote as their region is not drawn.
             return (
               <People
-                block={{
-                  ...block,
-                  people: block.people.map(({ region: _, ...person }) => person),
-                }}
+                block={reachable(block)}
                 locale={locale}
                 values={values}
                 images={images}
                 src={src}
-                class={SECTION_CLASS}
+                class={HOME_SECTION}
               />
             );
           // The first of each of these has a part of its own; a second one is drawn by P1-04's still form.
           case 'facts':
-            return <Facts block={block} locale={locale} values={values} class={SECTION_CLASS} />;
+            return <Facts block={block} locale={locale} values={values} class={HOME_SECTION} />;
           case 'story':
             return (
               <Story
@@ -296,11 +331,11 @@ function hasRichText(block: RichTextBlock): boolean {
                 values={values}
                 images={images}
                 src={src}
-                class={SECTION_CLASS}
+                class={HOME_SECTION}
               />
             );
           case 'numbers':
-            return <Numbers block={block} locale={locale} values={values} class={SECTION_CLASS} />;
+            return <Numbers block={block} locale={locale} values={values} class={HOME_SECTION} />;
           case 'call_to_action':
             return (
               <CallToAction
@@ -310,13 +345,11 @@ function hasRichText(block: RichTextBlock): boolean {
                 apply={apply}
                 donateButtonId={donate}
                 from={from}
-                class={SECTION_CLASS}
+                class={HOME_SECTION}
               />
             );
           case 'rule_cards':
-            return (
-              <RuleCards block={block} locale={locale} values={values} class={SECTION_CLASS} />
-            );
+            return <RuleCards block={block} locale={locale} values={values} class={HOME_SECTION} />;
           case 'hero':
           case 'steps':
           case 'resources_teaser':

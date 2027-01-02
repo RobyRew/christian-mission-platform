@@ -5,7 +5,6 @@
 import { describe, expect, test } from 'vitest';
 
 import type { RichTextBlock } from '@platform/content/blocks';
-
 import {
   hasWords,
   headingsBelow,
@@ -13,7 +12,7 @@ import {
   textParts,
   titleSize,
   withoutHeading,
-} from '../src/page-parts.ts';
+} from '@platform/home/pages/parts.ts';
 
 const text = (en: string, more: Omit<RichTextBlock['body'], 'en'> = {}): RichTextBlock => ({
   key: 'btext000001',

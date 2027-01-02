@@ -10,9 +10,14 @@
  * A text with a variable that has no value is missing as a whole (docs/slices/P1-01.md, decision 13), so its
  * parts are too.
  */
-import type { RichTextBlock } from '@platform/content/blocks';
+import type { HeroBlock, RichTextBlock } from '@platform/content/blocks';
 import type { RichBlock } from '@platform/content/rich-text';
-import { fallbackLang, resolvedRichText, type Values } from '@platform/content/values';
+import {
+  fallbackLang,
+  resolvedRichText,
+  resolvedText,
+  type Values,
+} from '@platform/content/values';
 import type { Locale } from '@platform/i18n';
 
 export interface TextPart {
@@ -133,4 +138,17 @@ export function headingsBelow(block: RichTextBlock, locale: Locale): RichTextBlo
 /** The links to the parts that have a name. */
 export function partLinks(parts: readonly TextPart[]): PartLink[] {
   return parts.flatMap(({ id, name, lang }) => (name === null ? [] : [{ id, name, lang }]));
+}
+
+/**
+ * `text` in `locale` with its variables resolved, or `null` when it has no words in that language. On a page the
+ * English words stand in, in an element that names their language; a description is one text in one language,
+ * often with the season's dates before it, so there they do not.
+ */
+export function ownText(
+  text: HeroBlock['headline'],
+  locale: Locale,
+  values: Values | undefined,
+): string | null {
+  return fallbackLang(text, locale) === undefined ? resolvedText(text, locale, values) : null;
 }

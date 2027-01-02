@@ -69,7 +69,7 @@ const size = small ? 'text-unit' : 'text-title';
     </ul>
   </div>
   {choices && (
-    <div class="mt-3">
+    <div class:list={['mt-3', small && 'contribution-chips']}>
       <ChoiceChips
         type="radio"
         name="contribution-region"
@@ -87,6 +87,22 @@ const size = small ? 'text-unit' : 'text-title';
 </div>
 
 <style>
+  /* Beside its label on a phone the column holds three regions in one line; a chip keeps its height. */
+  @media (max-width: 47.999rem) {
+    .contribution-chips :global(.mp-chip) {
+      padding-inline: 0.8125rem;
+    }
+  }
+
+  /* The tick made the chip chosen wider there: the last region fell onto a second line and the page under it moved. The
+     chip is told by its fill, as the drawing has it; where the colours are the visitor's own, the tick stays. */
+  @media (max-width: 47.999rem) and (forced-colors: none) {
+    .contribution-chips :global(.mp-chip-tick) {
+      position: absolute;
+      visibility: hidden;
+    }
+  }
+
   /* Until a chip is chosen the place of the amounts asks for one. A browser that shows them all has nothing to ask. */
   .contribution-ask {
     display: none;

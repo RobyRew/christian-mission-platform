@@ -7,7 +7,7 @@
  *   in ink (docs/plan/05-design.md §2), which posts to `/donate`. It is `#give`, where every "Donate" of the site
  *   leads. While the button is in sight the bar's Apply steps aside for it. Without a donate button there is none, and
  *   the bar keeps Apply.
- * - The parts come from the blocks an editor wrote (giving.ts). What nobody has written is not drawn.
+ * - The parts come from the blocks an editor wrote (packages/home, pages/giving.ts). What nobody has written is not drawn.
  * - "Help without money" is the page's own: Apply while registration is open, the newsletter while it is not; the
  *   form that offers a place; the letter for supporters where the featured season has one, until the mission is over.
  *
@@ -24,21 +24,27 @@ import RichText from '@platform/content/components/RichText.astro';
 import type { PublicImage } from '@platform/content/public';
 import { safeHref } from '@platform/content/links';
 import { fallbackLang, resolvedText } from '@platform/content/values';
+import {
+  givingPage,
+  HELP_ID,
+  joinLine,
+  OTHER_ID,
+  type OtherWays,
+} from '@platform/home/pages/giving.ts';
+import PageHeader from '@platform/home/pages/PageHeader.astro';
+import PagePart from '@platform/home/pages/PagePart.astro';
+import type { PartLink } from '@platform/home/pages/parts.ts';
 import { translator } from '@platform/i18n';
 import type { PublicResource } from '@platform/resources/listing';
 
 import ContentPage from '../components/ContentPage.astro';
 import ErrorMessage from '../components/ErrorMessage.astro';
-import PageHeader from '../components/PageHeader.astro';
-import PagePart from '../components/PagePart.astro';
 import WaysIn from '../components/WaysIn.astro';
 import { loadContentPage, readersFor } from '../content-page.ts';
 import { cameFrom } from '../donate.ts';
 import { NEWSLETTER_PATH } from '../forms/newsletter.ts';
-import { givingPage, HELP_ID, joinLine, OTHER_ID, type OtherWays } from '../giving.ts';
 import { HomeReadError, seasonImages } from '../home.ts';
 import Site from '../layouts/Site.astro';
-import type { PartLink } from '../page-parts.ts';
 import { letterOf } from '../ready.ts';
 import { publicResources, ResourceReadError } from '../resources.ts';
 import { siteActions } from '../site-actions.ts';
@@ -187,6 +193,7 @@ const WORDS =
   <ContentPage result={page} name="shell.donate">
     <Fragment slot="page">
       <PageHeader
+        locale={locale}
         id={GIVE_ID}
         title={title === '' ? t('shell.donate') : title}
         titleLang={title === '' ? undefined : fallbackLang(hero?.headline, locale)}

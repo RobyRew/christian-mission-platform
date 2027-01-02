@@ -29,6 +29,7 @@ import {
 import { defineMiddleware, sequence } from 'astro:middleware';
 
 import { MOVED_PATHS, redirectTo, targetNow } from './moved.ts';
+import { countVisit } from './page-visits.ts';
 import { redirectMap } from './redirects.ts';
 import { methodsFor, PAGE_PATHS, ROUTES } from './routes.ts';
 import { routePath } from './seo.ts';
@@ -265,8 +266,19 @@ const redirects = defineMiddleware(async (context, next) => {
   return redirectTo(settings.origin, targetNow(target));
 });
 
+/**
+ * The visit of a page is counted once the page is answered, and nobody waits for it (docs/slices/P1-22.md, repair 40;
+ * src/page-visits.ts).
+ */
+const visits = defineMiddleware(async (context, next) => {
+  const response = await next();
+  void countVisit(context, response);
+  return response;
+});
+
 export const onRequest = sequence(
   requestIds,
+  visits,
   policy,
   methods,
   origin,

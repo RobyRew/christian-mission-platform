@@ -246,7 +246,7 @@ describe('the head of every page, in three languages', () => {
       const name = SEASON.name['en'] ?? '';
       expect(home.title).toBe(ORGANISATION);
       expect(home.meta.get('og:title')).toEqual([`${name} · ${ORGANISATION}`]);
-      expect(home.meta.get('og:description')?.[0]).toMatch(/\d{4} · Example Valley\. \S/);
+      expect(home.meta.get('og:description')?.[0]).toMatch(/\d{4}, Example Valley\. \S/);
       expect(home.meta.get('og:image:alt')).toEqual([`${ORGANISATION}, ${name}`]);
       // A preview asked of the address that stood in a link before is read at the home page.
       const mission = await fetch(new URL('/mission', origin), { redirect: 'manual' });

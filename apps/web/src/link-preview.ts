@@ -8,9 +8,10 @@
  * shape the networks ask for.
  */
 import type { HeroBlock } from '@platform/content/blocks';
-import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
+import { resolvedText, type Values } from '@platform/content/values';
 import { resolveText, seasonValues } from '@platform/core/season/variables';
 import { homeState } from '@platform/home/compose';
+import { ownText } from '@platform/home/pages/parts.ts';
 import { type Locale, translate } from '@platform/i18n';
 import { linkPicture, type PublicPicture } from '@platform/season/pictures/public';
 import { pictureAlt, seasonLine } from '@platform/season/pictures/words';
@@ -59,7 +60,7 @@ export function seasonNameIn(season: Pick<PublicSeason, 'name'>, locale: Locale)
   return own === undefined || own === '' ? season.name.en : own;
 }
 
-/** `sentence` after the season's dates and place, "3–14 August 2031 · Example Valley. ", when it has any. */
+/** `sentence` after the season's dates and place, "3–14 August 2031, Example Valley. ", when it has any. */
 export function withSeasonLine(
   season: PublicSeason | null,
   locale: Locale,
@@ -68,19 +69,6 @@ export function withSeasonLine(
   const line = season === null ? null : seasonLine(season, locale);
   if (line === null) return sentence;
   return sentence === '' ? line : `${line}. ${sentence}`;
-}
-
-/**
- * `text` in `locale` with its variables resolved, or `null` when it has no words in that language. On a page the
- * English words stand in, in an element that names their language; a description is one text in one language,
- * often with the season's dates before it, so there they do not.
- */
-export function ownText(
-  text: HeroBlock['headline'],
-  locale: Locale,
-  values: Values | undefined,
-): string | null {
-  return fallbackLang(text, locale) === undefined ? resolvedText(text, locale, values) : null;
 }
 
 /**

@@ -1,0 +1,33 @@
+---
+/**
+ * The words of a page of text, Privacy and Terms (docs/slices/P1-22.md, 3.14): each part a section with its address and
+ * its name, in a line of 65 letters. A section is no landmark of its own: a notice of 17 parts would give a screen
+ * reader 17 more, where its headings already lead.
+ */
+import RichText from '@platform/content/components/RichText.astro';
+import type { Values } from '@platform/content/values';
+import type { Locale } from '@platform/i18n';
+
+import type { TextPart } from './parts.ts';
+
+interface Props {
+  parts: readonly TextPart[];
+  locale: Locale;
+  values: Values | undefined;
+}
+
+const { parts, locale, values } = Astro.props;
+---
+
+<div class="flex max-w-measure min-w-0 flex-col gap-7 text-body text-ink md:text-[1.125rem]">
+  {parts.map(({ id, name, lang, block }) => (
+    <section
+      id={id}
+      lang={lang}
+      class="flex flex-col gap-3 wrap-break-word [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-ink-2 [&_h3]:mt-2 [&_h3]:text-body!"
+    >
+      {name !== null && <h2 class="-mb-1 text-sub text-ink">{name}</h2>}
+      {block !== null && <RichText block={block} locale={locale} values={values} />}
+    </section>
+  ))}
+</div>

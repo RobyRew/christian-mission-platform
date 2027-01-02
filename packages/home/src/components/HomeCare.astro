@@ -5,15 +5,22 @@
  *
  * The promises are the organisation's own and nobody else writes them, so the part is drawn from the cards an editor
  * wrote on the home page and does not exist without one: the card's title is the promise, its first item the line
- * under it. The people are the page's block of people. A person is a name and what they do here, never where: no
- * place stands beside a person on the site, so a region written for them is not drawn.
+ * under it. The people are the page's block of people: a name, and what they do here with the region written for them,
+ * as About us draws them. A region is no village: the editor refuses one (docs/plan/09-decisions.md, P-300).
+ *
+ * "Write to Dan" stands at the end of Dan's own line on a phone, where the next person's line follows; a name too long
+ * for what is left of that line, or text enlarged, puts it under him. Where the people stand beside each other it comes
+ * after all of them, as picture 40 has it; with more than one to write to, each stays with its own person.
  */
 import type { PeopleBlock, RuleCardsBlock } from '@platform/content/blocks';
+import { givenName } from '@platform/content/components/given-name.ts';
 import Picture from '@platform/content/components/Picture.astro';
 import type { PublicImage } from '@platform/content/public';
-import { SECTION_CLASS, SPLIT_CLASS } from '@platform/content/section';
+import { SPLIT_CLASS } from '@platform/content/section';
 import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
 import { translator, type Locale } from '@platform/i18n';
+
+import { HOME_SECTION } from './section.ts';
 
 interface Props {
   block: RuleCardsBlock;
@@ -42,23 +49,26 @@ const promises = block.cards
   .filter(({ title }) => title !== '');
 
 const faces = (people?.people ?? [])
-  .map(({ name, role, picture, contact }) => {
+  .map(({ name, role, region, picture, contact }) => {
     const alt =
       picture === undefined || picture.decorative === true
         ? ''
         : resolvedText(picture.alt, locale, values);
     return {
       name,
-      // The first name alone, as one person writes to another; a title before it ("Dr.") is left out.
-      given: name.split(/\s+/u).find((word) => word !== '' && !word.endsWith('.')) ?? name,
+      given: givenName(name),
       role: resolvedText(role, locale, values) ?? '',
       roleLang: fallbackLang(role, locale),
+      region: region === undefined ? '' : (resolvedText(region, locale, values) ?? ''),
+      regionLang: fallbackLang(region, locale),
       image: picture === undefined || alt === null ? undefined : images.get(picture.asset),
       alt: alt ?? '',
       route: contact !== undefined && routes.includes(contact) ? contact : undefined,
     };
   })
   .filter(({ name, role }) => name !== '' && role !== '');
+/** How many of them can be written to. */
+const links = faces.filter(({ route }) => route !== undefined).length;
 
 const heading =
   block.heading === undefined ? '' : (resolvedText(block.heading, locale, values) ?? '');
@@ -68,13 +78,13 @@ const columns = promises.length === 3 ? 'md:grid-cols-3' : promises.length > 1 &
 ---
 
 {promises.length > 0 && (
-  <section id={block.key} class={SECTION_CLASS} data-home-care>
-    <div class={SPLIT_CLASS}>
+  <section id={block.key} class={HOME_SECTION} data-home-care>
+    <div class:list={[SPLIT_CLASS, 'max-md:gap-5']}>
       <h2 lang={headingLang} class="text-title text-balance text-ink">
         {heading === '' ? t('home.care.heading') : heading}
       </h2>
-      <div class="flex min-w-0 flex-col gap-7">
-        <ul role="list" class:list={['grid list-none gap-x-7 ps-0', columns]}>
+      <div class="flex min-w-0 flex-col gap-5 md:gap-7">
+        <ul role="list" class:list={['grid list-none gap-x-7 ps-0 md:gap-y-5', columns]}>
           {promises.map(({ title, titleLang, line, lineLang }) => (
             <li class="min-w-0 border-t border-hair py-4 md:pb-0">
               <h3 lang={titleLang} class="text-sub font-bold text-balance text-ink">
@@ -89,50 +99,64 @@ const columns = promises.length === 3 ? 'md:grid-cols-3' : promises.length > 1 &
           ))}
         </ul>
         {faces.length > 0 && (
-          <ul role="list" class="flex list-none flex-wrap items-center gap-x-9 gap-y-4 ps-0">
+          <ul
+            role="list"
+            class="flex list-none flex-col gap-4 ps-0 md:flex-row md:flex-wrap md:items-center md:gap-x-9"
+          >
             {faces.map((person) => (
-              <li class="flex min-w-0 max-w-full items-center gap-3.5">
-                {person.image === undefined ? (
-                  <span
-                    aria-hidden="true"
-                    class="flex size-14 flex-none items-center justify-center rounded-full bg-ground-2 text-sub font-bold text-ink-2"
+              <li
+                class:list={[
+                  'flex max-w-full min-w-0 flex-wrap items-center gap-x-4',
+                  links === 1 && 'md:contents',
+                ]}
+              >
+                <div class="flex max-w-full min-w-0 flex-[1_1_11.5rem] items-center gap-3.5 md:flex-initial">
+                  {person.image === undefined ? (
+                    <span
+                      aria-hidden="true"
+                      class="flex size-14 flex-none items-center justify-center rounded-full bg-ground-2 text-sub font-bold text-ink-2"
+                    >
+                      {[...person.name][0] ?? ''}
+                    </span>
+                  ) : (
+                    <span class="size-14 flex-none overflow-clip rounded-full">
+                      <Picture
+                        image={person.image}
+                        alt={person.alt}
+                        sizes="3.5rem"
+                        src={src}
+                        class="size-full object-cover object-[50%_40%]"
+                      />
+                    </span>
+                  )}
+                  <span class="min-w-0">
+                    <span class="block text-body leading-snug font-semibold text-ink">
+                      {person.name}
+                    </span>
+                    <span class="block text-small text-ink-2">
+                      <span lang={person.roleLang}>{person.role}</span>
+                      {person.region !== '' && (
+                        <Fragment>
+                          {', '}
+                          <span lang={person.regionLang}>{person.region}</span>
+                        </Fragment>
+                      )}
+                    </span>
+                  </span>
+                </div>
+                {person.route !== undefined && (
+                  <a
+                    href={`/about?to=${encodeURIComponent(person.route)}#write`}
+                    class:list={[
+                      'inline-flex min-h-target items-center text-body font-semibold text-ink underline decoration-control-line decoration-1 underline-offset-4 hover:decoration-ink',
+                      links === 1 && 'md:order-last',
+                    ]}
                   >
-                    {[...person.name][0] ?? ''}
-                  </span>
-                ) : (
-                  <span class="size-14 flex-none overflow-clip rounded-full">
-                    <Picture
-                      image={person.image}
-                      alt={person.alt}
-                      sizes="3.5rem"
-                      src={src}
-                      class="size-full object-cover object-[50%_40%]"
-                    />
-                  </span>
+                    {t('contact.person.write', { name: person.given })}
+                  </a>
                 )}
-                <span class="min-w-0">
-                  <span class="block text-body leading-snug font-semibold text-ink">
-                    {person.name}
-                  </span>
-                  <span lang={person.roleLang} class="block text-small text-ink-2">
-                    {person.role}
-                  </span>
-                </span>
               </li>
             ))}
-            {faces.map(
-              ({ route, given }) =>
-                route !== undefined && (
-                  <li>
-                    <a
-                      href={`/about?to=${encodeURIComponent(route)}#write`}
-                      class="inline-flex min-h-target items-center text-body font-semibold text-ink underline decoration-control-line decoration-1 underline-offset-4 hover:decoration-ink"
-                    >
-                      {t('contact.person.write', { name: given })}
-                    </a>
-                  </li>
-                ),
-            )}
           </ul>
         )}
       </div>

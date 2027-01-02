@@ -10,9 +10,10 @@
 import type { FedBlock } from '@platform/content/blocks';
 import Picture from '@platform/content/components/Picture.astro';
 import { type FeedVoice } from '@platform/content/feeds';
-import { SECTION_CLASS } from '@platform/content/section';
 import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
 import { translator, type Locale } from '@platform/i18n';
+
+import { HOME_SECTION } from './section.ts';
 
 interface Props {
   block: FedBlock;
@@ -31,7 +32,7 @@ const heading = own === '' ? t('content.teaser.testimonials.heading') : own;
 ---
 
 {voices.length > 0 && (
-  <section id="voices" class={SECTION_CLASS} data-home-voices>
+  <section id="voices" class={HOME_SECTION} data-home-voices>
     <h2
       id="voices-heading"
       lang={own === '' ? undefined : fallbackLang(block.heading, locale)}
@@ -49,7 +50,7 @@ const heading = own === '' ? t('content.teaser.testimonials.heading') : own;
       <ul role="list" class="flex list-none gap-3 ps-0 md:grid md:grid-cols-3 md:gap-5">
         {voices.slice(0, MOST).map((voice) => (
           <li class="w-[min(82%,22rem)] flex-none snap-start md:w-auto">
-            <figure class="flex h-full min-w-0 flex-col justify-between gap-6 rounded-card bg-ground-2 p-[min(1.25rem,5.4vw)] lg:p-7">
+            <figure class="flex h-full min-w-0 flex-col justify-between gap-5 rounded-card bg-ground-2 p-[min(1.25rem,5.4vw)] lg:p-7">
               <blockquote lang={voice.lang}>
                 <p class="text-sub font-semibold text-pretty text-ink wrap-break-word">
                   {voice.quote}

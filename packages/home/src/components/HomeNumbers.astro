@@ -13,9 +13,10 @@
  * than three figures left (05 §5, "When content is missing").
  */
 import type { NumbersBlock } from '@platform/content/blocks';
-import { SECTION_CLASS } from '@platform/content/section';
 import { resolvedText, type Values } from '@platform/content/values';
 import type { Locale } from '@platform/i18n';
+
+import { HOME_SECTION } from './section.ts';
 
 interface Props {
   block: NumbersBlock;
@@ -40,7 +41,7 @@ const figures = block.items
 {figures.length >= 3 && (
   <section
     id={block.key}
-    class:list={[SECTION_CLASS, 'flex flex-col gap-8']}
+    class:list={[HOME_SECTION, 'flex flex-col gap-8']}
     data-count-up
     data-locale={locale}
   >

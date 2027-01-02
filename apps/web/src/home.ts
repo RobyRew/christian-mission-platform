@@ -6,7 +6,7 @@
  */
 import { giveHref } from '@platform/content/components/give.ts';
 import { type PublicImage, readPublicImages } from '@platform/content/public';
-import { IDENTITY_PATHS, urlAt } from '@platform/core/identity';
+import { urlAt } from '@platform/core/identity';
 import { homeState, type MainAction, mainAction } from '@platform/home/compose';
 import type { Locale } from '@platform/i18n';
 import { type Logger } from '@platform/core/log';
@@ -61,6 +61,9 @@ export function featuredFor(
   return locals.featured;
 }
 
+/** The app's one address, where its sign-in stands (docs/slices/P1-23.md, section 2), as the head of every page leads to it. */
+export const DOOR_PATH = '/';
+
 /**
  * The one action of the site for the featured season's state, on every page alike: apply while registration
  * is open, the giving section during the mission, "Get notified" in every other state; null when the state's action
@@ -75,7 +78,7 @@ export function mainActionOf(
 ): MainAction | null {
   return mainAction(homeState(season), {
     apply: siteActions(season, settings).apply,
-    signIn: urlAt(settings.appOrigin, IDENTITY_PATHS.signIn),
+    signIn: urlAt(settings.appOrigin, DOOR_PATH),
     notify: settings.forms === undefined ? undefined : NEWSLETTER_PATH,
     give: settings.donate === undefined ? undefined : giveHref(from),
     look,

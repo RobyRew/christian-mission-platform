@@ -1,9 +1,9 @@
 /**
  * The parts of About us (docs/slices/P1-22.md, 3.14), made of what the Editor published under `about` and, since
  * the page also answers for the contact page, under `contact`: who we are, the people, then the words beside the
- * form. "Write to us" itself is the page's (src/pages/about.astro).
+ * form. "Write to us" itself is the site's (apps/web/src/pages/about.astro).
  *
- * - A part starts at a `## ` heading of a text (page-parts.ts), at a block of people, and at any other block, which
+ * - A part starts at a `## ` heading of a text (parts.ts), at a block of people, and at any other block, which
  *   is drawn as on every page. The heading the Editor wrote is the name of the part; the first text and the first
  *   people take the site's own name where there is none, or none in the page's language.
  * - The people of the contact page stand with those of About us, each once: About us says who a person is, and the
@@ -13,11 +13,12 @@
  * Pure: the page gives it what it read.
  */
 import type { Block, HeroBlock, PeopleBlock, RichTextBlock } from '@platform/content/blocks';
+import { givenName } from '@platform/content/components/given-name.ts';
 import type { PublicImage } from '@platform/content/public';
 import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
 import type { Locale } from '@platform/i18n';
 
-import { textParts, type TextPart } from './page-parts.ts';
+import { textParts, type TextPart } from './parts.ts';
 
 /** The first name of each part in an address: the links at the top, and `/about#write`, which the site writes. */
 export const PART_IDS = { who: 'who', people: 'people', write: 'write' } as const;
@@ -114,7 +115,7 @@ function peopleOf(block: PeopleBlock, { images, values, locale, routes }: Readin
           : resolvedText(picture.alt, locale, values);
       return {
         name,
-        given: name.split(/\s+/u).find((word) => word !== '' && !word.endsWith('.')) ?? name,
+        given: givenName(name),
         role: resolvedText(role, locale, values) ?? '',
         roleLang: fallbackLang(role, locale),
         region: region === undefined ? '' : (resolvedText(region, locale, values) ?? ''),

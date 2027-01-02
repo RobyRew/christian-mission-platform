@@ -10,10 +10,10 @@
  * `Retry-After`. Every answer is `Cache-Control: no-store`: each holds a form token made for one drawing.
  * Without the form settings the page says the form is not available, and a post answers 503.
  */
+import SplitPage from '@platform/home/pages/SplitPage.astro';
 import { translator } from '@platform/i18n';
 
 import NewsletterForm from '../components/newsletter/NewsletterForm.astro';
-import SplitPage from '../components/SplitPage.astro';
 import { freshNewsletter, handleNewsletterPost } from '../forms/newsletter.ts';
 import Site from '../layouts/Site.astro';
 
@@ -32,7 +32,7 @@ if (state.retryAfter !== undefined) {
 ---
 
 <Site title={t('newsletter.box.heading')} description={t('newsletter.box.intro')}>
-  <SplitPage title={t('newsletter.box.heading')} text={t('newsletter.box.intro')}>
+  <SplitPage locale={locale} title={t('newsletter.box.heading')} text={t('newsletter.box.intro')}>
     <NewsletterForm state={state} />
   </SplitPage>
 </Site>

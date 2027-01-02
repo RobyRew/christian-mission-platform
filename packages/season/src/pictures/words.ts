@@ -83,7 +83,7 @@ export function pictureAlt(season: PictureSeason | null, of: PictureOf): string 
   return LINES.flatMap((line) => lines[line] ?? []).join(', ');
 }
 
-/** "3–14 August 2031 · Example Valley", or null without both. An `ApplySeason` fits. */
+/** "3–14 August 2031, Example Valley", or null without both. An `ApplySeason` fits. */
 export function seasonLine(
   season: Pick<PictureSeason, 'place' | 'startsOn' | 'endsOn'>,
   language: Locale,
@@ -92,5 +92,5 @@ export function seasonLine(
     daysText(season.startsOn, season.endsOn, language),
     textOf(season.place, language),
   ].filter((part) => part !== null);
-  return parts.length === 0 ? null : parts.join(' · ');
+  return parts.length === 0 ? null : parts.join(', ');
 }

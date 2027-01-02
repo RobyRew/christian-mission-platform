@@ -8,7 +8,7 @@ import { describe, expect, test } from 'vitest';
 import type { Block, RichTextBlock } from '@platform/content/blocks';
 import { LOCALES } from '@platform/i18n';
 
-import { DOES_ID, givingPage, type GivingSection, joinLine } from '../src/giving.ts';
+import { DOES_ID, givingPage, type GivingSection, joinLine } from '@platform/home/pages/giving.ts';
 
 const DONATE: Block = {
   key: 'bdonate0001',

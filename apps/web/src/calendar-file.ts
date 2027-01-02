@@ -66,7 +66,7 @@ function entryOf(item: AgendaItem, options: EntryOptions): string[] {
           `DTSTART:${instantText(new Date(item.instant))}`,
           ...(options.end === null ? [] : [`DTEND:${instantText(options.end)}`]),
         ];
-  const title = item.season === null ? item.title : `${item.title} · ${item.season}`;
+  const title = item.season === null ? item.title : `${item.title}, ${item.season}`;
   return [
     'BEGIN:VEVENT',
     `UID:${item.id}@${options.host}`,

@@ -10,17 +10,18 @@
 import type { RichTextBlock } from '@platform/content/blocks';
 import RichText from '@platform/content/components/RichText.astro';
 import type { Values } from '@platform/content/values';
+import type { Locale } from '@platform/i18n';
 
-import { wordsOf } from '../../about.ts';
+import { wordsOf } from './about.ts';
 
 interface Props {
   block: RichTextBlock;
+  locale: Locale;
   values: Values;
   lang?: 'en' | undefined;
 }
 
-const { block, values, lang } = Astro.props;
-const { locale } = Astro.locals;
+const { block, locale, values, lang } = Astro.props;
 const { lead, text, columns } = wordsOf(block, locale);
 const WORDS =
   'flex max-w-measure min-w-0 flex-col gap-3 text-body text-pretty wrap-break-word text-ink [&_a]:underline [&_a]:underline-offset-4 [&_h3]:text-sub';

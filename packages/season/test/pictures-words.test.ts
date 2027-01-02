@@ -121,9 +121,7 @@ describe('pictureAlt', () => {
 
 describe('seasonLine', () => {
   test('joins the dates and the place, and is null without both', () => {
-    expect(plain(seasonLine(SEASON, 'en') ?? '')).toMatch(
-      /^3 ?– ?14 August 2031 · Example Valley$/,
-    );
+    expect(plain(seasonLine(SEASON, 'en') ?? '')).toMatch(/^3 ?– ?14 August 2031, Example Valley$/);
     expect(seasonLine({ ...SEASON, startsOn: null, endsOn: null }, 'ro')).toBe('Valea Exemplu');
     expect(seasonLine({ startsOn: null, endsOn: null, place: null }, 'en')).toBeNull();
   });

@@ -4,16 +4,17 @@
  * line, very large, with the apply action, as the site's own end is drawn (ClosingAction.astro of the site), whose
  * place it takes while the season takes applications. Nothing is drawn without a line or without an address.
  *
- * The apply action here carries no `data-apply-anchor`: only the opening's does, so the bar's pill comes back
- * once that action has left the screen (P1-05).
+ * The apply action here is the page's main one again, so it is marked too (`data-apply-end`) and the season's button of
+ * the bar steps aside while it is in sight (docs/slices/P1-22.md, 3.14): without the mark both stood on the last screen.
  *
  * The default slot is a quiet action on the row of the call's own: the site's Share (docs/slices/P1-21.md).
  */
 import type { CallToActionBlock } from '@platform/content/blocks';
-import { SECTION_CLASS } from '@platform/content/section';
 import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
 import { translator, type Locale } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
+
+import { HOME_SECTION } from './section.ts';
 
 interface Props {
   block: CallToActionBlock;
@@ -30,15 +31,15 @@ const drawn = line !== '' && apply !== undefined && apply !== '';
 ---
 
 {drawn && (
-  <section id={block.key} class:list={[SECTION_CLASS, 'flex flex-col items-start gap-5']}>
+  <section id={block.key} class:list={[HOME_SECTION, 'flex flex-col items-start gap-5']}>
     <h2
       lang={fallbackLang(block.line, locale)}
       class="w-full max-w-[15ch] text-split text-balance wrap-break-word text-ink"
     >
       {line}
     </h2>
-    <div class="flex flex-wrap items-center gap-3">
-      <Button href={apply} size="large">
+    <div class="flex flex-wrap items-center gap-x-1 gap-y-3 sm:gap-x-3">
+      <Button href={apply} size="large" data-apply-end>
         {t('shell.apply')}
       </Button>
       <slot />

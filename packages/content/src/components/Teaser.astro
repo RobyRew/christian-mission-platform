@@ -129,12 +129,7 @@ const initialOf = (name: string): string => [...name][0] ?? '';
                     <span class="font-semibold text-ink wrap-break-word">{voice.name}</span>
                     {voice.where !== undefined && (
                       <span class="text-small text-ink-2 wrap-break-word">
-                        {voice.where.map((part, index) => (
-                          <>
-                            {index > 0 && <span> · </span>}
-                            <span>{part}</span>
-                          </>
-                        ))}
+                        {voice.where.join(', ')}
                       </span>
                     )}
                   </span>

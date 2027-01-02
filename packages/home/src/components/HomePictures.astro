@@ -1,15 +1,17 @@
 ---
 /**
  * Six pictures of the gallery and the way to the rest (docs/slices/P1-22.md, 3.14), each a link to its own page. One
- * square with no hole in it at every width: on a phone the first at twice the size and five around it, from 48 rem two
- * large ones with four small ones between them. With fewer than six the part is not drawn (`drawnItems`).
+ * block with no hole in it at every width: on a phone the first at twice the size and five around it, as wide as four to
+ * three, which keeps the page within its five screens; from 48 rem squares, two large ones with four small ones between
+ * them. With fewer than six the part is not drawn (`drawnItems`).
  */
 import type { FedBlock } from '@platform/content/blocks';
 import Picture from '@platform/content/components/Picture.astro';
 import { FEED_PATHS, type FeedTile } from '@platform/content/feeds';
-import { SECTION_CLASS } from '@platform/content/section';
 import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
 import { translator, type Locale } from '@platform/i18n';
+
+import { HOME_SECTION } from './section.ts';
 
 interface Props {
   block: FedBlock;
@@ -40,8 +42,8 @@ const sizes = (index: number): string =>
 ---
 
 {tiles.length > 0 && (
-  <section id={block.key} class={SECTION_CLASS} data-home-pictures>
-    <div class="mb-5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+  <section id={block.key} class={HOME_SECTION} data-home-pictures>
+    <div class="mb-5 flex flex-wrap items-baseline justify-between gap-x-2 md:gap-x-6">
       <h2
         lang={own === '' ? undefined : fallbackLang(block.heading, locale)}
         class="text-title text-ink"
@@ -64,7 +66,7 @@ const sizes = (index: number): string =>
               alt={tile.alt}
               sizes={sizes(index)}
               src={src}
-              class="aspect-square size-full object-cover"
+              class="aspect-[4/3] size-full object-cover md:aspect-square"
             />
           </a>
         </li>

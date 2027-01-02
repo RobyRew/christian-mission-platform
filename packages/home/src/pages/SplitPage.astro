@@ -2,15 +2,18 @@
 /**
  * A page with one thing to read or to fill in (docs/slices/P1-22.md, 3.14): at a desk its title stands left, with
  * what belongs to it, and stays while the words at the right pass; on a phone they stand one under another. The
- * text pages (TextPage.astro) and the newsletter are drawn in it. The default slot is the right side.
+ * text pages (apps/web, TextPage.astro) and the newsletter are drawn in it. The default slot is the right side.
  *
  * A side with more links than the window is high scrolls by itself. Such a box cuts what stands out of it, so it is
  * wider than its column by the ring around a link in focus.
  */
-import { type PartLink, titleSize } from '../page-parts.ts';
+import type { Locale } from '@platform/i18n';
+
 import PageParts from './PageParts.astro';
+import { type PartLink, titleSize } from './parts.ts';
 
 interface Props {
+  locale: Locale;
   title: string;
   /** A sentence under the title, as large as the text of the page. */
   text?: string | undefined;
@@ -19,7 +22,7 @@ interface Props {
   parts?: readonly PartLink[];
 }
 
-const { title, text, note, parts = [] } = Astro.props;
+const { locale, title, text, note, parts = [] } = Astro.props;
 ---
 
 <div class="frame grid gap-6 pt-5 md:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] md:gap-10 md:pt-12">
@@ -34,7 +37,7 @@ const { title, text, note, parts = [] } = Astro.props;
       <p class="mt-2.5 max-w-measure text-body text-pretty text-ink-2">{text}</p>
     )}
     {note !== undefined && <p class="mt-1 text-small text-ink-2">{note}</p>}
-    <PageParts parts={parts} beside />
+    <PageParts locale={locale} parts={parts} beside />
   </header>
   <div class="min-w-0">
     <slot />

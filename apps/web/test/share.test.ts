@@ -270,7 +270,7 @@ describe('the home page’s description', () => {
 
   test('opens with the dates and the place, then the sentence of the season’s state', () => {
     expect(plain(homeDescription(SEASON, hero, 'en'))).toBe(
-      `3–14 August 2031 · Example Valley. ${homeSentence(SEASON, hero, 'en') ?? ''}`,
+      `3–14 August 2031, Example Valley. ${homeSentence(SEASON, hero, 'en') ?? ''}`,
     );
     expect(homeSentence(SEASON, hero, 'en')).not.toBe('An invented sentence.');
   });
@@ -280,7 +280,7 @@ describe('the home page’s description', () => {
       words: { headline: { en: 'Come along' }, sentence: { en: 'Ten days together.' } },
     });
     expect(plain(homeDescription(worded, hero, 'en'))).toBe(
-      '3–14 August 2031 · Example Valley. Ten days together.',
+      '3–14 August 2031, Example Valley. Ten days together.',
     );
   });
 

@@ -10,18 +10,19 @@
  * Many parts fold on a phone, where they had pushed the first words off the screen. The fold is a list of its own,
  * as a `details` cannot be open at one width and shut at another.
  */
-import { translator } from '@platform/i18n';
+import { type Locale, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
-import type { PartLink } from '../page-parts.ts';
+import type { PartLink } from './parts.ts';
 
 interface Props {
+  locale: Locale;
   parts: readonly PartLink[];
   beside?: boolean;
 }
 
-const { parts, beside = false } = Astro.props;
-const t = translator(Astro.locals.locale);
+const { locale, parts, beside = false } = Astro.props;
+const t = translator(locale);
 
 /** The most links a phone shows without a fold: two or three lines of them. */
 const FOLDED_FROM = 7;

@@ -87,11 +87,11 @@ describe('the word of the cookie', () => {
 
 describe('the editor of a page', () => {
   test('is the one of its key, for every page the app edits', () => {
-    expect(editorPath('/')).toBe('/admin/pages/home');
-    expect(editorPath('/about')).toBe('/admin/pages/about');
-    expect(editorPath('/get-involved')).toBe('/admin/pages/get-involved');
+    expect(editorPath('/')).toBe('/website/home');
+    expect(editorPath('/about')).toBe('/website/about');
+    expect(editorPath('/get-involved')).toBe('/website/get-involved');
     const paths = PAGE_KEYS.map((key) => (key === 'home' ? '/' : `/${key}`));
-    expect(paths.map(editorPath)).toEqual(PAGE_KEYS.map((key) => `/admin/pages/${key}`));
+    expect(paths.map(editorPath)).toEqual(PAGE_KEYS.map((key) => `/website/${key}`));
   });
 
   test('is none for a page the app does not edit, and for an address that is no page', () => {

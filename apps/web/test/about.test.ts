@@ -1,5 +1,5 @@
 /**
- * The parts of About us (src/about.ts; docs/slices/P1-22.md, 3.14): what becomes a part and under which address, whose
+ * The parts of About us (packages/home, pages/about.ts; docs/slices/P1-22.md, 3.14): what becomes a part and under which address, whose
  * name it has, how the people of the contact page join the ones of the page, and how the words of a part are set.
  */
 import { describe, expect, test } from 'vitest';
@@ -7,7 +7,13 @@ import { describe, expect, test } from 'vitest';
 import type { Block, PeopleBlock, RichTextBlock } from '@platform/content/blocks';
 import type { Locale } from '@platform/i18n';
 
-import { type AboutPart, aboutParts, LEAD_MAX, openingOf, wordsOf } from '../src/about.ts';
+import {
+  type AboutPart,
+  aboutParts,
+  LEAD_MAX,
+  openingOf,
+  wordsOf,
+} from '@platform/home/pages/about.ts';
 
 const NAMES = { who: 'Who we are', people: 'The people' };
 

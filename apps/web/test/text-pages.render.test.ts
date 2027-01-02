@@ -13,7 +13,7 @@ import { type Locale, LOCALES, translator } from '@platform/i18n';
 import ClosingAction from '../src/components/ClosingAction.astro';
 import type * as ContentModule from '../src/content.ts';
 import { pageContent } from '../src/content.ts';
-import { titleSize } from '../src/page-parts.ts';
+import { titleSize } from '@platform/home/pages/parts.ts';
 import NewsletterPage from '../src/pages/newsletter.astro';
 import PrivacyPage from '../src/pages/privacy.astro';
 import TermsPage from '../src/pages/terms.astro';

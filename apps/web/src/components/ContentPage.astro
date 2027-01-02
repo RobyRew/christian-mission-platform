@@ -15,6 +15,7 @@
  * - `failed`: the page file draws the error page itself with status 500; drawn here the same way.
  */
 import Blocks from '@platform/content/components/Blocks.astro';
+import PageHeader from '@platform/home/pages/PageHeader.astro';
 import { type MessageKey, translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 
@@ -26,7 +27,6 @@ import { READY_PATH } from '../ready.ts';
 import { shownPages } from '../shown-pages.ts';
 import { siteActions } from '../site-actions.ts';
 import ErrorMessage from './ErrorMessage.astro';
-import PageHeader from './PageHeader.astro';
 import TextPage from './TextPage.astro';
 
 interface Props {
@@ -72,7 +72,7 @@ const WRAPS = 'max-w-full text-center whitespace-normal';
   </Site>
 ) : result.state === 'empty' ? (
   <Site title={t(name)} {...describedBy} indexed={false}>
-    <PageHeader title={result.heading} text={t('pages.empty.text')} />
+    <PageHeader locale={locale} title={result.heading} text={t('pages.empty.text')} />
     <div class="frame flex flex-wrap items-center gap-3 pt-8">
       {offersReady && (
         <Button variant="secondary" size="large" href={READY_PATH} class={WRAPS}>
@@ -111,7 +111,7 @@ const WRAPS = 'max-w-full text-center whitespace-normal';
 ) : (
   <Site title={t(name)} {...describedBy}>
     <div>
-      {result.view.heading !== null && <PageHeader title={result.view.heading} />}
+      {result.view.heading !== null && <PageHeader locale={locale} title={result.view.heading} />}
       <slot name="before" />
       <Blocks
         blocks={result.view.blocks}

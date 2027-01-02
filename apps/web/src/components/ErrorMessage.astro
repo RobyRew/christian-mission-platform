@@ -13,6 +13,7 @@ import Hero from '@platform/content/components/Hero.astro';
 import LinkCards from '@platform/content/components/LinkCards.astro';
 import type { PublicImage } from '@platform/content/public';
 import { SECTION_CLASS } from '@platform/content/section';
+import PageHeader from '@platform/home/pages/PageHeader.astro';
 import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 import type { IconName } from '@robyrew/ui/icons';
@@ -21,7 +22,6 @@ import { countedFrom } from '../donate.ts';
 import { featuredFor, seasonImages } from '../home.ts';
 import { navigation } from '../navigation.ts';
 import { shownPages } from '../shown-pages.ts';
-import PageHeader from './PageHeader.astro';
 
 interface Props {
   kind: 'notFound' | 'server';
@@ -81,7 +81,7 @@ const ways = navigation(links).site.map(({ path, name }) => ({
     class={SECTION_CLASS}
   />
 ) : (
-  <PageHeader title={title} text={text} />
+  <PageHeader locale={locale} title={title} text={text} />
 )}
 <div class="frame flex flex-col items-start gap-4 pt-8">
   {kind === 'notFound' && (

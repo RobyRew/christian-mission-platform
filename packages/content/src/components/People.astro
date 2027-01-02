@@ -16,6 +16,7 @@ import { type Locale, translator } from '@platform/i18n';
 import type { PeopleBlock } from '../blocks.ts';
 import type { PublicImage } from '../public.ts';
 import { fallbackLang, resolvedText, type Values } from '../values.ts';
+import { givenName } from './given-name.ts';
 import Picture from './Picture.astro';
 
 interface Props {
@@ -67,8 +68,7 @@ const people = block.people
       image,
       alt: alt ?? '',
       initials: monogram(person.name),
-      // The first name alone, as one person writes to another.
-      first: person.name.split(/\s+/u).at(0) ?? person.name,
+      given: givenName(person.name),
       contact: person.contact,
     };
   })
@@ -121,7 +121,7 @@ const eagerPerson = first ? people.findIndex(({ image }) => image !== undefined)
                   href={`/about?to=${person.contact}#write`}
                   class="rw-btn mt-2 self-start rounded-full border-ink bg-transparent hover:bg-fill"
                 >
-                  {t('contact.person.write', { name: person.first })}
+                  {t('contact.person.write', { name: person.given })}
                 </a>
               )}
             </div>

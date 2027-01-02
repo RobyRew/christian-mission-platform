@@ -23,7 +23,7 @@ import type { Block, HeroBlock } from '@platform/content/blocks';
 import { type BlockFeeds, drawnItems } from '@platform/content/feeds';
 import type { PublicImage } from '@platform/content/public';
 import { resolvedText } from '@platform/content/values';
-import { IDENTITY_PATHS, urlAt } from '@platform/core/identity';
+import { urlAt } from '@platform/core/identity';
 import { seasonValues } from '@platform/core/season/variables';
 import HomePage from '@platform/home/components/HomePage.astro';
 import { preloadOf } from '@platform/home/poster';
@@ -39,7 +39,7 @@ import { cameFrom } from '../donate.ts';
 import { blockFeeds } from '../feeds.ts';
 import { NEWSLETTER_PATH } from '../forms/newsletter.ts';
 import { listedRoutes } from '../forms/write.ts';
-import { featuredFor, HomeReadError, seasonEvent, seasonImages } from '../home.ts';
+import { DOOR_PATH, featuredFor, HomeReadError, seasonEvent, seasonImages } from '../home.ts';
 import Site from '../layouts/Site.astro';
 import { homeDescription, previewPicture, seasonNameIn } from '../link-preview.ts';
 import { picturesFor } from '../pictures.ts';
@@ -195,7 +195,7 @@ const routes =
       acceptLanguage={Astro.request.headers.get('accept-language')}
       links={{
         apply,
-        signIn: urlAt(settings.appOrigin, IDENTITY_PATHS.signIn),
+        signIn: urlAt(settings.appOrigin, DOOR_PATH),
         // "Get notified" leads to the newsletter box, where the deployment can answer it (P1-S3).
         ...(settings.forms === undefined ? {} : { notify: NEWSLETTER_PATH }),
         look,

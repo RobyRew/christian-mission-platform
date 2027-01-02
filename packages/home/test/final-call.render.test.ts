@@ -76,16 +76,16 @@ const final = (slots?: Record<string, string>, block: CallToActionBlock = CALL) 
 
 /** The row the action and what stands beside it are in, with what it holds. */
 const row = (markup: string): string | undefined =>
-  /<div class="flex flex-wrap items-center gap-3">(.*?)<\/div>/s.exec(markup)?.[1];
+  /<div class="flex flex-wrap items-center gap-[^"]*">(.*?)<\/div>/s.exec(markup)?.[1];
 
 /** What the two components wrote before they had a slot, `@` standing for the section's own classes. */
 const TITLE = 'class="max-w-measure text-title text-ink"';
 const APPLY_CALL =
   `<section id="bcall000001" class="@ flex flex-col items-start gap-8"><h2 ${TITLE}>Come with us</h2>` +
-  `<a href="${APPLY}" class="rw-btn rw-btn--primary rw-btn--lg rounded-full px-7 text-body shadow-none">Apply</a>` +
+  `<a href="${APPLY}" class="rw-btn rw-btn--primary rw-btn--lg rounded-full px-7 text-body shadow-none" data-apply-end="true">Apply</a>` +
   '</section>';
 describe('without an action beside it', () => {
-  it('CallToAction writes the markup it wrote before it had a slot', async () => {
+  it('CallToAction writes the markup it wrote before it had a slot, with the mark of its action', async () => {
     expect(await call()).toBe(APPLY_CALL.replace('@', 'frame'));
     expect(await call(undefined, NOT_LED)).toBe('');
   });
@@ -95,6 +95,34 @@ describe('without an action beside it', () => {
     expect(markup).toContain(`<section id="bcall000001" class="${SECTION_CLASS} `);
     expect(markup).toMatch(/<h2 class="[^"]*\btext-split\b[^"]*">\s*Come with us\s*<\/h2>/);
     expect(row(markup)).toMatch(/^\s*<a [^>]*>\s*Apply\s*<\/a>\s*$/);
+  });
+
+  it('FinalCall marks its action as the page’s last, for which the bar’s button steps aside', async () => {
+    const [action] = (await final()).match(/<a\b[^>]*>/g) ?? [];
+    expect(action).toMatch(/\sdata-apply-end(?=[\s>=])/);
+    // The mark of the first screen hides the bar's button before a script has looked: the opening's alone.
+    expect(action).not.toContain('data-apply-anchor');
+  });
+
+  it('CallToAction marks the season’s action too, and no other action', async () => {
+    const mark = /\sdata-apply-end(?=[\s>=])/;
+    expect(await call()).toMatch(mark);
+    expect(await call({ default: SHARE })).toMatch(mark);
+    const read: CallToActionBlock = {
+      ...CALL,
+      action: { kind: 'link', label: { en: 'Read more' }, href: '/about' },
+    };
+    const give: CallToActionBlock = { ...CALL, action: { kind: 'donate' } };
+    for (const block of [read, give]) {
+      const markup = await draw(CallToAction, {
+        block,
+        locale: 'en',
+        apply: APPLY,
+        donateButtonId: 'EXAMPLEBUTTON1',
+      });
+      expect(markup).toContain('<a href=');
+      expect(markup).not.toMatch(mark);
+    }
   });
 
   it('FinalCall draws nothing without words or without a way to apply', async () => {

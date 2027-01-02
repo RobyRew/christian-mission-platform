@@ -5,21 +5,22 @@
  * desk, a row each on a phone.
  *
  * The link leads to the form with that subject chosen, so it needs no script; with one the page stays where it is
- * and the form takes the focus (contact/Write.astro). It is drawn only where the form offers the subject.
+ * and the form takes the focus (apps/web, contact/Write.astro). It is drawn only where the form offers the subject.
  */
 import Picture from '@platform/content/components/Picture.astro';
-import { translator } from '@platform/i18n';
+import { type Locale, translator } from '@platform/i18n';
 
-import type { Person } from '../../about.ts';
+import type { Person } from './about.ts';
 
 interface Props {
   people: readonly Person[];
+  locale: Locale;
+  /** The address of a published copy of a picture by its name. */
+  src?: (name: string) => string;
 }
 
-const { people } = Astro.props;
-const { locale } = Astro.locals;
+const { people, locale, src = (name) => `/files/${name}` } = Astro.props;
 const t = translator(locale);
-const src = (name: string): string => `/files/${name}`;
 /** The room of a portrait, whether a picture or the letters stand in it. */
 const PORTRAIT = 'aspect-square w-full max-w-36 overflow-clip rounded-full';
 

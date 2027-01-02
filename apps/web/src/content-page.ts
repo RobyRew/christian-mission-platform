@@ -17,13 +17,14 @@ import type { Block, PageKey, RuleCard } from '@platform/content/blocks';
 import type { BlockFeeds } from '@platform/content/feeds';
 import type { PublicImage, PublishedPage } from '@platform/content/public';
 import { pageValues, resolvedText, type Values } from '@platform/content/values';
+import { ownText } from '@platform/home/pages/parts.ts';
 import { type Locale, type MessageKey, translator } from '@platform/i18n';
 import { factsOf, type PublicSeason } from '@platform/season/public';
 
 import { ContentReadError, pageContent } from './content.ts';
 import { blockFeeds } from './feeds.ts';
 import { featuredFor } from './home.ts';
-import { ownText, withSeasonLine } from './link-preview.ts';
+import { withSeasonLine } from './link-preview.ts';
 import { featuredSeason, SeasonReadError } from './season.ts';
 import { pageTitle } from './seo.ts';
 

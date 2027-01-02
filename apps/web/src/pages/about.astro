@@ -6,7 +6,7 @@
  * for a message and the one that offers a place (components/contact/Write.astro).
  *
  * - The parts are the blocks published under `about`; the people and the words of the page `contact`, whose form
- *   stands here now, stand with them (src/about.ts).
+ *   stands here now, stand with them (packages/home, pages/about.ts).
  * - `?subject=place` opens the form with "A place for a mission" chosen, and `?to=<route>` with that subject.
  * - The page answers `GET` alone: the forms post to `/contact` and `/contact/location`, which draw the answer. An
  *   answer that holds a form is `Cache-Control: no-store`, as the token in it is made for one drawing.
@@ -23,18 +23,19 @@ import RichText from '@platform/content/components/RichText.astro';
 import { safeHref } from '@platform/content/links';
 import type { PublicImage, PublishedPage } from '@platform/content/public';
 import { fallbackLang, resolvedText } from '@platform/content/values';
+import { type AboutPart, aboutParts, openingOf, PART_IDS } from '@platform/home/pages/about.ts';
+import People from '@platform/home/pages/AboutPeople.astro';
+import Words from '@platform/home/pages/AboutWords.astro';
+import PageHeader from '@platform/home/pages/PageHeader.astro';
+import PagePart from '@platform/home/pages/PagePart.astro';
+import type { PartLink } from '@platform/home/pages/parts.ts';
 import { translator } from '@platform/i18n';
 import type { PublicSeason } from '@platform/season/public';
 
-import { type AboutPart, aboutParts, openingOf, PART_IDS } from '../about.ts';
-import People from '../components/about/People.astro';
-import Words from '../components/about/Words.astro';
 import { askedSubject, PLACE, subjectsOf } from '../components/contact/form-view.ts';
 import Write from '../components/contact/Write.astro';
 import ContentPage from '../components/ContentPage.astro';
 import ErrorMessage from '../components/ErrorMessage.astro';
-import PageHeader from '../components/PageHeader.astro';
-import PagePart from '../components/PagePart.astro';
 import { ContentReadError, pageContent } from '../content.ts';
 import { loadContentPage, readersFor } from '../content-page.ts';
 import { cameFrom } from '../donate.ts';
@@ -42,7 +43,6 @@ import { freshState } from '../forms/post.ts';
 import { listedRoutes, nearCountries } from '../forms/write.ts';
 import { HomeReadError, seasonImages } from '../home.ts';
 import Site from '../layouts/Site.astro';
-import type { PartLink } from '../page-parts.ts';
 import { siteActions } from '../site-actions.ts';
 
 const NAME = 'pages.about.title';
@@ -161,6 +161,7 @@ const actions = {
 ) : (
   <Site title={t(NAME)} description={view.description}>
     <PageHeader
+      locale={locale}
       title={named ? headline : t(NAME)}
       titleLang={named ? fallbackLang(hero?.headline, locale) : undefined}
       text={sentence ?? undefined}
@@ -199,10 +200,15 @@ const actions = {
           anchor={part.anchor}
         >
           {part.kind === 'people' ? (
-            <People people={part.people} />
+            <People people={part.people} locale={locale} />
           ) : (
             part.words.block !== null && (
-              <Words block={part.words.block} values={values} lang={part.words.lang} />
+              <Words
+                block={part.words.block}
+                locale={locale}
+                values={values}
+                lang={part.words.lang}
+              />
             )
           )}
         </PagePart>

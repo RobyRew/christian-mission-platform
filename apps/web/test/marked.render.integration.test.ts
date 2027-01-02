@@ -462,7 +462,7 @@ const DATA_ATTRIBUTE = /\s(data-[a-z0-9-]+)="([^"]*)"/gi;
  * a letter is read as a text the page shows.
  */
 const NAME_ATTRIBUTE =
-  /^data-(?:theme|unit|icon|tone|state|locale|language|action|appearance|callback|sitekey|response-field-name|contact-form|apply-anchor|bar-apply|menu-action|starts-at|search-key|write-to|script|gallery-open|gallery-slide|share-open|site-settings|astro-cid-[a-z0-9]+)$/;
+  /^data-(?:theme|unit|icon|tone|state|locale|language|action|appearance|callback|sitekey|response-field-name|contact-form|apply-anchor|apply-end|bar-apply|menu-action|starts-at|search-key|write-to|script|gallery-open|gallery-slide|share-open|site-settings|astro-cid-[a-z0-9]+)$/;
 
 /** A message's hole as a marked text carries it, which a client script fills before it draws the text. */
 const HOLE = /\{[a-z][A-Za-z0-9]*\}/g;

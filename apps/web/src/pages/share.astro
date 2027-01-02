@@ -9,11 +9,11 @@
  * menu and not in the sitemap.
  */
 import type { HeroBlock } from '@platform/content/blocks';
+import PageHeader from '@platform/home/pages/PageHeader.astro';
 import { translator } from '@platform/i18n';
 import type { PublicSeason } from '@platform/season/public';
 
 import ErrorMessage from '../components/ErrorMessage.astro';
-import PageHeader from '../components/PageHeader.astro';
 import SharePanel from '../components/SharePanel.astro';
 import { ContentReadError, pageContent } from '../content.ts';
 import { featuredFor } from '../home.ts';
@@ -74,7 +74,7 @@ const share =
     description={homeDescription(found.season, found.hero, locale)}
     indexed={false}
   >
-    <PageHeader title={t('share.action')} />
+    <PageHeader locale={locale} title={t('share.action')} />
     <div class="frame pt-8 md:pt-10">
       <div class="max-w-[34rem] lg:max-w-none">
         <SharePanel

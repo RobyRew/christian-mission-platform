@@ -24,10 +24,11 @@
  * The bar is clear at the top of a page and takes the glass material once the page has scrolled: the dense glass,
  * because photographs pass under it.
  *
- * The season's button is hidden while the page shows its own main button (`data-apply-anchor`; the `pill-hidden` variant
- * of src/styles/site.css, and the rules beside it for the time before this script has looked). It keeps its
- * width in the bar meanwhile, so the wordmark and the links beside it never reflow; it stands before the controls
- * then, and they end on the edge of the bar.
+ * The season's button is hidden while the page shows its own main button: the one of its first screen
+ * (`data-apply-anchor`), or the same one again further down, at the end of the home page or in a call an editor wrote
+ * (`data-apply-end`). The `pill-hidden` variant of src/styles/site.css draws it so, and the rules beside it stand for the time before this script has looked, which
+ * only a page with the first of the two needs. It keeps its width in the bar meanwhile, so the wordmark and the links
+ * beside it never reflow; it stands before the controls then, and they end on the edge of the bar.
  */
 import './site-menu.css';
 
@@ -116,9 +117,10 @@ const LAST_DRAWING = 'size-5 @max-[18rem]:size-[min(1.25rem,8cqw)]';
             data-edit-page
           >
             <Icon name="pencil" size={17} />
-            {/* Its words are for a reader's ears and its title: beside the others in Inter, whose letters are wider than
-                those of Apple's font, they set the name of the site on two lines in Romanian and Spanish. */}
-            <span class="sr-only">{t('shell.editPage')}</span>
+            {/* Its words are drawn from 76 rem of the bar, as picture 40 of the one app has them. In a narrower one they
+                are for a reader's ears and its title: beside the others they set the name of the site on two lines in
+                Romanian, whose words are longer. */}
+            <span class="sr-only @min-[76rem]:not-sr-only">{t('shell.editPage')}</span>
           </a>
         )}
         <SiteSettings at="bar" class="hidden @min-[63rem]:block" />
@@ -228,7 +230,7 @@ const LAST_DRAWING = 'size-5 @max-[18rem]:size-[min(1.25rem,8cqw)]';
   const bar = document.querySelector<HTMLElement>('[data-site-bar]');
   const links = document.querySelector<HTMLElement>('[data-bar-links]');
   const pill = document.querySelector<HTMLElement>('[data-bar-apply]');
-  const anchor = document.querySelector('[data-apply-anchor]');
+  const actions = document.querySelectorAll('[data-apply-anchor], [data-apply-end]');
   const button = document.querySelector<HTMLElement>('[data-menu-button]');
   const menu = document.querySelector<HTMLDialogElement>('#site-menu');
 
@@ -241,14 +243,20 @@ const LAST_DRAWING = 'size-5 @max-[18rem]:size-[min(1.25rem,8cqw)]';
     mark();
   }
 
-  // The season's button of the bar is hidden while the page's own main button is on screen. Where each thing stands
-  // in either state is the style sheet's doing, also before this has run; what is added here is the travel
-  // of the links from one place to the other, which a visitor who asked for less motion does not get.
-  if (bar && pill && anchor && 'IntersectionObserver' in window) {
+  // The season's button of the bar is hidden while the page's own main button is on screen, at its start or further down.
+  // Where each thing stands in either state is the style sheet's doing, also before this has run; what is added here is
+  // the travel of the links from one place to the other, which a visitor who asked for less motion does not get.
+  if (bar && pill && actions.length > 0 && 'IntersectionObserver' in window) {
+    const inSight = new Set<Element>();
     let looked = false;
     let travel: Animation | undefined;
-    new IntersectionObserver((entries) => {
-      const onScreen = entries.at(-1)?.isIntersecting ?? false;
+    const observer = new IntersectionObserver((entries) => {
+      for (const { target, isIntersecting } of entries) {
+        if (isIntersecting) inSight.add(target);
+        else inSight.delete(target);
+      }
+      const onScreen = inSight.size > 0;
+      if (looked && onScreen === bar.hasAttribute('data-pill-hidden')) return;
       const from = links?.getBoundingClientRect().left ?? 0;
       travel?.cancel();
       bar.toggleAttribute('data-pill-hidden', onScreen);
@@ -261,7 +269,8 @@ const LAST_DRAWING = 'size-5 @max-[18rem]:size-[min(1.25rem,8cqw)]';
         );
       }
       looked = true;
-    }).observe(anchor);
+    });
+    for (const action of actions) observer.observe(action);
   }
 
   // The button says whether the menu is open; a link followed inside the menu closes it.

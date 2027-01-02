@@ -20,6 +20,11 @@ import Blocks from '@platform/content/components/Blocks.astro';
 import RichText from '@platform/content/components/RichText.astro';
 import { fallbackLang } from '@platform/content/values';
 import { dayIn } from '@platform/core/season/time';
+import PagePart from '@platform/home/pages/PagePart.astro';
+import PageParts from '@platform/home/pages/PageParts.astro';
+import { hasWords, type PartLink } from '@platform/home/pages/parts.ts';
+import { readyBlocks } from '@platform/home/pages/ready.ts';
+import Lists from '@platform/home/pages/ReadyLists.astro';
 import { translator } from '@platform/i18n';
 import { listed, readFilter } from '@platform/resources/listing';
 import {
@@ -47,12 +52,9 @@ import CalendarViews from '../components/CalendarViews.astro';
 import ContentPage from '../components/ContentPage.astro';
 import ErrorMessage from '../components/ErrorMessage.astro';
 import MonthCalendar from '../components/MonthCalendar.astro';
-import PagePart from '../components/PagePart.astro';
-import PageParts from '../components/PageParts.astro';
 import DatesFold from '../components/ready/DatesFold.astro';
 import Failed from '../components/ready/Failed.astro';
 import Letter from '../components/ready/Letter.astro';
-import Lists from '../components/ready/Lists.astro';
 import SeasonLine from '../components/ready/SeasonLine.astro';
 import ResourceFilter from '../components/resources/ResourceFilter.astro';
 import ResourceList from '../components/resources/ResourceList.astro';
@@ -61,7 +63,6 @@ import ResourceSeason from '../components/resources/ResourceSeason.astro';
 import { SEARCH_ABOVE, SEARCH_MAX } from '../components/resources/search.ts';
 import { visitFrom } from '../donate.ts';
 import Site from '../layouts/Site.astro';
-import { hasWords, type PartLink } from '../page-parts.ts';
 import {
   daysAhead,
   firstDates,
@@ -71,7 +72,6 @@ import {
   READY_PATH,
   READY_PARTS,
   type ReadyPart,
-  readyBlocks,
   readyReadersFor,
   seasonLine,
 } from '../ready.ts';
@@ -263,13 +263,13 @@ const blocksOf = {
         <>
           <Blocks blocks={hero} {...blocksOf} />
           <div class="frame">
-            <PageParts parts={parts} />
+            <PageParts locale={locale} parts={parts} />
           </div>
         </>
       ) : (
         <div class="frame pt-5 md:pt-12" data-page-header>
           <h1 class="text-display text-balance wrap-break-word text-ink">{t('ready.title')}</h1>
-          <PageParts parts={parts} />
+          <PageParts locale={locale} parts={parts} />
         </div>
       )}
 

@@ -405,13 +405,13 @@ describe('test 4: the description of Mission and of an empty page (P1-21)', () =
     const told = await load(options, readers(page('mission', [hero({ sentence })]), placed));
     if (told.state !== 'published') throw new Error('not published');
     expect(told.view.description.replaceAll('\u2009', '')).toBe(
-      '11–25 July 2027 · Example Valley. An invented sentence about the work.',
+      '11–25 July 2027, Example Valley. An invented sentence about the work.',
     );
 
     const plain = await load(options, readers(null, placed));
     if (plain.state !== 'published') throw new Error('not published');
     expect(plain.view.description.replaceAll('\u2009', '')).toBe(
-      `11–25 July 2027 · Example Valley. ${translate('en', 'pages.mission.description')}`,
+      `11–25 July 2027, Example Valley. ${translate('en', 'pages.mission.description')}`,
     );
   });
 

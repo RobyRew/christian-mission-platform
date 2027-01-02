@@ -6,23 +6,19 @@
  * is still read and kept for an address that names one. A picture opens over the grid (GalleryDialog.astro),
  * or on its own page without a script. A filter or page out of form is read as the first, never a 404; the
  * canonical address is `/gallery` whatever the query (P-43). A failed reading answers with the error page
- * (500).
+ * (500). The season's action is the bar's, as on every page but the home page (docs/slices/P1-22.md, 3.14).
  */
+import PageHeader from '@platform/home/pages/PageHeader.astro';
 import { translator } from '@platform/i18n';
 import { filterOf, pageOf, seasonAsked } from '@platform/showcase/public';
-import type { PublicSeason } from '@platform/season/public';
 import Button from '@platform/ui/components/Button.astro';
 import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
-import ClosingAction from '../../components/ClosingAction.astro';
 import ErrorMessage from '../../components/ErrorMessage.astro';
-import PageHeader from '../../components/PageHeader.astro';
 import GalleryDialog from '../../components/showcase/GalleryDialog.astro';
 import GalleryTile from '../../components/showcase/GalleryTile.astro';
 import Pager from '../../components/showcase/Pager.astro';
-import { featuredFor } from '../../home.ts';
 import Site from '../../layouts/Site.astro';
-import { SeasonReadError } from '../../season.ts';
 import {
   galleryHref,
   type GalleryPage,
@@ -39,14 +35,14 @@ const query = Astro.url.searchParams;
 const filter = filterOf(query.get('source'));
 
 let found: GalleryPage | null = null;
-let season: PublicSeason | null = null;
 try {
-  [found, season] = await Promise.all([
-    showcaseReader().gallery(filter, pageOf(query.get('page')), seasonAsked(query.get('season'))),
-    featuredFor(Astro.locals),
-  ]);
+  found = await showcaseReader().gallery(
+    filter,
+    pageOf(query.get('page')),
+    seasonAsked(query.get('season')),
+  );
 } catch (failure) {
-  if (!(failure instanceof ShowcaseReadError || failure instanceof SeasonReadError)) throw failure;
+  if (!(failure instanceof ShowcaseReadError)) throw failure;
   Astro.response.status = 500;
   Astro.response.statusText = 'Internal Server Error';
 }
@@ -61,7 +57,7 @@ const seasons = seasonLabels(found?.seasons ?? [], locale);
   </Site>
 ) : (
   <Site title={t('nav.gallery')} description={t('showcase.public.galleryIntro')}>
-    <PageHeader title={t('nav.gallery')}>
+    <PageHeader locale={locale} title={t('nav.gallery')}>
       {seasons.length > 1 && (
         <ChoiceChips
           name="season"
@@ -118,6 +114,5 @@ const seasons = seasonLabels(found?.seasons ?? [], locale);
         </>
       )}
     </div>
-    <ClosingAction locale={locale} season={season} />
   </Site>
 )}

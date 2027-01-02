@@ -16,13 +16,13 @@ export function signedInOf(value: string | undefined): SignedIn | undefined {
 }
 
 /**
- * The address, in the app, of the editor of the site's page at `path`; nothing for a page that has none: the gallery,
- * the testimonials, the newsletter, an error page. A page's key is its path without the slash, and the home page's is
- * `home`.
+ * The address, in the app, of the editor of the site's page at `path`, in the place Website (docs/slices/P1-23.md,
+ * section 4); nothing for a page that has none: the gallery, the testimonials, the newsletter, an error page. A page's
+ * key is its path without the slash, and the home page's is `home`.
  */
 export function editorPath(path: string): string | undefined {
   const key = path === '/' ? 'home' : path.slice(1);
   // `/home` is no page of the site.
   if (path === '/home' || !PAGE_KEYS.some((one) => one === key)) return undefined;
-  return `/admin/pages/${key}`;
+  return `/website/${key}`;
 }

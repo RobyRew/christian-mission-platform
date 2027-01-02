@@ -73,7 +73,7 @@ describe('calendarFile', () => {
   test('a key date names its season in its title', () => {
     const date = { ...ITEM, title: 'Registration closes', season: 'Example Camps 2027' };
     expect(linesOf(calendarFile(date, OPTIONS))).toContain(
-      'SUMMARY:Registration closes · Example Camps 2027',
+      'SUMMARY:Registration closes\\, Example Camps 2027',
     );
   });
 

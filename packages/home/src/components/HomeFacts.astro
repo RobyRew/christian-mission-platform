@@ -17,7 +17,6 @@
  * shown as a dash.
  */
 import type { FactsBlock } from '@platform/content/blocks';
-import { SECTION_CLASS } from '@platform/content/section';
 import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
 import { translator, type Locale } from '@platform/i18n';
 import type { PublicSeason } from '@platform/season/public';
@@ -25,6 +24,7 @@ import type { PublicSeason } from '@platform/season/public';
 import type { HomeState } from '../compose.ts';
 import { CONTRIBUTION_STATES, contributionOf, homeFacts } from '../facts.ts';
 import Contribution from './Contribution.astro';
+import { HOME_SECTION } from './section.ts';
 
 interface Props {
   block: FactsBlock | null;
@@ -66,7 +66,7 @@ const COLUMNS = ['', 'lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:g
 {facts.length > 0 && (
   <section
     id="mission"
-    class={`${SECTION_CLASS} [[data-home-hero]+&]:pt-10 lg:[[data-home-hero]+&]:pt-8`}
+    class={`${HOME_SECTION} [[data-home-hero]+&]:pt-10 lg:[[data-home-hero]+&]:pt-8`}
     aria-label={heading === '' ? t('content.page.mission') : heading}
     data-home-facts
   >
@@ -78,7 +78,7 @@ const COLUMNS = ['', 'lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:g
       ]}
     >
       {facts.map(({ key, label, value, note, labelLang, valueLang, noteLang }) => (
-        <div class="grid min-w-0 gap-x-4 border-b border-hair py-4 @[17rem]:grid-cols-[minmax(0,7fr)_minmax(0,15fr)] @[36rem]:grid-cols-[minmax(0,1fr)_minmax(0,3fr)] lg:block lg:border-0 lg:py-0">
+        <div class="grid min-w-0 gap-x-4 border-b border-hair py-3.5 @[17rem]:grid-cols-[minmax(0,7fr)_minmax(0,15fr)] @[36rem]:grid-cols-[minmax(0,1fr)_minmax(0,3fr)] lg:block lg:border-0 lg:py-0">
           <dt lang={labelLang} class="pt-1.5 text-small font-semibold text-ink-2 lg:sr-only">
             {label}
           </dt>

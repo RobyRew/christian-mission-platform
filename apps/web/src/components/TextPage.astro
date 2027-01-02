@@ -3,7 +3,7 @@
  * A page read for what it says, Privacy and Terms (docs/slices/P1-22.md, 3.14): the title, with the day its text was
  * published and the links to its parts, beside the words, which are as wide as a line of 65 letters.
  *
- * Every part is a section with an address (page-parts.ts), and no landmark of its own: a notice of 17 parts would
+ * Every part is a section with an address (packages/home, pages/parts.ts), and no landmark of its own: a notice of 17 parts would
  * give a screen reader 17 more, where its headings and the list of links already lead. Another type of block an
  * editor put on the page is drawn under the words, as on any page. The day is that of the revision drawn, as the
  * site knows no other: a correction of one letter moves it.
@@ -11,14 +11,14 @@
 import { dayText } from '@platform/content/dates';
 import type { Block } from '@platform/content/blocks';
 import Blocks from '@platform/content/components/Blocks.astro';
-import RichText from '@platform/content/components/RichText.astro';
 import { organisationDay } from '@platform/core/season/time';
+import PageHeader from '@platform/home/pages/PageHeader.astro';
+import { partLinks, textParts } from '@platform/home/pages/parts.ts';
+import SplitPage from '@platform/home/pages/SplitPage.astro';
+import TextSections from '@platform/home/pages/TextSections.astro';
 import { translator } from '@platform/i18n';
 
 import type { ContentPageView } from '../content-page.ts';
-import { partLinks, textParts } from '../page-parts.ts';
-import PageHeader from './PageHeader.astro';
-import SplitPage from './SplitPage.astro';
 
 interface Props {
   view: ContentPageView;
@@ -53,25 +53,15 @@ const since = view.publishedAt === null ? null : dayText(organisationDay(view.pu
     feeds={view.feeds}
   />
 ) : parts.length === 0 ? (
-  <PageHeader title={view.heading} />
+  <PageHeader locale={locale} title={view.heading} />
 ) : (
   <SplitPage
+    locale={locale}
     title={view.heading}
     note={since === null ? undefined : t('pages.since', { day: since })}
     parts={partLinks(parts)}
   >
-    <div class="flex max-w-measure min-w-0 flex-col gap-7 text-body text-ink md:text-[1.125rem]">
-      {parts.map(({ id, name, lang, block }) => (
-        <section
-          id={id}
-          lang={lang}
-          class="flex flex-col gap-3 wrap-break-word [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-ink-2 [&_h3]:mt-2 [&_h3]:text-body!"
-        >
-          {name !== null && <h2 class="-mb-1 text-sub text-ink">{name}</h2>}
-          {block !== null && <RichText block={block} locale={locale} values={view.values} />}
-        </section>
-      ))}
-    </div>
+    <TextSections parts={parts} locale={locale} values={view.values} />
   </SplitPage>
 )}
 {view.heading !== null && others.length > 0 && (

@@ -4,11 +4,12 @@
  * everybody looks back on, with the sun at today, and the file that puts the days in a calendar. The steps are the
  * site's (`seasonLine`, apps/web/src/ready.ts), the drawing DatedLine's: across where it has room, down on a phone.
  */
-import { SECTION_CLASS } from '@platform/content/section';
 import { translator, type Locale } from '@platform/i18n';
 import DatedLine from '@platform/ui/components/DatedLine.astro';
 import type { Step } from '@platform/ui/dated-line';
 import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { HOME_SECTION } from './section.ts';
 
 interface Props {
   steps: readonly Step[];
@@ -22,8 +23,8 @@ const t = translator(locale);
 ---
 
 {steps.length > 0 && (
-  <section id="season" class={SECTION_CLASS} data-home-dates>
-    <h2 class="mb-6 text-title text-ink">{t('ready.line')}</h2>
+  <section id="season" class={HOME_SECTION} data-home-dates>
+    <h2 class="mb-5 text-title text-ink">{t('ready.line')}</h2>
     <DatedLine label={t('ready.line')} t={t} steps={steps} />
     {file !== undefined && (
       <a

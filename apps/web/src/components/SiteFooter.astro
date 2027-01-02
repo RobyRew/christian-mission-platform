@@ -65,8 +65,8 @@ const FIELD = 'footer-email';
 const LINE = 'flex list-none flex-wrap gap-x-4.5 ps-0 lg:justify-end';
 ---
 
-<footer class="mt-section bg-ground-2 pb-[env(safe-area-inset-bottom)]">
-  <div class="frame grid gap-x-24 gap-y-6 pt-8 pb-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:pt-12 lg:pb-8">
+<footer class="mt-section bg-ground-2 max-md:mt-14 pb-[env(safe-area-inset-bottom)]">
+  <div class="frame grid gap-x-24 gap-y-4 pt-8 pb-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:pt-12 lg:pb-8">
     {notifies && (
       <form
         method="post"
@@ -82,6 +82,8 @@ const LINE = 'flex list-none flex-wrap gap-x-4.5 ps-0 lg:justify-end';
         <p id={`${FIELD}-hint`} class="mt-1 max-w-[26rem] text-small text-pretty text-ink-2">
           {t('newsletter.box.intro')}
         </p>
+        {/* The field keeps the room its words take in the longest of the languages: where it would be narrower, the
+            button goes under it. */}
         <div class="mt-2 flex flex-wrap gap-2 lg:max-w-[29rem]">
           <input
             type="email"
@@ -93,7 +95,7 @@ const LINE = 'flex list-none flex-wrap gap-x-4.5 ps-0 lg:justify-end';
             autocapitalize="off"
             spellcheck="false"
             aria-describedby={`${FIELD}-hint`}
-            class="rw-field min-h-target min-w-0 flex-[1_1_10rem] bg-panel"
+            class="rw-field min-h-target min-w-0 flex-[1_1_11.875rem] bg-panel"
           />
           <button
             type="submit"
@@ -157,10 +159,11 @@ const LINE = 'flex list-none flex-wrap gap-x-4.5 ps-0 lg:justify-end';
         <li class="site-settings-line">
           <SiteSettings at="foot" />
         </li>
+        {/* Beside Settings where a phone has room for it, on a line of its own at a desk. */}
+        <li class="flex min-h-target items-center text-small text-ink-3 lg:basis-full lg:justify-end">
+          © {year} {organisation}
+        </li>
       </ul>
-      <p class="mt-2 text-small text-ink-3 lg:text-end">
-        © {year} {organisation}
-      </p>
     </div>
   </div>
 </footer>

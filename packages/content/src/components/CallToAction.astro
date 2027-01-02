@@ -12,6 +12,9 @@
  * The default slot is a second, quiet action on the row of the first, which wraps where both do not fit: the home
  * page's Share (docs/slices/P1-21.md). It is drawn alone when the block is not. A page that gives none gets the
  * markup without the row.
+ *
+ * An apply action carries `data-apply-end`: it is the season's button again, and the one of the site's bar steps aside
+ * while it is in sight (docs/slices/P1-22.md, 3.14).
  */
 import { translator, type Locale } from '@platform/i18n';
 import type { CallToActionBlock } from '../blocks.ts';
@@ -44,6 +47,8 @@ interface Drawn {
   lang?: 'en' | undefined;
   /** Donate keeps the secondary style it has everywhere (05 §2). */
   quiet?: true;
+  /** The season's own action, for which the bar's button steps aside. */
+  season?: true;
 }
 
 function drawnAction(): Drawn | undefined {
@@ -52,7 +57,7 @@ function drawnAction(): Drawn | undefined {
     case 'apply':
       return apply === undefined || apply === ''
         ? undefined
-        : { href: apply, label: t('shell.apply') };
+        : { href: apply, label: t('shell.apply'), season: true };
     case 'donate':
       return donateButtonId === undefined || donateButtonId === ''
         ? undefined
@@ -83,13 +88,23 @@ const secondary =
     </h2>
     {beside ? (
       <div class="flex flex-wrap items-center gap-3">
-        <a href={drawn.href} lang={drawn.lang} class={drawn.quiet === true ? secondary : primary}>
+        <a
+          href={drawn.href}
+          lang={drawn.lang}
+          class={drawn.quiet === true ? secondary : primary}
+          data-apply-end={drawn.season}
+        >
           {drawn.label}
         </a>
         <slot />
       </div>
     ) : (
-      <a href={drawn.href} lang={drawn.lang} class={drawn.quiet === true ? secondary : primary}>
+      <a
+        href={drawn.href}
+        lang={drawn.lang}
+        class={drawn.quiet === true ? secondary : primary}
+        data-apply-end={drawn.season}
+      >
         {drawn.label}
       </a>
     )}

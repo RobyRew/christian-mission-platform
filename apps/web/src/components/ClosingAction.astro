@@ -8,7 +8,7 @@
  * The default slot is a quiet action on the row of that one, and is drawn alone when there is none: Share, on the home
  * page (docs/slices/P1-21.md).
  */
-import { SECTION_CLASS } from '@platform/content/section';
+import { HOME_SECTION } from '@platform/home/components/section.ts';
 import type { MainAction } from '@platform/home/compose';
 import { type Locale, type MessageKey, translator } from '@platform/i18n';
 import type { PublicSeason } from '@platform/season/public';
@@ -43,12 +43,12 @@ const LINES: Readonly<Record<MainAction['kind'], MessageKey>> = {
 ---
 
 {action !== null ? (
-  <section class:list={[SECTION_CLASS, 'flex flex-col items-start gap-5']} data-closing-action>
+  <section class:list={[HOME_SECTION, 'flex flex-col items-start gap-5']} data-closing-action>
     <h2 class="w-full max-w-[15ch] text-split text-balance wrap-break-word text-ink">
       {t(LINES[action.kind])}
     </h2>
     {beside ? (
-      <div class="flex flex-wrap items-center gap-3">
+      <div class="flex flex-wrap items-center gap-x-1 gap-y-3 sm:gap-x-3">
         <MainActionButton action={action} />
         <slot />
       </div>
@@ -58,7 +58,7 @@ const LINES: Readonly<Record<MainAction['kind'], MessageKey>> = {
   </section>
 ) : (
   beside && (
-    <div class={SECTION_CLASS}>
+    <div class={HOME_SECTION}>
       <slot />
     </div>
   )

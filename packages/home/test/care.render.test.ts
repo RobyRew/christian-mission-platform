@@ -1,5 +1,6 @@
-// "Who looks after you" (docs/slices/P1-22.md, 3.14): the promises an editor wrote, and the people who keep them. What
-// nobody wrote is not drawn, and no place stands beside a person. Every name is invented.
+// "Who looks after you" (docs/slices/P1-22.md, 3.14): the promises an editor wrote, and the people who keep them, each
+// with what they do and the region written for them (P-300: a region, which the editor lets be no village). What nobody
+// wrote is not drawn. Every name is invented.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { describe, expect, it } from 'vitest';
 
@@ -31,7 +32,7 @@ const PEOPLE: PeopleBlock = {
     {
       name: 'Dr. Dan Quill',
       role: { en: 'Director' },
-      region: { en: 'Harrowgate village' },
+      region: { en: 'Southern Lowlands' },
       contact: 'organisation',
     },
     { name: 'Mara Quill', role: { en: 'Programme' }, contact: 'volunteering' },
@@ -74,12 +75,50 @@ describe('who looks after you', () => {
       expect(markup).toContain(words);
   });
 
-  it('puts no place beside a person', async () => {
-    expect(await draw([PROMISES, PEOPLE])).not.toContain('Harrowgate');
-    // Nor where the people stand without the promises, as a part of the editor's own.
-    const alone = await draw([PEOPLE]);
-    expect(alone).toContain('Dr. Dan Quill');
-    expect(alone).not.toContain('Harrowgate');
+  it('draws the region written for a person after what they do, and nothing where there is none', async () => {
+    const words = (markup: string): string =>
+      markup
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .replace(/ ,/g, ',');
+    const markup = words(await draw([PROMISES, PEOPLE]));
+    expect(markup).toContain('Dr. Dan Quill Director, Southern Lowlands');
+    expect(markup).toContain('Mara Quill Programme');
+    expect(markup).not.toMatch(/Programme ?,/);
+    // The people without the promises are a part of the editor's own, and their region stands there too.
+    expect(words(await draw([PEOPLE]))).toContain('Southern Lowlands');
+  });
+
+  it('says that a region without words in the page’s language is English', async () => {
+    const markup = await draw([PROMISES, PEOPLE], { locale: 'ro' });
+    expect(markup).toMatch(/<span lang="en">\s*Southern Lowlands\s*<\/span>/);
+  });
+
+  it('has the way to write to a person right after that person, before the next one', async () => {
+    const markup = await draw([PROMISES, PEOPLE], { routes: ['organisation', 'volunteering'] });
+    const order = [
+      'Dr. Dan Quill',
+      '/about?to=organisation',
+      'Mara Quill',
+      '/about?to=volunteering',
+    ];
+    const places = order.map((words) => markup.indexOf(words));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((one, other) => one - other));
+  });
+
+  it('keeps a person and the way to write to them in one item, so the list counts its people', async () => {
+    const markup = await draw([PROMISES, PEOPLE], { routes: ['organisation', 'volunteering'] });
+    const items = [...markup.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)].map(
+      ([, inner = '']) => inner,
+    );
+    const people = items.filter((inner) => inner.includes('Quill'));
+    expect(people).toHaveLength(2);
+    expect(people.map((inner) => /\/about\?to=[a-z]+/.exec(inner)?.[0])).toEqual([
+      '/about?to=organisation',
+      '/about?to=volunteering',
+    ]);
+    expect(items).toHaveLength(PROMISES.cards.length + PEOPLE.people.length);
   });
 
   it('leads to whoever answers a subject the form offers, and to nobody else', async () => {
@@ -89,6 +128,16 @@ describe('who looks after you', () => {
     ]);
     expect(markup).toContain('Write to Dan');
     expect(await draw([PROMISES, PEOPLE], { routes: [] })).not.toContain('/about?to=');
+  });
+
+  it('holds to the same where the people stand without the promises, as a part of the editor’s own', async () => {
+    const markup = await draw([PEOPLE]);
+    expect(markup).toContain('Mara Quill');
+    expect(markup.match(/href="\/about\?to=[^"]*"/g)).toEqual([
+      'href="/about?to=organisation#write"',
+    ]);
+    expect(markup).toContain('Write to Dan');
+    expect(await draw([PEOPLE], { routes: [] })).not.toContain('/about?to=');
   });
 
   it('is not there without a promise, and says nothing in its place', async () => {

@@ -16,7 +16,7 @@ import type * as ContentModule from '../src/content.ts';
 import { pageContent } from '../src/content.ts';
 import type * as HomeModule from '../src/home.ts';
 import { HomeReadError, seasonImages } from '../src/home.ts';
-import { titleSize } from '../src/page-parts.ts';
+import { titleSize } from '@platform/home/pages/parts.ts';
 import GetInvolvedPage from '../src/pages/get-involved.astro';
 import type * as PicturesModule from '../src/pictures.ts';
 import type * as ResourcesModule from '../src/resources.ts';

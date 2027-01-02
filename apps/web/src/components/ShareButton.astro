@@ -1,14 +1,14 @@
 ---
 /**
  * Share (docs/slices/P1-21.md, "The popup"): a quiet button that opens the pictures and the link of the featured
- * season. Drawn beside the season's action on the Mission page and beside the last action of the home page, and only
- * while a season is featured.
+ * season. Drawn beside the last action of the home page, and only while a season is featured.
  *
  * It is a link to `/share`, which holds the same choices as a page. The script (src/scripts/share-open.ts) opens the
  * popup in its place, and leaves the link alone where the browser has no dialog or a modifier key is held. The sheet
  * is empty here: its panel is `/share/panel`, asked for when the button is near. The chips of the panel take their
- * styles from the page, where the season's contribution has them. Its sides give way on a small phone with enlarged
- * text, where the word alone takes the row.
+ * styles from the page, where the season's contribution has them. Its sides give way on a phone: at 320 px the words of
+ * the action and its own share one line in Romanian and Spanish, whose words are longer, and with enlarged text the word
+ * alone takes the row.
  */
 import { translator } from '@platform/i18n';
 import type { PublicSeason } from '@platform/season/public';
@@ -32,7 +32,7 @@ const offer = offerOf(await picturesFor(Astro.locals), season.id);
 <Button
   variant="quiet"
   size="large"
-  class="px-[min(1.75rem,7.5vw)]"
+  class="px-[min(1.75rem,4.5vw)]"
   href={shareHref(languageOf(offer, locale))}
   rel="nofollow"
   aria-haspopup="dialog"

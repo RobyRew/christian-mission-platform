@@ -1,0 +1,26 @@
+/*
+ * What a page of the site needs beside the theme, in both services that draw one: the site itself (`web`) and the page
+ * editor of `app`, which shows the page as visitors see it (docs/slices/P1-23.md, section 4, Website). Imported after
+ * the theme, in a sheet that Tailwind reads.
+ */
+
+/*
+ * The column every band of a page sits in: as wide as the content may be, centred, with the gutter at each
+ * side, or the safe area of the screen where that is wider.
+ */
+@utility frame {
+  width: 100%;
+  max-width: calc(var(--site-max) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline-start: max(var(--gutter), env(safe-area-inset-left));
+  padding-inline-end: max(var(--gutter), env(safe-area-inset-right));
+}
+
+/*
+ * Fields are white on the warm ground (docs/slices/P1-22.md, 3.14): the design system fills them with a grey wash,
+ * which on the paper read as a field that is off. Its line and its states stay as packages/ui gives them. The
+ * colour alone, as the chevron of a list is a background too.
+ */
+.rw-field {
+  background-color: var(--panel);
+}

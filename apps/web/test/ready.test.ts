@@ -8,6 +8,7 @@ import { describe, expect, test, vi } from 'vitest';
 
 import type { Block, StepsBlock } from '@platform/content/blocks';
 import type { PublishedPage } from '@platform/content/public';
+import { cardParts, lowered, readyBlocks } from '@platform/home/pages/ready.ts';
 import { type Locale, translator } from '@platform/i18n';
 import type { PublicResource } from '@platform/resources/listing';
 import type { PublicSeason } from '@platform/season/public';
@@ -16,14 +17,11 @@ import { calendarFile, daysFile } from '../src/calendar-file.ts';
 import { ContentReadError } from '../src/content.ts';
 import { EventReadError } from '../src/events.ts';
 import {
-  cardParts,
   daysAhead,
   firstDates,
   firstMaterials,
   letterOf,
   loadReady,
-  lowered,
-  readyBlocks,
   type ReadyReaders,
   readySpan,
   seasonLine,

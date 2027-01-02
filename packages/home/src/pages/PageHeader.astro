@@ -14,11 +14,13 @@
  */
 import Picture from '@platform/content/components/Picture.astro';
 import type { PublicImage } from '@platform/content/public';
+import type { Locale } from '@platform/i18n';
 
-import { type PartLink, titleSize } from '../page-parts.ts';
 import PageParts from './PageParts.astro';
+import { type PartLink, titleSize } from './parts.ts';
 
 interface Props {
+  locale: Locale;
   title: string;
   /** `en` when the title is an English text standing in for the page's language. */
   titleLang?: 'en' | undefined;
@@ -31,12 +33,24 @@ interface Props {
   /** The photograph the page opens with, with its alternative text in the page's language. */
   picture?: { image: PublicImage; alt: string } | undefined;
   parts?: readonly PartLink[] | undefined;
+  /** The address of a published copy of a picture by its name. */
+  src?: (name: string) => string;
 }
 
-const { title, titleLang, text, textLang, textId, id, picture, parts = [] } = Astro.props;
+const {
+  locale,
+  title,
+  titleLang,
+  text,
+  textLang,
+  textId,
+  id,
+  picture,
+  parts = [],
+  src = (name) => `/files/${name}`,
+} = Astro.props;
 const hasControl = Astro.slots.has('default');
 const hasText = text !== undefined && text !== '';
-const src = (name: string): string => `/files/${name}`;
 // The frame spans the column: the screen less its gutters, at most the site's width.
 const SIZES = '(min-width: 80rem) 75rem, (min-width: 48rem) calc(100vw - 5rem), calc(100vw - 2rem)';
 ---
@@ -109,6 +123,6 @@ const SIZES = '(min-width: 80rem) 75rem, (min-width: 48rem) calc(100vw - 5rem), 
       </p>
     )}
     <slot />
-    <PageParts parts={parts} />
+    <PageParts locale={locale} parts={parts} />
   </div>
 )}
