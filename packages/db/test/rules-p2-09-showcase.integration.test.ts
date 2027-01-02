@@ -21,7 +21,13 @@ import { directoryStore, type MediaStores } from '../../media/src/store.ts';
 import { acceptUpload } from '../../media/src/upload.ts';
 import { plainPng } from '../../media/test/support/images.ts';
 import { isShowcaseError, type ShowcaseError } from '../../showcase/src/errors.ts';
-import { getGalleryItem, listGallery } from '../../showcase/src/gallery.ts';
+import {
+  countGallery,
+  getGalleryItem,
+  listGallery,
+  pictureUses,
+  saveGalleryItem,
+} from '../../showcase/src/gallery.ts';
 import {
   pageOf,
   readPublicGallery,
@@ -38,7 +44,12 @@ import {
   withdrawOwn,
 } from '../../showcase/src/pictures.ts';
 import { noSocialPosts, type SocialPostInput, syncSocialPosts } from '../../showcase/src/social.ts';
-import { getTestimonial, listTestimonials } from '../../showcase/src/testimonials.ts';
+import {
+  getTestimonial,
+  listTestimonials,
+  nextWaiting,
+  saveTestimonial,
+} from '../../showcase/src/testimonials.ts';
 
 type Migrated = Awaited<ReturnType<typeof migratedDatabase>>;
 
@@ -168,6 +179,7 @@ async function addDraftSeason(): Promise<string> {
 async function addTestimonial(
   options: {
     author?: string | null;
+    name?: string;
     season?: string;
     consent?: boolean;
     quote?: Record<string, string>;
@@ -180,7 +192,7 @@ async function addTestimonial(
   return adminValue<string>(
     `insert into testimonial (author_id, season_id, name, quote, original_locale, photo_asset_id, status,
                               consent_given_by, consent_means, consent_recorded_by, consent_recorded_at)
-     values ($1, $2, 'Ivo', $3::jsonb, $4, $5, $6, case when $7 then 'self' end,
+     values ($1, $2, $9, $3::jsonb, $4, $5, $6, case when $7 then 'self' end,
              case when $7 then 'online' end, case when $7 then $8::uuid end,
              case when $7 then now() end)
      returning id::text as value`,
@@ -193,18 +205,22 @@ async function addTestimonial(
       options.status ?? 'pending',
       consent,
       DAN,
+      options.name ?? 'Ivo',
     ],
   );
 }
 
 async function addPicture(
-  options: { asset: string; season?: string | null; alt?: boolean } = { asset: '' },
+  options: { asset: string; season?: string | null; alt?: boolean; consent?: boolean } = {
+    asset: '',
+  },
 ): Promise<string> {
   return adminValue<string>(
-    `insert into gallery_item (asset_id, alt, season_id)
-     values ($1, case when $3 then '{"en":"Children at a table"}'::jsonb end, $2)
+    `insert into gallery_item (asset_id, alt, season_id, consent_recorded_at, consent_recorded_by)
+     values ($1, case when $3 then '{"en":"Children at a table"}'::jsonb end, $2,
+             case when $4 then now() end, case when $4 then $5::uuid end)
      returning id::text as value`,
-    [options.asset, options.season ?? null, options.alt ?? true],
+    [options.asset, options.season ?? null, options.alt ?? true, options.consent ?? true, DAN],
   );
 }
 
@@ -264,7 +280,7 @@ describe('P2-09 publishing (packages/showcase/src/pictures.ts)', () => {
   );
 
   test(
-    'a picture of the gallery is refused with invalid on alt, not_visible and not_ready, and published once none holds',
+    'a picture is refused with invalid on alt, no_consent, not_visible and not_ready, and published once none holds',
     async () => {
       const draft = await addDraftSeason();
       const publish = (id: string): Promise<unknown> =>
@@ -275,6 +291,14 @@ describe('P2-09 publishing (packages/showcase/src/pictures.ts)', () => {
       );
       expect(noAlt?.code).toBe('invalid');
       expect(noAlt?.fields).toEqual(['alt']);
+
+      const unasked = await readyImage();
+      const noConsent = await refusalOf(
+        publish(await addPicture({ asset: unasked, consent: false })),
+      );
+      expect(noConsent?.code).toBe('no_consent');
+      expect(noConsent?.fields).toEqual(['consent']);
+      expect(await visibilityOf(unasked)).toBe('private');
 
       const notVisible = await refusalOf(
         publish(await addPicture({ asset: await readyImage(), season: draft })),
@@ -336,6 +360,218 @@ describe('P2-09 publishing (packages/showcase/src/pictures.ts)', () => {
       );
       expect(again.published).toEqual([photo]);
       expect(await visibilityOf(photo)).toBe('public');
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+describe('P1-23 E3 and E4: the consent of a picture, where it is used, and the words of a testimonial', () => {
+  const managing = <T>(work: (client: Queryable) => Promise<T>): Promise<T> =>
+    run((client) => withContext(client, MANAGE, () => work(client)));
+  const moderating = <T>(work: (client: Queryable) => Promise<T>): Promise<T> =>
+    run((client) => withContext(client, MODERATE, () => work(client)));
+
+  test(
+    'the consent of a picture is kept with its moment and who said it, and stays while the picture is shown',
+    async () => {
+      const id = await addPicture({ asset: await readyImage(), consent: false });
+      const version = await managing((client) =>
+        saveGalleryItem(client, { id, expected: 1, values: { consent: true } }),
+      );
+      expect(version).toBe(2);
+      const [kept] = await admin<{ by: string; recent: boolean }>(
+        `select consent_recorded_by::text as by, consent_recorded_at > now() - interval '5 minutes' as recent
+           from gallery_item where id = $1`,
+        [id],
+      );
+      expect(kept).toEqual({ by: DAN, recent: true });
+      expect((await managing((client) => getGalleryItem(client, id))).consentAt).toBeInstanceOf(
+        Date,
+      );
+
+      // What is the same already writes nothing: the version stays, and so does the moment.
+      expect(
+        await managing((client) =>
+          saveGalleryItem(client, { id, expected: 2, values: { consent: true } }),
+        ),
+      ).toBe(2);
+
+      await run((client) =>
+        publishGalleryItem({ client, stores, context: MANAGE, id, expected: 2 }),
+      );
+      const shown = await refusalOf(
+        managing((client) =>
+          saveGalleryItem(client, { id, expected: 3, values: { consent: false } }),
+        ),
+      );
+      expect(shown?.code).toBe('published');
+      // The words alone leave the consent as it is.
+      await managing((client) =>
+        saveGalleryItem(client, { id, expected: 3, values: { caption: { en: 'At noon' } } }),
+      );
+      expect(
+        await adminValue<boolean>(
+          `select consent_recorded_at is not null as value from gallery_item where id = $1`,
+          [id],
+        ),
+      ).toBe(true);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'the database refuses a picture shown without a consent, whoever writes the mark',
+    async () => {
+      const id = await addPicture({ asset: await readyImage(), consent: false });
+      await expect(
+        managing((client) =>
+          client.query(`update gallery_item set published_at = now() where id = $1`, [id]),
+        ),
+      ).rejects.toMatchObject({ constraint: 'gallery_item_consent' });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'the three views hold what is not on the site, what is, and the posts of our accounts',
+    async () => {
+      const before = await managing((client) => countGallery(client));
+      const waiting = await addPicture({ asset: await readyImage() });
+      const shown = await addPicture({ asset: await readyImage() });
+      await run((client) =>
+        publishGalleryItem({ client, stores, context: MANAGE, id: shown, expected: 1 }),
+      );
+      const after = await managing((client) => countGallery(client));
+      expect(after).toEqual({
+        waiting: before.waiting + 1,
+        published: before.published + 1,
+        accounts: before.accounts,
+      });
+      const idsOf = async (view: 'waiting' | 'published'): Promise<string[]> =>
+        (await managing((client) => listGallery(client, view))).map((item) => item.id);
+      expect(await idsOf('waiting')).toContain(waiting);
+      expect(await idsOf('waiting')).not.toContain(shown);
+      expect(await idsOf('published')).toContain(shown);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'whoever keeps the library is told where a picture is used, and nobody else',
+    async () => {
+      const asset = await readyImage();
+      const id = await addPicture({ asset });
+      await run((client) =>
+        publishGalleryItem({ client, stores, context: MANAGE, id, expected: 1 }),
+      );
+      expect(await managing((client) => pictureUses(client, asset))).toEqual([]);
+
+      await run((client) =>
+        withContext(
+          client,
+          {
+            actor: { ...MANAGE.actor, purpose: 'seasons.manage', permissions: ['seasons.manage'] },
+          },
+          () =>
+            client.query(
+              `insert into season_photo (season_id, asset_id, position) values ($1, $2, 1)`,
+              [SUMMER_CAMPS, asset],
+            ),
+        ),
+      );
+      const page = await adminValue<string>(
+        `insert into page (key) values ('about-us') on conflict (key) do update set key = excluded.key
+         returning id::text as value`,
+      );
+      const draft = await adminValue<string>(
+        `insert into page_revision (page_id, number, blocks, created_by)
+         values ($1, (select coalesce(max(number), 0) + 1 from page_revision where page_id = $1), '[]', $2)
+         returning id::text as value`,
+        [page, DAN],
+      );
+      await admin(`insert into page_revision_media (revision_id, asset_id) values ($1, $2)`, [
+        draft,
+        asset,
+      ]);
+      expect(await managing((client) => pictureUses(client, asset))).toMatchObject([
+        { kind: 'page', page: 'about-us' },
+        { kind: 'season', season: SUMMER_CAMPS },
+      ]);
+      expect(await moderating((client) => pictureUses(client, asset))).toEqual([]);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'a testimonial whose words name a village or a team is not published, and the record says so',
+    async () => {
+      const place = await adminValue<string>(
+        `insert into location (name) values ('Lunca Mică') returning id::text as value`,
+      );
+      await admin(`insert into team (season_id, location_id, name) values ($1, $2, 'Harbour')`, [
+        SUMMER_CAMPS,
+        place,
+      ]);
+      const publish = (id: string): Promise<unknown> =>
+        run((client) => publishTestimonial({ client, stores, context: MODERATE, id, expected: 1 }));
+
+      const village = await addTestimonial({ quote: { en: 'The children of lunca mica sang' } });
+      expect((await refusalOf(publish(village)))?.code).toBe('names_place');
+      expect((await moderating((client) => getTestimonial(client, village))).namesPlace).toBe(true);
+      const team = await addTestimonial({ quote: { en: 'Thank you', ro: 'Mulțumesc, Harbour!' } });
+      expect((await refusalOf(publish(team)))?.code).toBe('names_place');
+      // The name stands over the words on the site: what follows the first name is asked too.
+      const behind = await addTestimonial({ name: 'Ana din Lunca Mică' });
+      const told = await refusalOf(publish(behind));
+      expect([told?.code, told?.fields]).toEqual(['names_place', undefined]);
+      const joined = await addTestimonial({ name: 'Ana, Harbour' });
+      expect((await refusalOf(publish(joined)))?.code).toBe('names_place');
+      expect((await moderating((client) => getTestimonial(client, joined))).namesPlace).toBe(true);
+      await expect(
+        moderating((client) =>
+          client.query(`update testimonial set status = 'published' where id = $1`, [joined]),
+        ),
+      ).rejects.toMatchObject({ constraint: 'testimonial_names_place' });
+      // A first name that is also the name of a team is what somebody is called.
+      const called = await addTestimonial({ name: 'Harbour' });
+      expect(await refusalOf(publish(called))).toBeNull();
+
+      // The controls: the same word without the capitals of the name, and the words of nobody's place.
+      const word = await addTestimonial({ quote: { en: 'We saw the harbour at dawn' } });
+      expect(await refusalOf(publish(word))).toBeNull();
+      expect((await moderating((client) => getTestimonial(client, word))).namesPlace).toBe(false);
+
+      // A translation may join one that is on the site, and it names no place either.
+      const learnt = await refusalOf(
+        moderating((client) =>
+          saveTestimonial(client, {
+            id: word,
+            expected: 2,
+            values: {
+              name: 'Ivo',
+              quote: { en: 'We saw the harbour at dawn', ro: 'Zorii din Lunca Mică' },
+              originalLocale: 'en',
+              place: null,
+              season: SUMMER_CAMPS,
+            },
+          }),
+        ),
+      );
+      expect(learnt?.code).toBe('names_place');
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'the next one that waits follows in the order of the list, and the first comes after the last',
+    async () => {
+      await admin(`update testimonial set status = 'declined' where status = 'pending'`);
+      const first = await addTestimonial();
+      const second = await addTestimonial();
+      expect(await moderating((client) => nextWaiting(client, first))).toBe(second);
+      expect(await moderating((client) => nextWaiting(client, second))).toBe(first);
+      await admin(`update testimonial set status = 'declined' where id = $1`, [second]);
+      expect(await moderating((client) => nextWaiting(client, first))).toBeNull();
     },
     LONG_TIMEOUT,
   );

@@ -1132,6 +1132,22 @@ export const statCounter = pgTable(
   (table) => [primaryKey({ columns: [table.day, table.kind, table.country, table.referrer] })],
 );
 
+/**
+ * How often each page of the site is opened, by day (docs/slices/P1-22.md, repair 40; 0107_page_visits.sql): written by
+ * `count_page_visit` alone and read by `page_visit_figures`. Nothing of a visitor.
+ */
+export const pageVisit = pgTable(
+  'page_visit',
+  {
+    day: date('day').notNull(),
+    page: text('page')
+      .notNull()
+      .references(() => page.key),
+    count: bigint('count', { mode: 'number' }).notNull().default(1),
+  },
+  (table) => [primaryKey({ columns: [table.day, table.page] })],
+);
+
 /** The daily digests that ran (docs/slices/P1-14.md, decision 18): a slot of the schedule and its window. */
 export const digestRun = pgTable('digest_run', {
   slot: instant('slot').primaryKey(),
@@ -2049,6 +2065,9 @@ export const galleryItem = pgTable('gallery_item', {
   alt: jsonb('alt').$type<Record<string, string>>(),
   caption: jsonb('caption').$type<Record<string, string>>(),
   seasonId: uuid('season_id').references(() => season.id),
+  // 0108: that whoever can be recognised agreed to it. Who recorded it is written by the database.
+  consentRecordedAt: instant('consent_recorded_at'),
+  consentRecordedBy: uuid('consent_recorded_by').references(() => person.id),
   publishedAt: instant('published_at'),
   publishedBy: uuid('published_by').references(() => person.id),
   version: integer('version').notNull().default(1),
@@ -2622,6 +2641,7 @@ export const TABLES = {
   redirect,
   content_load: contentLoad,
   stat_counter: statCounter,
+  page_visit: pageVisit,
   digest_run: digestRun,
   report_pref: reportPref,
   visit_day: visitDay,

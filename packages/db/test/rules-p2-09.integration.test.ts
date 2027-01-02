@@ -296,8 +296,8 @@ async function addGalleryItem(
 ): Promise<string> {
   const asset = options.asset ?? (await addAsset(client, 'ready'));
   const { rows } = await client.query<{ id: string }>(
-    `insert into gallery_item (asset_id, alt, season_id, published_at)
-     values ($1, '{"en":"Children at a table"}'::jsonb, $2, case when $3 then now() end)
+    `insert into gallery_item (asset_id, alt, season_id, published_at, consent_recorded_at)
+     values ($1, '{"en":"Children at a table"}'::jsonb, $2, case when $3 then now() end, now())
      returning id::text as id`,
     [asset, options.season ?? null, options.published ?? false],
   );

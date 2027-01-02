@@ -313,6 +313,7 @@ async function seed(url: string): Promise<void> {
     await client.query(
       `INSERT INTO stat_counter (day, kind, country, referrer) VALUES ('2026-12-01', 'donate', 'ZZ', '')`,
     );
+    await client.query(`INSERT INTO page_visit (day, page) VALUES ('2026-12-01', 'home')`);
     await client.query(
       `INSERT INTO digest_run (slot, window_start, window_end)
        VALUES ('2026-12-01T06:00Z', '2026-11-30T06:00Z', '2026-12-01T06:00Z')`,

@@ -29,7 +29,7 @@ import type { MediaStores } from '@platform/media/store';
 
 import { NotWithdrawnError, refusing, ShowcaseError } from './errors.ts';
 import { galleryId, lockGalleryItem } from './gallery.ts';
-import { lockTestimonial, rowsOf, testimonialId } from './testimonials.ts';
+import { lockTestimonial, NAMES_PLACE, rowsOf, testimonialId } from './testimonials.ts';
 
 export interface Base {
   client: MediaClient;
@@ -195,7 +195,8 @@ async function publishPicture(
  * guardian's that staff recorded (`no_consent`, 0070), an English text (`invalid` on `quote`), its season out
  * of draft (`not_visible`), its portrait ready (`not_ready`); (2) the portrait made public; (3) one
  * transaction: the lock of public use shared, the row locked and compared again, the portrait still public,
- * the mark, one `testimonial.publish`. A published testimonial is left as it is.
+ * the mark, one `testimonial.publish`. A published testimonial is left as it is. Words or a name that hold a village or
+ * a team are refused before the portrait is touched (`names_place`), and by the database at the mark (0108).
  */
 export async function publishTestimonial(
   options: Base & { id: unknown; expected: number },
@@ -212,6 +213,7 @@ export async function publishTestimonial(
       has_english: boolean;
       season_state: string | null;
       photo_asset_id: string | null;
+      names_place: boolean;
     }>(
       await inner.query(
         `select t.status, t.version, t.consent_recorded_at,
@@ -219,7 +221,8 @@ export async function publishTestimonial(
                          and (t.consent_given_by is distinct from 'guardian' or t.consent_recorded_by is null)
                          and testimonial_minor(t.author_id, t.season_id, t.consent_recorded_at::date)
                              is not false, false) as guardian_missing,
-                t.quote ? 'en' as has_english, s.state as season_state, t.photo_asset_id
+                t.quote ? 'en' as has_english, s.state as season_state, t.photo_asset_id,
+                ${NAMES_PLACE} as names_place
            from testimonial t left join season s on s.id = t.season_id
           where t.id = $1`,
         [id],
@@ -235,6 +238,8 @@ export async function publishTestimonial(
     throw new ShowcaseError('no_consent');
   }
   if (!read.has_english) throw new ShowcaseError('invalid', ['quote']);
+  // No field is named: it may be the words or the name, and the database does not say which.
+  if (read.names_place) throw new ShowcaseError('names_place');
   if (read.season_state === 'draft') throw new ShowcaseError('not_visible', ['season']);
 
   const published: string[] = [];
@@ -458,8 +463,8 @@ export async function deleteTestimonial(
 
 /**
  * Publishes a picture of the gallery, in the order of `publishTestimonial`: a read (`not_found`, `stale`, an
- * English alternative text or `invalid` on `alt`, its season out of draft, the picture ready), the picture
- * made public, then the mark under the lock of public use. A published picture is left as it is.
+ * English alternative text or `invalid` on `alt`, the consent of who is seen on it or `no_consent`, its season out of
+ * draft, the picture ready), the picture made public, then the mark under the lock of public use. A published picture is left as it is.
  */
 export async function publishGalleryItem(
   options: Base & { id: unknown; expected: number },
@@ -473,10 +478,12 @@ export async function publishGalleryItem(
       published_at: Date | null;
       version: number;
       has_alt: boolean;
+      consent_recorded_at: Date | null;
       season_state: string | null;
     }>(
       await inner.query(
-        `select g.asset_id, g.published_at, g.version, g.alt is not null as has_alt, s.state as season_state
+        `select g.asset_id, g.published_at, g.version, g.alt is not null as has_alt, g.consent_recorded_at,
+                s.state as season_state
            from gallery_item g left join season s on s.id = g.season_id
           where g.id = $1`,
         [id],
@@ -488,6 +495,7 @@ export async function publishGalleryItem(
   });
   if (read.published_at !== null) return NOTHING;
   if (!read.has_alt) throw new ShowcaseError('invalid', ['alt']);
+  if (read.consent_recorded_at === null) throw new ShowcaseError('no_consent', ['consent']);
   if (read.season_state === 'draft') throw new ShowcaseError('not_visible', ['season']);
 
   const published: string[] = [];

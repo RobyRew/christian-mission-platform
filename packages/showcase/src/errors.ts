@@ -6,7 +6,8 @@
  * - `invalid`: the input does not pass; `fields` says which.
  * - `stale`: the row changed since the caller read it.
  * - `exists`: the person already sent a testimonial of that season.
- * - `no_consent`: a testimonial without a consent is not published.
+ * - `no_consent`: a testimonial without a consent is not published, nor a picture without that of who is seen on it.
+ * - `names_place`: a testimonial names a region at most, never a village or a team (P-300).
  * - `not_visible`: its season is still a draft.
  * - `not_ready`: its picture is not processed yet, or failed.
  * - `published`: what is shown is withdrawn before it is changed or deleted.
@@ -21,6 +22,7 @@ export type ShowcaseErrorCode =
   | 'stale'
   | 'exists'
   | 'no_consent'
+  | 'names_place'
   | 'not_visible'
   | 'not_ready'
   | 'published'
@@ -33,7 +35,8 @@ const MESSAGES: Readonly<Record<ShowcaseErrorCode, string>> = {
   invalid: 'The input does not pass',
   stale: 'The row has changed since it was read',
   exists: 'A testimonial of that season was sent already',
-  no_consent: 'A testimonial is published with a consent',
+  no_consent: 'A testimonial and a picture are published with a consent',
+  names_place: 'A testimonial names a region at most',
   not_visible: 'Its season is a draft',
   not_ready: 'Its picture is not ready',
   published: 'It is shown: withdraw it first',
@@ -74,8 +77,8 @@ interface DatabaseRefusal {
 }
 
 /**
- * What each named check of 0040_showcase.sql and 0070_consent_tasks_retention.sql stands for: a code of its
- * own, or `invalid` on a field.
+ * What each named check of 0040_showcase.sql, 0070_consent_tasks_retention.sql and 0108_pictures_testimonials.sql
+ * stands for: a code of its own, or `invalid` on a field.
  */
 const CHECKS: Readonly<Record<string, ShowcaseError>> = {
   testimonial_shown: new ShowcaseError('published'),
@@ -88,6 +91,10 @@ const CHECKS: Readonly<Record<string, ShowcaseError>> = {
   // 0070: the author is under 18, so the consent is a guardian's, which the form names as its giver.
   testimonial_minor_consent: new ShowcaseError('invalid', ['givenBy']),
   gallery_item_publishable: new ShowcaseError('invalid', ['alt']),
+  // 0108: who is seen on a picture agreed to it, for as long as it is shown; the words of a testimonial.
+  gallery_item_consent: new ShowcaseError('no_consent', ['consent']),
+  gallery_item_shown: new ShowcaseError('published', ['consent']),
+  testimonial_names_place: new ShowcaseError('names_place', ['quote']),
   testimonial_original: new ShowcaseError('invalid', ['quote']),
   testimonial_quote_check: new ShowcaseError('invalid', ['quote']),
   testimonial_name_check: new ShowcaseError('invalid', ['name']),

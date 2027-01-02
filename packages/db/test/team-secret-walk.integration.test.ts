@@ -84,6 +84,8 @@ const LISTED: Readonly<Record<string, readonly string[]>> = {
   'says whether a typed word is a village of the list, to whoever edits the public pages': [
     'names_a_village',
   ],
+  'says whether typed words name a place or a team, never which, to whoever moderates the testimonials (0108)':
+    ['testimonial_names_place'],
   'tells a person something, after team_tells': ['task_assignee_notify', 'team_waiting_tell'],
   'asks through task_member, which asks both locks': ['task_assigned'],
   'the names of the teams alone, to aim an event or a budget: nobody stands beside them': [

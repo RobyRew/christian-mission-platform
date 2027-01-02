@@ -42,6 +42,11 @@ export interface Testimonial {
   photo: { asset: string; state: string; visibility: string } | null;
   status: Status;
   consent: { givenBy: string; means: string; recordedAt: Date } | null;
+  /**
+   * It waits and its words name a village or a team; a testimonial names a region at most (P-300) and is not published
+   * so. It is asked of those that wait alone.
+   */
+  namesPlace: boolean;
   publishedAt: Date | null;
   version: number;
   createdAt: Date;
@@ -65,17 +70,25 @@ interface Row {
   consent_given_by: string | null;
   consent_means: string | null;
   consent_recorded_at: Date | null;
+  names_place: boolean;
   published_at: Date | null;
   version: number;
   created_at: Date;
   updated_at: Date;
 }
 
+/**
+ * Whether the row `t` names a village or a team, in its words in any language or behind the first name, which stands
+ * over them on the site: `testimonial_names_place` and `testimonial_texts` of 0108.
+ */
+export const NAMES_PLACE = `testimonial_names_place(testimonial_texts(t.name, t.quote))`;
+
 export const TESTIMONIAL_SELECT = `
   select t.id, t.author_id, t.season_id, s.name as season_name, s.state as season_state, t.name, t.quote,
          t.original_locale, t.place, t.photo_asset_id, a.state as photo_state,
          a.visibility as photo_visibility, t.status, t.consent_given_by, t.consent_means,
-         t.consent_recorded_at, t.published_at, t.version, t.created_at, t.updated_at
+         t.consent_recorded_at, t.status = 'pending' and ${NAMES_PLACE} as names_place, t.published_at, t.version,
+         t.created_at, t.updated_at
     from testimonial t
     left join season s on s.id = t.season_id
     left join media_asset a on a.id = t.photo_asset_id`;
@@ -115,6 +128,7 @@ export function testimonialOf(row: Row): Testimonial {
             means: row.consent_means,
             recordedAt: row.consent_recorded_at,
           },
+    namesPlace: row.names_place,
     publishedAt: row.published_at,
     version: row.version,
     createdAt: row.created_at,
@@ -168,6 +182,40 @@ export async function getTestimonial(client: Queryable, id: string): Promise<Tes
   if (row === undefined) throw new ShowcaseError('not_found');
   await recordAccess(client, { kind: 'read', subject: 'testimonial', filter: { id }, rowCount: 1 });
   return testimonialOf(row);
+}
+
+/**
+ * The testimonial that waits after this one, in the order of the list, or the first that waits when none comes after;
+ * `null` when nothing does. It reads an id and no testimonial, so no read is recorded.
+ */
+export async function nextWaiting(client: Queryable, id: string): Promise<string | null> {
+  const row = rowsOf<{ id: string }>(
+    await client.query(
+      `select t.id from testimonial t
+        where t.status = 'pending' and t.id <> $1
+        order by (t.created_at, t.id) > (select d.created_at, d.id from testimonial d where d.id = $1) desc,
+                 t.created_at, t.id
+        limit 1`,
+      [id],
+    ),
+  )[0];
+  return row?.id ?? null;
+}
+
+/**
+ * The state and the version of a testimonial that was just decided, for the line that says so and its way back; `null`
+ * when there is none. It holds nothing of what the person said, so no read is recorded.
+ */
+export async function standingOf(
+  client: Queryable,
+  id: string,
+): Promise<{ status: Status; version: number } | null> {
+  const row = rowsOf<{ status: string; version: number }>(
+    await client.query(`select status, version from testimonial where id = $1`, [id]),
+  )[0];
+  return row === undefined || !isStatus(row.status)
+    ? null
+    : { status: row.status, version: row.version };
 }
 
 /** The seasons a testimonial of this reach may name, newest first. */

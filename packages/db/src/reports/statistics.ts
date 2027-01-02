@@ -376,6 +376,25 @@ export interface SiteFigures {
 }
 
 /**
+ * How often each page of the site was opened in the `period` days up to `today`'s day in UTC, by the key of the page
+ * (0107, `page_visit_figures`); a page nobody opened is not in it. Called under the context of `statistics.visits`.
+ */
+export async function readPageVisits(
+  client: Queryable,
+  period: number,
+  today: Date,
+): Promise<ReadonlyMap<string, number>> {
+  const last = dayOf(today);
+  const rows = rowsOf<{ page: string; total: string }>(
+    await client.query(
+      `select page, total::text as total from page_visit_figures($1::date, $2::date)`,
+      [addDays(last, -(period - 1)), last],
+    ),
+  );
+  return new Map(rows.map((row) => [row.page, Number(row.total)]));
+}
+
+/**
  * The visits and the donate presses of the `period` days up to `today`'s day in UTC, each day of it present
  * (0 where nothing was counted). Called under the context of `statistics.visits` (or the reports' job). A
  * referrer that is empty is a visit from no site; `other` stands for the hosts past the counter's bound.
