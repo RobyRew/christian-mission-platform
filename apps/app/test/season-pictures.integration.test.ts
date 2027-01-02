@@ -207,7 +207,7 @@ describe('the part on the page of the season', () => {
     });
     expect(answer?.status).toBe(200);
     const markup = answer?.body ?? '';
-    expect(textOf(mainOf(markup))).toContain('1 photograph, 1 of 39 drawn');
+    expect(textOf(mainOf(markup))).toContain('1 photograph, 1 of 39 ready');
     expect(markup).not.toContain('/pictures/photo/');
     expect(reads).toEqual([]);
   });

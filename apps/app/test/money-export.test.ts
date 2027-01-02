@@ -271,7 +271,7 @@ describe('the figures of a season in which a team still waits', () => {
     const said = pagesSaid();
     const [, , waits, decided] = said;
     expect(waits).toContain('Reconciliation of Example North');
-    expect(waits).toContain('Handed, not yet confirmed: MDL 8,000.00');
+    expect(waits).toContain('Handed over, not yet confirmed: MDL 8,000.00');
     expect(waits).toContain('If confirmed and accepted: MDL 5,498.00 to return');
     expect(waits?.join(' ')).not.toMatch(/Owed to the leader|Cash to return|-MDL/);
     expect(decided).toContain('Owed to the leader: MDL 1,250.50');
@@ -287,7 +287,7 @@ describe('the figures of a season in which a team still waits', () => {
     const teams = (sheets ?? []).find((sheet) => sheet.name === 'By team');
     expect(teams?.columns.map((column) => column.header)).toEqual([
       'Team',
-      'Allocation',
+      'Planned',
       'Currency',
       'Accepted',
       'To review',

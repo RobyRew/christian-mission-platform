@@ -486,7 +486,7 @@ describe('the sheet of a day', () => {
     const { body } = await calendar('?day=2027-07-10');
     const sheet = sheetOf(body);
     expect(wordsOf(sheet)).toContain(
-      'Training day 10:00, Community Hall It moves in Season settings',
+      'Training day 10:00, Community Hall Change it in Season settings',
     );
     expect(linksOf(sheet).join(' ')).not.toContain(TRAINING.id);
     expect(wordsOf(sheet)).not.toContain('Nothing on this day');

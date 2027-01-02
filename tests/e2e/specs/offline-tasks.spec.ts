@@ -69,7 +69,7 @@ test(
     // The sheet of the mark names what waits, each with the button that takes it back.
     const sheet = page.getByRole('dialog', { name: /^(Waiting for a signal|Așteaptă semnal)$/ });
     const row = sheet.locator('[data-sync-device] > li', { hasText: TASK });
-    await expect(row.getByRole('button', { name: /^(Take it back|Ia înapoi)$/ })).toBeVisible();
+    await expect(row.getByRole('button', { name: /^(Take it back|Nu trimite)$/ })).toBeVisible();
 
     await context.setOffline(false);
     await page.goto(`${APP_ORIGIN}/`);

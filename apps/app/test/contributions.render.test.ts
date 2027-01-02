@@ -251,7 +251,7 @@ describe('the view', () => {
   test('says what came alone once nobody still has to pay', async () => {
     const { body } = await draw({ rows: [RADU, SARA] });
     expect(wordsOf(elementOf(body, 'ul', 'class="co-sums'))).toBe('1,000 RON came from 2 people');
-    expect(wordsOf(body)).toContain('Nobody still has to pay');
+    expect(wordsOf(body)).toContain('Nobody has anything left to pay');
   });
 
   test('has four chips with how many, each an address of its own, and To pay first', async () => {

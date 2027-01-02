@@ -272,7 +272,7 @@ describe('/materials for whoever goes', () => {
     expect(empty).not.toContain('role="search"');
     vi.mocked(load.loadResources).mockResolvedValue({ ...page, seasons: [], season: undefined });
     const none = mainOf((await answer(Materials, '/materials')).body);
-    expect(textOf(none)).toContain('There is no season for you to read yet.');
+    expect(textOf(none)).toContain('You have no season with materials yet.');
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(process.stderr, 'write').mockReturnValue(true);
     vi.mocked(load.loadResources).mockRejectedValue(new Error('no database'));

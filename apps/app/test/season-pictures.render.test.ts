@@ -169,16 +169,16 @@ describe('the closed part', () => {
     for (const tag of ['form', 'img', 'details']) expect(tagsOf(markup, tag), tag).toEqual([]);
   });
 
-  test('says what is chosen and what is drawn', () => {
+  test('says what is chosen and what is ready', () => {
     const say = (locale: Locale, featured: boolean, pictures: Pictures): string =>
       picturesText(translator(locale), locale, featured, pictures.counts);
-    expect(say('en', true, closed(2, 2, 48))).toBe('2 photographs, 48 of 48 drawn');
-    expect(say('en', true, closed(1, 1, 12))).toBe('1 photograph, 12 of 39 drawn');
+    expect(say('en', true, closed(2, 2, 48))).toBe('2 photographs, 48 of 48 ready');
+    expect(say('en', true, closed(1, 1, 12))).toBe('1 photograph, 12 of 39 ready');
     // One left the site: its pictures are neither there nor awaited.
-    expect(say('en', true, closed(2, 1, 39))).toBe('2 photographs, 39 of 39 drawn');
-    expect(say('en', true, closed(0, 0, 0))).toBe(`0 of ${String(pictureCount(0))} drawn`);
+    expect(say('en', true, closed(2, 1, 39))).toBe('2 photographs, 39 of 39 ready');
+    expect(say('en', true, closed(0, 0, 0))).toBe(`0 of ${String(pictureCount(0))} ready`);
     // Between a photograph removed and the next round, more may stand than are wanted.
-    expect(say('en', true, closed(0, 0, 33))).toBe('30 of 30 drawn');
+    expect(say('en', true, closed(0, 0, 33))).toBe('30 of 30 ready');
     expect(say('en', false, closed(0, 0, 0))).toBe(t('season.hero.none'));
     expect(say('en', false, closed(3, 3, 0))).toBe('3 photographs');
   });
@@ -229,7 +229,7 @@ describe('the open part', () => {
     expect(said).toContain(t('season.pictures.sent'));
     expect(said).not.toContain(t('season.pictures.none'));
     expect(said).not.toContain(t('season.pictures.gone'));
-    expect(said).toContain('39 of 39 drawn');
+    expect(said).toContain('39 of 39 ready');
   });
 
   test('with three chosen offers no photograph and says to remove one', async () => {
@@ -348,7 +348,7 @@ describe('the open part', () => {
     expect(alt).toContain('Example Valley');
   });
 
-  test('on a season that is not on the home page says when they are drawn', async () => {
+  test('on a season that is not on the home page says when they are ready', async () => {
     const markup = await draw(opened({ chosen: [photo(1)] }), { featured: false });
     expect(words(markup)).toContain(t('season.pictures.waiting'));
     expect(words(markup)).not.toMatch(/\d+ of \d+/);

@@ -149,9 +149,9 @@ first.
   - The kept tasks (`/portal/tasks/offline`) answer `/team/tasks` and one task of it, and the addresses both had. A post
     of a task goes where it always went (`/portal/tasks`, `/portal/team/tasks/[task]`), and one that waits leads to the
     page at its short address.
-  - "Empty this phone" of the person's own settings (`components/you/device.ts`) lets go of both caches but for the mark
+  - "Remove the copies" of the person's own settings (`components/you/device.ts`) lets go of both caches but for the mark
     of whose device it is, and writes the moment of each as one far ahead, so that the worker does not fill them again
-    until "Keep them again" or "Save the rest" takes the moment away; the worker asks for that moment before each thing
+    until "Keep copies again" or "Save the rest" takes the moment away; the worker asks for that moment before each thing
     it puts in, so a reading under way stops there. The queue stays: what waits there is written nowhere else.
   - The mark: the worker writes one mark under the title of a page of the portal, only when there is something to say,
     and keeps it nowhere. On a page answered from a cache it says "Offline", or "Offline, 2 to send"; on a page of the

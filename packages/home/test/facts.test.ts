@@ -238,7 +238,7 @@ describe('acceptance 3: seasonFacts', () => {
     expect(who('announced', null)).toBeUndefined();
     expect(who('preparation', 16)).toBeUndefined();
     expect(who('in_mission', 16)).toBeUndefined();
-    const minors = { en: /^Under 18/, ro: /^Sub 18/, es: /^Si tienes menos de 18/ };
+    const minors = { en: /^Under 18/, ro: /^Sub 18/, es: /^Si eres menor de edad/ };
     const from = { en: 'From 16 years', ro: 'De la 16 ani', es: 'A partir de 16 años' };
     for (const locale of LOCALES) {
       const fact = who('registration_open', 16, locale);

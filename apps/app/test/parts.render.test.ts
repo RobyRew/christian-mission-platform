@@ -84,8 +84,8 @@ describe('the bar under a list with what is ticked in it', () => {
       text(await draw(PickBar, { locale, count, clear: '/a' }));
     expect(await said('en', 1)).toContain('1 person');
     expect(await said('en', 3)).toContain('3 people');
-    expect(await said('ro', 3)).toContain('3 oameni');
-    expect(await said('ro', 20)).toContain('20 de oameni');
+    expect(await said('ro', 3)).toContain('3 persoane');
+    expect(await said('ro', 20)).toContain('20 de persoane');
   });
 
   test('its cross is a link to the page with nothing ticked, named in words', async () => {

@@ -529,7 +529,7 @@ describe('a team’s money', () => {
     vi.mocked(loadTeamMoney).mockResolvedValue(waitingTeam());
     const waits = wordsOf(sheetOf((await draw(Team, TEAM)).main));
     expect(waits).toContain('If confirmed and accepted, Radu gives back');
-    expect(waits).toContain('Handed on 14 June By Sam, not confirmed');
+    expect(waits).toContain('Handed over on 14 June By Sam, not confirmed');
     expect(waits).not.toMatch(/(?<!accepted, )Radu gives back|You owe|owes/);
     vi.mocked(loadTeamMoney).mockResolvedValue(teamOf());
     const decided = wordsOf(sheetOf((await draw(Team, TEAM)).main));

@@ -167,8 +167,8 @@ describe('test 1: loadContentPage', () => {
     expect(entriesOf(view.values)).toEqual(expectedValues(featured, 'en'));
     expect(view.season).toEqual(featured);
     // No hero first: the frame writes the page's name as the `h1` (decision 4).
-    expect(view.heading).toBe('About');
-    expect(view.title).toBe('About · Example Mission');
+    expect(view.heading).toBe('About us');
+    expect(view.title).toBe('About us · Example Mission');
     expect(view.description).toBe(translate('en', 'pages.about.description'));
   });
 
@@ -193,7 +193,7 @@ describe('test 1: loadContentPage', () => {
     expect(result.state).toBe('published');
     if (result.state !== 'published') return;
     expect(result.view.heading).toBeNull();
-    expect(result.view.title).toBe('About · Example Mission');
+    expect(result.view.title).toBe('About us · Example Mission');
     expect(result.view.description).toBe('An invented sentence about the work.');
   });
 
@@ -243,8 +243,8 @@ describe('test 1: loadContentPage', () => {
     const result = await load({}, given);
     expect(result).toEqual({
       state: 'empty',
-      title: 'About · Example Mission',
-      heading: 'About',
+      title: 'About us · Example Mission',
+      heading: 'About us',
       description: translate('en', 'pages.about.description'),
     });
   });

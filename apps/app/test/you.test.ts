@@ -135,7 +135,7 @@ describe('who reads what', () => {
   test('is the first of the person’s roles, and never the team it is held in', () => {
     const t = translator('en');
     expect(roleOf(t, personOf(DIRECTOR))).toBe('Director');
-    expect(roleOf(t, personOf(LEADER))).toBe('Team Leader');
+    expect(roleOf(t, personOf(LEADER))).toBe('Team leader');
     expect(roleOf(t, undefined)).toBeUndefined();
     const { roles } = personOf(DIRECTOR);
     const lent = roles?.assignments.map((each) => ({ ...each, delegated: { by: 'somebody' } }));

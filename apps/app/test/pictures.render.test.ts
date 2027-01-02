@@ -361,7 +361,7 @@ describe('the posts of one picture', () => {
     const sheet = await draw(OldPage, `${POST}/${ON_SITE.id}`, { fields: off });
     expect(sheet.to).toBeUndefined();
     expect(sheet.text).toContain(t('showcase.ask.takeOff'));
-    expect(sheet.text).toContain('It goes from: Pictures to share, Summer Example.');
+    expect(sheet.text).toContain('It disappears from: Pictures to share, Summer Example.');
     expect(unpublishGalleryItem).not.toHaveBeenCalled();
     const answered = await draw(OldPage, `${POST}/${ON_SITE.id}`, {
       fields: { ...off, confirm: 'yes' },

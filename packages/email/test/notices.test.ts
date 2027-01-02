@@ -195,7 +195,7 @@ describe('10. digestMessage', () => {
       name: { en: 'Harvest', ro: ' Tabăra de Vară '.normalize('NFD') },
     };
     const message = required(digestMessage(recipient('ro'), [decomposed], SETTINGS));
-    expect(message.text).toContain('Tabăra de Vară — ');
+    expect(message.text).toContain('Tabăra de Vară. ');
     expect(message.text).not.toContain('Tabăra de Vară'.normalize('NFD'));
   });
 

@@ -1287,7 +1287,7 @@ describe('36. publish: publishPage outside a transaction, and its record writes 
       const words = textOf(asked.body);
       expect(words).toContain(t('website.publish.title', { page: t('content.page.about') }));
       expect(words).toContain(
-        'Missing: 1 text in Romanian and 1 text in Spanish. Visitors read those in English.',
+        'Missing: 1 text in Romanian and 1 text in Spanish. Visitors read English there.',
       );
     }
     expect(publishPage).not.toHaveBeenCalled();

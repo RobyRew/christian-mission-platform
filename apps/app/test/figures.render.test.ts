@@ -133,7 +133,7 @@ describe('the weeks', () => {
     expect(world.asked).toEqual([THIS]);
     const weeks = groupOf(body, 'fg-weeks');
     expect(wordsOf(weeks)).toMatch(
-      /^60 applications, 11 more than last season by now Sent each week since registration opened This season Last season /,
+      /^60 applications, 11 more than last season at this point Sent each week since registration opened This season Last season /,
     );
     expect(weeks.match(/class="fg-week"/g)).toHaveLength(14);
     expect(weeks).toContain('<title>Week from 1 February: 9. Last season: 5</title>');

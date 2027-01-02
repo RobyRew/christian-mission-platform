@@ -391,7 +391,7 @@ describe('who fetches somebody', () => {
   test('is refused for an arrival that is none, and for a form that asks something else', async () => {
     const gone = await draw({ form: { action: 'fetch', application: 'nobody.1', fetcher: '' } });
     expect(gone.status).toBe(404);
-    expect(gone.body).toContain('This is not here any more, or not within your reach.');
+    expect(gone.body).toContain('This is not here any more, or you have no access to it.');
     const other = await draw({ form: { action: 'erase', application: `${SARA.application}.4` } });
     expect(other.status).toBe(400);
     expect(world.set).toEqual([]);

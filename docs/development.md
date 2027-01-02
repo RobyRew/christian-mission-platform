@@ -513,7 +513,7 @@ from that data.
   `textContent`.
 - **The builder** of a season's questions (`apps/app`, docs/slices/P1-11.md part 2, rulings 31 to 51) is
   a section of the season's settings (`/season/form`), behind `seasons.manage` for that season, and edits the season's
-  `application` form. It lists the versions beside the draft's editor, or beside "Edit questions" without a draft; a read
+  `application` form. It lists the versions beside the draft's editor, or beside "Open a draft" without one; a read
   of `/admin/seasons/<id>/questions` leads there. `…/questions/<version>` is a version read only, by its number;
   `…/questions/<version>/preview?lang=` draws it through `FormFields`. Every action is a form of its own
   that posts `action` to `/admin/seasons/<id>/questions`, and for all but `open-draft` the draft's id (`draft`) and its

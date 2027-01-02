@@ -367,7 +367,7 @@ describe('a draft', () => {
     expect(strip(body)).toContain(`action="${POSTS}"`);
     expect(strip(body)).toMatch(/name="action" value="survey.open"/);
     expect(words(strip(body))).toContain('Send to 5 people');
-    expect(words(strip(body))).toContain('question 2 has no Spanish');
+    expect(words(strip(body))).toContain('question 2 is not in Spanish');
     vi.mocked(loadSurvey).mockResolvedValue(draftPage({ closesOn: null }));
     expect(words(strip((await draw(Survey, HERE)).body))).toContain(t('survey.strip.noDay'));
   });

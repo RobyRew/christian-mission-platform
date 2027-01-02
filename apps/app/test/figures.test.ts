@@ -35,11 +35,17 @@ const before = (part: Partial<NonNullable<SeasonPace['before']>>): SeasonPace =>
 
 describe('the headline', () => {
   test('stands against the season before as it was on the same day, and says so while that one had more later', () => {
-    expect(headline(en, 'en', 60, PACE)).toBe('60 applications, 11 more than last season by now');
-    expect(headline(en, 'en', 48, PACE)).toBe('48 applications, 1 fewer than last season by now');
-    expect(headline(en, 'en', 49, PACE)).toBe('49 applications, as many as last season by now');
+    expect(headline(en, 'en', 60, PACE)).toBe(
+      '60 applications, 11 more than last season at this point',
+    );
+    expect(headline(en, 'en', 48, PACE)).toBe(
+      '48 applications, 1 fewer than last season at this point',
+    );
+    expect(headline(en, 'en', 49, PACE)).toBe(
+      '49 applications, as many as last season at this point',
+    );
     expect(headline(ro, 'ro', 60, PACE)).toBe(
-      '60 de înscrieri, cu 11 mai multe decât sezonul trecut până acum',
+      '60 de înscrieri, cu 11 mai multe decât sezonul trecut la această dată',
     );
     expect(headline(ro, 'ro', 1, before({ weeks: [0], sameDay: 0 }))).toBe(
       '1 înscriere, cu 1 mai mult decât sezonul trecut',

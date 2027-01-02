@@ -240,7 +240,7 @@ describe('what a leader holds', () => {
     expect(words).toContain('Handed to you By Sam on 28 July 8,000.00');
     // The rejected expense is in no sum; the draft is, since the money left the envelope.
     expect(words).toContain('4 expenses paid from it 1 not sent yet −1,250.50');
-    expect(words).toContain('Allocated to the team $137.82 spent of $3,500.00');
+    expect(words).toContain('Planned for the team $137.82 spent of $3,500.00');
     expect(orange(main)).toEqual(['Add a receipt']);
   });
 
@@ -249,7 +249,7 @@ describe('what a leader holds', () => {
     expect(words).not.toContain('You hold');
     expect(words).toContain('Livada Veche Waiting for you Sam handed you 5,000.00 MDL');
     expect(words).toContain('Today, 4 August. Count it, then confirm. I have it');
-    expect(words).toContain('Handed today By Sam, not confirmed 5,000.00');
+    expect(words).toContain('Handed over today By Sam, not confirmed 5,000.00');
     expect(words).toContain('If confirmed, you hold 6,749.50 MDL');
     expect(main).toContain('mo-verdict--if');
     expect(main).toMatch(/<form[^>]*action="\/portal\/money\/[^"]*"/);

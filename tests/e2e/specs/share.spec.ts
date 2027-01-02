@@ -294,7 +294,7 @@ test.describe('Share', { tag: HOME_TAG }, () => {
         viewport: { width: 320, height: 568 },
         language: 'es',
         text: undefined,
-        line: false,
+        line: true,
       },
       {
         ...phone,

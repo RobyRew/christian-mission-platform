@@ -294,6 +294,10 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
       'The name of a program and of a file format, the same in every language.',
     'applications.export.csv': 'The name of a file format, CSV, is the same in every language.',
     'finance.export.format.csv': 'The name of a file format, CSV, is the same in every language.',
+    'finance.export.format.xlsx':
+      'The name of a program and of a file format, the same in every language.',
+    'panel.page.resource': 'Romanian says "Material", as English does.',
+    'portal.page.resource': 'Romanian says "Material", as English does.',
     'finance.board.total': 'The word for a sum of sums is "total" in every language.',
     'home.evergreen.headline':
       "The evergreen headline is the organisation's name in every language (P1-06, decision 25).",
@@ -378,6 +382,10 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
       'The name of a program and of a file format, the same in every language.',
     'applications.export.csv': 'The name of a file format, CSV, is the same in every language.',
     'finance.export.format.csv': 'The name of a file format, CSV, is the same in every language.',
+    'finance.export.format.xlsx':
+      'The name of a program and of a file format, the same in every language.',
+    'panel.page.resource': 'Spanish says "Material", as English does.',
+    'portal.page.resource': 'Spanish says "Material", as English does.',
     'finance.board.total': 'The word for a sum of sums is "total" in every language.',
     'finance.conversion.provisional': 'The Spanish word is "Provisional", as in English.',
     'content.left.block': 'The text holds only its holes, the type and the key of a block.',

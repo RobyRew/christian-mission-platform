@@ -1685,3 +1685,11 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
 - Not done: Home in Spanish with every part filled is 5.2 screens of a phone; the pictures of a page and of the opening
   are uploaded in their editors and not chosen from the library, and no consent is written down for them; a list of
   pictures or testimonials stops at 500.
+
+### 2027-01-02: every text read once in three languages
+
+- Every text was read side by side in English, Romanian and Spanish, and 1,006 changed: one thing has one name on every
+  page (materials, applications, the place of a team, who a parent or guardian is), words of computer people are gone
+  (record, second factor, void, suppressed), the sentence speaks to one person, and a button says what happens.
+- "Team Leader" and "System Admin" are written "Team leader" and "System admin" on the pages; the plan keeps its names.
+- Not done: the texts nothing asks for any more are still in the three files.

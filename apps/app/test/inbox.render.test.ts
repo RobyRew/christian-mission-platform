@@ -1097,7 +1097,9 @@ describe('25. the list, as the store gives it', () => {
     });
     const quiet = (await drawList()).main;
     const said = quiet.slice(quiet.indexOf('<div class="in-none"'));
-    expect(textOf(said)).toContain('No message waits The last one was answered on 22 November');
+    expect(textOf(said)).toContain(
+      'No messages to answer The last one was answered on 22 November',
+    );
     expect(linksOf(said)).toEqual([]);
   });
 

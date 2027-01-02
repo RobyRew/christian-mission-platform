@@ -476,9 +476,9 @@ describe('the sentences of the line', () => {
     const said = (to: Undoable['to']): string =>
       emailText(t, 'en', change({ mailed: false, to }), NOW);
     for (const to of ['accepted', 'waitlisted', 'declined', 'withdrawn'] as const) {
-      expect(said(to)).toBe('No email leaves. Elena reads it on their page.');
+      expect(said(to)).toBe('No email is sent. Elena reads it on their page.');
     }
     // That it is being read is told to nobody.
-    expect(said('in_review')).toBe('No email leaves.');
+    expect(said('in_review')).toBe('No email is sent.');
   });
 });

@@ -145,7 +145,9 @@ describe('the lines of the history', () => {
     );
     const [first, second] = rows((await draw()).body);
     expect(first?.shown).toBe('10:12 Ana Example opened an application.');
-    expect(second?.shown).toBe("10:10 Somebody who was erased opened Mihai Example's application.");
+    expect(second?.shown).toBe(
+      "10:10 Somebody whose data was erased opened Mihai Example's application.",
+    );
   });
 });
 
