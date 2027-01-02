@@ -1866,6 +1866,9 @@ export const en = {
   'panel.close': 'Close',
   'panel.help': 'Help: {about}',
   'panel.unread': 'Not read',
+  // The button of a field for a file, before and after a file is chosen (docs/panel.md, `FilePick`).
+  'panel.file.choose': 'Choose a file',
+  'panel.file.another': 'Choose another',
   // An open record: its place in the list it was opened from, and the way back after an act (docs/panel.md, `Beside`).
   'panel.record.previous': 'Previous',
   'panel.record.next': 'Next',

@@ -384,7 +384,7 @@
  * long word is hyphenated.
  */
 @media (max-width: 18rem) {
-  .app-main .rw-btn {
+  :is(.app-main, .sh) .rw-btn {
     max-width: 100%;
     height: auto;
     padding-block: 0.5rem;

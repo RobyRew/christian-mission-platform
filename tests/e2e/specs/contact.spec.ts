@@ -543,15 +543,18 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     const heading = page.getByRole('heading', { name: en['contact.summary'] });
     await expect(heading).toBeFocused();
     await expect(page.locator('#location-site')).toHaveAttribute('autofocus', '');
-    const bar = await page.locator('[data-site-bar]').boundingBox();
-    const summary = await page.locator('[data-error-summary]').boundingBox();
-    const top = await heading.boundingBox();
-    if (bar === null || summary === null || top === null) throw new Error('Nothing drawn');
-    const barBottom = bar.y + bar.height;
-    expect(summary.y).toBeGreaterThanOrEqual(barBottom);
-    expect(top.y).toBeGreaterThanOrEqual(barBottom);
-    // Just below the bar: the scroll padding's 16 px and the summary's inner space.
-    expect(top.y - barBottom).toBeLessThanOrEqual(48);
+    // WebKit gives the focus before the page has come to rest.
+    await expect(async () => {
+      const bar = await page.locator('[data-site-bar]').boundingBox();
+      const summary = await page.locator('[data-error-summary]').boundingBox();
+      const top = await heading.boundingBox();
+      if (bar === null || summary === null || top === null) throw new Error('Nothing drawn');
+      const barBottom = bar.y + bar.height;
+      expect(summary.y).toBeGreaterThanOrEqual(barBottom);
+      expect(top.y).toBeGreaterThanOrEqual(barBottom);
+      // Just below the bar: the scroll padding's 16 px and the summary's inner space.
+      expect(top.y - barBottom).toBeLessThanOrEqual(48);
+    }).toPass({ timeout: 5_000 });
     // The summary and the first field do not both fit on this screen, which is why focus is not on it.
     const field = await fields.siteFirst.boundingBox();
     if (field === null) throw new Error('No kind of place');

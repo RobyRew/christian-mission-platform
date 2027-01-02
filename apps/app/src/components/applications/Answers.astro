@@ -68,7 +68,15 @@ function linkOf(text: string): string | undefined {
     return (
       <div>
         <dt>{label}</dt>
-        <dd>{href === undefined ? text : <a href={href}>{text}</a>}</dd>
+        <dd>
+          {href === undefined ? (
+            text
+          ) : (
+            <a class="pk-reach" href={href}>
+              {text}
+            </a>
+          )}
+        </dd>
       </div>
     );
   })}

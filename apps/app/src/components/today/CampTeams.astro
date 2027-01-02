@@ -65,7 +65,7 @@ const failed = [day.now, day.late, day.cash].includes('failed');
     {rows.map(({ team, now, late, cash, phone }) => (
       <li data-team={teamColour(team.order)}>
         <div class="of-camp-text">
-          <a class="pk-team" href={withQuery(teamAt(team.id), Astro.url)}>
+          <a class="pk-team pk-reach" href={withQuery(teamAt(team.id), Astro.url)}>
             {team.name}
           </a>
           {now !== undefined && <span class="of-camp-now">{now}</span>}

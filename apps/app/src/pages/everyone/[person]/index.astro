@@ -270,7 +270,13 @@ const facts: { name: string; value: string; href?: string | undefined }[] =
               <div>
                 <dt>{fact.name}</dt>
                 <dd>
-                  {fact.href === undefined ? fact.value : <a href={fact.href}>{fact.value}</a>}
+                  {fact.href === undefined ? (
+                    fact.value
+                  ) : (
+                    <a class="pk-reach" href={fact.href}>
+                      {fact.value}
+                    </a>
+                  )}
                 </dd>
               </div>
             ))}

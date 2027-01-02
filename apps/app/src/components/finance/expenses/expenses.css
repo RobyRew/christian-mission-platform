@@ -333,7 +333,7 @@
   gap: 0.5rem;
   box-sizing: border-box;
   width: min(17.5rem, 100%);
-  min-width: 11rem;
+  min-width: min(11rem, 100%);
   min-height: 14rem;
   border: 0.0938rem dashed var(--mp-control-line);
   border-radius: var(--rw-r-ctl);
@@ -434,16 +434,6 @@
 .ex-folds > .fi-fold > summary,
 .ex-folds > .fi-fold > .fi-fold-body {
   padding-inline: 0;
-}
-
-/* What is asked takes the width of its sheet: a line of words has no half to stand in. */
-.pn .pk-question .pk-frow:has(#review-note) {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.5rem;
-}
-
-.pn .pk-question .pk-frow:has(#review-note) .pk-frow-head {
-  min-height: 0;
 }
 
 /* ---- One at a time: a phone, a tablet --------------------------------------------------------------------- */

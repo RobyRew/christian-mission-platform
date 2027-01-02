@@ -888,9 +888,9 @@ form[data-sends] :is(.fi-start-send, .fi-add-send) {
   gap: 0 1rem;
 }
 
-/* The way back to the photograph stands close under the page's title. */
+/* The way back to the photograph stands close under the page's title, and its 44 points under neither neighbour. */
 .fi-form > .fi-links {
-  margin-block: -1rem;
+  margin-block: -0.75rem;
 }
 
 .fi-links a {
@@ -1176,11 +1176,6 @@ form[data-sends] :is(.fi-start-send, .fi-add-send) {
   flex-direction: column;
   gap: 0.75rem;
   margin: 0;
-}
-
-.fi-answer .pk-frow {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.375rem;
 }
 
 /*

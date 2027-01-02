@@ -101,7 +101,9 @@ const failed = [coming, money, events].includes('failed');
   {dayTeams(course) === undefined && comingText !== undefined && (
     <section class="of-part" aria-labelledby="today-coming">
       <h2 class="of-title" id="today-coming">
-        <a href={comingHref}>{comingText}</a>
+        <a class="pk-reach" href={comingHref}>
+          {comingText}
+        </a>
       </h2>
       {people !== undefined && people.leaderless > 0 && !over && (
         <p class="of-late">
@@ -139,24 +141,18 @@ const failed = [coming, money, events].includes('failed');
   )}
 
   {left !== undefined && (
-    <a
-      class="of-part of-money"
-      href={withQuery(MONEY_PATH, Astro.url, { season: season.id })}
-      aria-labelledby="today-money today-money-left today-money-of"
-    >
-      <span class="of-title" id="today-money">
+    <a class="of-part of-money" href={withQuery(MONEY_PATH, Astro.url, { season: season.id })}>
+      <span class="of-title">
         {left.left.amountMinor < 0 ? t('panel.today.moneyOver') : t('panel.today.money')}
-      </span>
+      </span>{' '}
       <span class="of-money-line">
-        <strong id="today-money-left">
+        <strong>
           {moneyLarge(locale, {
             ...left.left,
             amountMinor: Math.abs(left.left.amountMinor),
           })}
-        </strong>
-        <span id="today-money-of">
-          {t('panel.today.moneyOf', { total: moneyText(locale, left.total) })}
-        </span>
+        </strong>{' '}
+        <span>{t('panel.today.moneyOf', { total: moneyText(locale, left.total) })}</span>
       </span>
       <Bar spent={left.total.amountMinor - left.left.amountMinor} total={left.total.amountMinor} />
     </a>
@@ -180,7 +176,9 @@ const failed = [coming, money, events].includes('failed');
                 {item.href === undefined ? (
                   <strong>{item.title}</strong>
                 ) : (
-                  <a href={item.href}>{item.title}</a>
+                  <a class="pk-reach" href={item.href}>
+                    {item.title}
+                  </a>
                 )}
                 {item.line !== undefined && item.line !== '' && <span>{item.line}</span>}
               </span>

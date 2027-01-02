@@ -37,6 +37,12 @@
   text-underline-offset: 0.2rem;
 }
 
+@media (pointer: coarse), (max-width: 47.999rem) {
+  .pk-strip-with .ap-strip-link {
+    min-height: var(--mp-target);
+  }
+}
+
 .pn-menu .ap-rare-move {
   flex-direction: column;
   align-items: flex-start;

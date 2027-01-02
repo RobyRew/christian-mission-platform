@@ -8,11 +8,12 @@ import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { PLACES } from '@platform/core/access/harness';
-import { type Locale, translator } from '@platform/i18n';
+import { type Locale, LOCALES, translator } from '@platform/i18n';
 
 import TodayPage from '../src/pages/admin/index.astro';
 import type * as TodayOf from '../src/panel/queue/today.ts';
 import type * as PersonOf from '../src/portal/person.ts';
+import { misnamed } from './support/names.ts';
 import {
   APPLICATIONS,
   COURSE,
@@ -228,6 +229,22 @@ describe('beside what waits', () => {
     expect(wordsOf(elementOf(body, 'section', 'aria-labelledby="today-next"'))).toBe(
       'Next 15 May Registration closes 10 July Training day 10:00, Example Hall',
     );
+  });
+
+  // The card of the money was named by its first words and its sum alone: the words between them stood on it and were not
+  // in its name, which in Romanian and Spanish is another order of words.
+  test.each(LOCALES)('is called by the words that stand on it, in %s', async (locale) => {
+    const body = await draw({ locale });
+    expect(misnamed(elementOf(body, 'div', 'class="of"'))).toEqual([]);
+    expect(elementOf(body, 'a', 'class="of-part of-money"')).not.toMatch(/^<a[^>]*aria-label/);
+  });
+
+  // docs/slices/P1-22.md, 3.15: 44 points under a finger (`pk-reach`, src/layouts/panel.css).
+  test('gives a finger the room of 44 points at each link that is not a whole row or card', async () => {
+    const side = elementOf(await draw(), 'div', 'class="of-side"');
+    const links = [...side.matchAll(/<a\b[^>]*>/g)].map(([tag]) => tag);
+    expect(links.length).toBeGreaterThan(3);
+    for (const tag of links) expect(tag).toMatch(/class="[^"]*\b(?:pk-reach|of-team|of-money)\b/);
   });
 
   // docs/slices/P1-24.md, 2.3, rule 5: a team beside its leader is a page of the teams, and Today is none.

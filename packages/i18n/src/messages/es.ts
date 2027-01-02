@@ -1869,6 +1869,9 @@ export const es: Record<MessageKey, string> = {
   'panel.close': 'Cerrar',
   'panel.help': 'Ayuda: {about}',
   'panel.unread': 'Sin leer',
+  // The button of a field for a file, before and after a file is chosen (docs/panel.md, `FilePick`).
+  'panel.file.choose': 'Elige un archivo',
+  'panel.file.another': 'Elige otro',
   // An open record: its place in the list it was opened from, and the way back after an act (docs/panel.md, `Beside`).
   'panel.record.previous': 'Anterior',
   'panel.record.next': 'Siguiente',

@@ -8,7 +8,7 @@
 import { type Locale, translator } from '@platform/i18n';
 import { monthOfDay, monthTitle } from '@platform/season/events/calendar';
 
-import { dayName, type Entry, headed, lineOf, weekdayShort } from './office.ts';
+import { afterNumber, type Entry, headed, lineOf, weekdayShort } from './office.ts';
 
 interface Props {
   entries: readonly Entry[];
@@ -66,11 +66,11 @@ const months = [
             <a
               class="oc-date"
               href={dayHref(day)}
-              aria-label={t('events.day.open', { day: dayName(day, locale, today) })}
               aria-current={day === today ? 'date' : undefined}
             >
-              <span>{weekdayShort(day, locale)}</span>
-              <b>{Number(day.slice(8))}</b>
+              {/* Its name begins with what stands there, and the month follows for whoever hears it (WCAG 2.5.3). */}
+              <span>{weekdayShort(day, locale)}</span> <b>{Number(day.slice(8))}</b>
+              <span class="app-sr">{afterNumber(day, locale, today)}</span>
             </a>
             {things.length === 0 ? (
               <p class="oc-none">{t('events.nothing.today')}</p>

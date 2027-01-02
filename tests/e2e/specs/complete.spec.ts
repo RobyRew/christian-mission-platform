@@ -567,6 +567,15 @@ test.describe('people taken in hand', () => {
   const take = async (page: Page, what: Locator): Promise<void> => {
     await what.scrollIntoViewIfNeeded();
     const { x, y } = await middle(what);
+    // A page that comes after another fades in over it, and until it stands a press meets neither.
+    await expect
+      .poll(() =>
+        what.evaluate(
+          (drawn, [left, top]) => drawn.contains(document.elementFromPoint(left, top)),
+          [x, y] as const,
+        ),
+      )
+      .toBe(true);
     await page.mouse.move(x, y);
     await page.mouse.down();
     // A press that trembles is still a press.

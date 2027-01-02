@@ -516,11 +516,12 @@
 .te-add {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: 0.5rem;
   margin: 0.75rem 0 0;
 }
 
-.te-add > :is(.te-input, .pk-complete) {
+.te-add > :is(.te-input, .pk-complete, .pk-file) {
   flex: 1 1 12rem;
 }
 

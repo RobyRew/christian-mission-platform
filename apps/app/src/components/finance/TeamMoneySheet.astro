@@ -172,7 +172,10 @@ const about = (each: Expense): string =>
       {sum.advance.count > 0 && (
         <li>
           <span class="mo-item-words">
-            <a href={inSeason(EXPENSES_PATH, { team: part.team.id, state: 'all' })}>
+            <a
+              class="pk-reach"
+              href={inSeason(EXPENSES_PATH, { team: part.team.id, state: 'all' })}
+            >
               {t(plural(locale, 'finance.team.paid', sum.advance.count), {
                 count: String(sum.advance.count),
               })}
@@ -193,7 +196,10 @@ const about = (each: Expense): string =>
       {sum.own.count > 0 && (
         <li>
           <span class="mo-item-words">
-            <a href={inSeason(EXPENSES_PATH, { team: part.team.id, state: 'all' })}>
+            <a
+              class="pk-reach"
+              href={inSeason(EXPENSES_PATH, { team: part.team.id, state: 'all' })}
+            >
               {t(plural(locale, 'finance.team.own', sum.own.count), {
                 count: String(sum.own.count),
               })}
@@ -262,7 +268,10 @@ const about = (each: Expense): string =>
       {look.slice(0, LOOKED).map((each) => (
         <li>
           <span class="mo-item-words">
-            <a href={inSeason(expensePath(each.id), { team: part.team.id, state: 'all' })}>
+            <a
+              class="pk-reach"
+              href={inSeason(expensePath(each.id), { team: part.team.id, state: 'all' })}
+            >
               {expenseName(t, locale, money.categories, each.current)}
             </a>
             <small>{about(each)}</small>

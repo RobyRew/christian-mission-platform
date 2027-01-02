@@ -253,7 +253,10 @@ const fault =
                   return (
                     <li>
                       <Face initials={initialsOf(person)} />
-                      <a class="ar-name" href={withQuery(applicationPath(person.application), url)}>
+                      <a
+                        class="ar-name pk-reach"
+                        href={withQuery(applicationPath(person.application), url)}
+                      >
                         {person.name}
                       </a>
                       {phone !== null && (

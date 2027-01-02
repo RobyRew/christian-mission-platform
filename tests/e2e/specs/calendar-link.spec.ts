@@ -2,11 +2,14 @@ import type { Page } from '@playwright/test';
 
 import { en } from '../../../packages/i18n/src/messages/en.ts';
 import { a11yViolations } from '../support/a11y.ts';
+import { setFactorEntries } from '../support/fake-factors.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { HOME_SEASON, setFeaturedState, withHomeAdmin } from '../support/home-fixture.ts';
+import { lowTargets } from '../support/reach.ts';
 import {
   APP_ORIGIN,
   clientHeaders,
+  FACTORS_ORIGIN,
   type FakeAccount,
   FAKE_IDP,
   HOME_TAG,
@@ -19,13 +22,17 @@ import { endProviderSessions, signIn, submit } from '../support/staff-browser.ts
 //
 // Tagged `@home`: the tests write the home database. Nadia, of the north team of the seed, is the person. Her links are
 // stopped after each test: a link is never removed.
+//
+// And the office's calendar beside its Today, in Romanian. No other spec opened these two with axe, and most of those that
+// open a page of the app do it in English alone: a day that showed "sâm. 2" and was called "Deschide sâmbătă, 2 ianuarie"
+// was met by a person first. Each of the two is looked at as a phone draws it and as a desk does.
 
 const found = FAKE_IDP.users.find((user) => user.id === 'user-nadia');
 if (found === undefined)
   throw new Error('The stand-in provider has no account of somebody who goes');
 const NADIA: FakeAccount = found;
 const PATH = '/calendar/feed?lang=en';
-const CLIENT = { made: 66, stopped: 67 } as const;
+const CLIENT = { made: 66, stopped: 67, office: 69 } as const;
 
 async function stopAll(): Promise<void> {
   await withHomeAdmin(async (client) => {
@@ -114,5 +121,47 @@ test.describe('a calendar that keeps itself', { tag: HOME_TAG }, () => {
       const never = await request.get(`${APP_ORIGIN}/feeds/${'A'.repeat(43)}.ics`, { headers });
       expect(await never.text()).toBe(file);
     });
+  });
+});
+
+test.describe("the office's day and its calendar, in Romanian", { tag: HOME_TAG }, () => {
+  const ANA = FAKE_IDP.users.find((user) => user.id === 'user-ana');
+
+  test.beforeAll(async () => {
+    await setFeaturedState(HOME_SEASON.state);
+  });
+
+  test.beforeEach(async ({ request }) => {
+    await endProviderSessions(request);
+  });
+
+  test.afterEach(async ({ request }) => {
+    if (ANA !== undefined) await setFactorEntries(request, FACTORS_ORIGIN, ANA.id, []);
+    await endProviderSessions(request);
+  });
+
+  test('a name says what stands there, and what is pressed has its room, on a phone and at a desk', async ({
+    page,
+    request,
+  }) => {
+    if (ANA === undefined) throw new Error('The stand-in provider has no account of the office');
+    await page.context().setExtraHTTPHeaders(clientHeaders(CLIENT.office));
+    await setFactorEntries(request, FACTORS_ORIGIN, ANA.id, [
+      { type: 'Totp', createdAt: new Date(Date.now() - 3_600_000).toISOString() },
+    ]);
+    await signIn(page, ANA, '/?lang=ro');
+    for (const path of ['/?lang=ro', '/calendar?lang=ro']) {
+      await page.goto(`${APP_ORIGIN}${path}`);
+      await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
+      for (const [width, height] of [
+        [390, 844],
+        [1440, 900],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        const at = `${path} at ${String(width)}`;
+        expect.soft(await a11yViolations(page), at).toEqual([]);
+        if (width === 390) expect.soft(await lowTargets(page), at).toEqual([]);
+      }
+    }
   });
 });

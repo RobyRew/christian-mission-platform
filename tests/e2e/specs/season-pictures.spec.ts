@@ -124,7 +124,8 @@ test.describe(`the photographs of a season's pictures (season-pictures) ${HOME_T
       { type: 'Totp', createdAt: new Date(Date.now() - 3_600_000).toISOString() },
     ]);
     await signIn(page, SAM, WEBSITE_PATH);
-    await expectNoScript(page);
+    // The field for the photograph brings one.
+    await expectNoScript(page, 1);
 
     // Closed: a row with what is drawn, which leads to the part.
     await expect(part(page)).toContainText(progress(0, pictureCount(0)));

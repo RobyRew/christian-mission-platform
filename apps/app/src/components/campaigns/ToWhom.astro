@@ -12,8 +12,7 @@ import { AUDIENCE_ROLES, AUDIENCE_STATUSES } from '@platform/email/campaigns/cam
 import { type Locale, translator } from '@platform/i18n';
 import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
-import { STATUS } from '../application/words.ts';
-import { countText, nameIn } from '../applications/words.ts';
+import { countText, nameIn, statusName } from '../applications/words.ts';
 import Fold from '../makers/Fold.astro';
 import { languageInText } from '../staff/words.ts';
 import type { ComposePage } from './load.ts';
@@ -58,7 +57,7 @@ const groups = [
     legend: t('message.whom.applied'),
     options: AUDIENCE_STATUSES.map((value) => ({
       value,
-      label: withCount(t(STATUS[value]), status(value)),
+      label: withCount(statusName(t, value), status(value)),
       checked: audience.statuses.includes(value),
     })),
   },
@@ -207,7 +206,7 @@ const why = (person: string): string | undefined =>
   )}
   {members.length > 0 && (
     <details class="cm-who" data-who>
-      <summary>
+      <summary class="pk-reach">
         <span class="cm-note">
           <strong>{`${counted(t, locale, 'message.who.people', members.length)}.`}</strong>{' '}
           {left.length > 0 ? left.join(' ') : `${reads}.`}

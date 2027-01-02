@@ -1,0 +1,146 @@
+/*
+ * A field for one file (FilePick.astro): a button, and beside it what it takes or the file it holds. Drawn with tokens
+ * alone, for the office's forms and for the application, whose page has no sheet of the kit's fields.
+ */
+
+.pk-file {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.875rem;
+  min-width: 0;
+  min-height: var(--mp-target);
+}
+
+/* Without the script the browser's own field is the one that is seen, and it says itself what it holds. */
+.pk-file:not([data-live]) > .pk-file-button {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pk-file:not([data-live]) > input[type='file'] {
+  flex: 1 1 14rem;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--mp-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--mp-text-small);
+}
+
+/* The styles every page starts from take the browser's own button its edge, and its words stood there as plain text. */
+.pk-file:not([data-live]) > input[type='file']::file-selector-button {
+  min-height: var(--mp-target);
+  margin-inline-end: 0.75rem;
+  padding-inline: 1.125rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 9999rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--mp-weight-heading);
+  cursor: pointer;
+}
+
+.pk-file:not([data-live]) > input[aria-invalid='true']::file-selector-button {
+  border-color: var(--rw-danger);
+}
+
+.pk-file-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--mp-target);
+  padding: 0.375rem 1.125rem 0.375rem 1rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 9999rem;
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color var(--rw-dur-1) var(--rw-ease);
+}
+
+.pk-file-button .rw-icon {
+  flex: none;
+}
+
+/* With it the field lies unseen under the button: it takes the keys and the focus, and the browser's own words hang on
+   it when the form is sent without a file. */
+.pk-file[data-live] > input[type='file'] {
+  position: absolute;
+  inset: 0 auto auto 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--mp-target);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pk-file:has(> input:focus-visible) > .pk-file-button {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+.pk-file:has(> input[aria-invalid='true']) > .pk-file-button {
+  border-color: var(--rw-danger);
+}
+
+.pk-file[data-over] > .pk-file-button {
+  border-style: dashed;
+  border-color: var(--ink);
+  background: var(--mp-press);
+}
+
+.pk-file > .pk-file-chosen {
+  flex: 1 1 8rem;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.pk-file > .pk-file-chosen:empty {
+  display: none;
+}
+
+.pk-file-chosen > strong {
+  color: var(--ink);
+  font-weight: 620;
+}
+
+.pk-file-chosen > span {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .pk-file-button:hover {
+    background: var(--mp-press);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-file-button {
+    transition: none;
+  }
+}

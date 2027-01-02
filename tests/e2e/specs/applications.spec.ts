@@ -275,15 +275,21 @@ test.describe(`the list of people (applications) ${HOME_TAG}`, () => {
           sideways: document.documentElement.scrollWidth > window.innerWidth,
         };
       }, text);
-    for (const width of [320, 390, 1024, 1440]) {
-      await page.setViewportSize({ width, height: 844 });
-      expect(await drawn('Responsabilidades'), String(width)).toEqual({
-        lines: 1,
-        sideways: false,
-      });
-      const long = await drawn('Exemplificare'.repeat(7));
-      expect(long.lines, String(width)).toBeGreaterThan(1);
-      expect(long.sideways, String(width)).toBe(false);
+    // The letters of the device, and those of the devices that have none of Apple's, which are wider.
+    // Measured before its file came, a word would stand in the letters of the machine.
+    await page.evaluate(() => document.fonts.load("760 28px 'Inter Variable'"));
+    for (const letters of ['', "'Inter Variable'"]) {
+      await title.evaluate((heading, family) => {
+        heading.style.setProperty('font-family', family, 'important');
+      }, letters);
+      for (const width of [320, 390, 1024, 1440]) {
+        const at = `${letters}, ${String(width)}`;
+        await page.setViewportSize({ width, height: 844 });
+        expect(await drawn('Responsabilidades'), at).toEqual({ lines: 1, sideways: false });
+        const long = await drawn('Exemplificare'.repeat(7));
+        expect(long.lines, at).toBeGreaterThan(1);
+        expect(long.sideways, at).toBe(false);
+      }
     }
     expect(blockedRequests).toEqual([]);
   });

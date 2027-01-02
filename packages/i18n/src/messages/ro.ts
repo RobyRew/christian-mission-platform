@@ -1862,6 +1862,9 @@ export const ro: Record<MessageKey, string> = {
   'panel.close': 'Închide',
   'panel.help': 'Ajutor: {about}',
   'panel.unread': 'Necitit',
+  // The button of a field for a file, before and after a file is chosen (docs/panel.md, `FilePick`).
+  'panel.file.choose': 'Alege un fișier',
+  'panel.file.another': 'Alege altul',
   // An open record: its place in the list it was opened from, and the way back after an act (docs/panel.md, `Beside`).
   'panel.record.previous': 'Anterior',
   'panel.record.next': 'Următor',

@@ -209,11 +209,12 @@ export async function accountChanged(request: APIRequestContext, who: FakeAccoun
 
 /**
  * The page carries no script of its own. The frame of the panel has one, the search's (docs/slices/P1-22.md, 3.2),
- * outside `main`; a page without that frame holds none at all.
+ * outside `main`; a page without that frame holds none at all. `parts` is how many parts of it bring one of theirs, as
+ * the field for a file does (docs/panel.md, `FilePick`).
  */
-export async function expectNoScript(page: Page): Promise<void> {
+export async function expectNoScript(page: Page, parts = 0): Promise<void> {
   const framed = (await page.locator('[data-search]').count()) > 0;
-  await expect(page.locator(framed ? 'main script' : 'script')).toHaveCount(0);
+  await expect(page.locator(framed ? 'main script' : 'script')).toHaveCount(parts);
 }
 
 /** The screen rules of ruling 50 as the browser draws them, measured on the page's `main`. */

@@ -17,6 +17,7 @@ import Part from '../makers/Part.astro';
 import Parts from '../makers/Parts.astro';
 import Action from '../panel/Action.astro';
 import Badge from '../panel/Badge.astro';
+import FilePick from '../panel/FilePick.astro';
 import Help from '../panel/Help.astro';
 import SeasonPictures from '../season-pictures/SeasonPictures.astro';
 import { GALLERY_PATH } from '../showcase/paths.ts';
@@ -452,13 +453,14 @@ const preview = (() => {
                     ? t('season.hero.uploadTitle')
                     : t('season.hero.uploadAnother')}
                 </label>
-                <input
+                <FilePick
+                  locale={locale}
                   id="hero-file"
-                  type="file"
                   name="file"
+                  icon="image"
                   accept="image/jpeg,image/png,image/webp,image/avif"
                   required
-                  aria-describedby="hero-file-hint hero-file-after"
+                  describedby="hero-file-hint hero-file-after"
                 />
                 <p id="hero-file-hint" class="se-hint">
                   {t('season.hint.file')}

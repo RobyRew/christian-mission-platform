@@ -217,6 +217,13 @@
   cursor: pointer;
 }
 
+/* Under a finger the field under it stands clear of it. */
+@media (pointer: coarse), (max-width: 47.999rem) {
+  .one-label:has(> .one-info) {
+    margin-bottom: 0.75rem;
+  }
+}
+
 .one-info[aria-expanded='true'] {
   color: var(--ink);
 }
@@ -321,26 +328,6 @@ select.one-input {
 .one-input:-webkit-autofill {
   -webkit-text-fill-color: var(--ink);
   box-shadow: inset 0 0 0 100vmax var(--one-wash);
-}
-
-.one-file {
-  width: 100%;
-  min-height: var(--mp-target);
-  color: var(--ink-2);
-  font-size: 0.9375rem;
-}
-
-.one-file::file-selector-button {
-  min-height: var(--mp-target);
-  margin-inline-end: 0.75rem;
-  padding-inline: 1.125rem;
-  border: 0.0625rem solid var(--ink);
-  border-radius: 1.5rem;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 /* An address that is proven is a line, not a field. */

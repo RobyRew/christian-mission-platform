@@ -347,7 +347,9 @@ const mayClose = ways.close && money.over && closing.pending === 0;
             {row.href === undefined ? (
               <span>{row.line.text}</span>
             ) : (
-              <a href={row.href}>{row.line.text}</a>
+              <a class="pk-reach" href={row.href}>
+                {row.line.text}
+              </a>
             )}
           </span>
         </li>
@@ -364,7 +366,12 @@ const mayClose = ways.close && money.over && closing.pending === 0;
         <ul>
           {went.map((each) => (
             <li>
-              <a href={inSeason(EXPENSES_PATH, { category: each.id, state: 'all' })}>{each.name}</a>
+              <a
+                class="pk-reach"
+                href={inSeason(EXPENSES_PATH, { category: each.id, state: 'all' })}
+              >
+                {each.name}
+              </a>
               <Line share={each.minor / most} bare />
               <b>
                 <Sum
@@ -400,7 +407,7 @@ const mayClose = ways.close && money.over && closing.pending === 0;
           {toPay > 0 && (
             <li>
               {opensContributions ? (
-                <a href={inSeason(CONTRIBUTIONS_PATH)}>
+                <a class="pk-reach" href={inSeason(CONTRIBUTIONS_PATH)}>
                   {t(plural(locale, 'finance.money.toPay', toPay), {
                     count: countText(locale, toPay),
                   })}

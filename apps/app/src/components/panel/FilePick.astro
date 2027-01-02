@@ -1,0 +1,137 @@
+---
+/**
+ * A field for one file of a form (docs/panel.md): a button in the page's words in place of the browser's own, which
+ * speaks the language of the browser and not the page's, and beside it the name and the size of the file it holds. With a
+ * file the same button takes another one.
+ *
+ *     <FilePick locale={locale} id="task-file" name="file" accept="image/png" kinds={t('tasks.edit.fileChoose')} required />
+ *
+ * - `words` is the act, 18 characters at most; "Choose a file" without it. `kinds` says what may be chosen, in the place
+ *   the name of the file takes.
+ * - `accept`, `required`, `invalid`, `describedby` and `form` are the input's. What may be sent, and how large, is judged
+ *   by the server.
+ *
+ * The field stays in the page: the keyboard and a screen reader find it there, its label is the button, and a file is let
+ * go on it as on the browser's own. Without a script the browser's own is drawn and the button is not. It sends nothing:
+ * the button of the form does. A receipt is photographed with ../finance/PhotoPick.astro, and a tile a material is let
+ * go on is `FileField` of packages/ui.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { HTMLAttributes } from 'astro/types';
+import Icon from '@robyrew/ui/components/Icon.astro';
+import type { IconName } from '@robyrew/ui/icons';
+
+import './file-pick.css';
+
+interface Props {
+  locale: Locale;
+  id: string;
+  name: string;
+  words?: string | undefined;
+  kinds?: string | undefined;
+  icon?: IconName;
+  accept?: string | undefined;
+  required?: boolean | undefined;
+  /** `aria-required`, for a form that answers what is missing itself. */
+  asked?: boolean | undefined;
+  invalid?: HTMLAttributes<'input'>['aria-invalid'] | boolean;
+  describedby?: string | undefined;
+  form?: string | undefined;
+}
+
+const {
+  locale,
+  id,
+  name,
+  words,
+  kinds,
+  icon = 'paperclip',
+  accept,
+  required = false,
+  asked = false,
+  invalid = false,
+  describedby,
+  form,
+} = Astro.props;
+const t = translator(locale);
+const described = [`${id}-chosen`, describedby].filter((each) => each !== undefined).join(' ');
+---
+
+<div class="pk-file" data-file-pick data-another={t('panel.file.another')}>
+  <label class="pk-file-button" for={id}>
+    <Icon name={icon} size={18} />
+    <span data-file-words>{words ?? t('panel.file.choose')}</span>
+  </label>
+  <input
+    type="file"
+    id={id}
+    name={name}
+    accept={accept}
+    required={required}
+    form={form}
+    aria-required={asked ? 'true' : undefined}
+    aria-invalid={invalid === false ? undefined : invalid === true ? 'true' : invalid}
+    aria-describedby={described}
+  />
+  <p class="pk-file-chosen" id={`${id}-chosen`} role="status" data-file-chosen>
+    {kinds}
+  </p>
+</div>
+
+<script>
+  // The button, the name and the size of a field for a file (docs/panel.md, `FilePick`).
+  import { fileSize } from './file-size.ts';
+
+  function setUp(pick: HTMLElement): void {
+    const input = pick.querySelector<HTMLInputElement>('input[type="file"]');
+    const words = pick.querySelector<HTMLElement>('[data-file-words]');
+    const chosen = pick.querySelector<HTMLElement>('[data-file-chosen]');
+    if (input === null || words === null || chosen === null) return;
+    const [asks, kinds] = [words.textContent, chosen.textContent.trim()];
+    const say = (): void => {
+      const [file] = input.files ?? [];
+      words.textContent = file === undefined ? asks : (pick.dataset['another'] ?? asks);
+      if (file === undefined) {
+        chosen.textContent = kinds;
+        return;
+      }
+      const name = document.createElement('strong');
+      name.textContent = file.name;
+      const size = document.createElement('span');
+      size.textContent = fileSize(document.documentElement.lang, file.size);
+      chosen.replaceChildren(name, ' ', size);
+    };
+    pick.dataset['live'] = '';
+    input.addEventListener('change', say);
+    // A form that is emptied, and a page the browser kept and shows again with its file.
+    input.form?.addEventListener('reset', () => setTimeout(say));
+    window.addEventListener('pageshow', say);
+    say();
+
+    // The browser's own field takes a file that is let go on it, and so does this one.
+    const holds = (event: DragEvent): boolean =>
+      event.dataTransfer?.types.includes('Files') === true;
+    pick.addEventListener('dragover', (event) => {
+      if (!holds(event)) return;
+      event.preventDefault();
+      pick.dataset['over'] = '';
+    });
+    pick.addEventListener('dragleave', (event) => {
+      if (!(event.relatedTarget instanceof Node && pick.contains(event.relatedTarget)))
+        delete pick.dataset['over'];
+    });
+    pick.addEventListener('drop', (event) => {
+      if (!holds(event)) return;
+      event.preventDefault();
+      delete pick.dataset['over'];
+      const [file] = event.dataTransfer?.files ?? [];
+      if (file === undefined) return;
+      const one = new DataTransfer();
+      one.items.add(file);
+      input.files = one.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+
+  for (const pick of document.querySelectorAll<HTMLElement>('[data-file-pick]')) setUp(pick);
+</script>

@@ -224,18 +224,11 @@ col.ar-call {
 }
 
 .ar-name {
-  position: relative;
   color: var(--ink);
   font-weight: 640;
   letter-spacing: -0.01em;
   text-decoration: none;
   overflow-wrap: anywhere;
-}
-
-.ar-name::after {
-  content: '';
-  position: absolute;
-  inset: -0.75rem 0;
 }
 
 .ar-comma {
@@ -282,6 +275,15 @@ col.ar-call {
   box-shadow: inset 0 0 0 0.125rem currentcolor;
 }
 
+/* Its outline keeps its height, and a finger has the rest of it over and under. */
+@media (pointer: coarse), (max-width: 47.999rem) {
+  .ar-driver::after {
+    content: '';
+    position: absolute;
+    inset: min(0rem, (100% - var(--mp-target)) / 2) 0;
+  }
+}
+
 .ar-row > .ar-fetch {
   color: var(--ink-2);
 }
@@ -307,7 +309,7 @@ col.ar-call {
 .ar-phone::after {
   content: '';
   position: absolute;
-  inset: -0.75rem 0;
+  inset: -0.8125rem 0;
 }
 
 .ar-table .ar-phone .rw-icon {
@@ -430,7 +432,7 @@ col.ar-call {
   }
 
   .ar-who > .ar-name {
-    display: inline;
+    max-width: 100%;
     vertical-align: baseline;
   }
 

@@ -6,7 +6,7 @@ import { seasonText } from '@platform/apply/application';
 import { AUDIENCE_ROLES, AUDIENCE_STATUSES } from '@platform/email/campaigns/campaigns';
 import type { Locale, Translate } from '@platform/i18n';
 
-import { STATUS } from '../application/words.ts';
+import { statusName } from '../applications/words.ts';
 import { roleText } from '../campaigns/words.ts';
 import type { SurveyPage } from './load.ts';
 
@@ -56,7 +56,7 @@ export function audienceGroups(
     group(
       'statuses',
       t('campaign.audience.statuses'),
-      AUDIENCE_STATUSES.map((status) => ({ value: status, label: t(STATUS[status]) })),
+      AUDIENCE_STATUSES.map((status) => ({ value: status, label: statusName(t, status) })),
     ),
     group(
       'teams',

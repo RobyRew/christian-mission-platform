@@ -249,16 +249,24 @@
 
 /* ---- The teams ------------------------------------------------------------------------------------------ */
 
-/* A name takes what it needs up to a width, so that a long one leaves the sums and the next step their room. */
+/*
+ * A name takes what it needs up to a width, so that a long one leaves the sums and the next step their room. The rows lie
+ * 0.75rem outside the text on both sides, and it is the grid itself that is wider for them: WebKit gives the columns of a
+ * subgrid nothing of a negative margin, and every sum stood that much short of its head.
+ */
 .mo-teams {
   display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(55%);
-  margin-block-start: 2rem;
+  margin: 2rem -0.75rem 0;
   scroll-margin-block-start: 6rem;
 }
 
 .mo-teams > * {
   grid-column: 1 / -1;
+}
+
+.mo-teams > :not(ul) {
+  padding-inline: 0.75rem;
 }
 
 .mo-teams-head {
@@ -284,7 +292,7 @@
 .pn .mo-teams ul {
   display: grid;
   grid-template-columns: subgrid;
-  margin: 0.25rem -0.75rem 0;
+  margin: 0.25rem 0 0;
   padding: 0;
   list-style: none;
 }
@@ -337,13 +345,12 @@
   display: none;
 }
 
+/* What is left stands over what it is of: on one line the two took the room of the team's name. */
 .mo-team-left {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: end;
+  flex-flow: column;
+  align-items: end;
   justify-self: end;
-  gap: 0 0.25rem;
 }
 
 .mo-team-left > * {
@@ -433,7 +440,11 @@
   margin-block-start: 1.875rem;
 }
 
+/* The rows of a list share their columns, so that the lines start under one another whatever the sum beside them. */
 .pn .mo-two ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.25rem minmax(3.25rem, auto);
+  column-gap: 0.75rem;
   margin: 0.5rem 0 0;
   padding: 0;
   list-style: none;
@@ -441,7 +452,8 @@
 
 .mo-two li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 5.25rem minmax(3.25rem, auto);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
   gap: 0.75rem;
   min-height: 1.9375rem;
@@ -517,11 +529,14 @@
   }
 
   .mo-team-left {
-    justify-content: start;
+    align-items: start;
+  }
+
+  .pn .mo-two ul {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .mo-two li {
-    grid-template-columns: minmax(0, 1fr) auto;
     padding-block: 0.375rem;
   }
 
@@ -548,12 +563,19 @@
   }
 
   .mo-teams {
-    grid-template-columns: fit-content(12rem) auto minmax(9rem, 1fr);
+    grid-template-columns: fit-content(12.75rem) auto minmax(9.75rem, 1fr);
     column-gap: 1.125rem;
   }
 
   .mo-team-name {
     min-width: 8.875rem;
+  }
+
+  .mo-team-left {
+    flex-flow: wrap;
+    align-items: baseline;
+    justify-content: end;
+    gap: 0 0.25rem;
   }
 
   .mo-teams-head > :last-child:not(h2) {
@@ -573,7 +595,7 @@
 
 @container mo (min-width: 41rem) {
   .mo-teams {
-    grid-template-columns: fit-content(12rem) 9.125rem auto minmax(9rem, 1fr);
+    grid-template-columns: fit-content(12.75rem) 9.125rem auto minmax(9.75rem, 1fr);
   }
 
   /* The sum's name stands over its line, and the two share the room. */
@@ -593,7 +615,48 @@
 
 @container mo (min-width: 56rem) {
   .mo-teams {
-    grid-template-columns: fit-content(22rem) 9.125rem auto minmax(9rem, 1fr);
+    grid-template-columns: fit-content(22.75rem) 9.125rem auto minmax(9.75rem, 1fr);
+  }
+}
+
+/*
+ * Under a finger every line of the two lists is as high as what is pressed in it, and a link fills its line: a name of
+ * two lines takes nothing of the one above it. A team and what the reader has to do for it are two things to press,
+ * beside each other in a wide table; where they stand one over the other, each has the half of a row of its own, and the
+ * words stay together.
+ */
+@media (pointer: coarse), (max-width: 47.999rem) {
+  .mo-two li {
+    min-height: var(--mp-target);
+  }
+
+  .pn :is(.mo-two li, .mo-next) > .pk-reach {
+    display: flex;
+    align-items: center;
+    min-height: var(--mp-target);
+    margin-block: 0;
+    padding-block: 0;
+  }
+
+  .pn .mo-plain {
+    min-height: var(--mp-target);
+  }
+
+  .mo-remark > summary {
+    min-height: var(--mp-target);
+    line-height: var(--mp-target);
+  }
+
+  @container mo (max-width: 35.999rem) {
+    .mo-team {
+      row-gap: 0;
+      padding-block: calc(var(--mp-target) - 1lh);
+    }
+
+    .pn .mo-next > .pk-reach {
+      align-items: flex-start;
+      margin-block-end: calc(1lh - var(--mp-target));
+    }
   }
 }
 
@@ -1034,7 +1097,6 @@
   width: 100%;
   margin-block-start: 1.5rem;
   border-collapse: collapse;
-  table-layout: fixed;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1057,8 +1119,10 @@
   width: 8.5rem;
 }
 
+/* A sum of five figures with its currency, in the heavy type of the last row: "11.676,41 USD". A longer one takes its
+   room from the name, which breaks: with a fixed table it ran past the edge of the page. */
 .mo-col-sum {
-  width: 6.5rem;
+  width: 9rem;
 }
 
 .mo-plan-table tr > :first-child {
@@ -1175,8 +1239,8 @@ html:has(.mo-plan) {
   margin-block-start: 1.5rem;
 }
 
-/* On a phone the two sums of a row stand under its name, beside the field. */
-@container mo (max-width: 32rem) {
+/* Where the four columns leave a name no room, the two sums of a row stand under it, beside the field. */
+@container mo (max-width: 40rem) {
   .mo-plan-table thead {
     position: absolute;
     width: 0.0625rem;

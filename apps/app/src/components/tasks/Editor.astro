@@ -25,6 +25,7 @@ import { countText } from '../applications/words.ts';
 import Action from '../panel/Action.astro';
 import Complete from '../panel/Complete.astro';
 import Face from '../panel/Face.astro';
+import FilePick from '../panel/FilePick.astro';
 import type { TeamColour } from '../panel/faces.ts';
 import QuestionFold from '../panel/QuestionFold.astro';
 import type { Values } from '../staff/form.ts';
@@ -281,14 +282,13 @@ const listed = task.items.length > 0;
             </div>
           )}
           <form method="post" action={upload} enctype="multipart/form-data" class="te-add">
-            <input
+            <FilePick
+              locale={locale}
               id="task-file-input"
               name="file"
-              type="file"
-              class="te-input"
-              required
+              kinds={t('tasks.edit.fileChoose')}
               accept="image/jpeg,image/png,image/webp,image/avif,application/pdf"
-              aria-label={t('tasks.edit.fileChoose')}
+              required
             />
             <Action>
               {task.attachmentFile === null ? t('tasks.edit.fileAdd') : t('tasks.edit.fileReplace')}

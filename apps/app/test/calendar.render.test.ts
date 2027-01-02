@@ -8,7 +8,7 @@ import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { PLACES } from '@platform/core/access/harness';
-import type { Locale } from '@platform/i18n';
+import { type Locale, LOCALES } from '@platform/i18n';
 import { EventError } from '@platform/season/events/errors';
 import type * as EventsOf from '@platform/season/events/events';
 import type { EventRow } from '@platform/season/events/events';
@@ -47,6 +47,7 @@ import {
   teamHour,
   TRAINING,
 } from './support/calendar-world.ts';
+import { misnamed } from './support/names.ts';
 import { elementOf, linksOf, wordsOf } from './support/queue-world.ts';
 import {
   actorNamed,
@@ -339,6 +340,21 @@ describe("the office's month", () => {
     expect(wordsOf(list)).toContain('Nothing today');
     expect(wordsOf(list)).toContain('Leaders’ call 19:00 to 20:00, Online');
     expect(linksOf(list)).toContain('/calendar?earlier=yes');
+  });
+
+  // The day was called "Deschide sâmbătă, 2 ianuarie" and "sâm. 2" stood on it: whoever said what they saw opened nothing.
+  test.each(LOCALES)('calls a day by what stands on it, in %s', async (locale) => {
+    const { body } = await calendar('', { locale });
+    const list = elementOf(body, 'div', 'oc-list');
+    expect(misnamed(list)).toEqual([]);
+    const today = elementOf(list, 'a', 'class="oc-date"');
+    expect(today).not.toContain('aria-label');
+    const said = {
+      en: 'Tue 6 July',
+      ro: 'mar. 6 iulie',
+      es: 'mar 6 de julio',
+    };
+    expect(wordsOf(today)).toBe(said[locale]);
   });
 
   test('leaves out what is not to be seen, and keeps it so in its links', async () => {

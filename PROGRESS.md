@@ -1649,5 +1649,18 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
 - No facts joined by dots in the app, its messages and its emails; a test reads the sources.
 - All people took the number of its columns from a style attribute, which the policy of the pages leaves out. A test
   refuses any.
-- Not done: "today" is counted in UTC in the tasks, the exchange rates, the names of exports and the calendar, and is a
-  day behind for the first hours after midnight; the page of Messages is wider than a phone at 200 % text.
+- The search of whoever has no Menu on a phone stands beside their picture on every page; it was now over the views and
+  now among them.
+
+### 2027-01-02: the days of the mission, and the small faults of a walk through the app
+
+- Today is the day in the season's time zone for the tasks, and the organisation's for the exchange rates, the names of
+  exports, the calendar and the texts of the website. It was the server's, in UTC, a day behind for the first hours after
+  midnight.
+- What a finger presses is 44 points high, a link that stands alone too; the forms' own file field is the app's, in the
+  language of the page; choices that read the same have the office's names; a label stands over its field.
+- A browser test fails when a page of the two apps reports a refusal of its own policy.
+- Text at twice its size on a phone: the name of a sender stands over the day, the button of an empty list and the frame
+  of a receipt stay in the window.
+- Not done: the previews of the website's pages are wider than a phone at 200 % text; the gallery, the testimonials and
+  the page editor still have the browser's own file field; some controls at a desk with a touch screen are 40 points high.

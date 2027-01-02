@@ -192,6 +192,34 @@ html:has(.pn .pk-savebar) {
   }
 }
 
+/* ---- Under a finger ------------------------------------------------------------------------------------- */
+
+/*
+ * What is pressed is 44 points high under a finger (docs/slices/P1-22.md, 3.15), or it is a link inside a sentence. A
+ * button never goes under it, whatever height a sheet gave it for a mouse: that is the floor, and no sheet lowers it. A
+ * link that stands alone, `pk-reach`, takes the height around its words and gives it back to what stands beside them,
+ * so that the line keeps its place; it lies over the quiet words next to it, which are not pressed. Where two such
+ * links stand closer than that, their sheet opens the rows.
+ */
+@media (pointer: coarse), (max-width: 47.999rem) {
+  .pn :is(.pk-button, .se-button) {
+    min-height: var(--mp-target) !important;
+  }
+
+  /* A name that is a row of its own, such as a team's with its colour, stays one. */
+  :where(.pk-reach) {
+    display: inline-block;
+  }
+
+  .pn .pk-reach {
+    --pk-more: max(0rem, (var(--mp-target) - 1lh) / 2);
+
+    position: relative;
+    margin-block: calc(-1 * var(--pk-more));
+    padding-block: var(--pk-more);
+  }
+}
+
 /* ---- Section and Card ---------------------------------------------------------------------------------- */
 
 .pk-section {
@@ -1666,15 +1694,23 @@ a.pk-row:active {
   border-color: var(--rw-danger);
 }
 
-@media (min-width: 48rem) {
-  .pk-frow {
+/*
+ * The label stands over its field. Only the rows of a group stand beside it, and by the room the group has, not by the
+ * window's: a sheet, a side column or a single field of a wide page drew the word at one end and the field at the other.
+ */
+.pk-fgroup-rows {
+  container: pk-rows / inline-size;
+}
+
+@container pk-rows (min-width: 36rem) {
+  .pk-fgroup-rows > .pk-frow {
     grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
     align-items: start;
     gap: 1rem;
   }
 
   /* The label stands on the line of its control, with or without help at its end. */
-  .pk-frow-head {
+  .pk-fgroup-rows > .pk-frow > .pk-frow-head {
     min-height: var(--mp-target);
   }
 }

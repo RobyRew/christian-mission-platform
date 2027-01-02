@@ -576,7 +576,7 @@
   max-width: 100%;
   margin: 0;
   /* With the text at twice its size a word of seventeen letters still has its line on a phone, beside the picture. */
-  font-size: min(1.75rem, 9.9vw - 0.29rem);
+  font-size: min(1.75rem, 9.9vw - 0.36rem);
   font-weight: 760;
   letter-spacing: -0.022em;
   line-height: 1.15;

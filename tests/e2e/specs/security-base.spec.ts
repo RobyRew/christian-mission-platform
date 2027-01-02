@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures.ts';
-import { watchRefusals } from '../support/policy.ts';
+import { takeRefusal, watchRefusals } from '../support/policy.ts';
 import { rawGet } from '../support/raw-request.ts';
 import {
   ANALYTICS,
@@ -290,6 +290,7 @@ test.describe('what a browser does with the policy of a page', () => {
 
   test('a script from the statistics origin is refused where the site counts nothing', async ({
     page,
+    policyRefusals,
   }) => {
     const refusals = await watchRefusals(page);
     let asked = false;
@@ -309,11 +310,16 @@ test.describe('what a browser does with the policy of a page', () => {
     expect(refusals[0]).toMatch(/^script-src/);
     expect(refusals[0]).toContain(STATISTICS_ORIGIN);
     expect(asked).toBe(false);
+    await takeRefusal(policyRefusals, /script-src/);
   });
 
   // Each of these is what the policy exists to refuse. That the refusal is seen here is also what gives
   // the tests above their meaning: a refusal on one of those pages would have been reported the same way.
-  test('a script written into the page is refused and reported', async ({ page }) => {
+  // The console's line is taken out of the list that fails every other test of these specs.
+  test('a script written into the page is refused and reported', async ({
+    page,
+    policyRefusals,
+  }) => {
     const refusals = await watchRefusals(page);
     await page.goto(`${WEB_ORIGIN}/preview/shell`);
 
@@ -326,9 +332,13 @@ test.describe('what a browser does with the policy of a page', () => {
     await expect.poll(() => refusals).toHaveLength(1);
     expect(refusals[0]).toMatch(/^script-src/);
     await expect(page.locator('html')).not.toHaveAttribute('data-written');
+    await takeRefusal(policyRefusals, /script-src/);
   });
 
-  test('a handler written as an attribute is refused and reported', async ({ page }) => {
+  test('a handler written as an attribute is refused and reported', async ({
+    page,
+    policyRefusals,
+  }) => {
     const refusals = await watchRefusals(page);
     await page.goto(`${WEB_ORIGIN}/preview/shell`);
 
@@ -342,9 +352,10 @@ test.describe('what a browser does with the policy of a page', () => {
     await expect.poll(() => refusals).toHaveLength(1);
     expect(refusals[0]).toMatch(/^script-src/);
     await expect(page.locator('html')).not.toHaveAttribute('data-handled');
+    await takeRefusal(policyRefusals, /script-src/);
   });
 
-  test('a style attribute is refused and reported', async ({ page }) => {
+  test('a style attribute is refused and reported', async ({ page, policyRefusals }) => {
     const refusals = await watchRefusals(page);
     await page.goto(`${WEB_ORIGIN}/preview/shell`);
 
@@ -369,6 +380,7 @@ test.describe('what a browser does with the policy of a page', () => {
     });
     expect(set).toBe('321px');
     expect(refusals).toHaveLength(1);
+    await takeRefusal(policyRefusals, /style-src/);
   });
 });
 

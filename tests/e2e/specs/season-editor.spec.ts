@@ -282,9 +282,10 @@ async function enrolSam(page: Page): Promise<void> {
 /**
  * The page carries no script of its own: the frame has the search's, and the sheet that asks its own, which opens
  * what the server drew as a modal one (docs/panel.md). The first test runs with script turned off, so neither runs.
+ * `parts` is how many parts of the page bring one, as the field for a photograph of the website does.
  */
-async function expectNoScript(page: Page): Promise<void> {
-  await expect(page.locator('main script')).toHaveCount(0);
+async function expectNoScript(page: Page, parts = 0): Promise<void> {
+  await expect(page.locator('main script')).toHaveCount(parts);
 }
 
 /** The status line of `?done` (ruling 26), above whatever else a section tells in the same way. */
@@ -426,7 +427,7 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
 
     // The place given to the new season stands with its name.
     await press(page, sectionLink(page, en['season.settings.website']), WEBSITE_PATH);
-    await expectNoScript(page);
+    await expectNoScript(page, 1);
     await openRow(page, page.locator('details#name'));
     const place = page.getByRole('group', { name: en['season.field.place'], exact: true });
     await expect(place.getByLabel(en['season.language.en'])).toHaveValue('Example Valley');
@@ -616,9 +617,16 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       main: (typeof screens)[number][2],
     ): Promise<void> {
       // The bar of the changes brings its script. The page of the churches has that one,
-      // the rows of its list, and the name of a church that completes itself. No other section has one of its own.
-      const scripts =
-        screen === 'regions' ? 3 : screen === 'season' || screen === 'season-teams' ? 1 : 0;
+      // the rows of its list, and the name of a church that completes itself. The website, in its three rows here, has
+      // that of the field for a photograph. No other section has one of its own.
+      const oneOfTheirs = [
+        'season',
+        'season-teams',
+        'season-website',
+        'season-name',
+        'season-pictures',
+      ];
+      const scripts = screen === 'regions' ? 3 : oneOfTheirs.includes(screen) ? 1 : 0;
       await expect(page.locator('main script'), screen).toHaveCount(scripts);
       await expectScreenRules(screen, width);
       const selects = await page

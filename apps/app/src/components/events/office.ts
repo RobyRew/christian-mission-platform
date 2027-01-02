@@ -178,6 +178,15 @@ export function dayShort(day: string, locale: Locale): string {
   return dayIn(day, locale, { day: 'numeric', month: 'long' });
 }
 
+/** What follows the number of a day in its name: " July", with its year when it is not that of `today`. */
+export function afterNumber(day: string, locale: Locale, today: string): string {
+  return dayIn(day, locale, {
+    day: 'numeric',
+    month: 'long',
+    ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }),
+  }).replace(/^\p{N}+/u, '');
+}
+
 /** "Sat". */
 export function weekdayShort(day: string, locale: Locale): string {
   return dayIn(day, locale, { weekday: 'short' });

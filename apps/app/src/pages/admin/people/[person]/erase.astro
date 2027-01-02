@@ -142,8 +142,10 @@ const name = subject?.name ?? '';
               {t('lifecycle.erase.answers', {
                 kind: t(KIND_WORDS[page.request.kind].name),
                 date: utcText(locale, new Date(page.request.createdAt)),
-              })}{' '}
-              <a href={requestAddress(Astro.url, page.request.id)}>
+              })}
+            </p>
+            <p>
+              <a class="pk-reach" href={requestAddress(Astro.url, page.request.id)}>
                 {t('lifecycle.erase.toRequest')}
               </a>
             </p>

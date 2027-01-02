@@ -12,6 +12,7 @@ import { type Question, textIn } from '@platform/forms/definition';
 import { messageFor } from '@platform/forms/messages';
 import type { AnswerErrorCode } from '@platform/forms/validate';
 
+import FilePick from '../../panel/FilePick.astro';
 import { type OnePage, QUESTIONS } from '../one.ts';
 import type { Choice } from '../words.ts';
 
@@ -169,17 +170,16 @@ const sealed = drawn
                 </a>
               </p>
             )}
-            <input
-              type="file"
+            <FilePick
+              locale={locale}
               id={ids.id}
               name={`${name}.file`}
               accept={question.kinds
                 .map((kind) => (kind === 'image' ? 'image/*' : 'application/pdf'))
                 .join(',')}
-              aria-describedby={hint === undefined ? ids.error : `${ids.help} ${ids.error}`}
-              aria-invalid={one.invalid}
-              aria-required={question.required && held === undefined ? 'true' : undefined}
-              class="one-file"
+              describedby={hint === undefined ? ids.error : `${ids.help} ${ids.error}`}
+              invalid={one.invalid}
+              asked={question.required && held === undefined}
             />
           </>
         )}

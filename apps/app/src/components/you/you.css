@@ -267,6 +267,15 @@
   border-radius: 1rem;
 }
 
+/*
+ * On a phone the drawings take the whole line, so the ring stands where the edge of another drawing does, and the one
+ * inside it is the smaller for it: nothing runs past the edge the page keeps.
+ */
+.yo-look[aria-current='true'] .yo-shot--pane {
+  height: calc(6.5rem - 2 * 0.28125rem);
+  margin: 0.28125rem;
+}
+
 .yo-pane {
   position: absolute;
   inset: 0;
@@ -745,6 +754,10 @@ details[open] > summary > .yo-fold-end {
   .yo-shot--pane {
     flex: none;
     width: 5rem;
+  }
+
+  .yo-look[aria-current='true'] .yo-shot--pane {
+    width: calc(5rem - 2 * 0.28125rem);
   }
 
   .yo-look-name {

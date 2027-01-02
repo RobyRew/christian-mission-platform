@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 declare global {
   interface Window {
@@ -22,4 +22,13 @@ export async function watchRefusals(page: Page): Promise<string[]> {
     });
   });
   return refusals;
+}
+
+/**
+ * For a test that provokes a refusal: waits until the console said it once, and takes the line out of the list whose
+ * rest fails the test (`policyRefusals`, ./fixtures.ts).
+ */
+export async function takeRefusal(refusals: string[], said: RegExp): Promise<void> {
+  await expect.poll(() => refusals).toEqual([expect.stringMatching(said)]);
+  refusals.length = 0;
 }

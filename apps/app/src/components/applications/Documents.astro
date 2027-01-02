@@ -14,6 +14,8 @@ import { type Locale, translator } from '@platform/i18n';
 import { acceptAttribute } from '@platform/media/kinds';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
+import { fileSize } from '../panel/file-size.ts';
+import FilePick from '../panel/FilePick.astro';
 import FormGroup from '../panel/FormGroup.astro';
 import FormRow from '../panel/FormRow.astro';
 import QuestionFold from '../panel/QuestionFold.astro';
@@ -38,13 +40,6 @@ const { application, version, documents, manage, adding, view, url, locale, faul
 const t = translator(locale);
 const action = viewAddress(detailRoutePath(application, 'documents'), view, url);
 const added = documents.filter((each) => each.question === null).length;
-
-function sizeOf(bytes: number): string {
-  const megabytes = bytes / (1024 * 1024);
-  return megabytes >= 1
-    ? `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(megabytes)} MB`
-    : `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(Math.max(1, bytes / 1024))} KB`;
-}
 ---
 
 {documents.length > 0 && (
@@ -61,7 +56,7 @@ function sizeOf(bytes: number): string {
             <span>{each.name ?? t('applications.document.unnamed')}</span>
           )}
           <p class="ap-hint">
-            {`${each.question === null ? t('applications.document.added') : t('applications.document.answer')}, ${sizeOf(each.bytes)}, `}
+            {`${each.question === null ? t('applications.document.added') : t('applications.document.answer')}, ${fileSize(locale, each.bytes)}, `}
             <When at={each.at} locale={locale} />
             {each.kind === 'image' &&
               each.state === 'pending' &&
@@ -106,14 +101,14 @@ function sizeOf(bytes: number): string {
         fault={fault === undefined ? undefined : t('applications.document.fault')}
         faultId="ap-file-fault"
       >
-        <input
-          type="file"
+        <FilePick
+          locale={locale}
           id="ap-file"
           name="file"
           required
           accept={acceptAttribute(['pdf', 'image'])}
-          aria-invalid={fault === undefined ? undefined : 'true'}
-          aria-describedby={fault === undefined ? 'ap-file-note' : 'ap-file-note ap-file-fault'}
+          invalid={fault !== undefined}
+          describedby={fault === undefined ? 'ap-file-note' : 'ap-file-note ap-file-fault'}
         />
       </FormRow>
       <FormRow

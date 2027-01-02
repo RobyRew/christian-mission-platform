@@ -426,10 +426,6 @@
 
 /* Text at twice its size on a phone: the words and the numbers alone, for no room is left for a bar between them. */
 @container fg (max-width: 13.999rem) {
-  .fg-more-body .pk-frow {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .fg-more-body .pk-table tbody {
     border: 0;
     border-radius: 0;

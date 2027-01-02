@@ -85,6 +85,17 @@
   color: var(--ink-2);
 }
 
+/* Text at twice its size on a phone: the day stands under the name, which fell a letter to a line beside it. */
+@media (max-width: 18rem) {
+  .in-row-who {
+    flex-wrap: wrap;
+  }
+
+  .in-row-who > .pk-person-name {
+    flex-basis: 100%;
+  }
+}
+
 .in-row-by {
   color: var(--ink-3);
   font-size: 0.8125rem;

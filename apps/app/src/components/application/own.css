@@ -445,6 +445,13 @@
   font-weight: 600;
 }
 
+/* Under a finger its line is as high as it is, so that it takes nothing from what stands under it. */
+@media (pointer: coarse), (max-width: 47.999rem) {
+  .own-btn--plain {
+    margin-block: 0;
+  }
+}
+
 .own-btn--wide {
   width: 100%;
   min-height: 3.125rem;

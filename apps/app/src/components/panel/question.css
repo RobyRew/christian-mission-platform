@@ -111,6 +111,14 @@ html:has(.pk-question[open]) {
   text-wrap: balance;
 }
 
+/* Text at twice its size: a word of ten letters has its line beside the cross. */
+@media (max-width: 18rem) {
+  .pk-question .pk-question-title {
+    font-size: min(var(--mp-text-heading), 8.5vw);
+    hyphens: auto;
+  }
+}
+
 /* The title is where the reader is put, not a control: the sheet itself marks it, and the ring stays for what is
    pressed. */
 .pk-question .pk-question-title:focus {

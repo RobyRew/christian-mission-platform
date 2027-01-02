@@ -23,15 +23,8 @@
 }
 
 .of-title a {
-  position: relative;
   color: inherit;
   text-decoration: none;
-}
-
-.of-title a::after {
-  content: '';
-  position: absolute;
-  inset: -0.625rem -0.5rem;
 }
 
 .of-late {
@@ -259,6 +252,13 @@
 
 .of-all a + a {
   margin-inline-start: 1.5rem;
+}
+
+/* The name of a row that is a link of its own, where a title of one line and a word under it are lower than a finger. */
+@media (pointer: coarse), (max-width: 47.999rem) {
+  .of-rows a.pk-person-main {
+    min-height: var(--mp-target);
+  }
 }
 
 /* A narrow row: how long it waits goes under the words, and the button keeps its place at the end. */

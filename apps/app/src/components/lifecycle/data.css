@@ -68,6 +68,7 @@ a.lc-name {
 /* Under a finger the name takes the height of a button; the line keeps its place. */
 @media (pointer: coarse) {
   a.lc-name {
+    position: relative;
     margin-block: -0.5rem;
     padding-block: 0.625rem;
   }

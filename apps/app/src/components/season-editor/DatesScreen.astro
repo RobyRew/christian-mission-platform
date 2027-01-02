@@ -306,18 +306,21 @@ const lang = siteDateLocale(locale);
                 value={written === 0 ? undefined : number(written)}
                 open={openNotes}
               >
-                {regions.map(({ region }) => (
-                  <Translated
-                    id={fieldId(costField(region.key, 'note'))}
-                    name={costField(region.key, 'note')}
-                    legend={textIn(region.name, locale)}
-                    values={values}
-                    faults={faults}
-                    locale={locale}
-                    prefix="season"
-                    max={120}
-                  />
-                ))}
+                {/* `se-page`: the fields are drawn by the rules every editor of the staff shares (../staff/editor.css). */}
+                <div class="se-page">
+                  {regions.map(({ region }) => (
+                    <Translated
+                      id={fieldId(costField(region.key, 'note'))}
+                      name={costField(region.key, 'note')}
+                      legend={textIn(region.name, locale)}
+                      values={values}
+                      faults={faults}
+                      locale={locale}
+                      prefix="season"
+                      max={120}
+                    />
+                  ))}
+                </div>
               </Fold>
             )}
           </section>
