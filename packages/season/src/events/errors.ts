@@ -41,11 +41,13 @@ interface DatabaseRefusal {
   constraint?: unknown;
 }
 
-/** The field of the form each named check of 0038_events.sql stands for. */
+/** The field of the form each named check of 0038_events.sql and 0101_day_programme.sql stands for. */
 const CHECKS: Readonly<Record<string, string>> = {
   event_time_zone: 'timeZone',
   event_period: 'endsOn',
   event_audience: 'visibility',
+  event_teams: 'team',
+  event_programme: 'visibility',
 };
 
 /**
@@ -65,6 +67,9 @@ export function eventRefusalOf(error: unknown): EventError | undefined {
       const field = CHECKS[name];
       return new EventError('invalid', field === undefined ? undefined : [field]);
     }
+    // A programme its team no longer reads, or one the team has a row of its own for: somebody was faster.
+    case '23505':
+      return name === 'event_replaces_once' ? new EventError('stale') : undefined;
     case '23503':
       return new EventError('not_found');
     case '42501':

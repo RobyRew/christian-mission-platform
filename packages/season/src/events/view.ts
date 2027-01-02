@@ -28,6 +28,7 @@ export const KIND_WORDS: Readonly<Record<EventKind, MessageKey>> = {
   training: 'events.kind.training',
   deadline: 'events.kind.deadline',
   other: 'events.kind.other',
+  programme: 'events.kind.programme',
 };
 
 /** The name of each audience. */

@@ -114,8 +114,17 @@ export const MATRIX: readonly MatrixRow[] = [
     n: 2,
     action: 'Public content, resources, events, gallery',
     cells: {
-      ...each([...LEADERSHIP, 'editor'], full('content.manage', 'events.manage')),
+      ...each(
+        [...LEADERSHIP, 'editor'],
+        full('content.manage', 'events.manage', 'programme.manage'),
+      ),
       regional_coordinator: limited('events of own region', 'events.manage'),
+      // The day of their own team, once it is open for its members (docs/slices/P1-22.md, question 7; P1-24.md, rule 3).
+      team_leader: when(
+        limited('programme of own team once assignments are published', 'programme.manage'),
+        undefined,
+        'assignments_published',
+      ),
     },
   },
   {

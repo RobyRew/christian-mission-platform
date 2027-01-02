@@ -145,6 +145,9 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   team_move: 'C2',
   team_act: 'C2',
   team_act_person: 'C2',
+  // How a day of the mission went for a team, in its leader's words (0100_leader_day.sql). Read by its row security:
+  // the leaders of the team, and the office.
+  team_day_note: 'C2',
   // The tasks of a team, their assignees and checklist items (docs/slices/P3-05.md, choice 1): an assignee is
   // a person, and a description may name one. Each is read by its row security.
   task: 'C2',
@@ -219,6 +222,8 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   // The reminders of what an accepted person, or the parent of a minor, still has to do (0086_reminder.sql): what a
   // named person owes a season. Read and written through functions alone.
   reminder: 'C2',
+  // Whom the organisation invited to a season, and for which one (0102_everyone.sql). No address stands in it.
+  season_invitation: 'C2',
   // The money of a season (docs/slices/P3-01.md): the categories are the organisation's catalogue, no
   // person; a budget, its lines and allocations name who set them, an advance its leader, an expense its
   // author. Each is read by its row security.

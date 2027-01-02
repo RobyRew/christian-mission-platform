@@ -160,6 +160,22 @@ export async function readFeedSeasonDates(
   ]);
 }
 
+/**
+ * The days of one season as its office reads them, whatever its state: the season's own row, which every staff context
+ * reads. The hour the teams open is not among them: it is told on the page of the teams.
+ */
+export async function readSeasonDays(
+  client: Queryable,
+  season: string,
+  span: DateSpan,
+): Promise<SeasonDate[]> {
+  return read(
+    client,
+    datesOf('(select s.*, s.id as season from season s where s.id = $3::uuid)', false) + TOUCHING,
+    [span.from, span.to, season],
+  );
+}
+
 /** The days of the seasons the public site shows, for the public file of `app`. */
 export async function readPublicSeasonDates(
   client: Queryable,

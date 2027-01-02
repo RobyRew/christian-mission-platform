@@ -19,7 +19,7 @@ import { EmailError } from '../errors.ts';
 import { sendTemplate, type SendSettings } from '../templates/render.ts';
 
 /** The page of one's own team, where it is opened. */
-export const TEAM_PATH = '/portal/team';
+export const TEAM_PATH = '/team';
 
 interface ToldRow {
   season_slug: string;

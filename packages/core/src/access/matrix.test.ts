@@ -25,7 +25,7 @@ function conditionsOf(role: RoleKey, permission: PermissionKey): readonly string
 
 describe('the catalogue', () => {
   test('names each permission as an area, a dot and what is done', () => {
-    expect(PERMISSION_KEYS).toHaveLength(45);
+    expect(PERMISSION_KEYS).toHaveLength(46);
     for (const key of PERMISSION_KEYS) {
       expect(key).toMatch(/^[a-z][a-z_]*\.[a-z][a-z_]*$/);
       expect(PERMISSIONS[key].does).not.toBe('');
@@ -132,6 +132,7 @@ describe('what the roles hold, read out of the matrix', () => {
         'content.manage',
         'events.manage',
         'portal.read',
+        'programme.manage',
         'statistics.visits',
         'testimonials.moderate',
         'testimonials.submit',
@@ -154,6 +155,10 @@ describe('what the roles hold, read out of the matrix', () => {
 
   test('a cell the plan limits by a state or a fact carries that as a condition', () => {
     expect(conditionsOf('team_leader', 'applications.read')).toEqual(['assignments_published']);
+    // The day of their own team, and no other event (docs/slices/P1-22.md, question 7).
+    expect(conditionsOf('team_leader', 'programme.manage')).toEqual(['assignments_published']);
+    expect(holds('team_leader')).not.toContain('events.manage');
+    expect(holds('assistant_leader')).not.toContain('programme.manage');
     expect(conditionsOf('team_leader', 'applications.read_medical')).toEqual([
       'season_in_preparation_or_mission',
     ]);

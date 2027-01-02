@@ -1329,6 +1329,31 @@ export const teamActPerson = pgTable(
   (table) => [primaryKey({ columns: [table.actId, table.personId] })],
 );
 
+/**
+ * How a day of the mission went for a team, in the words of its leader (docs/slices/P1-22.md, 3.11; 0100_leader_day.sql):
+ * one note a day, written that evening and until the next morning. The leaders of the team and the office read it.
+ */
+export const teamDayNote = pgTable('team_day_note', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  teamId: uuid('team_id').notNull(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  day: date('day').notNull(),
+  mood: text('mood').$type<'good' | 'mixed' | 'hard'>().notNull(),
+  words: text('words'),
+  /** Whoever wrote it last. */
+  authorId: uuid('author_id')
+    .notNull()
+    .references(() => person.id),
+  applicationId: uuid('application_id')
+    .notNull()
+    .references(() => application.id, { onDelete: 'cascade' }),
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
 /** A task of a team (docs/slices/P3-05.md, TSK-01): its words, due date, state and one optional file. */
 export const task = pgTable('task', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -1795,6 +1820,10 @@ export const event = pgTable('event', {
   remindedFor: instant('reminded_for'),
   /** The version its people were last told of (docs/slices/P1-24.md, section 6). */
   toldVersion: integer('told_version'),
+  /** The teams of an event for several; one for a single team has it in `teamId` (0101_day_programme.sql). */
+  teams: uuid('teams').array().notNull().default([]),
+  /** The programme row this one stands in the place of, for its own team (0101_day_programme.sql). */
+  replaces: uuid('replaces'),
 });
 
 /**
@@ -1897,6 +1926,26 @@ export const reminder = pgTable('reminder', {
   things: text('things').array().notNull(),
   /** The day it was sent on, in the season's time zone. */
   day: date('day').notNull(),
+  sentBy: uuid('sent_by').references(() => person.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/**
+ * An invitation to a season, sent out of All people (docs/slices/P1-23.md, section 7; 0102_everyone.sql): one a person
+ * or a subscriber of the news and a season. It goes with the address it was written to. Written and read by the functions of
+ * 0102 alone.
+ */
+export const seasonInvitation = pgTable('season_invitation', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  personId: uuid('person_id').references(() => personContact.personId, { onDelete: 'cascade' }),
+  subscriptionId: uuid('subscription_id').references(() => newsletterSubscription.id, {
+    onDelete: 'cascade',
+  }),
+  /** Who read it: `person`, or `guardian` for the parent of somebody under 18. */
+  recipient: text('recipient').$type<'person' | 'guardian'>().notNull(),
   sentBy: uuid('sent_by').references(() => person.id),
   createdAt: instant('created_at').notNull().defaultNow(),
 });
@@ -2580,6 +2629,7 @@ export const TABLES = {
   team_member: teamMember,
   team_act: teamAct,
   team_act_person: teamActPerson,
+  team_day_note: teamDayNote,
   team_move: teamMove,
   team_opening: teamOpening,
   task,
@@ -2618,6 +2668,7 @@ export const TABLES = {
   travel_details: travelDetails,
   contribution,
   reminder,
+  season_invitation: seasonInvitation,
   // docs/slices/P3-01.md: categories, budgets, allocations, advances and expenses.
   expense_category: expenseCategory,
   expense_category_hidden: expenseCategoryHidden,

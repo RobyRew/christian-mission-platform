@@ -59,7 +59,7 @@ export const SEED_SYNC_WRITES: readonly SeedSyncWrite[] = [
     sentAt: before(2, 19, 2),
     queued: true,
     outcome: 'done',
-    link: `/portal/team/tasks/${GAMES}`,
+    link: `/team/tasks/${GAMES}`,
   },
   {
     personId: NADIA,

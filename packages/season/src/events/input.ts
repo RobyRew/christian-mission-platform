@@ -10,13 +10,19 @@ import { charCount, normaliseText } from '@platform/forms/text';
 
 import { EventError } from './errors.ts';
 
-/** The kinds of event (choice 1), in the order a form offers them. */
-export const EVENT_KINDS = ['meeting', 'training', 'deadline', 'other'] as const;
+/**
+ * The kinds of event (choice 1), in the order a form offers them. `programme` is an hour of the programme of a day
+ * (docs/slices/P1-22.md, question 7): of a season, for all of it or for teams, never of a whole day.
+ */
+export const EVENT_KINDS = ['meeting', 'training', 'deadline', 'other', 'programme'] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 /** Who an event is for (choice 2), in the order a form offers them. */
 export const AUDIENCES = ['public', 'season', 'region', 'team', 'role'] as const;
 export type Audience = (typeof AUDIENCES)[number];
+
+/** Who the programme of a day can be for (0101_day_programme.sql). */
+export const PROGRAMME_AUDIENCES: readonly Audience[] = ['season', 'team'];
 
 export function isEventKind(value: unknown): value is EventKind {
   return typeof value === 'string' && (EVENT_KINDS as readonly string[]).includes(value);
@@ -38,13 +44,27 @@ export interface Words {
 export const TITLE_MOST = 120;
 export const DESCRIPTION_MOST = 1000;
 export const PLACE_MOST = 200;
+/** The most teams one event names. */
+export const TEAMS_MOST = 100;
+
+/** What is written of one thing of a day: its words, its place and its hours, `HH:MM`. */
+export interface HourValues {
+  title: Words;
+  description: Words | null;
+  place: string | null;
+  startTime: string;
+  endTime: string;
+}
 
 export interface EventValues {
   kind: EventKind;
   visibility: Audience;
   season: string | null;
   region: string | null;
+  /** The team of an event for one team; null for one of several, which `teams` holds. */
   team: string | null;
+  /** The teams of an event for several, each once; empty otherwise. */
+  teams: string[];
   role: RoleKey | null;
   title: Words;
   description: Words | null;
@@ -132,13 +152,22 @@ function optionalId(value: unknown): string | null | undefined {
   return isId(text) ? text.toLowerCase() : undefined;
 }
 
-/** The fields of an event's form, by their names. */
+/** The teams a form names, each once: `undefined` when one is no id or they are too many. */
+function teamsOf(value: unknown): string[] | undefined {
+  const texts = (Array.isArray(value) ? (value as unknown[]) : [value]).map(optionalId);
+  if (texts.includes(undefined)) return undefined;
+  const teams = [...new Set(texts.filter((team): team is string => typeof team === 'string'))];
+  return teams.length > TEAMS_MOST ? undefined : teams.sort();
+}
+
+/** The fields of an event's form, by their names; `team` may be a list. */
 export type EventForm = (field: string) => unknown;
 
 /**
  * An event's fields (choices 1 to 3). The audience keeps only the place it names: a region for a public or
- * regional event, a team for a team's, a role for a role's. A team's event takes the team's season, which
- * `teamSeason` gives for a team the reader may aim at; a season's and a team's event need one.
+ * regional event, one team or several of one season for a team's, a role for a role's. A team's event takes the team's
+ * season, which `teamSeason` gives for a team the reader may aim at; a season's and a team's event need one. The
+ * programme of a day is for the season or for teams, and never lasts all day.
  */
 export function readEvent(
   read: EventForm,
@@ -158,8 +187,8 @@ export function readEvent(
   if (season === undefined) fault('season');
   const region = optionalId(read('region'));
   if (region === undefined) fault('region');
-  const team = optionalId(read('team'));
-  if (team === undefined) fault('team');
+  const teams = teamsOf(read('team'));
+  if (teams === undefined) fault('team');
   const roleText = typeof read('role') === 'string' ? String(read('role')).trim() : '';
   const role = roleText === '' ? null : isRoleKey(roleText) ? roleText : undefined;
   if (role === undefined) fault('role');
@@ -167,11 +196,15 @@ export function readEvent(
   if (visibility === 'region' && region === null) fault('region');
   if (visibility === 'role' && role === null) fault('role');
   if (visibility === 'team') {
-    const of = team === null || team === undefined ? undefined : teamSeason(team);
-    if (of === undefined) fault('team');
+    const seasons = new Set((teams ?? []).map((team) => teamSeason(team)));
+    const [of] = seasons;
+    if (seasons.size !== 1 || of === undefined) fault('team');
     else season = of;
   }
   if (visibility === 'season' && season === null) fault('season');
+  if (kind === 'programme' && isAudience(visibility) && !PROGRAMME_AUDIENCES.includes(visibility)) {
+    fault('visibility');
+  }
 
   const title = words(read, 'title', TITLE_MOST, false);
   if (title === null || title === undefined) fault('title');
@@ -180,7 +213,7 @@ export function readEvent(
   const place = typed(read('place'), PLACE_MOST, false);
   if (place === undefined) fault('place');
 
-  const allDay = read('allDay') === 'yes';
+  const allDay = read('allDay') === 'yes' && kind !== 'programme';
   const startsOn = readDay(read('startsOn'));
   if (startsOn === undefined) fault('startsOn');
   const endsText = typeof read('endsOn') === 'string' ? String(read('endsOn')).trim() : '';
@@ -196,6 +229,9 @@ export function readEvent(
     endTime = null;
   } else if (startTime === null) {
     fault('startTime');
+  } else if (typeof startTime === 'string' && typeof endTime === 'string' && startsOn === endsOn) {
+    // Two hours in the wrong order on one day are said at the hour, which is where they are put right.
+    if (endTime < startTime) fault('endTime');
   }
   const timeZone = readTimeZone(read('timeZone'));
   if (timeZone === undefined) fault('timeZone');
@@ -206,7 +242,7 @@ export function readEvent(
     !isAudience(visibility) ||
     season === undefined ||
     region === undefined ||
-    team === undefined ||
+    teams === undefined ||
     role === undefined ||
     title === null ||
     title === undefined ||
@@ -226,7 +262,8 @@ export function readEvent(
     visibility,
     season,
     region: visibility === 'public' || visibility === 'region' ? region : null,
-    team: visibility === 'team' ? team : null,
+    team: visibility === 'team' && teams.length === 1 ? (teams[0] ?? null) : null,
+    teams: visibility === 'team' && teams.length > 1 ? teams : [],
     role: visibility === 'role' ? role : null,
     title,
     description,
@@ -239,6 +276,38 @@ export function readEvent(
     endTime: allDay ? null : (endTime ?? startTime),
     timeZone,
   };
+}
+
+/**
+ * What a Team Leader writes of one thing of the day of their own team: what, where and between which hours. The day is
+ * that of the page, and without an end it ends at its start.
+ */
+export function readHour(read: EventForm): HourValues {
+  const title = words(read, 'title', TITLE_MOST, false);
+  const description = words(read, 'description', DESCRIPTION_MOST, true);
+  const place = typed(read('place'), PLACE_MOST, false);
+  const startTime = readTime(read('startTime'));
+  const endTime = readTime(read('endTime'));
+  const late = typeof startTime === 'string' && typeof endTime === 'string' && endTime < startTime;
+  const faults = [
+    title === null || title === undefined ? 'title' : undefined,
+    description === undefined ? 'description' : undefined,
+    place === undefined ? 'place' : undefined,
+    startTime === null || startTime === undefined ? 'startTime' : undefined,
+    endTime === undefined || late ? 'endTime' : undefined,
+  ].filter((field) => field !== undefined);
+  if (
+    faults.length > 0 ||
+    title === null ||
+    title === undefined ||
+    description === undefined ||
+    place === undefined ||
+    typeof startTime !== 'string' ||
+    endTime === undefined
+  ) {
+    throw new EventError('invalid', faults);
+  }
+  return { title, description, place, startTime, endTime: endTime ?? startTime };
 }
 
 /** A version the form carries (`expected`); `invalid` on `expected` for a text that is none. */

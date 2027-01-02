@@ -7,7 +7,8 @@
  * `application_part_state` gives the person each part's completeness and time and gives another person's
  * context nothing; under the person's own context, and a context of theirs made for a permission, each reader
  * of `pastor.ts` and `guardian.ts` finds no row and records nothing (as docs/slices/P1-13.md restates the
- * rule, with staff's readers there), and `openGuardianForRequest` is refused outside `guardian-consent`;
+ * rule, with staff's readers there), and `openGuardianForRequest` and `openGuardianForInvitation` are refused
+ * outside `guardian-consent`;
  * `readOwnApplication` returns no value of either group.
  *
  * The application and its rows are put in through the superuser, the sealed ones sealed with the ring as
@@ -19,6 +20,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import * as guardianModule from '../../db/src/c3/guardian.ts';
 import {
+  GuardianRequestError,
+  openGuardianForInvitation,
   openGuardianForRequest,
   readGuardianDetails,
   readGuardianEvidence,
@@ -602,8 +605,9 @@ describe('test 13: the modules of the pastor and the guardian', () => {
     expect(typeof pastorModule.writePastor).toBe('function');
   });
 
-  test('guardian.ts exports the two readers of staff and openGuardianForRequest', () => {
+  test('guardian.ts exports the two readers of staff and the two openers of an email to a parent', () => {
     expect(readersOf(guardianModule)).toEqual([
+      'openGuardianForInvitation',
       'openGuardianForRequest',
       'readGuardianDetails',
       'readGuardianEvidence',
@@ -670,6 +674,23 @@ describe('test 13: the modules of the pastor and the guardian', () => {
     );
 
     expect(outcome.refused || outcome.value === null).toBe(true);
+  });
+
+  // What it opens under guardian-consent is asked in everyone.integration.test.ts, beside the taking of an invitation.
+  test('openGuardianForInvitation is refused before it reads anything outside guardian-consent', async () => {
+    const contexts: Context[] = [
+      own(applicant),
+      madeFor(staff, 'campaigns.send', [seasonId]),
+      { system: 'reminders' },
+    ];
+    for (const context of contexts) {
+      const error = await rejectionOf(
+        asApp(world, context, (client) =>
+          openGuardianForInvitation(client, world.ring, randomUUID()),
+        ),
+      );
+      expect(error).toBeInstanceOf(GuardianRequestError);
+    }
   });
 
   test('under guardian-consent it opens the details for the applicant, the control of the refusals above', async () => {

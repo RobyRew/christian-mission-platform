@@ -23,10 +23,11 @@ const KNOWN = [
   'packages/season/src/clone.ts',
   'packages/season/src/input.ts',
   'packages/season/src/store.ts',
+  'apps/app/src/components/season-editor/DatesScreen.astro',
   'apps/app/src/components/season-editor/form.ts',
   'apps/app/src/components/season-editor/load.ts',
+  'apps/app/src/components/season-editor/settings.ts',
   'apps/app/src/components/season-editor/values.ts',
-  'apps/app/src/pages/admin/seasons/[season]/index.astro',
 ];
 
 const NAMES = /lowest_?age/i;

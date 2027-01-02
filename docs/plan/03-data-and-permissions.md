@@ -55,6 +55,9 @@ Key columns and constraints only.
 - `location` — catalogue; `team` — season × location, expected children, age groups (JSON), album link.
 - `team_member` — team, person, function (leader, assistant leader, teacher, helper, other). Unique (team,
   person).
+- `team_day_note` — team, day of the mission, how it went, one thing to remember, who wrote it last. Unique (team,
+  day). C2: written by the team's leader from 20:00 to 6:00, read by them and by whoever reads the season's teams
+  *(docs/slices/P1-22.md, 3.11 and 3.13)*.
 
 **Forms**
 - `form_definition` — kind (application, survey, testimonial, travel), season, version, schema (JSON; each
@@ -105,7 +108,9 @@ Key columns and constraints only.
   language, a place in its kind, published or not; the access level and the offline flag arrive with P2-05),
   `resource_season` (its season tags), `resource_item` (per language, one PDF or one link)
   *(docs/slices/P1-08.md)*, `song` (lyrics per language, chords, audio, video link), `season_setlist`.
-- `event` (times with zone, kind, visibility scopes, season), `calendar_feed_token` (hashed, revocable).
+- `event` (times with zone, kind, visibility scopes, season; one team, or `teams` for several; `replaces`, the programme
+  row a Team Leader's own stands in the place of), `calendar_feed_token` (hashed, revocable). *(docs/slices/P1-22.md,
+  question 7)*
 - `testimonial` (author, season, place, text, photo, status), `gallery_item` (source: upload, instagram,
   facebook), `social_post` cache.
 - `checklist_template`, `checklist_item`, `checklist_state` (person, season, item).
@@ -116,6 +121,8 @@ Key columns and constraints only.
   provider id, attempts, and the decision a message tells of while that can be taken back: such a message waits 30
   seconds), `email_suppression`, `campaign` (audience definition, translations, schedule), `campaign_recipient`.
 - `newsletter_subscription` (email, locale, source, confirmed at, unsubscribed at, consent text version).
+- `season_invitation` (season, person or subscription, whether it went to a parent, by whom, when): one a person and a
+  season; it holds no address.
 - `announcement` (season, text per language, emailed flag) — the only home of announcements; the chat
   interface reads them from here. `notification`, `notification_pref`, `push_subscription`. `notification_pref`
   is built with the two notices of COM-06, and `notification_state` beside it holds when a person was last
@@ -278,7 +285,7 @@ Leader, **AL** Assistant Leader, **Mis** Missionary, **Alu** Alumni, **App** App
 | Capability | SA | Dir | Coo | Tre | Reg | Edi | TL | AL | Mis | Alu | App |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Seasons: create, edit, change state, clone, archive | ● | ● | ● | — | — | — | — | — | — | — | — |
-| Public content, resources, events, gallery | ● | ● | ● | — | ◐ events of own region | ● | — | — | — | — | — |
+| Public content, resources, events, gallery | ● | ● | ● | — | ◐ events of own region | ● | ◐ programme of own team once assignments are published | — | — | — | — |
 | Testimonials: moderate | ● | ● | ● | — | — | ● | — | — | — | — | — |
 | Testimonials: submit or add | ● | ● | ● | — | — | ● | ● | ● | ● | ● | — |
 | Applications: list and detail | ● | ● | ● | ◐ name and contribution | ◐ own region | — | ◐ own team once assignments are published | — | ◐ own | ◐ own | ◐ own |

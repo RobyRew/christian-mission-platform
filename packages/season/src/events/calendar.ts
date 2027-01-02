@@ -116,19 +116,22 @@ export interface GridDay<T> {
 
 /**
  * The weeks of `month`, Monday first, each of seven days, the days of the months around it filling the first
- * and the last week; each day holds the items `dayOf` puts on it, in the order given.
+ * and the last week; each day holds the items `dayOf` puts on it, in the order given. With `least` the weeks after the
+ * month are drawn until there are as many, so that one month is as high as another.
  */
 export function monthGrid<T>(
   month: Month,
   items: readonly T[],
   daysOf: (item: T) => readonly string[],
   today: string | null,
+  least = 0,
 ): GridDay<T>[][] {
   const first = Date.UTC(month.year, month.month - 1, 1);
   const next = Date.UTC(month.year, month.month, 1);
   // getUTCDay counts Sunday as 0; a week here starts on Monday.
   const lead = (new Date(first).getUTCDay() + 6) % 7;
-  const trail = 6 - ((new Date(next - DAY_MS).getUTCDay() + 6) % 7);
+  const days = lead + (next - first) / DAY_MS;
+  const drawn = Math.max(least, Math.ceil(days / 7)) * 7;
   const byDay = new Map<string, T[]>();
   for (const item of items) {
     for (const day of daysOf(item)) {
@@ -139,7 +142,7 @@ export function monthGrid<T>(
   }
   const weeks: GridDay<T>[][] = [];
   let week: GridDay<T>[] = [];
-  for (let at = first - lead * DAY_MS; at < next + trail * DAY_MS; at += DAY_MS) {
+  for (let at = first - lead * DAY_MS; at < first + (drawn - lead) * DAY_MS; at += DAY_MS) {
     const day = utcDay(at);
     week.push({
       day,

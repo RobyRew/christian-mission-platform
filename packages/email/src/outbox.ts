@@ -118,8 +118,15 @@ function priorityName(value: number): Priority {
 
 // --- queueing -----------------------------------------------------------------------------------------
 
-/** The class of a kind's recipient: `C3` for a key of the catalogue marked so, `C2` for any other kind. */
+/** The kind of an invitation to a season that goes to a parent (invitation.ts), whose address is C3. */
+export const GUARDIAN_INVITATION = 'season.invitation_guardian';
+
+/**
+ * The class of a kind's recipient: `C3` for a key of the catalogue marked so and for the invitation of a parent, `C2` for
+ * any other kind.
+ */
 export function recipientClassOf(kind: string): RecipientClass {
+  if (kind === GUARDIAN_INVITATION) return 'C3';
   if (!Object.hasOwn(TEMPLATES, kind)) return 'C2';
   return TEMPLATES[kind as keyof typeof TEMPLATES].recipient;
 }

@@ -12,6 +12,8 @@ import { recordChange } from '@platform/db/records';
 
 import { EventError, refusing } from './errors.ts';
 import type { Audience, EventKind, EventValues, Words } from './input.ts';
+import { programmeFollows } from './programme.ts';
+import { inOpenSeason } from './season.ts';
 
 function rowsOf<R>(result: unknown): R[] {
   return (result as { rows: R[] }).rows;
@@ -32,21 +34,27 @@ export interface EventRow {
   regionName: Words | null;
   teamName: string | null;
   role: RoleKey | null;
+  season: string | null;
+  team: string | null;
+  /** The teams of an event for several; empty for one team and for any other audience. */
+  teams: string[];
+  place: string | null;
+  version: number;
+  /** The programme this row stands in the place of, for its own team (0101_day_programme.sql). */
+  replaces: string | null;
 }
 
 /** An event as its page edits it: the list's facts, and its fields as the form writes them. */
 export interface EventRecord extends EventRow {
-  version: number;
-  season: string | null;
   region: string | null;
-  team: string | null;
   description: Words | null;
-  place: string | null;
   /** In the event's zone: `YYYY-MM-DD` and `HH:MM`. The last day of an all-day event is its own. */
   startsOn: string;
   endsOn: string;
   startTime: string;
   endTime: string;
+  /** Its season is archived, and the event does not change any more. */
+  archived: boolean;
 }
 
 /** Which events the list shows: those not ended yet, soonest first, or those ended, latest first. */
@@ -63,7 +71,9 @@ export const LIST_MOST = 200;
 
 const ROW_COLUMNS = `e.id::text as id, e.kind, e.visibility, e.title, e.starts_at as "startsAt",
        e.ends_at as "endsAt", e.all_day as "allDay", e.time_zone as "timeZone", e.cancelled,
-       s.name as "seasonName", r.name as "regionName", t.name as "teamName", e.role`;
+       s.name as "seasonName", r.name as "regionName", t.name as "teamName", e.role,
+       e.season_id::text as season, e.team_id::text as team, e.teams::text[] as teams, e.place, e.version,
+       e.replaces::text as replaces`;
 
 const ROW_JOINS = `left join season s on s.id = e.season_id
   left join region r on r.id = e.region_id
@@ -88,17 +98,50 @@ export async function listEvents(client: Queryable, filter: EventFilter): Promis
   );
 }
 
+/** The most events a calendar of the office holds between two moments. */
+const CALENDAR_MOST = 1000;
+
+/** What a calendar of the office asks for: a season's events and those of no season, between two moments. */
+export interface CalendarFilter {
+  season: string | null;
+  from: Date;
+  /** Without an end, whatever comes after. */
+  to: Date | null;
+}
+
+/**
+ * The events of a season within reach that touch the span, soonest first, with those of no season; another season's are
+ * not among them. The row a team has in the place of a programme written for more teams is left out: it is of the day
+ * that team's leader changes (`readTeamDay`), and the office reads what it wrote itself.
+ */
+export async function listCalendar(client: Queryable, filter: CalendarFilter): Promise<EventRow[]> {
+  return rowsOf<EventRow>(
+    await client.query(
+      `select ${ROW_COLUMNS}
+         from event e
+         ${ROW_JOINS}
+        where (e.season_id is null or e.season_id = $1::uuid)
+          and e.replaces is null
+          and e.ends_at >= $2::timestamptz
+          and ($3::timestamptz is null or e.starts_at < $3::timestamptz)
+        order by e.starts_at, e.id
+        limit ${String(CALENDAR_MOST)}`,
+      [filter.season, filter.from, filter.to],
+    ),
+  );
+}
+
 /** One event within reach, with its fields as the form writes them; `not_found` otherwise. */
 export async function readEvent(client: Queryable, id: string): Promise<EventRecord> {
   const [row] = rowsOf<EventRecord>(
     await client.query(
-      `select ${ROW_COLUMNS}, e.version, e.season_id::text as season, e.region_id::text as region,
-              e.team_id::text as team, e.description, e.place,
+      `select ${ROW_COLUMNS}, e.region_id::text as region, e.description,
               to_char(e.starts_at at time zone e.time_zone, 'YYYY-MM-DD') as "startsOn",
               to_char(case when e.all_day then (e.ends_at at time zone e.time_zone) - interval '1 day'
                            else e.ends_at at time zone e.time_zone end, 'YYYY-MM-DD') as "endsOn",
               to_char(e.starts_at at time zone e.time_zone, 'HH24:MI') as "startTime",
-              to_char(e.ends_at at time zone e.time_zone, 'HH24:MI') as "endTime"
+              to_char(e.ends_at at time zone e.time_zone, 'HH24:MI') as "endTime",
+              coalesce(s.state = 'archived', false) as archived
          from event e
          ${ROW_JOINS}
         where e.id = $1`,
@@ -127,6 +170,7 @@ function fieldValues(values: EventValues): unknown[] {
     values.endsOn,
     values.endTime,
     values.timeZone,
+    values.teams,
   ];
 }
 
@@ -146,6 +190,7 @@ const WRITTEN = [
   'visibility',
   'region_id',
   'team_id',
+  'teams',
   'role',
   'title',
   'description',
@@ -158,12 +203,13 @@ const WRITTEN = [
 
 /** Adds an event within reach and gives its id. */
 export async function addEvent(client: Queryable, values: EventValues): Promise<string> {
+  await inOpenSeason(client, values.season);
   const [row] = rowsOf<{ id: string }>(
     await refusing(() =>
       client.query(
         `insert into event (season_id, kind, visibility, region_id, team_id, role, title, description, place,
-                            all_day, starts_at, ends_at, time_zone)
-         values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, $10, ${STARTS}, ${ENDS}, $15)
+                            all_day, starts_at, ends_at, time_zone, teams)
+         values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, $10, ${STARTS}, ${ENDS}, $15, $16::uuid[])
          returning id::text as id`,
         fieldValues(values),
       ),
@@ -181,10 +227,14 @@ export async function addEvent(client: Queryable, values: EventValues): Promise<
 
 /** Locks an event within reach read at version `expected`; `not_found` or `stale` otherwise. */
 async function locked(client: Queryable, id: string, expected: number): Promise<void> {
-  const [found] = rowsOf<{ version: number }>(
-    await client.query(`select version from event where id = $1 for update`, [id]),
+  const [found] = rowsOf<{ version: number; season: string | null }>(
+    await client.query(
+      `select version, season_id::text as season from event where id = $1 for update`,
+      [id],
+    ),
   );
   if (found === undefined) throw new EventError('not_found');
+  await inOpenSeason(client, found.season);
   if (found.version !== expected) throw new EventError('stale');
 }
 
@@ -194,24 +244,72 @@ export async function saveEvent(
   change: { id: string; expected: number; values: EventValues },
 ): Promise<void> {
   await locked(client, change.id, change.expected);
+  await inOpenSeason(client, change.values.season);
+  const before = await dayOf(client, change.id);
   const result = await refusing(() =>
     client.query(
       `update event
           set season_id = $1, kind = $2, visibility = $3, region_id = $4, team_id = $5, role = $6,
               title = $7::jsonb, description = $8::jsonb, place = $9, all_day = $10,
-              starts_at = ${STARTS}, ends_at = ${ENDS}, time_zone = $15,
+              starts_at = ${STARTS}, ends_at = ${ENDS}, time_zone = $15, teams = $16::uuid[],
               version = version + 1, updated_at = now()
-        where id = $16`,
+        where id = $17`,
       [...fieldValues(change.values), change.id],
     ),
   );
   if ((result as { rowCount?: number | null }).rowCount === 0) throw new EventError('not_found');
+  await programmeFollows(client, change.id, before);
   await recordChange(client, {
     action: 'event.change',
     entity: 'event',
     entityId: change.id,
     fields: WRITTEN,
   });
+}
+
+/** The day an event starts on in its own zone, `YYYY-MM-DD`. */
+async function dayOf(client: Queryable, id: string): Promise<string> {
+  const [row] = rowsOf<{ day: string }>(
+    await client.query(
+      `select to_char(starts_at at time zone time_zone, 'YYYY-MM-DD') as day from event where id = $1`,
+      [id],
+    ),
+  );
+  if (row === undefined) throw new EventError('not_found');
+  return row.day;
+}
+
+/**
+ * Moves an event the caller read at version `expected` to start on another day, with its hours and its length as they
+ * were in its own zone (docs/slices/P1-22.md, 3.3), and gives the day it was on. The rows teams have in the place of a
+ * programme go along.
+ */
+export async function moveEvent(
+  client: Queryable,
+  change: { id: string; expected: number; day: string },
+): Promise<{ from: string }> {
+  await locked(client, change.id, change.expected);
+  const from = await dayOf(client, change.id);
+  if (from === change.day) return { from };
+  const shifted = (field: string): string =>
+    `((${field} at time zone time_zone) + make_interval(days => $2::date - $3::date)) at time zone time_zone`;
+  await refusing(() =>
+    client.query(
+      `update event
+          set starts_at = ${shifted('starts_at')}, ends_at = ${shifted('ends_at')},
+              version = version + 1, updated_at = now()
+        where id = $1`,
+      [change.id, change.day, from],
+    ),
+  );
+  await programmeFollows(client, change.id, from);
+  await recordChange(client, {
+    action: 'event.move',
+    entity: 'event',
+    entityId: change.id,
+    fields: ['starts_at', 'ends_at'],
+  });
+  return { from };
 }
 
 /**

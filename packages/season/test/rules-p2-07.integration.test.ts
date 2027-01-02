@@ -188,6 +188,7 @@ function values(overrides: Partial<EventValues> = {}): EventValues {
     season: null,
     region: null,
     team: null,
+    teams: [],
     role: null,
     title: { en: 'Example event' },
     description: null,
@@ -497,6 +498,15 @@ describe('monthGrid', () => {
     const august = monthGrid({ year: 2027, month: 8 }, [], () => [], null);
     expect(days(august)[0]?.[0]).toBe('2027-07-26');
     expect(days(august)[0]?.[6]).toBe('2027-08-01');
+  });
+
+  test('one that is asked for more weeks goes on after the month, and is never cut', () => {
+    const february = monthGrid({ year: 2027, month: 2 }, [], () => [], null, 6);
+    expect(february).toHaveLength(6);
+    expect(days(february)[0]?.[0]).toBe('2027-02-01');
+    expect(days(february)[5]?.[6]).toBe('2027-03-14');
+    expect(february.flat().filter((day) => day.inMonth)).toHaveLength(28);
+    expect(monthGrid({ year: 2027, month: 8 }, [], () => [], null, 2)).toHaveLength(6);
   });
 
   test('puts each item on the days it names, and marks today', () => {

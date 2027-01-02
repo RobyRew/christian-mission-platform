@@ -10,7 +10,8 @@
  * shows their own context a row, so the two readers below find none there and record nothing. Staff read the
  * details and the evidence in a context made for `applications.read_guardian` (docs/slices/P1-13.md,
  * decision 14). `openGuardianForRequest` opens the details for the guardian's email, through the definer
- * function `guardian_request_details`, under the context `guardian-consent`.
+ * function `guardian_request_details`, under the context `guardian-consent`; `openGuardianForInvitation` does so for
+ * the invitation of somebody under 18 to a season (0102_everyone.sql).
  */
 import { randomUUID } from 'node:crypto';
 
@@ -97,6 +98,36 @@ export async function openGuardianForRequest(
   );
   if (row === undefined) return null;
   if (ready !== undefined) await ready();
+  const value = await guardian.open(client, ring, {
+    id: row.id,
+    keyId: row.key_id,
+    sealed: row.sealed,
+  });
+  if (!isDetails(value)) throw new C3Error('value');
+  return value;
+}
+
+/**
+ * The details of the parent an invitation to a season was just taken for (`invitation_guardian`, 0102_everyone.sql),
+ * opened; null when the invitation is no parent's or is older than a sending takes. Refused before anything is read
+ * outside the context `guardian-consent`, and recorded under it. The values are for the parent's email alone.
+ */
+export async function openGuardianForInvitation(
+  client: Queryable,
+  ring: KeyRing,
+  invitation: string,
+): Promise<GuardianDetails | null> {
+  const [context] = rowsOf<{ system: string | null }>(
+    await client.query(`select public.ctx_system() as system`),
+  );
+  if (context?.system !== REQUEST_CONTEXT) throw new GuardianRequestError();
+  const [row] = rowsOf<{ id: string; key_id: string; sealed: Uint8Array }>(
+    await client.query(
+      `select id::text as id, key_id::text as key_id, sealed from invitation_guardian($1)`,
+      [invitation],
+    ),
+  );
+  if (row === undefined) return null;
   const value = await guardian.open(client, ring, {
     id: row.id,
     keyId: row.key_id,

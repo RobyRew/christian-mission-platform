@@ -493,6 +493,12 @@ async function fillEveryTable(url: string): Promise<{ person: string; season: st
        SELECT act.id, $3, $4, 'moved' FROM act`,
       [seasonId, must(placed.rows[0]).id, personId, applicationId],
     );
+    // docs/slices/P1-22.md, 3.11: how a day went, in the words of the leader (0100_leader_day.sql).
+    await client.query(
+      `INSERT INTO team_day_note (team_id, season_id, day, mood, words, author_id, application_id)
+       VALUES ($1, $2, '2027-08-02', 'good', 'Example words', $3, $4)`,
+      [must(placed.rows[0]).id, seasonId, personId, applicationId],
+    );
     // docs/slices/P3-05.md: a task of the team, given to the person placed in it, with one checklist item.
     const tasked = await client.query<{ id: string }>(
       `INSERT INTO task (team_id, season_id, title, created_by) VALUES ($1, $2, 'Example task', $3) RETURNING id`,
@@ -678,6 +684,12 @@ async function fillEveryTable(url: string): Promise<{ person: string; season: st
       `INSERT INTO reminder (application_id, season_id, person_id, recipient, things, day, sent_by)
        VALUES ($1, $2, $3, 'person', array['contribution'], '2027-06-01', $3)`,
       [applicationId, seasonId, personId],
+    );
+    // One invitation to the season out of All people (0102_everyone.sql).
+    await client.query(
+      `INSERT INTO season_invitation (season_id, person_id, recipient, sent_by)
+       VALUES ($1, $2, 'person', $2)`,
+      [seasonId, personId],
     );
     // docs/slices/P3-01.md: a hidden category, the season's budget, a line and the team's allocation; cash a
     // second person handed to the leader; an expense of the team with its revision and its submission.

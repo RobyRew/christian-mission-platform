@@ -87,6 +87,41 @@ export async function readHealth(
   return medical !== null && isRecord(medical.value) ? medical.value : null;
 }
 
+/** What one person of a team said of their health. */
+export interface TeamHealth {
+  person: string;
+  /** The answers; null when none were given yet. */
+  answers: HealthAnswers | null;
+}
+
+/**
+ * The health answers of the people of a team, for its own leader (docs/plan/03-data-and-permissions.md, note 1): in a
+ * context made for `applications.read_medical` that holds it for the team while the season is in preparation or in
+ * mission. `team_health_people` (0100_leader_day.sql) says whose the context opens, and the policy of the table asks it
+ * again; nobody for any other context, and nothing is recorded then. The helper of the kind records one opening for each
+ * person before the answers are given; whoever gave none opens nothing.
+ */
+export async function readTeamHealth(
+  client: Client,
+  ring: KeyRing,
+  team: string,
+): Promise<TeamHealth[]> {
+  if (!isId(team)) return [];
+  const { rows } = (await client.query(
+    `select application::text as application, person::text as person from team_health_people($1)`,
+    [team],
+  )) as { rows: { application: string; person: string }[] };
+  const found: TeamHealth[] = [];
+  for (const { application, person } of rows) {
+    const medical = await readMedical(client, ring, application);
+    found.push({
+      person,
+      answers: medical !== null && isRecord(medical.value) ? medical.value : null,
+    });
+  }
+  return found;
+}
+
 /**
  * The answers to the questions marked sensitive, under their questions' keys (`Detail.sensitiveQuestions`
  * holds the questions); none when none were given or the context, made for `applications.read_sensitive`,

@@ -27,6 +27,7 @@ export const PERMISSIONS = {
   },
   'content.manage': { row: 2, does: 'Edit public pages, resources and the gallery.' },
   'events.manage': { row: 2, does: 'Create and edit events.' },
+  'programme.manage': { row: 2, does: 'Change the programme of a day of a team.' },
   'testimonials.moderate': { row: 3, does: 'Approve, edit and decline testimonials.' },
   'testimonials.submit': { row: 4, does: 'Submit a testimonial, or add one for someone.' },
   'applications.read': { row: 5, does: 'List applications and open one.' },

@@ -40,6 +40,7 @@ const FIRST_LOCK_ALONE = [
   'campaign_audience',
   'campaign_groups',
   'campaign_teams',
+  'everyone_of',
   'money_names',
   'own_arrival_fetchers',
   'secret_names',
@@ -108,6 +109,7 @@ const LISTED: Readonly<Record<string, readonly string[]>> = {
     'receipt_place',
     'survey_assignment_team',
     'task_assignee_guard',
+    'team_day_note_guard',
     'team_reconciliation_guard',
   ],
   'rows put away, put back or deleted whole; lifecycle_export gives a person theirs, and asks': [
@@ -117,6 +119,10 @@ const LISTED: Readonly<Record<string, readonly string[]>> = {
     'season_rows',
     'team_member_task_leave',
   ],
+  'takes a team that is deleted out of the events that were for several, and answers nobody (0101)':
+    ['event_team_gone'],
+  'a leader’s own team, whose role comes with the opening, once it is out: programme_teams asks the first lock (0101)':
+    ['programme_choices', 'programme_teams'],
   'the file of a season, which is made from the day it may be deleted': ['season_export_rows'],
 };
 
