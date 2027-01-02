@@ -155,6 +155,43 @@ describe('P4-02: files missing from the store are listed in data.json (export.ts
   });
 });
 
+describe('P4-02: the rows of a table stand in the order they were made (export.ts)', () => {
+  test('the order the database gives them in changes nothing, for rows of one moment neither', async () => {
+    const role = (id: string, name: string, made: string) => ({
+      entity: 'role_assignment',
+      item: { id, role: name, created_at: made },
+    });
+    const first = role(
+      '0b0e0000-0000-4000-8000-000000000009',
+      'missionary',
+      '2026-05-01T08:00:00Z',
+    );
+    const later = role('0b0e0000-0000-4000-8000-000000000002', 'applicant', '2026-06-01T08:00:00Z');
+    const beside = role('0b0e0000-0000-4000-8000-000000000001', 'leader', '2026-06-01T08:00:00Z');
+    const rolesOf = async (rows: (typeof first)[]) => {
+      const parts = await exportParts(
+        PERSON,
+        [{ entity: 'person', item: { id: PERSON, locale: 'en' } }, ...rows],
+        {
+          readFile: () => Promise.resolve(null),
+          readme: () => 'An invented readme.',
+          now: new Date('2027-01-02T03:04:05Z'),
+        },
+      );
+      const data = parts.find((part) => part.name === 'data.json');
+      if (data === undefined) throw new Error('No data.json');
+      const { tables } = JSON.parse(new TextDecoder().decode(data.content)) as {
+        tables: Record<string, { role: string }[]>;
+      };
+      return tables['role_assignment']?.map((row) => row.role);
+    };
+    const made = ['missionary', 'applicant', 'leader'];
+    expect(await rolesOf([first, later, beside])).toEqual(made);
+    expect(await rolesOf([beside, later, first])).toEqual(made);
+    expect(await rolesOf([later, first, beside])).toEqual(made);
+  });
+});
+
 // docs/slices/P1-24.md, 2.3, rule 10: the same id in two rows said who wrote a note about the person.
 describe('P1-24: who did something in a row of a person is the office in their file (export.ts)', () => {
   test('others who wrote, set or placed lose their id, the days stay, and what the person did stays theirs', async () => {
@@ -191,8 +228,8 @@ describe('P1-24: who did something in a row of a person is the office in their f
       { person_id: PERSON, author_id: 'the office', body: 'Invented words', at: '2027-03-02' },
     ]);
     expect(tables['application_event']?.map((row) => row['actor_person'])).toEqual([
-      'the office',
       PERSON,
+      'the office',
     ]);
     expect(tables['contribution']).toEqual([{ set_by: 'the office', state: 'paid' }]);
     expect(tables['team_member']).toEqual([{ placed_by: null, function: 'other' }]);

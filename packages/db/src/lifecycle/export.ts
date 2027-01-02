@@ -114,6 +114,37 @@ function withoutOthers(
   );
 }
 
+/** The column that says when a row was made, in the tables that have one: the first of these that a row holds. */
+const MADE = [
+  'created_at',
+  'requested_at',
+  'decided_at',
+  'acknowledged_at',
+  'checked_at',
+  'made_at',
+  'updated_at',
+];
+
+/**
+ * The rows of a table in the order they were made, and those of one moment by what they say. The database gives them as
+ * they lie on its disk, where a row that was written again moves behind the others: two people with the same rows had
+ * files that differed, and two files of one person could differ with nothing changed.
+ */
+function inOrder(rows: readonly Record<string, unknown>[]): Record<string, unknown>[] {
+  const words = (row: Record<string, unknown>) =>
+    JSON.stringify(Object.values(row).filter((value) => !UUID.test(String(value))));
+  const keyed = rows.map((row) => ({
+    row,
+    at:
+      Date.parse(String(MADE.map((column) => row[column]).find((at) => typeof at === 'string'))) ||
+      0,
+    words: words(row),
+  }));
+  return keyed
+    .sort((a, b) => a.at - b.at || (a.words < b.words ? -1 : a.words > b.words ? 1 : 0))
+    .map(({ row }) => row);
+}
+
 /**
  * The parts of the file: `data.json`, `README.txt` and each file the store holds. A file the store does not
  * hold is named in `data.json` under `missing_files`.
@@ -161,7 +192,9 @@ export async function exportParts(
     format: EXPORT_FORMAT,
     person,
     made_at: options.now.toISOString(),
-    tables,
+    tables: Object.fromEntries(
+      Object.entries(tables).map(([entity, rows]) => [entity, inOrder(rows)]),
+    ),
     missing_files: missing,
   };
   const encoder = new TextEncoder();

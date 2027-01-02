@@ -41,13 +41,20 @@ export async function keyTo(page: Page, target: Locator, max = 400): Promise<voi
   throw new Error(`The control was not reached within ${String(max)} presses of ${key}`);
 }
 
-/** Reaches a text field with the keyboard and types `text` into it, after clearing what it held. */
+/**
+ * Reaches a text field with the keyboard and types `text` into it, after clearing what it held. On the machines of the
+ * automatic checks WebKit's window was at times without the focus for a moment, and what was typed then reached no page:
+ * the window is brought to the front first, and a text that did not arrive whole is typed once more from the start.
+ */
 export async function typeInto(page: Page, field: Locator, text: string): Promise<void> {
-  await keyTo(page, field);
-  await page.keyboard.press('ControlOrMeta+A');
-  await page.keyboard.press('Backspace');
-  await page.keyboard.type(text);
-  await expect(field).toHaveValue(text);
+  await expect(async () => {
+    await page.bringToFront();
+    await keyTo(page, field);
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type(text);
+    await expect(field).toHaveValue(text, { timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 /**

@@ -1683,7 +1683,11 @@ test.describe('accessibility of the home page', { tag: HOME_TAG }, () => {
           await region.click();
           await expect(amountsShown(page)).toHaveCount(1);
           // Choosing one may scroll the hero's apply action away, and the bar's pill then fades in: the
-          // contrast is read once it has.
+          // contrast is read once it has. The region stands under the bar first: where the page stopped by itself, the
+          // bar could cover half of that action, and a half covered button counts as one too small to press.
+          await region.evaluate((element) => {
+            element.scrollIntoView({ block: 'start', behavior: 'instant' });
+          });
           await entranceDone(page);
           expect(await a11yViolations(page), `${locale}, region chosen`).toEqual([]);
         }
